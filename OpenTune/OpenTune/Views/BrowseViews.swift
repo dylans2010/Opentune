@@ -250,7 +250,11 @@ struct CollectionView: View {
 struct ArtistView: View {
     @PlayerHandle private var player
     @EnvironmentObject private var library: Library
+    @EnvironmentObject private var status: NowPlayingStatus
     @Environment(\.openRoute) private var openRoute
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("appearance.artworkColors") private var artworkColors = true
 
     let browseId: String
@@ -259,14 +263,30 @@ struct ArtistView: View {
     @State private var loading = false
     @State private var structuredError: StructuredNetworkError?
     @State private var headerTint: Color?
+    @State private var headerSecondaryTint: Color?
+    @State private var scrollOffset: CGFloat = 0
 
     private var shareURL: URL {
         URL(string: "https://music.youtube.com/channel/\(browseId)")!
     }
 
+    /// Full-viewport immersive header height; taller on regular size class.
+    private var headerHeight: CGFloat { sizeClass == .regular ? 560 : 460 }
+
+    /// The artist's queue is current when the playing/paused track is one of
+    /// this artist's Top songs.
+    private var isArtistCurrent: Bool {
+        guard let page, let currentId = status.currentId else { return false }
+        return page.songs.contains { $0.videoId == currentId }
+    }
+
+    private var isArtistPlaying: Bool { isArtistCurrent && status.isPlaying }
+
+    private var isFollowed: Bool { library.isSavedArtist(browseId) }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: AppSpacing.lg) {
+            VStack(alignment: .leading, spacing: 0) {
                 if let page {
                     artistHeader(page)
 
@@ -284,17 +304,19 @@ struct ArtistView: View {
                             }
                         }
                         .padding(.horizontal)
+                        .padding(.top, AppSpacing.sm)
 
                         LazyVStack(spacing: 10) {
                             ForEach(page.songs.indexed) { entry in
                                 let i = entry.index
                                 let song = entry.song
-                                SongRow(song: song) {
+                                SongRow(song: song, number: i + 1, subtitle: popularSubtitle(for: song), showsArtworkWithNumber: true) {
                                     player.play(page.songs, from: i)
                                 }
                             }
                         }
                         .padding(.horizontal)
+                        .padding(.top, AppSpacing.xs)
                     }
 
                     ForEach(page.shelves) { shelf in
@@ -320,6 +342,7 @@ struct ArtistView: View {
                                 .padding(.horizontal)
                             }
                         }
+                        .padding(.top, AppSpacing.lg)
                     }
 
                     if let d = page.description, !d.isEmpty {
@@ -331,6 +354,7 @@ struct ArtistView: View {
                                 .lineLimit(8)
                         }
                         .padding(.horizontal)
+                        .padding(.top, AppSpacing.lg)
                     }
                 } else if let structuredError {
                     if structuredError == .offline {
@@ -342,105 +366,212 @@ struct ArtistView: View {
                     LoadingState(message: "Loading artist…")
                 }
             }
+            .padding(.bottom, AppSpacing.lg)
         }
         .ignoresSafeArea(edges: page == nil ? [] : .top)
-        .background(AppTheme.background)
-        .navigationTitle(page?.name ?? "")
+        .background {
+            ArtistBackdropBoost(
+                tint: artworkColors ? headerTint : nil,
+                secondaryTint: artworkColors ? headerSecondaryTint : nil
+            )
+        }
+        .navigationTitle(scrollOffset > headerHeight * 0.4 ? (page?.name ?? "") : "")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
+        .toolbarBackgroundVisibility(scrollOffset > headerHeight * 0.4 ? .visible : .hidden, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button {
+                    Haptics.selection()
+                    dismiss()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(AppTheme.primaryText)
+                        .frame(width: 36, height: 36)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .liquidGlass(in: Circle(), interactive: true)
+                .accessibilityLabel("Back")
+            }
+            if let page {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Menu {
+                        ShareLink(item: shareURL) {
+                            Label("Share", systemImage: "square.and.arrow.up")
+                        }
+                        Button {
+                            toggleFollow(page: page)
+                        } label: {
+                            Label(
+                                isFollowed ? "Unfollow" : "Follow",
+                                systemImage: isFollowed ? "person.fill.checkmark" : "person.badge.plus"
+                            )
+                        }
+                        Button {
+                            Task { await load(forceRefresh: true) }
+                        } label: {
+                            Label("Refresh", systemImage: "arrow.clockwise")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(AppTheme.primaryText)
+                            .frame(width: 36, height: 36)
+                            .contentShape(Circle())
+                    }
+                    .liquidGlass(in: Circle(), interactive: true)
+                    .accessibilityLabel("Artist options")
+                }
+            }
+        }
+        .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, newValue in
+            scrollOffset = newValue
+        }
         .task {
             if page == nil {
                 await load()
             }
         }
         .task(id: page?.thumbnailUrl) {
-            await extractHeaderTint(from: page?.thumbnailUrl)
+            await extractHeaderPalette(from: page?.thumbnailUrl)
         }
         .bottomScrollClearance()
     }
 
     private func artistHeader(_ page: ArtistPage) -> some View {
         let tint = artworkColors ? AppTheme.adaptiveTint(from: headerTint) : AppTheme.accent
-        return ZStack(alignment: .bottomLeading) {
-            ZStack {
-                Artwork(url: page.thumbnailUrl, size: Art.header, corner: 0)
-                    .aspectRatio(1.6, contentMode: .fill)
-                    .frame(maxWidth: .infinity, maxHeight: 320)
-                    .clipped()
-                LinearGradient(
-                    colors: [.clear, tint.opacity(0.22), AppTheme.background],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                LinearGradient(
-                    colors: [.black.opacity(0.4), .clear],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(maxHeight: 110, alignment: .top)
-            }
-            .aspectRatio(1.6, contentMode: .fill)
-            .frame(maxWidth: .infinity, maxHeight: 320)
+        let overscroll = max(0, -scrollOffset)
+        let scrolled = max(0, scrollOffset)
+        let fade = min(1, scrolled / headerHeight)
+        return ZStack(alignment: .bottom) {
+            MotionArtworkView(
+                artistKeys: MotionArtworkPolicy.artistKeys(browseId: browseId, name: page.name),
+                staticURL: page.thumbnailUrl,
+                size: Art.player,
+                corner: 0
+            )
+            .aspectRatio(contentMode: .fill)
+            .frame(maxWidth: .infinity)
+            // Taller than the header (bottom-anchored, cropped by the header)
+            // so the parallax offset never exposes a gap at the top edge.
+            .frame(height: headerHeight + 160)
             .clipped()
+            .scaleEffect(reduceMotion ? 1 : 1 + min(0.25, overscroll / headerHeight), anchor: .center)
+            .offset(y: reduceMotion ? 0 : scrolled * 0.25)
+            .opacity(1 - fade * 0.35)
 
-            VStack(alignment: .leading, spacing: 4) {
+            // Top scrim so the glass navigation controls stay readable.
+            VStack(spacing: 0) {
+                LinearGradient(
+                    colors: [.black.opacity(0.35), .clear],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 140)
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            // Bottom dissolve into the artwork-derived backdrop.
+            VStack(spacing: 0) {
+                Spacer()
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: tint.opacity(0.25), location: 0.45),
+                        .init(color: AppTheme.background, location: 1),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 220)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            VStack(spacing: 6) {
                 Text(page.name ?? "")
                     .font(.largeTitle.weight(.bold))
-                    .foregroundStyle(AppTheme.primaryText)
+                    .foregroundStyle(Color.white)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .accessibilityAddTraits(.isHeader)
+                    .shadow(color: .black.opacity(0.45), radius: 6, y: 2)
                 if let listeners = page.monthlyListenerCount ?? page.subscriberCountText {
                     Text(listeners)
-                        .font(.subheadline)
-                        .foregroundStyle(AppTheme.subtle)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.white.opacity(0.85))
+                        .multilineTextAlignment(.center)
+                        .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
                 }
             }
-            .padding()
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal)
+            .padding(.bottom, 28)
         }
+        .frame(height: headerHeight)
+        .clipped()
     }
 
     private func artistActionBar(_ page: ArtistPage) -> some View {
         let tint = artworkColors ? AppTheme.adaptiveTint(from: headerTint) : AppTheme.accent
-        return LiquidGlassContainer(spacing: AppSpacing.sm) {
-            HStack(spacing: AppSpacing.sm) {
-                Button {
-                    Haptics.impact(.light)
-                    player.play(page.songs)
-                } label: {
-                    Label("Play", systemImage: "play.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .liquidGlassButton(prominent: true, tint: tint)
-
-                Button {
-                    Haptics.impact(.light)
-                    player.play(page.songs.shuffled())
-                } label: {
-                    Label("Shuffle", systemImage: "shuffle")
-                        .frame(maxWidth: .infinity)
-                }
-                .liquidGlassButton(prominent: false)
-
-                ShareLink(item: shareURL) {
-                    Label("Share", systemImage: "square.and.arrow.up")
-                }
-                .liquidGlassButton(prominent: false)
-
-                Button {
-                    Haptics.impact(.light)
-                    library.toggleSavedArtist(SavedArtist(
-                        browseId: browseId,
-                        name: page.name ?? "",
-                        thumbnailUrl: page.thumbnailUrl
-                    ))
-                } label: {
-                    Image(systemName: library.isSavedArtist(browseId) ? "heart.fill" : "heart")
-                        .foregroundStyle(library.isSavedArtist(browseId) ? AppTheme.textAccent : AppTheme.primaryText)
-                        .frame(width: 44)
-                }
-                .liquidGlassButton(prominent: false)
-                .accessibilityLabel(library.isSavedArtist(browseId) ? "Unfollow artist" : "Follow artist")
+        return HStack(spacing: AppSpacing.lg) {
+            IconActionButton(title: "Shuffle", systemImage: "shuffle") {
+                player.play(page.songs.shuffled())
             }
-            .controlSize(.large)
+            .disabled(page.songs.isEmpty)
+
+            Button {
+                Haptics.impact(.light)
+                if isArtistCurrent {
+                    player.toggle()
+                } else {
+                    player.play(page.songs)
+                }
+            } label: {
+                Label(isArtistPlaying ? "Pause" : "Play", systemImage: isArtistPlaying ? "pause.fill" : "play.fill")
+                    .font(.headline)
+                    .foregroundStyle(Color.white)
+                    .frame(minWidth: 148)
+                    .frame(height: 52)
+            }
+            .buttonStyle(.plain)
+            .liquidGlassButton(prominent: true, tint: tint)
+            .disabled(page.songs.isEmpty)
+            .accessibilityLabel(isArtistPlaying ? "Pause" : "Play")
+
+            IconActionButton(
+                title: isFollowed ? "Following" : "Follow",
+                systemImage: isFollowed ? "person.fill.checkmark" : "person.badge.plus"
+            ) {
+                toggleFollow(page: page)
+            }
         }
-        .padding(.horizontal)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, AppSpacing.md)
+    }
+
+    /// Popular secondary line: real local play counts when the user has
+    /// played the song, otherwise the artist/duration metadata. Counts come
+    /// from `Library.playCounts` (local listening only); the catalogue
+    /// provides no play counts, and none are fabricated.
+    private func popularSubtitle(for song: Song) -> String {
+        let plays = library.playCount(for: song.videoId)
+        if plays > 0 {
+            let duration = song.durationText.map { " • \($0)" } ?? ""
+            return "\(plays) play\(plays == 1 ? "" : "s")\(duration)"
+        }
+        return [song.artist, song.durationText].compactMap { $0 }.joined(separator: " • ")
+    }
+
+    private func toggleFollow(page: ArtistPage) {
+        Haptics.impact(.light)
+        library.toggleSavedArtist(SavedArtist(
+            browseId: browseId,
+            name: page.name ?? "",
+            thumbnailUrl: page.thumbnailUrl
+        ))
     }
 
     private func load(forceRefresh: Bool = false) async {
@@ -469,11 +600,60 @@ struct ArtistView: View {
         }
     }
 
-    private func extractHeaderTint(from urlString: String?) async {
+    private func extractHeaderPalette(from urlString: String?) async {
         guard artworkColors else {
             headerTint = nil
+            headerSecondaryTint = nil
             return
         }
-        headerTint = await ArtworkColorExtractor.shared.dominantColor(forArtwork: urlString)
+        async let dominant = ArtworkColorExtractor.shared.dominantColor(forArtwork: urlString)
+        async let secondary = ArtworkColorExtractor.shared.secondaryColor(forArtwork: urlString)
+        headerTint = await dominant
+        headerSecondaryTint = await secondary
+    }
+}
+
+/// Artist backdrop: dominant + secondary artwork tints dissolving into the
+/// app background, following the `ArtworkBackdrop` pattern in
+/// `LiquidGlass.swift` (same cached extraction, no extra image analysis
+/// during rendering). Parameterised on the two tints so playlist and other
+/// `ArtworkBackdrop` call sites are untouched.
+private struct ArtistBackdropBoost: View {
+    let tint: Color?
+    let secondaryTint: Color?
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        ZStack {
+            AppTheme.background
+            if !reduceTransparency {
+                let strength = colorScheme == .dark ? 1.0 : 0.68
+                if let secondaryTint {
+                    RadialGradient(
+                        colors: [secondaryTint.opacity(0.38 * strength), .clear],
+                        center: .topTrailing,
+                        startRadius: 0,
+                        endRadius: 480
+                    )
+                }
+                if let tint {
+                    LinearGradient(
+                        stops: [
+                            .init(color: tint.opacity(0.50 * strength), location: 0),
+                            .init(color: tint.opacity(0.32 * strength), location: 0.3),
+                            .init(color: tint.opacity(0.16 * strength), location: 0.6),
+                            .init(color: tint.opacity(0.05 * strength), location: 0.85),
+                            .init(color: tint.opacity(0), location: 1),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .animation(.easeInOut(duration: 0.45), value: tint)
     }
 }
