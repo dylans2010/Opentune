@@ -607,10 +607,6 @@ struct LibraryView: View {
                 }
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
-
-                TransferOnboardingCard()
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
             }
         }
         .listStyle(.plain)

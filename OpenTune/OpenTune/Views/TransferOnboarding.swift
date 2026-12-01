@@ -54,39 +54,3 @@ struct TransferOnboardingSheet: View {
         }
     }
 }
-
-struct TransferOnboardingCard: View {
-    @EnvironmentObject private var openShare: OpenShareCenter
-
-    var body: some View {
-        Button {
-            Haptics.selection()
-            openShare.present()
-        } label: {
-            HStack(spacing: AppSpacing.sm) {
-                Image(systemName: "arrow.left.arrow.right.circle.fill")
-                    .font(.title)
-                    .foregroundStyle(AppTheme.accent)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Bring your playlists to OpenTune")
-                        .font(.headline)
-                        .foregroundStyle(AppTheme.primaryText)
-                    Text("Import from Apple Music, Spotify, a link or a file.")
-                        .font(.subheadline)
-                        .foregroundStyle(AppTheme.subtle)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.forward")
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.subtle)
-                    .accessibilityHidden(true)
-            }
-            .padding(AppSpacing.md)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
-        .accessibilityHint("Opens Open Share transfer")
-    }
-}
