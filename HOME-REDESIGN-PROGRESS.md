@@ -92,7 +92,7 @@
 - `7075c4a3` — Integration: Sing bypass fixes, lyric-prep call-ins, transition summary (local `3230a253`, same tree). Pushed without checkout reset.
 - `12f40f28` — UI sweep K3 (settings + statistics): 10 visual defects fixed (local `37fb27ce`, same tree). Pushed without checkout reset.
 - `bf8065b5` — UI sweep K1 (main flows): 4 visual defects fixed (local `0cf53549`, same tree). Pushed without checkout reset.
-- `PENDING` — UI sweep K2 (intelligence/audio/offline/sing): 5 visual defects fixed. To be added after push; final remote SHA in the report.
+- `48e9de84` — UI sweep K2 (intelligence/audio/offline/sing): 5 visual defects fixed (local `33f57afc`, same tree). Pushed without checkout reset. **FINAL: remote `main` is `48e9de84`; all 12 slices landed (nav, DJ/Generate, Transitions, Home, Lyrics, Library/ZIP/Playlist, Downloads, Sing, Integration, UI sweep K1/K2/K3). 19 UI defects fixed in the sweep. Local checkout reset to `origin/main` after this commit; tree clean.**
 
 ## Remaining limitations / Mac-gate items
 
