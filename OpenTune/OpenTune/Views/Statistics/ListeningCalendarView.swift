@@ -14,6 +14,7 @@ struct ListeningCalendarView: View {
 
     @State private var month = StatisticsPeriod.month(containing: StatisticsDay.today())
     @State private var selectedDay: Int? = StatisticsDay.today()
+    @Environment(\.colorScheme) private var colorScheme
 
     private var today: Int { StatisticsDay.today() }
 
@@ -65,6 +66,35 @@ struct ListeningCalendarView: View {
         return 0.25 + 0.75 * min(1, ratio)
     }
 
+    /// Day numbers sit on an accent fill whose opacity tracks activity, so neither
+    /// white nor label text reads at every strength, accent and mode: with the
+    /// default crimson accent in light mode white is only 2.2:1 at mid strength
+    /// (label text is 9.5:1), while at full strength in dark mode label text wins
+    /// again. Resolve the actual blended fill and use whichever reads better.
+    private func dayNumberColor(strength: Double, isFuture: Bool) -> Color {
+        if isFuture { return AppTheme.tertiaryText }
+        let traits = UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, alpha: CGFloat = 0
+        let accent = UIColor(AppTheme.accent).resolvedColor(with: traits)
+        let card = UIColor.secondarySystemGroupedBackground.resolvedColor(with: traits)
+        guard accent.getRed(&r, green: &g, blue: &b, alpha: &alpha) else { return AppTheme.primaryText }
+        var cr: CGFloat = 0, cg: CGFloat = 0, cb: CGFloat = 0
+        guard card.getRed(&cr, green: &cg, blue: &cb, alpha: &alpha) else { return AppTheme.primaryText }
+        let s = CGFloat(strength)
+        let fill = (red: r * s + cr * (1 - s), green: g * s + cg * (1 - s), blue: b * s + cb * (1 - s))
+        func linearized(_ v: CGFloat) -> CGFloat { v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        func luminance(_ c: (red: CGFloat, green: CGFloat, blue: CGFloat)) -> CGFloat {
+            0.2126 * linearized(c.red) + 0.7152 * linearized(c.green) + 0.0722 * linearized(c.blue)
+        }
+        let fillLuminance = luminance(fill)
+        let label = UIColor.label.resolvedColor(with: traits)
+        var lr: CGFloat = 0, lg: CGFloat = 0, lb: CGFloat = 0
+        guard label.getRed(&lr, green: &lg, blue: &lb, alpha: &alpha) else { return AppTheme.primaryText }
+        let labelLuminance = luminance((red: lr, green: lg, blue: lb))
+        func contrast(_ a: CGFloat, _ b: CGFloat) -> CGFloat { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
+        return contrast(1, fillLuminance) >= contrast(labelLuminance, fillLuminance) ? .white : AppTheme.primaryText
+    }
+
     private func selectionDescription(_ cells: [Cell]) -> String {
         guard let cell = cells.first(where: { $0.day == selectedDay }) else { return String(localized: "No day selected") }
         let detail = cell.activity.map { "\(StatFormat.duration($0.listenedMs)), \(StatFormat.plays($0.plays))" }
@@ -102,7 +132,7 @@ struct ListeningCalendarView: View {
                 .annotation(position: .overlay) {
                     Text("\(cell.day - month.startDay + 1)")
                         .font(.caption.weight(cell.day == selectedDay ? .bold : .regular).monospacedDigit())
-                        .foregroundStyle(strength > 0.6 ? Color.white : (cell.day > today ? AppTheme.tertiaryText : AppTheme.primaryText))
+                        .foregroundStyle(dayNumberColor(strength: strength, isFuture: cell.day > today))
                         .underline(cell.day == selectedDay)
                 }
                 .accessibilityLabel(StatFormat.day(cell.day, weekday: true))
@@ -155,6 +185,8 @@ struct ListeningCalendarView: View {
                 Spacer()
                 Text("\(StatFormat.duration(total)) · \(StatFormat.plays(plays))")
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
             .font(.caption2)
             .foregroundStyle(AppTheme.subtle)

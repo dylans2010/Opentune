@@ -37,6 +37,13 @@ struct IntelligentDownloadsSettingsView: View {
                 Text("When this is on, OpenTune downloads music you are likely to play so it is ready offline, using only your own listening activity on this device. It is off until you turn it on.")
             }
 
+            if !coordinator.isLoaded {
+                Section {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                }
+            }
+
             if preferences.isEnabled {
                 statusSection
                 sourcesSection

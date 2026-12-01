@@ -287,6 +287,8 @@ struct MoodStationDetailView: View {
                     .buttonBorderShape(.capsule)
                     .controlSize(.small)
                     .font(.footnote.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 }
                 .listRowBackground(Color.clear)
             } header: {

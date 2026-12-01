@@ -15,6 +15,9 @@ struct DJView: View {
     @FocusState private var instructionFocused: Bool
     @State private var instruction = ""
     @State private var savedPlaylistID: String?
+    /// Mirrors SongRow's artwork width so the reason/thumbs row under each upcoming
+    /// song stays aligned with the song text at every Dynamic Type size.
+    @ScaledMetric(relativeTo: .body) private var upcomingIndent: CGFloat = 50
 
     private static let suggestions = [
         "Play something energetic",
@@ -152,7 +155,7 @@ struct DJView: View {
                         .multilineTextAlignment(.center)
                 }
                 if !directionTags.isEmpty {
-                    HStack(spacing: AppSpacing.xs) {
+                    CentredFlowLayout(spacing: AppSpacing.xs) {
                         ForEach(directionTags, id: \.self) { tag in
                             Text(tag)
                                 .font(.caption.weight(.semibold))
@@ -494,7 +497,7 @@ struct DJView: View {
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Less like \(entry.song.title)")
                             }
-                            .padding(.leading, 62)
+                            .padding(.leading, upcomingIndent + AppSpacing.sm)
                         }
                         .padding(.horizontal, AppSpacing.xs)
                     }
@@ -555,5 +558,63 @@ struct DJEntryCard: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(session.isActive ? "DJ, playing \(session.direction.title)" : "DJ")
         .accessibilityHint("Opens your personal DJ")
+    }
+}
+
+/// Lays children out in centred rows, wrapping when a row runs out of width.
+/// The DJ direction tags (mood + genres + decade + artists) can be six chips at
+/// once, which a plain HStack clips off the sides — at large Dynamic Type sizes
+/// even three chips overflow.
+private struct CentredFlowLayout: Layout {
+    var spacing: CGFloat = 8
+
+    private struct Row {
+        var indices: [Int] = []
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+    }
+
+    private func rows(for proposal: ProposedViewSize, subviews: Subviews) -> [Row] {
+        let maxWidth = proposal.width ?? .infinity
+        var rows: [Row] = []
+        var current = Row()
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            let width = current.indices.isEmpty ? size.width : current.width + spacing + size.width
+            if width > maxWidth, !current.indices.isEmpty {
+                rows.append(current)
+                current = Row(indices: [index], width: size.width, height: size.height)
+            } else {
+                current.indices.append(index)
+                current.width = width
+                current.height = max(current.height, size.height)
+            }
+        }
+        if !current.indices.isEmpty { rows.append(current) }
+        return rows
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = rows(for: proposal, subviews: subviews)
+        let width = rows.map(\.width).max() ?? 0
+        let height = rows.reduce(0) { $0 + $1.height } + CGFloat(max(0, rows.count - 1)) * spacing
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let rows = rows(for: proposal, subviews: subviews)
+        var y = bounds.minY
+        for row in rows {
+            var x = bounds.minX + (bounds.width - row.width) / 2
+            for index in row.indices {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(
+                    at: CGPoint(x: x, y: y + (row.height - size.height) / 2),
+                    proposal: .unspecified
+                )
+                x += size.width + spacing
+            }
+            y += row.height + spacing
+        }
     }
 }

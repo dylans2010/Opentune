@@ -64,7 +64,7 @@
 | H — Transition Studio | Automatic transitions for every eligible pair | DONE — committed locally, push held until all writers finish | — |
 | I — Sing repair | Root cause + DSP pipeline fix + real inference verification path | DONE — committed, pushing now | — |
 | J — Integration + performance | Shared architecture, concurrency, caching, regression, final acceptance | DONE — pushed as `7075c4a3` | — |
-| K — EVERY-UI sweep (Dylan, 2026-11-30 22:40 — all-night scope) | Code audit of EVERY View .swift file (54 files found under OpenTune/OpenTune/Views), checking layout, safe areas, light/dark, truncation, spacing, alignment, Liquid Glass usage, empty/loading/error states, Dynamic Type, clean/simple consistency; fix real visual defects in slices on main | RUNNING — K3 + K1 done + pushed (14 defects); K2 still running | — |
+| K — EVERY-UI sweep (Dylan, 2026-11-30 22:40 — all-night scope) | Code audit of EVERY View .swift file (54 files found under OpenTune/OpenTune/Views), checking layout, safe areas, light/dark, truncation, spacing, alignment, Liquid Glass usage, empty/loading/error states, Dynamic Type, clean/simple consistency; fix real visual defects in slices on main | DONE — K1/K2/K3 all pushed (19 defects total) | — |
 
 ## Artist View audit — owed decisions (Dylan, 2026-11-30 22:40 — do NOT default)
 
@@ -89,7 +89,10 @@
 - `2a09258e` — Library: remove dashboard cards, ZIP import, playlist backdrops + search (local `e1a881bb`, same tree). Pushed without checkout reset (writers still running). ZIP library: ZIPFoundation 0.9.21, MIT.
 - `73daaa70` — Downloads: genuine background URLSession transfers, persistent queue (local `d8dab9d2`, same tree). Pushed without checkout reset (writers still running).
 - `6c301ce4` — Sing: Bluestein FFT repairs 6144-bin UVR path, real model contract (local `f20ab1a8`, same tree). Pushed without checkout reset.
-- `7075c4a3` — Integration: Sing bypass fixes, lyric-prep call-ins, transition summary (local `3230a253`, same tree). Pushed without checkout reset. Remote `main` is now `7075c4a3`; working tree clean.
+- `7075c4a3` — Integration: Sing bypass fixes, lyric-prep call-ins, transition summary (local `3230a253`, same tree). Pushed without checkout reset.
+- `12f40f28` — UI sweep K3 (settings + statistics): 10 visual defects fixed (local `37fb27ce`, same tree). Pushed without checkout reset.
+- `bf8065b5` — UI sweep K1 (main flows): 4 visual defects fixed (local `0cf53549`, same tree). Pushed without checkout reset.
+- `PENDING` — UI sweep K2 (intelligence/audio/offline/sing): 5 visual defects fixed. To be added after push; final remote SHA in the report.
 
 ## Remaining limitations / Mac-gate items
 
