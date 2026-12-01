@@ -8,6 +8,7 @@ struct IntelligentDownloadsSettingsView: View {
 
     @State private var showingPlaylists = false
     @State private var confirmRemoveAll = false
+    @State private var isEditingSourceOrder = false
 
     private var preferences: IntelligentDownloadPreferences { coordinator.preferences }
 
@@ -176,10 +177,20 @@ struct IntelligentDownloadsSettingsView: View {
                 }
             }
         } header: {
-            Text("What to Download")
+            HStack {
+                Text("What to Download")
+                Spacer()
+                Button(isEditingSourceOrder ? "Done" : "Edit") {
+                    isEditingSourceOrder.toggle()
+                }
+                .font(.subheadline)
+                .textCase(nil)
+                .foregroundStyle(AppTheme.textAccent)
+            }
         } footer: {
-            Text("Sources higher in the list download first. Touch and hold a source, then drag to change its priority.")
+            Text("Sources higher in the list download first. Tap Edit, then drag a source to change its priority.")
         }
+        .environment(\.editMode, .constant(isEditingSourceOrder ? .active : .inactive))
     }
 
     private var selectedPlaylistSummary: String {

@@ -59,6 +59,7 @@ struct AudioEffectsForm: View {
         .alert("Save Equalizer Preset", isPresented: $showingSavePreset) {
             TextField("Preset name", text: $newName)
             Button("Save") { saveCustomPreset() }
+                .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Saves your current preamp and 10-band EQ curve.")
@@ -71,6 +72,7 @@ struct AudioEffectsForm: View {
                     Haptics.notification(.success)
                 }
             }
+            .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Saves every effect on this page so you can switch back to it or tie it to an output device.")
@@ -143,7 +145,9 @@ struct AudioEffectsForm: View {
                         }
                     }
                 }
-                if profiles.library.profiles.isEmpty {
+                if !profiles.isLoaded {
+                    Text("Loading…")
+                } else if profiles.library.profiles.isEmpty {
                     Text("No saved profiles")
                 }
             } label: {
@@ -531,6 +535,7 @@ struct IntelligentVolumeSection: View {
                     LabeledContent("This Song") {
                         Text(statusText)
                             .multilineTextAlignment(.trailing)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .font(.subheadline)
                     if let request = analysisRequest {
@@ -617,14 +622,19 @@ struct AudioOutputProfilesView: View {
                 } header: {
                     Text("Current Output")
                 } footer: {
-                    Text(profiles.library.profiles.isEmpty
-                        ? "Save a profile first, then choose it here to use it whenever this device is connected."
-                        : "The chosen profile is applied automatically whenever audio plays through this device.")
+                    Text(!profiles.isLoaded
+                        ? "Loading saved profiles…"
+                        : (profiles.library.profiles.isEmpty
+                            ? "Save a profile first, then choose it here to use it whenever this device is connected."
+                            : "The chosen profile is applied automatically whenever audio plays through this device."))
                 }
             }
 
             Section("Saved Profiles") {
-                if profiles.library.profiles.isEmpty {
+                if !profiles.isLoaded {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                } else if profiles.library.profiles.isEmpty {
                     Text("No saved profiles yet. Use “Save as New Profile” on the Audio Effects page.")
                         .font(.subheadline)
                         .foregroundStyle(AppTheme.subtle)
@@ -691,7 +701,7 @@ struct AudioOutputProfilesView: View {
                 Section("Devices") {
                     ForEach(profiles.library.assignments) { assignment in
                         LabeledContent {
-                            Text(profiles.library.profile(assignment.profileId)?.name ?? "")
+                            Text(profiles.library.profile(assignment.profileId)?.name ?? String(localized: "Deleted profile"))
                         } label: {
                             Label(assignment.routeName, systemImage: AudioOutputRoute.symbol(forPortType: assignment.portType))
                         }

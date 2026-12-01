@@ -71,13 +71,18 @@ struct SingContentView: View {
             }
 
             Section {
-                LabeledContent("Songs with separated vocals", value: "\(viewModel.stemsCount)")
-                LabeledContent("Separated audio", value: viewModel.stemsSizeText)
-                LabeledContent("Downloaded models", value: viewModel.modelsSizeText)
-                if viewModel.stemsCount > 0 {
-                    Button("Delete Separated Audio", role: .destructive) {
-                        confirmDeleteStems = true
+                if viewModel.isLoaded {
+                    LabeledContent("Songs with separated vocals", value: "\(viewModel.stemsCount)")
+                    LabeledContent("Separated audio", value: viewModel.stemsSizeText)
+                    LabeledContent("Downloaded models", value: viewModel.modelsSizeText)
+                    if viewModel.stemsCount > 0 {
+                        Button("Delete Separated Audio", role: .destructive) {
+                            confirmDeleteStems = true
+                        }
                     }
+                } else {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
                 }
             } header: {
                 Text("Storage")
@@ -141,6 +146,8 @@ struct SingContentView: View {
                 }
                 Spacer(minLength: 0)
                 modelAction(descriptor, state: state)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             switch state {
             case .downloading(let progress):
@@ -150,7 +157,7 @@ struct SingContentView: View {
             case .failed(let error):
                 Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(AppTheme.destructive)
             case .ready, .notDownloaded:
                 EmptyView()
             }
@@ -212,6 +219,7 @@ final class SingViewModel: ObservableObject {
     @Published private(set) var stemsSizeBytes: Int64 = 0
     @Published private(set) var stemsCount: Int = 0
     @Published private(set) var modelsSizeBytes: Int64 = 0
+    @Published private(set) var isLoaded = false
 
     private let manager = SingModelManager.shared
     private let cache = SingStemCache.shared
@@ -231,6 +239,7 @@ final class SingViewModel: ObservableObject {
         stemsSizeBytes = await cache.totalSizeBytes()
         stemsCount = await cache.entryCount()
         modelsSizeBytes = manager.totalSizeBytes()
+        isLoaded = true
     }
 
     func download(_ descriptor: SingModelDescriptor) {

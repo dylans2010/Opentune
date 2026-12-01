@@ -58,8 +58,8 @@ struct OfflineMixSection: View {
                     .buttonStyle(.plain)
                 }
             }
-            .task { store.activate() }
         }
+        .task { store.activate() }
     }
 }
 
@@ -113,12 +113,15 @@ struct OfflineMixListView: View {
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    store.refresh(force: true)
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
+                if store.isRefreshing {
+                    ProgressView()
+                } else {
+                    Button {
+                        store.refresh(force: true)
+                    } label: {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                    }
                 }
-                .disabled(store.isRefreshing)
             }
         }
         .task { store.activate() }
