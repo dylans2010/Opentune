@@ -165,6 +165,25 @@ public enum MotionArtworkPolicy {
         return "albumname:\(name)|\(title)"
     }
 
+    public static func artistKey(browseId: String?) -> String? {
+        guard let id = browseId?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty else { return nil }
+        return "artist:\(id)"
+    }
+
+    public static func artistNameKey(_ name: String?) -> String? {
+        guard let name else { return nil }
+        let normalized = normalize(name)
+        guard !normalized.isEmpty else { return nil }
+        return "artistname:\(normalized)"
+    }
+
+    /// Lookup keys for an artist-level motion-artwork request (e.g. an immersive
+    /// artist header). A record matches only when it was installed with one of
+    /// these keys; the header's static artwork is always shown first.
+    public static func artistKeys(browseId: String?, name: String?) -> [String] {
+        unique([artistKey(browseId: browseId), artistNameKey(name)])
+    }
+
     public static func lookupKeys(for song: Song) -> [String] {
         unique([songKey(song.videoId), albumKey(albumId: song.albumId), albumNameKey(artist: song.artist, album: song.albumName)])
     }

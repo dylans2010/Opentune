@@ -205,3 +205,15 @@ private func track(_ id: String, artist: String = "Daft Punk", albumId: String? 
     #expect(legacy.records.first?.previewFileName == nil)
     #expect(try JSONDecoder().decode(MotionArtworkIndex.self, from: Data("{}".utf8)).records.isEmpty)
 }
+
+@Test func motionArtistKeysAreStableAndDeduplicated() {
+    #expect(MotionArtworkPolicy.artistKey(browseId: "UC123") == "artist:UC123")
+    #expect(MotionArtworkPolicy.artistKey(browseId: "  ") == nil)
+    #expect(MotionArtworkPolicy.artistKey(browseId: nil) == nil)
+    #expect(MotionArtworkPolicy.artistNameKey("Daft Punk") == "artistname:daft punk")
+    #expect(MotionArtworkPolicy.artistNameKey("  ") == nil)
+    #expect(MotionArtworkPolicy.artistNameKey(nil) == nil)
+    #expect(MotionArtworkPolicy.artistKeys(browseId: "UC123", name: "Daft Punk") == ["artist:UC123", "artistname:daft punk"])
+    #expect(MotionArtworkPolicy.artistKeys(browseId: nil, name: nil).isEmpty)
+    #expect(MotionArtworkPolicy.artistKeys(browseId: "UC123", name: nil) == ["artist:UC123"])
+}
