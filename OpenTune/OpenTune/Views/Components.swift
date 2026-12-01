@@ -653,6 +653,7 @@ struct FilterChip: View {
                 .foregroundStyle(isSelected ? AppTheme.textAccent : AppTheme.primaryText)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
+                .frame(minHeight: 44)
                 .background(
                     isSelected ? AnyShapeStyle(AppTheme.accent.opacity(0.15)) : AnyShapeStyle(AppTheme.card),
                     in: Capsule()
@@ -785,6 +786,8 @@ struct ShelfSection<Content: View>: View {
                     Button("See All") { seeAll() }
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(AppTheme.textAccent)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                         .accessibilityLabel("See all \(title)")
                 }
             }

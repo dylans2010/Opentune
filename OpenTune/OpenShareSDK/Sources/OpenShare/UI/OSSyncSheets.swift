@@ -427,6 +427,7 @@ struct OSSyncAddLinkSheet: View {
                 Section {
                     if isLoading {
                         ProgressView()
+                            .accessibilityLabel("Loading playlists")
                     } else if playlists.isEmpty {
                         Text("Every playlist in \(model.destinationName) is already linked, or there are none yet.")
                             .foregroundStyle(.secondary)

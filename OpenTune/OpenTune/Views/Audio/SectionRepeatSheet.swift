@@ -202,7 +202,7 @@ private struct BoundaryRow: View {
                             .font(.caption.weight(.semibold).monospacedDigit())
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
-                            .frame(maxWidth: .infinity)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.bordered)
                     .accessibilityLabel(Text(delta < 0 ? "Earlier by \(abs(delta), specifier: "%.1f") seconds" : "Later by \(delta, specifier: "%.1f") seconds"))
@@ -212,7 +212,7 @@ private struct BoundaryRow: View {
                     setHere()
                 } label: {
                     Image(systemName: "scope")
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
                 .accessibilityLabel("Set to current position")

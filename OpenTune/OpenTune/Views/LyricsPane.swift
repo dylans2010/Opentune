@@ -314,7 +314,7 @@ struct LyricsPane: View {
                     }
                     .foregroundStyle(AppTheme.textAccent)
                     .padding(.horizontal, 10)
-                    .frame(minHeight: 34)
+                    .frame(minHeight: 44)
                 }
                 .liquidGlass(in: Capsule(), interactive: true)
                 .accessibilityLabel("Adjust lyrics timing")
@@ -425,7 +425,7 @@ struct LyricsPane: View {
                 Image(systemName: "ellipsis")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppTheme.primaryText)
-                    .frame(width: 34, height: 34)
+                    .frame(width: 44, height: 44)
             }
             .liquidGlass(in: Circle(), interactive: true)
             .accessibilityLabel("Lyrics options")
@@ -448,6 +448,8 @@ struct LyricsPane: View {
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { sectionPick = nil }
             }
             .font(.subheadline.weight(.semibold))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .padding(.horizontal, AppSpacing.sm)
         .padding(.vertical, AppSpacing.xs)
@@ -502,7 +504,7 @@ struct LyricsPane: View {
                 Image(systemName: "music.mic")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppTheme.primaryText)
-                    .frame(width: 34, height: 34)
+                    .frame(width: 44, height: 44)
             }
             .liquidGlass(in: Circle(), interactive: true)
             .accessibilityLabel("Sing settings")
@@ -542,6 +544,8 @@ struct LyricsPane: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(AppTheme.subtle)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Clear search")
             }
@@ -562,7 +566,7 @@ struct LyricsPane: View {
                 Label("-0.25s", systemImage: "minus")
                     .labelStyle(.iconOnly)
                     .font(.subheadline.weight(.bold))
-                    .frame(width: 32, height: 32)
+                    .frame(width: 44, height: 44)
             }
             .disabled(currentOffset <= Self.minOffsetMs)
             .liquidGlassButton(prominent: false)
@@ -587,7 +591,7 @@ struct LyricsPane: View {
                 Label("+0.25s", systemImage: "plus")
                     .labelStyle(.iconOnly)
                     .font(.subheadline.weight(.bold))
-                    .frame(width: 32, height: 32)
+                    .frame(width: 44, height: 44)
             }
             .disabled(currentOffset >= Self.maxOffsetMs)
             .liquidGlassButton(prominent: false)
@@ -601,6 +605,8 @@ struct LyricsPane: View {
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(AppTheme.textAccent)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
                 .accessibilityLabel("Reset sync offset to zero")
             }
         }
@@ -736,7 +742,7 @@ struct LyricsPane: View {
                             Image(systemName: "arrow.up.to.line")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(AppTheme.primaryText)
-                                .frame(width: 34, height: 34)
+                                .frame(width: 44, height: 44)
                         }
                         .liquidGlass(in: Circle(), interactive: true)
                         .padding(.bottom, AppSpacing.md)
@@ -952,7 +958,7 @@ struct LyricsPane: View {
                 Image(systemName: "flag")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(AppTheme.subtle)
-                    .frame(width: 34, height: 34)
+                    .frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Report a Problem")

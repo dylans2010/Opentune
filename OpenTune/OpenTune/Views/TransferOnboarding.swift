@@ -36,14 +36,14 @@ struct TransferOnboardingSheet: View {
                         Button {
                             startOpenShare()
                         } label: {
-                            Label(OpenShareEntry.title, systemImage: OpenShareEntry.symbol).frame(maxWidth: .infinity)
+                            Label(OpenShareEntry.title, systemImage: OpenShareEntry.symbol).frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .liquidGlassButton(prominent: true)
                         .keyboardShortcut(.defaultAction)
                         Button {
                             dismiss()
                         } label: {
-                            Text("Not Now").frame(maxWidth: .infinity)
+                            Text("Not Now").frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .liquidGlassButton()
                         .keyboardShortcut(.cancelAction)

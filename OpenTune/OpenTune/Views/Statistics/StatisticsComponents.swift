@@ -95,11 +95,13 @@ struct StatisticsLoader<Key: Hashable & Sendable, Value: Sendable, Content: View
     private struct Trigger: Hashable {
         let key: Key
         let revision: Int
+        let retry: Int
     }
 
     @ObservedObject private var statistics = ListeningStatisticsManager.shared
     @State private var value: Value?
     @State private var failed = false
+    @State private var retryNonce = 0
 
     private let key: Key
     private let load: @Sendable (ListeningStatisticsStore) async throws -> Value
@@ -124,13 +126,20 @@ struct StatisticsLoader<Key: Hashable & Sendable, Value: Sendable, Content: View
                     "Statistics couldn't be loaded",
                     systemImage: "exclamationmark.triangle",
                     description: Text("The listening statistics on this device couldn't be read. Try again in a moment.")
-                )
+                ) {
+                    Button("Try Again") {
+                        failed = false
+                        retryNonce += 1
+                    }
+                    .buttonStyle(.bordered)
+                }
             } else {
                 ProgressView()
                     .frame(maxWidth: .infinity, minHeight: 120)
+                    .accessibilityLabel("Loading statistics")
             }
         }
-        .task(id: Trigger(key: key, revision: statistics.revision)) {
+        .task(id: Trigger(key: key, revision: statistics.revision, retry: retryNonce)) {
             await statistics.prepareForDisplay()
             do {
                 let loaded = try await load(statistics.store)

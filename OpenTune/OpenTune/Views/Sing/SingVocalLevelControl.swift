@@ -21,6 +21,7 @@ struct SingVocalLevelControl: View {
                 Label("Use Separated Vocals", systemImage: "music.mic")
             }
             .buttonStyle(.bordered)
+            .controlSize(.large)
         case .notSeparated:
             switch player.singEligibility {
             case .eligible:
@@ -30,6 +31,7 @@ struct SingVocalLevelControl: View {
                     Label("Separate Vocals", systemImage: "music.mic")
                 }
                 .buttonStyle(.bordered)
+                .controlSize(.large)
             case .noSong:
                 Text("Play a song to separate its vocals.")
                     .font(.subheadline)
@@ -79,6 +81,8 @@ struct SingVocalLevelControl: View {
                 player.disableSingForCurrentSong()
             }
             .font(.caption)
+            .frame(minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
         }
     }
 
@@ -105,17 +109,19 @@ struct SingVocalLevelControl: View {
         VStack(alignment: .leading, spacing: 4) {
             Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
                 .font(.subheadline)
-                .foregroundStyle(.red)
+                .foregroundStyle(AppTheme.destructive)
             if case .modelNotReady = error, let onOpenSingSettings {
                 Button("Open Sing Settings") {
                     onOpenSingSettings()
                 }
                 .buttonStyle(.bordered)
+                .controlSize(.large)
             } else {
                 Button("Try Again") {
                     player.separateVocalsForCurrentSong()
                 }
                 .buttonStyle(.bordered)
+                .controlSize(.large)
             }
         }
     }

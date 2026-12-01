@@ -81,7 +81,7 @@ struct PlaylistExpansionSection: View {
                     }
                 }
                 .foregroundStyle(AppTheme.primaryText)
-                .frame(width: 36, height: 36)
+                .frame(width: 44, height: 44)
                 .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -112,7 +112,7 @@ struct PlaylistExpansionSection: View {
                     .font(.title2)
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(added ? AppTheme.subtle : AppTheme.textAccent)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

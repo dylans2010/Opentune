@@ -14,8 +14,12 @@ struct ShuffleModeMenuItems: View {
         }
         Section {
             Toggle(isOn: $controller.includeRecommendations) {
-                Text("Include Recommendations")
-                Text("Adds a few related songs from outside this list")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Include Recommendations")
+                    Text("Adds a few related songs from outside this list")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             .disabled(player.shuffleMode != .intelligent)
         }
