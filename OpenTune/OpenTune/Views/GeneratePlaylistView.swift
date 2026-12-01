@@ -466,7 +466,7 @@ struct GeneratePlaylistView: View {
 
                 LazyVStack(spacing: AppSpacing.sm) {
                     ForEach(result.songs.indexed) { entry in
-                        songRow(entry.song, index: entry.index)
+                        songRow(entry.song)
                     }
                 }
             }
@@ -538,12 +538,11 @@ struct GeneratePlaylistView: View {
         }
     }
 
-    private func songRow(_ song: Song, index: Int) -> some View {
-        HStack(spacing: AppSpacing.sm) {
-            Text("\(index + 1)")
-                .font(.subheadline.monospacedDigit())
-                .foregroundStyle(AppTheme.subtle)
-                .frame(minWidth: 20)
+    private func songRow(_ song: Song) -> some View {
+        // No track-number column: the row already carries artwork, title,
+        // preview, replace, remove and the song menu, which left ~47pt for
+        // the title on a 375pt phone. Order is still evident from position.
+        HStack(spacing: AppSpacing.xs) {
             Artwork(url: song.thumbnailUrl)
                 .frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: 2) {

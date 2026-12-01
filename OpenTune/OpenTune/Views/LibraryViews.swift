@@ -1959,7 +1959,7 @@ struct AutomaticDownloadMark: View {
         if index.ids.contains(videoId) {
             Image(systemName: "sparkles")
                 .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(AppTheme.onAccentGlyph)
                 .padding(3)
                 .background(AppTheme.accent, in: Circle())
                 .offset(x: -4, y: 2)

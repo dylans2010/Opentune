@@ -650,7 +650,7 @@ struct SearchView: View {
                                 .background(AppTheme.accent, in: Circle())
                         }
                         .buttonStyle(.plain)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppTheme.onAccentGlyph)
                         .accessibilityLabel("Play \(primarySongs.count) songs")
                     }
                 }

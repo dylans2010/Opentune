@@ -140,7 +140,7 @@ struct PredictiveSuggestionCard: View {
                     } label: {
                         Image(systemName: "play.fill")
                             .font(.body.weight(.bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AppTheme.onAccentGlyph)
                             .frame(width: 44, height: 44)
                             .background(AppTheme.accent, in: Circle())
                             .shadow(color: .black.opacity(0.3), radius: 6, y: 2)

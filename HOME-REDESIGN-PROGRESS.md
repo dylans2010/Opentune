@@ -64,7 +64,7 @@
 | H — Transition Studio | Automatic transitions for every eligible pair | DONE — committed locally, push held until all writers finish | — |
 | I — Sing repair | Root cause + DSP pipeline fix + real inference verification path | DONE — committed, pushing now | — |
 | J — Integration + performance | Shared architecture, concurrency, caching, regression, final acceptance | DONE — pushed as `7075c4a3` | — |
-| K — EVERY-UI sweep (Dylan, 2026-11-30 22:40 — all-night scope) | Code audit of EVERY View .swift file (54 files found under OpenTune/OpenTune/Views), checking layout, safe areas, light/dark, truncation, spacing, alignment, Liquid Glass usage, empty/loading/error states, Dynamic Type, clean/simple consistency; fix real visual defects in slices on main | RUNNING — K3 done + pushed (10 defects); K1 + K2 still running | — |
+| K — EVERY-UI sweep (Dylan, 2026-11-30 22:40 — all-night scope) | Code audit of EVERY View .swift file (54 files found under OpenTune/OpenTune/Views), checking layout, safe areas, light/dark, truncation, spacing, alignment, Liquid Glass usage, empty/loading/error states, Dynamic Type, clean/simple consistency; fix real visual defects in slices on main | RUNNING — K3 + K1 done + pushed (14 defects); K2 still running | — |
 
 ## Artist View audit — owed decisions (Dylan, 2026-11-30 22:40 — do NOT default)
 

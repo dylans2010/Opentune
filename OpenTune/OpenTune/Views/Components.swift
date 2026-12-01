@@ -9,6 +9,28 @@ enum Theme {
     static var subtle: Color { AppTheme.subtle }
 }
 
+extension AppTheme {
+    /// Glyph color that stays readable on a solid `accent` fill. Accent
+    /// presets are fixed RGB (they do not adapt to the color scheme), so the
+    /// choice is trait-independent. White keeps at least 3:1 contrast only
+    /// while the accent's relative luminance is at or below 0.30; lighter
+    /// presets (lime, gold, amber, mint, teal, cyan, sky, coral, orange,
+    /// emerald) drop to ~2:1, so they get a near-black glyph instead. Use
+    /// for any glyph or small icon drawn directly on `AppTheme.accent` — not
+    /// for glyphs on accent-tinted glass, where the effective background is
+    /// the tint blended with the backdrop, not the accent itself.
+    static var onAccentGlyph: Color {
+        let ui = UIColor(accent)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard ui.getRed(&r, green: &g, blue: &b, alpha: &a) else { return .white }
+        func linearized(_ c: CGFloat) -> CGFloat {
+            c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linearized(r) + 0.7152 * linearized(g) + 0.0722 * linearized(b)
+        return luminance > 0.30 ? .black : .white
+    }
+}
+
 enum Route: Hashable {
     case collection(browseId: String, title: String?)
     case artist(browseId: String)
