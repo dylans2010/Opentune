@@ -14,6 +14,13 @@ final class DJSession: ObservableObject {
     @Published private(set) var current: Song?
     @Published private(set) var upcoming: [Song] = []
     @Published private(set) var message: String?
+    @Published private(set) var restorableDirection: DJDirection?
+    @Published private(set) var restorablePicks: [DJPick] = []
+
+    /// A previous session whose queue survived relaunch: the player queue is gone, but the
+    /// direction and the picks that were still queued are persisted. Offered as an explicit
+    /// "resume" — never auto-played, so a relaunch never interrupts anything.
+    var hasRestorableSession: Bool { !isActive && !restorablePicks.isEmpty }
     @Published var showsExplanations: Bool = UserDefaults.standard.object(forKey: DJSession.explanationsKey) as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsExplanations, forKey: Self.explanationsKey) }
     }
@@ -68,6 +75,36 @@ final class DJSession: ObservableObject {
                   let self, !self.isActive, self.task == nil else { return }
             self.direction = state.direction
             self.variation = state.variation
+            // Only offer a resume for a recent session; a week-old queue is stale taste.
+            guard !state.picks.isEmpty, Date().timeIntervalSince(state.savedAt) < 7 * 86_400 else { return }
+            self.restorableDirection = state.direction
+            self.restorablePicks = state.picks
+        }
+    }
+
+    /// Replays a restored session: the persisted picks become the new queue, with their
+    /// explanations, so the session continues where it left off instead of starting over.
+    func resumeRestoredSession() {
+        guard !isActive, let player, !restorablePicks.isEmpty else { return }
+        let picks = restorablePicks
+        let songs = picks.map(\.song)
+        if let direction = restorableDirection { self.direction = direction }
+        restorablePicks = []
+        restorableDirection = nil
+        for pick in picks { self.picks[pick.id] = pick }
+        sessionIds = Set(songs.map(\.videoId))
+        player.play(songs)
+        isActive = true
+        observeSession()
+        syncQueue()
+        persistState()
+    }
+
+    func dismissRestoredSession() {
+        restorablePicks = []
+        restorableDirection = nil
+        Task.detached(priority: .utility) {
+            await IntelligenceFeatureCache.shared.remove(key: DJSession.stateKey)
         }
     }
 
@@ -112,6 +149,8 @@ final class DJSession: ObservableObject {
         upcoming = []
         current = nil
         message = nil
+        restorablePicks = []
+        restorableDirection = nil
     }
 
     func more(like song: Song) {
@@ -144,6 +183,8 @@ final class DJSession: ObservableObject {
 
     private func run(_ request: Request, mode: Mode) {
         guard let player, let library else { return }
+        restorablePicks = []
+        restorableDirection = nil
         generation += 1
         let token = generation
         task?.cancel()
@@ -273,8 +314,13 @@ final class DJSession: ObservableObject {
     }
 
     private func persistState() {
+        var storedPicks = upcoming.compactMap { picks[$0.videoId] }
+        // Keep the song that was playing at the head of the restored queue.
+        if let current, let pick = picks[current.videoId], !storedPicks.contains(where: { $0.id == pick.id }) {
+            storedPicks.insert(pick, at: 0)
+        }
         let state = DJSessionState(
-            direction: direction, picks: upcoming.compactMap { picks[$0.videoId] }, signals: signals, variation: variation, savedAt: Date()
+            direction: direction, picks: storedPicks, signals: signals, variation: variation, savedAt: Date()
         )
         Task.detached(priority: .utility) {
             await IntelligenceFeatureCache.shared.store(state, key: Self.stateKey)

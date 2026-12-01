@@ -130,14 +130,17 @@ public enum PlaylistGenerator {
         _ request: PlaylistGenerationRequest,
         in store: LibraryStore,
         source: RecommendationCatalogSource = InnertubeRecommendationSource(),
-        now: Date = Date()
+        now: Date = Date(),
+        progress: (@Sendable (Double) -> Void)? = nil
     ) async -> GeneratedPlaylist {
         guard request.hasContent else {
             return GeneratedPlaylist(title: "", summary: "", songs: [], note: "Describe the playlist or pick at least one filter.")
         }
         return await BackgroundWorkCoordinator.shared.run(lane: .intelligence, priority: .userRequested) {
+            progress?(0.05)
             let profile = RecommendationEngine.buildTasteProfile(from: store, now: now)
             let plan = await makePlan(for: request, profile: profile)
+            progress?(0.25)
             let fallback = fallbackQueries(for: request, profile: profile)
             let queries = plan.queries.isEmpty ? fallback : plan.queries
 
@@ -145,6 +148,7 @@ public enum PlaylistGenerator {
             if request.scope != .newMusic {
                 librarySongs = applyFilters(libraryMatches(for: request, in: store, now: now), request: request)
             }
+            progress?(0.4)
 
             var catalogSongs: [Song] = []
             if request.scope != .library {
@@ -157,11 +161,13 @@ public enum PlaylistGenerator {
                     catalogSongs = catalogCandidates(fetched, request: request, profile: profile, seeds: seeds)
                 }
             }
+            progress?(0.75)
 
             if request.scope != .library, !catalogSongs.isEmpty {
                 let memory = await MusicMemoryStore.shared.snapshot()
                 catalogSongs = RecommendationEngine.personalize(catalogSongs, memory: memory, now: now)
             }
+            progress?(0.9)
             var songs = merge(librarySongs, catalogSongs)
             let target = request.length.targetCount ?? plan.count.map { max(minimumSongs, $0) }
             if let target, songs.count > target { songs = Array(songs.prefix(target)) }
@@ -176,8 +182,36 @@ public enum PlaylistGenerator {
             } else if songs.count < minimumSongs {
                 note = "Only \(songs.count) \(songs.count == 1 ? "song" : "songs") matched. Loosen the filters for a fuller playlist."
             }
+            progress?(1.0)
             return GeneratedPlaylist(title: title, summary: summary, songs: songs, usedFoundationModels: plan.usedModel, note: note)
         }
+    }
+
+    /// Finds one replacement for a generated track. Radio siblings of the removed song come first,
+    /// then a search for the same artist; library-only requests stay in the library. Every
+    /// candidate is a real catalogue/library entry, and nil means the caller keeps the original
+    /// track — a failed replacement never drops a song from the preview.
+    public static func replacement(
+        for song: Song,
+        excluding excludedIds: Set<String>,
+        in store: LibraryStore,
+        libraryOnly: Bool = false,
+        source: RecommendationCatalogSource = InnertubeRecommendationSource(),
+        now: Date = Date()
+    ) async -> Song? {
+        let excluded = excludedIds.union([song.videoId])
+        func usable(_ candidate: Song) -> Bool { !candidate.videoId.isEmpty && !excluded.contains(candidate.videoId) }
+        if libraryOnly {
+            let library = LibraryIntelligence.search(song.artist, in: store, now: now).matchedSongs
+                + LibraryIntelligence.search(song.title, in: store, now: now).matchedSongs
+            return library.first(where: usable)
+        }
+        let radio = (try? await source.radio(after: song)) ?? []
+        if let pick = radio.first(where: usable) { return pick }
+        let artist = MusicMemorySnapshot.primaryArtist(song.artist)
+        guard !artist.isEmpty else { return nil }
+        let searched = (try? await source.searchSongCatalog("\(artist) songs")) ?? []
+        return searched.first(where: usable)
     }
 
     static func collect(queries: [String], radioSeeds: [Song], source: RecommendationCatalogSource) async -> [Song] {

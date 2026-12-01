@@ -1,8 +1,14 @@
 import OpenTuneCore
 import SwiftUI
 
+/// DJ is a listening experience, not a chatbot: an artwork-driven session header, the song
+/// that's playing now with transport controls, the queue the DJ is building next, and a
+/// natural-language composer for steering it. Generation never touches the song that's
+/// playing — it only replaces or extends the automatic queue behind it.
 struct DJView: View {
     @ObservedObject private var session = DJSession.shared
+    @EnvironmentObject private var library: Library
+    @EnvironmentObject private var status: NowPlayingStatus
     @PlayerHandle private var player
     @Environment(\.openRoute) private var openRoute
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -20,31 +26,29 @@ struct DJView: View {
     ]
 
     var body: some View {
-        List {
-            hero
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: AppSpacing.md, leading: AppSpacing.md, bottom: AppSpacing.xs, trailing: AppSpacing.md))
-
-            instructionCard
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: AppSpacing.xs, leading: AppSpacing.md, bottom: AppSpacing.xs, trailing: AppSpacing.md))
-
-            if let message = session.message {
-                Label(message, systemImage: "info.circle")
-                    .font(.footnote)
-                    .foregroundStyle(AppTheme.subtle)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+        ScrollView {
+            VStack(alignment: .leading, spacing: AppSpacing.lg) {
+                if session.hasRestorableSession {
+                    restoreBanner
+                }
+                hero
+                if session.isActive {
+                    nowPlayingCard
+                }
+                if let message = session.message {
+                    messageBanner(message)
+                }
+                instructionCard
+                sessionControls
+                if session.isActive {
+                    upcomingSection
+                } else if !session.isGenerating {
+                    aboutCard
+                }
             }
-
-            if session.isActive {
-                upcomingSection
-            }
+            .padding(.horizontal, AppSpacing.md)
+            .padding(.vertical, AppSpacing.md)
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.immediately)
         .bottomScrollClearance()
         .artworkBackdrop(session.isActive ? session.current?.thumbnailUrl : nil)
@@ -73,6 +77,50 @@ struct DJView: View {
         .task { session.restoreIfNeeded() }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: session.isActive)
     }
+
+    // MARK: - Restore
+
+    private var restoreBanner: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            HStack(spacing: AppSpacing.xs) {
+                Image(systemName: "arrow.counterclockwise")
+                    .foregroundStyle(AppTheme.textAccent)
+                Text("Continue your last session?")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppTheme.primaryText)
+                Spacer(minLength: 0)
+                Button {
+                    session.dismissRestoredSession()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppTheme.subtle)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss saved session")
+            }
+            if let direction = session.restorableDirection {
+                Text("\(direction.title) · \(session.restorablePicks.count) \(session.restorablePicks.count == 1 ? "song" : "songs") still queued")
+                    .font(.subheadline)
+                    .foregroundStyle(AppTheme.subtle)
+            }
+            Button {
+                Haptics.impact(.light)
+                session.resumeRestoredSession()
+            } label: {
+                Label("Resume Session", systemImage: "play.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 34)
+            }
+            .liquidGlassButton(prominent: true, tint: AppTheme.accent)
+        }
+        .padding(AppSpacing.md)
+        .intelligenceCard()
+    }
+
+    // MARK: - Hero
 
     private var hero: some View {
         VStack(spacing: AppSpacing.md) {
@@ -103,54 +151,181 @@ struct DJView: View {
                         .foregroundStyle(AppTheme.subtle)
                         .multilineTextAlignment(.center)
                 }
+                if !directionTags.isEmpty {
+                    HStack(spacing: AppSpacing.xs) {
+                        ForEach(directionTags, id: \.self) { tag in
+                            Text(tag)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(AppTheme.textAccent)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(AppTheme.accent.opacity(0.12), in: Capsule())
+                        }
+                    }
+                    .padding(.top, 2)
+                }
                 if session.direction.usedModel {
                     Label("Apple Intelligence", systemImage: "apple.intelligence")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(AppTheme.intelligenceGradient)
                         .padding(.top, 2)
                 }
-            }
-
-            HStack(spacing: AppSpacing.sm) {
-                Button {
-                    Haptics.impact(.light)
-                    if session.isActive { session.regenerate() } else { session.start() }
-                } label: {
+                if session.isGenerating {
                     HStack(spacing: AppSpacing.xs) {
-                        if session.isGenerating {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Image(systemName: session.isActive ? "arrow.triangle.2.circlepath" : "play.fill")
-                        }
-                        Text(session.isActive ? "Regenerate" : "Start DJ")
+                        ProgressView().controlSize(.small)
+                        Text("Finding what's next…")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.subtle)
                     }
-                    .font(.body.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 28)
-                }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .controlSize(.large)
-                .disabled(session.isGenerating)
-
-                if session.isActive {
-                    Button {
-                        save()
-                    } label: {
-                        Image(systemName: savedPlaylistID == nil ? "text.badge.plus" : "checkmark")
-                            .font(.body.weight(.semibold))
-                            .frame(minWidth: 28, minHeight: 28)
-                    }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.circle)
-                    .controlSize(.large)
-                    .disabled(!session.canSave)
-                    .accessibilityLabel(savedPlaylistID == nil ? "Save session as playlist" : "Saved to playlists")
+                    .padding(.top, 2)
+                    .accessibilityLabel("DJ is finding what's next")
                 }
             }
-            .frame(maxWidth: 420)
         }
         .frame(maxWidth: .infinity)
     }
+
+    private var directionTags: [String] {
+        let intent = session.direction.intent
+        var tags: [String] = []
+        if let mood = intent.mood { tags.append(mood.title) }
+        tags += intent.genres.prefix(2)
+        if let decade = intent.decade { tags.append("\(decade)s") }
+        tags += intent.artists.prefix(2)
+        return tags
+    }
+
+    // MARK: - Now Playing
+
+    @ViewBuilder
+    private var nowPlayingCard: some View {
+        if let current = session.current {
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                HStack(spacing: AppSpacing.xs) {
+                    Text("Now Playing")
+                        .font(.headline)
+                        .foregroundStyle(AppTheme.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    if session.isNew(current) {
+                        Text("New to you")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(AppTheme.textAccent)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(AppTheme.accent.opacity(0.12), in: Capsule())
+                    }
+                }
+
+                HStack(spacing: AppSpacing.sm) {
+                    Artwork(url: current.thumbnailUrl)
+                        .frame(width: 52, height: 52)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(current.title)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(AppTheme.primaryText)
+                            .lineLimit(1)
+                        SubtitleLine(text: current.artist, explicit: current.isExplicit == true)
+                        if session.showsExplanations, let reason = session.reason(for: current) {
+                            Text(reason.text)
+                                .font(.caption)
+                                .foregroundStyle(AppTheme.subtle)
+                                .lineLimit(2)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    likeButton(for: current)
+                }
+
+                HStack(spacing: AppSpacing.lg) {
+                    Spacer(minLength: 0)
+                    Button {
+                        player.previous()
+                    } label: {
+                        Image(systemName: "backward.fill")
+                            .font(.title3)
+                            .foregroundStyle(AppTheme.primaryText)
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Previous song")
+                    Button {
+                        Haptics.impact(.light)
+                        player.toggle()
+                    } label: {
+                        Image(systemName: status.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.title2)
+                            .foregroundStyle(.white)
+                            .frame(width: 64, height: 64)
+                            .background(AppTheme.accent, in: Circle())
+                            .shadow(color: AppTheme.accent.opacity(0.35), radius: 10, y: 4)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(status.isPlaying ? "Pause" : "Play")
+                    Button {
+                        player.next()
+                    } label: {
+                        Image(systemName: "forward.fill")
+                            .font(.title3)
+                            .foregroundStyle(AppTheme.primaryText)
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Next song")
+                    Spacer(minLength: 0)
+                }
+            }
+            .padding(AppSpacing.md)
+            .intelligenceCard()
+        }
+    }
+
+    private func likeButton(for song: Song) -> some View {
+        let liked = library.isLiked(song)
+        return Button {
+            let wasLiked = library.isLiked(song)
+            library.toggleLike(song)
+            // A like is also "more like this" for the DJ; an unlike is not a dislike.
+            if !wasLiked { session.more(like: song) }
+            Haptics.impact(.light)
+        } label: {
+            Image(systemName: liked ? "heart.fill" : "heart")
+                .font(.title3)
+                .foregroundStyle(liked ? AppTheme.destructive : AppTheme.primaryText)
+                .frame(width: 44, height: 44)
+                .liquidGlass(in: Circle(), interactive: true)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(liked ? "Unlike \(song.title)" : "Like \(song.title)")
+    }
+
+    // MARK: - Message
+
+    private func messageBanner(_ message: String) -> some View {
+        HStack(alignment: .top, spacing: AppSpacing.sm) {
+            Image(systemName: "info.circle")
+                .foregroundStyle(AppTheme.textAccent)
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(AppTheme.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if !session.isGenerating {
+                Button("Try Again") {
+                    Haptics.impact(.light)
+                    session.regenerate()
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(AppTheme.textAccent)
+                .buttonStyle(.plain)
+                .accessibilityLabel("Try generating again")
+            }
+        }
+        .padding(AppSpacing.md)
+        .intelligenceCard()
+    }
+
+    // MARK: - Instruction composer
 
     private var instructionCard: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
@@ -192,43 +367,141 @@ struct DJView: View {
         .intelligenceCard()
     }
 
-    @ViewBuilder
+    // MARK: - Session controls
+
+    private var sessionControls: some View {
+        HStack(spacing: AppSpacing.sm) {
+            Button {
+                Haptics.impact(.light)
+                if session.isActive { session.regenerate() } else { session.start() }
+            } label: {
+                HStack(spacing: AppSpacing.xs) {
+                    if session.isGenerating {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: session.isActive ? "arrow.triangle.2.circlepath" : "play.fill")
+                    }
+                    Text(session.isActive ? "Regenerate" : "Start DJ")
+                }
+                .font(.body.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 28)
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+            .disabled(session.isGenerating)
+
+            Button {
+                save()
+            } label: {
+                Image(systemName: savedPlaylistID == nil ? "text.badge.plus" : "checkmark")
+                    .font(.body.weight(.semibold))
+                    .frame(minWidth: 28, minHeight: 28)
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.circle)
+            .controlSize(.large)
+            .disabled(!session.canSave)
+            .accessibilityLabel(savedPlaylistID == nil ? "Save session as playlist" : "Saved to playlists")
+        }
+        .frame(maxWidth: 420)
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: - About (idle state)
+
+    private var aboutCard: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            Text("How DJ works")
+                .font(.headline)
+                .foregroundStyle(AppTheme.primaryText)
+                .accessibilityAddTraits(.isHeader)
+            Text("DJ learns from your Music Memory and builds a continuous queue from real songs in the catalogue and your library. Steer it in plain language any time — the song that's playing never stops while the DJ finds what's next.")
+                .font(.subheadline)
+                .foregroundStyle(AppTheme.subtle)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(AppSpacing.md)
+        .intelligenceCard()
+    }
+
+    // MARK: - Up Next
+
     private var upcomingSection: some View {
-        Section {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            HStack {
+                Text("Up Next")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(AppTheme.primaryText)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                Text(songCount(session.upcoming.count))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.subtle)
+            }
+            .padding(.horizontal, AppSpacing.xs)
+
             if session.upcoming.isEmpty {
                 Text(session.isGenerating ? "Finding what's next…" : "Nothing queued yet.")
                     .font(.subheadline)
                     .foregroundStyle(AppTheme.subtle)
-                    .listRowBackground(Color.clear)
-            }
-            ForEach(session.upcoming.indexed) { entry in
-                VStack(alignment: .leading, spacing: 2) {
-                    SongRow(song: entry.song) {
-                        player.jump(to: player.index + 1 + entry.index)
-                    }
-                    if session.showsExplanations, let reason = session.reason(for: entry.song) {
-                        Text(reason.text)
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.subtle)
+                    .padding(AppSpacing.md)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .intelligenceCard()
+            } else {
+                VStack(spacing: 2) {
+                    ForEach(session.upcoming.indexed) { entry in
+                        VStack(alignment: .leading, spacing: 2) {
+                            SongRow(song: entry.song) {
+                                player.jump(to: player.index + 1 + entry.index)
+                            }
+                            HStack(spacing: AppSpacing.xs) {
+                                if session.isNew(entry.song) {
+                                    Text("New")
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(AppTheme.textAccent)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(AppTheme.accent.opacity(0.12), in: Capsule())
+                                }
+                                if session.showsExplanations, let reason = session.reason(for: entry.song) {
+                                    Text(reason.text)
+                                        .font(.caption)
+                                        .foregroundStyle(AppTheme.subtle)
+                                        .accessibilityLabel("Why: \(reason.text)")
+                                }
+                                Spacer(minLength: AppSpacing.xs)
+                                Button {
+                                    session.more(like: entry.song)
+                                } label: {
+                                    Image(systemName: "hand.thumbsup")
+                                        .font(.caption)
+                                        .foregroundStyle(AppTheme.subtle)
+                                        .frame(width: 32, height: 28)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("More like \(entry.song.title)")
+                                Button {
+                                    session.less(like: entry.song)
+                                } label: {
+                                    Image(systemName: "hand.thumbsdown")
+                                        .font(.caption)
+                                        .foregroundStyle(AppTheme.subtle)
+                                        .frame(width: 32, height: 28)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Less like \(entry.song.title)")
+                            }
                             .padding(.leading, 62)
-                            .accessibilityLabel("Why: \(reason.text)")
+                        }
+                        .padding(.horizontal, AppSpacing.xs)
                     }
                 }
-                .listRowBackground(Color.clear)
-                .swipeActions(edge: .trailing) {
-                    Button("Less Like This", systemImage: "hand.thumbsdown") { session.less(like: entry.song) }
-                        .tint(AppTheme.destructive)
-                }
-                .swipeActions(edge: .leading) {
-                    Button("More Like This", systemImage: "hand.thumbsup") { session.more(like: entry.song) }
-                        .tint(AppTheme.accent)
-                }
+                .padding(.vertical, AppSpacing.xs)
+                .intelligenceCard()
             }
-        } header: {
-            Text("Up Next")
-                .font(.title3.weight(.bold))
-                .foregroundStyle(AppTheme.primaryText)
-                .textCase(nil)
         }
     }
 

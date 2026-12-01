@@ -54,14 +54,14 @@
 | Slice | Scope | Status | Commits |
 |---|---|---|---|
 | Nav transform (alone) | Custom Home+Search glass capsule + separate circular Library, Discover into Search, floating Mini Player | DONE — uncommitted work verified, committing now | — |
-| A — Home | Predictive carousel, Frequently Accessed grid, Recents, dynamic backdrop | Not yet spawned (after nav push) | — |
+| A — Home | Predictive carousel, Frequently Accessed grid, Recents, dynamic backdrop | WRITER RUNNING | — |
 | B — Navigation + Player | (merged into nav transform; symbol-only Player controls) | DONE in nav slice (PlayerView bottomBar symbol-only) | — |
-| C — DJ + Generate Playlist | Modernize both, preserve engines | Not yet spawned (after nav push) | — |
-| D — Lyrics intelligence | Proactive translation prep, persistent cache, synced animation, symbol-only controls | Not yet spawned (after nav push) | — |
-| E — Downloads | Background URLSession, persistent queue, large-playlist reliability | Not yet spawned (after nav push) | — |
-| F+G — Library + Playlist | Remove top dashboard cards, keep chips, secure ZIP MP3/WAV import, prominent playlist backdrops + `.searchable` "Search {playlistName}" in every Playlist detail view | Not yet spawned (after nav push; single writer owns LibraryViews.swift) | — |
-| H — Transition Studio | Automatic transitions for every eligible pair | Not yet spawned (after nav push) | — |
-| I — Sing repair | Root cause + DSP pipeline fix + real inference verification path | Not yet spawned (after nav push) | — |
+| C — DJ + Generate Playlist | Modernize both, preserve engines | DONE — committed locally, push held until all writers finish | — |
+| D — Lyrics intelligence | Proactive translation prep, persistent cache, synced animation, symbol-only controls | WRITER RUNNING | — |
+| E — Downloads | Background URLSession, persistent queue, large-playlist reliability | WRITER RUNNING | — |
+| F+G — Library + Playlist | Remove top dashboard cards, keep chips, secure ZIP MP3/WAV import, prominent playlist backdrops + `.searchable` "Search {playlistName}" in every Playlist detail view | WRITER RUNNING (single writer owns LibraryViews.swift) | — |
+| H — Transition Studio | Automatic transitions for every eligible pair | WRITER RUNNING | — |
+| I — Sing repair | Root cause + DSP pipeline fix + real inference verification path | WRITER RUNNING | — |
 | J — Integration + performance | Shared architecture, concurrency, caching, regression, final acceptance | Pending (runs last) | — |
 
 ## Scoped addition — Playlist search (Dylan, 2026-11-30 22:29, folded into workstream G)
@@ -73,7 +73,7 @@
 
 ## Push log
 
-- (none yet — first slice to be pushed early and remote ref verified before the next slice)
+- `5c952114` — Navigation: Liquid Glass Home+Search capsule, separate Library control, Discover folded into Search (local `424c7356`, same tree). Remote ref verified, local reset to `origin/main`. Files: RootView.swift, SearchView.swift, DiscoverView.swift → MixViews.swift (rename), PlayerView.swift (bottomBar only), AGENTS.md, HOME-REDESIGN-PROGRESS.md. Static-only verification; Mac gate is Dylan's.
 
 ## Remaining limitations / Mac-gate items
 

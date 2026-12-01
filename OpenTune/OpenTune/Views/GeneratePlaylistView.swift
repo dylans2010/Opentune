@@ -1,5 +1,40 @@
 import OpenTuneCore
+import PhotosUI
 import SwiftUI
+
+/// Reports real generation progress from the engine back to the view. The engine calls
+/// `report` from its background lane, so the hop onto the main actor happens here, not in
+/// the progress closure the engine holds.
+@MainActor
+private final class GenerationProgressReporter: ObservableObject, @unchecked Sendable {
+    @Published var value: Double = 0
+    @Published var stage: String = ""
+
+    nonisolated func report(_ value: Double) {
+        Task { @MainActor in
+            self.value = value
+            self.stage = Self.stageLabel(for: value)
+        }
+    }
+
+    nonisolated func reset() {
+        Task { @MainActor in
+            self.value = 0
+            self.stage = ""
+        }
+    }
+
+    private static func stageLabel(for value: Double) -> String {
+        switch value {
+        case ..<0.25: return String(localized: "Planning the playlist…")
+        case ..<0.4: return String(localized: "Searching your library…")
+        case ..<0.75: return String(localized: "Searching the catalogue…")
+        case ..<0.9: return String(localized: "Personalising the picks…")
+        case ..<1: return String(localized: "Finishing up…")
+        default: return ""
+        }
+    }
+}
 
 struct GeneratePlaylistView: View {
     @EnvironmentObject private var library: Library
@@ -7,6 +42,7 @@ struct GeneratePlaylistView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openRoute) private var openRoute
     @StateObject private var previews = PreviewCoordinator()
+    @StateObject private var progressReporter = GenerationProgressReporter()
     @FocusState private var promptFocused: Bool
 
     var onUse: ((GeneratedPlaylist) -> Void)?
@@ -24,9 +60,16 @@ struct GeneratePlaylistView: View {
 
     @State private var generating = false
     @State private var generationTask: Task<Void, Never>?
+    @State private var generationID = 0
     @State private var result: GeneratedPlaylist?
     @State private var title = ""
     @State private var errorMessage: String?
+
+    @State private var customArtworkData: Data?
+    @State private var photoItem: PhotosPickerItem?
+    @State private var showPhotoPicker = false
+    @State private var replacingIds: Set<String> = []
+    @State private var replaceError: String?
 
     init(onUse: ((GeneratedPlaylist) -> Void)? = nil) {
         self.onUse = onUse
@@ -48,6 +91,14 @@ struct GeneratePlaylistView: View {
     private static let activityOptions = [
         "Workout", "Running", "Focus", "Study", "Party", "Driving", "Commute", "Cooking", "Gaming", "Sleep",
     ]
+    private static let suggestedPrompts = [
+        "Rainy Sunday morning, soft vocals, a little jazz",
+        "High-energy gym session",
+        "Deep focus, no lyrics",
+        "Road trip sing-alongs",
+        "Dinner party background music",
+        "Late-night wind down",
+    ]
 
     private var request: PlaylistGenerationRequest {
         PlaylistGenerationRequest(
@@ -67,8 +118,12 @@ struct GeneratePlaylistView: View {
                 VStack(alignment: .leading, spacing: AppSpacing.lg) {
                     header
                     promptCard
+                    suggestedPromptsRow
                     filtersCard
                     generateButton
+                    if generating {
+                        progressCard
+                    }
                     if let result {
                         resultCard(result)
                             .transition(.opacity.combined(with: .move(edge: .bottom)))
@@ -103,6 +158,19 @@ struct GeneratePlaylistView: View {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(errorMessage ?? "")
+            }
+            .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
+            .onChange(of: photoItem) { _, item in
+                guard let item else { return }
+                Task {
+                    do {
+                        if let data = try await item.loadTransferable(type: Data.self) {
+                            setArtwork(data)
+                        }
+                    } catch {
+                        errorMessage = error.localizedDescription
+                    }
+                }
             }
             .onDisappear { generationTask?.cancel() }
         }
@@ -141,6 +209,26 @@ struct GeneratePlaylistView: View {
         .padding(AppSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .intelligenceCard()
+    }
+
+    private var suggestedPromptsRow: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            Text("Try one")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AppTheme.subtle)
+                .padding(.horizontal, AppSpacing.xs)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: AppSpacing.xs) {
+                    ForEach(Self.suggestedPrompts, id: \.self) { suggestion in
+                        FilterChip(title: suggestion, isSelected: false) {
+                            promptFocused = false
+                            prompt = suggestion
+                        }
+                    }
+                }
+            }
+            .scrollClipDisabled()
+        }
     }
 
     private var filtersCard: some View {
@@ -302,6 +390,28 @@ struct GeneratePlaylistView: View {
         .accessibilityIdentifier("generate-playlist-run")
     }
 
+    private var progressCard: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            HStack(spacing: AppSpacing.sm) {
+                ProgressView(value: progressReporter.value)
+                    .tint(AppTheme.textAccent)
+                Button("Cancel") { cancelGeneration() }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppTheme.textAccent)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Cancel generation")
+            }
+            if !progressReporter.stage.isEmpty {
+                Text(progressReporter.stage)
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.subtle)
+                    .accessibilityLabel("Generation progress: \(progressReporter.stage)")
+            }
+        }
+        .padding(AppSpacing.md)
+        .intelligenceCard()
+    }
+
     private func resultCard(_ result: GeneratedPlaylist) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.md) {
             if result.songs.isEmpty {
@@ -309,32 +419,14 @@ struct GeneratePlaylistView: View {
                     .font(.subheadline)
                     .foregroundStyle(AppTheme.subtle)
             } else {
-                HStack(alignment: .top, spacing: AppSpacing.sm) {
-                    MixCover(songs: result.songs, corner: AppRadius.md)
-                        .frame(width: 72, height: 72)
-                    VStack(alignment: .leading, spacing: 3) {
-                        TextField("Playlist name", text: $title)
-                            .font(.headline)
-                            .foregroundStyle(AppTheme.primaryText)
-                        if !result.summary.isEmpty {
-                            Text(result.summary)
-                                .font(.caption)
-                                .foregroundStyle(AppTheme.subtle)
-                                .lineLimit(3)
-                        }
-                        Text(countText(result.songs))
-                            .font(.caption.weight(.medium).monospacedDigit())
-                            .foregroundStyle(AppTheme.subtle)
-                        if result.usedFoundationModels {
-                            Label("Apple Intelligence", systemImage: "apple.intelligence")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(AppTheme.intelligenceGradient)
-                        }
-                    }
-                }
-
+                resultHeader(result)
                 if let note = result.note {
                     Label(note, systemImage: "info.circle")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                }
+                if let replaceError {
+                    Label(replaceError, systemImage: "exclamationmark.circle")
                         .font(.caption)
                         .foregroundStyle(AppTheme.subtle)
                 }
@@ -359,6 +451,17 @@ struct GeneratePlaylistView: View {
                             .frame(maxWidth: .infinity, minHeight: 34)
                     }
                     .liquidGlassButton()
+
+                    Button {
+                        generate()
+                    } label: {
+                        Label("Regenerate", systemImage: "arrow.triangle.2.circlepath")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .liquidGlassButton()
+                    .disabled(generating)
+                    .accessibilityLabel("Regenerate playlist")
                 }
 
                 LazyVStack(spacing: AppSpacing.sm) {
@@ -372,8 +475,75 @@ struct GeneratePlaylistView: View {
         .intelligenceCard()
     }
 
+    private func resultHeader(_ result: GeneratedPlaylist) -> some View {
+        HStack(alignment: .top, spacing: AppSpacing.sm) {
+            ZStack(alignment: .bottomTrailing) {
+                coverPreview(for: result)
+                    .frame(width: 96, height: 96)
+                Button {
+                    showPhotoPicker = true
+                } label: {
+                    Image(systemName: "camera.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppTheme.primaryText)
+                        .frame(width: 30, height: 30)
+                        .liquidGlass(in: Circle(), interactive: true)
+                }
+                .buttonStyle(.plain)
+                .offset(x: 6, y: 6)
+                .accessibilityLabel(customArtworkData == nil ? "Choose custom cover artwork" : "Change custom cover artwork")
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                TextField("Playlist name", text: $title)
+                    .font(.headline)
+                    .foregroundStyle(AppTheme.primaryText)
+                if !result.summary.isEmpty {
+                    Text(result.summary)
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                        .lineLimit(3)
+                }
+                Text(countText(result.songs))
+                    .font(.caption.weight(.medium).monospacedDigit())
+                    .foregroundStyle(AppTheme.subtle)
+                if result.usedFoundationModels {
+                    Label("Apple Intelligence", systemImage: "apple.intelligence")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(AppTheme.intelligenceGradient)
+                }
+                if customArtworkData != nil {
+                    Button("Use automatic cover", role: .destructive) {
+                        customArtworkData = nil
+                    }
+                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.plain)
+                } else {
+                    Text("Cover is a collage of the songs — tap the camera to use your own.")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func coverPreview(for result: GeneratedPlaylist) -> some View {
+        if let customArtworkData, let image = UIImage(data: customArtworkData) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+        } else {
+            MixCover(songs: result.songs, corner: AppRadius.md)
+        }
+    }
+
     private func songRow(_ song: Song, index: Int) -> some View {
         HStack(spacing: AppSpacing.sm) {
+            Text("\(index + 1)")
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(AppTheme.subtle)
+                .frame(minWidth: 20)
             Artwork(url: song.thumbnailUrl)
                 .frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: 2) {
@@ -384,19 +554,37 @@ struct GeneratePlaylistView: View {
                 SubtitleLine(text: song.artist, explicit: song.isExplicit == true)
             }
             Spacer(minLength: 0)
-            PreviewButton(song: song, previews: previews)
-            Button {
-                Haptics.selection()
-                withAnimation(.snappy(duration: 0.2)) { remove(song) }
-            } label: {
-                Image(systemName: "minus.circle")
-                    .font(.title3)
-                    .foregroundStyle(AppTheme.subtle)
-                    .frame(width: 36, height: 36)
-                    .contentShape(Rectangle())
+            if replacingIds.contains(song.videoId) {
+                ProgressView().controlSize(.small)
+            } else {
+                PreviewButton(song: song, previews: previews)
+                Button {
+                    Haptics.selection()
+                    replace(song)
+                } label: {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.title3)
+                        .foregroundStyle(AppTheme.subtle)
+                        .frame(width: 36, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Replace \(song.title) with a similar song")
+                Button {
+                    Haptics.selection()
+                    withAnimation(.snappy(duration: 0.2)) { remove(song) }
+                } label: {
+                    Image(systemName: "minus.circle")
+                        .font(.title3)
+                        .foregroundStyle(AppTheme.subtle)
+                        .frame(width: 36, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Remove \(song.title)")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Remove \(song.title)")
+            SongMenu(song: song, inPlaylist: nil)
+                .foregroundStyle(AppTheme.subtle)
         }
     }
 
@@ -434,18 +622,66 @@ struct GeneratePlaylistView: View {
     }
 
     private func generate() {
+        // One in-flight generation at a time: double-taps are ignored, and a stale
+        // completion (after Cancel or a newer run) never overwrites the current result.
         guard request.hasContent, !generating else { return }
         promptFocused = false
+        generationID += 1
+        let id = generationID
         generating = true
+        replaceError = nil
+        progressReporter.reset()
         let request = self.request
+        let reporter = progressReporter
         generationTask?.cancel()
         generationTask = Task {
-            let generated = await PlaylistGenerator.generate(request, in: library.intelligenceStore)
-            guard !Task.isCancelled else { return }
+            let generated = await PlaylistGenerator.generate(
+                request, in: library.intelligenceStore,
+                progress: { value in reporter.report(value) }
+            )
+            guard !Task.isCancelled, id == generationID else {
+                if id == generationID { generating = false }
+                return
+            }
             generating = false
             title = generated.title
+            customArtworkData = nil
             withAnimation(.easeInOut(duration: 0.25)) { result = generated }
             Haptics.notification(generated.songs.isEmpty ? .warning : .success)
+        }
+    }
+
+    private func cancelGeneration() {
+        generationID += 1
+        generationTask?.cancel()
+        generationTask = nil
+        generating = false
+        progressReporter.reset()
+    }
+
+    private func replace(_ song: Song) {
+        guard let current = result, !replacingIds.contains(song.videoId), !generating else { return }
+        guard let index = current.songs.firstIndex(where: { $0.videoId == song.videoId }) else { return }
+        replacingIds.insert(song.videoId)
+        replaceError = nil
+        let excluded = Set(current.songs.map(\.videoId))
+        let libraryOnly = scope == .library
+        let store = library.intelligenceStore
+        Task {
+            let replacement = await PlaylistGenerator.replacement(
+                for: song, excluding: excluded, in: store, libraryOnly: libraryOnly
+            )
+            guard !Task.isCancelled else { return }
+            replacingIds.remove(song.videoId)
+            guard var latest = result, latest.songs.indices.contains(index),
+                  latest.songs[index].videoId == song.videoId else { return }
+            guard let replacement else {
+                replaceError = String(localized: "Couldn't find a replacement for “\(song.title)”. Try again.")
+                return
+            }
+            latest.songs[index] = replacement
+            withAnimation(.snappy(duration: 0.2)) { result = latest }
+            Haptics.selection()
         }
     }
 
@@ -471,6 +707,14 @@ struct GeneratePlaylistView: View {
         allowExplicit = true
     }
 
+    private func setArtwork(_ data: Data) {
+        guard let normalized = normalizedCoverJPEG(data) else {
+            errorMessage = String(localized: "The selected file isn't an image.")
+            return
+        }
+        customArtworkData = normalized
+    }
+
     private func save(_ generated: GeneratedPlaylist) {
         guard !generated.songs.isEmpty else { return }
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -489,6 +733,14 @@ struct GeneratePlaylistView: View {
             suffix += 1
         }
         let id = library.createPlaylist(name, description: final.summary.isEmpty ? nil : final.summary, songs: final.songs)
+        if let customArtworkData {
+            do {
+                try library.setPlaylistArtwork(id, imageData: customArtworkData)
+            } catch {
+                // The playlist itself is saved; only the custom cover failed.
+                errorMessage = error.localizedDescription
+            }
+        }
         Haptics.notification(.success)
         dismiss()
         openRoute?(.playlist(id: id))
