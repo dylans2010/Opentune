@@ -2233,17 +2233,19 @@ struct DetailHeader<Cover: View>: View {
 struct IconActionButton: View {
     static let regularSize: CGFloat = 50
     static let prominentSize: CGFloat = 66
+    static let compactSize: CGFloat = 40
 
     let title: LocalizedStringKey
     let systemImage: String
     var prominent = false
+    var compact = false
     var tint: Color? = nil
     let action: () -> Void
 
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        let size = prominent ? Self.prominentSize : Self.regularSize
+        let size = prominent ? Self.prominentSize : (compact ? Self.compactSize : Self.regularSize)
         Button {
             Haptics.impact(.light)
             action()

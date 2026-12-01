@@ -265,7 +265,7 @@ struct ArtistView: View {
     @State private var structuredError: StructuredNetworkError?
     @State private var headerTint: Color?
     @State private var headerSecondaryTint: Color?
-    @State private var scrollOffset: CGFloat = 0
+    @State private var headerCollapsed = false
     @State private var aboutExpanded = false
     @ScaledMetric(relativeTo: .subheadline) private var shelfCardWidth: CGFloat = 140
 
@@ -291,7 +291,13 @@ struct ArtistView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if let page {
-                    artistHeader(page)
+                    ArtistHeaderView(
+                        page: page,
+                        browseId: browseId,
+                        headerHeight: headerHeight,
+                        artworkColors: artworkColors,
+                        headerTint: headerTint
+                    )
 
                     if !page.songs.isEmpty {
                         artistActionBar(page)
@@ -329,21 +335,27 @@ struct ArtistView: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 LazyHStack(alignment: .top, spacing: 14) {
                                     ForEach(shelf.items) { item in
-                                        Button {
-                                            Haptics.selection()
-                                            if let id = item.browseId {
-                                                openRoute?(.of(browseId: id, title: item.title))
-                                            } else if let s = item.song {
-                                                player.play([s])
+                                        // Tap gesture, not a Button: a Button
+                                        // claims the touch and fights the
+                                        // parent vertical scroller over
+                                        // tap-vs-drag, which starved
+                                        // horizontal scrolling. onTapGesture
+                                        // only fires on a clean tap, so a
+                                        // drag belongs to the scroller.
+                                        ShelfCard(item: item, width: shelfCardWidth)
+                                            .contentShape(Rectangle())
+                                            .onTapGesture {
+                                                Haptics.selection()
+                                                if let id = item.browseId {
+                                                    openRoute?(.of(browseId: id, title: item.title))
+                                                } else if let s = item.song {
+                                                    player.play([s])
+                                                }
                                             }
-                                        } label: {
-                                            ShelfCard(item: item, width: shelfCardWidth)
-                                        }
-                                        .buttonStyle(.plain)
                                     }
                                 }
-                                .padding(.horizontal)
                             }
+                            .contentMargins(.horizontal, 16, for: .scrollContent)
                         }
                         .padding(.top, AppSpacing.lg)
                     }
@@ -389,10 +401,10 @@ struct ArtistView: View {
                 secondaryTint: artworkColors ? headerSecondaryTint : nil
             )
         }
-        .navigationTitle(scrollOffset > headerHeight * 0.4 ? (page?.name ?? "") : "")
+        .navigationTitle(headerCollapsed ? (page?.name ?? "") : "")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
-        .toolbarBackgroundVisibility(scrollOffset > headerHeight * 0.4 ? .visible : .hidden, for: .navigationBar)
+        .toolbarBackgroundVisibility(headerCollapsed ? .visible : .hidden, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
                 Button {
@@ -440,8 +452,13 @@ struct ArtistView: View {
                 }
             }
         }
-        .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, newValue in
-            scrollOffset = newValue
+        // Coarse threshold only: the outer view needs to know when the
+        // header has collapsed, not the continuous offset. Writing only on
+        // a threshold crossing keeps this view from rebuilding on every
+        // scroll tick; the continuous parallax math lives in
+        // ArtistHeaderView, whose own state invalidates only the header.
+        .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y > headerHeight * 0.4 }) { _, newValue in
+            if headerCollapsed != newValue { headerCollapsed = newValue }
         }
         .task {
             if page == nil {
@@ -454,7 +471,22 @@ struct ArtistView: View {
         .bottomScrollClearance()
     }
 
-    private func artistHeader(_ page: ArtistPage) -> some View {
+/// Immersive artist header. Owns its own scroll observation so the parallax
+/// and fade math invalidates only the header — the previous full-body
+/// `@State scrollOffset` rebuilt the whole ArtistView (shelves included) on
+/// every vertical scroll tick, which starved horizontal shelf gestures.
+private struct ArtistHeaderView: View {
+    let page: ArtistPage
+    let browseId: String
+    let headerHeight: CGFloat
+    let artworkColors: Bool
+    let headerTint: Color?
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var scrollOffset: CGFloat = 0
+
+    var body: some View {
         let tint = artworkColors ? AppTheme.adaptiveTint(from: headerTint) : AppTheme.accent
         let overscroll = max(0, -scrollOffset)
         let scrolled = max(0, scrollOffset)
@@ -508,17 +540,17 @@ struct ArtistView: View {
             // (light) page background right where the white name and
             // listener count sit, so without this the text washes out over
             // light artwork. Dark mode already dissolves to a dark
-            // background, so no scrim is needed there. The scrim holds its
-            // strength through the text zone and only fades at the very
-            // bottom edge, where the dissolve takes over.
+            // background, so no scrim is needed there. Kept deliberately
+            // lighter than the previous 0.55 hold — the name and count both
+            // carry a text shadow, which does most of the work now.
             if colorScheme == .light {
                 VStack(spacing: 0) {
                     Spacer()
                     LinearGradient(
                         stops: [
-                            .init(color: .black.opacity(0.55), location: 0),
-                            .init(color: .black.opacity(0.55), location: 0.7),
-                            .init(color: .black.opacity(0.25), location: 0.9),
+                            .init(color: .black.opacity(0.38), location: 0),
+                            .init(color: .black.opacity(0.38), location: 0.65),
+                            .init(color: .black.opacity(0.18), location: 0.88),
                             .init(color: .clear, location: 1),
                         ],
                         startPoint: .top,
@@ -551,12 +583,16 @@ struct ArtistView: View {
         }
         .frame(height: headerHeight)
         .clipped()
+        .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, newValue in
+            scrollOffset = newValue
+        }
     }
+}
 
     private func artistActionBar(_ page: ArtistPage) -> some View {
         let tint = artworkColors ? AppTheme.adaptiveTint(from: headerTint) : AppTheme.accent
         return HStack(spacing: AppSpacing.lg) {
-            IconActionButton(title: "Shuffle", systemImage: "shuffle") {
+            IconActionButton(title: "Shuffle", systemImage: "shuffle", compact: true) {
                 player.play(page.songs.shuffled())
             }
             .disabled(page.songs.isEmpty)
@@ -572,8 +608,8 @@ struct ArtistView: View {
                 Label(isArtistPlaying ? "Pause" : "Play", systemImage: isArtistPlaying ? "pause.fill" : "play.fill")
                     .font(.headline)
                     .foregroundStyle(Color.white)
-                    .frame(minWidth: 148)
-                    .frame(height: 52)
+                    .frame(minWidth: 120)
+                    .frame(height: 44)
             }
             .buttonStyle(.plain)
             .liquidGlassButton(prominent: true, tint: tint)
@@ -582,7 +618,8 @@ struct ArtistView: View {
 
             IconActionButton(
                 title: isFollowed ? "Following" : "Follow",
-                systemImage: isFollowed ? "person.fill.checkmark" : "person.badge.plus"
+                systemImage: isFollowed ? "person.fill.checkmark" : "person.badge.plus",
+                compact: true
             ) {
                 toggleFollow(page: page)
             }
