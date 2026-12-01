@@ -171,6 +171,8 @@ public struct OpenShareSyncView: View {
                     model.sync(link.id)
                 } label: {
                     Image(systemName: "arrow.triangle.2.circlepath")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Sync \(link.playlistName) now")

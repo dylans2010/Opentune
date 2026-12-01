@@ -54,6 +54,7 @@ struct OSProgressLoadingView: View {
                     Text(coordinator.displayPlaylistName)
                         .font(.title3.bold())
                         .lineLimit(2)
+                        .layoutPriority(1)
                         .accessibilityAddTraits(.isHeader)
                     if let provider = session?.provider {
                         OSProviderChip(provider: provider, name: coordinator.providerName(provider))
@@ -290,6 +291,7 @@ struct OSProgressLoadingView: View {
                     Label("Retry Failed", systemImage: "arrow.clockwise")
                 }
                 .osGlassButton()
+                .opacity(coordinator.isRunning ? 1 : 0.5)
                 .accessibilityLabel("Retry \(counts.failed) failed songs")
             }
 
@@ -301,6 +303,7 @@ struct OSProgressLoadingView: View {
                 Label("Cancel Transfer", systemImage: "xmark")
             }
             .osGlassButton()
+            .opacity(coordinator.isRunning ? 1 : 0.5)
             .disabled(!coordinator.isRunning)
             .keyboardShortcut(.cancelAction)
         }

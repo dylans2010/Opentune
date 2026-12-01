@@ -97,7 +97,7 @@ struct OSTransferFinishedView: View {
             .overlay(alignment: .bottomTrailing) {
                 Image(systemName: isBatchCheckpoint ? "checkmark.circle.fill" : result.outcome.symbolName)
                     .font(.largeTitle.bold())
-                    .foregroundStyle(isBatchCheckpoint ? Color.green : result.outcome.color)
+                    .foregroundStyle(isBatchCheckpoint ? OSColor.done : result.outcome.color)
                     .background(Circle().fill(OSColor.cardBackground))
                     .background(Circle().fill(OSColor.groupedBackground).padding(-3))
                     .accessibilityHidden(true)
@@ -166,6 +166,7 @@ struct OSTransferFinishedView: View {
     private var summary: some View {
         VStack(alignment: .leading, spacing: OSMetrics.spacingS) {
             OSSectionHeader(title: "Transfer Summary")
+            summaryRow("Added", "\(result.transferredTracks.count)")
             if !result.failedTracks.isEmpty {
                 summaryRow("Failed", "\(result.failedTracks.count)")
             }
@@ -560,12 +561,12 @@ struct OSMatchReviewSheet: View {
             List {
                 Section {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(failed.source.title).font(.headline)
+                        Text(failed.source.title).font(.headline).lineLimit(2)
                         if !failed.source.artistText.isEmpty {
-                            Text(failed.source.artistText).font(.subheadline).foregroundStyle(.secondary)
+                            Text(failed.source.artistText).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                         }
                         if let album = failed.source.album?.title, !album.isEmpty {
-                            Text(album).font(.caption).foregroundStyle(.secondary)
+                            Text(album).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         if let duration = failed.source.durationMs {
                             Text(Self.clock(duration)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -585,12 +586,13 @@ struct OSMatchReviewSheet: View {
                                 HStack(spacing: OSMetrics.spacingM) {
                                     OSArtworkView(url: candidate.track.artworkURL, size: OSMetrics.rowArtwork)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(candidate.track.title).font(.body).foregroundStyle(.primary)
-                                        Text(Self.subtitle(candidate.track)).font(.caption).foregroundStyle(.secondary)
+                                        Text(candidate.track.title).font(.body).foregroundStyle(.primary).lineLimit(2)
+                                        Text(Self.subtitle(candidate.track)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                                         if !candidate.reasons.isEmpty {
                                             Text(candidate.reasons.joined(separator: " · "))
                                                 .font(.caption2)
                                                 .foregroundStyle(.secondary)
+                                                .lineLimit(2)
                                         }
                                     }
                                     Spacer(minLength: 0)

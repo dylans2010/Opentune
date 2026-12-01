@@ -7,6 +7,7 @@ struct OSQueueRowView: View {
     var onRetry: (() -> Void)?
 
     @State private var isExpanded = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var item: OpenShareTransferItem { row.item }
 
@@ -46,11 +47,12 @@ struct OSQueueRowView: View {
                     }
                 }
                 Spacer(minLength: OSMetrics.spacingS)
-                OSStatusBadge(state: item.state)
+                OSStatusBadge(state: item.state, showsLabel: dynamicTypeSize < .accessibility1)
             }
         }
         .padding(.vertical, OSMetrics.spacingS)
         .contentShape(Rectangle())
+        .osAnimation(value: isExpanded)
         .onTapGesture {
             guard isExpandable else { return }
             isExpanded.toggle()

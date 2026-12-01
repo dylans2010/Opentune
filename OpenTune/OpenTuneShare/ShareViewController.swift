@@ -11,6 +11,8 @@ final class ShareViewController: UIViewController {
             self?.extensionContext?.completeRequest(returningItems: nil)
         }
         let host = UIHostingController(rootView: ShareView(model: model))
+        host.view.backgroundColor = .systemBackground
+        view.backgroundColor = .systemBackground
         addChild(host)
         host.view.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(host.view)
@@ -173,7 +175,11 @@ private struct ShareView: View {
                         .font(.largeTitle)
                         .foregroundStyle(.orange)
                         .accessibilityHidden(true)
+                    Text("Couldn't Save That")
+                        .font(.headline)
                     Text(message)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
             }
@@ -184,7 +190,6 @@ private struct ShareView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { model.finish() }
-                        .disabled(model.state == .working)
                         .keyboardShortcut(.defaultAction)
                 }
             }

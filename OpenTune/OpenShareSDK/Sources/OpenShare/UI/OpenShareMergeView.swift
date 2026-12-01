@@ -309,10 +309,11 @@ public struct OpenShareMergeView: View {
                         .foregroundStyle(group.removedEntryIDs.contains(entry.id) ? Color.secondary : OSColor.done)
                         .accessibilityLabel(group.removedEntryIDs.contains(entry.id) ? "Left out" : "Kept")
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(entry.track.title).font(.subheadline)
+                        Text(entry.track.title).font(.subheadline).lineLimit(2)
                         Text(memberDetail(entry))
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                            .lineLimit(2)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -346,25 +347,32 @@ public struct OpenShareMergeView: View {
     }
 
     private func finished(_ result: OpenShareMergeResult) -> some View {
-        VStack(spacing: OSMetrics.spacingL) {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 56))
-                .foregroundStyle(OSColor.done)
-                .accessibilityHidden(true)
-            Text("Playlist Saved").font(.title2.bold())
-            Text(finishedDetail(result))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            if let open = model.configuration.onOpenPlaylist {
-                Button("Open Playlist") { open(result.playlistID) }
-                    .osGlassButton(prominent: true)
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: OSMetrics.spacingL) {
+                    Spacer(minLength: OSMetrics.spacingXL)
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 56))
+                        .foregroundStyle(OSColor.done)
+                        .accessibilityHidden(true)
+                    Text("Playlist Saved").font(.title2.bold())
+                    Text(finishedDetail(result))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    if let open = model.configuration.onOpenPlaylist {
+                        Button("Open Playlist") { open(result.playlistID) }
+                            .osGlassButton(prominent: true)
+                    }
+                    Button("Merge More Playlists") { model.startOver() }
+                        .osGlassButton()
+                    Spacer(minLength: OSMetrics.spacingXL)
+                }
+                .padding(OSMetrics.spacingXL)
+                .osReadableWidth()
+                .frame(minHeight: max(0, proxy.size.height - 2 * OSMetrics.spacingXL))
             }
-            Button("Merge More Playlists") { model.startOver() }
-                .osGlassButton()
         }
-        .padding(OSMetrics.spacingXL)
-        .osReadableWidth()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 

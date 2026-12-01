@@ -214,6 +214,8 @@ struct OSSLinkURLView: View {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
+                    .frame(minWidth: 32, minHeight: 32)
+                    .contentShape(Rectangle())
                     .accessibilityLabel("Clear name and use the original")
                 } else if coordinator.sourcePlaylistName != nil {
                     Button("Edit") { coordinator.editSourceName() }
@@ -298,6 +300,8 @@ struct OSSLinkURLView: View {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
+                    .frame(minWidth: 32, minHeight: 32)
+                    .contentShape(Rectangle())
                     .accessibilityLabel("Clear link")
                 }
             }
@@ -432,6 +436,7 @@ struct OSSLinkURLView: View {
                         Text("\(count) \(count == 1 ? "song" : "songs")")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                 }
                 if let description = summary.description, !description.isEmpty {

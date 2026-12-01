@@ -25,6 +25,7 @@ struct OSStatusBadge: View {
             if showsLabel {
                 Text(state.label)
                     .font(.caption.weight(.semibold))
+                    .lineLimit(1)
             }
         }
         .foregroundStyle(state.color)
@@ -60,6 +61,7 @@ struct OSProviderChip: View {
     var body: some View {
         Label(name, systemImage: Self.symbol(for: provider))
             .font(.caption.weight(.semibold))
+            .lineLimit(1)
             .padding(.horizontal, OSMetrics.spacingS)
             .padding(.vertical, 4)
             .background(OSColor.cardBackground, in: Capsule())

@@ -87,10 +87,12 @@ struct OSVerificationEvidenceView: View {
                 .accessibilityHidden(true)
             Text(label)
                 .font(.caption)
+                .lineLimit(1)
             Spacer(minLength: 0)
             Text(detail ?? signal.shortLabel)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .lineLimit(2)
                 .multilineTextAlignment(.trailing)
         }
         .accessibilityElement(children: .combine)
@@ -134,13 +136,16 @@ struct OSCandidateEvidenceDisclosure: View {
                     Text(candidate.track.title)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.primary)
+                        .lineLimit(2)
                     Text(Self.subtitle(candidate.track))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                        .lineLimit(2)
                     if !candidate.reasons.isEmpty {
                         Text(candidate.reasons.joined(separator: " · "))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
+                            .lineLimit(2)
                     }
                 }
             }
@@ -149,13 +154,16 @@ struct OSCandidateEvidenceDisclosure: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(candidate.track.title)
                     .font(.caption.weight(.semibold))
+                    .lineLimit(2)
                 Text(Self.subtitle(candidate.track))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                    .lineLimit(2)
                 if !candidate.reasons.isEmpty {
                     Text(candidate.reasons.joined(separator: " · "))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                        .lineLimit(2)
                 }
             }
             .accessibilityElement(children: .combine)

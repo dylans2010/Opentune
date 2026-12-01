@@ -64,6 +64,7 @@ public struct OpenShareTransferView: View {
                 .transition(.opacity)
             } else {
                 ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityLabel("Loading transfer results")
             }
         }

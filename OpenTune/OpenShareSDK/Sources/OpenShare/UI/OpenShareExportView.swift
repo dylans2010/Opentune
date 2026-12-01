@@ -65,6 +65,14 @@ public struct OpenShareExportView: View {
     private var form: some View {
         Form {
             Section {
+                if visiblePlaylists.isEmpty {
+                    Text(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        ? "There are no playlists to export."
+                        : "No playlists match this search.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 ForEach(visiblePlaylists) { playlist in
                     Button {
                         model.toggle(playlist.id)
@@ -82,6 +90,7 @@ public struct OpenShareExportView: View {
                     }
                     .font(.footnote)
                     .textCase(nil)
+                    .disabled(model.playlists.isEmpty)
                 }
             } footer: {
                 Text(selectionSummary)

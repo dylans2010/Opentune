@@ -145,10 +145,11 @@ public struct OpenShareHistoryView: View {
                     .foregroundStyle(OSColor.inProgress)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(session.resolvedPlaylistName ?? "Playlist").font(.body).foregroundStyle(.primary)
+                    Text(session.resolvedPlaylistName ?? "Playlist").font(.body).foregroundStyle(.primary).lineLimit(1)
                     Text("\(name(session.provider)) · \(session.counts.done) of \(session.counts.total) songs transferred")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .lineLimit(2)
                 }
                 Spacer(minLength: 0)
                 Text("Resume").font(.subheadline.weight(.semibold))
@@ -177,6 +178,7 @@ public struct OpenShareHistoryView: View {
                     Text("\(entry.transferredTracks) of \(entry.totalTracks) songs transferred\(entry.failedTracks > 0 ? " · \(entry.failedTracks) failed" : "")")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .lineLimit(2)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.forward")
