@@ -352,6 +352,7 @@ struct SearchView: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(AppTheme.subtle)
+                            .frame(width: 44, height: 44)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Clear search")
@@ -455,15 +456,12 @@ struct SearchView: View {
                         .listRowBackground(Color.clear)
                     }
                 }
-            } else {
-                ContentUnavailableView(
-                    "Search OpenTune",
-                    systemImage: "magnifyingglass",
-                    description: Text("Find songs, albums, artists, playlists, or search your offline library.")
-                )
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
             }
+            // No empty state here: the Browse section is one of several
+            // sections on this page (DJ, Ask for Music, Mood Stations), so
+            // a full "Search OpenTune" placeholder below them reads as if
+            // the whole page were empty while shelves are still loading or
+            // offline. The section simply appears once shelves arrive.
         }
         .task {
             guard browseShelves.isEmpty else { return }
@@ -538,6 +536,7 @@ struct SearchView: View {
                             intelligenceQuery = prompt
                             Task { await runIntelligenceSearch() }
                         }
+                        .frame(minHeight: 44)
                     }
                 }
             }
@@ -582,6 +581,7 @@ struct SearchView: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(AppTheme.subtle)
+                        .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear prompt")
@@ -592,6 +592,7 @@ struct SearchView: View {
                     Image(systemName: "arrow.up.circle.fill")
                         .font(.title2)
                         .foregroundStyle(AppTheme.textAccent)
+                        .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
                 .disabled(intelligenceQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -633,7 +634,7 @@ struct SearchView: View {
                         } label: {
                             Image(systemName: "plus")
                                 .font(.body.weight(.semibold))
-                                .frame(width: 40, height: 40)
+                                .frame(width: 44, height: 44)
                                 .background(Color.primary.opacity(0.08), in: Circle())
                         }
                         .buttonStyle(.plain)
@@ -646,7 +647,7 @@ struct SearchView: View {
                         } label: {
                             Image(systemName: "play.fill")
                                 .font(.body.weight(.bold))
-                                .frame(width: 40, height: 40)
+                                .frame(width: 44, height: 44)
                                 .background(AppTheme.accent, in: Circle())
                         }
                         .buttonStyle(.plain)
@@ -798,6 +799,7 @@ struct SearchView: View {
                     FilterChip(title: item.rawValue, isSelected: scope == item) {
                         scope = item
                     }
+                    .frame(minHeight: 44)
                     .accessibilityIdentifier("search-scope-\(item.rawValue.lowercased().replacingOccurrences(of: " ", with: "-"))")
                 }
             }
@@ -891,6 +893,7 @@ struct SearchView: View {
                                     Text(playlist.name)
                                         .font(.body.weight(.medium))
                                         .foregroundStyle(AppTheme.primaryText)
+                                        .lineLimit(2)
                                     Text(songCount(playlist.songs.count))
                                         .font(.caption)
                                         .foregroundStyle(AppTheme.subtle)
@@ -918,9 +921,11 @@ struct SearchView: View {
                                     Text(saved.title)
                                         .font(.body.weight(.medium))
                                         .foregroundStyle(AppTheme.primaryText)
+                                        .lineLimit(2)
                                     Text(saved.subtitle)
                                         .font(.caption)
                                         .foregroundStyle(AppTheme.subtle)
+                                        .lineLimit(1)
                                 }
                                 Spacer()
                                 Image(systemName: "chevron.forward")

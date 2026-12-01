@@ -117,6 +117,12 @@ struct PredictiveSuggestionCard: View {
     var onSelect: (HomeCardTarget) -> Void
     var width: CGFloat = 272
 
+    /// Card width that grows with Dynamic Type so headline text keeps room
+    /// at accessibility sizes; capped so the carousel still peeks the next
+    /// card on wide screens.
+    @ScaledMetric(relativeTo: .headline) private var scaledWidth: CGFloat = 272
+    private var cardWidth: CGFloat { min(max(width, scaledWidth), 340) }
+
     var body: some View {
         Button {
             Haptics.selection()
@@ -127,10 +133,10 @@ struct PredictiveSuggestionCard: View {
                     Group {
                         if (target.kind == .mix || target.kind == .rediscover), target.songs.count >= 2 {
                             MixCover(songs: target.songs, corner: AppRadius.lg)
-                                .frame(width: width, height: width)
+                                .frame(width: cardWidth, height: cardWidth)
                         } else {
                             Artwork(url: target.thumbnailUrl, size: Art.card, corner: AppRadius.lg)
-                                .frame(width: width, height: width)
+                                .frame(width: cardWidth, height: cardWidth)
                         }
                     }
 
@@ -154,23 +160,23 @@ struct PredictiveSuggestionCard: View {
                     .font(.headline)
                     .foregroundStyle(AppTheme.primaryText)
                     .lineLimit(1)
-                    .frame(maxWidth: width, alignment: .leading)
+                    .frame(maxWidth: cardWidth, alignment: .leading)
 
                 Text(target.subtitle)
                     .font(.subheadline)
                     .foregroundStyle(AppTheme.subtle)
                     .lineLimit(1)
-                    .frame(maxWidth: width, alignment: .leading)
+                    .frame(maxWidth: cardWidth, alignment: .leading)
 
                 if let reason = target.reason, !reason.isEmpty {
                     Text(reason)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(AppTheme.textAccent)
                         .lineLimit(1)
-                        .frame(maxWidth: width, alignment: .leading)
+                        .frame(maxWidth: cardWidth, alignment: .leading)
                 }
             }
-            .frame(width: width, alignment: .leading)
+            .frame(width: cardWidth, alignment: .leading)
         }
         .buttonStyle(.plain)
         .homeCardContextMenu(target: target, actions: actions)
@@ -259,10 +265,14 @@ struct FrequentAccessGrid: View {
     var actions: HomeCardActions
     var onSelect: (HomeCardTarget) -> Void
 
-    private let columns = [
-        GridItem(.flexible(), spacing: AppSpacing.sm),
-        GridItem(.flexible(), spacing: AppSpacing.sm),
-    ]
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    /// Two columns on iPhone; three on iPad so cells don't stretch across
+    /// the full regular-width content area.
+    private var columns: [GridItem] {
+        let count = horizontalSizeClass == .regular ? 3 : 2
+        return Array(repeating: GridItem(.flexible(), spacing: AppSpacing.sm), count: count)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {

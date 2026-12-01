@@ -207,7 +207,7 @@ struct HomeView: View {
                     Image(systemName: "gearshape")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(AppTheme.primaryText)
-                        .padding(9)
+                        .frame(width: 44, height: 44)
                         .liquidGlass(in: Circle(), interactive: true)
                 }
                 .buttonStyle(.plain)
@@ -747,6 +747,7 @@ private struct RecentlyPlayedListView: View {
                                 Text("\(collection.artist) · \(songCount(collection.songs.count))")
                                     .font(.caption)
                                     .foregroundStyle(AppTheme.subtle)
+                                    .lineLimit(2)
                             }
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.forward")

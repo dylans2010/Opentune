@@ -247,7 +247,7 @@ struct RootView: View {
             }
         }
         .listStyle(.sidebar)
-        .frame(width: 280)
+        .frame(minWidth: 240, idealWidth: 280, maxWidth: 320)
     }
 
     private var sidebarSelection: Binding<AppTab?> {
@@ -324,6 +324,7 @@ struct RootView: View {
 private struct PrimaryCapsuleNav: View {
     @Binding var selectedTab: AppTab
     var onSelect: (AppTab) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var selectionNamespace
 
     var body: some View {
@@ -334,7 +335,7 @@ private struct PrimaryCapsuleNav: View {
             }
             .padding(4)
             .liquidGlass(in: Capsule(), interactive: true)
-            .animation(.snappy(duration: 0.25), value: selectedTab)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: selectedTab)
 
             Button {
                 onSelect(.library)
@@ -378,6 +379,7 @@ private struct PrimaryCapsuleNav: View {
 
 private struct FloatingMiniPlayer: View {
     @EnvironmentObject private var status: NowPlayingStatus
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let open: () -> Void
 
     var body: some View {
@@ -385,10 +387,10 @@ private struct FloatingMiniPlayer: View {
             if status.currentId != nil {
                 MiniPlayer(open: open)
                     .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.snappy(duration: 0.25), value: status.currentId != nil)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: status.currentId != nil)
     }
 }
 
@@ -478,6 +480,7 @@ struct MiniPlayer: View {
                                 }
                             }
                             .frame(width: 34, height: 34)
+                            .frame(width: 44, height: 44)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
@@ -490,7 +493,7 @@ struct MiniPlayer: View {
                             Image(systemName: "forward.fill")
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(AppTheme.primaryText)
-                                .frame(width: 32, height: 34)
+                                .frame(width: 44, height: 44)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Next track")

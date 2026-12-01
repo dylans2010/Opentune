@@ -198,6 +198,16 @@ struct TrackCollectionDetailView: View {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
 
+            if songs.isEmpty {
+                EmptyState(
+                    systemImage: "music.note.list",
+                    title: "No songs yet",
+                    message: "This collection doesn't have any songs."
+                )
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
+
             if visibleSongs.isEmpty && !searchText.isEmpty {
                 EmptyState(
                     systemImage: "magnifyingglass",
