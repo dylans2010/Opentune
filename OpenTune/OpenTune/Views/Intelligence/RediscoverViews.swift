@@ -47,6 +47,16 @@ struct RediscoverDetailView: View {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
 
+                if songs.isEmpty {
+                    EmptyState(
+                        systemImage: kind.systemImage,
+                        title: "Nothing here yet",
+                        message: "This collection fills in from your own listening history."
+                    )
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                }
+
                 ForEach(songs.indexed) { entry in
                     SongRow(song: entry.song) {
                         player.play(songs, from: entry.index)

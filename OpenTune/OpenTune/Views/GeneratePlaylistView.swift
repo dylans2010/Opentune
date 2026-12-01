@@ -40,6 +40,7 @@ struct GeneratePlaylistView: View {
     @EnvironmentObject private var library: Library
     @PlayerHandle private var player
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openRoute) private var openRoute
     @StateObject private var previews = PreviewCoordinator()
     @StateObject private var progressReporter = GenerationProgressReporter()
@@ -131,6 +132,8 @@ struct GeneratePlaylistView: View {
                 }
                 .padding(.horizontal, AppSpacing.md)
                 .padding(.vertical, AppSpacing.md)
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
             .background { GenerateBackdrop().ignoresSafeArea() }
@@ -151,7 +154,7 @@ struct GeneratePlaylistView: View {
                     }
                 }
             }
-            .alert("Couldn't Save Playlist", isPresented: Binding(
+            .alert("Something Went Wrong", isPresented: Binding(
                 get: { errorMessage != nil },
                 set: { if !$0 { errorMessage = nil } }
             )) {
@@ -182,6 +185,7 @@ struct GeneratePlaylistView: View {
             Text("What do you want to hear?")
                 .font(.title2.weight(.bold))
                 .foregroundStyle(AppTheme.primaryText)
+                .accessibilityAddTraits(.isHeader)
             Text("Describe the playlist, narrow it with filters, and OpenTune builds it from real songs in the catalogue and your library.")
                 .font(.subheadline)
                 .foregroundStyle(AppTheme.subtle)
@@ -203,6 +207,8 @@ struct GeneratePlaylistView: View {
                     Button("Clear") { prompt = "" }
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(AppTheme.textAccent)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
             }
         }
@@ -437,7 +443,9 @@ struct GeneratePlaylistView: View {
                     } label: {
                         Label(onUse == nil ? "Save Playlist" : "Use These Songs", systemImage: onUse == nil ? "plus" : "checkmark")
                             .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 34)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .liquidGlassButton(prominent: true, tint: AppTheme.accent)
                     .accessibilityIdentifier("generate-playlist-save")
@@ -448,7 +456,9 @@ struct GeneratePlaylistView: View {
                     } label: {
                         Label("Play", systemImage: "play.fill")
                             .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 34)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .liquidGlassButton()
 
@@ -457,7 +467,9 @@ struct GeneratePlaylistView: View {
                     } label: {
                         Label("Regenerate", systemImage: "arrow.triangle.2.circlepath")
                             .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 34)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .liquidGlassButton()
                     .disabled(generating)
@@ -488,6 +500,7 @@ struct GeneratePlaylistView: View {
                         .foregroundStyle(AppTheme.primaryText)
                         .frame(width: 30, height: 30)
                         .liquidGlass(in: Circle(), interactive: true)
+                        .padding(7)
                 }
                 .buttonStyle(.plain)
                 .offset(x: 6, y: 6)
@@ -571,7 +584,7 @@ struct GeneratePlaylistView: View {
                 .accessibilityLabel("Replace \(song.title) with a similar song")
                 Button {
                     Haptics.selection()
-                    withAnimation(.snappy(duration: 0.2)) { remove(song) }
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { remove(song) }
                 } label: {
                     Image(systemName: "minus.circle")
                         .font(.title3)
@@ -645,7 +658,7 @@ struct GeneratePlaylistView: View {
             generating = false
             title = generated.title
             customArtworkData = nil
-            withAnimation(.easeInOut(duration: 0.25)) { result = generated }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { result = generated }
             Haptics.notification(generated.songs.isEmpty ? .warning : .success)
         }
     }
@@ -679,7 +692,7 @@ struct GeneratePlaylistView: View {
                 return
             }
             latest.songs[index] = replacement
-            withAnimation(.snappy(duration: 0.2)) { result = latest }
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { result = latest }
             Haptics.selection()
         }
     }

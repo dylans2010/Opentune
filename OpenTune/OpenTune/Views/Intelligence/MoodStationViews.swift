@@ -201,6 +201,7 @@ struct MoodStationDetailView: View {
         .alert("Rename Station", isPresented: $renaming) {
             TextField("Name", text: $newName)
             Button("Save") { manager.rename(stationID, to: newName) }
+                .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) {}
         }
         .confirmationDialog("Delete this station?", isPresented: $confirmingDelete, titleVisibility: .visible) {
@@ -230,11 +231,13 @@ struct MoodStationDetailView: View {
                     .font(.title2.weight(.bold))
                     .foregroundStyle(AppTheme.primaryText)
                     .multilineTextAlignment(.center)
+                    .lineLimit(2)
                     .accessibilityAddTraits(.isHeader)
                 Text(station.isCustom ? "“\(station.prompt)”" : station.blurb)
                     .font(.subheadline)
                     .foregroundStyle(AppTheme.subtle)
                     .multilineTextAlignment(.center)
+                    .lineLimit(4)
                 if station.usedModel {
                     Label("Apple Intelligence", systemImage: "apple.intelligence")
                         .font(.caption2.weight(.semibold))
@@ -301,6 +304,7 @@ struct MoodStationDetailView: View {
                     .font(.subheadline)
                     .foregroundStyle(AppTheme.subtle)
                     .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
             }
             ForEach(manager.upcoming.indexed) { entry in
                 SongRow(song: entry.song) {
@@ -339,6 +343,7 @@ struct NewMoodStationSheet: View {
     @FocusState private var focused: Bool
     @State private var prompt = ""
     @State private var creating = false
+    @State private var showCreateError = false
     var onCreate: ((MoodStation) -> Void)?
 
     private static let examples = [
@@ -356,6 +361,7 @@ struct NewMoodStationSheet: View {
                         Text("Describe your station")
                             .font(.title2.weight(.bold))
                             .foregroundStyle(AppTheme.primaryText)
+                            .accessibilityAddTraits(.isHeader)
                         Text("OpenTune searches the catalogue and your library for real songs that fit, and keeps the station going as you listen.")
                             .font(.subheadline)
                             .foregroundStyle(AppTheme.subtle)
@@ -369,6 +375,12 @@ struct NewMoodStationSheet: View {
                         .padding(AppSpacing.md)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .intelligenceCard()
+                        .onChange(of: prompt) { showCreateError = false }
+                    if showCreateError {
+                        Label("Couldn't create that station. Try a different description.", systemImage: "exclamationmark.circle")
+                            .font(.footnote)
+                            .foregroundStyle(AppTheme.subtle)
+                    }
 
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: AppSpacing.xs) {
@@ -386,6 +398,8 @@ struct NewMoodStationSheet: View {
                         .foregroundStyle(AppTheme.subtle)
                 }
                 .padding(AppSpacing.md)
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(AppTheme.background)
@@ -398,6 +412,7 @@ struct NewMoodStationSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     if creating {
                         ProgressView()
+                            .accessibilityLabel("Creating station")
                     } else {
                         Button("Create") { create() }
                             .disabled(trimmed.isEmpty)
@@ -411,12 +426,16 @@ struct NewMoodStationSheet: View {
     private func create() {
         guard !creating, !trimmed.isEmpty else { return }
         creating = true
+        showCreateError = false
         focused = false
         let text = trimmed
         Task {
             let station = await manager.createStation(describing: text)
             creating = false
-            guard let station else { return }
+            guard let station else {
+                showCreateError = true
+                return
+            }
             Haptics.notification(.success)
             onCreate?(station)
             dismiss()

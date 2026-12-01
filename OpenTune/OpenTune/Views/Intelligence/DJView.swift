@@ -51,6 +51,8 @@ struct DJView: View {
             }
             .padding(.horizontal, AppSpacing.md)
             .padding(.vertical, AppSpacing.md)
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.immediately)
         .bottomScrollClearance()
@@ -98,7 +100,7 @@ struct DJView: View {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(AppTheme.subtle)
-                        .frame(width: 28, height: 28)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -108,6 +110,7 @@ struct DJView: View {
                 Text("\(direction.title) · \(session.restorablePicks.count) \(session.restorablePicks.count == 1 ? "song" : "songs") still queued")
                     .font(.subheadline)
                     .foregroundStyle(AppTheme.subtle)
+                    .lineLimit(2)
             }
             Button {
                 Haptics.impact(.light)
@@ -115,7 +118,7 @@ struct DJView: View {
             } label: {
                 Label("Resume Session", systemImage: "play.fill")
                     .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 34)
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
             .liquidGlassButton(prominent: true, tint: AppTheme.accent)
         }
@@ -147,12 +150,14 @@ struct DJView: View {
                     .font(.title2.weight(.bold))
                     .foregroundStyle(AppTheme.primaryText)
                     .multilineTextAlignment(.center)
+                    .lineLimit(3)
                     .accessibilityAddTraits(.isHeader)
                 if !session.direction.detail.isEmpty {
                     Text(session.direction.detail)
                         .font(.subheadline)
                         .foregroundStyle(AppTheme.subtle)
                         .multilineTextAlignment(.center)
+                        .lineLimit(3)
                 }
                 if !directionTags.isEmpty {
                     CentredFlowLayout(spacing: AppSpacing.xs) {
@@ -320,6 +325,8 @@ struct DJView: View {
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(AppTheme.textAccent)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
                 .buttonStyle(.plain)
                 .accessibilityLabel("Try generating again")
             }
@@ -344,6 +351,7 @@ struct DJView: View {
                         Image(systemName: "arrow.up.circle.fill")
                             .font(.title2)
                             .foregroundStyle(AppTheme.textAccent)
+                            .frame(width: 44, height: 44)
                     }
                     .buttonStyle(.plain)
                     .disabled(instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -471,6 +479,7 @@ struct DJView: View {
                                     Text(reason.text)
                                         .font(.caption)
                                         .foregroundStyle(AppTheme.subtle)
+                                        .lineLimit(2)
                                         .accessibilityLabel("Why: \(reason.text)")
                                 }
                                 Spacer(minLength: AppSpacing.xs)
@@ -480,7 +489,7 @@ struct DJView: View {
                                     Image(systemName: "hand.thumbsup")
                                         .font(.caption)
                                         .foregroundStyle(AppTheme.subtle)
-                                        .frame(width: 32, height: 28)
+                                        .frame(width: 44, height: 44)
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
@@ -491,7 +500,7 @@ struct DJView: View {
                                     Image(systemName: "hand.thumbsdown")
                                         .font(.caption)
                                         .foregroundStyle(AppTheme.subtle)
-                                        .frame(width: 32, height: 28)
+                                        .frame(width: 44, height: 44)
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)

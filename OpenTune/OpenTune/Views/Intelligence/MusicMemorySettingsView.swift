@@ -42,6 +42,7 @@ struct MusicMemorySettingsView: View {
             } else if !manager.isLoaded {
                 Section {
                     ProgressView()
+                        .accessibilityLabel("Loading Music Memory")
                         .frame(maxWidth: .infinity)
                 }
             } else if memory.isEmpty {
