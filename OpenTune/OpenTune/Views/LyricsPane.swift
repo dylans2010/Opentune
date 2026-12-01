@@ -1101,7 +1101,7 @@ struct LyricsPane: View {
                     }
                 }
 
-                Section("Translation") {
+                Section {
                     if translationActive {
                         LabeledContent("Translate with", value: translationEngineName)
                         LabeledContent(
@@ -1129,6 +1129,8 @@ struct LyricsPane: View {
                         Text("No translation is available for this song.")
                             .foregroundStyle(AppTheme.subtle)
                     }
+                } header: {
+                    Text("Translation")
                 } footer: {
                     Text("Lyrics remain the property of their respective rights holders and are shown for personal use only.")
                 }

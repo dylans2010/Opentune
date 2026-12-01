@@ -1934,7 +1934,7 @@ public actor DownloadManager {
     /// never left waiting on the app.
     private func beginBackgroundSessionEventTaskIfNeeded() async {
         guard backgroundSessionEventTaskID == .invalid else { return }
-        let id = await MainActor.run {
+        let id = await MainActor.run { [weak self] in
             UIApplication.shared.beginBackgroundTask(withName: "OpenTune background downloads") {
                 Task { [weak self] in await self?.noteBackgroundSessionEventsFinished() }
             }

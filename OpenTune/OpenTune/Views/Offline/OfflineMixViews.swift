@@ -49,13 +49,15 @@ struct OfflineMixSection: View {
     @ObservedObject private var store = OfflineMixStore.shared
 
     var body: some View {
-        if !store.mixes.isEmpty {
-            ShelfSection(title: "Offline Mix", strapline: "Available offline") {
-                ForEach(store.mixes) { mix in
-                    NavigationLink(value: OfflineDestination.mix(mix.kind)) {
-                        OfflineMixCard(mix: mix)
+        Group {
+            if !store.mixes.isEmpty {
+                ShelfSection(title: "Offline Mix", strapline: "Available offline") {
+                    ForEach(store.mixes) { mix in
+                        NavigationLink(value: OfflineDestination.mix(mix.kind)) {
+                            OfflineMixCard(mix: mix)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }

@@ -157,7 +157,7 @@ struct LibraryView: View {
     }
 
     private var supportedAudioTypes: [UTType] {
-        var types: [UTType] = [.audio, .mp3, .mpeg4Audio, .wav, .aiff, .zipArchive]
+        var types: [UTType] = [.audio, .mp3, .mpeg4Audio, .wav, .aiff, .zip]
         if let flac = UTType(filenameExtension: "flac") { types.append(flac) }
         if let aac = UTType(filenameExtension: "aac") { types.append(aac) }
         return types
@@ -1622,7 +1622,7 @@ struct ImportedListView: View {
     }
 
     private var supportedAudioTypes: [UTType] {
-        var types: [UTType] = [.audio, .mp3, .mpeg4Audio, .wav, .aiff, .zipArchive]
+        var types: [UTType] = [.audio, .mp3, .mpeg4Audio, .wav, .aiff, .zip]
         if let flac = UTType(filenameExtension: "flac") { types.append(flac) }
         if let aac = UTType(filenameExtension: "aac") { types.append(aac) }
         return types
@@ -2083,17 +2083,17 @@ struct TransientToast: ViewModifier {
                     .padding(.vertical, AppSpacing.xs)
                     .background(.ultraThinMaterial, in: Capsule())
                     .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
-                    .accessibilityLiveRegion(.polite)
                     .padding(.top, AppSpacing.sm)
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
             .animation(.easeInOut(duration: 0.25), value: message)
             .task(id: message) {
-                guard message != nil else { return }
+                guard let message else { return }
+                UIAccessibility.post(notification: .announcement, argument: message)
                 try? await Task.sleep(for: .seconds(3.5))
                 guard !Task.isCancelled else { return }
-                withAnimation { message = nil }
+                withAnimation { self.message = nil }
             }
     }
 }

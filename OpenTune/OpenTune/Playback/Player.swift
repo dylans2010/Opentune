@@ -832,7 +832,7 @@ final class Player: ObservableObject {
     }
 
     private var effectiveTransitionProfile: TransitionProfile {
-        guard let song = current else { return transitionProfile }
+        guard current != nil else { return transitionProfile }
         return effectiveTransitionResolution.profile
     }
 

@@ -122,11 +122,11 @@ struct StatisticsLoader<Key: Hashable & Sendable, Value: Sendable, Content: View
             if let value {
                 content(value)
             } else if failed {
-                ContentUnavailableView(
-                    "Statistics couldn't be loaded",
-                    systemImage: "exclamationmark.triangle",
-                    description: Text("The listening statistics on this device couldn't be read. Try again in a moment.")
-                ) {
+                ContentUnavailableView {
+                    Label("Statistics couldn't be loaded", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text("The listening statistics on this device couldn't be read. Try again in a moment.")
+                } actions: {
                     Button("Try Again") {
                         failed = false
                         retryNonce += 1

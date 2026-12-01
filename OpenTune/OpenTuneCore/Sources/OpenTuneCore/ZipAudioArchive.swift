@@ -133,7 +133,7 @@ public enum ZipAudioArchive {
         shouldCancel: @Sendable () -> Bool = { false }
     ) throws -> Result {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        guard let archive = try? Archive(url: archiveURL, accessMode: .read) else {
+        guard let archive = try? Archive(url: archiveURL, accessMode: .read, pathEncoding: nil) else {
             throw Failure.unreadableArchive
         }
 
@@ -206,7 +206,7 @@ public enum ZipAudioArchive {
                 continue
             }
             do {
-                try archive.extract(entry, to: destURL)
+                _ = try archive.extract(entry, to: destURL)
                 let size = (try? destURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? -1
                 guard size == Int64(entry.uncompressedSize), size <= limits.maxEntryBytes else {
                     try? FileManager.default.removeItem(at: destURL)
@@ -266,6 +266,5 @@ public enum ZipAudioArchive {
     private static func availableBytes(at url: URL) -> Int64? {
         (try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
             .volumeAvailableCapacityForImportantUsage
-            .map(Int64.init)
     }
 }

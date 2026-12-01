@@ -150,18 +150,22 @@ struct RootView: View {
             focusSearch(query: note.userInfo?["query"] as? String)
         }
         .task {
-            await NetworkMonitor.shared.start()
-            if !transferOnboardingShown {
-                transferOnboardingShown = true
-                if library.playlists.isEmpty && library.liked.isEmpty && openShare.presentation == nil {
-                    activeSheet = .onboarding
-                }
+            await performInitialSetup()
+        }
+    }
+
+    private func performInitialSetup() async {
+        await NetworkMonitor.shared.start()
+        if !transferOnboardingShown {
+            transferOnboardingShown = true
+            if library.playlists.isEmpty && library.liked.isEmpty && openShare.presentation == nil {
+                activeSheet = .onboarding
             }
-            if !didRestoreSession {
-                didRestoreSession = true
-                if restoreSession && player.current == nil {
-                    player.restoreSession()
-                }
+        }
+        if !didRestoreSession {
+            didRestoreSession = true
+            if restoreSession && player.current == nil {
+                player.restoreSession()
             }
         }
     }

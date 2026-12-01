@@ -145,13 +145,21 @@ struct OpenTuneApp: App {
 /// fires) — the handler must be called, or the system throttles future
 /// background launches. This delegate does not own launch, URLs, or
 /// notifications; those stay in the SwiftUI `App` body.
+private final class BackgroundSessionCompletionBox: @unchecked Sendable {
+    let handler: () -> Void
+    init(_ handler: @escaping () -> Void) { self.handler = handler }
+}
+
 final class OpenTuneAppDelegate: NSObject, UIApplicationDelegate {
     func application(
         _ application: UIApplication,
         handleEventsForBackgroundURLSession identifier: String,
         completionHandler: @escaping () -> Void
     ) {
-        DownloadManager.handleBackgroundSessionEvents(identifier: identifier, completionHandler: completionHandler)
+        let box = BackgroundSessionCompletionBox(completionHandler)
+        DownloadManager.handleBackgroundSessionEvents(identifier: identifier) {
+            box.handler()
+        }
     }
 }
 

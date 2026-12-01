@@ -715,7 +715,7 @@ public struct CoreMLModelRunner: SingModelRunner, @unchecked Sendable {
 
 #if canImport(CoreML)
 extension SingComputeUnits {
-    var mlComputeUnits: MLModelConfiguration.ComputeUnits {
+    var mlComputeUnits: MLComputeUnits {
         switch self {
         case .all: return .all
         case .cpuAndGPU: return .cpuAndGPU
