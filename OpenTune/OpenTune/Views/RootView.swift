@@ -17,15 +17,6 @@ enum AppTab: String, CaseIterable, Identifiable {
     static let primary: [AppTab] = [.home, .search, .library]
     static let secondary: [AppTab] = [.recentlyPlayed, .downloads, .statistics, .settings]
 
-    var librarySection: LibraryView.Tab? {
-        switch self {
-        case .recentlyPlayed: return .recentlyPlayed
-        case .downloads: return .downloads
-        case .statistics: return .statistics
-        default: return nil
-        }
-    }
-
     var title: String {
         switch self {
         case .home: return "Home"
@@ -60,7 +51,6 @@ struct RootView: View {
     @AppStorage("general.restoreSession") private var restoreSession = true
     @AppStorage("appearance.colorScheme") private var colorSchemeSetting = "system"
     @State private var selectedTab: AppTab
-    @State private var mountedTabs: Set<AppTab>
     @State private var searchFocusToken = 0
     @State private var didRestoreSession = false
     @State private var activeSheet: RootSheet?
@@ -88,17 +78,50 @@ struct RootView: View {
         let saved = AppTab(rawValue: raw) ?? .home
         let initial = AppTab.primary.contains(saved) ? saved : .home
         _selectedTab = State(initialValue: initial)
-        _mountedTabs = State(initialValue: [initial])
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            if horizontalSizeClass == .regular {
-                sidebar
-                Divider()
+        // Genuine native navigation: a system TabView replaces the custom
+        // Liquid Glass capsule + separate circular Library control. The
+        // system owns the tab bar, selection animation, safe-area reserve
+        // and (on regular size class) the sidebar; per-tab navigation
+        // state lives in each tab's own RoutedStack, kept alive by the tab
+        // bar controller once visited. Secondary destinations are hidden
+        // from the tab bar and live in the "Your Music" sidebar section.
+        TabView(selection: $selectedTab) {
+            Tab(AppTab.home.title, systemImage: AppTab.home.systemImage, value: .home) {
+                RoutedStack { HomeView() }
             }
-            destinationContent
+            Tab(AppTab.search.title, systemImage: AppTab.search.systemImage, value: .search) {
+                RoutedStack {
+                    SearchView(focusToken: searchFocusToken, isActive: selectedTab == .search)
+                }
+            }
+            Tab(AppTab.library.title, systemImage: AppTab.library.systemImage, value: .library) {
+                RoutedStack { LibraryView() }
+            }
+            TabSection("Your Music") {
+                Tab(AppTab.recentlyPlayed.title, systemImage: AppTab.recentlyPlayed.systemImage, value: .recentlyPlayed) {
+                    RoutedStack { LibraryView(initialSection: .recentlyPlayed) }
+                }
+                Tab(AppTab.downloads.title, systemImage: AppTab.downloads.systemImage, value: .downloads) {
+                    RoutedStack { LibraryView(initialSection: .downloads) }
+                }
+                Tab(AppTab.statistics.title, systemImage: AppTab.statistics.systemImage, value: .statistics) {
+                    RoutedStack { LibraryView(initialSection: .statistics) }
+                }
+                Tab(AppTab.settings.title, systemImage: AppTab.settings.systemImage, value: .settings) {
+                    RoutedStack { AppearanceView() }
+                }
+            }
+            .defaultVisibility(.hidden, for: .tabBar)
         }
+        .tabViewStyle(.sidebarAdaptable)
+        .tabViewBottomAccessory {
+            FloatingMiniPlayer(open: { activeSheet = .player(lyrics: false) })
+        }
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .tint(AppTheme.accent)
         .motionArtworkCovered(activeSheet != nil)
         .sheet(item: $activeSheet) { sheet in rootSheet(sheet) }
         .onChange(of: openShare.presentation?.id) { _, newID in
@@ -111,8 +134,8 @@ struct RootView: View {
                 openShare.presentation = nil
             }
         }
-        .onChange(of: selectedTab) { _, newTab in
-            mountedTabs.insert(newTab)
+        .onChange(of: selectedTab) { _, _ in
+            Haptics.selection()
         }
         .onChange(of: horizontalSizeClass) { _, sizeClass in
             if sizeClass != .regular, AppTab.secondary.contains(selectedTab) {
@@ -198,89 +221,6 @@ struct RootView: View {
         }
     }
 
-    /// The three primary destinations plus the regular-size-class secondary
-    /// destinations. Every destination keeps its own mounted RoutedStack (and
-    /// therefore its own NavigationPath and scroll position) once first
-    /// visited, so switching destinations never loses navigation history.
-    private var destinationContent: some View {
-        ZStack {
-            if mountedTabs.contains(.home) {
-                RoutedStack { HomeView() }
-                    .destinationVisibility(selectedTab == .home)
-            }
-            if mountedTabs.contains(.search) {
-                RoutedStack {
-                    SearchView(focusToken: searchFocusToken, isActive: selectedTab == .search)
-                }
-                .destinationVisibility(selectedTab == .search)
-            }
-            if mountedTabs.contains(.library) {
-                RoutedStack { LibraryView() }
-                    .destinationVisibility(selectedTab == .library)
-            }
-            if horizontalSizeClass == .regular {
-                ForEach(AppTab.secondary) { tab in
-                    if mountedTabs.contains(tab) {
-                        secondaryDestination(tab)
-                            .destinationVisibility(selectedTab == tab)
-                    }
-                }
-            }
-        }
-        // The floating mini player + capsule nav reserve their own space via
-        // the safe area, so every scroll root inside the stacks clears them
-        // (on top of its own bottomScrollClearance breathing room).
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            floatingBottomBar
-        }
-    }
-
-    private var sidebar: some View {
-        List(selection: sidebarSelection) {
-            Section("Browse") {
-                ForEach(AppTab.primary) { tab in
-                    Label(tab.title, systemImage: tab.systemImage)
-                        .tag(tab)
-                }
-            }
-            Section("Your Music") {
-                ForEach(AppTab.secondary) { tab in
-                    Label(tab.title, systemImage: tab.systemImage)
-                        .tag(tab)
-                }
-            }
-        }
-        .listStyle(.sidebar)
-        .frame(minWidth: 240, idealWidth: 280, maxWidth: 320)
-    }
-
-    private var sidebarSelection: Binding<AppTab?> {
-        Binding(
-            get: { selectedTab },
-            set: { if let tab = $0 { choose(tab) } }
-        )
-    }
-
-    /// Floating controls: the mini player (when something is playing) sits
-    /// immediately above the navigation capsule. On regular size class the
-    /// sidebar is the navigation, so only the mini player floats there.
-    private var floatingBottomBar: some View {
-        VStack(spacing: AppSpacing.sm) {
-            FloatingMiniPlayer(open: { activeSheet = .player(lyrics: false) })
-            if horizontalSizeClass != .regular {
-                PrimaryCapsuleNav(selectedTab: $selectedTab, onSelect: choose)
-            }
-        }
-        .padding(.horizontal, AppSpacing.md)
-        .padding(.bottom, AppSpacing.xs)
-    }
-
-    private func choose(_ tab: AppTab) {
-        guard tab != selectedTab else { return }
-        Haptics.selection()
-        selectedTab = tab
-    }
-
     /// Switches to the Search destination and asks it to focus its field.
     /// SearchView observes `searchFocusToken` and focuses only when it is the
     /// selected destination, so Cmd-F / deep links work even when Search has
@@ -309,76 +249,6 @@ struct RootView: View {
         default: return nil
         }
     }
-
-    @ViewBuilder
-    private func secondaryDestination(_ tab: AppTab) -> some View {
-        if tab == .settings {
-            RoutedStack { AppearanceView() }
-        } else {
-            RoutedStack {
-                LibraryView(initialSection: tab.librarySection)
-            }
-        }
-    }
-}
-
-/// The primary navigation: one shared Liquid Glass capsule holding Home and
-/// Search (labels + SF Symbols, sliding accent pill for the selected item),
-/// with a separate circular Liquid Glass Library control beside it.
-private struct PrimaryCapsuleNav: View {
-    @Binding var selectedTab: AppTab
-    var onSelect: (AppTab) -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Namespace private var selectionNamespace
-
-    var body: some View {
-        HStack(spacing: AppSpacing.sm) {
-            HStack(spacing: 2) {
-                capsuleItem(.home)
-                capsuleItem(.search)
-            }
-            .padding(4)
-            .liquidGlass(in: Capsule(), interactive: true)
-            .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: selectedTab)
-
-            Button {
-                onSelect(.library)
-            } label: {
-                Image(systemName: AppTab.library.systemImage)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(selectedTab == .library ? AppTheme.textAccent : AppTheme.primaryText)
-                    .frame(width: 52, height: 52)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .liquidGlass(in: Circle(), tint: selectedTab == .library ? AppTheme.accent.opacity(0.20) : nil, interactive: true)
-            .accessibilityLabel("Library")
-            .accessibilityAddTraits(selectedTab == .library ? .isSelected : [])
-        }
-        .frame(maxWidth: .infinity, alignment: .center)
-    }
-
-    private func capsuleItem(_ tab: AppTab) -> some View {
-        Button {
-            onSelect(tab)
-        } label: {
-            Label(tab.title, systemImage: tab.systemImage)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(selectedTab == tab ? AppTheme.textAccent : AppTheme.primaryText)
-                .padding(.horizontal, AppSpacing.md)
-                .frame(minHeight: 44)
-                .background {
-                    if selectedTab == tab {
-                        Capsule()
-                            .fill(AppTheme.accent.opacity(0.18))
-                            .matchedGeometryEffect(id: "primary-nav-selection", in: selectionNamespace)
-                    }
-                }
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
-    }
 }
 
 private struct FloatingMiniPlayer: View {
@@ -395,24 +265,6 @@ private struct FloatingMiniPlayer: View {
             }
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: status.currentId != nil)
-    }
-}
-
-private struct DestinationVisibilityModifier: ViewModifier {
-    let isVisible: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .opacity(isVisible ? 1 : 0)
-            .allowsHitTesting(isVisible)
-            .accessibilityHidden(!isVisible)
-            .disabled(!isVisible)
-    }
-}
-
-private extension View {
-    func destinationVisibility(_ isVisible: Bool) -> some View {
-        modifier(DestinationVisibilityModifier(isVisible: isVisible))
     }
 }
 
