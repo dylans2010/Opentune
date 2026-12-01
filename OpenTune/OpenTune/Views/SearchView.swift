@@ -41,7 +41,14 @@ struct SearchView: View {
     @PlayerHandle private var player
     @EnvironmentObject private var library: Library
     @Environment(\.openRoute) private var openRoute
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openSettings) private var openSettings
+
+    /// Bumped by RootView whenever Search should be focused (Cmd-F, deep link, App Intent).
+    let focusToken: Int
+    /// Whether the Search destination is currently the selected one.
+    let isActive: Bool
+
+    @AppStorage("discovery.personalizationEnabled") private var personalizationEnabled = true
 
     @State private var query = ""
     @State private var scope: SearchScope = .all
@@ -58,10 +65,30 @@ struct SearchView: View {
     @State private var continuation: String?
     @State private var loadingMore = false
     @State private var loadMoreError = false
-    @State private var didFocusOnce = false
     @State private var browseShelves: [HomeShelf] = []
     @State private var selectedBrowseShelf: HomeShelf?
     @State private var librarySearchMemo = LibrarySearchMemo()
+    @State private var lastSeenFocusToken = 0
+
+    // Discover (browse) state, folded in from the former Discover tab.
+    @State private var intelligenceQuery = ""
+    @State private var intelligenceResult: LibraryQueryResult?
+    @State private var runningIntelligence = false
+    @State private var savedPlaylistBanner: String?
+    @FocusState private var promptFocused: Bool
+    @ObservedObject private var rediscover = RediscoverStore.shared
+    @ObservedObject private var offlineMixes = OfflineMixStore.shared
+    @State private var selectedTrackSet: TrackCollectionSelection?
+    @State private var mixListSheet: MixListSelection?
+
+    private let quickPrompts = [
+        "new for me",
+        "late night vibes",
+        "focus flow",
+        "workout energy",
+        "most played",
+        "forgotten"
+    ]
 
     private final class LibrarySearchMemo {
         var key = ""
@@ -136,6 +163,7 @@ struct SearchView: View {
                 suggestionsSection
 
                 if query.isEmpty, searched.isEmpty {
+                    discoverBrowseSections
                     recentSearchesSection
                     browseCategoriesSection
                 }
@@ -205,11 +233,27 @@ struct SearchView: View {
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.immediately)
             .bottomScrollClearance()
+            .refreshable {
+                await library.refreshPersonalizedDiscovery(force: true)
+                await rediscover.refreshAndWait(force: true)
+            }
         }
         .background(AppTheme.background)
         .sheet(item: $selectedBrowseShelf) { shelf in
             ShelfFullListView(title: shelf.title, items: shelf.items) { item in
                 openShelfItem(item)
+            }
+        }
+        .sheet(item: $mixListSheet) { selection in
+            MixListView(title: selection.title, mixes: selection.mixes)
+        }
+        .sheet(item: $selectedTrackSet) { selection in
+            NavigationStack {
+                TrackCollectionDetailView(
+                    title: selection.title,
+                    subtitle: selection.subtitle,
+                    songs: selection.songs
+                )
             }
         }
         .navigationTitle("Search")
@@ -218,10 +262,20 @@ struct SearchView: View {
             DispatchQueue.main.async { consumePendingQuery() }
         }
         .onAppear {
-            consumePendingQuery()
-            if !didFocusOnce {
-                didFocusOnce = true
-                searchFocused = true
+            applyFocusTokenIfNeeded()
+            if isActive {
+                consumePendingQuery()
+            }
+        }
+        .onChange(of: focusToken) { _, _ in
+            applyFocusTokenIfNeeded()
+        }
+        .onChange(of: isActive) { _, active in
+            if active {
+                applyFocusTokenIfNeeded()
+            } else {
+                searchFocused = false
+                promptFocused = false
             }
         }
         .onChange(of: query) { _, q in
@@ -269,6 +323,10 @@ struct SearchView: View {
             for await status in await NetworkMonitor.shared.updates() {
                 isOnline = status.isConnected
             }
+        }
+        .task {
+            rediscover.activate()
+            await library.refreshPersonalizedDiscovery()
         }
     }
 
@@ -318,20 +376,6 @@ struct SearchView: View {
                 .accessibilityIdentifier("search-hide-keyboard")
                 .transition(.scale.combined(with: .opacity))
             }
-
-            Button {
-                searchFocused = false
-                dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppTheme.primaryText)
-                    .frame(width: 44, height: 44)
-            }
-            .buttonStyle(.plain)
-            .liquidGlass(in: Circle(), interactive: true)
-            .accessibilityLabel("Close search")
-            .accessibilityIdentifier("search-close")
         }
         .padding(.horizontal, AppSpacing.md)
         .padding(.top, AppSpacing.xs)
@@ -431,6 +475,320 @@ struct SearchView: View {
                 browseShelves = page.shelves
             }
         }
+    }
+
+    // MARK: - Discover (browse state)
+
+    /// The former Discover tab, folded into the empty-query browse state.
+    /// Each section is wrapped in a plain container row so the NavigationLinks
+    /// inside (DJ, Mood Stations, Rediscover, Offline Mix) keep working
+    /// without the List adding its own disclosure chevron to the row.
+    @ViewBuilder
+    private var discoverBrowseSections: some View {
+        discoverRow { DJEntryCard() }
+        discoverRow { askSection }
+        discoverRow { MoodStationsSection() }
+        if personalizationEnabled {
+            if !library.intelligentMixes.isEmpty {
+                discoverRow { mixesSection }
+            }
+            if !rediscover.collections.isEmpty {
+                discoverRow { RediscoverSection() }
+            }
+            if !smartCollections.isEmpty {
+                discoverRow { collectionsSection }
+            }
+        } else {
+            discoverRow { personalizationPausedCard }
+        }
+        if !offlineMixes.mixes.isEmpty {
+            discoverRow { OfflineMixSection() }
+        }
+    }
+
+    private func discoverRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(spacing: 0) { content() }
+            .listRowInsets(EdgeInsets(top: AppSpacing.sm, leading: 0, bottom: AppSpacing.sm, trailing: 0))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+
+    private var askSection: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            HStack(spacing: AppSpacing.sm) {
+                IntelligenceSymbol(size: 22)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Ask for Music")
+                        .font(.headline)
+                        .foregroundStyle(AppTheme.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Describe a mood, an activity, or an artist")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                }
+                Spacer(minLength: 0)
+            }
+
+            promptField
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: AppSpacing.xs) {
+                    ForEach(quickPrompts, id: \.self) { prompt in
+                        FilterChip(title: prompt.capitalized, isSelected: intelligenceQuery == prompt) {
+                            intelligenceQuery = prompt
+                            Task { await runIntelligenceSearch() }
+                        }
+                    }
+                }
+            }
+            .scrollClipDisabled()
+
+            if let result = intelligenceResult {
+                Divider()
+                intelligenceResult(result)
+                    .transition(.opacity)
+            }
+
+            if let savedPlaylistBanner {
+                Label(savedPlaylistBanner, systemImage: "checkmark.circle.fill")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(AppTheme.success)
+            }
+        }
+        .padding(AppSpacing.md)
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+        .intelligenceCard()
+        .padding(.horizontal)
+    }
+
+    private var promptField: some View {
+        HStack(spacing: AppSpacing.xs) {
+            TextField("Try “chill indie” or “workout”", text: $intelligenceQuery)
+                .textFieldStyle(.plain)
+                .submitLabel(.search)
+                .focused($promptFocused)
+                .onSubmit {
+                    Task { await runIntelligenceSearch() }
+                }
+
+            if runningIntelligence {
+                ProgressView()
+                    .controlSize(.small)
+            } else if !intelligenceQuery.isEmpty {
+                Button {
+                    intelligenceQuery = ""
+                    intelligenceResult = nil
+                    savedPlaylistBanner = nil
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(AppTheme.subtle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear prompt")
+
+                Button {
+                    Task { await runIntelligenceSearch() }
+                } label: {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(AppTheme.textAccent)
+                }
+                .buttonStyle(.plain)
+                .disabled(intelligenceQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityLabel("Ask for music")
+            }
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .frame(minHeight: 46)
+        .background(Color.primary.opacity(0.06), in: Capsule())
+    }
+
+    private func intelligenceResult(_ result: LibraryQueryResult) -> some View {
+        let primarySongs = result.recommendedSongs.isEmpty ? result.matchedSongs : result.recommendedSongs
+        let defaultTitle = result.generatedPlaylists.first?.title ?? intelligenceQuery.capitalized
+
+        return VStack(alignment: .leading, spacing: AppSpacing.md) {
+            HStack(alignment: .top, spacing: AppSpacing.sm) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if !primarySongs.isEmpty {
+                        Text(defaultTitle)
+                            .font(.headline)
+                            .foregroundStyle(AppTheme.primaryText)
+                    }
+                    Text(result.explanation)
+                        .font(.subheadline)
+                        .foregroundStyle(AppTheme.subtle)
+                    if result.usedFoundationModels {
+                        Label("Apple Intelligence", systemImage: "apple.intelligence")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(AppTheme.intelligenceGradient)
+                            .padding(.top, 2)
+                    }
+                }
+                Spacer(minLength: 0)
+                if !primarySongs.isEmpty {
+                    HStack(spacing: AppSpacing.xs) {
+                        Button {
+                            saveResultAsPlaylist(result)
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.body.weight(.semibold))
+                                .frame(width: 40, height: 40)
+                                .background(Color.primary.opacity(0.08), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(AppTheme.primaryText)
+                        .accessibilityLabel("Save as playlist")
+
+                        Button {
+                            Haptics.impact(.light)
+                            player.play(primarySongs)
+                        } label: {
+                            Image(systemName: "play.fill")
+                                .font(.body.weight(.bold))
+                                .frame(width: 40, height: 40)
+                                .background(AppTheme.accent, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.white)
+                        .accessibilityLabel("Play \(primarySongs.count) songs")
+                    }
+                }
+            }
+
+            if primarySongs.isEmpty {
+                Text("No matching tracks found. Try another mood, artist, or genre.")
+                    .font(.footnote)
+                    .foregroundStyle(AppTheme.subtle)
+            } else {
+                VStack(spacing: AppSpacing.xs) {
+                    ForEach(Array(primarySongs.prefix(5)).indexed) { entry in
+                        SongRow(song: entry.song) {
+                            player.play(primarySongs, from: entry.index)
+                        }
+                    }
+                }
+
+                if primarySongs.count > 5 {
+                    Button {
+                        selectedTrackSet = TrackCollectionSelection(
+                            title: defaultTitle,
+                            subtitle: result.explanation,
+                            songs: primarySongs
+                        )
+                    } label: {
+                        HStack {
+                            Text("See all \(primarySongs.count) tracks")
+                            Spacer()
+                            Image(systemName: "chevron.forward")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppTheme.textAccent)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var mixesSection: some View {
+        ShelfSection(title: "Made For You", seeAll: {
+            mixListSheet = MixListSelection(title: "Made For You", mixes: library.intelligentMixes.map(MixListEntry.init(mix:)))
+        }) {
+            ForEach(library.intelligentMixes) { mix in
+                Button {
+                    Haptics.selection()
+                    selectedTrackSet = TrackCollectionSelection(
+                        title: mix.title,
+                        subtitle: mix.subtitle,
+                        songs: mix.songs
+                    )
+                } label: {
+                    MixCard(title: mix.title, subtitle: mix.subtitle, songs: mix.songs)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var smartCollections: [AutomaticCollection] {
+        guard !rediscover.collections.isEmpty else { return library.automaticCollections }
+        return library.automaticCollections.filter { $0.type != .forgottenFavorites && $0.type != .rediscover }
+    }
+
+    private var collectionsSection: some View {
+        let collections = smartCollections
+        return ShelfSection(title: "Smart Collections", seeAll: {
+            mixListSheet = MixListSelection(title: "Smart Collections", mixes: collections.map(MixListEntry.init(collection:)))
+        }) {
+            ForEach(collections) { collection in
+                Button {
+                    Haptics.selection()
+                    selectedTrackSet = TrackCollectionSelection(
+                        title: collection.title,
+                        subtitle: collection.subtitle,
+                        songs: collection.songs
+                    )
+                } label: {
+                    MixCard(title: collection.title, subtitle: collection.subtitle, songs: collection.songs)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var personalizationPausedCard: some View {
+        Button {
+            openSettings?()
+        } label: {
+            HStack(spacing: AppSpacing.sm) {
+                Image(systemName: "sparkles.rectangle.stack")
+                    .font(.title3)
+                    .foregroundStyle(AppTheme.subtle)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Personalization is paused")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppTheme.primaryText)
+                    Text("Enable personalization in Settings to see custom mixes and smart collections.")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer()
+                Image(systemName: "chevron.forward")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.subtle)
+            }
+            .padding(AppSpacing.md)
+            .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal)
+        .accessibilityLabel("Personalization is paused. Open Settings to enable personalization.")
+    }
+
+    private func runIntelligenceSearch() async {
+        let prompt = intelligenceQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !prompt.isEmpty, !runningIntelligence else { return }
+        promptFocused = false
+        runningIntelligence = true
+        savedPlaylistBanner = nil
+        defer { runningIntelligence = false }
+
+        let result = await LibraryIntelligence.searchWithIntelligence(prompt, in: library.intelligenceStore)
+        withAnimation(.easeInOut(duration: 0.2)) { intelligenceResult = result }
+    }
+
+    private func saveResultAsPlaylist(_ result: LibraryQueryResult) {
+        let songsToSave = result.recommendedSongs.isEmpty ? result.matchedSongs : result.recommendedSongs
+        guard !songsToSave.isEmpty else { return }
+        let trimmed = intelligenceQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = result.generatedPlaylists.first?.title ?? (trimmed.isEmpty ? "New Playlist" : trimmed.capitalized)
+        library.createPlaylist(name, songs: songsToSave)
+        Haptics.notification(.success)
+        savedPlaylistBanner = "Saved “\(name)” with \(songsToSave.count) songs"
     }
 
     private var scopeBar: some View {
@@ -655,6 +1013,17 @@ struct SearchView: View {
         guard let q = PendingSearchQuery.take() else { return }
         query = q
         submit()
+    }
+
+    /// Focuses the search field when RootView asked for it (Cmd-F, deep link,
+    /// App Intent). The token is only honoured while this destination is the
+    /// selected one, so a focus request can never pop the keyboard over
+    /// another destination — it waits until Search becomes active.
+    private func applyFocusTokenIfNeeded() {
+        guard isActive, focusToken != lastSeenFocusToken else { return }
+        lastSeenFocusToken = focusToken
+        consumePendingQuery()
+        searchFocused = true
     }
 
     private func submit() {

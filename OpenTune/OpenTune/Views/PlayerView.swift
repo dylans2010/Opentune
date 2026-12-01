@@ -753,13 +753,14 @@ struct PlayerView: View {
                 Haptics.selection()
                 pane = .lyrics
             } label: {
-                Label("Lyrics", systemImage: "quote.bubble")
+                Image(systemName: "quote.bubble")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppTheme.primaryText)
                     .frame(maxWidth: .infinity, minHeight: 40)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Lyrics")
             .accessibilityHint("Shows the lyrics full screen")
             .accessibilityIdentifier("now-playing-lyrics")
 
@@ -768,7 +769,7 @@ struct PlayerView: View {
                 .frame(width: 1, height: 18)
                 .accessibilityHidden(true)
 
-            Label("AirPlay", systemImage: "airplayaudio")
+            Image(systemName: "airplayaudio")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(AppTheme.primaryText)
                 .frame(maxWidth: .infinity, minHeight: 40)
