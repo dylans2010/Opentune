@@ -62,3 +62,13 @@
 - Settings-schema gap (NOT fixed here — separate follow-up slice after landing, per parent): A's Core snapshot doesn't cover the full allowlist (missing general/library/privacy/DJ/translation/motion-artwork/file-backed groups), includes excluded `player.eq*` keys, and has two mistyped fields (`playback.background` should be String, `lyrics.fontSize` should be String). The importer applies whatever snapshot it is given via the existing `BackupSettingsApplier` callback shape and does no snapshot surgery of its own. Related: A's snapshot carries no Intelligent Downloads `selectedPlaylistIds`/`storageLimitBytes` and no download list, so that re-validation has no input — `tracksNeedingRedownload` is sourced from `library.json` download records instead.
 - Static-only verification (no Swift toolchain here): no build/test/device verification claimed. Mac gate is Dylan's (`swift build` + `swift test` in OpenTuneCore, real export/import round-trip). Known static risks: no bulk-import primitive exists in `LibraryStore`, so Merge issues one save per created playlist plus per-item saves for liked/newly-ingested local tracks (one store call per playlist's full song list; app layer should do a single refresh after import); `BackupImporter.import` name needs backticks at call sites.
 - PUSH: committed locally only, NOT pushed — per the recorded order (A → B → C). Parent pushes the chain.
+
+## Push log
+- `a954c419` — Backup engine (Core): versioned manifest, ZIP writer, settings snapshot + tests (local `c519bb9f`, same tree).
+- `0ae831a6` — Backup & Restore UI: BackupRestoreView, allowlist settings collector, Settings row (local `7acb1bd2`, same tree).
+- `eaaa2625` — Progress doc: writer status, manifest-contract decision (local `c83547f3`, same tree).
+- `158e8eb3` — Backup import: manifest validation, secure extraction, merge/replace (local `fa341a73` cherry-pick of `ac2d7494`, same tree). Remote `main` is now `158e8eb3`; local HEAD == origin/main, tree clean.
+- Push order note: B's commit was cherry-picked onto main after C (A → C → progress doc → B) because the replay helper pushes a whole branch; order is cosmetic, all four commits verified by tree match.
+
+## Remaining — wiring slice (writer D, running)
+- Settings-schema gap (A's Core snapshot vs C's allowlist), export facade (manifest assembly unowned), UI adapter (replace MissingBackupEngine with real engine). Spawned after the A/B/C push.
