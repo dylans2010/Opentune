@@ -766,34 +766,32 @@ struct PlayerView: View {
     }
 
     private var bottomBar: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 28) {
             Button {
                 Haptics.selection()
                 pane = .lyrics
             } label: {
                 Image(systemName: "quote.bubble")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppTheme.primaryText)
-                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(pane == .lyrics ? AppTheme.accent : AppTheme.primaryText)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Lyrics")
             .accessibilityHint("Shows the lyrics full screen")
+            .accessibilityValue(pane == .lyrics ? "Selected" : "Not selected")
             .accessibilityIdentifier("now-playing-lyrics")
 
-            Rectangle()
-                .fill(Color.primary.opacity(0.18))
-                .frame(width: 1, height: 18)
-                .accessibilityHidden(true)
-
             Image(systemName: "airplayaudio")
-                .font(.subheadline.weight(.semibold))
+                .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(AppTheme.primaryText)
-                .frame(maxWidth: .infinity, minHeight: 40)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
                 .accessibilityHidden(true)
                 .overlay {
                     AirPlayButton(activeTint: UIColor(activeTint))
+                        .frame(width: 44, height: 44)
                         .opacity(0.02)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("AirPlay")
@@ -802,10 +800,6 @@ struct PlayerView: View {
                         .accessibilityIdentifier("now-playing-airplay")
                 }
         }
-        .frame(maxWidth: 280)
-        .padding(.horizontal, 4)
-        .liquidGlass(in: Capsule())
-        .frame(maxWidth: .infinity)
     }
 }
 
