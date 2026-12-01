@@ -28,6 +28,7 @@ enum SettingsDestination: Hashable {
     case openShareExport
     case openShareSync
     case openShareMerge
+    case backupRestore
 }
 
 struct AppearanceView: View {
@@ -73,6 +74,9 @@ struct AppearanceView: View {
             }
 
             Section("Data") {
+                NavigationLink(value: SettingsDestination.backupRestore) {
+                    Label("Backup & Restore", systemImage: "externaldrive")
+                }
                 NavigationLink(value: SettingsDestination.cacheStorage) {
                     Label("Cache & Storage", systemImage: "internaldrive")
                 }
@@ -125,6 +129,7 @@ struct SettingsDestinationView: View {
         case .openShareExport: OpenShareExportView(configuration: openShare.configuration)
         case .openShareSync: OpenShareSyncView(configuration: openShare.configuration)
         case .openShareMerge: OpenShareMergeView(configuration: openShare.configuration)
+        case .backupRestore: BackupRestoreView()
         }
     }
 }
