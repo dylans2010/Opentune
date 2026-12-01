@@ -68,6 +68,21 @@ public enum Lyrics: Codable, Hashable, Sendable {
 
     public var fullText: String { lineTexts.joined(separator: "\n") }
 
+    /// Stable content identity for a lyrics text (FNV-1a over the full text).
+    /// This is the "lyrics content/revision" half of translation-cache identity:
+    /// a stored translation is only trusted when its recorded hash still matches
+    /// the lyrics it was translated from.
+    public static func contentHash(for text: String) -> String {
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in text.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 0x1000_0000_01b3
+        }
+        return String(format: "%016llx", hash)
+    }
+
+    public var contentHash: String { Self.contentHash(for: fullText) }
+
     public func search(_ query: String) -> [Int] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return [] }

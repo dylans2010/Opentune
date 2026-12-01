@@ -373,13 +373,37 @@ actor CacheWarmupCoordinator {
                         durationMs: song.durationMs
                     )
                 }
+                // Prepare a translation for the songs the user is about to
+                // hear, not just the raw lyrics: the current song jumps the
+                // queue, recent songs follow. The request no-ops when a valid
+                // cached translation already exists or the lyrics are already
+                // in the target language.
+                await LyricsTranslationManager.shared.requestTranslation(
+                    for: song,
+                    target: nil,
+                    priority: song.videoId == currentSong?.videoId ? .nowPlaying : .recent
+                )
             }
         }
+    }
+
+    /// Library-wide translation preparation (spec Parts VI–VII §18–20).
+    /// Hands the prioritized inventory to `LyricsTranslationManager`, which
+    /// dedups by track, validates the cache, translates progressively (max 2
+    /// concurrent, playback first) and persists unfinished jobs for resume.
+    /// The inventory itself is cheap to build; the heavy work stays gated
+    /// inside the manager by `shouldAllowHeavyBackgroundAI()`, so calling
+    /// this while Low Power Mode is on only persists the work list for later.
+    func scheduleTranslationPreparation(tiers: [(priority: LyricsTranslationPriority, songs: [Song])]) async {
+        await LyricsTranslationManager.shared.prepareLibrary(tiers)
     }
 
     func cancel() {
         warmupTask?.cancel()
         warmupTask = nil
+        // Stop in-flight background translation work on memory pressure or
+        // warmup cancellation; the persistent backlog resumes it later.
+        LyricsTranslationManager.shared.cancelAllTranslations()
     }
 }
 
@@ -492,6 +516,44 @@ final class GlobalCacheManager: ObservableObject {
                 savedCollections: savedCollections,
                 savedArtists: savedArtists
             )
+        }
+        scheduleTranslationPreparation(library: library, player: player)
+    }
+
+    /// Builds the prioritized translation-preparation inventory at startup:
+    /// currently playing, upcoming queue, frequently played, Liked, recently
+    /// played, downloaded, recently added, then the rest of the library.
+    /// Dedup by stable track identity happens inside the manager (highest
+    /// priority wins); the "rest" tier is bounded so a very large library
+    /// cannot queue unbounded work in one launch — the next launch picks up
+    /// whatever is still untranslated.
+    private func scheduleTranslationPreparation(library: Library, player: Player) {
+        let byId: [String: Song] = Dictionary(
+            library.allLibrarySongs.map { ($0.videoId, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let frequent = library.playCounts
+            .sorted { $0.value > $1.value }
+            .prefix(25)
+            .compactMap { byId[$0.key] }
+        let recentPlayed = Array(library.history.prefix(50).map(\.song))
+        let downloaded = Array(library.downloads.prefix(100).map(\.song))
+        let recentlyAdded = Array(library.allLibrarySongs
+            .sorted { (library.addedDates[$0.videoId] ?? .distantPast) > (library.addedDates[$1.videoId] ?? .distantPast) }
+            .prefix(50))
+        let rest = Array(library.allLibrarySongs.prefix(500))
+        let tiers: [(priority: LyricsTranslationPriority, songs: [Song])] = [
+            (.nowPlaying, player.current.map { [$0] } ?? []),
+            (.upcoming, Array(player.upNext)),
+            (.frequent, frequent),
+            (.liked, library.liked),
+            (.recent, recentPlayed),
+            (.downloaded, downloaded),
+            (.recentlyAdded, recentlyAdded),
+            (.other, rest),
+        ]
+        Task(priority: .utility) {
+            await CacheWarmupCoordinator.shared.scheduleTranslationPreparation(tiers: tiers)
         }
     }
 

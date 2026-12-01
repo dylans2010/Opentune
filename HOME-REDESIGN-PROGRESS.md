@@ -58,7 +58,7 @@
 | A — Home | Predictive carousel, Frequently Accessed grid, Recents, dynamic backdrop | DONE — committed, pushing now | — |
 | B — Navigation + Player | (merged into nav transform; symbol-only Player controls) | DONE in nav slice (PlayerView bottomBar symbol-only) | — |
 | C — DJ + Generate Playlist | Modernize both, preserve engines | DONE — committed locally, push held until all writers finish | — |
-| D — Lyrics intelligence | Proactive translation prep, persistent cache, synced animation, symbol-only controls | WRITER RUNNING | — |
+| D — Lyrics intelligence | Proactive translation prep, persistent cache, synced animation, symbol-only controls | DONE — committed, pushing now | — |
 | E — Downloads | Background URLSession, persistent queue, large-playlist reliability | WRITER RUNNING | — |
 | F+G — Library + Playlist | Remove top dashboard cards, keep chips, secure ZIP MP3/WAV import, prominent playlist backdrops + `.searchable` "Search {playlistName}" in every Playlist detail view | WRITER RUNNING (single writer owns LibraryViews.swift) | — |
 | H — Transition Studio | Automatic transitions for every eligible pair | DONE — committed locally, push held until all writers finish | — |
@@ -83,7 +83,8 @@
 
 - `5c952114` — Navigation: Liquid Glass Home+Search capsule, separate Library control, Discover folded into Search (local `424c7356`, same tree). Remote ref verified, local reset to `origin/main`. Files: RootView.swift, SearchView.swift, DiscoverView.swift → MixViews.swift (rename), PlayerView.swift (bottomBar only), AGENTS.md, HOME-REDESIGN-PROGRESS.md. Static-only verification; Mac gate is Dylan's.
 - `c9b5ab50` — DJ + Generate Playlist (local `728e3875`, same tree). Pushed without checkout reset (writers still running).
-- `e0f5c64d` — Transition Studio automatic transitions (local `5979f246`, same tree). Pushed without checkout reset (writers still running). Remote `main` is now `e0f5c64d`.
+- `e0f5c64d` — Transition Studio automatic transitions (local `5979f246`, same tree). Pushed without checkout reset (writers still running).
+- `fee86e35` — Home predictive carousel + Frequently Accessed grid + Recents order (local `d819a1ac`, same tree). Pushed without checkout reset (writers still running).
 
 ## Remaining limitations / Mac-gate items
 

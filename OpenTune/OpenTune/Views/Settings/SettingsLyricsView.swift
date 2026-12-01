@@ -13,6 +13,7 @@ struct LyricsSettingsView: View {
     @State private var availability: LyricsTranslationAvailability?
     @State private var cacheBytes: Int64 = 0
     @State private var cacheEntries = 0
+    @State private var preparation: TranslationPreparationSnapshot?
     @State private var confirmClearCache = false
 
     private var translationMode: Binding<LyricsTranslationMode> {
@@ -125,12 +126,53 @@ struct LyricsSettingsView: View {
             } footer: {
                 Text("Translations are stored only on this device, next to the lyrics cache. Clearing them re-translates lyrics the next time they play.")
             }
+
+            Section {
+                LabeledContent("Waiting to translate") {
+                    Text("\(preparation?.pending ?? 0)").foregroundStyle(AppTheme.subtle).monospacedDigit()
+                }
+                LabeledContent("Translating now") {
+                    Text("\(preparation?.active ?? 0)").foregroundStyle(AppTheme.subtle).monospacedDigit()
+                }
+                LabeledContent("Translated") {
+                    Text("\(preparation?.completedThisSession ?? 0)").foregroundStyle(AppTheme.subtle).monospacedDigit()
+                }
+                if let unavailable = preparation?.assetsUnavailable, unavailable > 0 {
+                    Label(
+                        "\(unavailable) song\(unavailable == 1 ? "" : "s") skipped — the translation language isn't installed on this device.",
+                        systemImage: "exclamationmark.triangle"
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(AppTheme.subtle)
+                }
+
+                Button {
+                    Task {
+                        await LyricsTranslationManager.shared.resumePersistedJobs()
+                        await refreshPreparation()
+                    }
+                } label: {
+                    Label("Resume pending translations", systemImage: "play.circle")
+                }
+                .disabled((preparation?.pending ?? 0) == 0)
+            } header: {
+                Text("Library preparation")
+            } footer: {
+                Text("OpenTune prepares translations for your library in the background — current song first, then the queue, frequently played, Liked, recent, downloaded and recently added songs. Unfinished work resumes after a restart. Translations are stored on this device and work offline; songs whose lyrics are already in your language are never translated.")
+            }
         }
         .navigationTitle("Lyrics")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await refreshAvailability()
             await refreshCacheStats()
+            await refreshPreparation()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: LyricsTranslationManager.preparationDidChangeNotification)) { _ in
+            Task {
+                await refreshPreparation()
+                await refreshCacheStats()
+            }
         }
         .confirmationDialog("Clear all stored translations?", isPresented: $confirmClearCache, titleVisibility: .visible) {
             Button("Clear Cache", role: .destructive) {
@@ -185,5 +227,9 @@ struct LyricsSettingsView: View {
     private func refreshCacheStats() async {
         cacheBytes = await LyricsTranslationManager.shared.cacheSizeBytes()
         cacheEntries = await LyricsTranslationManager.shared.cacheEntryCount()
+    }
+
+    private func refreshPreparation() async {
+        preparation = LyricsTranslationManager.shared.preparationSnapshot()
     }
 }

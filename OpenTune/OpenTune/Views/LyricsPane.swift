@@ -145,6 +145,7 @@ struct LyricsPane: View {
     }
 
     @State private var showVersionPicker = false
+    @State private var showLyricsInfoSheet = false
     @State private var candidates: [LyricsCandidate] = []
     @State private var loadingCandidates = false
     @State private var candidateError: String?
@@ -279,11 +280,17 @@ struct LyricsPane: View {
                   recordingId == player.current?.videoId else { return }
             refreshTranslation()
         }
+        .onReceive(NotificationCenter.default.publisher(for: LyricsTranslationManager.didChangeTargetLanguageNotification)) { _ in
+            refreshTranslation()
+        }
         .task {
             refreshTranslation()
         }
         .sheet(isPresented: $showVersionPicker) {
             versionPicker
+        }
+        .sheet(isPresented: $showLyricsInfoSheet) {
+            lyricsInfoSheet
         }
         .sheet(isPresented: $showSingSheet) {
             SingView()
@@ -397,6 +404,11 @@ struct LyricsPane: View {
                     openVersionPicker()
                 } label: {
                     Label("Choose Different Version", systemImage: "rectangle.stack")
+                }
+                Button {
+                    showLyricsInfoSheet = true
+                } label: {
+                    Label("About These Lyrics", systemImage: "info.circle")
                 }
                 Button {
                     appliedCandidate = nil
@@ -685,7 +697,7 @@ struct LyricsPane: View {
                             }
                         }
 
-                        attributionFooter(source: source)
+                        attributionFooter()
                             .padding(.top, AppSpacing.md)
                     }
                     .padding(.horizontal, AppSpacing.md)
@@ -721,13 +733,12 @@ struct LyricsPane: View {
                             isUserScrolling = false
                             scrollToLine(active, with: proxy)
                         } label: {
-                            Label("Return to Current Line", systemImage: "arrow.up.to.line")
+                            Image(systemName: "arrow.up.to.line")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(AppTheme.primaryText)
-                                .padding(.horizontal, AppSpacing.md)
-                                .padding(.vertical, AppSpacing.xs + 2)
+                                .frame(width: 34, height: 34)
                         }
-                        .liquidGlass(in: Capsule(), interactive: true)
+                        .liquidGlass(in: Circle(), interactive: true)
                         .padding(.bottom, AppSpacing.md)
                         .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
                         .accessibilityLabel("Return to current lyric line")
@@ -799,6 +810,10 @@ struct LyricsPane: View {
         .opacity(baseOpacity)
         .scaleEffect(isActive || (hasActiveFilter && isSearchMatch) ? 1.0 : 0.96, anchor: .leading)
         .adaptiveAnimation(.spring(response: 0.42, dampingFraction: 0.92), value: isActive, reduceMotion: reduceMotion)
+        // Animate the size change when a translation appears or disappears
+        // for this line instead of jumping the layout; the original and its
+        // translation stay paired, the translation visually subordinate.
+        .adaptiveAnimation(.easeInOut(duration: 0.25), value: translationText(at: index) != nil, reduceMotion: reduceMotion)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: [mainText, translationDisplayMode == .originalAndTranslated ? translationText(at: index) : nil].compactMap { $0 }.joined(separator: ". ")))
         .accessibilityHint("Double-tap to jump to this line")
@@ -869,7 +884,7 @@ struct LyricsPane: View {
                         .textSelection(.enabled)
                 }
 
-                attributionFooter(source: source)
+                attributionFooter()
                     .padding(.top, AppSpacing.md)
             }
             .padding(.horizontal, AppSpacing.md)
@@ -918,34 +933,29 @@ struct LyricsPane: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func attributionFooter(source: String) -> some View {
+    /// The footer carries no visible attribution text: source and translation
+    /// credits live in the Lyrics Info sheet ("About These Lyrics" in the
+    /// options menu) and in Settings → About, which already names LRCLIB.
+    /// LRCLIB's published API terms ask only for a descriptive User-Agent
+    /// (already sent on every request), not for an on-screen credit, so
+    /// moving the credit off the main interface drops nothing mandatory.
+    /// The report control is symbol-only; the action and its accessibility
+    /// label are unchanged.
+    private func attributionFooter() -> some View {
         HStack(spacing: AppSpacing.sm) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Lyrics from \(source)")
-                if let appliedCandidate, source == "LRCLIB" {
-                    Text("Version: \(appliedCandidate.trackName) — \(appliedCandidate.artistName)")
-                }
-                if translationActive, translationStatus == .done, translated != nil {
-                    Text("Translated on device")
-                }
-                if case let .failed(reason) = translationStatus, translationActive {
-                    Text(reason).foregroundStyle(.orange)
-                }
-            }
-            .font(.caption)
-            .foregroundStyle(AppTheme.subtle)
-
             Spacer()
 
             Button {
                 Haptics.selection()
                 showReportDialog = true
             } label: {
-                Label("Report a Problem", systemImage: "exclamationmark.bubble")
-                    .font(.caption.weight(.medium))
+                Image(systemName: "flag")
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(AppTheme.subtle)
+                    .frame(width: 34, height: 34)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Report a Problem")
             .accessibilityHint("Submit feedback about inaccurate or out-of-sync lyrics")
         }
         .padding(.bottom, AppSpacing.md)
@@ -1049,6 +1059,79 @@ struct LyricsPane: View {
                             showVersionPicker = false
                         }
                     }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private var translationEngineName: String {
+        switch manager.translationEngine {
+        case .appleTranslation: return String(localized: "Apple Translation")
+        case .onDeviceModels: return String(localized: "On Device Models")
+        case .fastest: return String(localized: "Fastest")
+        }
+    }
+
+    /// The only place in the lyrics UI that names the source and the
+    /// translation engine. The main interface stays clean; the credit is one
+    /// tap away here and is also kept in Settings → About.
+    private var lyricsInfoSheet: some View {
+        NavigationStack {
+            List {
+                if let lyrics = player.lyrics {
+                    Section("Source") {
+                        LabeledContent("Lyrics from", value: lyrics.source)
+                        if let appliedCandidate, lyrics.source == "LRCLIB" {
+                            LabeledContent("Version", value: "\(appliedCandidate.trackName) — \(appliedCandidate.artistName)")
+                        }
+                        if lyrics.source == "LRCLIB" {
+                            Button {
+                                if let url = URL(string: "https://lrclib.net") { openURL(url) }
+                            } label: {
+                                Label("Open LRCLIB", systemImage: "arrow.up.forward.app")
+                            }
+                        }
+                    }
+                }
+
+                Section("Translation") {
+                    if translationActive {
+                        LabeledContent("Translate with", value: translationEngineName)
+                        LabeledContent(
+                            "Translate to",
+                            value: translationLanguageName(for: manager.preferredTargetLanguage?.minimalIdentifier ?? "")
+                        )
+                        switch translationStatus {
+                        case .done:
+                            Label("Translated on device", systemImage: "checkmark.circle")
+                                .foregroundStyle(AppTheme.subtle)
+                        case .translating:
+                            Label("Translating…", systemImage: "hourglass")
+                                .foregroundStyle(AppTheme.subtle)
+                        case let .failed(reason):
+                            Label(reason, systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(.orange)
+                        case .idle:
+                            Text("Translation hasn't run for this song yet.")
+                                .foregroundStyle(AppTheme.subtle)
+                        }
+                    } else if translationDisplayMode == .original {
+                        Text("Translation is off for this view. Turn it on in the lyrics options menu.")
+                            .foregroundStyle(AppTheme.subtle)
+                    } else {
+                        Text("No translation is available for this song.")
+                            .foregroundStyle(AppTheme.subtle)
+                    }
+                } footer: {
+                    Text("Lyrics remain the property of their respective rights holders and are shown for personal use only.")
+                }
+            }
+            .navigationTitle("About These Lyrics")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showLyricsInfoSheet = false }
                 }
             }
         }
