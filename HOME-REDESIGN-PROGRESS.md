@@ -63,7 +63,7 @@
 | F+G — Library + Playlist | Remove top dashboard cards, keep chips, secure ZIP MP3/WAV import, prominent playlist backdrops + `.searchable` "Search {playlistName}" in every Playlist detail view | DONE — committed, pushing now (ZIP library: ZIPFoundation 0.9.21, MIT) | — |
 | H — Transition Studio | Automatic transitions for every eligible pair | DONE — committed locally, push held until all writers finish | — |
 | I — Sing repair | Root cause + DSP pipeline fix + real inference verification path | DONE — committed, pushing now | — |
-| J — Integration + performance | Shared architecture, concurrency, caching, regression, final acceptance | Pending (runs last) | — |
+| J — Integration + performance | Shared architecture, concurrency, caching, regression, final acceptance | DONE — committed, pushing now | — |
 | K — EVERY-UI sweep (Dylan, 2026-11-30 22:40 — all-night scope) | Read-only code audit of EVERY View .swift file (53 files found under OpenTune/OpenTune/Views; spec said 54 — sweep covers all found), checking layout, safe areas, light/dark, truncation, spacing, alignment, Liquid Glass usage, empty/loading/error states, Dynamic Type, clean/simple consistency; fix real visual defects in slices on main | SEQUENCED LAST — runs after all feature slices land, so it reviews the new UI too | — |
 
 ## Artist View audit — owed decisions (Dylan, 2026-11-30 22:40 — do NOT default)
@@ -85,6 +85,10 @@
 - `c9b5ab50` — DJ + Generate Playlist (local `728e3875`, same tree). Pushed without checkout reset (writers still running).
 - `e0f5c64d` — Transition Studio automatic transitions (local `5979f246`, same tree). Pushed without checkout reset (writers still running).
 - `fee86e35` — Home predictive carousel + Frequently Accessed grid + Recents order (local `d819a1ac`, same tree). Pushed without checkout reset (writers still running).
+- `f7f9c9fb` — Lyrics: proactive translation prep, cache fixes, symbol-only controls (local `f2fa5274`, same tree). Pushed without checkout reset (writers still running).
+- `2a09258e` — Library: remove dashboard cards, ZIP import, playlist backdrops + search (local `e1a881bb`, same tree). Pushed without checkout reset (writers still running). ZIP library: ZIPFoundation 0.9.21, MIT.
+- `73daaa70` — Downloads: genuine background URLSession transfers, persistent queue (local `d8dab9d2`, same tree). Pushed without checkout reset (writers still running).
+- `6c301ce4` — Sing: Bluestein FFT repairs 6144-bin UVR path, real model contract (local `f20ab1a8`, same tree). Pushed without checkout reset. Remote `main` is now `6c301ce4`; working tree clean; local HEAD SHAs differ from remote SHAs with identical trees (final reset to `origin/main` after the last slice).
 
 ## Remaining limitations / Mac-gate items
 

@@ -226,6 +226,10 @@ final class Player: ObservableObject {
             return
         }
         singTask?.cancel()
+        // Re-separating after "Play Original Mix" is an explicit re-enable: without
+        // this, completion hits the !singBypassed guard in activateSingStems(_:for:)
+        // and singState sticks at .separating(1.0) forever.
+        singBypassed = false
         singState = .separating(progress: 0)
         let videoId = song.videoId
         let box = WeakPlayerBox(self)
@@ -256,6 +260,10 @@ final class Player: ObservableObject {
 
     func activateSingStemsForCurrentSong() {
         guard let song = current, let offline = library.offline(song.videoId) else { return }
+        // "Use Separated Vocals" after "Play Original Mix": the bypass flag must be
+        // lifted here or activateSingStems(_:for:) silently no-ops on !singBypassed
+        // and the control stays dead on .ready until the track changes.
+        singBypassed = false
         Task { [weak self] in
             guard let self else { return }
             guard let stems = await SingStemCache.shared.stems(for: song.videoId, sourceURL: offline.url) else {
@@ -2320,6 +2328,18 @@ final class Player: ObservableObject {
         crossfadeRejectedEntryId = nil
         engineCrossfadeActive = false
         activeTransitionPlan = nil
+        // Gapless handover changes the track without going through load():
+        // mirror its Sing reset or the old song's separation state (including an
+        // in-flight singTask, which would otherwise complete against the new
+        // song and stick at .separating(1.0)) leaks into the new track. Stems
+        // can never be active here — queueNext refuses while singStems != nil,
+        // and activating stems after queueing clears the pending handover, so
+        // this handler never fires — so no deactivate/activate call belongs here.
+        singTask?.cancel()
+        singTask = nil
+        singBypassed = false
+        singStemsActive = false
+        singState = .notSeparated
         loudnessTask?.cancel()
         storedLoudness = nil
         albumLoudness = nil
@@ -2729,6 +2749,13 @@ final class Player: ObservableObject {
         if let song = current {
             customLyricsByVideoId[song.videoId] = imported
             Task { await AuthoritativeLyricsStore.shared.save(imported, for: song.videoId) }
+            // Manual lyric import (slice D's single entry point): the lyrics for
+            // the now-playing song just changed, so queue translation
+            // preparation. Fire-and-forget; the job re-validates the lyrics hash
+            // first and no-ops if nothing changed.
+            Task(priority: .utility) {
+                await LyricsTranslationManager.shared.enqueuePreparation(for: [song], priority: .nowPlaying)
+            }
         }
     }
 

@@ -733,6 +733,13 @@ struct GeneratePlaylistView: View {
             suffix += 1
         }
         let id = library.createPlaylist(name, description: final.summary.isEmpty ? nil : final.summary, songs: final.songs)
+        // Generated-playlist save (slice D's single entry point): queue
+        // lyric-translation preparation for the playlist's songs. Fire-and-forget
+        // at the lowest priority — these are catalogue songs, not new library
+        // additions — and the job no-ops for songs already prepared.
+        Task(priority: .utility) {
+            await LyricsTranslationManager.shared.enqueuePreparation(for: final.songs, priority: .other)
+        }
         if let customArtworkData {
             do {
                 try library.setPlaylistArtwork(id, imageData: customArtworkData)

@@ -72,6 +72,17 @@ final class OpenShareCenter: ObservableObject {
             onCompletion: { [weak library] result in
                 guard result.destinationPlaylistID != nil, let library else { return }
                 SpotlightIndexer.shared.indexLibrary(library)
+                // Import landing (slice D's single entry point): the transferred
+                // tracks are new library songs, so queue lyric-translation
+                // preparation for them. Fire-and-forget; the job validates the
+                // cache and the lyrics hash first, so unchanged lyrics are a no-op.
+                let songs = result.transferredTracks.compactMap {
+                    try? OpenTuneDestinationAdapter.song(from: $0.destination)
+                }
+                guard !songs.isEmpty else { return }
+                Task(priority: .utility) {
+                    await LyricsTranslationManager.shared.enqueuePreparation(for: songs, priority: .recentlyAdded)
+                }
             },
             onOpenPlaylist: { playlistID in
                 NotificationCenter.default.post(name: .openTuneOpenPlaylist, object: nil, userInfo: ["playlistId": playlistID])
