@@ -59,7 +59,7 @@
 | B — Navigation + Player | (merged into nav transform; symbol-only Player controls) | DONE in nav slice (PlayerView bottomBar symbol-only) | — |
 | C — DJ + Generate Playlist | Modernize both, preserve engines | DONE — committed locally, push held until all writers finish | — |
 | D — Lyrics intelligence | Proactive translation prep, persistent cache, synced animation, symbol-only controls | DONE — committed, pushing now | — |
-| E — Downloads | Background URLSession, persistent queue, large-playlist reliability | WRITER RUNNING | — |
+| E — Downloads | Background URLSession, persistent queue, large-playlist reliability | DONE — committed, pushing now | — |
 | F+G — Library + Playlist | Remove top dashboard cards, keep chips, secure ZIP MP3/WAV import, prominent playlist backdrops + `.searchable` "Search {playlistName}" in every Playlist detail view | DONE — committed, pushing now (ZIP library: ZIPFoundation 0.9.21, MIT) | — |
 | H — Transition Studio | Automatic transitions for every eligible pair | DONE — committed locally, push held until all writers finish | — |
 | I — Sing repair | Root cause + DSP pipeline fix + real inference verification path | WRITER RUNNING | — |

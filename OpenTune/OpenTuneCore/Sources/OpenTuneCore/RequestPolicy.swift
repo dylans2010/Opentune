@@ -100,6 +100,44 @@ public enum OpenTuneNetwork {
         config.urlCache = URLCache(memoryCapacity: 12 * 1024 * 1024, diskCapacity: 48 * 1024 * 1024)
         return URLSession(configuration: config)
     }()
+
+    /// Identifier of the daemon-owned background URLSession used for downloads that
+    /// must continue after the app is suspended or terminated. Deliberately
+    /// separate from `mediaSession`: background sessions only support upload and
+    /// download tasks (no `data(for:)`), and sharing the identifier with the
+    /// foreground session would be undefined behaviour. SingModelManager keeps
+    /// using `mediaSession` untouched.
+    public static let backgroundDownloadsSessionIdentifier = "com.opentune.downloads.session"
+
+    /// Configuration for background audio downloads. The transfers themselves run
+    /// in the system daemon (`URLSessionDownloadTask`), not in the app process:
+    /// - `sessionSendsLaunchEvents = true` so the system relaunches the app when a
+    ///   transfer finishes while the app is not running.
+    /// - `waitsForConnectivity = true` so a task waits for a usable network instead
+    ///   of failing immediately when the radio is down.
+    /// - `isDiscretionary = false`: these are user-requested downloads, not
+    ///   prefetch — the system must not defer them indefinitely for power policy.
+    /// - `httpMaximumConnectionsPerHost = 2` matches `DownloadManager`'s bounded
+    ///   concurrency; the daemon enforces it even while the app is suspended.
+    /// - `allowsCellularAccess` follows the user's Wi-Fi-only download preference
+    ///   at session-creation time. The preference is re-checked before every
+    ///   handoff, because a session's configuration cannot change after creation.
+    /// This configuration is only a transport: it guarantees nothing about
+    /// execution. After an explicit user force-quit iOS will not relaunch the app
+    /// for session events, and the system may still defer or kill transfers under
+    /// resource pressure — jobs then wait for the next manual launch.
+    public static func backgroundDownloadsConfiguration() -> URLSessionConfiguration {
+        let config = URLSessionConfiguration.background(withIdentifier: backgroundDownloadsSessionIdentifier)
+        config.httpMaximumConnectionsPerHost = DownloadManager.defaultMaxConcurrentJobs
+        config.timeoutIntervalForResource = 7 * 24 * 3600
+        config.waitsForConnectivity = true
+        config.isDiscretionary = false
+        config.sessionSendsLaunchEvents = true
+        config.allowsCellularAccess = !UserDefaults.standard.bool(forKey: "downloads.wifiOnly")
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return config
+    }
 }
 
 public actor ProviderRateLimiter {

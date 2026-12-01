@@ -10,6 +10,7 @@ import BackgroundTasks
 
 @main
 struct OpenTuneApp: App {
+    @UIApplicationDelegateAdaptor(OpenTuneAppDelegate.self) private var appDelegate
     @StateObject private var library: Library
     @StateObject private var player: Player
     @StateObject private var openShare: OpenShareCenter
@@ -87,6 +88,10 @@ struct OpenTuneApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .active:
+                        // A background transfer may have finished while the app
+                        // was suspended; reconcile the daemon session with the
+                        // job records (no-ops when nothing changed).
+                        Task { await DownloadManager.primaryInstance()?.reconcileBackgroundSession() }
                         Task { await PendingTransferPickup.consumeNext(openShare: openShare) }
                     case .background:
                         player.flushListeningSessionIfIdle()
@@ -97,6 +102,11 @@ struct OpenTuneApp: App {
                         openShare.scheduleBackgroundSync()
                         DownloadManager.scheduleBackgroundRefresh()
                         scheduleLyricsBackgroundRefresh()
+                        // Hand active + queued downloads to the daemon-owned
+                        // background session so they keep transferring after
+                        // suspension, screen lock, and (for in-flight tasks)
+                        // termination. Foreground fetches would stall here.
+                        Task { await DownloadManager.primaryInstance()?.handOffActiveDownloadsToBackgroundSession() }
                     default:
                         break
                     }
@@ -119,6 +129,25 @@ struct OpenTuneApp: App {
                     NotificationCenter.default.post(name: .openTuneShowNowPlaying, object: nil)
                 }
         }
+    }
+}
+
+/// Minimal app delegate: only the background-URLSession entry point.
+///
+/// When a daemon-owned download finishes while the app is not running, the
+/// system relaunches the app and calls this method *before* the SwiftUI scene
+/// is ready. The completion handler is forwarded to `DownloadManager`, which
+/// holds it until the session reports its events finished (or a 25s fallback
+/// fires) — the handler must be called, or the system throttles future
+/// background launches. This delegate does not own launch, URLs, or
+/// notifications; those stay in the SwiftUI `App` body.
+final class OpenTuneAppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        handleEventsForBackgroundURLSession identifier: String,
+        completionHandler: @escaping () -> Void
+    ) {
+        DownloadManager.handleBackgroundSessionEvents(identifier: identifier, completionHandler: completionHandler)
     }
 }
 

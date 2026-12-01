@@ -63,6 +63,16 @@ public enum DownloadOrigin: String, Codable, Hashable, Sendable {
     case automatic
 }
 
+/// Whether the downloaded audio has passed post-transfer validation.
+/// Distinct from `DownloadJobState.verifying` (validation in progress): this is
+/// the durable outcome, so a playlist is never reported as downloaded while any
+/// of its jobs still sits at `.pending` or `.failed` here.
+public enum DownloadVerificationState: String, Codable, Hashable, Sendable {
+    case pending
+    case verified
+    case failed
+}
+
 public struct DownloadJob: Codable, Sendable, Identifiable, Hashable {
     public var id: String { videoId }
     public var videoId: String
@@ -82,8 +92,38 @@ public struct DownloadJob: Codable, Sendable, Identifiable, Hashable {
     public var origin: DownloadOrigin
     public var createdAt: Date
     public var updatedAt: Date
+    /// Identifier of the live background `URLSessionDownloadTask` owning this job,
+    /// if any. Non-nil means the transfer is daemon-owned: the foreground pump must
+    /// not start it, and `resumeOnLaunch` must not re-queue it until reconciliation
+    /// proves the task is gone.
+    public var transferTaskIdentifier: Int?
+    /// Resume data captured by cancelling a background download task. Single-use:
+    /// consumed when a new background task is created from it, cleared when the
+    /// task fails (stale resume data fails fast). Kept across pause/resume so a
+    /// later background handoff can continue mid-file; never used by the
+    /// foreground piece-wise fetcher, which resumes from the `.part` file instead.
+    public var resumeData: Data?
+    /// Durable outcome of audio validation for this job (see
+    /// `DownloadVerificationState`).
+    public var verificationState: DownloadVerificationState
+    /// Last resolved stream URL (diagnostics / expiry detection only). Stream URLs
+    /// expire, so this is never fetched directly: an expired source is always
+    /// re-resolved through Innertube, with 403s going through `reportStreamBlocked`.
+    public var sourceURL: String?
 
     public var isAutomatic: Bool { origin == .automatic }
+
+    /// True while a background URLSession task owns this job's transfer.
+    public var isBackgroundOwned: Bool { transferTaskIdentifier != nil }
+
+    /// Clears background-transfer ownership without touching `resumeData`, which
+    /// stays valid across pause/resume and retry. Callers that discard the partial
+    /// file or finish the job terminally must clear `resumeData` separately.
+    public mutating func resetTransferState() {
+        transferTaskIdentifier = nil
+        verificationState = .pending
+        sourceURL = nil
+    }
 
     public var hasKnownProgress: Bool {
         if state == .completed { return true }
@@ -115,6 +155,10 @@ public struct DownloadJob: Codable, Sendable, Identifiable, Hashable {
         self.failureCategory = nil
         self.createdAt = Date()
         self.updatedAt = Date()
+        self.transferTaskIdentifier = nil
+        self.resumeData = nil
+        self.verificationState = .pending
+        self.sourceURL = nil
     }
 
     public init(from decoder: Decoder) throws {
@@ -136,6 +180,10 @@ public struct DownloadJob: Codable, Sendable, Identifiable, Hashable {
         origin = try c.decodeIfPresent(DownloadOrigin.self, forKey: .origin) ?? .manual
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
+        transferTaskIdentifier = try c.decodeIfPresent(Int.self, forKey: .transferTaskIdentifier)
+        resumeData = try c.decodeIfPresent(Data.self, forKey: .resumeData)
+        verificationState = try c.decodeIfPresent(DownloadVerificationState.self, forKey: .verificationState) ?? .pending
+        sourceURL = try c.decodeIfPresent(String.self, forKey: .sourceURL)
     }
 }
 

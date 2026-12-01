@@ -535,6 +535,73 @@ public enum SongDownloader {
         }
     }
 
+    /// Finalizes a file delivered by a background `URLSessionDownloadTask`.
+    ///
+    /// The system deletes the task's temp file as soon as the download delegate
+    /// returns, so the caller must already have moved it to `stagedURL` (a
+    /// job-scoped `<videoId>.bgpart` file in the downloads folder). From there:
+    /// - `isWholeFile` (server answered 200 to a Range request, or the transfer
+    ///   started at byte 0): the staged file *is* the audio; validate it directly.
+    /// - otherwise: the staged file is the tail of a Range request; append it to
+    ///   the existing `.part` file (chunked, so a large tail never sits fully in
+    ///   memory), then validate the assembled partial.
+    /// On success the validated file is moved to `destination` and its byte count
+    /// returned. On validation failure the scratch files are removed and the
+    /// failure thrown, so a corrupt or truncated file can never be recorded as a
+    /// completed download.
+    public static func finalizeBackgroundDownload(
+        stagedURL: URL,
+        partialURL: URL,
+        destination: URL,
+        expectedBytes: Int64?,
+        isWholeFile: Bool
+    ) async throws -> Int64 {
+        if isWholeFile {
+            switch await DownloadValidator.validateAudioFile(at: stagedURL, expectedBytes: expectedBytes) {
+            case let .success(verifiedBytes):
+                try? FileManager.default.removeItem(at: destination)
+                try FileManager.default.moveItem(at: stagedURL, to: destination)
+                return verifiedBytes
+            case let .failure(validationError):
+                try? FileManager.default.removeItem(at: stagedURL)
+                throw validationError
+            }
+        }
+
+        if !FileManager.default.fileExists(atPath: partialURL.path) {
+            guard FileManager.default.createFile(atPath: partialURL.path, contents: nil) else {
+                try? FileManager.default.removeItem(at: stagedURL)
+                throw CocoaError(.fileWriteUnknown)
+            }
+        }
+        do {
+            let readHandle = try FileHandle(forReadingFrom: stagedURL)
+            defer { try? readHandle.close() }
+            let writeHandle = try FileHandle(forWritingTo: partialURL)
+            defer { try? writeHandle.close() }
+            try writeHandle.seekToEnd()
+            while true {
+                guard let chunk = try readHandle.read(upToCount: 1 << 20), !chunk.isEmpty else { break }
+                try writeHandle.write(contentsOf: chunk)
+            }
+            try writeHandle.synchronize()
+        } catch {
+            try? FileManager.default.removeItem(at: stagedURL)
+            throw error
+        }
+        try? FileManager.default.removeItem(at: stagedURL)
+
+        switch await DownloadValidator.validateAudioFile(at: partialURL, expectedBytes: expectedBytes) {
+        case let .success(verifiedBytes):
+            try? FileManager.default.removeItem(at: destination)
+            try FileManager.default.moveItem(at: partialURL, to: destination)
+            return verifiedBytes
+        case let .failure(validationError):
+            try? FileManager.default.removeItem(at: partialURL)
+            throw validationError
+        }
+    }
+
     private static func existingPartialSize(at partial: URL) -> Int64 {
         guard let size = try? FileManager.default.attributesOfItem(atPath: partial.path)[.size] as? NSNumber else { return 0 }
         return max(0, size.int64Value)
