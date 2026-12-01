@@ -9,6 +9,7 @@ struct PlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @AppStorage("player.background") private var background = "artwork"
     @AppStorage("player.animatedBackground") private var animatedBackground = true
@@ -145,35 +146,45 @@ struct PlayerView: View {
         VStack(spacing: AppSpacing.md) {
             headerBar
 
-            paneContent
+            if player.current == nil && pane == .cover {
+                ContentUnavailableView(
+                    "Nothing Playing",
+                    systemImage: "music.note",
+                    description: Text("Pick a song from your library or search to start listening.")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                paneContent
 
-            if !isImmersive {
-                Group {
-                    titleRow
+                if !isImmersive {
+                    Group {
+                        titleRow
 
-                    if lyricsPreview && pane == .cover, case let .synced(lines, _)? = player.lyrics {
-                        ProgressReader { progress in
-                            let at = lines.activeIndex(Int64(progress.position * 1000))
-                            LyricPreviewCard(
-                                text: lines.indices.contains(at) ? lines[at].text : nil,
-                                index: at,
-                                tint: activeTint,
-                                animated: !reduceMotion
-                            ) {
-                                Haptics.selection()
-                                pane = .lyrics
+                        if lyricsPreview && pane == .cover, case let .synced(lines, _)? = player.lyrics {
+                            ProgressReader { progress in
+                                let at = lines.activeIndex(Int64(progress.position * 1000))
+                                LyricPreviewCard(
+                                    text: lines.indices.contains(at) ? lines[at].text : nil,
+                                    index: at,
+                                    tint: activeTint,
+                                    animated: !reduceMotion
+                                ) {
+                                    Haptics.selection()
+                                    pane = .lyrics
+                                }
                             }
                         }
-                    }
 
-                    seekBar
-                    controls
-                    VolumeBar(tint: activeTint)
-                    bottomBar
+                        seekBar
+                        controls
+                        VolumeBar(tint: activeTint)
+                        bottomBar
+                    }
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
                 }
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
             }
         }
+        .frame(maxWidth: horizontalSizeClass == .regular ? 560 : .infinity)
         .padding(.horizontal, AppSpacing.md)
         .padding(.bottom, AppSpacing.sm)
     }
@@ -183,9 +194,18 @@ struct PlayerView: View {
             headerBar
 
             HStack(alignment: .top, spacing: AppSpacing.md) {
-                paneContent
+                if player.current == nil && pane == .cover {
+                    ContentUnavailableView(
+                        "Nothing Playing",
+                        systemImage: "music.note",
+                        description: Text("Pick a song from your library or search to start listening.")
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    paneContent
+                }
 
-                if !isImmersive {
+                if !isImmersive && player.current != nil {
                     ScrollView(showsIndicators: false) {
                         VStack(spacing: AppSpacing.sm) {
                             titleRow
@@ -282,12 +302,9 @@ struct PlayerView: View {
 
     private var headerBar: some View {
         VStack(spacing: AppSpacing.sm) {
-            Capsule()
-                .fill(Color.primary.opacity(0.28))
-                .frame(width: 36, height: 5)
-                .padding(.top, AppSpacing.xs)
-                .accessibilityHidden(true)
-
+            // No custom drag pill here: RootView presents this sheet with
+            // `.presentationDragIndicator(.visible)`, and a second pill
+            // inside the content read as a duplicated grabber.
             HStack(spacing: AppSpacing.xs) {
                 Button {
                     Haptics.impact(.light)
@@ -433,7 +450,7 @@ struct PlayerView: View {
         }
         .liquidGlass(in: Circle(), interactive: true)
         .accessibilityLabel("Player options")
-        .accessibilityValue(sleepIsOn ? Text("Sleep timer on") : Text(""))
+        .accessibilityValue(sleepIsOn ? Text("Sleep timer on") : Text("Sleep timer off"))
         .accessibilityIdentifier("now-playing-options")
     }
 
@@ -527,6 +544,7 @@ struct PlayerView: View {
                             .font(.title2.weight(.bold))
                             .foregroundStyle(AppTheme.primaryText)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                         SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: .body)
                     }
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -1015,10 +1033,12 @@ struct QueuePane: View {
                         Spacer()
                         Toggle("Autoplay", isOn: Binding(get: { player.autoplay }, set: { player.autoplay = $0 }))
                             .labelsHidden()
+                            .accessibilityLabel("Autoplay")
                             .tint(AppTheme.accent)
                         Text("Autoplay")
                             .font(.caption)
                             .foregroundStyle(AppTheme.subtle)
+                            .accessibilityHidden(true)
                     }
                 }
             }

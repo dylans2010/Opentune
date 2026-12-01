@@ -68,7 +68,7 @@ struct CollectionView: View {
                     MotionArtworkStatusLabel(model: motionEditor)
 
                     if downloadedAllBanner {
-                        Label("Queued \(page.songs.count) songs for download", systemImage: "arrow.down.circle.fill")
+                        Label("Download queued", systemImage: "arrow.down.circle.fill")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(AppTheme.textAccent)
                             .padding(.bottom, AppSpacing.sm)
@@ -254,6 +254,7 @@ struct ArtistView: View {
     @Environment(\.openRoute) private var openRoute
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("appearance.artworkColors") private var artworkColors = true
 
@@ -265,6 +266,8 @@ struct ArtistView: View {
     @State private var headerTint: Color?
     @State private var headerSecondaryTint: Color?
     @State private var scrollOffset: CGFloat = 0
+    @State private var aboutExpanded = false
+    @ScaledMetric(relativeTo: .subheadline) private var shelfCardWidth: CGFloat = 140
 
     private var shareURL: URL {
         URL(string: "https://music.youtube.com/channel/\(browseId)")!
@@ -334,7 +337,7 @@ struct ArtistView: View {
                                                 player.play([s])
                                             }
                                         } label: {
-                                            ShelfCard(item: item, width: 140)
+                                            ShelfCard(item: item, width: shelfCardWidth)
                                         }
                                         .buttonStyle(.plain)
                                     }
@@ -351,7 +354,18 @@ struct ArtistView: View {
                             Text(d)
                                 .font(.footnote)
                                 .foregroundStyle(AppTheme.subtle)
-                                .lineLimit(8)
+                                .lineLimit(aboutExpanded ? nil : 8)
+                            // ~8 lines at footnote size; only offer expansion
+                            // when the text is long enough to be truncated.
+                            if d.count > 400 {
+                                Button(aboutExpanded ? "Show less" : "Show more") {
+                                    Haptics.selection()
+                                    withAnimation { aboutExpanded.toggle() }
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(AppTheme.textAccent)
+                                .accessibilityLabel(aboutExpanded ? "Show less of the artist description" : "Show more of the artist description")
+                            }
                         }
                         .padding(.horizontal)
                         .padding(.top, AppSpacing.lg)
@@ -489,6 +503,31 @@ struct ArtistView: View {
                 .frame(height: 220)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            // Light-mode legibility scrim: the dissolve above fades to the
+            // (light) page background right where the white name and
+            // listener count sit, so without this the text washes out over
+            // light artwork. Dark mode already dissolves to a dark
+            // background, so no scrim is needed there. The scrim holds its
+            // strength through the text zone and only fades at the very
+            // bottom edge, where the dissolve takes over.
+            if colorScheme == .light {
+                VStack(spacing: 0) {
+                    Spacer()
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black.opacity(0.55), location: 0),
+                            .init(color: .black.opacity(0.55), location: 0.7),
+                            .init(color: .black.opacity(0.25), location: 0.9),
+                            .init(color: .clear, location: 1),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: 180)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
 
             VStack(spacing: 6) {
                 Text(page.name ?? "")
