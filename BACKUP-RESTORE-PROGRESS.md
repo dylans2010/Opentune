@@ -68,6 +68,7 @@
 - `0ae831a6` — Backup & Restore UI: BackupRestoreView, allowlist settings collector, Settings row (local `7acb1bd2`, same tree).
 - `eaaa2625` — Progress doc: writer status, manifest-contract decision (local `c83547f3`, same tree).
 - `158e8eb3` — Backup import: manifest validation, secure extraction, merge/replace (local `fa341a73` cherry-pick of `ac2d7494`, same tree). Remote `main` is now `158e8eb3`; local HEAD == origin/main, tree clean.
+- `d037a371` — Backup & Restore wiring (writer D): settings schema, export facade, UI adapter (local `e44ed2b0`, same tree `4d2902f3`). Remote `main` is now `d037a371`; local HEAD == origin/main (local ref at `e44ed2b0`, tree-identical to the remote API-created commit), tree clean.
 - Push order note: B's commit was cherry-picked onto main after C (A → C → progress doc → B) because the replay helper pushes a whole branch; order is cosmetic, all four commits verified by tree match.
 
 ## Remaining — wiring slice (writer D, running)
