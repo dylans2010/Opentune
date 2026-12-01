@@ -7,8 +7,16 @@ let package = Package(
     products: [
         .library(name: "OpenTuneCore", targets: ["OpenTuneCore"]),
     ],
+    dependencies: [
+        // ZIP audio import (Library slice F+G): ZIPFoundation 0.9.21, MIT licence,
+        // https://github.com/weichsel/ZIPFoundation — pure-Swift ZIP reading on top of
+        // libcompression, no transitive dependencies. Used only by ZipAudioArchive.
+        // Package resolution is a Mac-gate step (no Swift toolchain on the build VM):
+        //   cd OpenTune/OpenTuneCore && swift package resolve
+        .package(url: "https://github.com/weichsel/ZIPFoundation.git", .upToNextMinor(from: "0.9.21")),
+    ],
     targets: [
-        .target(name: "OpenTuneCore"),
+        .target(name: "OpenTuneCore", dependencies: [.product(name: "ZIPFoundation", package: "ZIPFoundation")]),
         .testTarget(name: "OpenTuneCoreTests", dependencies: ["OpenTuneCore"]),
     ]
 )

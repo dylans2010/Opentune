@@ -165,10 +165,18 @@ struct TrackCollectionDetailView: View {
     let songs: [Song]
 
     @State private var saved = false
+    @State private var searchText = ""
 
     private var durationText: String {
         let totalMs = songs.reduce(Int64(0)) { $0 + $1.durationMs }
         return totalMs > 0 ? formatTime(Double(totalMs) / 1000) : ""
+    }
+
+    private var visibleSongs: [Song] {
+        guard !searchText.isEmpty else { return songs }
+        return songs.filter {
+            FuzzyMatcher.matches(query: searchText, in: [$0.title, $0.artist, $0.albumName ?? ""])
+        }
     }
 
     var body: some View {
@@ -190,16 +198,27 @@ struct TrackCollectionDetailView: View {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
 
-            ForEach(songs.indexed) { entry in
+            if visibleSongs.isEmpty && !searchText.isEmpty {
+                EmptyState(
+                    systemImage: "magnifyingglass",
+                    title: "No matching songs",
+                    message: "Try a different title or artist."
+                )
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
+
+            ForEach(visibleSongs.indexed) { entry in
                 SongRow(song: entry.song, number: entry.index + 1) {
-                    player.play(songs, from: entry.index)
+                    player.play(visibleSongs, from: entry.index)
                 }
                 .listRowBackground(Color.clear)
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .artworkBackdrop(songs.first?.thumbnailUrl)
+        .searchable(text: $searchText, prompt: Text("Search \(title)"))
+        .playlistBackdrop(songs.first?.thumbnailUrl)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

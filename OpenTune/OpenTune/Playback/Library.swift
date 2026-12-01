@@ -399,21 +399,356 @@ final class Library: ObservableObject {
         }
 
         let ext = url.pathExtension.isEmpty ? "m4a" : url.pathExtension
-        let fileId = UUID().uuidString.prefix(8).lowercased()
+        let fileId = String(UUID().uuidString.prefix(8).lowercased())
+        let ingested = try await ingestImportedAudioFile(
+            at: url,
+            fileId: fileId,
+            fileExtension: ext,
+            displayName: url.deletingPathExtension().lastPathComponent
+        )
+        store.addImportedTrack(ingested.song)
+        refresh()
+        enqueueLyricPreparation(for: [ingested.song])
+        return ingested.song
+    }
+
+    /// Fire-and-forget lyric-translation preparation for newly imported songs
+    /// (slice D's single entry point). The job validates the cache and the
+    /// lyrics hash before translating, so re-importing unchanged lyrics is a
+    /// no-op; it never blocks import completion.
+    private nonisolated func enqueueLyricPreparation(for songs: [Song]) {
+        guard !songs.isEmpty else { return }
+        Task(priority: .utility) {
+            await LyricsTranslationManager.shared.enqueuePreparation(for: songs, priority: .recentlyAdded)
+        }
+    }
+
+    // MARK: - ZIP archive import
+
+    /// Live progress of a ZIP archive import, published for the Library UI.
+    /// Kept until the user dismisses the finished/cancelled/failed summary.
+    struct ZipImportProgress: Equatable, Sendable {
+        enum Phase: String, Sendable {
+            case inspecting
+            case extracting
+            case importing
+            case finished
+            case cancelled
+            case failed
+        }
+
+        var phase: Phase
+        var archiveName: String
+        var discovered: Int = 0
+        var processed: Int = 0
+        var succeeded: Int = 0
+        var skippedDuplicates: Int = 0
+        var failed: Int = 0
+        var currentFile: String?
+        var message: String?
+
+        var isTerminal: Bool {
+            phase == .finished || phase == .cancelled || phase == .failed
+        }
+
+        var isActive: Bool { !isTerminal }
+
+        var fraction: Double {
+            guard discovered > 0 else { return 0 }
+            return min(1, Double(processed) / Double(discovered))
+        }
+    }
+
+    @Published private(set) var zipImportProgress: ZipImportProgress?
+    private var zipImportTask: Task<Void, Never>?
+
+    var isZipImportActive: Bool { zipImportProgress?.isActive == true }
+
+    /// Starts importing the audio files inside a ZIP archive. At most one ZIP
+    /// import runs at a time; a second archive picked while one is active is
+    /// ignored by the caller (see the import pickers). Progress is published
+    /// in ``zipImportProgress``; the user's original ZIP is never modified
+    /// or deleted. Runs off the main actor in a detached user-initiated task.
+    func importZipArchive(from url: URL) {
+        guard !isZipImportActive else { return }
+        zipImportProgress = ZipImportProgress(phase: .inspecting, archiveName: url.lastPathComponent)
+        zipImportTask = Task.detached(priority: .userInitiated) { [weak self] in
+            await self?.runZipImport(from: url)
+        }
+    }
+
+    /// Requests cancellation of a running ZIP import. Cooperative: the import
+    /// stops between archive entries / files, and tracks already imported
+    /// are kept (they are real successes, reported in the summary).
+    func cancelZipImport() {
+        zipImportTask?.cancel()
+    }
+
+    /// Dismisses a finished, cancelled or failed ZIP import summary.
+    /// A running import cannot be dismissed this way.
+    func clearZipImportProgress() {
+        guard !isZipImportActive else { return }
+        zipImportProgress = nil
+    }
+
+    private func setZipProgress(_ progress: ZipImportProgress) {
+        zipImportProgress = progress
+    }
+
+    /// The ZIP import worker. Non-isolated so archive extraction and file
+    /// I/O stay off the main actor; it hops back only to publish progress,
+    /// to do the single end-of-batch ``refresh()``, and to queue audio
+    /// analysis. `LibraryStore` is thread-safe (own serial queue), so the
+    /// per-track store writes below are safe here.
+    private nonisolated func runZipImport(from url: URL) async {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer {
+            if accessing { url.stopAccessingSecurityScopedResource() }
+        }
+        let archiveName = url.lastPathComponent
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("OpenTune-ZIP-\(UUID().uuidString)", isDirectory: true)
+        guard (try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)) != nil else {
+            await setZipProgress(ZipImportProgress(
+                phase: .failed, archiveName: archiveName,
+                message: "Couldn't create a temporary folder for extraction."
+            ))
+            return
+        }
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        await setZipProgress(ZipImportProgress(
+            phase: .extracting, archiveName: archiveName, message: "Reading archive…"
+        ))
+        let extraction: ZipAudioArchive.Result
+        do {
+            // Synchronous extraction inside this detached task; cancellation
+            // is checked between entries by the extractor.
+            extraction = try ZipAudioArchive.extractAudioFiles(from: url, into: tempDir) { Task.isCancelled }
+        } catch ZipAudioArchive.Failure.cancelled {
+            await setZipProgress(ZipImportProgress(
+                phase: .cancelled, archiveName: archiveName,
+                message: "Import cancelled. Nothing was changed."
+            ))
+            return
+        } catch {
+            await setZipProgress(ZipImportProgress(
+                phase: .failed, archiveName: archiveName, message: error.localizedDescription
+            ))
+            return
+        }
+        if Task.isCancelled {
+            await setZipProgress(ZipImportProgress(
+                phase: .cancelled, archiveName: archiveName,
+                message: "Import cancelled. Nothing was changed."
+            ))
+            return
+        }
+
+        let discovered = extraction.files.count
+        var seenIdentities = Self.importedIdentities(for: store.importedTracks, in: importedDirectory)
+        var imported: [Song] = []
+        var skippedDuplicates = 0
+        var failed = extraction.failedEntries.count + extraction.skippedOversize
+        var processed = 0
+        var cancelled = false
+        await setZipProgress(ZipImportProgress(
+            phase: .importing, archiveName: archiveName, discovered: discovered,
+            failed: failed,
+            message: "Found \(discovered) audio \(discovered == 1 ? "file" : "files") in the archive."
+        ))
+        for file in extraction.files {
+            if Task.isCancelled { cancelled = true; break }
+            processed += 1
+            let displayName = file.archivePath
+                .split(whereSeparator: { $0 == "/" || $0 == "\\" }).last
+                .map { (String($0) as NSString).deletingPathExtension } ?? file.archivePath
+            await setZipProgress(ZipImportProgress(
+                phase: .importing, archiveName: archiveName, discovered: discovered,
+                processed: processed, succeeded: imported.count,
+                skippedDuplicates: skippedDuplicates, failed: failed,
+                currentFile: displayName
+            ))
+            do {
+                let ingested = try await ingestImportedAudioFile(
+                    at: file.fileURL,
+                    fileId: String(UUID().uuidString.prefix(8).lowercased()),
+                    fileExtension: file.fileURL.pathExtension,
+                    displayName: displayName
+                )
+                let identity = ImportedIdentity(
+                    title: ingested.song.title, artist: ingested.song.artist,
+                    album: ingested.song.albumName,
+                    durationSeconds: ingested.durationSeconds, byteCount: ingested.byteCount
+                )
+                if seenIdentities.contains(identity) {
+                    skippedDuplicates += 1
+                    removeIngestedFiles(for: ingested.song)
+                } else {
+                    seenIdentities.insert(identity)
+                    imported.append(ingested.song)
+                    store.addImportedTrack(ingested.song)
+                }
+            } catch {
+                failed += 1
+            }
+        }
+
+        // One Library refresh for the whole batch (bulk rule), even when
+        // cancelled part-way: tracks already imported are kept and shown.
+        let importedSongs = imported
+        await refresh()
+        if !importedSongs.isEmpty {
+            let importDir = importedDirectory
+            // Lyric-translation preparation is enqueued below (slice D entry
+            // point, fire-and-forget); Player still loads lyrics on play.
+            // Audio analysis is local-files-only and queued at low priority.
+            enqueueLyricPreparation(for: importedSongs)
+            await MainActor.run {
+                AudioAnalysisCoordinator.shared.requestAutomatic(importedSongs.compactMap { song in
+                    guard let fileName = song.localFileName else { return nil }
+                    return AudioAnalysisCoordinator.Request(
+                        videoId: song.videoId,
+                        url: importDir.appendingPathComponent(fileName),
+                        albumKey: AudioAnalysisCoordinator.albumKey(for: song)
+                    )
+                })
+            }
+        }
+        if cancelled {
+            await setZipProgress(ZipImportProgress(
+                phase: .cancelled, archiveName: archiveName, discovered: discovered,
+                processed: processed, succeeded: importedSongs.count,
+                skippedDuplicates: skippedDuplicates, failed: failed,
+                message: "Import cancelled. \(importedSongs.count) \(importedSongs.count == 1 ? "file" : "files") kept."
+            ))
+        } else {
+            await setZipProgress(ZipImportProgress(
+                phase: .finished, archiveName: archiveName, discovered: discovered,
+                processed: processed, succeeded: importedSongs.count,
+                skippedDuplicates: skippedDuplicates, failed: failed,
+                message: Self.zipSummary(
+                    succeeded: importedSongs.count, skippedDuplicates: skippedDuplicates,
+                    failed: failed, skippedUnsupported: extraction.skippedUnsupported,
+                    skippedUnsafe: extraction.skippedUnsafe
+                )
+            ))
+        }
+    }
+
+    private nonisolated static func zipSummary(
+        succeeded: Int, skippedDuplicates: Int, failed: Int,
+        skippedUnsupported: Int, skippedUnsafe: Int
+    ) -> String {
+        var parts: [String] = ["Imported \(succeeded) \(succeeded == 1 ? "file" : "files")."]
+        if skippedDuplicates > 0 { parts.append("\(skippedDuplicates) already in your library.") }
+        if failed > 0 { parts.append("\(failed) couldn't be imported.") }
+        if skippedUnsupported > 0 { parts.append("\(skippedUnsupported) non-audio entries ignored.") }
+        if skippedUnsafe > 0 { parts.append("\(skippedUnsafe) unsafe entries ignored.") }
+        return parts.joined(separator: " ")
+    }
+
+    /// Best-effort duplicate identity for imported tracks: normalized
+    /// title/artist/album + rounded duration + exact byte size. The
+    /// Library Duplicates sheet remains the backstop for anything this
+    /// misses (e.g. the same recording with different metadata).
+    private struct ImportedIdentity: Hashable {
+        var title: String
+        var artist: String
+        var album: String?
+        var durationSeconds: Int
+        var byteCount: Int64
+
+        init(title: String, artist: String, album: String?, durationSeconds: Double, byteCount: Int64) {
+            self.title = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            self.artist = artist.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            self.album = album?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            self.durationSeconds = Int(durationSeconds.rounded())
+            self.byteCount = byteCount
+        }
+    }
+
+    private nonisolated static func importedIdentities(for songs: [Song], in directory: URL) -> Set<ImportedIdentity> {
+        Set(songs.compactMap { song in
+            guard let fileName = song.localFileName else { return nil }
+            let fileURL = directory.appendingPathComponent(fileName)
+            let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+            return ImportedIdentity(
+                title: song.title, artist: song.artist, album: song.albumName,
+                durationSeconds: Double(song.durationMs) / 1000, byteCount: size
+            )
+        })
+    }
+
+    private nonisolated func removeIngestedFiles(for song: Song) {
+        if let fileName = song.localFileName {
+            try? FileManager.default.removeItem(at: importedDirectory.appendingPathComponent(fileName))
+        }
+        if let artURL = song.thumbnailUrl.flatMap(URL.init(string:)), artURL.isFileURL {
+            try? FileManager.default.removeItem(at: artURL)
+        }
+    }
+
+    enum LocalImportError: LocalizedError {
+        case unplayableFile(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .unplayableFile(let name):
+                return "\(name) isn't playable audio."
+            }
+        }
+    }
+
+    private struct IngestedLocalAudio {
+        var song: Song
+        var durationSeconds: Double
+        var byteCount: Int64
+    }
+
+    /// Shared single-file ingest for both import paths: copies the file into
+    /// `Imported/` as `local-<id>.<ext>`, reads AV metadata + embedded
+    /// artwork, and verifies the file is actually playable. On failure the
+    /// copied file is removed and the error propagates; the caller decides
+    /// registration (one `refresh()` per batch, not per file, for ZIP).
+    private nonisolated func ingestImportedAudioFile(
+        at sourceURL: URL,
+        fileId: String,
+        fileExtension ext: String,
+        displayName: String
+    ) async throws -> IngestedLocalAudio {
         let fileName = "local-\(fileId).\(ext)"
         let destURL = importedDirectory.appendingPathComponent(fileName)
         if FileManager.default.fileExists(atPath: destURL.path) {
             try FileManager.default.removeItem(at: destURL)
         }
-        try FileManager.default.copyItem(at: url, to: destURL)
+        try FileManager.default.copyItem(at: sourceURL, to: destURL)
+        do {
+            return try await readImportedAudioFile(at: destURL, fileId: fileId, fileName: fileName, displayName: displayName)
+        } catch {
+            try? FileManager.default.removeItem(at: destURL)
+            throw error
+        }
+    }
 
+    private nonisolated func readImportedAudioFile(
+        at destURL: URL,
+        fileId: String,
+        fileName: String,
+        displayName: String
+    ) async throws -> IngestedLocalAudio {
         let asset = AVURLAsset(url: destURL)
+        // Local playback verification: an explicit "not playable" rejects
+        // the file; an inconclusive probe lets the metadata check decide.
+        if let playable = try? await asset.load(.isPlayable), !playable {
+            throw LocalImportError.unplayableFile(displayName)
+        }
         let metadata = (try? await asset.load(.commonMetadata)) ?? []
         let duration = try? await asset.load(.duration)
         let seconds = duration.map { CMTimeGetSeconds($0) } ?? 0
         let durationText: String? = (seconds.isFinite && seconds > 0) ? Self.formatDuration(seconds) : nil
 
-        var title = url.deletingPathExtension().lastPathComponent
+        var title = displayName
         var artist = "Unknown Artist"
         var albumName: String?
         var thumbnailUrl: String?
@@ -448,6 +783,7 @@ final class Library: ObservableObject {
             }
         }
 
+        let byteCount = (try? destURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
         let song = Song(
             videoId: "local-\(fileId)",
             title: title,
@@ -457,9 +793,7 @@ final class Library: ObservableObject {
             albumName: albumName,
             localFileName: fileName
         )
-        store.addImportedTrack(song)
-        refresh()
-        return song
+        return IngestedLocalAudio(song: song, durationSeconds: seconds, byteCount: byteCount)
     }
 
     func updateImportedTrack(
@@ -778,7 +1112,7 @@ final class Library: ObservableObject {
         return total
     }
 
-    private static func formatDuration(_ seconds: Double) -> String {
+    private nonisolated static func formatDuration(_ seconds: Double) -> String {
         let total = Int(seconds.rounded())
         let h = total / 3600
         let m = (total % 3600) / 60

@@ -157,7 +157,7 @@ struct LibraryView: View {
     }
 
     private var supportedAudioTypes: [UTType] {
-        var types: [UTType] = [.audio, .mp3, .mpeg4Audio, .wav, .aiff]
+        var types: [UTType] = [.audio, .mp3, .mpeg4Audio, .wav, .aiff, .zipArchive]
         if let flac = UTType(filenameExtension: "flac") { types.append(flac) }
         if let aac = UTType(filenameExtension: "aac") { types.append(aac) }
         return types
@@ -256,6 +256,18 @@ struct LibraryView: View {
             }
         }
         .transientToast(message: $statusBanner)
+        .sheet(isPresented: Binding(
+            get: { library.zipImportProgress != nil },
+            set: { if !$0 { library.clearZipImportProgress() } }
+        )) {
+            if let progress = library.zipImportProgress {
+                ZipImportProgressSheet(
+                    progress: progress,
+                    onCancel: { library.cancelZipImport() },
+                    onDone: { library.clearZipImportProgress() }
+                )
+            }
+        }
         .alert("Rename Folder", isPresented: Binding(
             get: { renamingFolder != nil },
             set: { if !$0 { renamingFolder = nil } }
@@ -325,6 +337,16 @@ struct LibraryView: View {
                     Label("Generate Playlist", systemImage: "apple.intelligence")
                 }
                 Button {
+                    openLibraryDestination?(.collections)
+                } label: {
+                    Label("Collections", systemImage: "square.stack.3d.up.fill")
+                }
+                Button {
+                    openLibraryDestination?(.imported)
+                } label: {
+                    Label("Imported", systemImage: "square.and.arrow.down.fill")
+                }
+                Button {
                     showNewFolderAlert = true
                 } label: {
                     Label("New Folder", systemImage: "folder.badge.plus")
@@ -335,7 +357,7 @@ struct LibraryView: View {
                 Button {
                     showAudioImporter = true
                 } label: {
-                    Label("Import Audio Files", systemImage: "square.and.arrow.down")
+                    Label("Import Audio Files or ZIP", systemImage: "square.and.arrow.down")
                 }
 
                 Divider()
@@ -475,13 +497,6 @@ struct LibraryView: View {
     private var playlistsView: some View {
         let filteredPlaylists = self.filteredPlaylists
         return List {
-            if searchText.isEmpty {
-                shortcutGrid
-                    .listRowInsets(EdgeInsets(top: AppSpacing.xs, leading: AppSpacing.md, bottom: AppSpacing.sm, trailing: AppSpacing.md))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-            }
-
             if !library.folders.isEmpty {
                 Section {
                     ForEach(library.folders) { folder in
@@ -593,42 +608,6 @@ struct LibraryView: View {
         }
         .textCase(nil)
         .padding(.vertical, AppSpacing.xxs)
-    }
-
-    private var shortcutGrid: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: AppSpacing.sm), GridItem(.flexible())], spacing: AppSpacing.sm) {
-            Button {
-                Haptics.selection()
-                tabRaw = Tab.favorites.rawValue
-            } label: {
-                LibraryShortcutTile(title: "Favorites", systemImage: "heart.fill", count: library.liked.count)
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                Haptics.selection()
-                openLibraryDestination?(.collections)
-            } label: {
-                LibraryShortcutTile(title: "Collections", systemImage: "square.stack.3d.up.fill", count: library.automaticCollections.count)
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                Haptics.selection()
-                activeSheet = .generatePlaylist
-            } label: {
-                LibraryShortcutTile(title: "Generate Playlist", systemImage: "apple.intelligence", count: nil)
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                Haptics.selection()
-                openLibraryDestination?(.imported)
-            } label: {
-                LibraryShortcutTile(title: "Imported", systemImage: "square.and.arrow.down.fill", count: library.importedTracks.count)
-            }
-            .buttonStyle(.plain)
-        }
     }
 
     private func playlistRow(_ playlist: LocalPlaylist) -> some View {
@@ -1617,7 +1596,7 @@ struct ImportedListView: View {
     }
 
     private var supportedAudioTypes: [UTType] {
-        var types: [UTType] = [.audio, .mp3, .mpeg4Audio, .wav, .aiff]
+        var types: [UTType] = [.audio, .mp3, .mpeg4Audio, .wav, .aiff, .zipArchive]
         if let flac = UTType(filenameExtension: "flac") { types.append(flac) }
         if let aac = UTType(filenameExtension: "aac") { types.append(aac) }
         return types
@@ -1631,7 +1610,7 @@ struct ImportedListView: View {
                 EmptyState(
                     systemImage: "waveform.badge.plus",
                     title: "No imported music",
-                    message: "Import MP3, M4A, WAV, FLAC, or AAC files from the Files app to play them offline.",
+                    message: "Import MP3, M4A, WAV, FLAC, or AAC files — or a ZIP archive of them — from the Files app to play them offline.",
                     actionTitle: "Import Audio Files"
                 ) {
                     showAudioImporter = true
@@ -1751,7 +1730,13 @@ struct ImportedListView: View {
                 Task {
                     var importedCount = 0
                     for url in urls {
-                        if (try? await library.importLocalAudio(from: url)) != nil {
+                        if url.pathExtension.lowercased() == "zip" {
+                            if library.isZipImportActive {
+                                statusMessage = "A ZIP import is already running."
+                            } else {
+                                library.importZipArchive(from: url)
+                            }
+                        } else if (try? await library.importLocalAudio(from: url)) != nil {
                             importedCount += 1
                         }
                     }
@@ -1770,6 +1755,18 @@ struct ImportedListView: View {
             Text(errorMessage ?? "")
         }
         .transientToast(message: $statusMessage)
+        .sheet(isPresented: Binding(
+            get: { library.zipImportProgress != nil },
+            set: { if !$0 { library.clearZipImportProgress() } }
+        )) {
+            if let progress = library.zipImportProgress {
+                ZipImportProgressSheet(
+                    progress: progress,
+                    onCancel: { library.cancelZipImport() },
+                    onDone: { library.clearZipImportProgress() }
+                )
+            }
+        }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .bulkPicker:
@@ -1909,14 +1906,24 @@ struct ImportedListView: View {
         case .success(let urls):
             Task {
                 var importedCount = 0
+                var startedZipImport = false
                 for url in urls {
-                    if (try? await library.importLocalAudio(from: url)) != nil {
+                    if url.pathExtension.lowercased() == "zip" {
+                        if library.isZipImportActive {
+                            statusBanner = "A ZIP import is already running."
+                        } else {
+                            library.importZipArchive(from: url)
+                            startedZipImport = true
+                        }
+                    } else if (try? await library.importLocalAudio(from: url)) != nil {
                         importedCount += 1
                     }
                 }
                 if importedCount > 0 {
                     Haptics.notification(.success)
                     statusBanner = "Imported \(importedCount) audio \(importedCount == 1 ? "file" : "files")."
+                } else if startedZipImport {
+                    // The ZIP progress sheet is the feedback; no toast needed.
                 }
             }
         case .failure(let error):
@@ -2226,43 +2233,156 @@ struct IconActionButton: View {
     }
 }
 
-struct LibraryShortcutTile: View {
-    let title: LocalizedStringKey
-    let systemImage: String
-    let count: Int?
+/// Playlist-only backdrop boost (Library slice F+G).
+///
+/// `ArtworkBackdrop` in `LiquidGlass.swift` is shared by every detail view
+/// and is intentionally restrained (max 50% opacity, fading to 8%); that file
+/// is outside this slice, so the playlist prominence lives here instead: an
+/// extra artwork-tinted gradient layered *in front of* the shared backdrop
+/// (applied as a background before `.artworkBackdrop`, so it composites over
+/// it), running from the top behind the header/artwork/metadata/primary
+/// controls down into the upper track list and blending gradually to zero —
+/// no abrupt small-colored-header-to-black transition.
+///
+/// The tint comes from the same cached `ArtworkColorExtractor` the shared
+/// backdrop uses (in-memory + persisted palette), so this adds no extra
+/// image analysis during rendering; when artwork changes, the custom cover,
+/// generated cover or collage changes, the `task(id:)` below re-extracts.
+/// Missing artwork (or artwork colours off) yields no tint and both layers
+/// fall back to the plain app background.
+struct PlaylistBackdropBoost: View {
+    let tint: Color?
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        HStack(spacing: AppSpacing.sm) {
-            Image(systemName: systemImage)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(AppTheme.textAccent)
-                .frame(width: 36, height: 36)
-                .background(AppTheme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
+        if let tint, !reduceTransparency {
+            let strength = colorScheme == .dark ? 1.0 : 0.68
+            LinearGradient(
+                stops: [
+                    .init(color: tint.opacity(0.42 * strength), location: 0),
+                    .init(color: tint.opacity(0.30 * strength), location: 0.28),
+                    .init(color: tint.opacity(0.16 * strength), location: 0.55),
+                    .init(color: tint.opacity(0.06 * strength), location: 0.8),
+                    .init(color: tint.opacity(0), location: 1),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+        }
+    }
+}
+
+private struct PlaylistBackdropModifier: ViewModifier {
+    let artworkURL: String?
+
+    @AppStorage("appearance.artworkColors") private var artworkColors = true
+    @State private var tint: Color?
+
+    func body(content: Content) -> some View {
+        content
+            .background { PlaylistBackdropBoost(tint: artworkColors ? tint : nil) }
+            .artworkBackdrop(artworkURL)
+            .task(id: artworkURL) { tint = await ArtworkColorExtractor.shared.dominantColor(forArtwork: artworkURL) }
+    }
+}
+
+extension View {
+    /// Playlist-detail backdrop: the shared `ArtworkBackdrop` plus the
+    /// playlist-only prominence boost above. Use in playlist/collection
+    /// detail views instead of `.artworkBackdrop` directly.
+    func playlistBackdrop(_ artworkURL: String?) -> some View {
+        modifier(PlaylistBackdropModifier(artworkURL: artworkURL))
+    }
+}
+
+/// Progress + summary sheet for a ZIP archive import, driven by
+/// `Library.zipImportProgress`. Stays on screen (no swipe dismiss) while the
+/// import runs; the Done button only appears once it is finished, cancelled
+/// or failed.
+struct ZipImportProgressSheet: View {
+    let progress: Library.ZipImportProgress
+    var onCancel: () -> Void
+    var onDone: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: AppSpacing.md) {
+                Text(phaseTitle)
+                    .font(.title3.weight(.bold))
                     .foregroundStyle(AppTheme.primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                if let count {
-                    Text("\(count)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(AppTheme.subtle)
+                    .lineLimit(2)
+
+                if progress.isTerminal {
+                    if let message = progress.message {
+                        Text(message)
+                            .font(.subheadline)
+                            .foregroundStyle(AppTheme.subtle)
+                    }
                 } else {
-                    Text("From a prompt")
-                        .font(.caption)
+                    ProgressView(value: progress.fraction) {
+                        Text(progress.currentFile ?? progress.message ?? "Working…")
+                            .font(.subheadline)
+                            .foregroundStyle(AppTheme.subtle)
+                            .lineLimit(1)
+                    }
+                }
+
+                VStack(spacing: AppSpacing.xs) {
+                    countRow("Found in archive", value: progress.discovered)
+                    countRow("Imported", value: progress.succeeded)
+                    countRow("Already in library", value: progress.skippedDuplicates)
+                    countRow("Failed", value: progress.failed)
+                }
+
+                if !progress.isTerminal {
+                    Text("Tracks are added to Imported when the import finishes.")
+                        .font(.footnote)
                         .foregroundStyle(AppTheme.subtle)
-                        .lineLimit(1)
+                }
+
+                Spacer()
+            }
+            .padding(AppSpacing.md)
+            .navigationTitle("Importing ZIP")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    if progress.isTerminal {
+                        Button("Done", action: onDone)
+                    } else {
+                        Button("Cancel", action: onCancel)
+                    }
                 }
             }
-            Spacer(minLength: 0)
+            .interactiveDismissDisabled(!progress.isTerminal)
         }
-        .padding(AppSpacing.sm)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
-        .accessibilityElement(children: .combine)
+        .presentationDetents([.medium])
+    }
+
+    private var phaseTitle: String {
+        switch progress.phase {
+        case .inspecting: return "Preparing import…"
+        case .extracting: return "Reading archive…"
+        case .importing: return "Importing \(progress.archiveName)"
+        case .finished: return "Import finished"
+        case .cancelled: return "Import cancelled"
+        case .failed: return "Import failed"
+        }
+    }
+
+    private func countRow(_ label: String, value: Int) -> some View {
+        HStack {
+            Text(label)
+                .font(.subheadline)
+                .foregroundStyle(AppTheme.primaryText)
+            Spacer()
+            Text("\(value)")
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(AppTheme.subtle)
+        }
     }
 }
 
@@ -2340,6 +2460,15 @@ struct LocalCollectionDetailView: View {
     let subtitle: String
     let songs: [Song]
 
+    @State private var searchText = ""
+
+    private var visibleSongs: [Song] {
+        guard !searchText.isEmpty else { return songs }
+        return songs.filter {
+            FuzzyMatcher.matches(query: searchText, in: [$0.title, $0.artist, $0.albumName ?? ""])
+        }
+    }
+
     var body: some View {
         List {
             DetailHeader(
@@ -2359,11 +2488,21 @@ struct LocalCollectionDetailView: View {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
 
-            ForEach(songs.indexed) { entry in
+            if visibleSongs.isEmpty && !searchText.isEmpty {
+                EmptyState(
+                    systemImage: "magnifyingglass",
+                    title: "No matching songs",
+                    message: "Try a different title or artist."
+                )
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
+
+            ForEach(visibleSongs.indexed) { entry in
                 let index = entry.index
                 let song = entry.song
                 SongRow(song: song) {
-                    player.play(songs, from: index)
+                    player.play(visibleSongs, from: index)
                 }
                 .listRowBackground(Color.clear)
             }
@@ -2371,7 +2510,8 @@ struct LocalCollectionDetailView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .bottomScrollClearance()
-        .artworkBackdrop(songs.first?.thumbnailUrl)
+        .searchable(text: $searchText, prompt: Text("Search \(title)"))
+        .playlistBackdrop(songs.first?.thumbnailUrl)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -2386,6 +2526,7 @@ struct LocalPlaylistView: View {
     @State private var confirmDelete = false
     @State private var isSelecting = false
     @State private var selectedIds: Set<String> = []
+    @State private var searchText = ""
 
     private enum Sheet: Identifiable {
         case export
@@ -2407,6 +2548,7 @@ struct LocalPlaylistView: View {
         Group {
             if let p = library.playlist(id) {
                 let duplicates = library.duplicateTracks(in: id)
+                let visibleSongs = filteredSongs(p.songs)
                 List {
                     DetailHeader(
                         cover: { PlaylistCover(playlist: p, corner: AppRadius.md) },
@@ -2452,7 +2594,17 @@ struct LocalPlaylistView: View {
                         .listRowSeparator(.hidden)
                     }
 
-                    ForEach(p.songs.indexed) { entry in
+                    if visibleSongs.isEmpty && !searchText.isEmpty {
+                        EmptyState(
+                            systemImage: "magnifyingglass",
+                            title: "No matching songs",
+                            message: "Try a different title or artist."
+                        )
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                    }
+
+                    ForEach(visibleSongs.indexed) { entry in
                         let i = entry.index
                         let song = entry.song
                         SongRow(song: song, inPlaylist: id, isSelected: isSelecting ? selectedIds.contains(song.videoId) : nil) {
@@ -2464,19 +2616,19 @@ struct LocalPlaylistView: View {
                                     selectedIds.insert(song.videoId)
                                 }
                             } else {
-                                player.play(p.songs, from: i)
+                                player.play(visibleSongs, from: i)
                             }
                         }
                         .listRowBackground(Color.clear)
                     }
                     .onDelete { offsets in
-                        library.remove(offsets.map { p.songs[$0].videoId }, from: id)
+                        library.remove(offsets.map { visibleSongs[$0].videoId }, from: id)
                     }
-                    .onMove { from, to in
+                    .onMove(perform: searchText.isEmpty ? { from, to in
                         var songs = p.songs
                         songs.move(fromOffsets: from, toOffset: to)
                         library.reorder(id, songs)
-                    }
+                    } : nil)
 
                     if !p.songs.isEmpty {
                         PlaylistExpansionSection(playlistId: id)
@@ -2495,6 +2647,7 @@ struct LocalPlaylistView: View {
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .bottomScrollClearance()
+                .searchable(text: $searchText, prompt: Text("Search \(p.name)"))
                 .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
                 .navigationTitle("")
                 .navigationBarTitleDisplayMode(.inline)
@@ -2568,7 +2721,7 @@ struct LocalPlaylistView: View {
                 )
             }
         }
-        .artworkBackdrop(library.playlist(id).flatMap(Self.backdropArtwork))
+        .playlistBackdrop(library.playlist(id).flatMap(Self.backdropArtwork))
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .export:
@@ -2598,6 +2751,13 @@ struct LocalPlaylistView: View {
         }
     }
 
+    private func filteredSongs(_ songs: [Song]) -> [Song] {
+        guard !searchText.isEmpty else { return songs }
+        return songs.filter {
+            FuzzyMatcher.matches(query: searchText, in: [$0.title, $0.artist, $0.albumName ?? ""])
+        }
+    }
+
     private static func backdropArtwork(_ playlist: LocalPlaylist) -> String? {
         Library.customArtworkURL(for: playlist)?.absoluteString ?? playlist.covers.first
     }
@@ -2608,6 +2768,15 @@ struct AutomaticCollectionDetailView: View {
     @PlayerHandle private var player
     @EnvironmentObject private var library: Library
     let collection: AutomaticCollection
+
+    @State private var searchText = ""
+
+    private var visibleSongs: [Song] {
+        guard !searchText.isEmpty else { return collection.songs }
+        return collection.songs.filter {
+            FuzzyMatcher.matches(query: searchText, in: [$0.title, $0.artist, $0.albumName ?? ""])
+        }
+    }
 
     var body: some View {
         List {
@@ -2628,17 +2797,28 @@ struct AutomaticCollectionDetailView: View {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
 
-            ForEach(collection.songs.indexed) { entry in
+            if visibleSongs.isEmpty && !searchText.isEmpty {
+                EmptyState(
+                    systemImage: "magnifyingglass",
+                    title: "No matching songs",
+                    message: "Try a different title or artist."
+                )
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
+
+            ForEach(visibleSongs.indexed) { entry in
                 let index = entry.index
                 let song = entry.song
-                SongRow(song: song) { player.play(collection.songs, from: index) }
+                SongRow(song: song) { player.play(visibleSongs, from: index) }
                     .listRowBackground(Color.clear)
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .bottomScrollClearance()
-        .artworkBackdrop(collection.songs.first?.thumbnailUrl)
+        .searchable(text: $searchText, prompt: Text("Search \(collection.title)"))
+        .playlistBackdrop(collection.songs.first?.thumbnailUrl)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
     }

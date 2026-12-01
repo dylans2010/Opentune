@@ -10,7 +10,7 @@ struct CollectionView: View {
     var initialTitle: String?
 
     @State private var page: CollectionPage?
-    @State private var cachedDiscSections: [(disc: Int, songs: [Song])] = []
+    @State private var searchText = ""
     @State private var cachedDurationText = ""
     @State private var loading = false
     @State private var structuredError: StructuredNetworkError?
@@ -21,6 +21,19 @@ struct CollectionView: View {
 
     private var shareURL: URL {
         URL(string: "https://music.youtube.com/browse/\(browseId)")!
+    }
+
+    private var displayedSongs: [Song] {
+        guard let page else { return [] }
+        guard !searchText.isEmpty else { return page.songs }
+        return page.songs.filter {
+            FuzzyMatcher.matches(query: searchText, in: [$0.title, $0.artist, $0.albumName ?? ""])
+        }
+    }
+
+    private var searchPrompt: String {
+        let name = (page?.title.isEmpty == false ? page?.title : initialTitle) ?? ""
+        return name.isEmpty ? "Search playlist" : "Search \(name)"
     }
 
     var body: some View {
@@ -61,15 +74,15 @@ struct CollectionView: View {
                             .padding(.bottom, AppSpacing.sm)
                     }
 
-                    if page.songs.isEmpty {
+                    if displayedSongs.isEmpty {
                         EmptyState(
-                            systemImage: "music.note.list",
-                            title: "No tracks available",
-                            message: "This collection doesn't have any playable tracks."
+                            systemImage: searchText.isEmpty ? "music.note.list" : "magnifyingglass",
+                            title: searchText.isEmpty ? "No tracks available" : "No matching songs",
+                            message: searchText.isEmpty ? "This collection doesn't have any playable tracks." : "Try a different title or artist."
                         )
                     } else {
                         let isAlbum = BrowseType.of(browseId) == .album
-                        let sections = cachedDiscSections
+                        let sections = Self.discSections(displayedSongs)
                         VStack(alignment: .leading, spacing: AppSpacing.md) {
                             ForEach(sections, id: \.disc) { section in
                                 if sections.count > 1 {
@@ -83,7 +96,7 @@ struct CollectionView: View {
                                         let i = entry.index
                                         let song = entry.song
                                         SongRow(song: song, number: isAlbum ? (song.trackNumber ?? i + 1) : nil) {
-                                            player.play(page.songs, from: page.songs.firstIndex(where: { $0.videoId == song.videoId }) ?? i)
+                                            player.play(displayedSongs, from: displayedSongs.firstIndex(where: { $0.videoId == song.videoId }) ?? i)
                                         }
                                     }
                                 }
@@ -112,7 +125,8 @@ struct CollectionView: View {
                 }
             }
         }
-        .background { ArtworkBackdrop(tint: artworkColors ? headerTint : nil) }
+        .playlistBackdrop(page?.thumbnailUrl)
+        .searchable(text: $searchText, prompt: Text(searchPrompt))
         .bottomScrollClearance()
         .navigationTitle(page == nil ? (initialTitle ?? "") : "")
         .navigationBarTitleDisplayMode(.inline)
@@ -183,7 +197,6 @@ struct CollectionView: View {
         page = nextPage
         let title = nextPage.title.isEmpty ? (initialTitle ?? "") : nextPage.title
         motionTarget = BrowseType.of(browseId) == .album ? .album(browseId: browseId, title: title, songs: nextPage.songs) : nil
-        cachedDiscSections = Self.discSections(nextPage.songs)
         cachedDurationText = collectionLengthText(nextPage.songs)
     }
 
