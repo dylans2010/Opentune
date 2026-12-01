@@ -4,8 +4,10 @@ import SwiftUI
 struct HomeView: View {
     @PlayerHandle private var player
     @EnvironmentObject private var library: Library
+    @ObservedObject private var rediscoverStore = RediscoverStore.shared
     @Environment(\.openRoute) private var openRoute
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .subheadline) private var recentCardWidth: CGFloat = 150
 
     @State private var shelves: [HomeShelf] = []
@@ -24,11 +26,44 @@ struct HomeView: View {
     @State private var topTrackItems: [ShelfItem] = []
     @State private var recommendedItems: [ShelfItem] = []
 
+    // Predictive Home (slice A): restored from the Discovery cache at startup,
+    // refreshed async off the main actor, never regenerated on every appear.
+    @State private var predictions: [PredictiveHomeSuggestion] = []
+    @State private var frequentItems: [FrequentHomeItem] = []
+    @State private var prominentSuggestionId: String?
+    @State private var lastPredictionRefresh: Date?
+    @State private var predictionGeneration = 0
+    @State private var selectedMixDetail: TrackCollectionSelection?
+    @State private var selectedRediscoverKind: RediscoverCollectionKind?
+    @State private var showingDJ = false
+
+    /// Song cards already shown in the predictive carousel / Frequent grid.
+    /// Top Tracks and Recommended below exclude these so Home shows no
+    /// visible duplicates. Recently Played is a factual chronological record
+    /// and remote shelves are server content, so both stay untouched.
+    private var shownPredictiveVideoIds: Set<String> {
+        var ids = Set<String>()
+        for suggestion in predictions where suggestion.kind == .song {
+            if let videoId = suggestion.videoId { ids.insert(videoId) }
+        }
+        for item in frequentItems where item.kind == .song {
+            if let videoId = item.videoId { ids.insert(videoId) }
+        }
+        return ids
+    }
+
+    /// Artwork of the prominent carousel card; drives the dynamic backdrop.
+    private var prominentArtworkURL: String? {
+        let id = prominentSuggestionId ?? predictions.first?.id
+        return predictions.first { $0.id == id }?.thumbnailUrl ?? predictions.first?.thumbnailUrl
+    }
+
     private func recomputeLocalShelves() {
         recentlyPlayedEntries = RecentlyPlayedEntry.group(library.recent)
         heavyRotationSongs = Self.topTracks(from: library.history)
+            .filter { !shownPredictiveVideoIds.contains($0.videoId) }
         topTrackItems = items(for: heavyRotationSongs)
-        recommendedItems = items(for: library.recommendedSongs)
+        recommendedItems = items(for: library.recommendedSongs.filter { !shownPredictiveVideoIds.contains($0.videoId) })
     }
 
     private static func topTracks(from history: [PlayRecord]) -> [Song] {
@@ -53,6 +88,19 @@ struct HomeView: View {
             LazyVStack(alignment: .leading, spacing: AppSpacing.lg) {
                 if !isOnline {
                     offlineBanner
+                }
+
+                if !predictions.isEmpty {
+                    PredictiveCarouselSection(
+                        suggestions: predictions,
+                        prominentId: $prominentSuggestionId,
+                        actions: cardActions,
+                        onSelect: openCard
+                    )
+                }
+
+                if !frequentItems.isEmpty {
+                    FrequentAccessGrid(items: frequentItems, actions: cardActions, onSelect: openCard)
                 }
 
                 if !recentlyPlayedEntries.isEmpty {
@@ -103,7 +151,7 @@ struct HomeView: View {
                     } actions: {
                         Button("Try again") { Task { await load() } }
                     }
-                } else if !loading && shelves.isEmpty && library.recent.isEmpty && heavyRotationSongs.isEmpty {
+                } else if !loading && shelves.isEmpty && library.recent.isEmpty && heavyRotationSongs.isEmpty && predictions.isEmpty && frequentItems.isEmpty {
                     ContentUnavailableView {
                         Label("Nothing here yet", systemImage: "music.note.house")
                     } description: {
@@ -140,7 +188,16 @@ struct HomeView: View {
         .sheet(isPresented: $showingAllRecentlyPlayed) {
             RecentlyPlayedListView(entries: recentlyPlayedEntries, selectedRecentCollection: $selectedRecentCollection)
         }
-        .background(AppTheme.background)
+        .sheet(item: $selectedMixDetail) { selection in
+            TrackCollectionSheet(selection: selection)
+        }
+        .sheet(item: $selectedRediscoverKind) { kind in
+            RediscoverSheet(kind: kind)
+        }
+        .sheet(isPresented: $showingDJ) {
+            DJSessionSheet()
+        }
+        .artworkBackdrop(prominentArtworkURL)
         .navigationTitle("Home")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -148,16 +205,31 @@ struct HomeView: View {
                     openSettings?()
                 } label: {
                     Image(systemName: "gearshape")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(AppTheme.primaryText)
+                        .padding(9)
+                        .liquidGlass(in: Circle(), interactive: true)
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("Settings")
             }
         }
-        .refreshable { await load(forceRefresh: true) }
+        .refreshable {
+            await load(forceRefresh: true)
+            await refreshPredictions(force: true)
+        }
         .sheet(item: $selectedRecentCollection) { collection in
             RecentCollectionSheet(collection: collection)
         }
         .task {
             recomputeLocalShelves()
+            if let cachedPredictions = await PredictiveHomeCache.load() {
+                predictions = cachedPredictions.suggestions
+                frequentItems = cachedPredictions.frequent
+                prominentSuggestionId = cachedPredictions.suggestions.first?.id
+                lastPredictionRefresh = cachedPredictions.generatedAt
+                recomputeLocalShelves()
+            }
             if shelves.isEmpty, let cached = await MusicRepository.cachedHome(allowStale: true) {
                 shelves = cached.shelves
                 continuation = cached.continuation
@@ -168,10 +240,19 @@ struct HomeView: View {
                 await load(forceRefresh: false)
             }
             await library.refreshPersonalizedDiscovery()
+            await refreshPredictions()
         }
-        .onChange(of: library.historyCount) { recomputeLocalShelves() }
+        .onChange(of: library.historyCount) {
+            recomputeLocalShelves()
+            Task { await refreshPredictions() }
+        }
         .onChange(of: library.recent) { recomputeLocalShelves() }
-        .onChange(of: library.recommendedSongs) { recomputeLocalShelves() }
+        .onChange(of: library.recommendedSongs) {
+            recomputeLocalShelves()
+            Task { await refreshPredictions() }
+        }
+        .onChange(of: library.intelligentMixes) { Task { await refreshPredictions() } }
+        .onChange(of: rediscoverStore.collections) { Task { await refreshPredictions() } }
         .task {
             for await status in await NetworkMonitor.shared.updates() {
                 let wasOffline = !isOnline
@@ -264,6 +345,167 @@ struct HomeView: View {
             loadMoreError = false
         } catch {
             loadMoreError = true
+        }
+    }
+
+    // MARK: - Predictive Home
+
+    /// Regenerates the carousel + Frequent grid off the main actor.
+    /// Throttled to 15 minutes unless forced; a newer call supersedes an
+    /// older one via the generation counter, so obsolete results are dropped
+    /// instead of flashing in. The cached payload stays on screen until the
+    /// fresh one is ready, then swaps in with a single animation.
+    private func refreshPredictions(force: Bool = false) async {
+        let now = Date()
+        if !force, let last = lastPredictionRefresh,
+           now.timeIntervalSince(last) < PredictiveHomeEngine.refreshInterval, !predictions.isEmpty {
+            return
+        }
+        predictionGeneration &+= 1
+        let generation = predictionGeneration
+        let inputs = PredictiveHomeInputs(
+            now: now,
+            snapshot: MusicMemoryManager.shared.snapshot,
+            recent: library.recent,
+            history: library.history,
+            liked: library.liked,
+            allLibrarySongs: library.allLibrarySongs,
+            playlists: library.playlists,
+            saved: library.saved,
+            savedArtists: library.savedArtists,
+            intelligentMixes: library.intelligentMixes,
+            rediscoverCollections: rediscoverStore.collections,
+            djActive: DJSession.shared.isActive,
+            djCurrent: DJSession.shared.current,
+            djUpcoming: DJSession.shared.upcoming,
+            addedDates: library.addedDates,
+            playCounts: library.playCounts,
+            lastPlayedDates: library.lastPlayedDates
+        )
+        let payload = await Task.detached(priority: .userInitiated) {
+            PredictiveHomeEngine.rank(inputs)
+        }.value
+        guard !Task.isCancelled, generation == predictionGeneration else { return }
+        await PredictiveHomeCache.save(payload)
+        lastPredictionRefresh = now
+        let apply = {
+            self.predictions = payload.suggestions
+            self.frequentItems = payload.frequent
+            if let prominent = self.prominentSuggestionId,
+               !payload.suggestions.contains(where: { $0.id == prominent }) {
+                self.prominentSuggestionId = payload.suggestions.first?.id
+            } else if self.prominentSuggestionId == nil {
+                self.prominentSuggestionId = payload.suggestions.first?.id
+            }
+            self.recomputeLocalShelves()
+        }
+        if reduceMotion {
+            apply()
+        } else {
+            withAnimation(.easeInOut(duration: 0.35), apply)
+        }
+    }
+
+    private var cardActions: HomeCardActions {
+        HomeCardActions(
+            play: playCard,
+            shuffle: shuffleCard,
+            playNext: playNextCard,
+            addToLibrary: addToLibraryCard,
+            download: downloadCard,
+            canAddToLibrary: canAddToLibraryCard
+        )
+    }
+
+    private func openCard(_ target: HomeCardTarget) {
+        switch target.kind {
+        case .song:
+            if let song = target.songs.first { player.play([song]) }
+        case .album:
+            if let browseId = target.browseId {
+                openRoute?(.collection(browseId: browseId, title: target.title))
+            } else if !target.songs.isEmpty {
+                selectedMixDetail = TrackCollectionSelection(title: target.title, subtitle: target.subtitle, songs: target.songs)
+            }
+        case .artist:
+            if let browseId = target.browseId { openRoute?(.artist(browseId: browseId)) }
+        case .playlist:
+            if let id = target.playlistId { openRoute?(.playlist(id: id)) }
+        case .mix:
+            selectedMixDetail = TrackCollectionSelection(title: target.title, subtitle: target.subtitle, songs: target.songs)
+        case .rediscover:
+            if let kind = target.rediscoverKind { selectedRediscoverKind = kind }
+        case .dj:
+            showingDJ = true
+        }
+    }
+
+    private func playCard(_ target: HomeCardTarget) {
+        switch target.kind {
+        case .dj:
+            if !target.songs.isEmpty {
+                player.play(target.songs)
+            } else {
+                showingDJ = true
+            }
+        default:
+            if let song = target.songs.first, target.kind == .song {
+                player.play([song])
+            } else if !target.songs.isEmpty {
+                player.play(target.songs)
+            }
+        }
+    }
+
+    private func shuffleCard(_ target: HomeCardTarget) {
+        guard !target.songs.isEmpty else { return }
+        player.play(target.songs.shuffled())
+    }
+
+    private func playNextCard(_ target: HomeCardTarget) {
+        guard !target.songs.isEmpty else { return }
+        guard player.current != nil else { return player.play(target.songs) }
+        // Queue in reverse so the collection plays in order after the current track.
+        for song in target.songs.reversed() { player.playNext(song) }
+    }
+
+    private func addToLibraryCard(_ target: HomeCardTarget) {
+        switch target.kind {
+        case .song:
+            if let song = target.songs.first, !library.isLiked(song) { library.toggleLike(song) }
+        case .album:
+            if let browseId = target.browseId, !library.isSaved(browseId) {
+                library.toggleSaved(SavedCollection(
+                    browseId: browseId, title: target.title, subtitle: target.subtitle, thumbnailUrl: target.thumbnailUrl
+                ))
+            }
+        case .artist:
+            if let browseId = target.browseId, !library.isSavedArtist(browseId) {
+                library.toggleSavedArtist(SavedArtist(browseId: browseId, name: target.title, thumbnailUrl: target.thumbnailUrl))
+            }
+        default:
+            break
+        }
+    }
+
+    private func canAddToLibraryCard(_ target: HomeCardTarget) -> Bool {
+        switch target.kind {
+        case .song:
+            return target.songs.first.map { !library.isLiked($0) } ?? false
+        case .album:
+            return target.browseId.map { !library.isSaved($0) } ?? false
+        case .artist:
+            return target.browseId.map { !library.isSavedArtist($0) } ?? false
+        default:
+            return false
+        }
+    }
+
+    private func downloadCard(_ target: HomeCardTarget) {
+        if target.kind == .song, let song = target.songs.first {
+            library.download(song)
+        } else if !target.songs.isEmpty {
+            library.downloadAll(target.songs)
         }
     }
 

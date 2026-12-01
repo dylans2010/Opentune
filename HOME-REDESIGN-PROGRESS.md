@@ -3,7 +3,8 @@
 - Launch authorized by Dylan: "Yes, launch on main" (2026-11-30 22:21 PST). That authorizes the launch ONLY.
 - Repo: `dylans2010/Opentune`, branch `main`, base remote tip `856cfbcb` (verified clean, just pulled).
 - Environment: no Swift toolchain / Xcode on this VM — static-only verification. Mac gate (Xcode build, real Sing inference, real background download, real ZIP import) is Dylan's.
-- No screenshot was supplied in the chat; Home redesign works from the spec's written description of the reference.
+- Deadline (Dylan, 2026-11-30 22:41): everything done by 9AM so he can build in Xcode. Push slice by slice as each lands — never batch into one big end push. If a slice risks missing 9AM, push what is complete and report the remainder plainly. Final report must include the exact remote SHA, what was verified statically, and the ordered Mac checklist.
+- Push mechanics while writers run: `push-branch-via-api.py` resolves the remote tip by TREE match and replays only later local commits, so slices can be pushed WITHOUT `git reset --hard` (a reset would wipe running writers' uncommitted work). Local HEAD SHAs differ from remote SHAs with identical trees; final reset to `origin/main` happens only after the last writer lands.
 
 ## Owed decisions (launch yes does NOT answer these — do not apply as defaults)
 
@@ -54,7 +55,7 @@
 | Slice | Scope | Status | Commits |
 |---|---|---|---|
 | Nav transform (alone) | Custom Home+Search glass capsule + separate circular Library, Discover into Search, floating Mini Player | DONE — uncommitted work verified, committing now | — |
-| A — Home | Predictive carousel, Frequently Accessed grid, Recents, dynamic backdrop | WRITER RUNNING | — |
+| A — Home | Predictive carousel, Frequently Accessed grid, Recents, dynamic backdrop | DONE — committed, pushing now | — |
 | B — Navigation + Player | (merged into nav transform; symbol-only Player controls) | DONE in nav slice (PlayerView bottomBar symbol-only) | — |
 | C — DJ + Generate Playlist | Modernize both, preserve engines | DONE — committed locally, push held until all writers finish | — |
 | D — Lyrics intelligence | Proactive translation prep, persistent cache, synced animation, symbol-only controls | WRITER RUNNING | — |
@@ -81,6 +82,8 @@
 ## Push log
 
 - `5c952114` — Navigation: Liquid Glass Home+Search capsule, separate Library control, Discover folded into Search (local `424c7356`, same tree). Remote ref verified, local reset to `origin/main`. Files: RootView.swift, SearchView.swift, DiscoverView.swift → MixViews.swift (rename), PlayerView.swift (bottomBar only), AGENTS.md, HOME-REDESIGN-PROGRESS.md. Static-only verification; Mac gate is Dylan's.
+- `c9b5ab50` — DJ + Generate Playlist (local `728e3875`, same tree). Pushed without checkout reset (writers still running).
+- `e0f5c64d` — Transition Studio automatic transitions (local `5979f246`, same tree). Pushed without checkout reset (writers still running). Remote `main` is now `e0f5c64d`.
 
 ## Remaining limitations / Mac-gate items
 
