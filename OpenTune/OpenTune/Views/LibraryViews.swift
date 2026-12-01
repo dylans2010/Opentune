@@ -2392,6 +2392,16 @@ private func totalLengthText(_ songs: [Song]) -> String {
     return formatTime(Double(totalMs) / 1000)
 }
 
+/// Edit a playlist's details and its song list.
+///
+/// The song list is edited against a local draft (`draftSongs`): reordering,
+/// single/bulk deletes and bulk moves only mutate the draft, and the store is
+/// written exactly once on Save (`Library.setSongs`, one write + one refresh);
+/// Cancel discards the draft without touching the library. Row taps never
+/// play — they toggle selection — and no `SongMenu` is shown, so editing
+/// cannot touch `Player` state. Selection and reorder are index-based
+/// (`songs.indexed` per-occurrence ids) so duplicated songs are handled
+/// occurrence-by-occurrence instead of all occurrences at once.
 struct PlaylistEditSheet: View {
     @EnvironmentObject private var library: Library
     @Environment(\.dismiss) private var dismiss
@@ -2401,12 +2411,20 @@ struct PlaylistEditSheet: View {
     @State private var name: String
     @State private var descriptionText: String
     @State private var folderId: String?
+    @State private var draftSongs: [Song]
+    @State private var selectedIndices: Set<Int> = []
+    @State private var undoStack: [[Song]] = []
+    @State private var redoStack: [[Song]] = []
+
+    /// Snapshot cap, mirroring the queue-undo pattern (`Player.saveUndoSnapshot`).
+    private static let undoLimit = 50
 
     init(playlist: LocalPlaylist) {
         self.playlist = playlist
         _name = State(initialValue: playlist.name)
         _descriptionText = State(initialValue: playlist.description ?? "")
         _folderId = State(initialValue: playlist.folderId)
+        _draftSongs = State(initialValue: playlist.songs)
     }
 
     var body: some View {
@@ -2430,7 +2448,29 @@ struct PlaylistEditSheet: View {
                         }
                     }
                 }
+                Section {
+                    if draftSongs.isEmpty {
+                        Text("No songs yet — add songs from any song's menu: Add to playlist.")
+                            .font(.subheadline)
+                            .foregroundStyle(AppTheme.subtle)
+                    }
+                    ForEach(draftSongs.indexed) { entry in
+                        SongRow(song: entry.song, isSelected: selectedIndices.contains(entry.index)) {
+                            toggleSelection(entry.index)
+                        }
+                    }
+                    .onDelete(perform: deleteSongs)
+                    .onMove(perform: moveSongs)
+                } header: {
+                    songsHeader
+                } footer: {
+                    if !draftSongs.isEmpty {
+                        Text("Drag the handles to reorder. Tap a song to select it for bulk actions.")
+                            .font(.footnote)
+                    }
+                }
             }
+            .environment(\.editMode, .constant(.active))
             .navigationTitle("Edit Playlist")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -2442,13 +2482,178 @@ struct PlaylistEditSheet: View {
                         library.renamePlaylist(playlist.id, to: name.trimmingCharacters(in: .whitespacesAndNewlines))
                         library.setPlaylistDescription(playlist.id, description: descriptionText)
                         library.movePlaylist(playlist.id, toFolder: folderId)
+                        if draftSongs != playlist.songs {
+                            library.setSongs(draftSongs, forPlaylist: playlist.id)
+                        }
                         Haptics.notification(.success)
                         dismiss()
                     }
                     .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+            .safeAreaInset(edge: .bottom) {
+                if !selectedIndices.isEmpty {
+                    PlaylistEditBulkBar(
+                        selectedCount: selectedIndices.count,
+                        onMoveToTop: { moveSelected(toTop: true) },
+                        onMoveToBottom: { moveSelected(toTop: false) },
+                        onRemove: deleteSelected
+                    )
+                }
+            }
         }
+    }
+
+    private var songsHeader: some View {
+        HStack {
+            Text("Songs")
+            Spacer()
+            if !draftSongs.isEmpty, selectedIndices.count < draftSongs.count {
+                Button("Select All") {
+                    selectedIndices = Set(draftSongs.indices)
+                }
+                .font(.subheadline)
+            }
+            Button {
+                undo()
+            } label: {
+                Image(systemName: "arrow.uturn.backward")
+            }
+            .disabled(undoStack.isEmpty)
+            .accessibilityLabel("Undo")
+            Button {
+                redo()
+            } label: {
+                Image(systemName: "arrow.uturn.forward")
+            }
+            .disabled(redoStack.isEmpty)
+            .accessibilityLabel("Redo")
+        }
+    }
+
+    private func toggleSelection(_ index: Int) {
+        Haptics.selection()
+        if selectedIndices.contains(index) {
+            selectedIndices.remove(index)
+        } else {
+            selectedIndices.insert(index)
+        }
+    }
+
+    /// Snapshot the draft before a mutation and clear the redo stack, mirroring
+    /// the queue-undo snapshot pattern. No `UndoManager`: the stacks hold plain
+    /// `[Song]` snapshots and both are discarded with the draft on Save/Cancel.
+    private func recordUndo() {
+        undoStack.append(draftSongs)
+        if undoStack.count > Self.undoLimit {
+            undoStack.removeFirst(undoStack.count - Self.undoLimit)
+        }
+        redoStack.removeAll()
+    }
+
+    private func undo() {
+        guard let previous = undoStack.popLast() else { return }
+        redoStack.append(draftSongs)
+        if redoStack.count > Self.undoLimit {
+            redoStack.removeFirst(redoStack.count - Self.undoLimit)
+        }
+        draftSongs = previous
+        selectedIndices.removeAll()
+    }
+
+    private func redo() {
+        guard let next = redoStack.popLast() else { return }
+        undoStack.append(draftSongs)
+        if undoStack.count > Self.undoLimit {
+            undoStack.removeFirst(undoStack.count - Self.undoLimit)
+        }
+        draftSongs = next
+        selectedIndices.removeAll()
+    }
+
+    private func moveSongs(from source: IndexSet, to destination: Int) {
+        guard !source.isEmpty else { return }
+        recordUndo()
+        draftSongs.move(fromOffsets: source, toOffset: destination)
+        selectedIndices.removeAll()
+    }
+
+    private func deleteSongs(at offsets: IndexSet) {
+        guard !offsets.isEmpty else { return }
+        recordUndo()
+        draftSongs.remove(atOffsets: offsets)
+        selectedIndices.removeAll()
+    }
+
+    private func deleteSelected() {
+        guard !selectedIndices.isEmpty else { return }
+        recordUndo()
+        draftSongs = draftSongs.enumerated().filter { !selectedIndices.contains($0.offset) }.map(\.element)
+        selectedIndices.removeAll()
+    }
+
+    /// Move every selected song as one block to the top (or bottom), computed
+    /// by index math on the draft and applied as a single full-array change —
+    /// never a loop of single moves, so `reorderPlaylist`'s same-set/count
+    /// guard stays satisfied at Save time.
+    private func moveSelected(toTop: Bool) {
+        guard !selectedIndices.isEmpty else { return }
+        recordUndo()
+        let selected = draftSongs.enumerated().filter { selectedIndices.contains($0.offset) }.map(\.element)
+        let rest = draftSongs.enumerated().filter { !selectedIndices.contains($0.offset) }.map(\.element)
+        if toTop {
+            draftSongs = selected + rest
+            selectedIndices = Set(selected.indices)
+        } else {
+            draftSongs = rest + selected
+            selectedIndices = Set(rest.count..<(rest.count + selected.count))
+        }
+    }
+}
+
+/// Bulk bar for the Edit Playlist sheet: move the selection as a block to the
+/// top or bottom, or remove it. Same Liquid Glass treatment as
+/// `BulkActionBar`; the bar only appears while a selection exists.
+private struct PlaylistEditBulkBar: View {
+    var selectedCount: Int
+    var onMoveToTop: () -> Void
+    var onMoveToBottom: () -> Void
+    var onRemove: () -> Void
+
+    var body: some View {
+        LiquidGlassContainer {
+            HStack(spacing: AppSpacing.sm) {
+                Text("\(selectedCount) selected")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppTheme.primaryText)
+
+                Spacer()
+
+                Button(action: onMoveToTop) {
+                    Label("Top", systemImage: "arrow.up.to.line")
+                }
+                .liquidGlassButton(prominent: false)
+                .disabled(selectedCount == 0)
+                .accessibilityLabel("Move selected songs to top")
+
+                Button(action: onMoveToBottom) {
+                    Label("Bottom", systemImage: "arrow.down.to.line")
+                }
+                .liquidGlassButton(prominent: false)
+                .disabled(selectedCount == 0)
+                .accessibilityLabel("Move selected songs to bottom")
+
+                Button(role: .destructive, action: onRemove) {
+                    Label("Remove", systemImage: "trash")
+                }
+                .liquidGlassButton(prominent: false, tint: AppTheme.destructive)
+                .disabled(selectedCount == 0)
+            }
+            .padding(.horizontal, AppSpacing.md)
+            .padding(.vertical, AppSpacing.sm)
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.bottom, AppSpacing.xs)
     }
 }
 
