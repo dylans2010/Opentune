@@ -21,16 +21,52 @@ import Foundation
 /// - the three blob values (`player.audioEffects`, `player.transitionProfile`,
 ///   `player.loudness`) are stored as decoded JSON objects of their Codable
 ///   structs, never as base64; a corrupt blob decodes to `nil` rather than
-///   failing the snapshot.
+///   failing the snapshot;
+/// - the two fields whose type changed after the engine slice
+///   (`playback.background` was `Bool`, `lyrics.fontSize` and
+///   `haptics.audioReactiveStrength` were numbers) decode tolerantly: a
+///   value of the old type is dropped to `nil` instead of failing the group
+///   that contains it, so a backup written by the unshipped engine schema
+///   still restores everything else.
 ///
 /// Excluded by the settings audit and therefore absent here:
 /// `statistics.liveTrackingStartedAt`, `opentune.widget.snapshot.v1/v2`,
 /// `transfer.onboardingShown`, `player.transitionAutomaticDefaultApplied`,
-/// Open Share sync links/history, and audio-profile route assignments
-/// (hardware-specific).
+/// legacy `player.eq*` keys, Open Share sync links/history, and audio-profile
+/// route assignments (hardware-specific).
 public struct BackupSettingsSnapshot: Codable, Hashable, Sendable {
 
     // MARK: - Groups
+
+    public struct General: Codable, Hashable, Sendable {
+        /// `general.language`.
+        public var language: String?
+        /// `general.region`.
+        public var region: String?
+        /// `general.startupTab`.
+        public var startupTab: String?
+        /// `general.restoreSession`.
+        public var restoreSession: Bool?
+
+        public init(language: String? = nil, region: String? = nil, startupTab: String? = nil, restoreSession: Bool? = nil) {
+            self.language = language
+            self.region = region
+            self.startupTab = startupTab
+            self.restoreSession = restoreSession
+        }
+
+        private enum CodingKeys: String, CodingKey { case language, region, startupTab, restoreSession }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.init(
+                language: try c.decodeIfPresent(String.self, forKey: .language),
+                region: try c.decodeIfPresent(String.self, forKey: .region),
+                startupTab: try c.decodeIfPresent(String.self, forKey: .startupTab),
+                restoreSession: try c.decodeIfPresent(Bool.self, forKey: .restoreSession)
+            )
+        }
+    }
 
     public struct Playback: Codable, Hashable, Sendable {
         public static let speedRange: ClosedRange<Double> = 0.5 ... 2.0
@@ -67,8 +103,9 @@ public struct BackupSettingsSnapshot: Codable, Hashable, Sendable {
         public var lyricsPreview: Bool?
         /// `player.animatedBackground`.
         public var animatedBackground: Bool?
-        /// `player.background`.
-        public var background: Bool?
+        /// `player.background` — the background mode, e.g. `"artwork"`.
+        /// A `String`: the engine slice mistyped this as `Bool`.
+        public var background: String?
         /// `player.effectsBypassed`.
         public var effectsBypassed: Bool?
 
@@ -88,7 +125,7 @@ public struct BackupSettingsSnapshot: Codable, Hashable, Sendable {
             sleepFadeSeconds: Double? = nil,
             lyricsPreview: Bool? = nil,
             animatedBackground: Bool? = nil,
-            background: Bool? = nil,
+            background: String? = nil,
             effectsBypassed: Bool? = nil
         ) {
             self.speed = speed.map { BackupValueClamping.clamp($0, to: Self.speedRange) }
@@ -106,7 +143,7 @@ public struct BackupSettingsSnapshot: Codable, Hashable, Sendable {
             self.sleepFadeSeconds = sleepFadeSeconds.map { BackupValueClamping.clamp($0, to: Self.sleepFadeRange) }
             self.lyricsPreview = lyricsPreview
             self.animatedBackground = animatedBackground
-            self.background = background
+            self.background = background.flatMap { $0.isEmpty ? nil : $0 }
             self.effectsBypassed = effectsBypassed
         }
 
@@ -135,41 +172,10 @@ public struct BackupSettingsSnapshot: Codable, Hashable, Sendable {
                 sleepFadeSeconds: try c.decodeIfPresent(Double.self, forKey: .sleepFadeSeconds),
                 lyricsPreview: try c.decodeIfPresent(Bool.self, forKey: .lyricsPreview),
                 animatedBackground: try c.decodeIfPresent(Bool.self, forKey: .animatedBackground),
-                background: try c.decodeIfPresent(Bool.self, forKey: .background),
+                // Tolerates the old `Bool` shape: a non-String value drops
+                // to `nil` instead of failing the whole playback group.
+                background: try? c.decode(String.self, forKey: .background),
                 effectsBypassed: try c.decodeIfPresent(Bool.self, forKey: .effectsBypassed)
-            )
-        }
-    }
-
-    public struct Equalizer: Codable, Hashable, Sendable {
-        public static let gainRange: ClosedRange<Float> = -12 ... 12
-        public static let maxBandCount = 32
-
-        /// `player.eqEnabled`.
-        public var enabled: Bool?
-        /// `player.eqPresetId`.
-        public var presetId: String?
-        /// `player.eqPreampDb`, clamped to -12...12.
-        public var preampDb: Float?
-        /// `player.eqBands`, each band clamped to -12...12, capped at 32 bands.
-        public var bands: [Float]?
-
-        public init(enabled: Bool? = nil, presetId: String? = nil, preampDb: Float? = nil, bands: [Float]? = nil) {
-            self.enabled = enabled
-            self.presetId = presetId
-            self.preampDb = preampDb.map { BackupValueClamping.clamp($0, to: Self.gainRange) }
-            self.bands = bands.map { Array($0.prefix(Self.maxBandCount)).map { BackupValueClamping.clamp($0, to: Self.gainRange) } }
-        }
-
-        private enum CodingKeys: String, CodingKey { case enabled, presetId, preampDb, bands }
-
-        public init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            self.init(
-                enabled: try c.decodeIfPresent(Bool.self, forKey: .enabled),
-                presetId: try c.decodeIfPresent(String.self, forKey: .presetId),
-                preampDb: try c.decodeIfPresent(Float.self, forKey: .preampDb),
-                bands: try c.decodeIfPresent([Float].self, forKey: .bands)
             )
         }
     }
@@ -231,6 +237,8 @@ public struct BackupSettingsSnapshot: Codable, Hashable, Sendable {
         public var weight: String?
         /// `appearance.hapticsEnabled`.
         public var hapticsEnabled: Bool?
+        /// Motion-artwork preference raw value (see `MotionArtworkPreference`).
+        public var motionArtwork: String?
 
         public init(
             colorScheme: String? = nil,
@@ -238,7 +246,8 @@ public struct BackupSettingsSnapshot: Codable, Hashable, Sendable {
             artworkColors: Bool? = nil,
             font: String? = nil,
             weight: String? = nil,
-            hapticsEnabled: Bool? = nil
+            hapticsEnabled: Bool? = nil,
+            motionArtwork: String? = nil
         ) {
             self.colorScheme = colorScheme.flatMap { Self.colorSchemes.contains($0) ? $0 : nil }
             self.accentPreset = accentPreset
@@ -246,10 +255,11 @@ public struct BackupSettingsSnapshot: Codable, Hashable, Sendable {
             self.font = font
             self.weight = weight
             self.hapticsEnabled = hapticsEnabled
+            self.motionArtwork = motionArtwork
         }
 
         private enum CodingKeys: String, CodingKey {
-            case colorScheme, accentPreset, artworkColors, font, weight, hapticsEnabled
+            case colorScheme, accentPreset, artworkColors, font, weight, hapticsEnabled, motionArtwork
         }
 
         public init(from decoder: Decoder) throws {
@@ -260,7 +270,8 @@ public struct BackupSettingsSnapshot: Codable, Hashable, Sendable {
                 artworkColors: try c.decodeIfPresent(Bool.self, forKey: .artworkColors),
                 font: try c.decodeIfPresent(String.self, forKey: .font),
                 weight: try c.decodeIfPresent(String.self, forKey: .weight),
-                hapticsEnabled: try c.decodeIfPresent(Bool.self, forKey: .hapticsEnabled)
+                hapticsEnabled: try c.decodeIfPresent(Bool.self, forKey: .hapticsEnabled),
+                motionArtwork: try c.decodeIfPresent(String.self, forKey: .motionArtwork)
             )
         }
     }
@@ -291,31 +302,108 @@ public struct BackupSettingsSnapshot: Codable, Hashable, Sendable {
     }
 
     public struct Lyrics: Codable, Hashable, Sendable {
-        public static let fontSizeRange: ClosedRange<Double> = 10 ... 32
+        /// Valid `lyrics.fontSize` raw values (`LyricsFontSize`).
+        public static let fontSizes: Set<String> = ["small", "medium", "large"]
 
-        /// `lyrics.fontSize`, clamped to 10...32.
-        public var fontSize: Double?
-        /// `lyrics-translate-with` engine choice (stored verbatim).
+        /// `lyrics.fontSize` — a `String` enum raw value (`"small"` /
+        /// `"medium"` / `"large"`), validated; unknown values decode to
+        /// `nil`. The engine slice mistyped this as a `Double`.
+        public var fontSize: String?
+        /// `lyrics-translate-with` engine choice (stored verbatim). Kept
+        /// for backups that used it; the app now reads/writes
+        /// `translationEngine` below.
         public var translateWith: String?
+        /// Whether lyrics translation runs automatically.
+        public var translationAutomatic: Bool?
+        /// Lyrics translation mode raw value (`LyricsTranslationMode`).
+        public var translationMode: String?
+        /// Preferred lyrics translation target language.
+        public var translationTargetLanguage: String?
+        /// Lyrics translation engine raw value (`LyricsTranslationEngine`).
+        public var translationEngine: String?
 
-        public init(fontSize: Double? = nil, translateWith: String? = nil) {
-            self.fontSize = fontSize.map { BackupValueClamping.clamp($0, to: Self.fontSizeRange) }
+        public init(
+            fontSize: String? = nil,
+            translateWith: String? = nil,
+            translationAutomatic: Bool? = nil,
+            translationMode: String? = nil,
+            translationTargetLanguage: String? = nil,
+            translationEngine: String? = nil
+        ) {
+            self.fontSize = fontSize.flatMap { Self.fontSizes.contains($0) ? $0 : nil }
             self.translateWith = translateWith
+            self.translationAutomatic = translationAutomatic
+            self.translationMode = translationMode
+            self.translationTargetLanguage = translationTargetLanguage
+            self.translationEngine = translationEngine
         }
 
-        private enum CodingKeys: String, CodingKey { case fontSize, translateWith }
+        private enum CodingKeys: String, CodingKey {
+            case fontSize, translateWith, translationAutomatic, translationMode
+            case translationTargetLanguage, translationEngine
+        }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.init(
-                fontSize: try c.decodeIfPresent(Double.self, forKey: .fontSize),
-                translateWith: try c.decodeIfPresent(String.self, forKey: .translateWith)
+                // Tolerates the old `Double` shape: a non-String value
+                // drops to `nil` instead of failing the whole lyrics group.
+                fontSize: try? c.decode(String.self, forKey: .fontSize),
+                translateWith: try c.decodeIfPresent(String.self, forKey: .translateWith),
+                translationAutomatic: try c.decodeIfPresent(Bool.self, forKey: .translationAutomatic),
+                translationMode: try c.decodeIfPresent(String.self, forKey: .translationMode),
+                translationTargetLanguage: try c.decodeIfPresent(String.self, forKey: .translationTargetLanguage),
+                translationEngine: try c.decodeIfPresent(String.self, forKey: .translationEngine)
+            )
+        }
+    }
+
+    public struct Library: Codable, Hashable, Sendable {
+        /// `library.layoutGrid`.
+        public var layoutGrid: Bool?
+        /// `library.tab`.
+        public var tab: String?
+        /// `library.sortField`.
+        public var sortField: String?
+        /// `library.sortAscending`.
+        public var sortAscending: Bool?
+        /// `discovery.personalizationEnabled`.
+        public var personalizationEnabled: Bool?
+
+        public init(
+            layoutGrid: Bool? = nil,
+            tab: String? = nil,
+            sortField: String? = nil,
+            sortAscending: Bool? = nil,
+            personalizationEnabled: Bool? = nil
+        ) {
+            self.layoutGrid = layoutGrid
+            self.tab = tab
+            self.sortField = sortField
+            self.sortAscending = sortAscending
+            self.personalizationEnabled = personalizationEnabled
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case layoutGrid, tab, sortField, sortAscending, personalizationEnabled
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.init(
+                layoutGrid: try c.decodeIfPresent(Bool.self, forKey: .layoutGrid),
+                tab: try c.decodeIfPresent(String.self, forKey: .tab),
+                sortField: try c.decodeIfPresent(String.self, forKey: .sortField),
+                sortAscending: try c.decodeIfPresent(Bool.self, forKey: .sortAscending),
+                personalizationEnabled: try c.decodeIfPresent(Bool.self, forKey: .personalizationEnabled)
             )
         }
     }
 
     public struct Haptics: Codable, Hashable, Sendable {
-        public static let strengthRange: ClosedRange<Double> = 0 ... 1
+        /// Valid `haptics.audioReactive.strength` raw values
+        /// (`MusicHapticsStrength`).
+        public static let strengths: Set<String> = ["light", "medium", "strong"]
 
         /// `haptics.music.enabled`.
         public var musicEnabled: Bool?
@@ -323,19 +411,22 @@ public struct BackupSettingsSnapshot: Codable, Hashable, Sendable {
         public var audioReactiveEnabled: Bool?
         /// `haptics.audioReactive.streamedSongs`.
         public var audioReactiveStreamedSongs: Bool?
-        /// `haptics.audioReactive.strength`, clamped to 0–1.
-        public var audioReactiveStrength: Double?
+        /// `haptics.audioReactive.strength` — a `String` enum raw value
+        /// (`"light"` / `"medium"` / `"strong"`), validated; unknown values
+        /// decode to `nil`. The engine slice mistyped this as a `Double`,
+        /// but the stored value is the strength's raw value.
+        public var audioReactiveStrength: String?
 
         public init(
             musicEnabled: Bool? = nil,
             audioReactiveEnabled: Bool? = nil,
             audioReactiveStreamedSongs: Bool? = nil,
-            audioReactiveStrength: Double? = nil
+            audioReactiveStrength: String? = nil
         ) {
             self.musicEnabled = musicEnabled
             self.audioReactiveEnabled = audioReactiveEnabled
             self.audioReactiveStreamedSongs = audioReactiveStreamedSongs
-            self.audioReactiveStrength = audioReactiveStrength.map { BackupValueClamping.clamp($0, to: Self.strengthRange) }
+            self.audioReactiveStrength = audioReactiveStrength.flatMap { Self.strengths.contains($0) ? $0 : nil }
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -348,9 +439,25 @@ public struct BackupSettingsSnapshot: Codable, Hashable, Sendable {
                 musicEnabled: try c.decodeIfPresent(Bool.self, forKey: .musicEnabled),
                 audioReactiveEnabled: try c.decodeIfPresent(Bool.self, forKey: .audioReactiveEnabled),
                 audioReactiveStreamedSongs: try c.decodeIfPresent(Bool.self, forKey: .audioReactiveStreamedSongs),
-                audioReactiveStrength: try c.decodeIfPresent(Double.self, forKey: .audioReactiveStrength)
+                // Tolerates the old `Double` shape: a non-String value
+                // drops to `nil` instead of failing the whole haptics group.
+                audioReactiveStrength: try? c.decode(String.self, forKey: .audioReactiveStrength)
             )
         }
+    }
+
+    public struct Privacy: Codable, Hashable, Sendable {
+        /// Whether listening history is recorded (`Library.recordHistoryKey`).
+        public var recordHistory: Bool?
+
+        public init(recordHistory: Bool? = nil) { self.recordHistory = recordHistory }
+    }
+
+    public struct DJ: Codable, Hashable, Sendable {
+        /// Whether DJ sessions show explanations (`DJSession.explanationsKey`).
+        public var showExplanations: Bool?
+
+        public init(showExplanations: Bool? = nil) { self.showExplanations = showExplanations }
     }
 
     public struct AudioAnalysis: Codable, Hashable, Sendable {
@@ -362,54 +469,103 @@ public struct BackupSettingsSnapshot: Codable, Hashable, Sendable {
 
     // MARK: - Top level
 
+    public var general: General
     public var playback: Playback
-    public var equalizer: Equalizer
     public var audioBlobs: AudioBlobs
     public var appearance: Appearance
     public var downloads: Downloads
     public var sing: Sing
     public var lyrics: Lyrics
+    public var library: Library
     public var haptics: Haptics
+    public var privacy: Privacy
+    public var dj: DJ
     public var audioAnalysis: AudioAnalysis
 
+    /// Whole `IntelligentDownloads/preferences.json` document.
+    public var intelligentDownloads: IntelligentDownloadPreferences?
+    /// `MusicMemory/settings.json` — `isEnabled` only; learned preferences
+    /// and listening history are never backed up.
+    public var musicMemoryEnabled: Bool?
+    /// Open Share background-sync flag only (from the SDK sync store's
+    /// `links.json`); sync links and history are never backed up.
+    public var openShareBackgroundSyncEnabled: Bool?
+    /// Named audio profiles only — route assignments are dropped because
+    /// they describe this device's hardware.
+    public var audioProfiles: [AudioEffectsProfile]?
+    /// Transition presets, pair overrides and the automatic preset id.
+    public var transitions: TransitionLibrary?
+    /// Saved repeat sections, keyed by video id.
+    public var sectionRepeat: [String: SavedRepeatSections]?
+
     public init(
+        general: General = General(),
         playback: Playback = Playback(),
-        equalizer: Equalizer = Equalizer(),
         audioBlobs: AudioBlobs = AudioBlobs(),
         appearance: Appearance = Appearance(),
         downloads: Downloads = Downloads(),
         sing: Sing = Sing(),
         lyrics: Lyrics = Lyrics(),
+        library: Library = Library(),
         haptics: Haptics = Haptics(),
-        audioAnalysis: AudioAnalysis = AudioAnalysis()
+        privacy: Privacy = Privacy(),
+        dj: DJ = DJ(),
+        audioAnalysis: AudioAnalysis = AudioAnalysis(),
+        intelligentDownloads: IntelligentDownloadPreferences? = nil,
+        musicMemoryEnabled: Bool? = nil,
+        openShareBackgroundSyncEnabled: Bool? = nil,
+        audioProfiles: [AudioEffectsProfile]? = nil,
+        transitions: TransitionLibrary? = nil,
+        sectionRepeat: [String: SavedRepeatSections]? = nil
     ) {
+        self.general = general
         self.playback = playback
-        self.equalizer = equalizer
         self.audioBlobs = audioBlobs
         self.appearance = appearance
         self.downloads = downloads
         self.sing = sing
         self.lyrics = lyrics
+        self.library = library
         self.haptics = haptics
+        self.privacy = privacy
+        self.dj = dj
         self.audioAnalysis = audioAnalysis
+        self.intelligentDownloads = intelligentDownloads
+        self.musicMemoryEnabled = musicMemoryEnabled
+        self.openShareBackgroundSyncEnabled = openShareBackgroundSyncEnabled
+        self.audioProfiles = audioProfiles
+        self.transitions = transitions
+        self.sectionRepeat = sectionRepeat
     }
 
     private enum CodingKeys: String, CodingKey {
-        case playback, equalizer, audioBlobs, appearance, downloads, sing, lyrics, haptics, audioAnalysis
+        case general, playback, audioBlobs, appearance, downloads, sing, lyrics
+        case library, haptics, privacy, dj, audioAnalysis, intelligentDownloads
+        case musicMemoryEnabled, openShareBackgroundSyncEnabled, audioProfiles
+        case transitions, sectionRepeat
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
+            general: (try? c.decode(General.self, forKey: .general)) ?? General(),
             playback: (try? c.decode(Playback.self, forKey: .playback)) ?? Playback(),
-            equalizer: (try? c.decode(Equalizer.self, forKey: .equalizer)) ?? Equalizer(),
             audioBlobs: (try? c.decode(AudioBlobs.self, forKey: .audioBlobs)) ?? AudioBlobs(),
             appearance: (try? c.decode(Appearance.self, forKey: .appearance)) ?? Appearance(),
             downloads: (try? c.decode(Downloads.self, forKey: .downloads)) ?? Downloads(),
             sing: (try? c.decode(Sing.self, forKey: .sing)) ?? Sing(),
             lyrics: (try? c.decode(Lyrics.self, forKey: .lyrics)) ?? Lyrics(),
+            library: (try? c.decode(Library.self, forKey: .library)) ?? Library(),
             haptics: (try? c.decode(Haptics.self, forKey: .haptics)) ?? Haptics(),
-            audioAnalysis: (try? c.decode(AudioAnalysis.self, forKey: .audioAnalysis)) ?? AudioAnalysis()
+            privacy: (try? c.decode(Privacy.self, forKey: .privacy)) ?? Privacy(),
+            dj: (try? c.decode(DJ.self, forKey: .dj)) ?? DJ(),
+            audioAnalysis: (try? c.decode(AudioAnalysis.self, forKey: .audioAnalysis)) ?? AudioAnalysis(),
+            intelligentDownloads: try? c.decode(IntelligentDownloadPreferences.self, forKey: .intelligentDownloads),
+            musicMemoryEnabled: try? c.decode(Bool.self, forKey: .musicMemoryEnabled),
+            openShareBackgroundSyncEnabled: try? c.decode(Bool.self, forKey: .openShareBackgroundSyncEnabled),
+            audioProfiles: try? c.decode([AudioEffectsProfile].self, forKey: .audioProfiles),
+            transitions: try? c.decode(TransitionLibrary.self, forKey: .transitions),
+            sectionRepeat: try? c.decode([String: SavedRepeatSections].self, forKey: .sectionRepeat)
         )
     }
 }

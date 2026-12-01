@@ -4,48 +4,17 @@ import UniformTypeIdentifiers
 
 // MARK: - Backup engine seam
 //
-// ENGINE STATE (2026-12-01, checked against the working tree + progress
-// doc): the engine slices HAVE landed under `OpenTuneCore/Sources/OpenTuneCore/Backup/`,
-// but they do not yet form one callable API, so the UI keeps this protocol seam.
-// Recorded decision (progress doc): writer A's manifest contract wins — format
-// `"opentune.backup"`, version/exportedAt/sourceDevice/settings/playlists/audio —
-// and writer B drops its duplicate `BackupManifest` and validates against A's
-// struct. Push order is A, then B (rebased on A), then C; this slice is committed
-// locally only, NOT pushed, per that order.
-//
-// What still blocks wiring the UI to the engine:
-//
-// - Duplicate top-level types in OpenTuneCore (the package does not compile
-//   as landed): `BackupManifest` is declared twice (BackupManifest.swift:17
-//   AND BackupManifestValidator.swift:42, with different shapes and
-//   different format identifiers — `"opentune.backup"` vs
-//   `"opentune-backup"`), `BackupSettingsSnapshot` twice
-//   (BackupSettingsSnapshot.swift:31 AND BackupImporter.swift:204) and
-//   `BackupImportedIdentity` twice (BackupManifest.swift:362 AND
-//   BackupImporter.swift:9). B's reconciliation must drop all three duplicates.
-// - Settings-schema gap: the Core typed `BackupSettingsSnapshot` does
-//   not cover this task's allowlist (no general, library, privacy, DJ,
-//   lyrics-translation, motion-artwork or file-backed groups) and instead
-//   includes the legacy `player.eq*` keys the audit excluded, plus two
-//   mistyped fields (`playback.background: Bool` — the real key is the
-//   String `"artwork"`; `lyrics.fontSize: Double` — the real key is a String
-//   enum raw value). The allowlist in `BackupSettingsCollector` is the
-//   authoritative settings schema until that is reconciled — most likely by
-//   extending A's snapshot with the missing groups. Do not silently adopt
-//   the Core schema (it would drop most backed-up settings).
-// - No high-level export facade: `BackupArchiveWriter.write` takes a fully
-//   built `BackupManifest` (synchronous, no progress/cancellation); the
-//   manifest assembly (playlists, audio entries, source device) is still
-//   unowned. The importer (`BackupImporter.import`) needs a `LibraryStore`,
-//   which the app reaches as `library.intelligenceStore`.
-//
-// Once B reconciles, the adapter is one small type: implement `BackupEngine`
-// with `BackupArchiveWriter` + `BackupManifestValidator` +
-// `BackupArchiveReader` + `BackupImporter`, passing settings through the
-// agreed snapshot. No UI changes needed.
-//
-// Until then `BackupEngineProvider.shared` is `MissingBackupEngine`, which
-// fails with a plain-language error instead of pretending to work.
+// ENGINE STATE (2026-12-01, wiring slice): the UI talks to the Core engine
+// through `BackupEngine`, implemented by `OpenTuneBackupEngine`
+// (`OpenTuneBackupEngine.swift`) over `BackupExporter` +
+// `BackupManifestValidator` + `BackupArchiveReader` + `BackupImporter`.
+// The manifest contract is writer A's — format `"opentune.backup"`,
+// version/exportedAt/sourceDevice/settings/playlists/audio — and each of
+// `BackupManifest`, `BackupSettingsSnapshot` (Core) and
+// `BackupImportedIdentity` is declared exactly once in OpenTuneCore.
+// The Core settings snapshot covers the same allowlist as
+// `BackupSettingsCollector`; the adapter converts between the two
+// same-named snapshot types (see the adapter file) and never renames them.
 //
 // The contract the UI relies on (from the launch progress doc):
 // - The ZIP is `OpenTune-Backup-<yyyy-MM-dd-HHmm>.zip` and holds a versioned
@@ -57,7 +26,8 @@ import UniformTypeIdentifiers
 //   with `BackupSettingsCollector`.
 // - Progress is phased (collecting → writing → sharing on export;
 //   validating → importing → done on import) and the running task is
-//   cancellable; the engine must honour `Task.checkCancellation()`.
+//   cancellable; the engine honours cancellation between phases, and the
+//   synchronous ZIP write runs on a background thread (see the adapter).
 // - Per-file failures are reported, never fatal to unrelated items.
 
 /// One step of a backup job, reported by the engine as it runs.
@@ -179,6 +149,7 @@ public struct BackupImportReport: Sendable, Equatable {
 
 public enum BackupEngineError: Error, LocalizedError {
     case engineNotLinked
+    case libraryUnavailable
     case invalidBackup(reason: String)
     case cancelled
 
@@ -186,6 +157,8 @@ public enum BackupEngineError: Error, LocalizedError {
         switch self {
         case .engineNotLinked:
             return "The backup engine is not available in this build yet. Backups cannot be created or restored right now."
+        case .libraryUnavailable:
+            return "Your library isn't ready yet. Try again in a moment."
         case .invalidBackup(let reason):
             return reason
         case .cancelled:
@@ -195,8 +168,8 @@ public enum BackupEngineError: Error, LocalizedError {
 }
 
 /// The backup engine contract (manifest, ZIP, validation, import).
-/// Implemented in OpenTuneCore by the engine writers; the UI only talks
-/// to this protocol, so the engine can land without UI changes.
+/// Implemented by `OpenTuneBackupEngine` over the Core engine slices; the
+/// UI only talks to this protocol, so the engine can land without UI changes.
 public protocol BackupEngine: Sendable {
     /// Builds `OpenTune-Backup-<date>.zip` from the given JSON payloads and
     /// returns the finished file (in the temporary directory). Calls
@@ -219,22 +192,17 @@ public protocol BackupEngine: Sendable {
     ) async throws -> BackupImportReport
 }
 
-/// Swaps in the real engine when it lands. One line, no UI changes.
+/// The real engine, wired up. `configure(library:)` hands the adapter the
+/// live library before any export/import (the view model does this from the
+/// `Library` it already holds); without it the engine reports
+/// `libraryUnavailable` instead of pretending to work.
 public enum BackupEngineProvider {
-    public static var shared: any BackupEngine = MissingBackupEngine()
-}
+    public static var shared: any BackupEngine = OpenTuneBackupEngine()
 
-/// Stand-in until the Core engine lands. Fails loudly instead of faking a backup.
-public struct MissingBackupEngine: BackupEngine {
-    public init() {}
-    public func createBackup(settingsJSON: Data, libraryJSON: Data, includeAudio: Bool, onProgress: @escaping @Sendable (BackupProgressEvent) -> Void) async throws -> URL {
-        throw BackupEngineError.engineNotLinked
-    }
-    public func inspectBackup(at url: URL) async throws -> BackupInspection {
-        throw BackupEngineError.engineNotLinked
-    }
-    public func importBackup(at url: URL, mode: BackupImportMode, onProgress: @escaping @Sendable (BackupProgressEvent) -> Void) async throws -> BackupImportReport {
-        throw BackupEngineError.engineNotLinked
+    /// Internal: `Library` is an app-internal type, so this can't be public.
+    @MainActor
+    static func configure(library: Library) {
+        (shared as? OpenTuneBackupEngine)?.configure(library: library)
     }
 }
 
@@ -328,6 +296,7 @@ final class BackupRestoreViewModel: ObservableObject {
                 let (snapshot, _) = await BackupSettingsCollector.collect(openShareStorage: openShareStorage)
                 let settingsJSON = try JSONEncoder().encode(snapshot)
                 let libraryJSON = library.exportBackup()
+                BackupEngineProvider.configure(library: library)
                 let url = try await BackupEngineProvider.shared.createBackup(
                     settingsJSON: settingsJSON,
                     libraryJSON: libraryJSON,
@@ -379,6 +348,7 @@ final class BackupRestoreViewModel: ObservableObject {
     }
 
     func startImport(
+        library: Library,
         player: Player,
         haptics: MusicHapticsManager,
         openShareStorage: OpenShareStorage?
@@ -389,6 +359,7 @@ final class BackupRestoreViewModel: ObservableObject {
             flow = .importing
             progress = BackupProgressEvent(phase: .validating, fraction: 0)
             do {
+                BackupEngineProvider.configure(library: library)
                 let report = try await BackupEngineProvider.shared.importBackup(at: url, mode: mode) { [weak self] event in
                     self?.reportProgress(event)
                 }
@@ -478,7 +449,7 @@ struct BackupRestoreView: View {
         ) {
             Button("Replace Everything", role: .destructive) {
                 model.setConfirmReplace(false)
-                model.startImport(player: player, haptics: haptics, openShareStorage: openShare.configuration.storage)
+                model.startImport(library: library, player: player, haptics: haptics, openShareStorage: openShare.configuration.storage)
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -660,7 +631,7 @@ struct BackupRestoreView: View {
                 if model.importMode == .replace {
                     model.setConfirmReplace(true)
                 } else {
-                    model.startImport(player: player, haptics: haptics, openShareStorage: openShare.configuration.storage)
+                    model.startImport(library: library, player: player, haptics: haptics, openShareStorage: openShare.configuration.storage)
                 }
             } label: {
                 Label("Import Backup", systemImage: "arrow.down.circle")

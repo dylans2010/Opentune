@@ -1010,6 +1010,14 @@ final class Library: ObservableObject {
         return merged
     }
 
+    /// Rebuilds the library mirrors once after a bulk import. The backup
+    /// importer writes per item through store primitives, so the caller
+    /// refreshes once here instead of once per item (see AGENTS.md: bulk
+    /// changes go through one write and one refresh).
+    func refreshAfterImport() {
+        refresh()
+    }
+
     private func refresh(derivedDelay: Duration = .milliseconds(180), triggerSpotlight: Bool = true) {
         let snap = store.snapshot(recentLimit: 20)
         let downloadsFolder = store.downloadsFolder
