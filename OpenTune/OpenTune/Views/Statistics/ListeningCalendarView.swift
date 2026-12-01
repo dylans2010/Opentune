@@ -174,27 +174,41 @@ struct ListeningCalendarView: View {
                 @unknown default: break
                 }
             }
-            HStack(spacing: AppSpacing.xs) {
-                Text("Less")
-                ForEach([0.08, 0.25, 0.5, 0.75, 1.0], id: \.self) { level in
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(AppTheme.accent.opacity(level))
-                        .frame(width: 14, height: 14)
-                }
-                Text("More")
-                Spacer()
-                Text("\(StatFormat.duration(total)) · \(StatFormat.plays(plays))")
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .font(.caption2)
-            .foregroundStyle(AppTheme.subtle)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(StatFormat.month(month.startDay)): \(StatFormat.duration(total)), \(StatFormat.plays(plays))")
+            legend(total: total, plays: plays)
         }
         .padding(AppSpacing.md)
         .statisticsCard()
+    }
+
+    private func legend(total: Int64, plays: Int) -> some View {
+        let scale = HStack(spacing: AppSpacing.xs) {
+            Text("Less")
+            ForEach([0.08, 0.25, 0.5, 0.75, 1.0], id: \.self) { level in
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(AppTheme.accent.opacity(level))
+                    .frame(width: 14, height: 14)
+            }
+            Text("More")
+        }
+        let totals = Text("\(StatFormat.duration(total)) · \(StatFormat.plays(plays))")
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: AppSpacing.xs) {
+                scale
+                Spacer()
+                totals
+            }
+            VStack(alignment: .leading, spacing: AppSpacing.xxs) {
+                scale
+                totals
+            }
+        }
+        .font(.caption2)
+        .foregroundStyle(AppTheme.subtle)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(StatFormat.month(month.startDay)): \(StatFormat.duration(total)), \(StatFormat.plays(plays))")
     }
 
     @ViewBuilder

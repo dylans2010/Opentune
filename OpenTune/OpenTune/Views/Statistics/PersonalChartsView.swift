@@ -33,6 +33,13 @@ struct PersonalChartsView: View {
         .navigationBarTitleDisplayMode(.large)
     }
 
+    /// Axis labels reserve layout space from their full text, so a long song or
+    /// album name squeezes the bars to nothing. The full name stays visible in
+    /// the ranked list below the chart.
+    private func chartName(_ name: String) -> String {
+        name.count > 30 ? String(name.prefix(30)).trimmingCharacters(in: .whitespaces) + "…" : name
+    }
+
     private var emptyMessage: LocalizedStringKey {
         switch category {
         case .genre: return "None of the songs played in this period carry genre metadata."
@@ -49,7 +56,7 @@ struct PersonalChartsView: View {
         } else {
             let top = Array(entries.prefix(8))
             Chart(top) { entry in
-                BarMark(x: .value("Plays", entry.plays), y: .value("Name", "\(entry.rank). \(entry.name)"))
+                BarMark(x: .value("Plays", entry.plays), y: .value("Name", "\(entry.rank). \(chartName(entry.name))"))
                     .foregroundStyle(AppTheme.accent.gradient)
                     .cornerRadius(4)
                     .annotation(position: .trailing) {

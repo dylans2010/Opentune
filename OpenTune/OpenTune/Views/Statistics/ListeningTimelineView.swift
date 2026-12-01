@@ -406,7 +406,10 @@ private struct PlaylistsContainingSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let matches, matches.isEmpty {
+                if matches == nil {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, minHeight: 120)
+                } else if let matches, matches.isEmpty {
                     ContentUnavailableView(
                         "Not in any playlist", systemImage: "music.note.list",
                         description: Text("\(song.title) is not in any of your playlists.")

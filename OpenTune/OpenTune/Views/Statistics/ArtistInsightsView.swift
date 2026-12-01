@@ -118,20 +118,30 @@ struct ArtistInsightsView: View {
             Text("No. \(insights.artist.rank) of \(insights.artistCount.formatted()) artists by plays")
                 .font(.subheadline)
                 .foregroundStyle(AppTheme.subtle)
-            HStack(spacing: AppSpacing.sm) {
-                NavigationLink(value: StatisticsDestination.timeline(artistKey: insights.artist.key, artistName: insights.artist.name, day: nil)) {
-                    Label("History", systemImage: "clock.arrow.circlepath")
-                }
-                .liquidGlassButton()
-                if let openRoute, let artistId = insights.artist.artistId {
-                    Button { openRoute(.artist(browseId: artistId)) } label: {
-                        Label("Artist Page", systemImage: "person")
-                    }
-                    .liquidGlassButton()
-                }
-            }
+            headerActions(insights)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private func headerActions(_ insights: ArtistInsights) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: AppSpacing.sm) { actions(insights) }
+            VStack(spacing: AppSpacing.sm) { actions(insights) }
+        }
+    }
+
+    @ViewBuilder
+    private func actions(_ insights: ArtistInsights) -> some View {
+        NavigationLink(value: StatisticsDestination.timeline(artistKey: insights.artist.key, artistName: insights.artist.name, day: nil)) {
+            Label("History", systemImage: "clock.arrow.circlepath")
+        }
+        .liquidGlassButton()
+        if let openRoute, let artistId = insights.artist.artistId {
+            Button { openRoute(.artist(browseId: artistId)) } label: {
+                Label("Artist Page", systemImage: "person")
+            }
+            .liquidGlassButton()
+        }
     }
 
     private func tiles(_ insights: ArtistInsights) -> some View {

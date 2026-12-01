@@ -88,6 +88,7 @@ struct ListeningStreaksView: View {
                         }
                 }
             }
+            .frame(maxWidth: 560, alignment: .leading)
             .padding(AppSpacing.md)
             .statisticsCard()
             .accessibilityElement(children: .ignore)
@@ -102,7 +103,7 @@ struct ListeningStreaksView: View {
             VStack(alignment: .leading, spacing: AppSpacing.sm) {
                 SectionTitle(title: String(localized: "Streak History"))
                 VStack(spacing: 0) {
-                    ForEach(report.runs) { run in
+                    ForEach(Array(report.runs.enumerated()), id: \.element.id) { index, run in
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(days(run.length))
@@ -125,6 +126,9 @@ struct ListeningStreaksView: View {
                         }
                         .padding(.vertical, AppSpacing.xs)
                         .accessibilityElement(children: .combine)
+                        if index < report.runs.count - 1 {
+                            Divider()
+                        }
                     }
                 }
                 .padding(.horizontal, AppSpacing.md)

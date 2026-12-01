@@ -69,11 +69,13 @@ struct StatisticsView: View {
                 .foregroundStyle(AppTheme.primaryText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            HStack(spacing: AppSpacing.lg) {
-                heroFact(headline.totals.plays.formatted(), "plays")
-                heroFact(headline.uniqueSongs.formatted(), "songs")
-                heroFact(headline.uniqueArtists.formatted(), "artists")
-                heroFact(headline.activeDays.formatted(), "days")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: AppSpacing.lg) {
+                    heroFacts(headline)
+                }
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: AppSpacing.sm), GridItem(.flexible(), spacing: AppSpacing.sm)], spacing: AppSpacing.sm) {
+                    heroFacts(headline)
+                }
             }
             if let since = headline.trackedSince {
                 Text("Statistics since \(since.formatted(date: .abbreviated, time: .omitted))")
@@ -86,6 +88,14 @@ struct StatisticsView: View {
         .padding(AppSpacing.lg)
         .statisticsCard()
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func heroFacts(_ headline: StatisticsHeadline) -> some View {
+        heroFact(headline.totals.plays.formatted(), "plays")
+        heroFact(headline.uniqueSongs.formatted(), "songs")
+        heroFact(headline.uniqueArtists.formatted(), "artists")
+        heroFact(headline.activeDays.formatted(), "days")
     }
 
     private func heroFact(_ value: String, _ label: LocalizedStringKey) -> some View {
