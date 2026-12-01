@@ -414,6 +414,11 @@ struct LibraryView: View {
                 }
                 .padding(.horizontal, AppSpacing.md)
                 .padding(.vertical, AppSpacing.xs)
+                .onAppear {
+                    // A persisted tab (e.g. Statistics) can start off-screen;
+                    // bring the selected chip into view on launch.
+                    proxy.scrollTo(currentTab.id, anchor: .center)
+                }
             }
         }
     }
@@ -496,10 +501,17 @@ struct LibraryView: View {
 
     private var playlistsView: some View {
         let filteredPlaylists = self.filteredPlaylists
+        // Folders follow the same search as playlists: a folder shows when its
+        // name matches or it still holds a matching playlist.
+        let visibleFolders = library.folders.filter { folder in
+            searchText.isEmpty
+                || FuzzyMatcher.matches(query: searchText, in: [folder.name])
+                || filteredPlaylists.contains { $0.folderId == folder.id }
+        }
         return List {
-            if !library.folders.isEmpty {
+            if !visibleFolders.isEmpty {
                 Section {
-                    ForEach(library.folders) { folder in
+                    ForEach(visibleFolders) { folder in
                         let folderPlaylists = filteredPlaylists.filter { $0.folderId == folder.id }
                         DisclosureGroup {
                             if folderPlaylists.isEmpty {
@@ -523,7 +535,7 @@ struct LibraryView: View {
                                         .font(.body.weight(.medium))
                                         .foregroundStyle(AppTheme.primaryText)
                                         .lineLimit(1)
-                                    Text("\(folderPlaylists.count) playlists")
+                                    Text(String(localized: "\(folderPlaylists.count) playlists"))
                                         .font(.subheadline)
                                         .foregroundStyle(AppTheme.subtle)
                                 }
@@ -559,7 +571,7 @@ struct LibraryView: View {
                         }
                     }
                 } header: {
-                    librarySectionHeader("Folders", count: library.folders.count)
+                    librarySectionHeader("Folders", count: visibleFolders.count)
                 }
             }
 
@@ -572,6 +584,16 @@ struct LibraryView: View {
                 } header: {
                     librarySectionHeader("Playlists", count: rootPlaylists.count)
                 }
+            }
+
+            if !searchText.isEmpty && filteredPlaylists.isEmpty && visibleFolders.isEmpty {
+                EmptyState(
+                    systemImage: "magnifyingglass",
+                    title: "No matching playlists",
+                    message: "Try a different playlist or folder name."
+                )
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             }
 
             if library.playlists.isEmpty && library.folders.isEmpty {
@@ -821,6 +843,7 @@ struct LibraryView: View {
                                     .listRowBackground(Color.clear)
                                 }
                             } label: {
+                                let trackCount = String(localized: "\(collection.songs.count) tracks")
                                 HStack(spacing: AppSpacing.sm) {
                                     ZStack(alignment: .bottomTrailing) {
                                         Artwork(url: collection.thumbnailUrl)
@@ -840,7 +863,7 @@ struct LibraryView: View {
                                             .font(.body.weight(.semibold))
                                             .foregroundStyle(AppTheme.primaryText)
                                             .lineLimit(1)
-                                        Text("\(collection.artist) · \(collection.songs.count) tracks")
+                                        Text("\(collection.artist) · \(trackCount)")
                                             .font(.subheadline)
                                             .foregroundStyle(AppTheme.subtle)
                                             .lineLimit(1)
@@ -856,6 +879,8 @@ struct LibraryView: View {
                                             Image(systemName: "arrow.up.forward.square")
                                                 .font(.body)
                                                 .foregroundStyle(AppTheme.textAccent)
+                                                .frame(width: 44, height: 44)
+                                                .contentShape(Rectangle())
                                         }
                                         .buttonStyle(.plain)
                                         .accessibilityLabel("Open \(collection.title)")
@@ -1366,7 +1391,7 @@ struct LibraryView: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .foregroundStyle(AppTheme.subtle)
-                    .frame(width: 32, height: 32)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
         }
@@ -1515,6 +1540,7 @@ struct CollectionsListView: View {
                                 Text(collection.title)
                                     .font(.body.weight(.semibold))
                                     .foregroundStyle(AppTheme.primaryText)
+                                    .lineLimit(1)
                                 Text("\(collection.subtitle) • \(songCount(collection.songs.count))")
                                     .font(.caption)
                                     .foregroundStyle(AppTheme.subtle)
@@ -2002,11 +2028,13 @@ struct BulkActionBar: View {
                 Text("\(selectedCount) selected")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppTheme.primaryText)
+                    .lineLimit(1)
 
                 Spacer()
 
                 Button(action: onAddToPlaylist) {
                     Label("Add to Playlist", systemImage: "text.badge.plus")
+                        .lineLimit(1)
                 }
                 .liquidGlassButton(prominent: true)
                 .disabled(selectedCount == 0)
@@ -2014,6 +2042,7 @@ struct BulkActionBar: View {
                 if showsRemove, let onRemove {
                     Button(role: .destructive, action: onRemove) {
                         Label("Remove", systemImage: "trash")
+                            .lineLimit(1)
                     }
                     .liquidGlassButton(prominent: false, tint: AppTheme.destructive)
                     .disabled(selectedCount == 0)
@@ -2040,6 +2069,7 @@ struct TransientToast: ViewModifier {
                         Text(message)
                             .font(.caption.weight(.medium))
                             .foregroundStyle(AppTheme.primaryText)
+                            .lineLimit(2)
                         Button {
                             self.message = nil
                         } label: {
@@ -2047,11 +2077,13 @@ struct TransientToast: ViewModifier {
                                 .font(.caption2)
                                 .foregroundStyle(AppTheme.subtle)
                         }
+                        .accessibilityLabel("Dismiss")
                     }
                     .padding(.horizontal, AppSpacing.md)
                     .padding(.vertical, AppSpacing.xs)
                     .background(.ultraThinMaterial, in: Capsule())
                     .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+                    .accessibilityLiveRegion(.polite)
                     .padding(.top, AppSpacing.sm)
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
@@ -2346,7 +2378,7 @@ struct ZipImportProgressSheet: View {
                 Spacer()
             }
             .padding(AppSpacing.md)
-            .navigationTitle("Importing ZIP")
+            .navigationTitle(sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -2360,6 +2392,15 @@ struct ZipImportProgressSheet: View {
             .interactiveDismissDisabled(!progress.isTerminal)
         }
         .presentationDetents([.medium])
+    }
+
+    private var sheetTitle: String {
+        switch progress.phase {
+        case .finished: return "Import Finished"
+        case .cancelled: return "Import Cancelled"
+        case .failed: return "Import Failed"
+        default: return "Importing ZIP"
+        }
     }
 
     private var phaseTitle: String {
@@ -2433,7 +2474,7 @@ struct PlaylistEditSheet: View {
                 Section("Details") {
                     TextField("Name", text: $name)
                     TextField("Description", text: $descriptionText, axis: .vertical)
-                        .lineLimit(3...)
+                        .lineLimit(1...3)
                 }
                 Section("Cover") {
                     PlaylistArtworkMenu(playlist: playlist)
@@ -2471,6 +2512,7 @@ struct PlaylistEditSheet: View {
                 }
             }
             .environment(\.editMode, .constant(.active))
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Edit Playlist")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -2626,11 +2668,13 @@ private struct PlaylistEditBulkBar: View {
                 Text("\(selectedCount) selected")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppTheme.primaryText)
+                    .lineLimit(1)
 
                 Spacer()
 
                 Button(action: onMoveToTop) {
                     Label("Top", systemImage: "arrow.up.to.line")
+                        .lineLimit(1)
                 }
                 .liquidGlassButton(prominent: false)
                 .disabled(selectedCount == 0)
@@ -2638,6 +2682,7 @@ private struct PlaylistEditBulkBar: View {
 
                 Button(action: onMoveToBottom) {
                     Label("Bottom", systemImage: "arrow.down.to.line")
+                        .lineLimit(1)
                 }
                 .liquidGlassButton(prominent: false)
                 .disabled(selectedCount == 0)
@@ -2645,6 +2690,7 @@ private struct PlaylistEditBulkBar: View {
 
                 Button(role: .destructive, action: onRemove) {
                     Label("Remove", systemImage: "trash")
+                        .lineLimit(1)
                 }
                 .liquidGlassButton(prominent: false, tint: AppTheme.destructive)
                 .disabled(selectedCount == 0)
@@ -2693,7 +2739,17 @@ struct LocalCollectionDetailView: View {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
 
-            if visibleSongs.isEmpty && !searchText.isEmpty {
+            if songs.isEmpty {
+                EmptyState(
+                    systemImage: "music.note",
+                    title: "No songs here",
+                    message: "Songs in this collection will appear here."
+                )
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
+
+            if visibleSongs.isEmpty && !searchText.isEmpty && !songs.isEmpty {
                 EmptyState(
                     systemImage: "magnifyingglass",
                     title: "No matching songs",
@@ -2799,7 +2855,7 @@ struct LocalPlaylistView: View {
                         .listRowSeparator(.hidden)
                     }
 
-                    if visibleSongs.isEmpty && !searchText.isEmpty {
+                    if visibleSongs.isEmpty && !searchText.isEmpty && !p.songs.isEmpty {
                         EmptyState(
                             systemImage: "magnifyingglass",
                             title: "No matching songs",
@@ -3002,11 +3058,21 @@ struct AutomaticCollectionDetailView: View {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
 
-            if visibleSongs.isEmpty && !searchText.isEmpty {
+            if visibleSongs.isEmpty && !searchText.isEmpty && !collection.songs.isEmpty {
                 EmptyState(
                     systemImage: "magnifyingglass",
                     title: "No matching songs",
                     message: "Try a different title or artist."
+                )
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
+
+            if collection.songs.isEmpty {
+                EmptyState(
+                    systemImage: "music.note",
+                    title: "No songs here",
+                    message: "Songs in this collection will appear here."
                 )
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -3047,9 +3113,9 @@ struct BulkPlaylistPicker: View {
 
                 ForEach(library.playlists) { playlist in
                     Button {
-                        for song in songs {
-                            library.add(song, to: playlist.id)
-                        }
+                        // One write + one refresh for the whole selection, not
+                        // one write per song.
+                        library.add(songs, to: playlist.id)
                         Haptics.notification(.success)
                         onComplete()
                         dismiss()
@@ -3057,7 +3123,7 @@ struct BulkPlaylistPicker: View {
                         HStack(spacing: AppSpacing.sm) {
                             PlaylistCover(playlist: playlist).frame(width: 44, height: 44)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(playlist.name).foregroundStyle(AppTheme.primaryText)
+                                Text(playlist.name).foregroundStyle(AppTheme.primaryText).lineLimit(1)
                                 Text(songCount(playlist.songs.count)).font(.caption).foregroundStyle(AppTheme.subtle)
                             }
                         }
@@ -3168,6 +3234,7 @@ struct TrackMetadataEditor: View {
             }
             .navigationTitle("Edit Info")
             .navigationBarTitleDisplayMode(.inline)
+            .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -3443,7 +3510,7 @@ struct LibraryStorageSheet: View {
                 }
 
                 Section {
-                    Button {
+                    Button(role: .destructive) {
                         confirmCleanup = true
                     } label: {
                         Label("Remove Orphaned Files", systemImage: "trash")

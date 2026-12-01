@@ -35,6 +35,7 @@ struct CreatePlaylistView: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var showImagePlayground = false
     @State private var isEditingSelection = false
+    @State private var showClearSongsConfirmation = false
     @State private var errorMessage: String?
 
     private var canCreate: Bool { !selected.isEmpty }
@@ -51,6 +52,7 @@ struct CreatePlaylistView: View {
             }
             .listStyle(.insetGrouped)
             .scrollDismissesKeyboard(.interactively)
+            .bottomScrollClearance()
             .navigationTitle("New Playlist")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -117,6 +119,12 @@ struct CreatePlaylistView: View {
             } message: {
                 Text(errorMessage ?? "")
             }
+            .confirmationDialog("Remove all songs?", isPresented: $showClearSongsConfirmation, titleVisibility: .visible) {
+                Button("Remove All", role: .destructive) {
+                    selected.removeAll()
+                    isEditingSelection = false
+                }
+            }
         }
     }
 
@@ -168,8 +176,7 @@ struct CreatePlaylistView: View {
                     }
                     .accessibilityLabel(isEditingSelection ? "Done reordering" : "Reorder or remove songs")
                     Button(role: .destructive) {
-                        selected.removeAll()
-                        isEditingSelection = false
+                        showClearSongsConfirmation = true
                     } label: {
                         Image(systemName: "trash")
                     }
@@ -221,12 +228,15 @@ struct CreatePlaylistView: View {
                     ForEach(recommendations) { song in
                         recommendationRow(song, added: selectedIds.contains(song.videoId))
                     }
-                    if recommendations.contains(where: { !selectedIds.contains($0.videoId) }) {
+                    // Only the not-yet-added suggestions count toward the
+                    // "Add all" label and action.
+                    let remaining = recommendations.filter { !selectedIds.contains($0.videoId) }
+                    if !remaining.isEmpty {
                         Button {
-                            selected.append(contentsOf: recommendations.filter { !selectedIds.contains($0.videoId) })
+                            selected.append(contentsOf: remaining)
                             Haptics.notification(.success)
                         } label: {
-                            Label("Add all \(recommendations.count) songs", systemImage: "plus.circle")
+                            Label("Add all \(remaining.count) songs", systemImage: "plus.circle")
                                 .font(.subheadline.weight(.semibold))
                         }
                         .foregroundStyle(AppTheme.textAccent)
@@ -261,6 +271,7 @@ struct CreatePlaylistView: View {
                 TextField("Search songs", text: $searchQuery)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    .submitLabel(.search)
                 if searching {
                     ProgressView()
                         .controlSize(.small)
@@ -274,6 +285,11 @@ struct CreatePlaylistView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Clear search")
                 }
+            }
+            if !searchQuery.isEmpty && !searching && searchResults.isEmpty {
+                Text("No songs found. Try a different title or artist.")
+                    .font(.subheadline)
+                    .foregroundStyle(AppTheme.subtle)
             }
             ForEach(searchResults) { song in
                 recommendationRow(song, added: selectedIds.contains(song.videoId))
@@ -372,6 +388,8 @@ struct CreatePlaylistView: View {
                     .font(.title2)
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(added ? AppTheme.subtle : AppTheme.textAccent)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(added ? "Remove \(song.title)" : "Add \(song.title)")
