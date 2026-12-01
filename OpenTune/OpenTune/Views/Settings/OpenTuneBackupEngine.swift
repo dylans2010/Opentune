@@ -73,7 +73,7 @@ final class OpenTuneBackupEngine: BackupEngine, @unchecked Sendable {
         let options = BackupExporter.Options(
             includeAudio: includeAudio,
             appVersion: Self.appVersion,
-            sourceDevice: Self.sourceDevice
+            sourceDevice: await Self.sourceDevice
         )
         let box = LibraryStoreBox(store: store)
         let report = try await runDetached {
@@ -192,6 +192,7 @@ final class OpenTuneBackupEngine: BackupEngine, @unchecked Sendable {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
     }
 
+    @MainActor
     private static var sourceDevice: BackupSourceDevice {
         // Model and OS only — never identifiers (no device name, serial,
         // UDID, account or advertising id).

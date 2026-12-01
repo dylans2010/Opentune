@@ -433,7 +433,7 @@ public enum BackupSettingsCollector {
     /// those views observe. A few file-backed stores load once at launch, so
     /// their restored values are noted as restart-only in the report.
     @discardableResult
-    public static func apply(
+    static func apply(
         _ snapshot: BackupSettingsSnapshot,
         player: Player,
         haptics: MusicHapticsManager,

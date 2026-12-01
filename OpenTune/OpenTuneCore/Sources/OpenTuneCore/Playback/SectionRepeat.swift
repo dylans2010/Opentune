@@ -29,7 +29,7 @@ public struct RepeatSection: Codable, Hashable, Identifiable, Sendable {
     public var length: Double { end - start }
 }
 
-public struct SavedRepeatSections: Codable, Equatable, Sendable {
+public struct SavedRepeatSections: Codable, Hashable, Sendable {
     public var sections: [RepeatSection]
     public var lastUsedId: String?
 

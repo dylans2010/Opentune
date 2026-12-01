@@ -44,7 +44,7 @@ public enum IntelligentDownloadSource: String, Codable, CaseIterable, Hashable, 
     }
 }
 
-public struct IntelligentDownloadPreferences: Codable, Equatable, Sendable {
+public struct IntelligentDownloadPreferences: Codable, Hashable, Sendable {
     public static let storageOptions: [Int64] = [500 << 20, 1 << 30, 2 << 30, 5 << 30, 10 << 30, 20 << 30]
     public static let unusedDayOptions = [7, 14, 30, 60, 90]
 

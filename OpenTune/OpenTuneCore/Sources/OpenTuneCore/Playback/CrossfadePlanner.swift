@@ -411,7 +411,7 @@ public enum AutomaticTransitionPolicy {
     }
 }
 
-public struct TransitionLibrary: Codable, Equatable, Sendable {
+public struct TransitionLibrary: Codable, Hashable, Sendable {
     public var presets: [TransitionPreset]
     public var overrides: [String: TransitionProfile]
     /// Preset applied to pairs with no saved override while automatic transitions

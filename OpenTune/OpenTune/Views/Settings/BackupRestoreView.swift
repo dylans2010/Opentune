@@ -197,7 +197,7 @@ public protocol BackupEngine: Sendable {
 /// `Library` it already holds); without it the engine reports
 /// `libraryUnavailable` instead of pretending to work.
 public enum BackupEngineProvider {
-    public static var shared: any BackupEngine = OpenTuneBackupEngine()
+    public static let shared: any BackupEngine = OpenTuneBackupEngine()
 
     /// Internal: `Library` is an app-internal type, so this can't be public.
     @MainActor
@@ -301,8 +301,8 @@ final class BackupRestoreViewModel: ObservableObject {
                     settingsJSON: settingsJSON,
                     libraryJSON: libraryJSON,
                     includeAudio: includeAudio
-                ) { [weak self] event in
-                    self?.reportProgress(event)
+                ) { [weak viewModel = self] event in
+                    viewModel?.reportProgress(event)
                 }
                 progress = BackupProgressEvent(phase: .done, fraction: 1)
                 flow = .exportDone(url)
@@ -360,8 +360,8 @@ final class BackupRestoreViewModel: ObservableObject {
             progress = BackupProgressEvent(phase: .validating, fraction: 0)
             do {
                 BackupEngineProvider.configure(library: library)
-                let report = try await BackupEngineProvider.shared.importBackup(at: url, mode: mode) { [weak self] event in
-                    self?.reportProgress(event)
+                let report = try await BackupEngineProvider.shared.importBackup(at: url, mode: mode) { [weak viewModel = self] event in
+                    viewModel?.reportProgress(event)
                 }
                 var settingsReport: BackupSettingsApplyReport?
                 if let settingsJSON = report.settingsJSON {
@@ -591,7 +591,7 @@ struct BackupRestoreView: View {
     private func inspectionRow(inspection: BackupInspection) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Backup from \(inspection.createdAt, format: .dateTime.date().time())")
+                Text("Backup from \(inspection.createdAt.formatted(date: .abbreviated, time: .shortened))")
                     .font(.headline)
                 if let version = inspection.appVersion {
                     Text("Created by OpenTune \(version)")

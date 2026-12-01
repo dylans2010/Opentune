@@ -81,6 +81,63 @@ struct RootView: View {
     }
 
     var body: some View {
+        tabContent
+            .motionArtworkCovered(activeSheet != nil)
+            .sheet(item: $activeSheet) { sheet in rootSheet(sheet) }
+            .onChange(of: openShare.presentation?.id) { _, newID in
+                if newID != nil, let presentation = openShare.presentation {
+                    activeSheet = .transfer(presentation)
+                }
+            }
+            .onChange(of: activeSheetID) { oldID, _ in
+                if oldID?.hasPrefix("transfer-") == true {
+                    openShare.presentation = nil
+                }
+            }
+            .onChange(of: selectedTab) { _, _ in
+                Haptics.selection()
+            }
+            .onChange(of: horizontalSizeClass) { _, sizeClass in
+                if sizeClass != .regular, AppTab.secondary.contains(selectedTab) {
+                    selectedTab = .home
+                }
+            }
+            .background(AppTheme.background.ignoresSafeArea())
+            .background {
+                HardwareKeyboardBridge(
+                    onTogglePlay: { player.toggle() },
+                    onNextTrack: { player.next() },
+                    onPreviousTrack: { player.previous() },
+                    onFocusSearch: { focusSearch() }
+                )
+                .frame(width: 0, height: 0)
+            }
+            .background {
+                NowPlayingActivityBridge()
+            }
+            .preferredColorScheme(resolvedColorScheme)
+            .onReceive(NotificationCenter.default.publisher(for: .openTuneShowNowPlaying)) { _ in
+                activeSheet = .player(lyrics: false)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .openTuneShowLyrics)) { _ in
+                activeSheet = .player(lyrics: true)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .openTuneOpenPlaylist)) { note in
+                guard let id = note.userInfo?["playlistId"] as? String else { return }
+                activeSheet = .playlist(id: id)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .openTuneOpenTransfer)) { _ in
+                openShare.present()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .openTuneFocusSearch)) { note in
+                focusSearch(query: note.userInfo?["query"] as? String)
+            }
+            .task {
+                await performInitialSetup()
+            }
+    }
+
+    private var tabContent: some View {
         // Genuine native navigation: a system TabView replaces the custom
         // Liquid Glass capsule + separate circular Library control. The
         // system owns the tab bar, selection animation, safe-area reserve
@@ -101,16 +158,16 @@ struct RootView: View {
                 RoutedStack { LibraryView() }
             }
             TabSection("Your Music") {
-                Tab(AppTab.recentlyPlayed.title, systemImage: AppTab.recentlyPlayed.systemImage, value: .recentlyPlayed) {
+                Tab(AppTab.recentlyPlayed.title, systemImage: AppTab.recentlyPlayed.systemImage, value: AppTab.recentlyPlayed) {
                     RoutedStack { LibraryView(initialSection: .recentlyPlayed) }
                 }
-                Tab(AppTab.downloads.title, systemImage: AppTab.downloads.systemImage, value: .downloads) {
+                Tab(AppTab.downloads.title, systemImage: AppTab.downloads.systemImage, value: AppTab.downloads) {
                     RoutedStack { LibraryView(initialSection: .downloads) }
                 }
-                Tab(AppTab.statistics.title, systemImage: AppTab.statistics.systemImage, value: .statistics) {
+                Tab(AppTab.statistics.title, systemImage: AppTab.statistics.systemImage, value: AppTab.statistics) {
                     RoutedStack { LibraryView(initialSection: .statistics) }
                 }
-                Tab(AppTab.settings.title, systemImage: AppTab.settings.systemImage, value: .settings) {
+                Tab(AppTab.settings.title, systemImage: AppTab.settings.systemImage, value: AppTab.settings) {
                     RoutedStack { AppearanceView() }
                 }
             }
@@ -122,59 +179,6 @@ struct RootView: View {
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         .tint(AppTheme.accent)
-        .motionArtworkCovered(activeSheet != nil)
-        .sheet(item: $activeSheet) { sheet in rootSheet(sheet) }
-        .onChange(of: openShare.presentation?.id) { _, newID in
-            if newID != nil, let presentation = openShare.presentation {
-                activeSheet = .transfer(presentation)
-            }
-        }
-        .onChange(of: activeSheetID) { oldID, _ in
-            if oldID?.hasPrefix("transfer-") == true {
-                openShare.presentation = nil
-            }
-        }
-        .onChange(of: selectedTab) { _, _ in
-            Haptics.selection()
-        }
-        .onChange(of: horizontalSizeClass) { _, sizeClass in
-            if sizeClass != .regular, AppTab.secondary.contains(selectedTab) {
-                selectedTab = .home
-            }
-        }
-        .background(AppTheme.background.ignoresSafeArea())
-        .background {
-            HardwareKeyboardBridge(
-                onTogglePlay: { player.toggle() },
-                onNextTrack: { player.next() },
-                onPreviousTrack: { player.previous() },
-                onFocusSearch: { focusSearch() }
-            )
-            .frame(width: 0, height: 0)
-        }
-        .background {
-            NowPlayingActivityBridge()
-        }
-        .preferredColorScheme(resolvedColorScheme)
-        .onReceive(NotificationCenter.default.publisher(for: .openTuneShowNowPlaying)) { _ in
-            activeSheet = .player(lyrics: false)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .openTuneShowLyrics)) { _ in
-            activeSheet = .player(lyrics: true)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .openTuneOpenPlaylist)) { note in
-            guard let id = note.userInfo?["playlistId"] as? String else { return }
-            activeSheet = .playlist(id: id)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .openTuneOpenTransfer)) { _ in
-            openShare.present()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .openTuneFocusSearch)) { note in
-            focusSearch(query: note.userInfo?["query"] as? String)
-        }
-        .task {
-            await performInitialSetup()
-        }
     }
 
     private func performInitialSetup() async {
