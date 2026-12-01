@@ -7,6 +7,7 @@ struct SettingsCacheStorageView: View {
 
     @State private var confirmClearAll = false
     @State private var statusMessage: String?
+    @State private var metricsLoaded = false
 
     private static let displayCategories: [CacheCategory] = [
         .artwork,
@@ -27,11 +28,13 @@ struct SettingsCacheStorageView: View {
                         .foregroundStyle(AppTheme.primaryText)
                         .fontWeight(.semibold)
                         .monospacedDigit()
+                        .redacted(reason: metricsLoaded ? [] : .placeholder)
                 }
                 LabeledContent("In-Memory Working Set") {
                     Text(ByteCountFormatter.string(fromByteCount: cacheManager.metrics.totalMemoryBytes, countStyle: .memory))
                         .foregroundStyle(AppTheme.subtle)
                         .monospacedDigit()
+                        .redacted(reason: metricsLoaded ? [] : .placeholder)
                 }
             } header: {
                 Text("Overview")
@@ -67,6 +70,8 @@ struct SettingsCacheStorageView: View {
                                     .foregroundStyle(AppTheme.subtle)
                             }
                             .buttonStyle(.borderless)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                             .disabled(cacheManager.isClearing)
                             .accessibilityLabel("Clear \(category.displayName)")
                         }
@@ -120,6 +125,8 @@ struct SettingsCacheStorageView: View {
                                         .foregroundStyle(AppTheme.subtle)
                                 }
                                 .buttonStyle(.borderless)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                                 .disabled(cacheManager.isClearing)
                                 .accessibilityLabel("Clear \(item.displayName)")
                             }
@@ -153,6 +160,7 @@ struct SettingsCacheStorageView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             _ = await cacheManager.refreshMetrics()
+            metricsLoaded = true
         }
         .refreshable {
             _ = await cacheManager.refreshMetrics()

@@ -46,30 +46,22 @@ struct OpenSourceLicensesView: View {
         List {
             Section("OpenTune") {
                 Text("OpenTune for iOS — built with Swift, SwiftUI, AVFoundation, and OpenTuneCore.")
-                    .font(.footnote)
-                    .foregroundStyle(AppTheme.subtle)
             }
             Section("LRCLIB") {
                 Text("Synchronized and plain lyrics provided by LRCLIB (lrclib.net), a community lyrics database. Lyrics remain the property of their respective rights holders and are shown for personal use only.")
-                    .font(.footnote)
-                    .foregroundStyle(AppTheme.subtle)
             }
             Section("Apple frameworks") {
                 Text("SwiftUI, AVFoundation, MediaPlayer, WidgetKit, ActivityKit, App Intents, Core Spotlight, Swift Charts and the Translation framework.")
-                    .font(.footnote)
-                    .foregroundStyle(AppTheme.subtle)
             }
             Section("Third-party code") {
                 Text("OpenTune ships no third-party Swift packages. OpenTuneCore is written from scratch for this project. Vocal-separation models are downloaded separately and listed below.")
-                    .font(.footnote)
-                    .foregroundStyle(AppTheme.subtle)
             }
             Section("Vocal separation models") {
                 Text(SingModelCatalog.attributionText)
-                    .font(.footnote)
-                    .foregroundStyle(AppTheme.subtle)
             }
         }
+        .font(.footnote)
+        .foregroundStyle(AppTheme.subtle)
         .navigationTitle("Licenses")
         .navigationBarTitleDisplayMode(.inline)
     }

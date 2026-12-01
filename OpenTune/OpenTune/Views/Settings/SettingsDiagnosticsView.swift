@@ -19,6 +19,10 @@ struct DiagnosticsSettingsView: View {
         player.playbackDiagnosticsEvents.reversed()
     }
 
+    private var displayedEvents: [PlaybackDiagnosticsEvent] {
+        persistedEvents ?? Array(sessionEvents)
+    }
+
     var body: some View {
         List {
             Section {
@@ -84,12 +88,12 @@ struct DiagnosticsSettingsView: View {
             }
 
             Section {
-                if sessionEvents.isEmpty && persistedEvents == nil {
+                if displayedEvents.isEmpty {
                     Text("No playback events this session yet. Stalls, stream failures, recoveries and interruptions are recorded here as they happen.")
                         .font(.footnote)
                         .foregroundStyle(AppTheme.subtle)
                 } else {
-                    ForEach(persistedEvents ?? Array(sessionEvents)) { event in
+                    ForEach(displayedEvents) { event in
                         eventRow(event)
                     }
                 }
@@ -178,6 +182,7 @@ struct DiagnosticsSettingsView: View {
                 LabeledContent("OS", value: "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)")
                 LabeledContent("Build") {
                     Text("\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))")
+                        .foregroundStyle(AppTheme.subtle)
                         .monospacedDigit()
                 }
                 LabeledContent("Device", value: UIDevice.current.model)
@@ -216,6 +221,7 @@ struct DiagnosticsSettingsView: View {
             Text(event.message)
                 .font(.caption)
                 .foregroundStyle(AppTheme.subtle)
+                .lineLimit(3)
             if let song = event.songTitle {
                 Text([song, event.songArtist].compactMap { $0 }.joined(separator: " — "))
                     .font(.caption)

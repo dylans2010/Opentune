@@ -70,7 +70,6 @@ struct LyricsSettingsView: View {
                     Text("On Device Models").tag(LyricsTranslationEngine.onDeviceModels.rawValue)
                     Text("Fastest").tag(LyricsTranslationEngine.fastest.rawValue)
                 }
-                .pickerStyle(.menu)
                 .disabled(!automaticTranslation)
                 .onChange(of: translationEngineRaw) {
                     Task { await refreshAvailability() }

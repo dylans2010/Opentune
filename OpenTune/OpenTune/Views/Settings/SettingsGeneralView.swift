@@ -34,7 +34,7 @@ struct GeneralSettingsView: View {
         Form {
             Section {
                 Picker("Language", selection: $language) {
-                    ForEach(languages, id: \.code) { item in
+                    ForEach(languageOptions, id: \.code) { item in
                         Text(item.name).tag(item.code)
                     }
                 }
@@ -43,7 +43,7 @@ struct GeneralSettingsView: View {
                 }
 
                 Picker("Region", selection: $region) {
-                    ForEach(regions, id: \.code) { item in
+                    ForEach(regionOptions, id: \.code) { item in
                         Text(item.name).tag(item.code)
                     }
                 }
@@ -64,6 +64,29 @@ struct GeneralSettingsView: View {
         }
         .navigationTitle("General")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            // A stored startup tab outside the primary tabs (e.g. from an
+            // older build) leaves the Picker with no matching tag and a blank
+            // selection; fall back to Home instead.
+            if !AppTab.primary.contains(where: { $0.rawValue == startupTab }) {
+                startupTab = AppTab.home.rawValue
+            }
+        }
+    }
+
+    // The device locale can be a language or region outside the short lists
+    // below. Without a matching tag the Picker renders a blank selection, so
+    // keep the stored value visible as an extra row instead of dropping it.
+    private var languageOptions: [(code: String, name: String)] {
+        guard !languages.contains(where: { $0.code == language }) else { return languages }
+        let name = Locale.current.localizedString(forLanguageCode: language) ?? language
+        return languages + [(language, name)]
+    }
+
+    private var regionOptions: [(code: String, name: String)] {
+        guard !regions.contains(where: { $0.code == region }) else { return regions }
+        let name = Locale.current.localizedString(forRegionCode: region) ?? region
+        return regions + [(region, name)]
     }
 }
 

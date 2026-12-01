@@ -54,6 +54,7 @@ struct PrivacySettingsView: View {
     @State private var confirmClearHistory = false
     @State private var confirmClearSearches = false
     @State private var confirmResetAll = false
+    @State private var didResetAll = false
 
     var body: some View {
         Form {
@@ -100,9 +101,15 @@ struct PrivacySettingsView: View {
         .confirmationDialog("Reset all OpenTune data?", isPresented: $confirmResetAll, titleVisibility: .visible) {
             Button("Reset Everything", role: .destructive) {
                 resetAllData()
+                didResetAll = true
             }
         } message: {
             Text("This deletes your listening history, recent searches, downloads, translation cache, Sing models and cached stems, and the playback log, and resets preferences to defaults. Your playlists, likes and saved collections are kept.")
+        }
+        .alert("OpenTune data reset", isPresented: $didResetAll) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Your listening history, searches, downloads, caches and preferences were reset. Your playlists, likes and saved collections were kept.")
         }
     }
 

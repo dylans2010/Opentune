@@ -8,7 +8,8 @@ struct LibrarySettingsView: View {
     @AppStorage("library.layoutGrid") private var libraryGrid = false
     @AppStorage("discovery.personalizationEnabled") private var personalizationEnabled = true
 
-    @State private var exportURL: URL?
+    @State private var exportFile: SettingsExportFile?
+    @State private var exportFailed = false
     @State private var confirmResetProfile = false
 
     private var appleIntelligenceAvailable: Bool {
@@ -70,11 +71,13 @@ struct LibrarySettingsView: View {
         }
         .navigationTitle("Library")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: Binding(
-            get: { exportURL.map { SettingsExportFile(url: $0) } },
-            set: { if $0 == nil { exportURL = nil } }
-        )) { item in
+        .sheet(item: $exportFile) { item in
             ShareSheet(items: [item.url])
+        }
+        .alert("Couldn't save the backup", isPresented: $exportFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("The backup file couldn't be written. Check available storage and try again.")
         }
         .confirmationDialog("Clear listening history & reset recommendations?", isPresented: $confirmResetProfile, titleVisibility: .visible) {
             Button("Clear History", role: .destructive) {
@@ -89,8 +92,12 @@ struct LibrarySettingsView: View {
         let data = library.exportBackup()
         let filename = "OpenTune-Backup-\(Int(Date().timeIntervalSince1970)).json"
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
-        try? data.write(to: url, options: .atomic)
-        exportURL = url
+        do {
+            try data.write(to: url, options: .atomic)
+            exportFile = SettingsExportFile(url: url)
+        } catch {
+            exportFailed = true
+        }
     }
 }
 

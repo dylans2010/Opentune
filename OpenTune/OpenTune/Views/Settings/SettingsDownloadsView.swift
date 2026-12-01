@@ -225,7 +225,8 @@ struct DownloadsSettingsView: View {
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .foregroundStyle(AppTheme.subtle)
-                    .frame(width: 30, height: 30)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
         }
     }
