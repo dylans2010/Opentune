@@ -17,7 +17,8 @@ settings:
     SWIFT_STRICT_CONCURRENCY: complete
     SWIFT_EMIT_LOC_STRINGS: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
-    DEVELOPMENT_TEAM: ""
+    DEVELOPMENT_TEAM: "3Z586KMX37"
+    CODE_SIGN_STYLE: Automatic
 targets:
   OpenTune:
     type: application
@@ -37,11 +38,6 @@ targets:
       - target: OpenTuneWidgets
       - target: OpenTuneShare
       - sdk: AppIntents.framework
-    entitlements:
-      path: OpenTune/OpenTune.entitlements
-      properties:
-        com.apple.security.application-groups:
-          - group.com.opentune.ios
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.opentune.ios
@@ -49,10 +45,6 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        CODE_SIGN_STYLE: Manual
-        CODE_SIGNING_ALLOWED: NO
-        CODE_SIGNING_REQUIRED: NO
-        CODE_SIGN_IDENTITY: ""
         SPOTIFY_CLIENT_ID: ""
         SPOTIFY_REDIRECT_URI: "opentune://spotify-auth"
         SPOTIFY_ACCESS_MODE: "disabled"
@@ -138,20 +130,11 @@ targets:
       - path: Shared
     dependencies:
       - package: OpenTuneCore
-    entitlements:
-      path: OpenTuneWidgets/OpenTuneWidgets.entitlements
-      properties:
-        com.apple.security.application-groups:
-          - group.com.opentune.ios
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.opentune.ios.widgets
         PRODUCT_NAME: OpenTuneWidgets
         TARGETED_DEVICE_FAMILY: "1,2"
-        CODE_SIGN_STYLE: Manual
-        CODE_SIGNING_ALLOWED: NO
-        CODE_SIGNING_REQUIRED: NO
-        CODE_SIGN_IDENTITY: ""
     info:
       path: OpenTuneWidgets/Info.plist
       properties:
@@ -168,20 +151,11 @@ targets:
         excludes:
           - Info.plist
           - OpenTuneShare.entitlements
-    entitlements:
-      path: OpenTuneShare/OpenTuneShare.entitlements
-      properties:
-        com.apple.security.application-groups:
-          - group.com.opentune.ios
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.opentune.ios.share
         PRODUCT_NAME: OpenTuneShare
         TARGETED_DEVICE_FAMILY: "1,2"
-        CODE_SIGN_STYLE: Manual
-        CODE_SIGNING_ALLOWED: NO
-        CODE_SIGNING_REQUIRED: NO
-        CODE_SIGN_IDENTITY: ""
     info:
       path: OpenTuneShare/Info.plist
       properties:
