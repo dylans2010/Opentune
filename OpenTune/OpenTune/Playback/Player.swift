@@ -618,6 +618,13 @@ final class Player: ObservableObject {
         configureAudioEngine()
         configureSession()
         configureRemoteCommands()
+        // MotionArtworkManager is the second Now Playing writer; give it live
+        // Player state so its async artwork writes re-derive rate/elapsed
+        // instead of preserving a stale dict.
+        MotionArtworkManager.shared.nowPlayingStateProvider = { [weak self] in
+            guard let self else { return (false, 0, 1) }
+            return (self.isPlaying, self.position, Double(self.speed))
+        }
         updateDiagnostics()
         $queueState
             .map { $0.current?.videoId }
@@ -682,7 +689,7 @@ final class Player: ObservableObject {
             } else if status == .paused {
                 Task { await BackgroundWorkCoordinator.shared.setPlaybackState(active: false, starting: false) }
             }
-            self.updateNowPlaying()
+            self.syncNowPlayingState()
         }
     }
 
@@ -706,7 +713,7 @@ final class Player: ObservableObject {
             guard let self, self.isUsingAudioEngine else { return }
             if self.isPlaying != playing {
                 self.isPlaying = playing
-                self.updateNowPlaying()
+                self.syncNowPlayingState()
             }
         }
         audioEnginePlayer.onDiagnosticsEvent = { [weak self] event in
@@ -1184,6 +1191,7 @@ final class Player: ObservableObject {
         recordPlaybackEvent(.queueTransition, song: current, message: "Jumped to track \(i + 1) of \(queue.count)", detail: queue[i].title)
         queueState.jump(to: i)
         load()
+        saveSession()
     }
 
     func remove(at offsets: IndexSet) {
@@ -1320,15 +1328,30 @@ final class Player: ObservableObject {
         finishListening(.stopped)
     }
 
+    /// Stream-path restore seek deferred until the AVPlayerItem reports
+    /// .readyToPlay: seeking immediately after replaceCurrentItem is
+    /// unreliable for HLS / the StreamResourceLoader proxy and silently left
+    /// restored streams starting at 0. Set only by load() for a non-autoplay
+    /// load with a positive seek (i.e. session restore).
+    private var pendingRestoreSeek: Double?
+
+    /// Throttle for the periodic position save in tick(): saves at most
+    /// every 8 s while playing; pause/seek/track-change/background saves
+    /// bypass the throttle by calling saveSession() directly.
+    private var lastSessionSaveAt: Date?
+
     func saveSession() {
         guard !queueState.isEmpty else { return }
+        lastSessionSaveAt = Date()
         let state = PlaybackSessionState(
             queue: queue,
             index: index,
             position: position,
             shuffled: shuffled,
             repeatMode: repeatMode.rawValue,
-            queueState: queueState
+            queueState: queueState,
+            duration: duration,
+            wasPlaying: isPlaying
         )
         library.saveSession(state)
     }
@@ -1342,7 +1365,21 @@ final class Player: ObservableObject {
         if let mode = RepeatMode(rawValue: state.repeatMode) {
             repeatMode = mode
         }
-        load(autoplay: false, seekTo: state.position)
+        // Clamp the saved position against the catalog duration: a position
+        // at/past the end means the track had completed, so restart it
+        // instead of restoring to the end and immediately firing track-end.
+        var restoredPosition = max(0, state.position)
+        if let song = queueState.current {
+            let catalogDuration = Double(song.durationMs) / 1000
+            if catalogDuration > 0 {
+                if restoredPosition >= catalogDuration - 1 {
+                    restoredPosition = 0
+                } else {
+                    restoredPosition = min(restoredPosition, max(0, catalogDuration - 2))
+                }
+            }
+        }
+        load(autoplay: false, seekTo: restoredPosition)
     }
 
     private func queueChanged() {
@@ -1381,7 +1418,7 @@ final class Player: ObservableObject {
             if isUsingAudioEngine {
                 audioEnginePlayer.play()
                 isPlaying = audioEnginePlayer.isPlaying
-                updateNowPlaying()
+                syncNowPlayingState()
             } else if player.currentItem == nil {
                 load(seekTo: position > 1 ? position : nil)
             } else if player.currentItem?.status == .failed || streamNeedsReload {
@@ -1406,11 +1443,18 @@ final class Player: ObservableObject {
         Task { await BackgroundWorkCoordinator.shared.setPlaybackState(active: false, starting: false) }
         if isUsingAudioEngine {
             audioEnginePlayer.pause()
-            isPlaying = false
-            updateNowPlaying()
         } else {
             player.pause()
         }
+        // Authoritative and synchronous on BOTH paths: the stream path used
+        // to rely on the timeControlStatus KVO delivery to flip isPlaying
+        // and re-publish Now Playing, so a missed/coalesced delivery left
+        // Control Center / Lock Screen showing Playing (and Music Haptics
+        // running) while the audio was paused. The KVO sink stays only as a
+        // confirming source.
+        isPlaying = false
+        syncNowPlayingState()
+        saveSession()
     }
 
     func next() {
@@ -1422,6 +1466,9 @@ final class Player: ObservableObject {
             recordPlaybackEvent(.queueTransition, song: outgoing, message: "Advanced to next track", detail: current.map { "now playing: \($0.title)" })
             finishListening(.skippedNext)
             load()
+            // Persist the new track immediately (load() also saves, but the
+            // outgoing track's position must not survive as the new track's).
+            saveSession()
         } else if autoplay {
             extendWithRadio(thenAdvance: true)
         }
@@ -1438,6 +1485,7 @@ final class Player: ObservableObject {
             if let outgoing { recordQueueHistory(outgoing) }
             recordPlaybackEvent(.queueTransition, song: outgoing, message: "Went to previous track", detail: current.map { "now playing: \($0.title)" })
             load()
+            saveSession()
         }
     }
 
@@ -1451,13 +1499,16 @@ final class Player: ObservableObject {
         position = target
         if isUsingAudioEngine {
             audioEnginePlayer.seek(to: target)
-            updateNowPlaying()
+            syncNowPlayingState()
         } else {
             let t = CMTime(seconds: target, preferredTimescale: 600)
             player.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero) { @Sendable [weak self] _ in
-                Task { @MainActor in self?.updateNowPlaying() }
+                Task { @MainActor in self?.syncNowPlayingState() }
             }
         }
+        // Persist immediately: a seek followed by a kill/relaunch must
+        // restore to the seeked position, not the pre-seek one.
+        saveSession()
     }
 
     private func beginLoadBackgroundTask() {
@@ -1509,6 +1560,7 @@ final class Player: ObservableObject {
         streamNeedsReload = false
         currentISRC = nil
         playbackIntent = play
+        pendingRestoreSeek = (!play && (initialPosition ?? 0) > 0) ? initialPosition : nil
         Task { await BackgroundWorkCoordinator.shared.setPlaybackState(active: play, starting: play) }
         replayGainTask?.cancel()
         currentReplayGain = nil
@@ -1548,7 +1600,11 @@ final class Player: ObservableObject {
         player.pause()
         player.replaceCurrentItem(with: nil)
         resourceLoader = nil
-        updateNowPlaying()
+        // Never leave isPlaying true for a dead/empty item (AGENTS.md):
+        // the old track was playing, the new one is not loaded yet, and
+        // the KVO confirmation arrives asynchronously.
+        isPlaying = false
+        syncNowPlayingState()
         loadLyrics(for: song)
         saveSession()
 
@@ -1574,6 +1630,8 @@ final class Player: ObservableObject {
                 if let initialPosition, initialPosition > 0 {
                     audioEnginePlayer.seek(to: initialPosition)
                     position = initialPosition
+                    // Engine seeks are synchronous: the restore seek is done.
+                    pendingRestoreSeek = nil
                 }
                 if isSectionLooping { applySectionLoop() }
                 isBuffering = false
@@ -1591,7 +1649,7 @@ final class Player: ObservableObject {
                     loudnessDb: offline.loudnessDb
                 )
                 recordPlaybackEvent(.trackLoaded, song: song, message: "Local track loaded", detail: offline.url.lastPathComponent)
-                updateNowPlaying()
+                syncNowPlayingState()
                 Task { [weak self] in await self?.activateCachedSingStems(for: song) }
                 return
             } catch {
@@ -1702,14 +1760,19 @@ final class Player: ObservableObject {
         player.replaceCurrentItem(with: item)
         let source = current.map { library.offline($0.videoId) != nil ? "Local track started (AVPlayer fallback)" : "Stream track started" } ?? "Track started"
         recordPlaybackEvent(.trackLoaded, song: current, message: source, detail: playing ? "playing" : "paused")
-        if let initialPosition, initialPosition > 0 {
+        if pendingRestoreSeek != nil {
+            // Deferred until the item reports .readyToPlay (see
+            // applyPendingRestoreSeekIfReady): a pre-ready seek is dropped
+            // by AVPlayer for HLS / proxied streams.
+            applyPendingRestoreSeekIfReady(for: item)
+        } else if let initialPosition, initialPosition > 0 {
             let t = CMTime(seconds: initialPosition, preferredTimescale: 600)
             player.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero)
         }
-        if playing {
+        if playing, pendingRestoreSeek == nil {
             ensureAudioSessionActive()
             player.play()
-        } else {
+        } else if !playing {
             isBuffering = false
         }
         ensureStreamTapIfNeeded()
@@ -1858,7 +1921,7 @@ final class Player: ObservableObject {
         player.defaultRate = speed
         if player.rate > 0 { player.rate = speed }
         audioEnginePlayer.setRate(speed, keepPitch: keepPitch)
-        updateNowPlaying()
+        syncNowPlayingState()
     }
 
     private struct PreparedItem {
@@ -2110,7 +2173,7 @@ final class Player: ObservableObject {
         refreshEffectsPipeline()
         if incomingPlayer.timeControlStatus == .paused { incomingPlayer.play() }
         loadLyrics(for: incomingSong)
-        updateNowPlaying()
+        syncNowPlayingState()
         saveSession()
         return true
     }
@@ -2407,8 +2470,11 @@ final class Player: ObservableObject {
                     if item.status == .failed {
                         self.handleAVPlayerFailure(item.error, item: item)
                     }
-                    if item.status == .readyToPlay, item.duration.isNumeric {
-                        self.setDuration(item.duration.seconds, source: .media)
+                    if item.status == .readyToPlay {
+                        if item.duration.isNumeric {
+                            self.setDuration(item.duration.seconds, source: .media)
+                        }
+                        self.applyPendingRestoreSeekIfReady(for: item)
                     }
                 }
             },
@@ -2430,6 +2496,33 @@ final class Player: ObservableObject {
         stalledObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemPlaybackStalled, object: item, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.handleAVPlayerStall()
+            }
+        }
+    }
+
+    /// Applies a deferred restore seek once the stream item is ready, then
+    /// starts audible playback only if playback was intended (restore itself
+    /// never autoplays). No-op unless a restore seek is pending and the
+    /// current item is ready; also called from start() in case the item is
+    /// already ready when it is installed.
+    private func applyPendingRestoreSeekIfReady(for item: AVPlayerItem? = nil) {
+        guard let target = pendingRestoreSeek,
+              let currentItem = player.currentItem,
+              (item == nil || item === currentItem),
+              currentItem.status == .readyToPlay else { return }
+        pendingRestoreSeek = nil
+        let time = CMTime(seconds: target, preferredTimescale: 600)
+        let shouldResume = playbackIntent
+        player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { @Sendable [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.current != nil else { return }
+                self.position = target
+                self.isBuffering = false
+                self.syncNowPlayingState()
+                if shouldResume {
+                    self.ensureAudioSessionActive()
+                    self.player.play()
+                }
             }
         }
     }
@@ -2471,7 +2564,7 @@ final class Player: ObservableObject {
         isPlaying = false
         error = Self.describe(err)
         recordPlaybackEvent(.unexpectedStop, song: song, message: "Playback stopped after recovery was exhausted", detail: Self.describe(err))
-        updateNowPlaying()
+        syncNowPlayingState()
     }
 
     private func reloadFromFreshStream(_ song: Song, resumeAt: Double, autoplay: Bool) {
@@ -2542,7 +2635,7 @@ final class Player: ObservableObject {
                         self.isBuffering = false
                         self.isPlaying = false
                         self.error = "Playback stopped because the stream stopped responding. Tap play to reconnect."
-                        self.updateNowPlaying()
+                        self.syncNowPlayingState()
                     }
                 } else if self.current?.videoId == videoId, self.isPlaying {
                     self.recordPlaybackEvent(.stallRecovered, song: self.current, message: "Stall cleared", detail: nil)
@@ -2578,6 +2671,7 @@ final class Player: ObservableObject {
             if isUsingAudioEngine {
                 audioEnginePlayer.play()
                 isPlaying = audioEnginePlayer.isPlaying
+                syncNowPlayingState()
             } else {
                 player.play()
             }
@@ -2589,6 +2683,13 @@ final class Player: ObservableObject {
     private func tick(_ seconds: Double) {
         guard seconds.isFinite else { return }
         position = seconds
+        // Throttled periodic save while playing: the persisted position was
+        // previously only written at load time, so a kill/relaunch restored
+        // a stale (near-zero) position. Pause/seek/track-change/background
+        // saves bypass this throttle by calling saveSession() directly.
+        if isPlaying, lastSessionSaveAt.map({ Date().timeIntervalSince($0) >= 8 }) ?? true {
+            saveSession()
+        }
         trackListening(at: seconds)
         if !countedPlay, let song = current, seconds >= min(30, max(duration, 1) / 2) {
             countedPlay = true
@@ -2987,7 +3088,7 @@ final class Player: ObservableObject {
                         if self.isUsingAudioEngine {
                             self.audioEnginePlayer.play()
                             self.isPlaying = self.audioEnginePlayer.isPlaying
-                            self.updateNowPlaying()
+                            self.syncNowPlayingState()
                         } else {
                             self.player.play()
                         }
@@ -3005,6 +3106,9 @@ final class Player: ObservableObject {
                     self.pause()
                 }
                 self.updateDiagnostics()
+                // Even when the route change does not pause, the system
+                // controls must be re-synced from authoritative state.
+                self.syncNowPlayingState()
             }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
@@ -3020,7 +3124,7 @@ final class Player: ObservableObject {
                 if self.isUsingAudioEngine {
                     self.audioEnginePlayer.handleMediaServicesReset()
                     self.isPlaying = self.audioEnginePlayer.isPlaying
-                    self.updateNowPlaying()
+                    self.syncNowPlayingState()
                 } else if self.current != nil {
                     let shouldPlay = self.playbackIntent
                     let resumeAt = self.position
@@ -3062,12 +3166,30 @@ final class Player: ObservableObject {
         }
     }
 
+    /// The single authoritative Now Playing sync point. Player.isPlaying is
+    /// the source of truth — the stream KVO sink and the engine callback only
+    /// confirm it — so every state transition (pause, play, interruption,
+    /// route change, seek, track change) funnels through here instead of
+    /// writing the dict from a stale snapshot. Derives the published rate
+    /// and elapsed time from current Player state at call time.
+    private func syncNowPlayingState() {
+        if !isUsingAudioEngine, let item = player.currentItem, item.status != .readyToPlay {
+            // The hardware cannot be playing an item that is not ready; a
+            // stale true here is exactly how a paused stream kept showing
+            // as Playing in Control Center / Lock Screen.
+            isPlaying = false
+        }
+        updateNowPlaying()
+    }
+
     private func updateNowPlaying() {
         defer { AppPlaybackBridge.shared.syncWidgetSnapshot() }
         guard let song = current else {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            MPNowPlayingInfoCenter.default().playbackState = .stopped
             return
         }
+        MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: song.title,
             MPMediaItemPropertyArtist: song.artist,
@@ -3091,7 +3213,14 @@ final class Player: ObservableObject {
                     guard let self, self.current?.videoId == song.videoId else { return }
                     var now = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? info
                     now[MPMediaItemPropertyArtwork] = artwork
+                    // Re-derive rate/elapsed from live Player state at write
+                    // time: this Task resolves asynchronously, and a pause
+                    // that lands while artwork is loading must not be
+                    // overwritten by the stale rate captured above.
+                    now[MPNowPlayingInfoPropertyPlaybackRate] = self.isPlaying ? Double(self.speed) : 0.0
+                    now[MPNowPlayingInfoPropertyElapsedPlaybackTime] = self.position
                     MPNowPlayingInfoCenter.default().nowPlayingInfo = now
+                    MPNowPlayingInfoCenter.default().playbackState = self.isPlaying ? .playing : .paused
                 }
             }
         }

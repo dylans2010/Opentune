@@ -199,6 +199,11 @@ public struct PlaybackSessionState: Codable, Hashable, Sendable {
     public var repeatMode: String
     public var savedAt: Date
     public var queueState: QueueState?
+    /// Catalog duration of the track at save time; used at restore to clamp
+    /// the saved position and to reset completed tracks to 0.
+    public var duration: Double
+    /// Whether playback was active when the position was saved.
+    public var wasPlaying: Bool
 
     public init(
         queue: [Song],
@@ -207,7 +212,9 @@ public struct PlaybackSessionState: Codable, Hashable, Sendable {
         shuffled: Bool,
         repeatMode: String,
         savedAt: Date = Date(),
-        queueState: QueueState? = nil
+        queueState: QueueState? = nil,
+        duration: Double = 0,
+        wasPlaying: Bool = false
     ) {
         self.queue = queue
         self.index = index
@@ -216,10 +223,12 @@ public struct PlaybackSessionState: Codable, Hashable, Sendable {
         self.repeatMode = repeatMode
         self.savedAt = savedAt
         self.queueState = queueState
+        self.duration = duration
+        self.wasPlaying = wasPlaying
     }
 
     private enum CodingKeys: String, CodingKey {
-        case queue, index, position, shuffled, repeatMode, savedAt, queueState
+        case queue, index, position, shuffled, repeatMode, savedAt, queueState, duration, wasPlaying
     }
 
     public init(from decoder: Decoder) throws {
@@ -231,6 +240,10 @@ public struct PlaybackSessionState: Codable, Hashable, Sendable {
         repeatMode = try c.decode(String.self, forKey: .repeatMode)
         savedAt = try c.decode(Date.self, forKey: .savedAt)
         queueState = (try? c.decodeIfPresent(QueueState.self, forKey: .queueState)) ?? nil
+        // Additive fields (AGENTS.md): sessions saved before this change
+        // keep loading, with unknown duration / stopped state.
+        duration = (try? c.decodeIfPresent(Double.self, forKey: .duration)) ?? 0
+        wasPlaying = (try? c.decodeIfPresent(Bool.self, forKey: .wasPlaying)) ?? false
     }
 
     public var restoredQueue: QueueState {

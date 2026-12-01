@@ -77,6 +77,21 @@ final class MotionArtworkManager: ObservableObject {
     private var nowPlayingSong: Song?
     private var nowPlayingResolving: [String: Int] = [:]
     private var nowPlayingArtwork: (id: String, artwork: MPMediaItemAnimatedArtwork)?
+    /// Live playback state supplied by Player (wired in Player.init).
+    /// MotionArtworkManager is the second writer of the Now Playing dict: its
+    /// async artwork resolution must not write back a stale rate/elapsed
+    /// captured before a pause. Every write below re-derives both from here.
+    var nowPlayingStateProvider: (() -> (isPlaying: Bool, position: Double, rate: Double))?
+
+    /// Re-stamps the published rate/elapsed/playbackState from live Player
+    /// state immediately before a read-modify-write of the Now Playing dict.
+    private func restampPlaybackState(_ info: inout [String: Any]) {
+        guard let state = nowPlayingStateProvider?() else { return }
+        info[MPNowPlayingInfoPropertyPlaybackRate] = state.isPlaying ? state.rate : 0.0
+        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = state.position
+        MPNowPlayingInfoCenter.default().playbackState = state.isPlaying ? .playing : .paused
+    }
+
     private var observers: [NSObjectProtocol] = []
     private var pressureTask: Task<Void, Never>?
 
@@ -228,6 +243,7 @@ final class MotionArtworkManager: ObservableObject {
                   var info = MPNowPlayingInfoCenter.default().nowPlayingInfo,
                   info[MPMediaItemPropertyTitle] as? String == song.title else { return }
             info[MPNowPlayingInfoProperty1x1AnimatedArtwork] = artwork
+            restampPlaybackState(&info)
             MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         }
     }
@@ -273,6 +289,7 @@ final class MotionArtworkManager: ObservableObject {
         guard let song = nowPlayingSong, var info = MPNowPlayingInfoCenter.default().nowPlayingInfo,
               info[MPMediaItemPropertyTitle] as? String == song.title else { return }
         if info.removeValue(forKey: MPNowPlayingInfoProperty1x1AnimatedArtwork) != nil {
+            restampPlaybackState(&info)
             MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         }
         _ = nowPlayingAnimatedArtworkInfo(for: song)

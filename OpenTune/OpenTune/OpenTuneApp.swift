@@ -94,6 +94,10 @@ struct OpenTuneApp: App {
                         Task { await DownloadManager.primaryInstance()?.reconcileBackgroundSession() }
                         Task { await PendingTransferPickup.consumeNext(openShare: openShare) }
                     case .background:
+                        // Save the live position FIRST: flushPersistence only
+                        // writes whatever was last scheduled, which used to
+                        // be the position from track-load time.
+                        player.saveSession()
                         player.flushListeningSessionIfIdle()
                         library.flushPersistence()
                         IntelligenceBootstrap.handleAppBackground()

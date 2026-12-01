@@ -385,6 +385,11 @@ final class AudioEnginePlayer {
         if audioFile != nil {
             schedule(fromFrame: seekFrameOffset)
         }
+        // The engine is the source of truth for its own state: Player only
+        // learns about an engine pause through this callback, so omitting it
+        // left Player.isPlaying (and therefore Now Playing / Music Haptics)
+        // stale after any pause not routed through Player.pausePlayers().
+        onPlaybackStateChanged?(false)
     }
 
     func stop() {
@@ -409,6 +414,9 @@ final class AudioEnginePlayer {
         if engine.isRunning {
             engine.pause()
         }
+        // See pause(): stopping must also report the state change, otherwise
+        // Player keeps showing the stopped track as playing.
+        onPlaybackStateChanged?(false)
     }
 
     func seek(to seconds: Double) {
