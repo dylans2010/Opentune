@@ -386,27 +386,86 @@ actor ArtworkColorExtractor {
         return result
     }
 
-    private nonisolated static func computeDominantUIColor(from image: UIImage) -> UIColor? {
-        guard let cgImage = image.cgImage else { return nil }
+    /// Secondary/complementary palette color for the same artwork, cached and
+    /// persisted under the same key with a "|secondary" suffix, so it shares
+    /// the dominant color's in-memory and `ArtworkCache` persistence. Returns
+    /// nil when no color distinct enough from the dominant color exists.
+    func secondaryColor(forArtwork urlString: String?) async -> Color? {
+        guard let url = urlString.artworkAt(Art.row) else { return nil }
+        let cacheKey = url.absoluteString + "|secondary"
+        if let cached = cachedColor(for: cacheKey) { return cached }
+        guard let image = await ArtworkCache.shared.image(for: url, maxPixelSize: Art.row, priority: .visibleContent) else { return nil }
+        return await secondaryColor(for: image, cacheKey: cacheKey)
+    }
 
-        let sampleSize = 24
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        var pixels = [UInt8](repeating: 0, count: sampleSize * sampleSize * 4)
+    func secondaryColor(for image: UIImage, cacheKey: String) async -> Color? {
+        if let hit = cachedColor(for: cacheKey) {
+            return hit
+        }
+        if let existing = inFlight[cacheKey] {
+            return await existing.value
+        }
 
-        guard let context = CGContext(
-            data: &pixels,
-            width: sampleSize,
-            height: sampleSize,
-            bitsPerComponent: 8,
-            bytesPerRow: sampleSize * 4,
-            space: colorSpace,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else {
+        let task = Task<Color?, Never> {
+            let extracted = await Task.detached(priority: .utility) {
+                let dominant = Self.computeDominantUIColor(from: image)
+                return Self.computeSecondaryUIColor(from: image, excluding: dominant)
+            }.value
+
+            if let extracted {
+                cache.setObject(extracted, forKey: cacheKey as NSString)
+                await ArtworkCache.shared.storePaletteUIColor(extracted, for: cacheKey)
+                return Color(uiColor: extracted)
+            }
             return nil
         }
 
-        context.interpolationQuality = .low
-        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: sampleSize, height: sampleSize))
+        inFlight[cacheKey] = task
+        let result = await task.value
+        inFlight[cacheKey] = nil
+        return result
+    }
+
+    private nonisolated static func computeSecondaryUIColor(from image: UIImage, excluding dominant: UIColor?) -> UIColor? {
+        let pixels = sampledRGBPixels(from: image)
+        guard !pixels.isEmpty else { return nil }
+
+        var dominantRGB: (CGFloat, CGFloat, CGFloat)?
+        if let dominant {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            if dominant.getRed(&r, green: &g, blue: &b, alpha: &a) {
+                dominantRGB = (r, g, b)
+            }
+        }
+
+        var bestScore: CGFloat = -1
+        var bestColor: UIColor?
+        for (r, g, b) in pixels {
+            if let d = dominantRGB {
+                let dr = r - d.0, dg = g - d.1, db = b - d.2
+                guard dr * dr + dg * dg + db * db > 0.09 else { continue }
+            }
+
+            let maxC = max(r, g, b)
+            let minC = min(r, g, b)
+            let saturation = maxC > 0 ? (maxC - minC) / maxC : 0
+            let brightness = maxC
+
+            guard brightness > 0.22 && brightness < 0.95 else { continue }
+            let score = saturation * 2.0 + (1.0 - abs(brightness - 0.6)) * 0.5
+            if score > bestScore {
+                bestScore = score
+                bestColor = UIColor(red: r, green: g, blue: b, alpha: 1.0)
+            }
+        }
+
+        guard let bestColor, bestScore > 0.35 else { return nil }
+        return bestColor
+    }
+
+    private nonisolated static func computeDominantUIColor(from image: UIImage) -> UIColor? {
+        let pixels = sampledRGBPixels(from: image)
+        guard !pixels.isEmpty else { return nil }
 
         var bestScore: CGFloat = -1
         var bestColor: UIColor?
@@ -415,14 +474,7 @@ actor ArtworkColorExtractor {
         var bSum: CGFloat = 0
         var count: CGFloat = 0
 
-        for i in stride(from: 0, to: pixels.count, by: 4) {
-            let a = CGFloat(pixels[i + 3]) / 255.0
-            guard a > 0.5 else { continue }
-
-            let r = CGFloat(pixels[i]) / 255.0
-            let g = CGFloat(pixels[i + 1]) / 255.0
-            let b = CGFloat(pixels[i + 2]) / 255.0
-
+        for (r, g, b) in pixels {
             rSum += r
             gSum += g
             bSum += b
@@ -446,6 +498,44 @@ actor ArtworkColorExtractor {
         }
         guard count > 0 else { return nil }
         return UIColor(red: rSum / count, green: gSum / count, blue: bSum / count, alpha: 1.0)
+    }
+
+    /// Downsamples to 24x24 and returns the opaque RGB pixels. Shared by the
+    /// dominant and secondary palette extraction so both score the same data.
+    private nonisolated static func sampledRGBPixels(from image: UIImage) -> [(r: CGFloat, g: CGFloat, b: CGFloat)] {
+        guard let cgImage = image.cgImage else { return [] }
+
+        let sampleSize = 24
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        var bytes = [UInt8](repeating: 0, count: sampleSize * sampleSize * 4)
+
+        guard let context = CGContext(
+            data: &bytes,
+            width: sampleSize,
+            height: sampleSize,
+            bitsPerComponent: 8,
+            bytesPerRow: sampleSize * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return []
+        }
+
+        context.interpolationQuality = .low
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: sampleSize, height: sampleSize))
+
+        var pixels: [(r: CGFloat, g: CGFloat, b: CGFloat)] = []
+        pixels.reserveCapacity(sampleSize * sampleSize)
+        for i in stride(from: 0, to: bytes.count, by: 4) {
+            let a = CGFloat(bytes[i + 3]) / 255.0
+            guard a > 0.5 else { continue }
+            pixels.append((
+                r: CGFloat(bytes[i]) / 255.0,
+                g: CGFloat(bytes[i + 1]) / 255.0,
+                b: CGFloat(bytes[i + 2]) / 255.0
+            ))
+        }
+        return pixels
     }
 }
 

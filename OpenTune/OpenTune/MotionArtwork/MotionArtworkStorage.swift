@@ -24,6 +24,11 @@ struct MotionArtworkRequest: Hashable, Sendable {
         localFileName = nil
     }
 
+    init(artistKeys: [String]) {
+        keys = artistKeys
+        localFileName = nil
+    }
+
     var id: String { (keys + [localFileName ?? ""]).joined(separator: "\u{1F}") }
 }
 

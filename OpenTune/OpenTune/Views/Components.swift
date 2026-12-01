@@ -167,6 +167,8 @@ struct SongRow: View {
 
     let song: Song
     var number: Int?
+    var subtitle: String?
+    var showsArtworkWithNumber = false
     var inPlaylist: String?
     var isSelected: Bool?
     var onTap: () -> Void
@@ -174,12 +176,16 @@ struct SongRow: View {
     init(
         song: Song,
         number: Int? = nil,
+        subtitle: String? = nil,
+        showsArtworkWithNumber: Bool = false,
         inPlaylist: String? = nil,
         isSelected: Bool? = nil,
         onTap: @escaping () -> Void
     ) {
         self.song = song
         self.number = number
+        self.subtitle = subtitle
+        self.showsArtworkWithNumber = showsArtworkWithNumber
         self.inPlaylist = inPlaylist
         self.isSelected = isSelected
         self.onTap = onTap
@@ -190,7 +196,7 @@ struct SongRow: View {
     }
 
     private var subtitleText: String {
-        [song.artist, song.durationText].compactMap { $0 }.joined(separator: " • ")
+        subtitle ?? [song.artist, song.durationText].compactMap { $0 }.joined(separator: " • ")
     }
 
     var body: some View {
@@ -212,17 +218,11 @@ struct SongRow: View {
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(isPlaying ? AppTheme.textAccent : AppTheme.subtle)
                             .frame(minWidth: 28)
-                    } else {
-                        ZStack {
-                            Artwork(url: song.thumbnailUrl)
-                                .frame(width: artworkSize, height: artworkSize)
-                            if isPlaying {
-                                RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous)
-                                    .fill(.black.opacity(0.45))
-                                    .frame(width: artworkSize, height: artworkSize)
-                                NowPlayingBars(playing: status.isPlaying)
-                            }
+                        if showsArtworkWithNumber {
+                            artworkThumbnail
                         }
+                    } else {
+                        artworkThumbnail
                     }
 
                     VStack(alignment: .leading, spacing: 2) {
@@ -258,6 +258,19 @@ struct SongRow: View {
             if isSelected == nil {
                 SongMenu(song: song, inPlaylist: inPlaylist)
                     .foregroundStyle(AppTheme.subtle)
+            }
+        }
+    }
+
+    private var artworkThumbnail: some View {
+        ZStack {
+            Artwork(url: song.thumbnailUrl)
+                .frame(width: artworkSize, height: artworkSize)
+            if isPlaying {
+                RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous)
+                    .fill(.black.opacity(0.45))
+                    .frame(width: artworkSize, height: artworkSize)
+                NowPlayingBars(playing: status.isPlaying)
             }
         }
     }

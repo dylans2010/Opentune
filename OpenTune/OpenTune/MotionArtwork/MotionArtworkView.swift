@@ -45,6 +45,13 @@ struct MotionArtworkView: View {
         self.corner = corner
     }
 
+    init(artistKeys: [String], staticURL: String?, size: Int = Art.player, corner: CGFloat = 0) {
+        request = artistKeys.isEmpty ? nil : MotionArtworkRequest(artistKeys: artistKeys)
+        self.staticURL = staticURL
+        self.size = size
+        self.corner = corner
+    }
+
     private enum Phase: Hashable {
         case idle
         case paused(String)
