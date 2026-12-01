@@ -146,6 +146,29 @@ final class TransitionStore: ObservableObject {
         return library.profile(outgoing: outgoing, incoming: incoming, default: fallback)
     }
 
+    /// Resolves the profile for one pair in precedence order — pair override,
+    /// designated automatic preset, automatically generated profile, global
+    /// default — via `TransitionLibrary.resolve`. Read-only with respect to the
+    /// audio-analysis cache: resolution never triggers analysis.
+    func resolveProfile(outgoing: String?, incoming: String?, default global: TransitionProfile) -> AutomaticTransitionResolution {
+        library.resolve(outgoing: outgoing, incoming: incoming, global: global)
+    }
+
+    var automaticPreset: TransitionPreset? { library.automaticPreset }
+
+    /// Designates the preset automatic transitions use for pairs with no saved
+    /// override (`nil` = generate from the global profile instead). Persists in
+    /// `transitions.json` alongside presets and overrides.
+    func setAutomaticPreset(_ presetId: String?) {
+        mutate { $0.automaticPresetId = presetId }
+    }
+
+    /// Clears every saved pair override. Used by the "reset automatic transitions"
+    /// control; presets (including the designated automatic preset) are kept.
+    func removeAllOverrides() {
+        mutate { $0.overrides.removeAll() }
+    }
+
     func override(outgoing: String, incoming: String) -> TransitionProfile? {
         library.overrides[TransitionProfile.pairKey(outgoing: outgoing, incoming: incoming)]
     }

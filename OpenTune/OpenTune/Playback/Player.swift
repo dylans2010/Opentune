@@ -564,13 +564,33 @@ final class Player: ObservableObject {
         let defaults = UserDefaults.standard
         if let data = defaults.data(forKey: "player.transitionProfile"),
            let profile = try? JSONDecoder().decode(TransitionProfile.self, from: data) {
-            return profile
+            return withAutomaticDefaultApplied(profile)
         }
-        return TransitionProfile.migrated(
+        return withAutomaticDefaultApplied(TransitionProfile.migrated(
             crossfadeDuration: (defaults.object(forKey: "player.crossfadeDuration") as? NSNumber)?.doubleValue,
             curve: CrossfadeCurve(rawValue: defaults.string(forKey: "player.crossfadeCurve") ?? ""),
             gapless: defaults.object(forKey: "player.gapless") as? Bool
-        )
+        ))
+    }
+
+    /// One-time migration making automatic transitions the default (spec Part XII
+    /// §43): the first launch after this change turns automatic on for the loaded
+    /// profile — stored duration, curves and gapless are untouched, so a profile
+    /// with no crossfade length resolves to the 6-second automatic fallback at
+    /// plan time rather than to no transition. The flag is set before returning
+    /// so an explicit later off is never re-applied; the user can turn automatic
+    /// off in Transition Studio at any time.
+    nonisolated private static func withAutomaticDefaultApplied(_ profile: TransitionProfile) -> TransitionProfile {
+        let defaults = UserDefaults.standard
+        guard defaults.object(forKey: "player.transitionAutomaticDefaultApplied") == nil else { return profile }
+        defaults.set(true, forKey: "player.transitionAutomaticDefaultApplied")
+        guard !profile.automatic else { return profile }
+        var updated = profile
+        updated.automatic = true
+        if let data = try? JSONEncoder().encode(updated) {
+            defaults.set(data, forKey: "player.transitionProfile")
+        }
+        return updated
     }
 
     nonisolated private static var savedLoudness: LoudnessSettings {
@@ -798,7 +818,37 @@ final class Player: ObservableObject {
 
     private var effectiveTransitionProfile: TransitionProfile {
         guard let song = current else { return transitionProfile }
-        return TransitionStore.shared.profile(outgoing: song.videoId, incoming: nextTransitionSong?.videoId, default: transitionProfile)
+        return effectiveTransitionResolution.profile
+    }
+
+    /// Where the effective profile came from, in precedence order (pair override,
+    /// automatic preset, automatically generated, global default). A missing saved
+    /// transition never disables the system: with automatic on, resolution always
+    /// yields a usable profile.
+    private var effectiveTransitionResolution: AutomaticTransitionResolution {
+        TransitionStore.shared.resolveProfile(
+            outgoing: current?.videoId, incoming: nextTransitionSong?.videoId, default: transitionProfile
+        )
+    }
+
+    /// Whether automatic transitions govern the current pair.
+    var automaticTransitionsEnabled: Bool { effectiveTransitionProfile.automatic }
+
+    /// What will actually happen for the current pair, from the resolved profile
+    /// and what the two sources can do. Display/diagnostics only — execution
+    /// still only reports a premix or gapless join when the engine really does it.
+    var effectiveTransitionStrategy: TransitionStrategy {
+        AutomaticTransitionPolicy.strategy(profile: effectiveTransitionProfile, capability: transitionCapability)
+    }
+
+    private var transitionCapability: TransitionCapability {
+        TransitionCapability(
+            outgoingIsLocal: current.flatMap { library.offline($0.videoId) } != nil,
+            incomingIsLocal: nextTransitionSong.flatMap { library.offline($0.videoId) } != nil,
+            sectionLooping: isSectionLooping,
+            singStemsActive: singStemsActive,
+            repeatOne: repeatMode == .one
+        )
     }
 
     private func updateTransitionReserve() {
@@ -827,16 +877,69 @@ final class Player: ObservableObject {
     }
 
     func audioAnalysisDidFinish(_ analysis: TrackAudioAnalysis) {
+        // Analysis for the outgoing or incoming track arrived after the join was
+        // already queued as a plain gapless join (no premix, because no analysis
+        // was cached when it was built). Rebuild once so the real analysis can
+        // drive silence skipping / beat alignment instead of the fallback plan.
+        // No-ops when nothing is queued, when a premix is already queued, or when
+        // the resolved profile does not crossfade; never blocks playback.
+        if analysis.videoId != current?.videoId,
+           analysis.videoId == nextTransitionSong?.videoId,
+           isUsingAudioEngine, gaplessEntryId != nil, audioEnginePlayer.queuedTransition == nil,
+           effectiveTransitionProfile.crossfades, !isSectionLooping {
+            audioEnginePlayer.cancelQueued()
+            gaplessEntryId = nil
+            refreshGapless()
+            return
+        }
         guard current?.videoId == analysis.videoId else { return }
         refreshLoudnessFacts()
     }
 
+    private var lastAnalysisRequestKey: String?
+
     private func requestAnalysisForLocalTracks() {
-        guard isUsingAudioEngine, let song = current, let url = library.offline(song.videoId)?.url else { return }
-        var requests = [AudioAnalysisCoordinator.Request(videoId: song.videoId, url: url, albumKey: AudioAnalysisCoordinator.albumKey(for: song))]
-        if let next = nextTransitionSong, let nextURL = library.offline(next.videoId)?.url {
-            requests.append(.init(videoId: next.videoId, url: nextURL, albumKey: AudioAnalysisCoordinator.albumKey(for: next)))
+        // Prioritised preparation, cheapest first: current track, then the next
+        // queued tracks, then the most-played downloaded tracks beyond the queue.
+        // Only reads the shared analysis cache (`AudioAnalysisStore.cached`, via
+        // `AudioAnalysisCoordinator.requestAutomatic`); nothing is analysed twice
+        // for an unchanged recording — the coordinator returns the cached result
+        // — and nothing here delays playback startup: analysis runs on the
+        // background `.intelligence` lane, gated by Low Power Mode / thermal state.
+        // The key dedupes repeat calls (e.g. from `refreshGapless` on every queue
+        // change) so re-requesting with a new queue cancels the obsolete
+        // preparation: `BackgroundWorkCoordinator.schedule` replaces the previous
+        // `audio-analysis.auto` task when a new list is issued.
+        guard let song = current else { return }
+        let upcoming = Array(queueState.upNext.prefix(4))
+        let key = ([song] + upcoming).map(\.videoId).joined(separator: "|")
+        guard key != lastAnalysisRequestKey else { return }
+        lastAnalysisRequestKey = key
+        var requests: [AudioAnalysisCoordinator.Request] = []
+        var seen = Set<String>()
+        func append(_ song: Song) {
+            guard seen.insert(song.videoId).inserted, let url = library.offline(song.videoId)?.url else { return }
+            requests.append(.init(videoId: song.videoId, url: url, albumKey: AudioAnalysisCoordinator.albumKey(for: song)))
         }
+        append(song)
+        upcoming.forEach(append)
+        // Lowest priority: frequently played downloaded tracks beyond the queue,
+        // so their transitions are ready when they come up in a station, shuffle
+        // or Offline Mix. One bounded pass; no re-analysis of cached recordings.
+        var frequent: [(song: Song, plays: Int)] = []
+        for candidate in library.allLibrarySongs
+        where !seen.contains(candidate.videoId) && library.downloadedIds.contains(candidate.videoId) {
+            let plays = library.playCount(for: candidate.videoId)
+            if frequent.count < 4 {
+                frequent.append((candidate, plays))
+                frequent.sort { $0.plays > $1.plays }
+            } else if plays > frequent.last?.plays ?? 0 {
+                frequent[3] = (candidate, plays)
+                frequent.sort { $0.plays > $1.plays }
+            }
+        }
+        frequent.forEach { append($0.song) }
+        guard !requests.isEmpty else { return }
         AudioAnalysisCoordinator.shared.requestAutomatic(requests)
     }
 
@@ -1813,7 +1916,7 @@ final class Player: ObservableObject {
                 let outgoingAnalysis = outgoingOnEngine ? await AudioAnalysisStore.shared.cached(outgoingSong.videoId) : nil
                 let incomingAnalysis = incomingIsLocal ? await AudioAnalysisStore.shared.cached(incomingSong.videoId) : nil
                 guard !Task.isCancelled, self.current?.videoId == outgoingSong.videoId,
-                      let plan = TransitionPlanner.plan(
+                      let plan = TransitionPlanner.planAutomatic(
                           profile: profile,
                           outgoing: .init(duration: self.duration, analysis: outgoingAnalysis),
                           incoming: .init(duration: Double(incomingSong.durationMs) / 1000, analysis: incomingAnalysis)
@@ -2085,6 +2188,11 @@ final class Player: ObservableObject {
     }
 
     private func refreshGapless() {
+        // Queue changes (replace/reorder/skip) re-issue analysis preparation for
+        // the new upcoming tracks; the dedup key inside
+        // `requestAnalysisForLocalTracks` makes this cheap and cancels the
+        // obsolete preparation for the old queue.
+        requestAnalysisForLocalTracks()
         guard isUsingAudioEngine, !isSectionLooping else {
             transitionBuildTask?.cancel()
             transitionBuildTask = nil
@@ -2159,7 +2267,14 @@ final class Player: ObservableObject {
             let store = AudioAnalysisStore.shared
             let outgoingAnalysis = await store.cached(outgoing.videoId)
             let incomingAnalysis = await store.cached(incoming.videoId)
-            let plan = TransitionPlanner.plan(
+            // Automatic plan: with automatic on and no stored length, the
+            // fallback crossfade is substituted here; with no cached analysis the
+            // plan is the plain fallback, never a fabricated beat/tempo plan.
+            // If the premix cannot be built (different formats), `transition`
+            // stays nil and the pair is rejected below so the two-player fade in
+            // `startCrossfadeIfNeeded` can run — the engine never claims a premix
+            // it did not build.
+            let plan = TransitionPlanner.planAutomatic(
                 profile: profile,
                 outgoing: .init(duration: outgoingDuration, analysis: outgoingAnalysis),
                 incoming: .init(duration: incomingAnalysis?.durationSeconds ?? Double(incoming.durationMs) / 1000, analysis: incomingAnalysis)

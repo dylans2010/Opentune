@@ -52,20 +52,25 @@ struct TransitionStudioView: View {
         incomingAnalysis?.durationSeconds ?? incoming.map { Double($0.durationMs) / 1000 } ?? 0
     }
 
+    /// What actually governs the current pair, in precedence order: pair override,
+    /// designated automatic preset, automatically generated profile, global
+    /// default. Editing a pair writes an override, which is why the timeline and
+    /// preview below use `planProfile` rather than the raw edited profile.
+    private var resolution: AutomaticTransitionResolution {
+        store.resolveProfile(outgoing: outgoing?.videoId, incoming: incoming?.videoId, default: player.transitionProfile)
+    }
+
+    private var planProfile: TransitionProfile { editingPair ? profile : resolution.profile }
+
     private var plan: TransitionPlan? {
         guard outgoing != nil, outgoingDuration > 0 else {
-            return TransitionPlanner.plan(profile: profile, outgoing: .init(duration: 240), incoming: .init(duration: 240))
+            return TransitionPlanner.planAutomatic(profile: planProfile, outgoing: .init(duration: 240), incoming: .init(duration: 240))
         }
-        return TransitionPlanner.plan(
-            profile: profile,
+        return TransitionPlanner.planAutomatic(
+            profile: planProfile,
             outgoing: .init(duration: outgoingDuration, analysis: outgoingAnalysis),
             incoming: .init(duration: incomingDuration > 0 ? incomingDuration : 240, analysis: incomingAnalysis)
         )
-    }
-
-    private var previewURLs: (URL, URL)? {
-        guard let outgoing, let incoming, let a = player.localURL(for: outgoing), let b = player.localURL(for: incoming) else { return nil }
-        return (a, b)
     }
 
     var body: some View {
@@ -73,6 +78,7 @@ struct TransitionStudioView: View {
             timelineSection
             if outgoing != nil, incoming != nil { pairSection }
             presetSection
+            automaticSection
             crossfadeSection
             pointsSection
             shapeSection
@@ -83,11 +89,11 @@ struct TransitionStudioView: View {
                 }
                 Button(role: .destructive) {
                     Haptics.impact(.light)
-                    update { $0 = .standard }
+                    update { $0 = .standardAutomatic }
                 } label: {
                     Label("Reset to Defaults", systemImage: "arrow.counterclockwise")
                 }
-                .disabled(profile == .standard)
+                .disabled(profile == .standardAutomatic)
             } footer: {
                 Text("Downloaded songs are mixed sample-accurately inside the audio engine. Streams and mixed pairs fade between two players, with volume updated 25 times a second. Songs with different sample rates fall back to the two-player fade.")
             }
@@ -132,9 +138,7 @@ struct TransitionStudioView: View {
                     .foregroundStyle(AppTheme.subtle)
             }
             waveformNote
-            if profile.crossfades {
-                previewRow
-            }
+            previewRow
         } header: {
             Text("Timeline")
         }
@@ -185,12 +189,15 @@ struct TransitionStudioView: View {
 
     @ViewBuilder
     private var previewRow: some View {
-        if let urls = previewURLs, let plan {
+        if let outgoing, let incoming {
             Button {
                 if preview.isPlaying || preview.isPreparing {
                     preview.stop()
                 } else {
-                    preview.play(outgoing: urls.0, incoming: urls.1, plan: plan, player: player)
+                    // Previews the transition the automatic system would really
+                    // execute for this pair (resolved profile + real cached
+                    // analysis), not just the stored global settings.
+                    preview.playAutomatic(outgoing: outgoing, incoming: incoming, profile: planProfile, player: player)
                 }
             } label: {
                 Label(
@@ -235,6 +242,71 @@ struct TransitionStudioView: View {
             Text(editingPair
                 ? "Changes below are saved for this pair only and used whenever these two songs play in this order."
                 : "Changes below apply to every transition.")
+        }
+    }
+
+    private var automaticSection: some View {
+        Section {
+            Toggle(isOn: binding(\.automatic)) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Automatic Transitions")
+                    Text("Every eligible pair gets a transition without a manually saved one. Uses analysis of downloaded songs to skip silence, shorten fades over quiet endings and start the mix on a beat; without analysis it uses a plain crossfade, and pairs that can't overlap play gapless or normally.")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                }
+            }
+            .tint(AppTheme.accent)
+            if profile.automatic {
+                Picker("Automatic preset", selection: Binding(
+                    get: { store.automaticPreset?.id ?? "generate" },
+                    set: { id in
+                        store.setAutomaticPreset(id == "generate" ? nil : id)
+                        player.transitionLibraryDidChange()
+                    }
+                )) {
+                    Text("Generate from my settings").tag("generate")
+                    ForEach(store.library.allPresets) { preset in
+                        Text(preset.name).tag(preset.id)
+                    }
+                }
+                .disabled(!store.isLoaded)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text(outgoing == nil ? "For the next pair" : "For this pair")
+                    Spacer()
+                    Text(resolution.source.title)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppTheme.subtle)
+                }
+                Text(resolution.source.explanation)
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.subtle)
+                HStack {
+                    Text("How it will play")
+                    Spacer()
+                    Text(player.effectiveTransitionStrategy.title)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppTheme.subtle)
+                }
+                Text(player.effectiveTransitionStrategy.explanation)
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.subtle)
+            }
+            if !store.library.overrides.isEmpty {
+                Button(role: .destructive) {
+                    Haptics.impact(.light)
+                    store.removeAllOverrides()
+                    player.transitionLibraryDidChange()
+                } label: {
+                    Label("Clear \(store.library.overrides.count) Saved Song Transitions", systemImage: "trash")
+                }
+                .disabled(!store.isLoaded)
+            }
+        } header: {
+            Text("Automatic Transitions")
+        } footer: {
+            Text("Precedence: a saved transition for these songs first, then the automatic preset above, then an automatically generated transition, then your global settings. A missing saved transition never turns transitions off. Section Repeat, Repeat One and Sing stems can still block a transition for a pair — see below.")
         }
     }
 
@@ -360,19 +432,8 @@ struct TransitionStudioView: View {
                 }
             }
             .tint(AppTheme.accent)
-            if profile.crossfades {
-                Toggle(isOn: binding(\.automatic)) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Automatic Transitions")
-                        Text("Uses analysis of downloaded songs to skip silence, shorten fades over quiet endings and start the mix on a beat.")
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.subtle)
-                    }
-                }
-                .tint(AppTheme.accent)
-            }
         } footer: {
-            Text("Section Repeat pauses transitions while a section is looping, and Sing keeps songs from being joined while separated stems are playing.")
+            Text("Section Repeat pauses transitions while a section is looping, Repeat One replays the same song instead of transitioning, and Sing keeps songs from being joined while separated stems are playing.")
         }
     }
 }

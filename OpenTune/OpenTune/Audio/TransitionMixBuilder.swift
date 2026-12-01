@@ -43,6 +43,21 @@ enum TransitionMixBuilder {
         return copy
     }
 
+    /// Whether the two files can be premixed sample-accurately: both must decode
+    /// and share an identical processing format that is float32 non-interleaved.
+    /// Metadata-only (no audio is read), so callers can report honestly — before
+    /// playback — whether the pair will get a premix or fall back to the
+    /// two-player fade, instead of claiming a premix that `build` would refuse.
+    static func canPremix(outgoing: URL, incoming: URL) -> Bool {
+        guard let out = try? AVAudioFile(forReading: outgoing),
+              let next = try? AVAudioFile(forReading: incoming),
+              out.processingFormat == next.processingFormat,
+              out.processingFormat.commonFormat == .pcmFormatFloat32,
+              !out.processingFormat.isInterleaved,
+              out.processingFormat.sampleRate > 0 else { return false }
+        return true
+    }
+
     static func build(outgoing: URL, incoming: URL, plan: TransitionPlan) -> EngineTransition? {
         guard let out = try? AVAudioFile(forReading: outgoing), let next = try? AVAudioFile(forReading: incoming),
               out.processingFormat == next.processingFormat, out.processingFormat.commonFormat == .pcmFormatFloat32,

@@ -224,7 +224,31 @@ public struct TransitionProfile: Codable, Hashable, Sendable {
 
     public var crossfades: Bool { crossfadeDuration > 0 }
 
+    /// Duration used when automatic transitions are on but no crossfade length was set.
+    /// The stored profile keeps `crossfadeDuration == 0` so "Off" still means off for a
+    /// manual profile; the automatic engine substitutes this at plan time instead of
+    /// treating a missing saved transition as "no transition".
+    public static let automaticFallbackDuration: Double = 6
+
+    /// The profile automatic transitions actually execute with. Identical to `self`
+    /// unless automatic mode is on with no crossfade length, in which case the
+    /// fallback duration above is substituted so every eligible pair still gets a
+    /// transition. Never fabricates analysis — `TransitionPlanner` still applies the
+    /// real cached analysis (or none) on top of this profile.
+    public var effectiveForAutomatic: TransitionProfile {
+        guard automatic, crossfadeDuration <= 0 else { return self }
+        var copy = self
+        copy.crossfadeDuration = Self.automaticFallbackDuration
+        copy.overlapSeconds = Self.automaticFallbackDuration
+        return copy.clamped()
+    }
+
     public static let standard = TransitionProfile()
+
+    /// Fresh / reset default now that automatic transitions are the default: gapless
+    /// on, no stored crossfade length, automatic on (so pairs resolve to the
+    /// 6-second automatic fallback at plan time until the user changes anything).
+    public static let standardAutomatic = TransitionProfile(automatic: true)
 
     public static func migrated(crossfadeDuration: Double?, curve: CrossfadeCurve?, gapless: Bool?) -> TransitionProfile {
         TransitionProfile(
@@ -273,27 +297,173 @@ public struct TransitionPreset: Codable, Hashable, Identifiable, Sendable {
     ]
 }
 
+/// Where the transition profile for one pair of songs came from, in precedence order.
+/// (1) pair override, (2) the user's designated automatic preset, (3) automatically
+/// generated from the global profile, (4) the global default. (5) normal playback is
+/// not a profile source — it is what happens when the resolved profile yields no plan
+/// (too short, blocked, or unsupported), reported via `TransitionStrategy`.
+public enum AutomaticTransitionSource: String, Sendable, CaseIterable {
+    case pairOverride, userPreset, automatic, globalDefault, normalPlayback
+
+    public var title: String {
+        switch self {
+        case .pairOverride: return "Saved for these songs"
+        case .userPreset: return "Automatic preset"
+        case .automatic: return "Automatic"
+        case .globalDefault: return "Your Transition Studio settings"
+        case .normalPlayback: return "Normal playback"
+        }
+    }
+
+    public var explanation: String {
+        switch self {
+        case .pairOverride:
+            return "This pair has a saved custom transition, so it always wins over automatic settings."
+        case .userPreset:
+            return "No saved transition for this pair, so the preset you chose for automatic transitions applies."
+        case .automatic:
+            return "No saved transition or preset for this pair, so one is generated automatically from your global settings."
+        case .globalDefault:
+            return "Automatic transitions are off, so your global Transition Studio settings apply."
+        case .normalPlayback:
+            return "No transition applies to this pair, so the songs play one after another."
+        }
+    }
+}
+
+public struct AutomaticTransitionResolution: Sendable, Equatable {
+    public var profile: TransitionProfile
+    public var source: AutomaticTransitionSource
+
+    public init(profile: TransitionProfile, source: AutomaticTransitionSource) {
+        self.profile = profile
+        self.source = source
+    }
+}
+
+/// What will actually happen for a pair, given the resolved profile and what the
+/// playback sources can do. This is a prediction for display/diagnostics: execution
+/// still only reports a premixed crossfade when `TransitionMixBuilder` really built
+/// one, and only reports gapless when the engine really queued the next track.
+public enum TransitionStrategy: String, Sendable, CaseIterable {
+    case premixedEngine, twoPlayerCrossfade, gaplessJoin, normalPlayback
+
+    public var title: String {
+        switch self {
+        case .premixedEngine: return "Sample-accurate mix"
+        case .twoPlayerCrossfade: return "Two-player crossfade"
+        case .gaplessJoin: return "Gapless join"
+        case .normalPlayback: return "Normal playback"
+        }
+    }
+
+    public var explanation: String {
+        switch self {
+        case .premixedEngine:
+            return "Both songs are local, so the engine tries a sample-accurate premix. If the files use different sample rates or layouts it falls back to a two-player fade instead — never a claimed premix that did not happen."
+        case .twoPlayerCrossfade:
+            return "One or both songs are streamed, so the songs fade between two players instead of a premixed overlap."
+        case .gaplessJoin:
+            return "Both songs are local and crossfade is off, so the engine joins them with no gap."
+        case .normalPlayback:
+            return "This pair cannot overlap (a section is looping, Repeat One is on, or the songs are too short), so they play one after another."
+        }
+    }
+}
+
+public struct TransitionCapability: Sendable, Equatable {
+    public var outgoingIsLocal: Bool
+    public var incomingIsLocal: Bool
+    public var sectionLooping: Bool
+    public var singStemsActive: Bool
+    public var repeatOne: Bool
+
+    public init(
+        outgoingIsLocal: Bool, incomingIsLocal: Bool, sectionLooping: Bool = false,
+        singStemsActive: Bool = false, repeatOne: Bool = false
+    ) {
+        self.outgoingIsLocal = outgoingIsLocal
+        self.incomingIsLocal = incomingIsLocal
+        self.sectionLooping = sectionLooping
+        self.singStemsActive = singStemsActive
+        self.repeatOne = repeatOne
+    }
+}
+
+public enum AutomaticTransitionPolicy {
+    /// Predicts the strategy for a resolved profile. Section loops and Repeat One
+    /// always win (no transition to another song). Sing stems block the engine
+    /// premix/gapless join — `AudioEnginePlayer.queueNext` refuses while stems are
+    /// loaded — so a crossfade falls back to the two-player fade, exactly as the
+    /// runtime already does; nothing here claims a join the engine refused.
+    public static func strategy(profile: TransitionProfile, capability: TransitionCapability) -> TransitionStrategy {
+        guard !capability.sectionLooping, !capability.repeatOne else { return .normalPlayback }
+        if profile.crossfades {
+            if capability.outgoingIsLocal, capability.incomingIsLocal, !capability.singStemsActive {
+                return .premixedEngine
+            }
+            return .twoPlayerCrossfade
+        }
+        if profile.gapless, capability.outgoingIsLocal, capability.incomingIsLocal, !capability.singStemsActive {
+            return .gaplessJoin
+        }
+        return .normalPlayback
+    }
+}
+
 public struct TransitionLibrary: Codable, Equatable, Sendable {
     public var presets: [TransitionPreset]
     public var overrides: [String: TransitionProfile]
+    /// Preset applied to pairs with no saved override while automatic transitions
+    /// are on (precedence step 2). `nil` means automatic transitions are generated
+    /// from the global profile instead (step 3).
+    public var automaticPresetId: String?
 
-    public init(presets: [TransitionPreset] = [], overrides: [String: TransitionProfile] = [:]) {
+    public init(presets: [TransitionPreset] = [], overrides: [String: TransitionProfile] = [:], automaticPresetId: String? = nil) {
         self.presets = presets
         self.overrides = overrides
+        self.automaticPresetId = automaticPresetId
     }
 
-    private enum CodingKeys: String, CodingKey { case presets, overrides }
+    private enum CodingKeys: String, CodingKey { case presets, overrides, automaticPresetId }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         presets = try c.decodeIfPresent([TransitionPreset].self, forKey: .presets) ?? []
         overrides = try c.decodeIfPresent([String: TransitionProfile].self, forKey: .overrides) ?? [:]
+        automaticPresetId = try c.decodeIfPresent(String.self, forKey: .automaticPresetId)
     }
 
     public var allPresets: [TransitionPreset] { TransitionPreset.builtIn + presets }
 
-    public func profile(outgoing: String, incoming: String, default fallback: TransitionProfile) -> TransitionProfile {
-        overrides[TransitionProfile.pairKey(outgoing: outgoing, incoming: incoming)] ?? fallback
+    public var automaticPreset: TransitionPreset? {
+        guard let automaticPresetId else { return nil }
+        return allPresets.first { $0.id == automaticPresetId }
+    }
+
+    public func profile(outgoing: String, incoming: String?, default fallback: TransitionProfile) -> TransitionProfile {
+        overrides[TransitionProfile.pairKey(outgoing: outgoing, incoming: incoming ?? "")] ?? fallback
+    }
+
+    /// Resolves the profile for one pair in precedence order:
+    /// (1) explicit pair override, (2) the designated automatic preset (only while
+    /// automatic is on), (3) automatically generated from the global profile,
+    /// (4) the global profile itself. A missing saved transition never disables
+    /// the system — with automatic on, step (3) always yields a usable profile.
+    /// (5) normal playback is the caller's fallback when the resolved profile
+    /// yields no `TransitionPlan` (see `TransitionStrategy`).
+    public func resolve(outgoing: String?, incoming: String?, global: TransitionProfile) -> AutomaticTransitionResolution {
+        if let outgoing, let incoming,
+           let pair = overrides[TransitionProfile.pairKey(outgoing: outgoing, incoming: incoming)] {
+            return AutomaticTransitionResolution(profile: pair, source: .pairOverride)
+        }
+        if global.automatic, let preset = automaticPreset {
+            return AutomaticTransitionResolution(profile: preset.profile, source: .userPreset)
+        }
+        if global.automatic {
+            return AutomaticTransitionResolution(profile: global.effectiveForAutomatic, source: .automatic)
+        }
+        return AutomaticTransitionResolution(profile: global, source: .globalDefault)
     }
 }
 
@@ -384,6 +554,18 @@ public enum TransitionPlanner {
     public static func temposCompatible(_ a: Double?, _ b: Double?) -> Bool {
         guard let a, let b, a > 0, b > 0 else { return false }
         return [1.0, 2.0, 0.5].contains { abs(a / b - $0) / $0 <= tempoTolerance }
+    }
+
+    /// Plans with the automatic fallback applied: when automatic mode is on but the
+    /// profile has no crossfade length, the 6-second automatic fallback is used so
+    /// the pair still gets a transition instead of silently playing normally.
+    /// Analysis-driven adjustments (silence skip, quiet-ending shortening, beat
+    /// alignment) still only use real cached analysis; with no analysis the plan
+    /// is the plain fallback crossfade, never a fabricated beat/tempo plan.
+    /// Returns nil exactly when `plan` would (too short, invalid durations) — the
+    /// caller then falls back to gapless or normal playback.
+    public static func planAutomatic(profile raw: TransitionProfile, outgoing: Track, incoming: Track) -> TransitionPlan? {
+        plan(profile: raw.effectiveForAutomatic, outgoing: outgoing, incoming: incoming)
     }
 
     public static func plan(profile raw: TransitionProfile, outgoing: Track, incoming: Track) -> TransitionPlan? {
