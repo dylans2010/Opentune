@@ -126,7 +126,8 @@ struct StatisticsLoader<Key: Hashable & Sendable, Value: Sendable, Content: View
                     description: Text("The listening statistics on this device couldn't be read. Try again in a moment.")
                 )
             } else {
-                Color.clear.frame(maxWidth: .infinity, minHeight: 120)
+                ProgressView()
+                    .frame(maxWidth: .infinity, minHeight: 120)
             }
         }
         .task(id: Trigger(key: key, revision: statistics.revision)) {

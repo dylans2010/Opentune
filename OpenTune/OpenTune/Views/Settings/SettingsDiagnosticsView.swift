@@ -206,6 +206,7 @@ struct DiagnosticsSettingsView: View {
             HStack {
                 Text(kindTitle(event.kind))
                     .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
                 Spacer()
                 Text(event.timestamp.formatted(date: .omitted, time: .shortened))
                     .font(.caption)

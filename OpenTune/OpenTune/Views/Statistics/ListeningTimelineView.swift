@@ -70,6 +70,16 @@ struct ListeningTimelineView: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
             }
+            if !hasLoaded {
+                Section {
+                    HStack {
+                        Spacer()
+                        ProgressView()
+                        Spacer()
+                    }
+                    .listRowBackground(Color.clear)
+                }
+            }
             if hasLoaded, groups.isEmpty {
                 Section {
                     if filter.isActive {

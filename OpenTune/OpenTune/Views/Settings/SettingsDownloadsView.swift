@@ -63,6 +63,7 @@ struct DownloadsSettingsView: View {
                             HStack {
                                 Text(batch.title)
                                     .font(.subheadline.weight(.semibold))
+                                    .lineLimit(1)
                                 Spacer()
                                 Text("\(batch.completedTracks) of \(batch.totalTracks)")
                                     .font(.caption.monospacedDigit())
@@ -163,7 +164,7 @@ struct DownloadsSettingsView: View {
     }
 
     private var intelligentSummary: String {
-        guard intelligent.isLoaded else { return "" }
+        guard intelligent.isLoaded else { return String(localized: "Loading…") }
         guard intelligent.preferences.isEnabled else { return String(localized: "Off") }
         if let reason = intelligent.status.waitReason { return reason.title }
         return String(localized: "On")

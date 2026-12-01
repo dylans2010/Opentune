@@ -1,5 +1,6 @@
 import OpenTuneCore
 import SwiftUI
+import UIKit
 
 struct GeneralSettingsView: View {
     @AppStorage("general.language") private var language = Locale.current.language.languageCode?.identifier ?? "en"
@@ -147,6 +148,19 @@ struct AppearanceSettingsView: View {
 private struct AccentSwatchGrid: View {
     private let columns = [GridItem(.adaptive(minimum: 44), spacing: AppSpacing.sm)]
 
+    // The checkmark sits directly on the saturated preset fill, so white is
+    // unreadable on the light presets (gold, lime, mint, amber, sky). Pick
+    // black or white from the fill's luminance instead.
+    private func checkmarkColor(for preset: AppTheme.AccentPreset) -> Color {
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard UIColor(preset.color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return .white }
+        let luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+        return luminance > 0.55 ? .black : .white
+    }
+
     var body: some View {
         let selected = AppTheme.currentPreset
         LazyVGrid(columns: columns, spacing: AppSpacing.sm) {
@@ -165,7 +179,7 @@ private struct AccentSwatchGrid: View {
                                 .frame(width: 46, height: 46)
                             Image(systemName: "checkmark")
                                 .font(.footnote.weight(.bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(checkmarkColor(for: preset))
                         }
                     }
                     .frame(width: 48, height: 48)

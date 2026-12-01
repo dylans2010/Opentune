@@ -5,6 +5,7 @@ import SwiftUI
 struct PersonalChartsView: View {
     @State private var period = StatisticsPeriod.week(containing: StatisticsDay.today(), firstWeekday: Calendar.current.firstWeekday)
     @State private var category = StatisticsRankedEntry.Kind.song
+    @ScaledMetric(relativeTo: .caption) private var chartRowHeight: CGFloat = 36
 
     var body: some View {
         ScrollView {
@@ -63,7 +64,7 @@ struct PersonalChartsView: View {
             .chartYAxis {
                 AxisMarks { _ in AxisValueLabel().font(.caption) }
             }
-            .frame(height: CGFloat(top.count) * 36 + 12)
+            .frame(height: CGFloat(top.count) * chartRowHeight + 12)
             .padding(AppSpacing.md)
             .statisticsCard()
             .accessibilityLabel("Top \(top.count) by plays")

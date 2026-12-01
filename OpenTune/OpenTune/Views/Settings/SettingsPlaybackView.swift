@@ -22,6 +22,8 @@ struct PlaybackSettingsView: View {
                 NavigationLink(value: SettingsDestination.transitionStudio) {
                     LabeledContent {
                         Text(transitionSummary)
+                            .foregroundStyle(AppTheme.subtle)
+                            .lineLimit(1)
                     } label: {
                         Label("Transition Studio", systemImage: "arrow.triangle.merge")
                     }

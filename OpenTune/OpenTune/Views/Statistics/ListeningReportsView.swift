@@ -84,6 +84,8 @@ struct ListeningReportsView: View {
             Text(StatFormat.duration(summary.totals.listenedMs))
                 .font(.system(.largeTitle, design: .rounded).weight(.bold).monospacedDigit())
                 .foregroundStyle(AppTheme.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
             Text("\(StatFormat.plays(summary.totals.plays)) · \(summary.uniqueSongs.formatted()) songs · \(summary.uniqueArtists.formatted()) artists · \(summary.activeDays.formatted()) days")
                 .font(.subheadline)
                 .foregroundStyle(AppTheme.subtle)

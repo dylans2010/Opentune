@@ -150,6 +150,7 @@ struct MusicEvolutionView: View {
                             Text("\(StatFormat.percent(artist.share)) · \(StatFormat.plays(artist.plays))")
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(AppTheme.subtle)
+                                .lineLimit(1)
                         }
                         .accessibilityElement(children: .combine)
                     }
