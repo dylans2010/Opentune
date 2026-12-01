@@ -7,6 +7,7 @@
             "displayName": "SCNet",
             "fftSize": 4096,
             "framesPerSegment": 476,
+            "frequencyBins": 2049,
             "hopSize": 1024,
             "id": "scnet",
             "inputFeatureName": null,
@@ -26,6 +27,7 @@
         },
         {
             "attribution": "UVR MDX-Net Voc FT, from Ultimate Vocal Remover \u2014 MIT, with credit to UVR and its developers.",
+            "computeUnits": "all",
             "conversionStatus": null,
             "coremlArtifact": {
                 "files": [
@@ -54,12 +56,14 @@
             "displayName": "UVR MDX-Net (Voc FT)",
             "fftSize": 6144,
             "framesPerSegment": 256,
+            "frequencyBins": 3072,
             "hopSize": 1024,
             "id": "uvr-mdx-voc-ft",
-            "inputFeatureName": null,
+            "inputFeatureName": "input",
+            "ioDataType": "float16",
             "license": "MIT + credit",
             "onnxSource": null,
-            "outputFeatureName": null,
+            "outputFeatureName": "output",
             "outputKind": "vocalsOnly",
             "sampleRate": 44100,
             "segmentSamples": 262144,
@@ -91,6 +95,6 @@
             "vocalsStemIndex": 0
         }
     ],
-    "note": "The machine-readable Sing model manifest. This mirrors SingModelCatalog.swift \u2014 the two must agree. A model is downloadable only when every file carries a sha256 (or is a small package-metadata file verified by size). The app never downloads a model without a recorded hash.",
+    "note": "The machine-readable Sing model manifest. This mirrors SingModelCatalog.swift \u2014 the two must agree. A model is downloadable only when every file carries a sha256 (or is a small package-metadata file verified by size). The app never downloads a model without a recorded hash. UVR feature names/shapes verified against the publisher's export docs (gyoom/UVR-MDX-CoreML README.md + export/export_mdx_coreml.py + export/README.md, 2026-12-01): input \"input\" / output \"output\", [1, 4, 3072, 256] fp16, Nyquist bin dropped (dim_f = n_fft / 2), periodic Hann, center=True reflect padding, unnormalized STFT, compute units .all. Still owed on a Mac: confirm the feature names/shapes against the downloaded .mlmodel's own descriptions.",
     "version": 1
 }

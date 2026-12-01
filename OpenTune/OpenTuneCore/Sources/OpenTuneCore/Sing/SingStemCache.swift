@@ -15,7 +15,12 @@ public actor SingStemCache {
         var lastUsedAt: Date
     }
 
-    public static let pipelineRevision = 1
+    /// 2: the Sing repair — 6144-point FFT via Bluestein, reflect-padded
+    /// STFT, Nyquist bin dropped (dim_f 3072), fp16 model I/O, whole-track
+    /// peak normalization. The old pipeline never produced a stem (it
+    /// threw before inference), so no v1 stems can exist in the wild, but
+    /// the revision must move with the DSP anyway.
+    public static let pipelineRevision = 2
 
     private static let maxTotalBytes: Int64 = 2 * 1024 * 1024 * 1024
     private static let maxEntries = 200

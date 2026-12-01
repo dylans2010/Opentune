@@ -30,10 +30,113 @@ private final class SingFFTSetupCache: @unchecked Sendable {
 }
 #endif
 
+/// A precomputed Bluestein (chirp-Z) plan for one non-power-of-two FFT size.
+///
+/// Bluestein rewrites an N-point DFT as a convolution of length M (the next
+/// power of two >= 2N - 1), so any size the models use can be transformed
+/// with the same radix-2 machinery as the power-of-two path. The chirp
+/// factors and the FFT of the convolution kernel depend only on N, so they
+/// are built once per size and shared across every frame of every segment.
+private struct SingBluesteinPlan: Sendable {
+    let n: Int
+    let m: Int
+    let chirpReal: [Float]
+    let chirpImag: [Float]
+    let kernelReal: [Float]
+    let kernelImag: [Float]
+
+    init(n: Int) {
+        self.n = n
+        var m = 1
+        while m < 2 * n - 1 { m <<= 1 }
+        self.m = m
+        var chirpReal = [Float](repeating: 0, count: n)
+        var chirpImag = [Float](repeating: 0, count: n)
+        for k in 0..<n {
+            // Chirp factors are computed in Double: at k = n - 1 the phase
+            // pi * k^2 / n reaches ~19,000 rad for n = 6144, where Float
+            // arithmetic on k^2 alone would already lose ~2e-3 rad.
+            let theta = Double.pi * Double(k * k) / Double(n)
+            chirpReal[k] = Float(cos(theta))
+            chirpImag[k] = Float(-sin(theta))
+        }
+        self.chirpReal = chirpReal
+        self.chirpImag = chirpImag
+        var kernelReal = [Float](repeating: 0, count: m)
+        var kernelImag = [Float](repeating: 0, count: m)
+        for k in 0..<n {
+            let theta = Double.pi * Double(k * k) / Double(n)
+            let c = Float(cos(theta))
+            let s = Float(sin(theta))
+            kernelReal[k] = c
+            kernelImag[k] = s
+            if k > 0 {
+                kernelReal[m - k] = c
+                kernelImag[m - k] = s
+            }
+        }
+        SingFFT.transformRadix2(real: &kernelReal, imag: &kernelImag, inverse: false)
+        self.kernelReal = kernelReal
+        self.kernelImag = kernelImag
+    }
+}
+
+private final class SingBluesteinPlanCache: @unchecked Sendable {
+    static let shared = SingBluesteinPlanCache()
+    private let lock = NSLock()
+    private var plans: [Int: SingBluesteinPlan] = [:]
+
+    func plan(for n: Int) -> SingBluesteinPlan {
+        lock.lock()
+        defer { lock.unlock() }
+        if let existing = plans[n] {
+            return existing
+        }
+        let created = SingBluesteinPlan(n: n)
+        plans[n] = created
+        return created
+    }
+}
+
 public enum SingFFT {
-    public static func transform(real: inout [Float], imag: inout [Float], inverse: Bool) {
+    /// Largest FFT size the DSP supports. Bluestein's convolution size is
+    /// the next power of two >= 2N - 1, so this caps the transient buffers
+    /// at a 131072-point convolution (~1 MB per working array). Every
+    /// shipped model is far below it (6144 max); anything larger is a
+    /// catalog error and must fail loudly instead of allocating blindly.
+    public static let maxSupportedSize = 65_536
+
+    public static func isSupportedSize(_ n: Int) -> Bool {
+        n >= 1 && n <= maxSupportedSize
+    }
+
+    public static func isPowerOfTwo(_ n: Int) -> Bool {
+        n > 0 && (n & (n - 1)) == 0
+    }
+
+    /// Forward or inverse DFT of any supported size. Power-of-two sizes use
+    /// the radix-2 path (vDSP where available); every other size uses
+    /// Bluestein, which reduces to radix-2 convolutions. Throws instead of
+    /// silently returning the input unchanged: a caller that ignores a
+    /// failed transform would otherwise emit silence downstream.
+    public static func transform(real: inout [Float], imag: inout [Float], inverse: Bool) throws {
         let n = real.count
-        guard n == imag.count, n > 0, (n & (n - 1)) == 0 else { return }
+        guard n == imag.count, isSupportedSize(n) else {
+            throw SingError.modelNotConfigured(
+                "Unsupported FFT size \(n) (supported: 1...\(maxSupportedSize), real/imag must match)."
+            )
+        }
+        if isPowerOfTwo(n) {
+            transformRadix2(real: &real, imag: &imag, inverse: inverse)
+        } else {
+            try transformBluestein(real: &real, imag: &imag, inverse: inverse)
+        }
+    }
+
+    /// Radix-2 Cooley-Tukey. `n` must be a power of two (callers guarantee
+    /// this; Bluestein only ever passes its power-of-two convolution size).
+    static func transformRadix2(real: inout [Float], imag: inout [Float], inverse: Bool) {
+        let n = real.count
         #if canImport(Accelerate)
         let log2n = n.trailingZeroBitCount
         if log2n > 0, let setup = SingFFTSetupCache.shared.setup(forLog2N: log2n) {
@@ -103,6 +206,50 @@ public enum SingFFT {
             }
         }
     }
+
+    private static func transformBluestein(real: inout [Float], imag: inout [Float], inverse: Bool) throws {
+        let n = real.count
+        if inverse {
+            // IFFT(x) = conj(FFT(conj(x))) / n.
+            for i in 0..<n { imag[i] = -imag[i] }
+            try transformBluesteinForward(real: &real, imag: &imag)
+            let scale = 1 / Float(n)
+            for i in 0..<n {
+                real[i] *= scale
+                imag[i] = -imag[i] * scale
+            }
+            return
+        }
+        try transformBluesteinForward(real: &real, imag: &imag)
+    }
+
+    private static func transformBluesteinForward(real: inout [Float], imag: inout [Float]) throws {
+        let n = real.count
+        let plan = SingBluesteinPlanCache.shared.plan(for: n)
+        let m = plan.m
+        var aReal = [Float](repeating: 0, count: m)
+        var aImag = [Float](repeating: 0, count: m)
+        for i in 0..<n {
+            let xr = real[i], xi = imag[i]
+            let cr = plan.chirpReal[i], ci = plan.chirpImag[i]
+            aReal[i] = xr * cr - xi * ci
+            aImag[i] = xr * ci + xi * cr
+        }
+        transformRadix2(real: &aReal, imag: &aImag, inverse: false)
+        for i in 0..<m {
+            let ar = aReal[i], ai = aImag[i]
+            let kr = plan.kernelReal[i], ki = plan.kernelImag[i]
+            aReal[i] = ar * kr - ai * ki
+            aImag[i] = ar * ki + ai * kr
+        }
+        transformRadix2(real: &aReal, imag: &aImag, inverse: true)
+        for i in 0..<n {
+            let cr = plan.chirpReal[i], ci = plan.chirpImag[i]
+            let xr = aReal[i], xi = aImag[i]
+            real[i] = xr * cr - xi * ci
+            imag[i] = xr * ci + xi * cr
+        }
+    }
 }
 
 public struct SingSpectrogram: Sendable {
@@ -137,11 +284,36 @@ public enum SingDSP {
         }
     }
 
-    public static func stft(_ samples: [Float], fftSize: Int, hopSize: Int) -> SingSpectrogram {
-        guard fftSize > 0, (fftSize & (fftSize - 1)) == 0, hopSize > 0 else {
-            return SingSpectrogram(bins: max(0, fftSize / 2 + 1), frames: 0)
+    /// librosa-style reflect padding (`center=True, pad_mode='reflect'`):
+    /// index -1 reads sample 1, index count reads sample count - 2, and so
+    /// on. This is the padding the UVR MDX-Net models were trained and
+    /// exported against; zero padding at the edges would feed the model a
+    /// discontinuity it never saw and smear the first/last frames.
+    private static func reflectIndex(_ index: Int, count: Int) -> Int {
+        guard count > 1 else { return 0 }
+        let period = 2 * count - 2
+        var i = index % period
+        if i < 0 { i += period }
+        return i < count ? i : period - i
+    }
+
+    /// Centered STFT with a periodic Hann window and no normalization
+    /// (`torch.stft(normalized=False)`), matching the MDX-Net contract.
+    /// - Parameter frequencyBins: spectrogram height. Defaults to
+    ///   `fftSize / 2 + 1` (Nyquist kept, e.g. SCNet's dim_f 2049). UVR
+    ///   MDX-Net drops the Nyquist bin, so its models pass `fftSize / 2`
+    ///   (3072 for n_fft 6144). Throws instead of returning a 0-frame
+    ///   spectrogram: an empty spectrogram used to flow silently into the
+    ///   model and come back as silence.
+    public static func stft(_ samples: [Float], fftSize: Int, hopSize: Int, frequencyBins: Int? = nil) throws -> SingSpectrogram {
+        guard SingFFT.isSupportedSize(fftSize), hopSize > 0 else {
+            throw SingError.modelNotConfigured("Unsupported STFT parameters (fftSize: \(fftSize), hopSize: \(hopSize)).")
         }
-        let bins = fftSize / 2 + 1
+        let fullBins = fftSize / 2 + 1
+        let bins = frequencyBins ?? fullBins
+        guard bins >= 1, bins <= fullBins else {
+            throw SingError.modelNotConfigured("Invalid frequency bin count \(bins) for fftSize \(fftSize).")
+        }
         let frames = 1 + samples.count / hopSize
         var out = SingSpectrogram(bins: bins, frames: frames)
         let window = hannWindow(size: fftSize)
@@ -171,7 +343,7 @@ public enum SingDSP {
             } else {
                 for n in 0..<fftSize {
                     let index = startIdx + n
-                    let value: Float = (index >= 0 && index < samples.count) ? samples[index] : 0
+                    let value: Float = samples.isEmpty ? 0 : samples[reflectIndex(index, count: samples.count)]
                     real[n] = value * window[n]
                     imag[n] = 0
                 }
@@ -179,12 +351,12 @@ public enum SingDSP {
             #else
             for n in 0..<fftSize {
                 let index = startIdx + n
-                let value: Float = (index >= 0 && index < samples.count) ? samples[index] : 0
+                let value: Float = samples.isEmpty ? 0 : samples[reflectIndex(index, count: samples.count)]
                 real[n] = value * window[n]
                 imag[n] = 0
             }
             #endif
-            SingFFT.transform(real: &real, imag: &imag, inverse: false)
+            try SingFFT.transform(real: &real, imag: &imag, inverse: false)
             let dstBase = frame * bins
             for bin in 0..<bins {
                 out.real[dstBase + bin] = real[bin]
@@ -194,15 +366,33 @@ public enum SingDSP {
         return out
     }
 
-    public static func istft(_ spectrogram: SingSpectrogram, fftSize: Int, hopSize: Int, length: Int) -> [Float] {
-        guard length > 0 else { return [] }
-        guard fftSize > 0, (fftSize & (fftSize - 1)) == 0, hopSize > 0 else {
-            return [Float](repeating: 0, count: length)
+    /// Inverse of `stft`: Hermitian-symmetric inverse FFT per frame,
+    /// windowed overlap-add, divided by the squared-window envelope
+    /// (the Hann window with hop = fftSize / 6 is COLA, so the envelope is
+    /// constant away from the edges). Accepts a spectrogram with the
+    /// Nyquist bin dropped (`bins == fftSize / 2`, the UVR contract) as
+    /// well as the full `fftSize / 2 + 1` bins; a dropped Nyquist is
+    /// treated as zero. Throws instead of returning silence: a caller
+    /// that plays a silently-zeroed stem would report success for a
+    /// failed separation.
+    public static func istft(_ spectrogram: SingSpectrogram, fftSize: Int, hopSize: Int, length: Int) throws -> [Float] {
+        guard length > 0 else {
+            throw SingError.modelNotConfigured("ISTFT length must be positive.")
         }
-        let bins = fftSize / 2 + 1
+        guard SingFFT.isSupportedSize(fftSize), hopSize > 0 else {
+            throw SingError.modelNotConfigured("Unsupported ISTFT parameters (fftSize: \(fftSize), hopSize: \(hopSize)).")
+        }
+        let fullBins = fftSize / 2 + 1
+        let hasNyquist = spectrogram.bins == fullBins
+        guard hasNyquist || spectrogram.bins == fftSize / 2 else {
+            throw SingError.unexpectedModelOutput(
+                "ISTFT expected \(fullBins) or \(fftSize / 2) frequency bins, got \(spectrogram.bins)."
+            )
+        }
+        let bins = spectrogram.bins
         let frames = spectrogram.frames
-        guard spectrogram.bins == bins, frames > 0 else {
-            return [Float](repeating: 0, count: length)
+        guard frames > 0 else {
+            throw SingError.unexpectedModelOutput("ISTFT received an empty spectrogram.")
         }
         let paddedLength = (frames - 1) * hopSize + fftSize
         var out = [Float](repeating: 0, count: paddedLength)
@@ -222,11 +412,19 @@ public enum SingDSP {
                 real[bin] = spectrogram.real[srcBase + bin]
                 imag[bin] = spectrogram.imag[srcBase + bin]
             }
-            for bin in 1..<(fftSize / 2) {
-                real[fftSize - bin] = real[bin]
-                imag[fftSize - bin] = -imag[bin]
+            if hasNyquist {
+                // The Nyquist bin of a real signal is real; a model that
+                // returns an imaginary part there is describing a spectrum
+                // with no real inverse, so project it away.
+                imag[fftSize / 2] = 0
             }
-            SingFFT.transform(real: &real, imag: &imag, inverse: true)
+            if fftSize > 2 {
+                for bin in 1..<(fftSize / 2) {
+                    real[fftSize - bin] = real[bin]
+                    imag[fftSize - bin] = -imag[bin]
+                }
+            }
+            try SingFFT.transform(real: &real, imag: &imag, inverse: true)
             let start = frame * hopSize
             #if canImport(Accelerate)
             real.withUnsafeBufferPointer { realBuf in

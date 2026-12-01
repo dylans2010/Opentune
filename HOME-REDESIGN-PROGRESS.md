@@ -62,7 +62,7 @@
 | E — Downloads | Background URLSession, persistent queue, large-playlist reliability | DONE — committed, pushing now | — |
 | F+G — Library + Playlist | Remove top dashboard cards, keep chips, secure ZIP MP3/WAV import, prominent playlist backdrops + `.searchable` "Search {playlistName}" in every Playlist detail view | DONE — committed, pushing now (ZIP library: ZIPFoundation 0.9.21, MIT) | — |
 | H — Transition Studio | Automatic transitions for every eligible pair | DONE — committed locally, push held until all writers finish | — |
-| I — Sing repair | Root cause + DSP pipeline fix + real inference verification path | WRITER RUNNING | — |
+| I — Sing repair | Root cause + DSP pipeline fix + real inference verification path | DONE — committed, pushing now | — |
 | J — Integration + performance | Shared architecture, concurrency, caching, regression, final acceptance | Pending (runs last) | — |
 | K — EVERY-UI sweep (Dylan, 2026-11-30 22:40 — all-night scope) | Read-only code audit of EVERY View .swift file (53 files found under OpenTune/OpenTune/Views; spec said 54 — sweep covers all found), checking layout, safe areas, light/dark, truncation, spacing, alignment, Liquid Glass usage, empty/loading/error states, Dynamic Type, clean/simple consistency; fix real visual defects in slices on main | SEQUENCED LAST — runs after all feature slices land, so it reviews the new UI too | — |
 

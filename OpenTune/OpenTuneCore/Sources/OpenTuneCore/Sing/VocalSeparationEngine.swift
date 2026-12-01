@@ -98,14 +98,32 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         sourceURL: URL, videoId: String, model: SingModelDescriptor,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> SingSeparatedStems {
-        guard model.fftSize > 0, (model.fftSize & (model.fftSize - 1)) == 0,
+        // The DSP accepts exactly the FFT sizes SingFFT supports
+        // (power-of-two via radix-2, any other size up to
+        // SingFFT.maxSupportedSize via Bluestein) and the bin counts the
+        // model contract allows (dim_f <= fftSize / 2 + 1; UVR drops the
+        // Nyquist bin, so dim_f = fftSize / 2 there). Anything else is a
+        // catalog error and must fail here, loudly, before a single frame
+        // is decoded — never silently emit empty spectrograms or silence.
+        guard SingFFT.isSupportedSize(model.fftSize),
               model.hopSize > 0, model.segmentSamples >= 2,
-              model.framesPerSegment > 0, model.sampleRate > 0 else {
+              model.framesPerSegment > 0, model.sampleRate > 0,
+              model.dimF >= 1, model.dimF <= model.fftSize / 2 + 1 else {
             throw SingError.modelNotConfigured("Invalid model DSP parameters.")
         }
         let runner = try await loadRunner(for: model)
         let file = try openAudioFile(sourceURL)
         let totalFrames = estimatedFrames44k(file)
+        let sourceSampleRate = file.processingFormat.sampleRate
+        // The reference pipeline normalizes the mix before the STFT (the
+        // exported model's fp16 I/O is only safe, and the model only sees
+        // its training distribution, for a normalized input). Normalize by
+        // the whole-track peak so every segment shares one gain — a
+        // per-segment gain would pump at the crossfades — and multiply it
+        // back exactly after the iSTFT, so the stems come out at the
+        // original level. A silent track normalizes by 1.
+        let peak = try peakAmplitude(of: sourceURL, sampleRate: model.sampleRate)
+        let gain: Float = peak > 0 ? peak : 1
         let segmentSamples = model.segmentSamples
         let hop = segmentSamples / 2
         guard hop > 0 else {
@@ -131,27 +149,15 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         var segmentIndex = 0
         var framesReadTotal: Int64 = 0
 
-        guard let readFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: model.sampleRate, channels: 2, interleaved: false),
-              let readBuffer = AVAudioPCMBuffer(pcmFormat: readFormat, frameCapacity: AVAudioFrameCount(hop)) else {
-            throw SingError.undecodableFile("Could not allocate the decode buffer.")
-        }
+        let reader = try SingAudioReader(url: sourceURL, targetSampleRate: model.sampleRate, chunkFrames: AVAudioFrameCount(hop))
 
         while true {
             try Task.checkCancellation()
             while windowLeft.count < segmentSamples {
-                readBuffer.frameLength = 0
-                let buffer = readBuffer
-                do {
-                    try file.read(into: buffer)
-                } catch {
-                    throw SingError.undecodableFile(error.localizedDescription)
-                }
-                let read = Int(buffer.frameLength)
-                if read == 0 { break }
-                framesReadTotal += Int64(read)
-                guard let left = buffer.floatChannelData?[0], let right = buffer.floatChannelData?[1] else { break }
-                windowLeft.append(contentsOf: UnsafeBufferPointer(start: left, count: read))
-                windowRight.append(contentsOf: UnsafeBufferPointer(start: right, count: read))
+                guard let chunk = try reader.read() else { break }
+                framesReadTotal += Int64(chunk.left.count)
+                windowLeft.append(contentsOf: chunk.left)
+                windowRight.append(contentsOf: chunk.right)
             }
             let isLast = windowLeft.count < segmentSamples
             guard !windowLeft.isEmpty else { break }
@@ -159,12 +165,27 @@ public final class VocalSeparationEngine: @unchecked Sendable {
                 windowLeft.append(contentsOf: [Float](repeating: 0, count: segmentSamples - windowLeft.count))
                 windowRight.append(contentsOf: [Float](repeating: 0, count: segmentSamples - windowRight.count))
             }
-            let segmentLeft = Array(windowLeft.prefix(segmentSamples))
-            let segmentRight = Array(windowRight.prefix(segmentSamples))
+            var segmentLeft = Array(windowLeft.prefix(segmentSamples))
+            var segmentRight = Array(windowRight.prefix(segmentSamples))
+            if gain != 1 {
+                let inv = 1 / gain
+                for i in 0..<segmentLeft.count {
+                    segmentLeft[i] *= inv
+                    segmentRight[i] *= inv
+                }
+            }
 
-            let (vocalsLeft, vocalsRight, instrumentalLeft, instrumentalRight) = try runSegment(
+            var (vocalsLeft, vocalsRight, instrumentalLeft, instrumentalRight) = try runSegment(
                 left: segmentLeft, right: segmentRight, model: model, runner: runner
             )
+            if gain != 1 {
+                for i in 0..<vocalsLeft.count {
+                    vocalsLeft[i] *= gain
+                    vocalsRight[i] *= gain
+                    instrumentalLeft[i] *= gain
+                    instrumentalRight[i] *= gain
+                }
+            }
 
             let writeCap = max(0, totalFrames - samplesWritten)
             if let pendingV = pendingVocals, let pendingI = pendingInstrumental {
@@ -202,10 +223,26 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         try vocalsWriter.finalize()
         try instrumentalWriter.finalize()
         progress(1)
+        // The stems must come back at the source's sample rate: the player
+        // only activates stems whose rate matches the original file, so a
+        // 48 kHz song separated at the model's 44.1 kHz would otherwise
+        // never play. Resample the finished stems back; at 44.1 kHz this
+        // is a no-op.
+        let finalVocalsURL: URL
+        let finalInstrumentalURL: URL
+        if sourceSampleRate != model.sampleRate {
+            finalVocalsURL = tempDir.appendingPathComponent("vocals-\(Int(sourceSampleRate)).wav")
+            finalInstrumentalURL = tempDir.appendingPathComponent("instrumental-\(Int(sourceSampleRate)).wav")
+            try resampleWAV(from: vocalsTempURL, to: finalVocalsURL, sampleRate: sourceSampleRate)
+            try resampleWAV(from: instrumentalTempURL, to: finalInstrumentalURL, sampleRate: sourceSampleRate)
+        } else {
+            finalVocalsURL = vocalsTempURL
+            finalInstrumentalURL = instrumentalTempURL
+        }
         return try await stemCache.store(
             videoId: videoId, sourceURL: sourceURL, modelID: model.id,
-            sampleRate: model.sampleRate, durationSeconds: Double(framesReadTotal) / model.sampleRate,
-            vocalsTempURL: vocalsTempURL, instrumentalTempURL: instrumentalTempURL
+            sampleRate: sourceSampleRate, durationSeconds: Double(framesReadTotal) / model.sampleRate,
+            vocalsTempURL: finalVocalsURL, instrumentalTempURL: finalInstrumentalURL
         )
     }
 
@@ -223,27 +260,168 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         return Int64(Double(file.length) / rate * 44_100)
     }
 
+    /// Whole-track peak amplitude at the model's sample rate, streaming so
+    /// memory stays bounded. One extra decode pass; decode is orders of
+    /// magnitude cheaper than inference.
+    private func peakAmplitude(of url: URL, sampleRate: Double) throws -> Float {
+        let reader = try SingAudioReader(url: url, targetSampleRate: sampleRate, chunkFrames: 65_536)
+        var peak: Float = 0
+        while let chunk = try reader.read() {
+            try Task.checkCancellation()
+            for sample in chunk.left {
+                let magnitude = sample < 0 ? -sample : sample
+                if magnitude > peak { peak = magnitude }
+            }
+            for sample in chunk.right {
+                let magnitude = sample < 0 ? -sample : sample
+                if magnitude > peak { peak = magnitude }
+            }
+        }
+        return peak
+    }
+
+    /// Resamples a finished stem WAV to another sample rate, streaming.
+    private func resampleWAV(from sourceURL: URL, to targetURL: URL, sampleRate: Double) throws {
+        let reader = try SingAudioReader(url: sourceURL, targetSampleRate: sampleRate, chunkFrames: 65_536)
+        let writer = try SingWAVWriter(url: targetURL, sampleRate: sampleRate, channels: 2)
+        while let chunk = try reader.read() {
+            try Task.checkCancellation()
+            var interleaved = [Float]()
+            interleaved.reserveCapacity(chunk.left.count * 2)
+            for i in 0..<chunk.left.count {
+                interleaved.append(chunk.left[i])
+                interleaved.append(chunk.right[i])
+            }
+            try writer.append(interleaved)
+        }
+        try writer.finalize()
+    }
+
+    /// Decodes an audio file to stereo float32 PCM at a target sample rate,
+    /// streaming in chunks. AVAudioFile does not sample-rate-convert — it
+    /// reads in the file's own processing format — so anything that is not
+    /// already the target format goes through an AVAudioConverter, which
+    /// also upmixes mono to stereo and downmixes anything wider. The fast
+    /// path keeps the previous direct read when the source already matches
+    /// the target, so the common 44.1 kHz stereo download costs nothing
+    /// extra. Previously a 48 kHz or mono file was read into a 44.1 kHz
+    /// stereo buffer and silently misinterpreted (or the read loop broke
+    /// out on a missing second channel and produced empty stems).
+    private final class SingAudioReader {
+        private let file: AVAudioFile
+        private let converter: AVAudioConverter?
+        private let inputBuffer: AVAudioPCMBuffer
+        private let outputBuffer: AVAudioPCMBuffer
+
+        init(url: URL, targetSampleRate: Double, chunkFrames: AVAudioFrameCount = 8192) throws {
+            let file: AVAudioFile
+            do {
+                file = try AVAudioFile(forReading: url)
+            } catch {
+                throw SingError.undecodableFile(error.localizedDescription)
+            }
+            self.file = file
+            let sourceFormat = file.processingFormat
+            guard let targetFormat = AVAudioFormat(
+                commonFormat: .pcmFormatFloat32, sampleRate: targetSampleRate, channels: 2, interleaved: false
+            ) else {
+                throw SingError.undecodableFile("Could not create the decode format.")
+            }
+            if sourceFormat.sampleRate == targetSampleRate,
+               sourceFormat.channelCount == 2,
+               sourceFormat.commonFormat == .pcmFormatFloat32,
+               !sourceFormat.isInterleaved {
+                self.converter = nil
+                guard let buffer = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: chunkFrames) else {
+                    throw SingError.undecodableFile("Could not allocate the decode buffer.")
+                }
+                self.inputBuffer = buffer
+                self.outputBuffer = buffer
+            } else {
+                guard let converter = AVAudioConverter(from: sourceFormat, to: targetFormat) else {
+                    throw SingError.undecodableFile("Could not create the sample-rate converter.")
+                }
+                self.converter = converter
+                // Upsampling can emit more frames than it consumes; size
+                // the output buffer for the rate ratio plus filter delay.
+                let ratio = max(1, (targetSampleRate / sourceFormat.sampleRate).rounded(.up))
+                let outCapacity = AVAudioFrameCount(Double(chunkFrames) * ratio) + 1024
+                guard let input = AVAudioPCMBuffer(pcmFormat: sourceFormat, frameCapacity: chunkFrames),
+                      let output = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: outCapacity) else {
+                    throw SingError.undecodableFile("Could not allocate the decode buffer.")
+                }
+                self.inputBuffer = input
+                self.outputBuffer = output
+            }
+        }
+
+        /// Next chunk of decoded audio, or nil at end of file. A converted
+        /// chunk may hold fewer frames than requested; the converter keeps
+        /// its resampling state across calls, and the tail it still holds
+        /// at EOF is at most its filter delay (tens of samples) — negligible
+        /// against the zero-padded final segment.
+        func read() throws -> (left: [Float], right: [Float])? {
+            while true {
+                inputBuffer.frameLength = 0
+                do {
+                    try file.read(into: inputBuffer)
+                } catch {
+                    throw SingError.undecodableFile(error.localizedDescription)
+                }
+                guard inputBuffer.frameLength > 0 else { return nil }
+                if let converter {
+                    outputBuffer.frameLength = 0
+                    do {
+                        try converter.convert(to: outputBuffer, from: inputBuffer)
+                    } catch {
+                        throw SingError.undecodableFile(error.localizedDescription)
+                    }
+                    let count = Int(outputBuffer.frameLength)
+                    guard count > 0 else { continue }
+                    guard let left = outputBuffer.floatChannelData?[0],
+                          let right = outputBuffer.floatChannelData?[1] else {
+                        throw SingError.undecodableFile("Converted audio has no stereo channels.")
+                    }
+                    return (
+                        Array(UnsafeBufferPointer(start: left, count: count)),
+                        Array(UnsafeBufferPointer(start: right, count: count))
+                    )
+                } else {
+                    let count = Int(inputBuffer.frameLength)
+                    guard let left = inputBuffer.floatChannelData?[0],
+                          let right = inputBuffer.floatChannelData?[1] else {
+                        throw SingError.undecodableFile("Decoded audio has no stereo channels.")
+                    }
+                    return (
+                        Array(UnsafeBufferPointer(start: left, count: count)),
+                        Array(UnsafeBufferPointer(start: right, count: count))
+                    )
+                }
+            }
+        }
+    }
+
     private func runSegment(
         left: [Float], right: [Float], model: SingModelDescriptor, runner: any SingModelRunner
     ) throws -> (vocalsLeft: [Float], vocalsRight: [Float], instrumentalLeft: [Float], instrumentalRight: [Float]) {
         try Task.checkCancellation()
-        let bins = model.fftSize / 2 + 1
+        let bins = model.dimF
         let frames = model.framesPerSegment
-        let leftSpec = padOrTruncate(SingDSP.stft(left, fftSize: model.fftSize, hopSize: model.hopSize), to: frames)
-        let rightSpec = padOrTruncate(SingDSP.stft(right, fftSize: model.fftSize, hopSize: model.hopSize), to: frames)
+        let leftSpec = padOrTruncate(try SingDSP.stft(left, fftSize: model.fftSize, hopSize: model.hopSize, frequencyBins: bins), to: frames)
+        let rightSpec = padOrTruncate(try SingDSP.stft(right, fftSize: model.fftSize, hopSize: model.hopSize, frequencyBins: bins), to: frames)
         try Task.checkCancellation()
         let (vocalsLeft, vocalsRight, instrumentalLeft, instrumentalRight): (SingSpectrogram, SingSpectrogram, SingSpectrogram, SingSpectrogram) = try autoreleasepool {
-            let input = try packInput(left: leftSpec, right: rightSpec, bins: bins, frames: frames)
+            let input = try packInput(left: leftSpec, right: rightSpec, bins: bins, frames: frames, dataType: model.ioDataType)
             let output = try runner.predict(input: input)
             return try unpackOutput(
                 output, model: model, mixLeft: leftSpec, mixRight: rightSpec, bins: bins, frames: frames
             )
         }
         try Task.checkCancellation()
-        let vL = SingDSP.istft(vocalsLeft, fftSize: model.fftSize, hopSize: model.hopSize, length: model.segmentSamples)
-        let vR = SingDSP.istft(vocalsRight, fftSize: model.fftSize, hopSize: model.hopSize, length: model.segmentSamples)
-        let iL = SingDSP.istft(instrumentalLeft, fftSize: model.fftSize, hopSize: model.hopSize, length: model.segmentSamples)
-        let iR = SingDSP.istft(instrumentalRight, fftSize: model.fftSize, hopSize: model.hopSize, length: model.segmentSamples)
+        let vL = try SingDSP.istft(vocalsLeft, fftSize: model.fftSize, hopSize: model.hopSize, length: model.segmentSamples)
+        let vR = try SingDSP.istft(vocalsRight, fftSize: model.fftSize, hopSize: model.hopSize, length: model.segmentSamples)
+        let iL = try SingDSP.istft(instrumentalLeft, fftSize: model.fftSize, hopSize: model.hopSize, length: model.segmentSamples)
+        let iR = try SingDSP.istft(instrumentalRight, fftSize: model.fftSize, hopSize: model.hopSize, length: model.segmentSamples)
         return (vL, vR, iL, iR)
     }
 
@@ -259,17 +437,36 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         return out
     }
 
-    private func packInput(left: SingSpectrogram, right: SingSpectrogram, bins: Int, frames: Int) throws -> MLMultiArray {
-        let input = try MLMultiArray(shape: [1, 4, bins, frames] as [NSNumber], dataType: .float32)
-        let ptr = input.dataPointer.bindMemory(to: Float.self, capacity: 4 * bins * frames)
-        for frame in 0..<frames {
-            for bin in 0..<bins {
-                let (lr, li) = left[bin, frame]
-                let (rr, ri) = right[bin, frame]
-                ptr[(0 * bins + bin) * frames + frame] = lr
-                ptr[(1 * bins + bin) * frames + frame] = li
-                ptr[(2 * bins + bin) * frames + frame] = rr
-                ptr[(3 * bins + bin) * frames + frame] = ri
+    private func packInput(left: SingSpectrogram, right: SingSpectrogram, bins: Int, frames: Int, dataType: SingMultiArrayDataType) throws -> MLMultiArray {
+        // The tensor layout is the publisher's contract: [1, 4, dim_f,
+        // dim_t], planes [L_re, L_im, R_re, R_im], flat row-major index
+        // ((plane * dim_f) + bin) * dim_t + frame — identical for every
+        // model. Only the element type varies (fp16 for UVR).
+        let input = try MLMultiArray(shape: [1, 4, bins, frames] as [NSNumber], dataType: dataType == .float16 ? .float16 : .float32)
+        switch dataType {
+        case .float16:
+            let ptr = input.dataPointer.bindMemory(to: Float16.self, capacity: 4 * bins * frames)
+            for frame in 0..<frames {
+                for bin in 0..<bins {
+                    let (lr, li) = left[bin, frame]
+                    let (rr, ri) = right[bin, frame]
+                    ptr[(0 * bins + bin) * frames + frame] = Float16(lr)
+                    ptr[(1 * bins + bin) * frames + frame] = Float16(li)
+                    ptr[(2 * bins + bin) * frames + frame] = Float16(rr)
+                    ptr[(3 * bins + bin) * frames + frame] = Float16(ri)
+                }
+            }
+        case .float32:
+            let ptr = input.dataPointer.bindMemory(to: Float.self, capacity: 4 * bins * frames)
+            for frame in 0..<frames {
+                for bin in 0..<bins {
+                    let (lr, li) = left[bin, frame]
+                    let (rr, ri) = right[bin, frame]
+                    ptr[(0 * bins + bin) * frames + frame] = lr
+                    ptr[(1 * bins + bin) * frames + frame] = li
+                    ptr[(2 * bins + bin) * frames + frame] = rr
+                    ptr[(3 * bins + bin) * frames + frame] = ri
+                }
             }
         }
         return input
@@ -280,14 +477,32 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         mixLeft: SingSpectrogram, mixRight: SingSpectrogram, bins: Int, frames: Int
     ) throws -> (SingSpectrogram, SingSpectrogram, SingSpectrogram, SingSpectrogram) {
         let shape = output.shape.map { $0.intValue }
-        let ptr = output.dataPointer.bindMemory(to: Float.self, capacity: output.count)
+        // The output is read in the catalog's dtype. A mismatch (e.g. the
+        // artifact actually returns float32 where the catalog says fp16)
+        // would silently reinterpret the bytes, so check first, loudly.
+        let expectedDataType: MLMultiArrayDataType = model.ioDataType == .float16 ? .float16 : .float32
+        guard output.dataType == expectedDataType else {
+            throw SingError.unexpectedModelOutput(
+                "Model output data type does not match the catalog (\(model.ioDataType))."
+            )
+        }
+        let values: [Float] = {
+            switch model.ioDataType {
+            case .float16:
+                let ptr = output.dataPointer.bindMemory(to: Float16.self, capacity: output.count)
+                return (0..<output.count).map { Float(ptr[$0]) }
+            case .float32:
+                let ptr = output.dataPointer.bindMemory(to: Float.self, capacity: output.count)
+                return Array(UnsafeBufferPointer(start: ptr, count: output.count))
+            }
+        }()
         func stemSpectrogram(channelOffset: Int) -> SingSpectrogram {
             var spec = SingSpectrogram(bins: bins, frames: frames)
             for frame in 0..<frames {
                 for bin in 0..<bins {
                     let base = ((channelOffset * bins) + bin) * frames + frame
-                    let r = ptr[base]
-                    let i = ptr[base + bins * frames]
+                    let r = values[base]
+                    let i = values[base + bins * frames]
                     spec[bin, frame] = (r, i)
                 }
             }
@@ -417,7 +632,7 @@ public final class VocalSeparationEngine: @unchecked Sendable {
                 }
             }
             let config = MLModelConfiguration()
-            config.computeUnits = .cpuAndGPU
+            config.computeUnits = model.computeUnits.mlComputeUnits
             do {
                 mlModel = try MLModel(contentsOf: compiled, configuration: config)
             } catch {
@@ -494,6 +709,18 @@ public struct CoreMLModelRunner: SingModelRunner, @unchecked Sendable {
             throw SingError.unexpectedModelOutput("Output feature \(outputName) is not a multi-array.")
         }
         return array
+    }
+}
+#endif
+
+#if canImport(CoreML)
+extension SingComputeUnits {
+    var mlComputeUnits: MLModelConfiguration.ComputeUnits {
+        switch self {
+        case .all: return .all
+        case .cpuAndGPU: return .cpuAndGPU
+        case .cpuOnly: return .cpuOnly
+        }
     }
 }
 #endif
