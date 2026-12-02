@@ -28,7 +28,6 @@ struct LibraryView: View {
     @State private var showNewFolderAlert = false
     @State private var newFolderName = ""
     @State private var activeSheet: LibrarySheet?
-    @State private var recentsSection: RecentsSection = .added
 
     @State private var showAudioImporter = false
     @State private var showBackupExporter = false
@@ -36,7 +35,6 @@ struct LibraryView: View {
     @State private var backupDocument = LibraryBackupDocument(data: Data())
     @State private var statusBanner: String?
     @State private var errorMessage: String?
-    @State private var confirmClearHistory = false
     @State private var renamingFolder: PlaylistFolder?
     @State private var folderName = ""
     @State private var songListMemo = SongListMemo()
@@ -56,9 +54,6 @@ struct LibraryView: View {
         var artistsKey = ""
         var artistGroups: [String: [Song]] = [:]
         var artistKeys: [String] = []
-
-        var historyKey = ""
-        var historyRecords: [PlayRecord] = []
     }
 
     private func memoizedSongs(_ kind: String, _ build: () -> [Song]) -> [Song] {
@@ -103,14 +98,6 @@ struct LibraryView: View {
                 return false
             }
         }
-    }
-
-    enum RecentsSection: String, CaseIterable, Identifiable {
-        case added = "Added"
-        case played = "Played"
-        case mostPlayed = "Most Played"
-        case history = "History"
-        var id: String { rawValue }
     }
 
     private enum LibrarySheet: Identifiable {
@@ -181,15 +168,11 @@ struct LibraryView: View {
             if !appliedInitialSection, let initialSection {
                 appliedInitialSection = true
                 if initialSection == .recentlyPlayed {
-                    recentsSection = .played
                     tabRaw = Tab.recents.rawValue
                 } else {
                     tabRaw = initialSection.rawValue
                 }
             }
-        }
-        .confirmationDialog("Clear listening history?", isPresented: $confirmClearHistory, titleVisibility: .visible) {
-            Button("Clear", role: .destructive) { library.clearHistory() }
         }
         .alert("New Folder", isPresented: $showNewFolderAlert) {
             TextField("Folder Name", text: $newFolderName)
@@ -448,54 +431,8 @@ struct LibraryView: View {
             )
         case .downloads:
             downloadsView
-        case .recents:
-            recentsView
-        case .recentlyPlayed:
-            recentsView
-        }
-    }
-
-    private var recentsView: some View {
-        VStack(spacing: 0) {
-            Picker("Recents", selection: $recentsSection) {
-                ForEach(RecentsSection.allCases) { section in
-                    Text(section.rawValue).tag(section)
-                }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, AppSpacing.md)
-            .padding(.vertical, AppSpacing.xs)
-
-            switch recentsSection {
-            case .added:
-                let recentlyAdded = memoizedSongs("added") {
-                    filteredSongs(library.allLibrarySongs.sorted {
-                        (library.dateAdded(for: $0.videoId) ?? .distantPast) > (library.dateAdded(for: $1.videoId) ?? .distantPast)
-                    })
-                }
-                songSectionView(
-                    songs: recentlyAdded,
-                    emptyTitle: "No recently added songs",
-                    emptyMessage: "Songs you add or download will appear here."
-                )
-            case .played:
-                recentlyPlayedView
-            case .mostPlayed:
-                let mostPlayed = memoizedSongs("mostPlayed") {
-                    filteredSongs(
-                        library.allLibrarySongs
-                            .filter { library.playCount(for: $0.videoId) > 0 }
-                            .sorted { library.playCount(for: $0.videoId) > library.playCount(for: $1.videoId) }
-                    )
-                }
-                songSectionView(
-                    songs: mostPlayed,
-                    emptyTitle: "No play counts yet",
-                    emptyMessage: "Play tracks to see your most played songs ranked here."
-                )
-            case .history:
-                historyView
-            }
+        case .recents, .recentlyPlayed:
+            recentlyPlayedView
         }
     }
 
@@ -1457,56 +1394,6 @@ struct LibraryView: View {
         return state
     }
 
-    private func resolvedHistoryRecords() -> [PlayRecord] {
-        let key = "\(library.revision)|\(library.historyCount)|\(searchText)"
-        if groupMemo.historyKey == key {
-            return groupMemo.historyRecords
-        }
-        let records = library.history.filter {
-            searchText.isEmpty || FuzzyMatcher.matches(query: searchText, in: [$0.song.title, $0.song.artist, $0.song.albumName ?? ""])
-        }
-        groupMemo.historyKey = key
-        groupMemo.historyRecords = records
-        return records
-    }
-
-    private var historyView: some View {
-        let records = resolvedHistoryRecords()
-
-        return List {
-            if records.isEmpty {
-                EmptyState(
-                    systemImage: "clock.arrow.circlepath",
-                    title: "Nothing played yet",
-                    message: "Songs you listen to show up here and stay on your device."
-                )
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-            } else {
-                ForEach(Array(records.enumerated()), id: \.offset) { _, record in
-                    SongRow(song: record.song, isSelected: isSelecting ? selectedIds.contains(record.song.videoId) : nil) {
-                        if isSelecting {
-                            toggleSelection(record.song.videoId)
-                        } else {
-                            player.play([record.song])
-                        }
-                    }
-                    .listRowBackground(Color.clear)
-                }
-                Section {
-                    Button("Clear History", role: .destructive) {
-                        confirmClearHistory = true
-                    }
-                } footer: {
-                    Text("History is stored only on this device.")
-                }
-            }
-        }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .bottomScrollClearance()
-    }
-
 struct CollectionsListView: View {
     @EnvironmentObject private var library: Library
 
@@ -1838,14 +1725,7 @@ struct ImportedListView: View {
         case .songs: pool = library.allLibrarySongs
         case .favorites: pool = library.liked
         case .downloads: pool = library.downloads.map(\.song)
-        case .recents:
-            switch recentsSection {
-            case .added: pool = library.allLibrarySongs
-            case .played: pool = library.recent
-            case .mostPlayed: pool = library.allLibrarySongs
-            case .history: pool = library.history.map(\.song)
-            }
-        case .recentlyPlayed: pool = library.recent
+        case .recents, .recentlyPlayed: pool = library.recent
         default: pool = []
         }
         return pool.filter { selectedIds.contains($0.videoId) }

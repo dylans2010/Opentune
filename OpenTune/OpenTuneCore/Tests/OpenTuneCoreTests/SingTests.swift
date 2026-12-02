@@ -248,6 +248,41 @@ struct SingSeparationTests {
         #expect(cached.vocalsURL == stems.vocalsURL)
     }
 
+    @Test func separateResamples48kHzSource() async throws {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("opentune-sing-tests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+
+        let model = SingModelCatalog.uvrmdxVocFT
+        try makeReadyModelDir(base: base, descriptor: model)
+
+        let sourceURL = base.appendingPathComponent("source48k.wav")
+        let frames = 48_000
+        let writer = try SingWAVWriter(url: sourceURL, sampleRate: 48_000, channels: 2)
+        var interleaved = [Float]()
+        interleaved.reserveCapacity(frames * 2)
+        for i in 0..<frames {
+            let left = 0.5 * Float(sin(2 * Double.pi * 440 * Double(i) / 48_000))
+            let right = 0.4 * Float(sin(2 * Double.pi * 660 * Double(i) / 48_000))
+            interleaved.append(left)
+            interleaved.append(right)
+        }
+        try writer.append(interleaved)
+        try writer.finalize()
+
+        let manager = SingModelManager(baseDirectory: base)
+        let cache = SingStemCache(baseDirectory: base)
+        let engine = VocalSeparationEngine(modelManager: manager, stemCache: cache)
+        engine.setTestRunner(IdentityRunner())
+        defer { engine.setTestRunner(nil) }
+
+        let stems = try await engine.separate(sourceURL: sourceURL, videoId: "test-song-48k", model: model)
+        #expect(stems.sampleRate == 48_000)
+        let vocals = try readWAV(url: stems.vocalsURL)
+        #expect(rms(vocals) > 0.2)
+    }
+
     @Test func separationGuardRejectsUnsupportedFFTSize() async throws {
         let base = FileManager.default.temporaryDirectory
             .appendingPathComponent("opentune-sing-tests-\(UUID().uuidString)", isDirectory: true)

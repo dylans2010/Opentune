@@ -24,6 +24,7 @@ struct MotionArtworkView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.motionArtworkCovered) private var covered
     @AppStorage(MotionArtworkPreference.storageKey) private var storedPreference = MotionArtworkPreference.standard.rawValue
+    @AppStorage("player.animatedBackground") private var animatedBackground = true
     @State private var presenter = UUID()
     @State private var asset: MotionArtworkAsset?
     @State private var playback: MotionArtworkPlayback?
@@ -66,8 +67,12 @@ struct MotionArtworkView: View {
 
     private var preference: MotionArtworkPreference { MotionArtworkPreference(stored: storedPreference) }
 
+    private var isEnabled: Bool {
+        preference.isEnabled && animatedBackground
+    }
+
     private var phase: Phase {
-        guard let asset else { return .idle }
+        guard let asset, animatedBackground else { return .idle }
         let reason = MotionArtworkPolicy.pauseReason(MotionArtworkEnvironment(
             preference: preference,
             reduceMotion: reduceMotion,
@@ -107,8 +112,8 @@ struct MotionArtworkView: View {
             playback = nil
             isReady = false
         }
-        .task(id: ResolveID(request: request?.id, revision: manager.revision, enabled: preference.isEnabled)) {
-            guard let request, preference.isEnabled else {
+        .task(id: ResolveID(request: request?.id, revision: manager.revision, enabled: isEnabled)) {
+            guard let request, isEnabled else {
                 asset = nil
                 return
             }

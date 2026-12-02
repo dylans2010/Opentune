@@ -7,25 +7,16 @@ enum AppTab: String, CaseIterable, Identifiable {
     case home
     case search
     case library
-    case recentlyPlayed
-    case downloads
-    case statistics
-    case settings
 
     var id: String { rawValue }
 
     static let primary: [AppTab] = [.home, .search, .library]
-    static let secondary: [AppTab] = [.recentlyPlayed, .downloads, .statistics, .settings]
 
     var title: String {
         switch self {
         case .home: return "Home"
         case .search: return "Search"
         case .library: return "Library"
-        case .recentlyPlayed: return "Recently Played"
-        case .downloads: return "Downloads"
-        case .statistics: return "Statistics"
-        case .settings: return "Settings"
         }
     }
 
@@ -34,10 +25,6 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .home: return "house.fill"
         case .search: return "magnifyingglass"
         case .library: return "square.stack.fill"
-        case .recentlyPlayed: return "clock.arrow.circlepath"
-        case .downloads: return "arrow.down.circle.fill"
-        case .statistics: return "chart.bar.xaxis"
-        case .settings: return "gearshape.fill"
         }
     }
 }
@@ -47,7 +34,6 @@ struct RootView: View {
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var openShare: OpenShareCenter
     @AppStorage("transfer.onboardingShown") private var transferOnboardingShown = false
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @AppStorage("general.restoreSession") private var restoreSession = true
     @AppStorage("appearance.colorScheme") private var colorSchemeSetting = "system"
     @State private var selectedTab: AppTab
@@ -97,11 +83,6 @@ struct RootView: View {
             .onChange(of: selectedTab) { _, _ in
                 Haptics.selection()
             }
-            .onChange(of: horizontalSizeClass) { _, sizeClass in
-                if sizeClass != .regular, AppTab.secondary.contains(selectedTab) {
-                    selectedTab = .home
-                }
-            }
             .background(AppTheme.background.ignoresSafeArea())
             .background {
                 HardwareKeyboardBridge(
@@ -143,8 +124,7 @@ struct RootView: View {
         // system owns the tab bar, selection animation, safe-area reserve
         // and (on regular size class) the sidebar; per-tab navigation
         // state lives in each tab's own RoutedStack, kept alive by the tab
-        // bar controller once visited. Secondary destinations are hidden
-        // from the tab bar and live in the "Your Music" sidebar section.
+        // bar controller once visited.
         TabView(selection: $selectedTab) {
             Tab(AppTab.home.title, systemImage: AppTab.home.systemImage, value: .home) {
                 RoutedStack { HomeView() }
@@ -157,21 +137,6 @@ struct RootView: View {
             Tab(AppTab.library.title, systemImage: AppTab.library.systemImage, value: .library) {
                 RoutedStack { LibraryView() }
             }
-            TabSection("Your Music") {
-                Tab(AppTab.recentlyPlayed.title, systemImage: AppTab.recentlyPlayed.systemImage, value: AppTab.recentlyPlayed) {
-                    RoutedStack { LibraryView(initialSection: .recentlyPlayed) }
-                }
-                Tab(AppTab.downloads.title, systemImage: AppTab.downloads.systemImage, value: AppTab.downloads) {
-                    RoutedStack { LibraryView(initialSection: .downloads) }
-                }
-                Tab(AppTab.statistics.title, systemImage: AppTab.statistics.systemImage, value: AppTab.statistics) {
-                    RoutedStack { LibraryView(initialSection: .statistics) }
-                }
-                Tab(AppTab.settings.title, systemImage: AppTab.settings.systemImage, value: AppTab.settings) {
-                    RoutedStack { AppearanceView() }
-                }
-            }
-            .defaultVisibility(.hidden, for: .tabBar)
         }
         .tabViewStyle(.sidebarAdaptable)
         .tabViewBottomAccessory {

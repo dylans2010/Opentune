@@ -385,6 +385,9 @@ final class AudioEnginePlayer {
         if audioFile != nil {
             schedule(fromFrame: seekFrameOffset)
         }
+        if engine.isRunning {
+            engine.pause()
+        }
         // The engine is the source of truth for its own state: Player only
         // learns about an engine pause through this callback, so omitting it
         // left Player.isPlaying (and therefore Now Playing / Music Haptics)

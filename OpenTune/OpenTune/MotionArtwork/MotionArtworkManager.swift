@@ -94,12 +94,22 @@ final class MotionArtworkManager: ObservableObject {
 
     private var observers: [NSObjectProtocol] = []
     private var pressureTask: Task<Void, Never>?
+    private var lastAnimatedBackgroundEnabled: Bool = true
+    private var lastPreference: MotionArtworkPreference = .standard
+
+    static let animatedBackgroundKey = "player.animatedBackground"
+
+    var animatedBackgroundEnabled: Bool {
+        UserDefaults.standard.object(forKey: Self.animatedBackgroundKey) as? Bool ?? true
+    }
 
     var preference: MotionArtworkPreference {
         MotionArtworkPreference(stored: UserDefaults.standard.string(forKey: MotionArtworkPreference.storageKey))
     }
 
     private init() {
+        lastAnimatedBackgroundEnabled = UserDefaults.standard.object(forKey: Self.animatedBackgroundKey) as? Bool ?? true
+        lastPreference = MotionArtworkPreference(stored: UserDefaults.standard.string(forKey: MotionArtworkPreference.storageKey))
         GlobalCacheManager.shared.register(MotionArtworkCache.shared)
         let center = NotificationCenter.default
         let systemChanges: [Notification.Name] = [
@@ -118,11 +128,14 @@ final class MotionArtworkManager: ObservableObject {
         observers.append(center.addObserver(forName: .motionArtworkCacheCleared, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.assetsChanged() }
         })
+        observers.append(center.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.defaultsChanged() }
+        })
     }
 
     func asset(for request: MotionArtworkRequest) async -> MotionArtworkAsset? {
         let preference = preference
-        guard preference.isEnabled, !request.keys.isEmpty || request.localFileName != nil else { return nil }
+        guard animatedBackgroundEnabled, preference.isEnabled, !request.keys.isEmpty || request.localFileName != nil else { return nil }
         let id = request.id
         switch resolved[id] {
         case .found(let asset): return asset
@@ -174,6 +187,17 @@ final class MotionArtworkManager: ObservableObject {
     }
 
     func preferenceChanged() {
+        lastAnimatedBackgroundEnabled = animatedBackgroundEnabled
+        lastPreference = preference
+        assetsChanged()
+    }
+
+    private func defaultsChanged() {
+        let nextAnimated = animatedBackgroundEnabled
+        let nextPref = preference
+        guard nextAnimated != lastAnimatedBackgroundEnabled || nextPref != lastPreference else { return }
+        lastAnimatedBackgroundEnabled = nextAnimated
+        lastPreference = nextPref
         assetsChanged()
     }
 
@@ -217,7 +241,7 @@ final class MotionArtworkManager: ObservableObject {
     func nowPlayingAnimatedArtworkInfo(for song: Song) -> [String: Any] {
         nowPlayingSong = song
         let key = MPNowPlayingInfoProperty1x1AnimatedArtwork
-        guard preference.isEnabled, MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.contains(key) else { return [:] }
+        guard animatedBackgroundEnabled, preference.isEnabled, MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.contains(key) else { return [:] }
         let request = MotionArtworkRequest(song: song)
         switch resolved[request.id] {
         case .found(let asset):

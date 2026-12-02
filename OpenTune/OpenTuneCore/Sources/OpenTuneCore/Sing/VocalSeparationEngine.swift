@@ -312,6 +312,8 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         private let converter: AVAudioConverter?
         private let inputBuffer: AVAudioPCMBuffer
         private let outputBuffer: AVAudioPCMBuffer
+        private var reachedEOF = false
+        private var flushedEOF = false
 
         init(url: URL, targetSampleRate: Double, chunkFrames: AVAudioFrameCount = 8192) throws {
             let file: AVAudioFile
@@ -362,19 +364,80 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         /// against the zero-padded final segment.
         func read() throws -> (left: [Float], right: [Float])? {
             while true {
-                inputBuffer.frameLength = 0
-                do {
-                    try file.read(into: inputBuffer)
-                } catch {
-                    throw SingError.undecodableFile(error.localizedDescription)
+                if !reachedEOF {
+                    if file.framePosition < file.length {
+                        inputBuffer.frameLength = 0
+                        let remaining = file.length - file.framePosition
+                        let framesToRead = min(inputBuffer.frameCapacity, AVAudioFrameCount(clamping: remaining))
+                        if framesToRead > 0 {
+                            do {
+                                try file.read(into: inputBuffer, frameCount: framesToRead)
+                            } catch let error as NSError where error.domain == NSOSStatusErrorDomain && error.code == -39 {
+                                // ExtAudioFileRead can return eofErr (-39) at true EOF
+                                // when a container's estimated length exceeds decoded frames.
+                                if inputBuffer.frameLength == 0 {
+                                    reachedEOF = true
+                                }
+                            } catch {
+                                throw SingError.undecodableFile(error.localizedDescription)
+                            }
+                            if inputBuffer.frameLength == 0 {
+                                reachedEOF = true
+                            }
+                        } else {
+                            reachedEOF = true
+                        }
+                    } else {
+                        reachedEOF = true
+                    }
                 }
-                guard inputBuffer.frameLength > 0 else { return nil }
+
+                if reachedEOF {
+                    guard let converter, !flushedEOF else { return nil }
+                    flushedEOF = true
+                    outputBuffer.frameLength = 0
+                    var conversionError: NSError?
+                    let status = converter.convert(to: outputBuffer, error: &conversionError) { _, outStatus in
+                        outStatus.pointee = .endOfStream
+                        return nil
+                    }
+                    if let conversionError {
+                        throw SingError.undecodableFile(conversionError.localizedDescription)
+                    }
+                    if status == .error {
+                        throw SingError.undecodableFile("Audio conversion failed.")
+                    }
+                    let count = Int(outputBuffer.frameLength)
+                    guard count > 0 else { return nil }
+                    guard let left = outputBuffer.floatChannelData?[0],
+                          let right = outputBuffer.floatChannelData?[1] else {
+                        throw SingError.undecodableFile("Converted audio has no stereo channels.")
+                    }
+                    return (
+                        Array(UnsafeBufferPointer(start: left, count: count)),
+                        Array(UnsafeBufferPointer(start: right, count: count))
+                    )
+                }
+
                 if let converter {
                     outputBuffer.frameLength = 0
-                    do {
-                        try converter.convert(to: outputBuffer, from: inputBuffer)
-                    } catch {
-                        throw SingError.undecodableFile(error.localizedDescription)
+                    var conversionError: NSError?
+                    var provided = false
+                    let input = inputBuffer
+                    let status = converter.convert(to: outputBuffer, error: &conversionError) { _, outStatus in
+                        if provided {
+                            outStatus.pointee = .noDataNow
+                            return nil
+                        }
+                        provided = true
+                        outStatus.pointee = .haveData
+                        return input
+                    }
+                    if let conversionError {
+                        throw SingError.undecodableFile(conversionError.localizedDescription)
+                    }
+                    if status == .error {
+                        throw SingError.undecodableFile("Audio conversion failed.")
                     }
                     let count = Int(outputBuffer.frameLength)
                     guard count > 0 else { continue }

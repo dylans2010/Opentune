@@ -623,7 +623,7 @@ final class Player: ObservableObject {
         // instead of preserving a stale dict.
         MotionArtworkManager.shared.nowPlayingStateProvider = { [weak self] in
             guard let self else { return (false, 0, 1) }
-            return (self.isPlaying, self.position, Double(self.speed))
+            return (self.isPlaying, self.precisePosition, Double(self.speed))
         }
         updateDiagnostics()
         $queueState
@@ -679,7 +679,7 @@ final class Player: ObservableObject {
         }
         timeControlCancellable = target.publisher(for: \.timeControlStatus).receive(on: RunLoop.main).sink { [weak self] status in
             guard let self, !self.isUsingAudioEngine else { return }
-            let playing = status == .playing || (status == .waitingToPlayAtSpecifiedRate && self.player.rate > 0)
+            let playing = self.player.rate > 0 && (status == .playing || status == .waitingToPlayAtSpecifiedRate)
             self.isPlaying = playing
             self.isBuffering = status == .waitingToPlayAtSpecifiedRate
             if status == .playing {
@@ -1452,6 +1452,7 @@ final class Player: ObservableObject {
         // Control Center / Lock Screen showing Playing (and Music Haptics
         // running) while the audio was paused. The KVO sink stays only as a
         // confirming source.
+        position = precisePosition
         isPlaying = false
         syncNowPlayingState()
         saveSession()
@@ -3154,7 +3155,7 @@ final class Player: ObservableObject {
 
     private func configureRemoteCommands() {
         let c = MPRemoteCommandCenter.shared()
-        c.playCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.toggle() }; return .success }
+        c.playCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { if self?.isPlaying == false { self?.toggle() } }; return .success }
         c.pauseCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.pause() }; return .success }
         c.togglePlayPauseCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.toggle() }; return .success }
         c.nextTrackCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.next() }; return .success }
@@ -3189,12 +3190,11 @@ final class Player: ObservableObject {
             MPNowPlayingInfoCenter.default().playbackState = .stopped
             return
         }
-        MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: song.title,
             MPMediaItemPropertyArtist: song.artist,
             MPMediaItemPropertyPlaybackDuration: duration,
-            MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: precisePosition,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(speed) : 0.0,
             MPNowPlayingInfoPropertyDefaultPlaybackRate: Double(speed),
         ]
@@ -3204,6 +3204,7 @@ final class Player: ObservableObject {
         let existing = MPNowPlayingInfoCenter.default().nowPlayingInfo
         if artworkFor == song.videoId, let art = existing?[MPMediaItemPropertyArtwork] { info[MPMediaItemPropertyArtwork] = art }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
         if artworkFor != song.videoId, let url = song.thumbnailUrl.artworkAt(Art.header) {
             artworkFor = song.videoId
             Task { [weak self] in
@@ -3218,7 +3219,7 @@ final class Player: ObservableObject {
                     // that lands while artwork is loading must not be
                     // overwritten by the stale rate captured above.
                     now[MPNowPlayingInfoPropertyPlaybackRate] = self.isPlaying ? Double(self.speed) : 0.0
-                    now[MPNowPlayingInfoPropertyElapsedPlaybackTime] = self.position
+                    now[MPNowPlayingInfoPropertyElapsedPlaybackTime] = self.precisePosition
                     MPNowPlayingInfoCenter.default().nowPlayingInfo = now
                     MPNowPlayingInfoCenter.default().playbackState = self.isPlaying ? .playing : .paused
                 }
