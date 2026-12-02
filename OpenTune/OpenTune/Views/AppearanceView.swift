@@ -29,6 +29,7 @@ enum SettingsDestination: Hashable {
     case openShareSync
     case openShareMerge
     case backupRestore
+    case deviceSync
 }
 
 struct AppearanceView: View {
@@ -70,6 +71,9 @@ struct AppearanceView: View {
             Section("Sharing") {
                 NavigationLink(value: SettingsDestination.openShare) {
                     Label("Open Share", systemImage: "arrow.left.arrow.right")
+                }
+                NavigationLink(value: SettingsDestination.deviceSync) {
+                    Label("Device Sync", systemImage: "laptopcomputer.and.iphone")
                 }
             }
 
@@ -130,6 +134,7 @@ struct SettingsDestinationView: View {
         case .openShareSync: OpenShareSyncView(configuration: openShare.configuration)
         case .openShareMerge: OpenShareMergeView(configuration: openShare.configuration)
         case .backupRestore: BackupRestoreView()
+        case .deviceSync: DeviceSyncView()
         }
     }
 }

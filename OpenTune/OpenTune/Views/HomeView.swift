@@ -4,6 +4,7 @@ import SwiftUI
 struct HomeView: View {
     @PlayerHandle private var player
     @EnvironmentObject private var library: Library
+    @EnvironmentObject private var localSync: LocalSyncManager
     @ObservedObject private var rediscoverStore = RediscoverStore.shared
     @Environment(\.openRoute) private var openRoute
     @Environment(\.openSettings) private var openSettings
@@ -88,6 +89,14 @@ struct HomeView: View {
             LazyVStack(alignment: .leading, spacing: AppSpacing.lg) {
                 if !isOnline {
                     offlineBanner
+                }
+
+                if let presence = localSync.primaryRemotePresence {
+                    NavigationLink(value: SettingsDestination.deviceSync) {
+                        remotePresencePill(presence)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal)
                 }
 
                 if !predictions.isEmpty {
@@ -278,6 +287,38 @@ struct HomeView: View {
         .padding(.vertical, AppSpacing.sm)
         .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
         .padding(.horizontal)
+    }
+
+    private func remotePresencePill(_ presence: RemotePlaybackPresence) -> some View {
+        HStack(spacing: AppSpacing.sm) {
+            Image(systemName: presence.platform == .macOS ? "laptopcomputer" : "iphone")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(AppTheme.textAccent)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(presence.isPlaying ? "Playing" : "Paused") on \(presence.deviceName)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.primaryText)
+                    .lineLimit(1)
+
+                if let title = presence.title, !title.isEmpty {
+                    Text(presence.artist?.isEmpty == false ? "\(title) · \(presence.artist ?? "")" : title)
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.subtle)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 0)
+
+            Image(systemName: "chevron.right")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(AppTheme.subtle)
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, AppSpacing.sm)
+        .background(AppTheme.card, in: Capsule())
     }
 
     private func items(for songs: [Song]) -> [ShelfItem] {

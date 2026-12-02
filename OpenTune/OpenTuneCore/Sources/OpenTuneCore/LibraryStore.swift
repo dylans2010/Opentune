@@ -989,6 +989,65 @@ public final class LibraryStore: @unchecked Sendable {
         return Self.persistedSongIDs(forPlaylist: id, in: file.deletingLastPathComponent())
     }
 
+    public func applySyncDocument(_ syncDoc: LibraryDocument) {
+        queue.sync {
+            let songsById = Dictionary(syncDoc.songs.map { ($0.videoId, $0) }, uniquingKeysWith: { first, _ in first })
+
+            var existingPlaylistIndexById: [String: Int] = [:]
+            for (idx, playlist) in doc.playlists.enumerated() {
+                existingPlaylistIndexById[playlist.id] = idx
+            }
+
+            for remotePlaylist in syncDoc.playlists {
+                let resolvedSongs = remotePlaylist.songIds.compactMap { songsById[$0] }
+                for song in resolvedSongs {
+                    recordAddedIfNeeded(song.videoId, at: remotePlaylist.createdAt)
+                }
+                let folder = remotePlaylist.folderId.flatMap { fid in
+                    doc.folders.contains(where: { $0.id == fid }) ? fid : nil
+                }
+                if let idx = existingPlaylistIndexById[remotePlaylist.id] {
+                    doc.playlists[idx].name = remotePlaylist.name.isEmpty ? doc.playlists[idx].name : remotePlaylist.name
+                    doc.playlists[idx].description = remotePlaylist.description
+                    doc.playlists[idx].songs = resolvedSongs
+                    if let folder {
+                        doc.playlists[idx].folderId = folder
+                    }
+                    if let artwork = remotePlaylist.customArtworkPath {
+                        doc.playlists[idx].customArtworkPath = artwork
+                    }
+                    if let transferID = remotePlaylist.transferID {
+                        doc.playlists[idx].transferID = transferID
+                    }
+                } else {
+                    let localPlaylist = LocalPlaylist(
+                        id: remotePlaylist.id,
+                        name: remotePlaylist.name.isEmpty ? "New playlist" : remotePlaylist.name,
+                        songs: resolvedSongs,
+                        createdAt: remotePlaylist.createdAt,
+                        description: remotePlaylist.description,
+                        folderId: folder,
+                        customArtworkPath: remotePlaylist.customArtworkPath,
+                        transferID: remotePlaylist.transferID
+                    )
+                    doc.playlists.append(localPlaylist)
+                    existingPlaylistIndexById[remotePlaylist.id] = doc.playlists.count - 1
+                }
+            }
+
+            var likedById = Set(doc.liked.map(\.videoId))
+            for videoId in syncDoc.likedIds where !likedById.contains(videoId) {
+                if let song = songsById[videoId] {
+                    doc.liked.append(song)
+                    likedById.insert(videoId)
+                    recordAddedIfNeeded(videoId)
+                }
+            }
+
+            save()
+        }
+    }
+
     public static func persistedSongIDs(forPlaylist id: String, in directory: URL) -> [String]? {
         let file = directory.appendingPathComponent("library.json")
         guard let data = try? Data(contentsOf: file), let doc = try? JSONDecoder().decode(Document.self, from: data) else { return nil }

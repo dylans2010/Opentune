@@ -18,6 +18,7 @@ struct OpenTuneApp: App {
     @StateObject private var playlistSuggestions: PlaylistSuggestionStore
     @StateObject private var cacheManager = GlobalCacheManager.shared
     @StateObject private var downloadObserver = DownloadProgressObserver.shared
+    @StateObject private var localSync = LocalSyncManager()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -65,6 +66,7 @@ struct OpenTuneApp: App {
                 .environmentObject(haptics)
                 .environmentObject(cacheManager)
                 .environmentObject(downloadObserver)
+                .environmentObject(localSync)
                 .modifier(AppAccentTint())
                 .onOpenURL { url in
                     if url.scheme?.lowercased() == OpenTuneDeepLink.scheme {
@@ -76,6 +78,12 @@ struct OpenTuneApp: App {
                     }
                 }
                 .task {
+                    localSync.start(
+                        library: library,
+                        player: player,
+                        haptics: haptics,
+                        openShareStorage: openShare.configuration.storage
+                    )
                     await openShare.launch()
                     await PendingTransferPickup.consumeNext(openShare: openShare)
                     cacheManager.scheduleStartupWarmup(library: library, player: player)

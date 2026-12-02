@@ -70,6 +70,8 @@ targets:
           - CFBundleURLName: com.opentune.ios
             CFBundleURLSchemes: [opentune]
         NSAppleMusicUsageDescription: "OpenTune reads the playlists and songs in your Apple Music library so you can transfer them. Nothing in your Apple Music library is changed."
+        NSLocalNetworkUsageDescription: "OpenTune uses the local network to pair with your other Apple devices, sync your library and settings, and show what's playing across devices."
+        NSBonjourServices: [_opentune-sync._tcp]
         OTSpotifyClientID: $(SPOTIFY_CLIENT_ID)
         OTSpotifyRedirectURI: $(SPOTIFY_REDIRECT_URI)
         OTSpotifyAccessMode: $(SPOTIFY_ACCESS_MODE)
@@ -170,8 +172,48 @@ targets:
               NSExtensionActivationSupportsWebURLWithMaxCount: 1
               NSExtensionActivationSupportsFileWithMaxCount: 1
               NSExtensionActivationSupportsText: true
+  OpenTuneMac:
+    type: application
+    platform: macOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: macOS
+        excludes:
+          - Info.plist
+          - OpenTuneMac.entitlements
+    dependencies:
+      - package: OpenTuneCore
+      - package: OpenShareSDK
+        product: OpenShare
+      - package: OpenShareSDK
+        product: OpenShareApple
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.opentune.mac
+        PRODUCT_NAME: OpenTune
+        COMBINE_HIDPI_IMAGES: YES
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: "3Z586KMX37"
+        ENABLE_HARDENED_RUNTIME: YES
+    info:
+      path: macOS/Info.plist
+      properties:
+        CFBundleDisplayName: OpenTune
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.music
+        NSLocalNetworkUsageDescription: "OpenTune uses the local network to pair with your iPhone, iPad, or Mac, sync your library and settings, and show what's playing across devices."
+        NSBonjourServices: [_opentune-sync._tcp]
+    entitlements:
+      path: macOS/OpenTuneMac.entitlements
+      properties:
+        com.apple.security.app-sandbox: false
 schemes:
   OpenTune:
     build:
       targets:
         OpenTune: all
+  OpenTuneMac:
+    build:
+      targets:
+        OpenTuneMac: all
