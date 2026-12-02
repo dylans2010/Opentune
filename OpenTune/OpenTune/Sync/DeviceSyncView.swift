@@ -3,13 +3,6 @@ import SwiftUI
 
 struct DeviceSyncView: View {
     @EnvironmentObject private var localSync: LocalSyncManager
-    @State private var sentPairingAlert: SentPairingPIN?
-
-    private struct SentPairingPIN: Identifiable {
-        let id = UUID()
-        let deviceName: String
-        let pin: String
-    }
 
     var body: some View {
         List {
@@ -20,34 +13,6 @@ struct DeviceSyncView: View {
         }
         .navigationTitle("Device Sync")
         .navigationBarTitleDisplayMode(.inline)
-        .alert(item: $sentPairingAlert) { info in
-            Alert(
-                title: Text("Pairing Code for \(info.deviceName)"),
-                message: Text("Confirm PIN \(info.pin) on \(info.deviceName) to finish pairing."),
-                dismissButton: .default(Text("OK"))
-            )
-        }
-        .alert(
-            "Pair with \(localSync.incomingPairRequest?.peer.name ?? "Device")?",
-            isPresented: Binding(
-                get: { localSync.incomingPairRequest != nil },
-                set: { presented in
-                    if !presented {
-                        localSync.incomingPairRequest?.reject()
-                    }
-                }
-            ),
-            presenting: localSync.incomingPairRequest
-        ) { request in
-            Button("Pair") {
-                request.accept()
-            }
-            Button("Decline", role: .cancel) {
-                request.reject()
-            }
-        } message: { request in
-            Text("Verify pairing PIN \(request.pin) matches what is shown on \(request.peer.name).")
-        }
     }
 
     // MARK: - Sections
@@ -117,8 +82,7 @@ struct DeviceSyncView: View {
                         Spacer()
 
                         Button("Pair") {
-                            let pin = localSync.requestPair(with: peer)
-                            sentPairingAlert = SentPairingPIN(deviceName: peer.name, pin: pin)
+                            _ = localSync.requestPair(with: peer)
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)

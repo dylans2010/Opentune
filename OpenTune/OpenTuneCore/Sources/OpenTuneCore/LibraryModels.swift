@@ -36,6 +36,9 @@ public struct LocalPlaylist: Codable, Hashable, Identifiable, Sendable {
     public var name: String
     public var songs: [Song]
     public var createdAt: Date
+    /// Last local metadata or membership edit. Sync uses it to resolve two
+    /// devices that renamed or reordered the same playlist concurrently.
+    public var updatedAt: Date
     public var description: String?
     public var folderId: String?
     public var customArtworkPath: String?
@@ -46,6 +49,7 @@ public struct LocalPlaylist: Codable, Hashable, Identifiable, Sendable {
         name: String,
         songs: [Song],
         createdAt: Date,
+        updatedAt: Date? = nil,
         description: String? = nil,
         folderId: String? = nil,
         customArtworkPath: String? = nil,
@@ -55,10 +59,41 @@ public struct LocalPlaylist: Codable, Hashable, Identifiable, Sendable {
         self.name = name
         self.songs = songs
         self.createdAt = createdAt
+        self.updatedAt = updatedAt ?? createdAt
         self.description = description
         self.folderId = folderId
         self.customArtworkPath = customArtworkPath
         self.transferID = transferID
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, songs, createdAt, updatedAt, description, folderId, customArtworkPath, transferID
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        songs = try c.decode([Song].self, forKey: .songs)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? createdAt
+        description = try c.decodeIfPresent(String.self, forKey: .description)
+        folderId = try c.decodeIfPresent(String.self, forKey: .folderId)
+        customArtworkPath = try c.decodeIfPresent(String.self, forKey: .customArtworkPath)
+        transferID = try c.decodeIfPresent(String.self, forKey: .transferID)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encode(songs, forKey: .songs)
+        try c.encode(createdAt, forKey: .createdAt)
+        try c.encode(updatedAt, forKey: .updatedAt)
+        try c.encodeIfPresent(description, forKey: .description)
+        try c.encodeIfPresent(folderId, forKey: .folderId)
+        try c.encodeIfPresent(customArtworkPath, forKey: .customArtworkPath)
+        try c.encodeIfPresent(transferID, forKey: .transferID)
     }
 
     public var covers: [String] {

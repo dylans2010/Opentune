@@ -8,6 +8,14 @@ private struct SendableImageBox: @unchecked Sendable {
     let image: NSImage
 }
 
+/// MediaPlayer invokes an artwork request handler on its own serial queue, never on
+/// the main actor. Build the handler in a *nonisolated* context so Swift 6 does not
+/// install a main-actor executor check on it; otherwise the first now-playing
+/// artwork request traps with EXC_BREAKPOINT (dispatch_assert_queue_fail).
+private nonisolated func makeNowPlayingArtwork(_ box: SendableImageBox) -> MPMediaItemArtwork {
+    MPMediaItemArtwork(boundsSize: box.image.size) { @Sendable _ in box.image }
+}
+
 @MainActor
 final class MacPlayer: ObservableObject {
     @Published private(set) var current: Song?
@@ -36,6 +44,12 @@ final class MacPlayer: ObservableObject {
     private var loadTask: Task<Void, Never>?
     private var lyricsTask: Task<Void, Never>?
     private var artworkForVideoId: String?
+    private var currentStream: Innertube.Stream?
+    private var didRetryStream = false
+    private var pendingResumePosition: Double?
+    /// Progressive streams can contain trailing padding beyond the catalogue
+    /// length. Stop at the real track boundary instead of running into silence.
+    private var didHandleCurrentEnd = false
 
     // Listening session tracking
     private var activeSessionSong: Song?
@@ -91,6 +105,7 @@ final class MacPlayer: ObservableObject {
     }
 
     func toggle() {
+        guard !isLoading else { return }
         guard let song = current else {
             if let first = queue.first {
                 play(first, in: queue)
@@ -99,12 +114,14 @@ final class MacPlayer: ObservableObject {
         }
         if isPlaying {
             pause()
+        } else if error != nil || avPlayer.currentItem?.status == .failed {
+            // A failed or expired stream must be resolved again; resuming the same
+            // dead AVPlayerItem can never recover.
+            retryCurrentStream()
+        } else if avPlayer.currentItem == nil {
+            loadCurrentSong(autoPlay: true, initialSong: song, resumeAt: position)
         } else {
-            if avPlayer.currentItem == nil {
-                loadCurrentSong(autoPlay: true, initialSong: song)
-            } else {
-                resumePlayback()
-            }
+            resumePlayback()
         }
     }
 
@@ -256,7 +273,9 @@ final class MacPlayer: ObservableObject {
     func cycleShuffle() {
         queueState.toggleShuffle()
         isShuffled = queueState.isShuffled
-        shuffleMode = isShuffled ? .standard : .standard
+        // Enabling this switch selects standard shuffle. Turning it off must not
+        // silently clear an Intelligent Shuffle mode chosen elsewhere.
+        if isShuffled { shuffleMode = .standard }
         syncQueuePublished()
     }
 
@@ -305,7 +324,12 @@ final class MacPlayer: ObservableObject {
         queueState.toggleShuffle()
     }
 
-    private func loadCurrentSong(autoPlay: Bool, initialSong: Song? = nil) {
+    private func loadCurrentSong(
+        autoPlay: Bool,
+        initialSong: Song? = nil,
+        resumeAt: Double? = nil,
+        retryOfFailedStream: Bool = false
+    ) {
         guard let song = initialSong ?? queueState.current else {
             stopPlayback()
             return
@@ -325,8 +349,13 @@ final class MacPlayer: ObservableObject {
 
         current = song
         error = nil
-        position = 0
+        // A fresh track starts at zero unless the caller is recovering the same
+        // stream (expired URL, device change) and asks for the playhead back.
+        position = resumeAt ?? 0
+        pendingResumePosition = resumeAt
+        didRetryStream = retryOfFailedStream
         duration = Double(song.durationMs) / 1000.0
+        didHandleCurrentEnd = false
         isLoading = true
         isPlaying = false
         fetchLyrics(for: song)
@@ -338,6 +367,8 @@ final class MacPlayer: ObservableObject {
                 let offlineURL = self.library.offlineURL(for: song.videoId)
                 let playbackURL: URL
                 let isOffline: Bool
+                var headers: [String: String] = [:]
+                var resolvedStream: Innertube.Stream?
 
                 if let offlineURL {
                     playbackURL = offlineURL
@@ -346,15 +377,28 @@ final class MacPlayer: ObservableObject {
                     let stream = try await Innertube.shared.stream(song.videoId)
                     try Task.checkCancellation()
                     playbackURL = stream.url
+                    headers = stream.headers
+                    resolvedStream = stream
                     isOffline = false
-                    if let ms = stream.durationMs, ms > 0 {
+                    if self.duration <= 1, let ms = stream.durationMs, ms > 0 {
                         self.duration = Double(ms) / 1000.0
                     }
+                    OpenTuneLog.playback.info("Resolved \(song.videoId, privacy: .public) metadataDuration=\(song.durationMs, privacy: .public)ms streamDuration=\(stream.durationMs ?? -1, privacy: .public)ms hls=\(stream.isHLS, privacy: .public)");
                 }
 
                 guard !Task.isCancelled, self.current?.videoId == song.videoId else { return }
+                self.currentStream = resolvedStream
 
-                let asset = AVURLAsset(url: playbackURL)
+                // VISIONOS/IOS clients hand back signed googlevideo URLs that expect the
+                // same User-Agent as the player request. Without it AVPlayer can receive
+                // a 403. The option key is the documented AVFoundation escape hatch for
+                // per-asset HTTP headers (there is no typed API for it).
+                let asset: AVURLAsset
+                if headers.isEmpty {
+                    asset = AVURLAsset(url: playbackURL)
+                } else {
+                    asset = AVURLAsset(url: playbackURL, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+                }
                 let item = AVPlayerItem(asset: asset)
                 self.observePlayerItem(item, song: song)
                 self.avPlayer.replaceCurrentItem(with: item)
@@ -374,6 +418,7 @@ final class MacPlayer: ObservableObject {
                 self.isLoading = false
                 self.isPlaying = false
                 self.error = error.localizedDescription
+                OpenTuneLog.playback.error("Playback load failed for \(song.videoId, privacy: .public): \(error.localizedDescription, privacy: .public)")
                 self.updateNowPlaying()
             }
         }
@@ -386,6 +431,35 @@ final class MacPlayer: ObservableObject {
         isLoading = false
         resumeSessionTimer()
         updateNowPlaying()
+    }
+
+    /// User-initiated recovery. Re-resolves the stream instead of replaying a dead item.
+    private func retryCurrentStream() {
+        guard let song = current else { return }
+        let resume = position
+        Task { @MainActor [weak self] in
+            await Innertube.shared.reportStreamBlocked(song.videoId)
+            self?.loadCurrentSong(autoPlay: true, initialSong: song, resumeAt: resume)
+        }
+    }
+
+    /// One automatic recovery after an item fails (expired googlevideo URL, 403,
+    /// network change). The retry is capped so a permanently broken stream shows
+    /// its real error instead of looping.
+    private func retryCurrentStreamAfterFailure() {
+        guard !didRetryStream, currentStream != nil, let song = current else { return }
+        let resume = position
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.didRetryStream = true
+            await Innertube.shared.reportStreamBlocked(song.videoId)
+            self.loadCurrentSong(
+                autoPlay: true,
+                initialSong: song,
+                resumeAt: resume,
+                retryOfFailedStream: true
+            )
+        }
     }
 
     private func stopPlayback() {
@@ -411,8 +485,26 @@ final class MacPlayer: ObservableObject {
                 case .readyToPlay:
                     self.isLoading = false
                     let itemDuration = observedItem.duration.seconds
+                    OpenTuneLog.playback.info("Item ready \(song.videoId, privacy: .public) itemDuration=\(itemDuration, privacy: .public) metadataDuration=\(self.duration, privacy: .public)")
                     if itemDuration.isFinite, itemDuration > 0 {
-                        self.duration = itemDuration
+                        let metadata = self.duration
+                        if metadata <= 1 {
+                            self.duration = itemDuration
+                        } else if abs(itemDuration - metadata) <= max(4, metadata * 0.15) {
+                            self.duration = itemDuration
+                        } else {
+                            // Progressive googlevideo URLs occasionally report a
+                            // duration roughly twice the real track (estimated from
+                            // a partial moov/bitrate). The catalogue duration is the
+                            // reliable one for the scrubber and seeking.
+                            OpenTuneLog.playback.info("Ignoring implausible item duration for \(song.videoId, privacy: .public); keeping metadata duration")
+                        }
+                    }
+                    if let target = self.pendingResumePosition {
+                        self.pendingResumePosition = nil
+                        if target > 0.5 {
+                            self.seek(to: target)
+                        }
                     }
                     self.updateNowPlaying()
                 case .failed:
@@ -421,6 +513,7 @@ final class MacPlayer: ObservableObject {
                     self.pauseSessionTimer()
                     self.error = observedItem.error?.localizedDescription ?? "Failed to load track."
                     self.updateNowPlaying()
+                    self.retryCurrentStreamAfterFailure()
                 case .unknown:
                     break
                 @unknown default:
@@ -452,17 +545,21 @@ final class MacPlayer: ObservableObject {
                 self.pauseSessionTimer()
                 self.error = err?.localizedDescription ?? "Playback failed."
                 self.updateNowPlaying()
+                self.retryCurrentStreamAfterFailure()
             }
         }
     }
 
     private func handleTrackEnded() {
+        guard !didHandleCurrentEnd else { return }
+        didHandleCurrentEnd = true
         if repeatMode == .one {
             finishListening(reason: .finished)
             if let current {
                 trackListening(current, startPositionSeconds: 0, isOffline: sessionIsOffline)
             }
             seek(to: 0)
+            didHandleCurrentEnd = false
             resumePlayback()
             return
         }
@@ -489,9 +586,17 @@ final class MacPlayer: ObservableObject {
                 if secs.isFinite, secs >= 0 {
                     self.position = secs
                 }
-                if let itemDur = self.avPlayer.currentItem?.duration.seconds,
-                   itemDur.isFinite, itemDur > 0, self.duration != itemDur {
+                if self.duration <= 1,
+                   let itemDur = self.avPlayer.currentItem?.duration.seconds,
+                   itemDur.isFinite, itemDur > 0 {
                     self.duration = itemDur
+                }
+                if self.duration > 1,
+                   !self.isLoading,
+                   !self.didHandleCurrentEnd,
+                   self.avPlayer.timeControlStatus == .playing,
+                   secs >= self.duration - 0.2 {
+                    self.handleTrackEnded()
                 }
             }
         }
@@ -632,7 +737,7 @@ final class MacPlayer: ObservableObject {
                     return
                 }
                 let box = SendableImageBox(image: image)
-                let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in box.image }
+                let artwork = makeNowPlayingArtwork(box)
                 await MainActor.run {
                     guard let self, self.current?.videoId == song.videoId else { return }
                     var updated = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? info

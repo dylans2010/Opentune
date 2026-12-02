@@ -3,6 +3,17 @@ import MediaPlayer
 import OpenTuneCore
 import SwiftUI
 
+private struct RadioArtworkBox: @unchecked Sendable {
+    let image: UIImage
+}
+
+/// MediaPlayer requests artwork on its own queue. Keeping this factory
+/// nonisolated prevents a Swift 6 main-actor executor trap inside
+/// `MPMediaItemArtwork.jpegData(with:)`.
+private nonisolated func makeRadioNowPlayingArtwork(_ box: RadioArtworkBox) -> MPMediaItemArtwork {
+    MPMediaItemArtwork(boundsSize: box.image.size) { @Sendable _ in box.image }
+}
+
 /// Owns live radio playback.
 ///
 /// Radio is a separate audio source from the library Player: streams have no
@@ -201,7 +212,7 @@ final class RadioPlaybackManager: ObservableObject {
             await MainActor.run {
                 guard let self, self.station?.id == station.id else { return }
                 var now = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? info
-                now[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+                now[MPMediaItemPropertyArtwork] = makeRadioNowPlayingArtwork(RadioArtworkBox(image: image))
                 now[MPNowPlayingInfoPropertyPlaybackRate] = self.isPlaying ? 1.0 : 0.0
                 MPNowPlayingInfoCenter.default().nowPlayingInfo = now
             }

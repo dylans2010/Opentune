@@ -208,7 +208,7 @@ public struct LibraryDocument: Codable, Hashable, Sendable {
                 description: playlist.description,
                 songIds: playlist.songs.map(\.videoId),
                 createdAt: playlist.createdAt,
-                updatedAt: playlist.createdAt,
+                updatedAt: playlist.updatedAt,
                 folderId: playlist.folderId,
                 customArtworkPath: playlist.customArtworkPath,
                 transferID: playlist.transferID
@@ -256,33 +256,76 @@ public struct SyncPayload: Codable, Sendable {
 }
 
 public enum SyncWireMessage: Codable, Sendable {
-    case hello(deviceID: String, name: String, platform: SyncDevicePlatform)
-    case pairRequest(deviceID: String, name: String, platform: SyncDevicePlatform, pin: String)
-    case pairResponse(accepted: Bool, deviceID: String, name: String, platform: SyncDevicePlatform, sharedSecret: String?)
-    case syncPayload(SyncPayload, authToken: String)
-    case syncAck(deviceID: String, syncedAt: Date)
+    case hello(deviceID: String, name: String, platform: SyncDevicePlatform, protocolVersion: Int)
+    /// X25519 public key + stable request ID. No secret ever travels in the clear.
+    case pairRequest(
+        requestID: String,
+        deviceID: String,
+        name: String,
+        platform: SyncDevicePlatform,
+        publicKey: Data,
+        protocolVersion: Int
+    )
+    /// Sent before either user approves, so both screens can show the same code.
+    case pairChallenge(
+        requestID: String,
+        deviceID: String,
+        publicKey: Data,
+        verificationCode: String,
+        protocolVersion: Int
+    )
+    case pairResponse(
+        requestID: String,
+        accepted: Bool,
+        deviceID: String,
+        encryptedSecret: Data?,
+        error: String?
+    )
+    case pairCancel(requestID: String, deviceID: String, reason: String?)
+    case syncRequest(requestID: String, deviceID: String, authToken: String)
+    case syncPayload(Data, deviceID: String)
+    case syncAck(requestID: String, deviceID: String, syncedAt: Date)
     case presence(RemotePlaybackPresence, authToken: String)
 }
 
 public enum SyncAuth {
     public static func token(forDeviceID deviceID: String, sharedSecret: String) -> String {
+        token(for: Data(deviceID.utf8), sharedSecret: sharedSecret)
+    }
+
+    /// HMAC over the actual message bytes, not just the device ID, so a captured
+    /// token cannot be replayed against different content.
+    public static func token(for payload: Data, sharedSecret: String) -> String {
+        guard !sharedSecret.isEmpty else { return "" }
         let key = SymmetricKey(data: Data(sharedSecret.utf8))
-        let mac = HMAC<SHA256>.authenticationCode(for: Data(deviceID.utf8), using: key)
+        let mac = HMAC<SHA256>.authenticationCode(for: payload, using: key)
         return mac.map { String(format: "%02x", $0) }.joined()
     }
 
     public static func verify(token: String, deviceID: String, sharedSecret: String) -> Bool {
         guard !sharedSecret.isEmpty, !token.isEmpty else { return false }
         let expected = self.token(forDeviceID: deviceID, sharedSecret: sharedSecret)
-        return expected == token
+        return constantTimeEqual(expected, token)
+    }
+
+    public static func verify(token: String, payload: Data, sharedSecret: String) -> Bool {
+        guard !sharedSecret.isEmpty, !token.isEmpty else { return false }
+        return constantTimeEqual(self.token(for: payload, sharedSecret: sharedSecret), token)
     }
 
     public static func generateSharedSecret() -> String {
-        var bytes = [UInt8](repeating: 0, count: 32)
-        for idx in bytes.indices {
-            bytes[idx] = UInt8.random(in: 0...255)
+        SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }.base64EncodedString()
+    }
+
+    private static func constantTimeEqual(_ lhs: String, _ rhs: String) -> Bool {
+        let a = Array(lhs.utf8)
+        let b = Array(rhs.utf8)
+        guard a.count == b.count else { return false }
+        var difference: UInt8 = 0
+        for idx in a.indices {
+            difference |= a[idx] ^ b[idx]
         }
-        return Data(bytes).base64EncodedString()
+        return difference == 0
     }
 }
 

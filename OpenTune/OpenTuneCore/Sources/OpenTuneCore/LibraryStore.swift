@@ -366,6 +366,7 @@ public final class LibraryStore: @unchecked Sendable {
             guard let i = doc.playlists.firstIndex(where: { $0.id == id }) else { return false }
             guard !doc.playlists[i].songs.contains(where: { $0.videoId == song.videoId }) else { return false }
             doc.playlists[i].songs.append(song)
+            doc.playlists[i].updatedAt = Date()
             recordAddedIfNeeded(song.videoId)
             save()
             return true
@@ -383,7 +384,10 @@ public final class LibraryStore: @unchecked Sendable {
                 recordAddedIfNeeded(song.videoId)
                 added += 1
             }
-            if added > 0 { save() }
+            if added > 0 {
+                doc.playlists[i].updatedAt = Date()
+                save()
+            }
             return added
         }
     }
@@ -422,6 +426,7 @@ public final class LibraryStore: @unchecked Sendable {
         queue.sync {
             guard let i = doc.playlists.firstIndex(where: { $0.id == id }) else { return }
             doc.playlists[i].songs = songs
+            doc.playlists[i].updatedAt = date
             for song in songs { recordAddedIfNeeded(song.videoId, at: date) }
             save()
         }
@@ -471,6 +476,7 @@ public final class LibraryStore: @unchecked Sendable {
         queue.sync {
             guard let i = doc.playlists.firstIndex(where: { $0.id == id }) else { return }
             change(&doc.playlists[i])
+            doc.playlists[i].updatedAt = Date()
             save()
         }
     }
@@ -1007,8 +1013,14 @@ public final class LibraryStore: @unchecked Sendable {
                     doc.folders.contains(where: { $0.id == fid }) ? fid : nil
                 }
                 if let idx = existingPlaylistIndexById[remotePlaylist.id] {
-                    doc.playlists[idx].name = remotePlaylist.name.isEmpty ? doc.playlists[idx].name : remotePlaylist.name
-                    doc.playlists[idx].description = remotePlaylist.description
+                    // The merger already chose the newer metadata; adopting its
+                    // timestamp keeps later merges from flip-flopping.
+                    let localWasNewer = doc.playlists[idx].updatedAt > remotePlaylist.updatedAt
+                    if !localWasNewer {
+                        doc.playlists[idx].name = remotePlaylist.name.isEmpty ? doc.playlists[idx].name : remotePlaylist.name
+                        doc.playlists[idx].description = remotePlaylist.description
+                        doc.playlists[idx].updatedAt = max(doc.playlists[idx].updatedAt, remotePlaylist.updatedAt)
+                    }
                     doc.playlists[idx].songs = resolvedSongs
                     if let folder {
                         doc.playlists[idx].folderId = folder
@@ -1025,6 +1037,7 @@ public final class LibraryStore: @unchecked Sendable {
                         name: remotePlaylist.name.isEmpty ? "New playlist" : remotePlaylist.name,
                         songs: resolvedSongs,
                         createdAt: remotePlaylist.createdAt,
+                        updatedAt: remotePlaylist.updatedAt,
                         description: remotePlaylist.description,
                         folderId: folder,
                         customArtworkPath: remotePlaylist.customArtworkPath,

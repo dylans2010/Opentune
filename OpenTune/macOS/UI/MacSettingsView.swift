@@ -1,3 +1,4 @@
+import AppKit
 import OpenShare
 import OpenShareApple
 import OpenShareCore
@@ -54,8 +55,28 @@ struct MacSettingsView: View {
                 }
                 .tag(SettingsTab.openShare)
         }
-        .frame(width: 620, height: 440)
+        .frame(width: 700, height: 540)
         .tint(MacTheme.accent)
+        .onAppear {
+            if let destination = MacSettingsRouter.consumePendingDestination() {
+                select(destination)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openTuneSettingsDestination)) { note in
+            guard let raw = note.object as? String,
+                  let destination = MacSettingsDestination(rawValue: raw) else { return }
+            select(destination)
+        }
+    }
+
+    private func select(_ destination: MacSettingsDestination) {
+        switch destination {
+        case .general: selectedTab = .general
+        case .playback: selectedTab = .playback
+        case .appearance: selectedTab = .appearance
+        case .deviceSync: selectedTab = .deviceSync
+        case .openShare: selectedTab = .openShare
+        }
     }
 }
 
@@ -199,41 +220,312 @@ private struct MacDeviceSyncSettingsTab: View {
     @EnvironmentObject private var settings: MacSettingsStore
     @EnvironmentObject private var syncManager: MacLocalSyncManager
 
+    @State private var syncingDeviceID: String?
+    @State private var errorMessage: String?
+    @State private var pendingForget: PairedDevice?
+    @State private var copiedDiagnostics = false
+
+    private var nearbyUnpaired: [DiscoveredSyncPeer] {
+        let paired = Set(syncManager.pairedDevices.map(\.id))
+        return syncManager.discoveredPeers.filter { !paired.contains($0.deviceID) }
+    }
+
     var body: some View {
         Form {
-            Section("Preferences") {
-                Toggle("Sync Settings", isOn: $settings.syncSettingsEnabled)
-                Toggle("Share What's Playing on This Mac", isOn: $settings.sharePresence)
+            thisMacSection
+            statusSection
+
+            if let incoming = syncManager.incomingPairRequest, !incoming.state.isTerminal {
+                Section("Pairing Request") {
+                    requestRow(incoming)
+                }
+            }
+            if let outgoing = syncManager.outgoingPairRequest, !outgoing.state.isTerminal {
+                Section("Waiting for Approval") {
+                    requestRow(outgoing)
+                }
             }
 
-            Section("Paired Devices (\(syncManager.pairedDevices.count))") {
-                if syncManager.pairedDevices.isEmpty {
-                    Text("No paired devices. Open Device Sync in the sidebar to pair with an iPhone, iPad, or Mac.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(syncManager.pairedDevices) { device in
-                        HStack {
-                            Image(systemName: device.platform == .iOS ? "iphone" : "laptopcomputer")
-                                .foregroundStyle(MacTheme.accent)
-                            VStack(alignment: .leading, spacing: 2) {
+            pairedDevicesSection
+            nearbyDevicesSection
+            preferencesSection
+            troubleshootingSection
+        }
+        .formStyle(.grouped)
+        .confirmationDialog(
+            "Forget \(pendingForget?.name ?? "this device")?",
+            isPresented: Binding(
+                get: { pendingForget != nil },
+                set: { if !$0 { pendingForget = nil } }
+            ),
+            presenting: pendingForget
+        ) { device in
+            Button("Forget Device", role: .destructive) {
+                syncManager.unpair(deviceID: device.id)
+                pendingForget = nil
+            }
+            Button("Cancel", role: .cancel) { pendingForget = nil }
+        } message: { _ in
+            Text("Its trust and sync key are removed from this Mac. The other device keeps its own record until you forget this Mac there too.")
+        }
+        .alert(
+            "Sync Failed",
+            isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    // MARK: This Mac
+
+    private var thisMacSection: some View {
+        Section("This Mac") {
+            LabeledContent("Name", value: syncManager.deviceNameForDisplay)
+            LabeledContent("Platform", value: "macOS")
+            LabeledContent("Device ID") {
+                HStack(spacing: 6) {
+                    Text(syncManager.localDeviceID.isEmpty ? "Starting…" : String(syncManager.localDeviceID.prefix(8)).uppercased())
+                        .font(.body.monospaced())
+                        .textSelection(.enabled)
+                    if !syncManager.localDeviceID.isEmpty {
+                        Button {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(syncManager.localDeviceID, forType: .string)
+                        } label: {
+                            Image(systemName: "doc.on.doc")
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Copy the full device ID")
+                    }
+                }
+            }
+            LabeledContent("Sync Service") {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(syncManager.isRunning ? Color.green : Color.secondary)
+                        .frame(width: 7, height: 7)
+                    Text(syncManager.isRunning ? "Discoverable on the local network" : "Offline")
+                }
+            }
+        }
+    }
+
+    // MARK: Status
+
+    private var statusSection: some View {
+        Section("Status") {
+            if let status = syncManager.lastSyncStatus, !status.isEmpty {
+                Label(status, systemImage: "arrow.triangle.2.circlepath")
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("No sync has run yet on this Mac.")
+                    .foregroundStyle(.secondary)
+            }
+
+            if syncManager.isSyncing {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Syncing library and settings…")
+                }
+            }
+
+            let active = syncManager.pairedDevices.filter { syncManager.isRecentlyActive($0.id) }
+            if !active.isEmpty {
+                ForEach(active) { device in
+                    syncDeviceButton(device)
+                }
+            }
+        }
+    }
+
+    private func requestRow(_ session: PairingSession) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Image(systemName: session.platform == .iOS ? "iphone" : "laptopcomputer")
+                Text(session.peerName)
+                    .font(.headline)
+                Spacer()
+                Text(session.state.title)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if !session.verificationCode.isEmpty {
+                Text("Verification code \(session.verificationCode)")
+                    .font(.system(.body, design: .monospaced))
+                    .textSelection(.enabled)
+            }
+            if let error = session.error {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+            Text("Review this request in the OpenTune pairing window.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 2)
+    }
+
+    // MARK: Paired
+
+    private var pairedDevicesSection: some View {
+        Section("Paired Devices (\(syncManager.pairedDevices.count))") {
+            if syncManager.pairedDevices.isEmpty {
+                Text("No paired devices. Choose a nearby device below to start pairing.")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(syncManager.pairedDevices) { device in
+                    HStack(spacing: 10) {
+                        Image(systemName: device.platform == .iOS ? "iphone" : "laptopcomputer")
+                            .foregroundStyle(MacTheme.accent)
+                            .frame(width: 20)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
                                 Text(device.name)
-                                if let synced = device.lastSyncedAt {
-                                    Text("Last synced \(synced.formatted(date: .abbreviated, time: .shortened))")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
+                                Circle()
+                                    .fill(syncManager.isRecentlyActive(device.id) ? Color.green : Color.secondary)
+                                    .frame(width: 6, height: 6)
+                                Text(syncManager.isRecentlyActive(device.id) ? "Connected" : "Not nearby")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
                             }
-                            Spacer()
-                            Button("Unpair", role: .destructive) {
-                                syncManager.unpair(deviceID: device.id)
+                            if let synced = device.lastSyncedAt {
+                                Text("Last synced \(synced.formatted(date: .abbreviated, time: .shortened))")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Text("Paired \(device.pairedAt.formatted(date: .abbreviated, time: .omitted)) · Never synced")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
                             }
+                        }
+
+                        Spacer()
+
+                        syncDeviceButton(device)
+
+                        Button("Forget", role: .destructive) {
+                            pendingForget = device
                         }
                     }
                 }
             }
         }
-        .formStyle(.grouped)
+    }
+
+    private func syncDeviceButton(_ device: PairedDevice) -> some View {
+        Button {
+            syncingDeviceID = device.id
+            Task {
+                do {
+                    try await syncManager.syncNow(with: device.id)
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+                syncingDeviceID = nil
+            }
+        } label: {
+            if syncingDeviceID == device.id || syncManager.isSyncing {
+                ProgressView().controlSize(.small)
+            } else {
+                Text("Sync Now")
+            }
+        }
+        .disabled(syncingDeviceID != nil || syncManager.isSyncing)
+    }
+
+    // MARK: Nearby
+
+    private var nearbyDevicesSection: some View {
+        Section("Nearby Devices") {
+            if nearbyUnpaired.isEmpty {
+                HStack(spacing: 8) {
+                    if syncManager.isRunning {
+                        ProgressView().controlSize(.small)
+                    }
+                    Text(syncManager.isRunning ? "Looking for OpenTune devices…" : "Start the sync service to discover devices.")
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                ForEach(nearbyUnpaired) { peer in
+                    HStack(spacing: 10) {
+                        Image(systemName: peer.platform == .iOS ? "iphone" : "laptopcomputer")
+                            .foregroundStyle(.secondary)
+                            .frame(width: 20)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(peer.name)
+                            Text(peer.platform == .iOS ? "iPhone or iPad" : "Mac")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Pair") {
+                            _ = syncManager.requestPair(with: peer)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Preferences
+
+    private var preferencesSection: some View {
+        Section("Preferences") {
+            Toggle("Sync Settings", isOn: $settings.syncSettingsEnabled)
+            Text("Include playback speed, autoplay, animated backdrop and appearance preferences.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Toggle("Share What's Playing on This Mac", isOn: $settings.sharePresence)
+            Text("Paired devices can see the current track and playback position.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: Troubleshooting
+
+    private var troubleshootingSection: some View {
+        Section("Troubleshooting") {
+            HStack {
+                Button("Restart Sync Service") {
+                    syncManager.restart()
+                }
+                Spacer()
+                if copiedDiagnostics {
+                    Label("Copied", systemImage: "checkmark")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Button("Copy Diagnostics") {
+                    let diagnostics = """
+                    OpenTune Device Sync
+                    Device: \(syncManager.deviceNameForDisplay) (\(syncManager.localDeviceID))
+                    Service running: \(syncManager.isRunning)
+                    Paired devices: \(syncManager.pairedDevices.count)
+                    Discovered peers: \(syncManager.discoveredPeers.count)
+                    Active presences: \(syncManager.remotePresences.count)
+                    Last status: \(syncManager.lastSyncStatus ?? "none")
+                    """
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(diagnostics, forType: .string)
+                    copiedDiagnostics = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(2))
+                        copiedDiagnostics = false
+                    }
+                }
+            }
+            Text("Both devices must be on the same local network with OpenTune open and Local Network access allowed.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 }
 

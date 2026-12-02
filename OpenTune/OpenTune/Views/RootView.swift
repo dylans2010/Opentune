@@ -33,6 +33,7 @@ struct RootView: View {
     @PlayerHandle private var player
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var openShare: OpenShareCenter
+    @EnvironmentObject private var localSync: LocalSyncManager
     @AppStorage("transfer.onboardingShown") private var transferOnboardingShown = false
     @AppStorage("general.restoreSession") private var restoreSession = true
     @AppStorage("appearance.colorScheme") private var colorSchemeSetting = "system"
@@ -46,6 +47,7 @@ struct RootView: View {
         case playlist(id: String)
         case transfer(OpenShareCenter.Presentation)
         case onboarding
+        case pairing(requestID: String)
 
         var id: String {
             switch self {
@@ -53,6 +55,7 @@ struct RootView: View {
             case .playlist(let id): return "playlist-\(id)"
             case .transfer(let presentation): return "transfer-\(presentation.id.uuidString)"
             case .onboarding: return "onboarding"
+            case .pairing(let requestID): return "pairing-\(requestID)"
             }
         }
     }
@@ -72,8 +75,17 @@ struct RootView: View {
             .sheet(item: $activeSheet) { sheet in rootSheet(sheet) }
             .onChange(of: openShare.presentation?.id) { _, newID in
                 if newID != nil, let presentation = openShare.presentation {
+                    guard activeSheet == nil || isPairingSheet(activeSheet) == false else { return }
                     activeSheet = .transfer(presentation)
                 }
+            }
+            // Pairing is a window-level concern, not a Device Sync screen
+            // concern. Observe the session list at the app root so a request
+            // presents over Home, Search, Library, the player, or any other
+            // sheet, and so one that arrived before RootView appeared is not
+            // lost. Incoming requests outrank outgoing ones.
+            .onReceive(localSync.$pairingSessions) { sessions in
+                presentActivePairingRequest(in: sessions)
             }
             .onChange(of: activeSheetID) { oldID, _ in
                 if oldID?.hasPrefix("transfer-") == true {
@@ -187,7 +199,31 @@ struct RootView: View {
                 openShare.present()
             }
             .presentationDragIndicator(.visible)
+        case .pairing(let requestID):
+            DevicePairRequestView(requestID: requestID)
+                .environmentObject(localSync)
         }
+    }
+
+    private func isPairingSheet(_ sheet: RootSheet?) -> Bool {
+        if case .pairing = sheet { return true }
+        return false
+    }
+
+    /// Keeps exactly one global pairing sheet alive for the request that
+    /// currently needs attention. A terminal result stays until the user
+    /// closes it; a newer request replaces it.
+    private func presentActivePairingRequest(in sessions: [PairingSession]) {
+        let pending = sessions.first {
+            $0.direction == .incoming && !$0.state.isTerminal
+        } ?? sessions.first {
+            $0.direction == .outgoing && !$0.state.isTerminal
+        }
+        guard let pending else { return }
+        if case .pairing(let shown)? = activeSheet, shown == pending.id {
+            return
+        }
+        activeSheet = .pairing(requestID: pending.id)
     }
 
     /// Switches to the Search destination and asks it to focus its field.

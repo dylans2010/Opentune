@@ -14,6 +14,7 @@ public actor PairedDeviceStore {
     public let directory: URL
     private let devicesFile: URL
     private let identityFile: URL
+    private let secrets: any SyncSecretStore
 
     private var cachedIdentity: String?
     private var cachedDevices: [PairedDevice]?
@@ -25,11 +26,15 @@ public actor PairedDeviceStore {
             .appendingPathComponent("Sync", isDirectory: true)
     }
 
-    public init(directory: URL? = nil) {
+    public init(
+        directory: URL? = nil,
+        secrets: any SyncSecretStore = KeychainSyncSecretStore()
+    ) {
         let resolvedDir = directory ?? Self.defaultDirectory()
         self.directory = resolvedDir
         self.devicesFile = resolvedDir.appendingPathComponent("paired-devices.json")
         self.identityFile = resolvedDir.appendingPathComponent("device-identity.json")
+        self.secrets = secrets
     }
 
     public func localIdentity() -> String {
@@ -62,8 +67,25 @@ public actor PairedDeviceStore {
             cachedDevices = []
             return []
         }
-        cachedDevices = decoded
-        return decoded
+
+        // Migrate legacy plaintext secrets into the Keychain and hydrate the
+        // in-memory copies used for authentication.
+        var hydrated = decoded
+        var needsRewrite = false
+        for index in hydrated.indices {
+            let id = hydrated[index].id
+            if !decoded[index].sharedSecret.isEmpty {
+                secrets.setSecret(decoded[index].sharedSecret, for: id)
+                needsRewrite = true
+            } else if let stored = secrets.secret(for: id) {
+                hydrated[index].sharedSecret = stored
+            }
+        }
+        cachedDevices = hydrated
+        if needsRewrite {
+            persistDevices(hydrated)
+        }
+        return hydrated
     }
 
     public func device(id: String) -> PairedDevice? {
@@ -77,12 +99,16 @@ public actor PairedDeviceStore {
         } else {
             devices.append(device)
         }
+        if !device.sharedSecret.isEmpty {
+            secrets.setSecret(device.sharedSecret, for: device.id)
+        }
         persistDevices(devices)
     }
 
     public func remove(id: String) {
         var devices = pairedDevices()
         devices.removeAll { $0.id == id }
+        secrets.setSecret(nil, for: id)
         persistDevices(devices)
     }
 
@@ -98,7 +124,13 @@ public actor PairedDeviceStore {
         cachedDevices = devices
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let data = try? encoder.encode(devices) {
+        // Never write shared secrets to disk. The Keychain copy is authoritative.
+        let redacted = devices.map { device -> PairedDevice in
+            var copy = device
+            copy.sharedSecret = ""
+            return copy
+        }
+        if let data = try? encoder.encode(redacted) {
             try? data.write(to: devicesFile, options: .atomic)
         }
     }

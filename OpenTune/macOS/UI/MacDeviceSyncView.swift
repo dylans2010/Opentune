@@ -9,12 +9,6 @@ struct MacDeviceSyncView: View {
     @State private var syncingDeviceID: String?
     @State private var syncError: String?
 
-    @State private var outgoingPairPeer: DiscoveredSyncPeer?
-    @State private var outgoingPairPIN: String = ""
-
-    @State private var enteredPIN: String = ""
-    @State private var pinMismatchError: String?
-
     private var activePresences: [RemotePlaybackPresence] {
         syncManager.remotePresences.values
             .filter { $0.title != nil || $0.videoId != nil }
@@ -41,6 +35,7 @@ struct MacDeviceSyncView: View {
                 preferencesSection
             }
             .padding(MacSpacing.xl)
+            .padding(.bottom, 104)
             .frame(maxWidth: 920, alignment: .leading)
         }
         .background(MacTheme.background)
@@ -48,43 +43,6 @@ struct MacDeviceSyncView: View {
             if !syncManager.isRunning {
                 syncManager.start()
             }
-        }
-        .alert(
-            "Pairing with \(outgoingPairPeer?.name ?? "Device")",
-            isPresented: Binding(
-                get: { outgoingPairPeer != nil },
-                set: { if !$0 { outgoingPairPeer = nil } }
-            )
-        ) {
-            Button("OK", role: .cancel) {
-                outgoingPairPeer = nil
-            }
-        } message: {
-            Text("Confirm this 6-digit PIN on \(outgoingPairPeer?.name ?? "the other device"):\n\n\(outgoingPairPIN)")
-        }
-        .sheet(item: Binding(
-            get: { syncManager.incomingPairRequest },
-            set: { if $0 == nil { syncManager.rejectPairRequest() } }
-        )) { request in
-            IncomingPairRequestSheet(
-                request: request,
-                enteredPIN: $enteredPIN,
-                pinMismatchError: $pinMismatchError,
-                onAccept: {
-                    if enteredPIN.trimmingCharacters(in: .whitespacesAndNewlines) == request.pin {
-                        pinMismatchError = nil
-                        enteredPIN = ""
-                        syncManager.acceptPairRequest()
-                    } else {
-                        pinMismatchError = "The PIN does not match. Check the 6-digit code shown on \(request.peer.name)."
-                    }
-                },
-                onReject: {
-                    pinMismatchError = nil
-                    enteredPIN = ""
-                    syncManager.rejectPairRequest()
-                }
-            )
         }
     }
 
@@ -383,9 +341,7 @@ struct MacDeviceSyncView: View {
                             Spacer()
 
                             Button("Pair") {
-                                let pin = syncManager.requestPair(with: peer)
-                                outgoingPairPIN = pin
-                                outgoingPairPeer = peer
+                                _ = syncManager.requestPair(with: peer)
                             }
                             .buttonStyle(MacGlassButtonStyle(tint: MacTheme.accent.opacity(0.25)))
                         }
@@ -433,52 +389,5 @@ struct MacDeviceSyncView: View {
             }
             .macGlassCard(cornerRadius: MacRadius.md)
         }
-    }
-}
-
-private struct IncomingPairRequestSheet: View {
-    let request: LocalSyncTransport.IncomingPairRequest
-    @Binding var enteredPIN: String
-    @Binding var pinMismatchError: String?
-    let onAccept: () -> Void
-    let onReject: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: MacSpacing.md) {
-            HStack(spacing: MacSpacing.sm) {
-                Image(systemName: request.peer.platform == .iOS ? "iphone" : "laptopcomputer")
-                    .font(.title)
-                    .foregroundStyle(MacTheme.accent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Pair with \(request.peer.name)?")
-                        .font(MacType.cardTitle)
-                    Text("Enter the 6-digit PIN shown on \(request.peer.name) to confirm pairing.")
-                        .font(.subheadline)
-                        .foregroundStyle(MacTheme.subtle)
-                }
-            }
-
-            TextField("6-digit PIN", text: $enteredPIN)
-                .textFieldStyle(.roundedBorder)
-                .font(.title3.monospacedDigit())
-                .onSubmit(onAccept)
-
-            if let pinMismatchError {
-                Text(pinMismatchError)
-                    .font(.caption)
-                    .foregroundStyle(MacTheme.destructive)
-            }
-
-            HStack {
-                Spacer()
-                Button("Decline", role: .cancel, action: onReject)
-                Button("Pair", action: onAccept)
-                    .buttonStyle(.borderedProminent)
-                    .tint(MacTheme.accent)
-                    .disabled(enteredPIN.trimmingCharacters(in: .whitespacesAndNewlines).count != 6)
-            }
-        }
-        .padding(MacSpacing.lg)
-        .frame(width: 380)
     }
 }

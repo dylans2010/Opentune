@@ -9,7 +9,9 @@ final class LocalSyncManager: ObservableObject {
     @Published private(set) var discoveredPeers: [DiscoveredSyncPeer] = []
     @Published private(set) var pairedDevices: [PairedDevice] = []
     @Published private(set) var remotePresences: [String: RemotePlaybackPresence] = [:]
-    @Published private(set) var incomingPairRequest: LocalSyncTransport.IncomingPairRequest?
+    @Published private(set) var incomingPairRequest: PairingSession?
+    @Published private(set) var outgoingPairRequest: PairingSession?
+    @Published private(set) var pairingSessions: [PairingSession] = []
     @Published private(set) var isSyncing = false
     @Published private(set) var lastSyncMessage: String?
 
@@ -77,8 +79,12 @@ final class LocalSyncManager: ObservableObject {
             )
         }
 
+        transport.onMergeLibraryDocument = { [weak self] merged in
+            await self?.handleMergedDocument(merged)
+        }
+
         transport.onReceiveSyncPayload = { [weak self] payload in
-            await self?.handleIncomingPayload(payload)
+            await self?.applyRemoteSettings(payload)
         }
 
         Task { @MainActor [weak self] in
@@ -111,9 +117,25 @@ final class LocalSyncManager: ObservableObject {
 
     @discardableResult
     func requestPair(with peer: DiscoveredSyncPeer) -> String {
-        let pin = transport.requestPair(with: peer)
-        lastSyncMessage = "Pairing request sent to \(peer.name) (PIN \(pin))."
-        return pin
+        let requestID = transport.requestPair(with: peer)
+        lastSyncMessage = "Pairing request sent to \(peer.name)."
+        return requestID
+    }
+
+    func approvePairing(_ requestID: String) {
+        transport.approvePairing(requestID: requestID)
+    }
+
+    func rejectPairing(_ requestID: String) {
+        transport.rejectPairing(requestID: requestID)
+    }
+
+    func cancelPairing(_ requestID: String) {
+        transport.cancelPairing(requestID: requestID)
+    }
+
+    func pairingSession(id: String) -> PairingSession? {
+        transport.pairingSession(id: id)
     }
 
     func unpair(deviceID: String) {
@@ -156,6 +178,12 @@ final class LocalSyncManager: ObservableObject {
 
         transport.$incomingPairRequest
             .assign(to: &$incomingPairRequest)
+
+        transport.$outgoingPairRequest
+            .assign(to: &$outgoingPairRequest)
+
+        transport.$pairingSessions
+            .assign(to: &$pairingSessions)
 
         transport.$lastSyncStatus
             .compactMap { $0 }
@@ -260,14 +288,13 @@ final class LocalSyncManager: ObservableObject {
         )
     }
 
-    private func handleIncomingPayload(_ payload: SyncPayload) async {
+    private func handleMergedDocument(_ merged: LibraryDocument) async {
         guard let library else { return }
-        let store = library.intelligenceStore
-        let localDoc = LibraryDocument(snapshot: store.snapshot(recentLimit: 50))
-        let mergedDoc = LibrarySyncMerger.merge(local: localDoc, remote: payload.library)
-        store.applySyncDocument(mergedDoc)
+        library.intelligenceStore.applySyncDocument(merged)
         library.refreshAfterImport()
+    }
 
+    private func applyRemoteSettings(_ payload: SyncPayload) async {
         if syncSettingsEnabled,
            let coreSettings = payload.settings,
            let player,
@@ -280,7 +307,6 @@ final class LocalSyncManager: ObservableObject {
                 openShareStorage: openShareStorage
             )
         }
-
         lastSyncMessage = "Synced with \(payload.senderName)"
     }
 }

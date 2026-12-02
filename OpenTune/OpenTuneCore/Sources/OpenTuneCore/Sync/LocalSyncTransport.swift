@@ -1,4 +1,5 @@
 import Combine
+import CryptoKit
 import Foundation
 #if canImport(Network)
 import Network
@@ -12,23 +13,29 @@ public enum LocalSyncError: LocalizedError, Sendable {
     case connectionFailed(String)
     case unexpectedResponse
     case unauthorized
+    case timedOut
+    case pairingInProgress
 
     public var errorDescription: String? {
         switch self {
         case .notRunning:
-            return "Local sync transport is not running."
+            return "Local sync is not running."
         case .deviceNotPaired(let id):
             return "Device \(id) is not paired."
         case .peerUnavailable(let id):
-            return "Peer \(id) is not currently reachable on the local network."
+            return "The device \(id) is not reachable on the local network."
         case .invalidFrame:
             return "Received an invalid sync frame."
         case .connectionFailed(let reason):
             return "Sync connection failed: \(reason)"
         case .unexpectedResponse:
-            return "Received an unexpected response from peer."
+            return "Received an unexpected response from the other device."
         case .unauthorized:
-            return "Sync message failed authentication."
+            return "The other device could not be authenticated."
+        case .timedOut:
+            return "The other device did not respond in time."
+        case .pairingInProgress:
+            return "A pairing request is already waiting for approval."
         }
     }
 }
@@ -59,57 +66,70 @@ public enum LocalSyncFraming {
             guard buffer.count >= 4 + frameLength else {
                 break
             }
-            let payloadRange = buffer.index(buffer.startIndex, offsetBy: 4)..<buffer.index(buffer.startIndex, offsetBy: 4 + frameLength)
-            let payload = Data(buffer[payloadRange])
+            let start = buffer.index(buffer.startIndex, offsetBy: 4)
+            let end = buffer.index(start, offsetBy: frameLength)
+            let payload = Data(buffer[start..<end])
             buffer.removeFirst(4 + frameLength)
-            let message = try decoder.decode(SyncWireMessage.self, from: payload)
-            messages.append(message)
+            messages.append(try decoder.decode(SyncWireMessage.self, from: payload))
         }
 
         return messages
     }
 }
 
+/// Local-network pairing and library sync.
+///
+/// Pairing is a deterministic state machine: one request ID per attempt, one
+/// prompt per request, a single approval that advances the existing session,
+/// and no discovery restart. The six-digit code comes from an ephemeral X25519
+/// transcript, so both devices show the same code and a man-in-the-middle
+/// produces a mismatch.
 @MainActor
 public final class LocalSyncTransport: ObservableObject {
     public static let serviceType = "_opentune-sync._tcp"
 
-    public struct IncomingPairRequest: Identifiable, Sendable {
-        public let id: String
-        public let peer: DiscoveredSyncPeer
-        public let pin: String
-        private let responder: @Sendable (Bool) -> Void
-
-        public init(peer: DiscoveredSyncPeer, pin: String, responder: @escaping @Sendable (Bool) -> Void) {
-            self.id = peer.deviceID
-            self.peer = peer
-            self.pin = pin
-            self.responder = responder
-        }
-
-        public func accept() {
-            responder(true)
-        }
-
-        public func reject() {
-            responder(false)
-        }
-    }
-
     @Published public private(set) var discoveredPeers: [DiscoveredSyncPeer] = []
     @Published public private(set) var pairedDevices: [PairedDevice] = []
     @Published public private(set) var remotePresences: [String: RemotePlaybackPresence] = [:]
-    @Published public private(set) var incomingPairRequest: IncomingPairRequest?
+    @Published public private(set) var pairingSessions: [PairingSession] = []
+    @Published public private(set) var incomingPairRequest: PairingSession?
+    @Published public private(set) var outgoingPairRequest: PairingSession?
     @Published public private(set) var isRunning = false
     @Published public private(set) var lastSyncStatus: String?
+    @Published public private(set) var isSyncing = false
 
     public var onReceiveSyncPayload: (@Sendable (SyncPayload) async -> Void)?
+    /// Applies a merged document. The transport never writes the library itself.
+    public var onMergeLibraryDocument: (@Sendable (LibraryDocument) async -> Void)?
     public var localLibraryProvider: (@Sendable () async -> SyncPayload)?
+    public var autoSyncOnConnect = true
 
     private let store: PairedDeviceStore
     private var localDeviceID: String = ""
     private var localDeviceName: String = ""
     private var localPlatform: SyncDevicePlatform = .iOS
+
+    private var registry = PairingSessionRegistry()
+    private var outgoingPrivateKeys: [String: Curve25519.KeyAgreement.PrivateKey] = [:]
+    private var outgoingTranscripts: [String: Data] = [:]
+    private var outgoingPairingKeys: [String: SymmetricKey] = [:]
+    private var outgoingPeerKeys: [String: Data] = [:]
+    private var outgoingChannels: [String: SyncMessageChannel] = [:]
+
+    private var incomingPrivateKeys: [String: Curve25519.KeyAgreement.PrivateKey] = [:]
+    private var incomingSharedSecrets: [String: Data] = [:]
+    private var incomingTranscripts: [String: Data] = [:]
+    private var incomingPairingKeys: [String: SymmetricKey] = [:]
+    private var incomingConnections: [String: UncheckedConnectionBox] = [:]
+    private var cachedChallenges: [String: SyncWireMessage] = [:]
+    private var cachedResponses: [String: SyncWireMessage] = [:]
+    private var pairingTimeouts: [String: Task<Void, Never>] = [:]
+    /// Maps an inbound connection to the sync request it is serving so the
+    /// acknowledgement echoes the initiator's request ID.
+    private var pendingSyncRequestIDs: [ObjectIdentifier: String] = [:]
+
+    private var autoSyncedPeers: Set<String> = []
+    private var presenceThrottle: [String: Date] = [:]
 
     #if canImport(Network)
     private let networkQueue = DispatchQueue(label: "opentune.localsync.network")
@@ -146,63 +166,216 @@ public final class LocalSyncTransport: ObservableObject {
     public func stop() {
         isRunning = false
         incomingPairRequest = nil
+        outgoingPairRequest = nil
         #if canImport(Network)
         listener?.cancel()
         listener = nil
         browser?.cancel()
         browser = nil
-        for box in activeConnections.values {
-            box.connection.cancel()
-        }
+        for box in activeConnections.values { box.connection.cancel() }
+        for box in incomingConnections.values { box.connection.cancel() }
+        for channel in outgoingChannels.values { channel.close() }
         activeConnections.removeAll()
+        incomingConnections.removeAll()
+        outgoingChannels.removeAll()
         peerEndpoints.removeAll()
         #endif
+        for task in pairingTimeouts.values { task.cancel() }
+        pairingTimeouts.removeAll()
+        registry = PairingSessionRegistry()
+        pairingSessions = []
+        incomingPairRequest = nil
+        outgoingPairRequest = nil
+        outgoingPrivateKeys.removeAll()
+        outgoingTranscripts.removeAll()
+        outgoingPairingKeys.removeAll()
+        outgoingPeerKeys.removeAll()
+        incomingPrivateKeys.removeAll()
+        incomingSharedSecrets.removeAll()
+        incomingTranscripts.removeAll()
+        incomingPairingKeys.removeAll()
+        cachedChallenges.removeAll()
+        cachedResponses.removeAll()
+        pendingSyncRequestIDs.removeAll()
+        autoSyncedPeers.removeAll()
+        presenceThrottle.removeAll()
+        remotePresences.removeAll()
         discoveredPeers = []
     }
 
+    // MARK: - Pairing API
+
     @discardableResult
     public func requestPair(with peer: DiscoveredSyncPeer) -> String {
-        let pin = String(format: "%06d", Int.random(in: 0...999_999))
-        #if canImport(Network)
-        guard isRunning, let endpoint = peerEndpoints[peer.deviceID] else {
-            lastSyncStatus = "Peer \(peer.name) is unavailable for pairing."
-            return pin
+        let session = registry.beginOutgoing(
+            requestID: UUID().uuidString,
+            peerID: peer.deviceID,
+            peerName: peer.name,
+            platform: peer.platform
+        )
+        let requestID = session.id
+        publishPairing()
+        // A second tap must not restart a pairing that is already in flight.
+        // The state can already be .awaitingApproval by the time the user taps
+        // again, so the started-flow marker is the authoritative guard.
+        guard registry.session(requestID)?.state == .requestSent,
+              outgoingPrivateKeys[requestID] == nil else {
+            return requestID
         }
-        let deviceID = localDeviceID
-        let deviceName = localDeviceName
-        let platform = localPlatform
+        guard isRunning else {
+            failPairing(requestID, message: "Local sync is not running.")
+            return session.id
+        }
+        #if canImport(Network)
+        guard let endpoint = peerEndpoints[peer.deviceID] else {
+            failPairing(requestID, message: "\(peer.name) is not reachable right now.")
+            return session.id
+        }
+        let keyPair = PairingCrypto.makeKeyPair()
+        outgoingPrivateKeys[requestID] = keyPair.privateKey
+        schedulePairingTimeout(requestID)
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.runOutgoingPairing(
+                requestID: requestID,
+                peer: peer,
+                endpoint: endpoint,
+                publicKey: keyPair.publicKey
+            )
+        }
+        #else
+        failPairing(requestID, message: "Local networking is unavailable.")
+        #endif
+        return requestID
+    }
+
+    public func approvePairing(requestID: String) {
+        guard let session = registry.session(requestID),
+              session.direction == .incoming,
+              session.state == .awaitingApproval else { return }
+        #if canImport(Network)
+        guard let box = incomingConnections[requestID],
+              let transcript = incomingTranscripts[requestID],
+              let pairingKey = incomingPairingKeys[requestID] else {
+            failPairing(requestID, message: "The pairing connection closed before approval.")
+            return
+        }
+        let secret = SyncAuth.generateSharedSecret()
+        _ = registry.transition(requestID, to: .approved)
+        _ = registry.transition(requestID, to: .authenticating)
+        _ = registry.transition(requestID, to: .connecting)
+        publishPairing()
 
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
-                let response = try await self.sendAndReceiveOnce(
-                    to: endpoint,
-                    message: .pairRequest(deviceID: deviceID, name: deviceName, platform: platform, pin: pin)
+                let encrypted = try PairingCrypto.seal(
+                    Data(secret.utf8),
+                    key: pairingKey,
+                    authenticating: transcript
                 )
-                if case let .pairResponse(accepted, remoteID, remoteName, remotePlatform, secret) = response,
-                   accepted,
-                   let secret,
-                   !secret.isEmpty {
-                    let device = PairedDevice(
-                        id: remoteID,
-                        name: remoteName,
-                        platform: remotePlatform,
-                        pairedAt: Date(),
-                        lastSyncedAt: nil,
-                        sharedSecret: secret
-                    )
-                    await self.store.save(device)
-                    self.pairedDevices = await self.store.pairedDevices()
-                    self.lastSyncStatus = "Paired with \(remoteName)"
-                } else {
-                    self.lastSyncStatus = "Pairing rejected by \(peer.name)"
-                }
+                let response = SyncWireMessage.pairResponse(
+                    requestID: requestID,
+                    accepted: true,
+                    deviceID: self.localDeviceID,
+                    encryptedSecret: encrypted,
+                    error: nil
+                )
+                self.cachedResponses[requestID] = response
+                // The approval owns this connection now; a close transition
+                // must not turn a successful pairing into a failure.
+                self.incomingConnections.removeValue(forKey: requestID)
+                try await self.sendAndClose(response, on: box.connection)
+                let device = PairedDevice(
+                    id: session.peerID,
+                    name: session.peerName,
+                    platform: session.platform,
+                    pairedAt: Date(),
+                    lastSyncedAt: nil,
+                    sharedSecret: secret
+                )
+                await self.store.save(device)
+                self.pairedDevices = await self.store.pairedDevices()
+                _ = self.registry.transition(requestID, to: .paired)
+                self.lastSyncStatus = "Paired with \(session.peerName)"
+                self.finishPairingCleanup(requestID)
+                self.publishPairing()
+                self.scheduleAutoSyncAfterPairing(session.peerID)
             } catch {
-                self.lastSyncStatus = "Pairing failed: \(error.localizedDescription)"
+                self.failPairing(requestID, message: error.localizedDescription)
+            }
+        }
+        #else
+        failPairing(requestID, message: "Local networking is unavailable.")
+        #endif
+    }
+
+    public func rejectPairing(requestID: String) {
+        guard let session = registry.session(requestID) else { return }
+        _ = registry.transition(requestID, to: .rejected, error: "The request was declined.")
+        publishPairing()
+        #if canImport(Network)
+        if session.direction == .incoming, let box = incomingConnections.removeValue(forKey: requestID) {
+            let response = SyncWireMessage.pairResponse(
+                requestID: requestID,
+                accepted: false,
+                deviceID: localDeviceID,
+                encryptedSecret: nil,
+                error: "The request was declined."
+            )
+            cachedResponses[requestID] = response
+            Task { @MainActor [weak self] in
+                try? await self?.sendAndClose(response, on: box.connection)
+            }
+        } else if session.direction == .outgoing, let channel = outgoingChannels.removeValue(forKey: requestID) {
+            let cancel = SyncWireMessage.pairCancel(
+                requestID: requestID,
+                deviceID: localDeviceID,
+                reason: "The request was cancelled."
+            )
+            Task { @MainActor in
+                try? await channel.send(cancel, closeAfter: true)
             }
         }
         #endif
-        return pin
+        finishPairingCleanup(requestID)
+    }
+
+    public func cancelPairing(requestID: String) {
+        if let session = registry.session(requestID), !session.state.isTerminal {
+            _ = registry.transition(requestID, to: .cancelled, error: "Pairing was cancelled.")
+        }
+        publishPairing()
+        #if canImport(Network)
+        if let channel = outgoingChannels.removeValue(forKey: requestID) {
+            let cancel = SyncWireMessage.pairCancel(
+                requestID: requestID,
+                deviceID: localDeviceID,
+                reason: "Pairing was cancelled."
+            )
+            Task { @MainActor in
+                try? await channel.send(cancel, closeAfter: true)
+            }
+        }
+        if let box = incomingConnections.removeValue(forKey: requestID) {
+            let response = SyncWireMessage.pairResponse(
+                requestID: requestID,
+                accepted: false,
+                deviceID: localDeviceID,
+                encryptedSecret: nil,
+                error: "Pairing was cancelled."
+            )
+            Task { @MainActor [weak self] in
+                try? await self?.sendAndClose(response, on: box.connection)
+            }
+        }
+        #endif
+        finishPairingCleanup(requestID)
+    }
+
+    public func pairingSession(id: String) -> PairingSession? {
+        registry.session(id)
     }
 
     public func unpair(deviceID: String) {
@@ -211,44 +384,96 @@ public final class LocalSyncTransport: ObservableObject {
             guard let self else { return }
             await self.store.remove(id: deviceID)
             self.pairedDevices = await self.store.pairedDevices()
+            self.lastSyncStatus = "Device removed"
         }
     }
 
+    // MARK: - Sync
+
     public func syncNow(with deviceID: String) async throws {
         guard isRunning else { throw LocalSyncError.notRunning }
-        guard let device = await store.device(id: deviceID) else {
+        guard !isSyncing else { throw LocalSyncError.pairingInProgress }
+        guard let device = await store.device(id: deviceID), !device.sharedSecret.isEmpty else {
             throw LocalSyncError.deviceNotPaired(deviceID)
         }
         #if canImport(Network)
         guard let endpoint = peerEndpoints[deviceID] else {
             throw LocalSyncError.peerUnavailable(deviceID)
         }
-        let payload: SyncPayload
-        if let provider = localLibraryProvider {
-            payload = await provider()
-        } else {
-            payload = SyncPayload(
-                library: LibraryDocument(),
-                settings: nil,
-                sentAt: Date(),
-                senderName: localDeviceName,
-                senderDeviceID: localDeviceID
-            )
+        isSyncing = true
+        defer { isSyncing = false }
+
+        let localPayload = await currentPayload()
+        let channel = try await openChannel(to: endpoint)
+        defer { channel.close() }
+        let requestID = UUID().uuidString
+        let token = SyncAuth.token(
+            for: Data("sync-request|\(requestID)|\(localDeviceID)".utf8),
+            sharedSecret: device.sharedSecret
+        )
+        try await channel.send(.syncRequest(requestID: requestID, deviceID: localDeviceID, authToken: token))
+
+        let timeout = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(30))
+            guard !Task.isCancelled else { return }
+            channel.close()
+        }
+        defer { timeout.cancel() }
+
+        var merged: LibraryDocument?
+        var completed = false
+        for await message in channel.messages {
+            switch message {
+            case .syncPayload(let sealed, let senderID):
+                guard senderID == deviceID else { continue }
+                let remotePayload = try PairingCrypto.openSync(
+                    SyncPayload.self,
+                    from: sealed,
+                    sharedSecret: device.sharedSecret,
+                    purpose: "sync-payload"
+                )
+                let document = LibrarySyncMerger.merge(local: localPayload.library, remote: remotePayload.library)
+                merged = document
+                if let handler = onMergeLibraryDocument {
+                    await handler(document)
+                }
+                if let handler = onReceiveSyncPayload {
+                    await handler(SyncPayload(
+                        library: document,
+                        settings: remotePayload.settings,
+                        sentAt: Date(),
+                        senderName: remotePayload.senderName,
+                        senderDeviceID: remotePayload.senderDeviceID
+                    ))
+                }
+                let outgoing = SyncPayload(
+                    library: document,
+                    settings: localPayload.settings,
+                    sentAt: Date(),
+                    senderName: localDeviceName,
+                    senderDeviceID: localDeviceID
+                )
+                let sealedResponse = try PairingCrypto.sealSync(
+                    outgoing,
+                    sharedSecret: device.sharedSecret,
+                    purpose: "sync-payload"
+                )
+                try await channel.send(.syncPayload(sealedResponse, deviceID: localDeviceID))
+
+            case .syncAck(let ackID, _, let syncedAt):
+                guard ackID == requestID else { continue }
+                await store.markSynced(id: deviceID, date: syncedAt)
+                pairedDevices = await store.pairedDevices()
+                lastSyncStatus = "Synced with \(device.name)"
+                completed = true
+
+            default:
+                break
+            }
+            if completed { break }
         }
 
-        let authToken = SyncAuth.token(forDeviceID: localDeviceID, sharedSecret: device.sharedSecret)
-        let response = try await sendAndReceiveOnce(
-            to: endpoint,
-            message: .syncPayload(payload, authToken: authToken)
-        )
-        switch response {
-        case .syncAck(_, let syncedAt):
-            await store.markSynced(id: deviceID, date: syncedAt)
-            pairedDevices = await store.pairedDevices()
-            lastSyncStatus = "Synced with \(device.name)"
-        default:
-            throw LocalSyncError.unexpectedResponse
-        }
+        guard completed, merged != nil else { throw LocalSyncError.timedOut }
         #else
         throw LocalSyncError.peerUnavailable(deviceID)
         #endif
@@ -257,17 +482,319 @@ public final class LocalSyncTransport: ObservableObject {
     public func broadcastPresence(_ presence: RemotePlaybackPresence) {
         #if canImport(Network)
         guard isRunning else { return }
-        let devices = pairedDevices
-        for device in devices {
-            guard let endpoint = peerEndpoints[device.id] else { continue }
-            let token = SyncAuth.token(forDeviceID: presence.deviceID, sharedSecret: device.sharedSecret)
-            let message = SyncWireMessage.presence(presence, authToken: token)
-            sendOneWay(to: endpoint, message: message)
+        let now = Date()
+        if let last = presenceThrottle[presence.deviceID], now.timeIntervalSince(last) < 1.5 { return }
+        presenceThrottle[presence.deviceID] = now
+        for device in pairedDevices {
+            guard !device.sharedSecret.isEmpty, let endpoint = peerEndpoints[device.id] else { continue }
+            let token = presenceToken(for: presence, secret: device.sharedSecret)
+            sendOneWay(to: endpoint, message: .presence(presence, authToken: token))
         }
         #endif
     }
 
-    // MARK: - Network Implementation
+    // MARK: - Pairing internals
+
+    private func runOutgoingPairing(
+        requestID: String,
+        peer: DiscoveredSyncPeer,
+        endpoint: NWEndpoint,
+        publicKey: Data
+    ) async {
+        #if canImport(Network)
+        let channel: SyncMessageChannel
+        do {
+            channel = try await openChannel(to: endpoint)
+        } catch {
+            failPairing(requestID, message: error.localizedDescription)
+            return
+        }
+        outgoingChannels[requestID] = channel
+        do {
+            try await channel.send(.pairRequest(
+                requestID: requestID,
+                deviceID: localDeviceID,
+                name: localDeviceName,
+                platform: localPlatform,
+                publicKey: publicKey,
+                protocolVersion: PairingCrypto.protocolVersion
+            ))
+        } catch {
+            failPairing(requestID, message: error.localizedDescription)
+            return
+        }
+
+        var pairingKey: SymmetricKey?
+        var transcript: Data?
+
+        for await message in channel.messages {
+            switch message {
+            case .pairChallenge(let challengeID, _, let responderKey, let code, let version):
+                guard challengeID == requestID else { continue }
+                guard version == PairingCrypto.protocolVersion else {
+                    failPairing(requestID, message: "The other device needs an app update before pairing.")
+                    return
+                }
+                guard let privateKey = outgoingPrivateKeys[requestID] else { return }
+                do {
+                    let shared = try PairingCrypto.sharedSecret(privateKey: privateKey, peerPublicKey: responderKey)
+                    let transcriptValue = PairingCrypto.transcript(
+                        requestID: requestID,
+                        initiatorPublicKey: publicKey,
+                        responderPublicKey: responderKey
+                    )
+                    let key = PairingCrypto.pairingKey(sharedSecret: shared, transcript: transcriptValue)
+                    let derivedCode = PairingCrypto.verificationCode(pairingKey: key, transcript: transcriptValue)
+                    guard derivedCode == code else {
+                        failPairing(requestID, message: "The pairing code did not match. Try again on a network you trust.")
+                        return
+                    }
+                    pairingKey = key
+                    transcript = transcriptValue
+                    outgoingPeerKeys[requestID] = responderKey
+                    outgoingTranscripts[requestID] = transcriptValue
+                    outgoingPairingKeys[requestID] = key
+                    _ = registry.transition(requestID, to: .awaitingApproval, code: derivedCode)
+                    publishPairing()
+                    lastSyncStatus = "Compare code \(derivedCode) on both devices"
+                } catch {
+                    failPairing(requestID, message: error.localizedDescription)
+                    return
+                }
+
+            case .pairResponse(let responseID, let accepted, let remoteID, let encryptedSecret, let error):
+                guard responseID == requestID else { continue }
+                guard accepted else {
+                    let message = error ?? "\(peer.name) declined the request."
+                    _ = registry.transition(requestID, to: .rejected, error: message)
+                    lastSyncStatus = message
+                    finishPairingCleanup(requestID)
+                    publishPairing()
+                    channel.close()
+                    return
+                }
+                guard let pairingKey, let transcript else {
+                    failPairing(requestID, message: "The other device skipped key verification.")
+                    return
+                }
+                guard let encryptedSecret else {
+                    failPairing(requestID, message: "The other device did not send a secure key.")
+                    return
+                }
+                do {
+                    let opened = try PairingCrypto.open(encryptedSecret, key: pairingKey, authenticating: transcript)
+                    guard let secret = String(data: opened, encoding: .utf8), !secret.isEmpty else {
+                        failPairing(requestID, message: "The pairing key was invalid.")
+                        return
+                    }
+                    _ = registry.transition(requestID, to: .approved)
+                    _ = registry.transition(requestID, to: .authenticating)
+                    _ = registry.transition(requestID, to: .connecting)
+                    let device = PairedDevice(
+                        id: remoteID,
+                        name: peer.name,
+                        platform: peer.platform,
+                        pairedAt: Date(),
+                        lastSyncedAt: nil,
+                        sharedSecret: secret
+                    )
+                    await store.save(device)
+                    pairedDevices = await store.pairedDevices()
+                    _ = registry.transition(requestID, to: .paired)
+                    lastSyncStatus = "Paired with \(peer.name)"
+                    finishPairingCleanup(requestID)
+                    publishPairing()
+                    channel.close()
+                    scheduleAutoSyncAfterPairing(remoteID)
+                    return
+                } catch {
+                    failPairing(requestID, message: error.localizedDescription)
+                    return
+                }
+
+            case .pairCancel(let cancelID, _, let reason):
+                guard cancelID == requestID else { continue }
+                failPairing(requestID, message: reason ?? "The other device cancelled pairing.")
+                return
+
+            default:
+                break
+            }
+        }
+
+        if registry.session(requestID)?.state.isTerminal != true {
+            failPairing(requestID, message: "\(peer.name) closed the pairing connection.")
+        }
+        #endif
+    }
+
+    private func handlePairRequest(
+        _ message: SyncWireMessage,
+        on connection: NWConnection,
+        requestID: String,
+        peerID: String,
+        name: String,
+        platform: SyncDevicePlatform,
+        publicKey: Data,
+        version: Int
+    ) async {
+        guard version == PairingCrypto.protocolVersion else {
+            let response = SyncWireMessage.pairResponse(
+                requestID: requestID,
+                accepted: false,
+                deviceID: localDeviceID,
+                encryptedSecret: nil,
+                error: "This device needs an app update before pairing."
+            )
+            try? await sendAndClose(response, on: connection)
+            return
+        }
+
+        let keys = PairingCrypto.makeKeyPair()
+        do {
+            let shared = try PairingCrypto.sharedSecret(privateKey: keys.privateKey, peerPublicKey: publicKey)
+            let transcript = PairingCrypto.transcript(
+                requestID: requestID,
+                initiatorPublicKey: publicKey,
+                responderPublicKey: keys.publicKey
+            )
+            let pairingKey = PairingCrypto.pairingKey(sharedSecret: shared, transcript: transcript)
+            let code = PairingCrypto.verificationCode(pairingKey: pairingKey, transcript: transcript)
+
+            let registration = registry.receiveIncoming(
+                requestID: requestID,
+                peerID: peerID,
+                peerName: name,
+                platform: platform,
+                code: code
+            )
+            switch registration {
+            case .created:
+                incomingPrivateKeys[requestID] = keys.privateKey
+                incomingSharedSecrets[requestID] = shared
+                incomingTranscripts[requestID] = transcript
+                incomingPairingKeys[requestID] = pairingKey
+                incomingConnections[requestID] = UncheckedConnectionBox(connection)
+                let challenge = SyncWireMessage.pairChallenge(
+                    requestID: requestID,
+                    deviceID: localDeviceID,
+                    publicKey: keys.publicKey,
+                    verificationCode: code,
+                    protocolVersion: PairingCrypto.protocolVersion
+                )
+                cachedChallenges[requestID] = challenge
+                try await send(challenge, on: connection)
+                schedulePairingTimeout(requestID)
+                publishPairing()
+
+            case .duplicate:
+                if let cached = cachedResponses[requestID] {
+                    try? await sendAndClose(cached, on: connection)
+                } else if let cached = cachedChallenges[requestID] {
+                    try? await send(cached, on: connection)
+                } else {
+                    let response = SyncWireMessage.pairResponse(
+                        requestID: requestID,
+                        accepted: false,
+                        deviceID: localDeviceID,
+                        encryptedSecret: nil,
+                        error: "This request was already handled."
+                    )
+                    try? await sendAndClose(response, on: connection)
+                }
+
+            case .busy:
+                let response = SyncWireMessage.pairResponse(
+                    requestID: requestID,
+                    accepted: false,
+                    deviceID: localDeviceID,
+                    encryptedSecret: nil,
+                    error: "A pairing request is already waiting for approval on this device."
+                )
+                try? await sendAndClose(response, on: connection)
+            }
+        } catch {
+            let response = SyncWireMessage.pairResponse(
+                requestID: requestID,
+                accepted: false,
+                deviceID: localDeviceID,
+                encryptedSecret: nil,
+                error: error.localizedDescription
+            )
+            try? await sendAndClose(response, on: connection)
+        }
+    }
+
+    private func scheduleAutoSyncAfterPairing(_ peerID: String) {
+        guard autoSyncOnConnect, !peerID.isEmpty, peerID != localDeviceID else { return }
+        // Both sides finish pairing at nearly the same time; only one of them
+        // starts the first sync so the handshake is not raced.
+        guard localDeviceID < peerID else { return }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard let self, self.isRunning, !self.isSyncing else { return }
+            guard self.pairedDevices.contains(where: { $0.id == peerID }) else { return }
+            do {
+                try await self.syncNow(with: peerID)
+            } catch {
+                // Pairing succeeded even if the first sync has to wait for a
+                // later connection; do not surface this as a pairing failure.
+                self.lastSyncStatus = "Paired. Sync will run when the other device is reachable."
+            }
+        }
+    }
+
+    private func schedulePairingTimeout(_ requestID: String) {
+        pairingTimeouts[requestID]?.cancel()
+        pairingTimeouts[requestID] = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(120))
+            guard !Task.isCancelled, let self else { return }
+            guard let session = self.registry.session(requestID), !session.state.isTerminal else { return }
+            _ = self.registry.transition(
+                requestID,
+                to: .expired,
+                error: "The pairing request expired. Start a new pairing request."
+            )
+            self.lastSyncStatus = "Pairing request expired."
+            self.finishPairingCleanup(requestID)
+            self.publishPairing()
+        }
+    }
+
+    private func failPairing(_ requestID: String, message: String) {
+        guard let session = registry.session(requestID), !session.state.isTerminal else { return }
+        _ = registry.transition(requestID, to: .failed, error: message)
+        lastSyncStatus = message
+        publishPairing()
+        finishPairingCleanup(requestID)
+    }
+
+    private func finishPairingCleanup(_ requestID: String) {
+        pairingTimeouts[requestID]?.cancel()
+        pairingTimeouts.removeValue(forKey: requestID)
+        outgoingPrivateKeys.removeValue(forKey: requestID)
+        outgoingTranscripts.removeValue(forKey: requestID)
+        outgoingPairingKeys.removeValue(forKey: requestID)
+        outgoingPeerKeys.removeValue(forKey: requestID)
+        incomingPrivateKeys.removeValue(forKey: requestID)
+        incomingSharedSecrets.removeValue(forKey: requestID)
+        incomingTranscripts.removeValue(forKey: requestID)
+        incomingPairingKeys.removeValue(forKey: requestID)
+        if let channel = outgoingChannels.removeValue(forKey: requestID) {
+            channel.close()
+        }
+        if let box = incomingConnections.removeValue(forKey: requestID) {
+            box.connection.cancel()
+        }
+    }
+
+    private func publishPairing() {
+        pairingSessions = registry.sessions.values.sorted { $0.createdAt < $1.createdAt }
+        incomingPairRequest = registry.pendingIncoming
+        outgoingPairRequest = registry.pendingOutgoing
+    }
+
+    // MARK: - Network receive
 
     #if canImport(Network)
     private func startListener(deviceID: String, deviceName: String, platform: SyncDevicePlatform) {
@@ -279,6 +806,7 @@ public final class LocalSyncTransport: ObservableObject {
                 "deviceID": deviceID,
                 "name": deviceName,
                 "platform": platform.rawValue,
+                "version": String(PairingCrypto.protocolVersion),
             ])
             listener.service = NWListener.Service(name: deviceName, type: Self.serviceType, txtRecord: txt)
             listener.stateUpdateHandler = { [weak self] state in
@@ -296,7 +824,7 @@ public final class LocalSyncTransport: ObservableObject {
             listener.start(queue: networkQueue)
             self.listener = listener
         } catch {
-            lastSyncStatus = "Failed to start sync listener: \(error.localizedDescription)"
+            lastSyncStatus = "Failed to start the sync listener: \(error.localizedDescription)"
         }
     }
 
@@ -345,6 +873,38 @@ public final class LocalSyncTransport: ObservableObject {
         peers.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         self.peerEndpoints = endpoints
         self.discoveredPeers = peers
+
+        if autoSyncOnConnect {
+            let pairedIDs = Set(pairedDevices.map(\.id))
+            for (id, _) in endpoints where pairedIDs.contains(id) && !autoSyncedPeers.contains(id) {
+                guard localDeviceID < id else { continue }
+                autoSyncedPeers.insert(id)
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(2))
+                    guard let self, self.isRunning else { return }
+                    try? await self.syncNow(with: id)
+                }
+            }
+        }
+    }
+
+    private func incomingConnectionClosed(_ box: UncheckedConnectionBox) {
+        let requestIDs = incomingConnections.compactMap { key, value in
+            value === box ? key : nil
+        }
+        for requestID in requestIDs {
+            if let session = registry.session(requestID), !session.state.isTerminal {
+                _ = registry.transition(
+                    requestID,
+                    to: .failed,
+                    error: "The other device closed the pairing connection."
+                )
+                lastSyncStatus = "Pairing with \(session.peerName) was interrupted."
+                publishPairing()
+            }
+            finishPairingCleanup(requestID)
+        }
+        pendingSyncRequestIDs.removeValue(forKey: ObjectIdentifier(box.connection))
     }
 
     private func handleIncomingConnection(_ connection: NWConnection) {
@@ -358,6 +918,7 @@ public final class LocalSyncTransport: ObservableObject {
             case .failed, .cancelled:
                 Task { @MainActor [weak self] in
                     self?.activeConnections.removeValue(forKey: connectionID)
+                    self?.incomingConnectionClosed(box)
                 }
             default:
                 break
@@ -400,90 +961,171 @@ public final class LocalSyncTransport: ObservableObject {
 
     private func handleWireMessage(_ message: SyncWireMessage, on connection: NWConnection) async {
         switch message {
-        case .hello(let deviceID, let name, let platform):
+        case .hello(let deviceID, let name, let platform, _):
             if let existing = discoveredPeers.firstIndex(where: { $0.deviceID == deviceID }) {
                 discoveredPeers[existing].name = name
                 discoveredPeers[existing].platform = platform
             }
 
-        case .pairRequest(let deviceID, let name, let platform, let pin):
-            let peer = DiscoveredSyncPeer(id: deviceID, deviceID: deviceID, name: name, platform: platform)
-            let localID = self.localDeviceID
-            let localName = self.localDeviceName
-            let localPlat = self.localPlatform
-            incomingPairRequest = IncomingPairRequest(peer: peer, pin: pin) { [weak self] accepted in
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    self.incomingPairRequest = nil
-                    if accepted {
-                        let secret = SyncAuth.generateSharedSecret()
-                        let device = PairedDevice(
-                            id: deviceID,
-                            name: name,
-                            platform: platform,
-                            pairedAt: Date(),
-                            lastSyncedAt: nil,
-                            sharedSecret: secret
-                        )
-                        await self.store.save(device)
-                        self.pairedDevices = await self.store.pairedDevices()
-                        let reply = SyncWireMessage.pairResponse(
-                            accepted: true,
-                            deviceID: localID,
-                            name: localName,
-                            platform: localPlat,
-                            sharedSecret: secret
-                        )
-                        self.sendFrame(reply, on: connection)
-                        self.lastSyncStatus = "Paired with \(name)"
-                    } else {
-                        let reply = SyncWireMessage.pairResponse(
-                            accepted: false,
-                            deviceID: localID,
-                            name: localName,
-                            platform: localPlat,
-                            sharedSecret: nil
-                        )
-                        self.sendFrame(reply, on: connection)
-                    }
-                }
-            }
+        case .pairRequest(let requestID, let peerID, let name, let platform, let publicKey, let version):
+            await handlePairRequest(
+                message,
+                on: connection,
+                requestID: requestID,
+                peerID: peerID,
+                name: name,
+                platform: platform,
+                publicKey: publicKey,
+                version: version
+            )
 
-        case .pairResponse:
+        case .pairChallenge, .pairResponse:
             break
 
-        case .syncPayload(let payload, let authToken):
-            guard let device = await store.device(id: payload.senderDeviceID),
-                  SyncAuth.verify(token: authToken, deviceID: payload.senderDeviceID, sharedSecret: device.sharedSecret) else {
-                lastSyncStatus = "Rejected unauthorized sync from \(payload.senderName)"
+        case .pairCancel(let requestID, _, let reason):
+            guard let session = registry.session(requestID), session.direction == .incoming else { return }
+            if !session.state.isTerminal {
+                _ = registry.transition(
+                    requestID,
+                    to: session.state == .awaitingApproval ? .cancelled : .failed,
+                    error: reason ?? "The other device cancelled pairing."
+                )
+            }
+            finishPairingCleanup(requestID)
+            publishPairing()
+
+        case .syncRequest(let requestID, let peerID, let authToken):
+            guard let device = await store.device(id: peerID), !device.sharedSecret.isEmpty else {
                 connection.cancel()
                 return
             }
-            if let handler = onReceiveSyncPayload {
-                await handler(payload)
+            let requestData = Data("sync-request|\(requestID)|\(peerID)".utf8)
+            guard SyncAuth.verify(token: authToken, payload: requestData, sharedSecret: device.sharedSecret) else {
+                lastSyncStatus = "Rejected an unauthenticated sync request."
+                connection.cancel()
+                return
             }
-            let now = Date()
-            await store.markSynced(id: payload.senderDeviceID, date: now)
-            pairedDevices = await store.pairedDevices()
-            lastSyncStatus = "Received sync from \(payload.senderName)"
-            let ack = SyncWireMessage.syncAck(deviceID: localDeviceID, syncedAt: now)
-            sendFrame(ack, on: connection)
+            pendingSyncRequestIDs[ObjectIdentifier(connection)] = requestID
+            let payload = await currentPayload()
+            do {
+                let sealed = try PairingCrypto.sealSync(
+                    payload,
+                    sharedSecret: device.sharedSecret,
+                    purpose: "sync-payload"
+                )
+                try await send(.syncPayload(sealed, deviceID: localDeviceID), on: connection)
+            } catch {
+                lastSyncStatus = "Could not encrypt the sync response: \(error.localizedDescription)"
+                connection.cancel()
+            }
+
+        case .syncPayload(let sealed, let senderID):
+            guard let device = await store.device(id: senderID), !device.sharedSecret.isEmpty else {
+                connection.cancel()
+                return
+            }
+            do {
+                let remote = try PairingCrypto.openSync(
+                    SyncPayload.self,
+                    from: sealed,
+                    sharedSecret: device.sharedSecret,
+                    purpose: "sync-payload"
+                )
+                let local = await currentPayload()
+                let merged = LibrarySyncMerger.merge(local: local.library, remote: remote.library)
+                if let handler = onMergeLibraryDocument {
+                    await handler(merged)
+                }
+                if let handler = onReceiveSyncPayload {
+                    await handler(SyncPayload(
+                        library: merged,
+                        settings: remote.settings,
+                        sentAt: Date(),
+                        senderName: remote.senderName,
+                        senderDeviceID: remote.senderDeviceID
+                    ))
+                }
+                let now = Date()
+                await store.markSynced(id: senderID, date: now)
+                pairedDevices = await store.pairedDevices()
+                lastSyncStatus = "Received sync from \(remote.senderName)"
+                let ackID = pendingSyncRequestIDs.removeValue(forKey: ObjectIdentifier(connection))
+                    ?? UUID().uuidString
+                let ack = SyncWireMessage.syncAck(
+                    requestID: ackID,
+                    deviceID: localDeviceID,
+                    syncedAt: now
+                )
+                try await send(ack, on: connection)
+            } catch {
+                lastSyncStatus = "Rejected an invalid sync payload."
+                connection.cancel()
+            }
 
         case .syncAck:
             break
 
         case .presence(let presence, let authToken):
-            guard let device = await store.device(id: presence.deviceID),
-                  SyncAuth.verify(token: authToken, deviceID: presence.deviceID, sharedSecret: device.sharedSecret) else {
+            guard let device = await store.device(id: presence.deviceID), !device.sharedSecret.isEmpty else {
+                return
+            }
+            guard let data = try? presenceData(presence),
+                  SyncAuth.verify(token: authToken, payload: data, sharedSecret: device.sharedSecret) else {
                 return
             }
             remotePresences[presence.deviceID] = presence
         }
     }
 
-    private func sendFrame(_ message: SyncWireMessage, on connection: NWConnection) {
-        guard let data = try? LocalSyncFraming.encodeFrame(message) else { return }
-        connection.send(content: data, completion: .contentProcessed { _ in })
+    private func currentPayload() async -> SyncPayload {
+        if let provider = localLibraryProvider {
+            return await provider()
+        }
+        return SyncPayload(
+            library: LibraryDocument(),
+            settings: nil,
+            sentAt: Date(),
+            senderName: localDeviceName,
+            senderDeviceID: localDeviceID
+        )
+    }
+
+    private func presenceData(_ presence: RemotePlaybackPresence) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return try encoder.encode(presence)
+    }
+
+    private func presenceToken(for presence: RemotePlaybackPresence, secret: String) -> String {
+        guard let data = try? presenceData(presence) else { return "" }
+        return SyncAuth.token(for: data, sharedSecret: secret)
+    }
+
+    private func send(_ message: SyncWireMessage, on connection: NWConnection) async throws {
+        let data = try LocalSyncFraming.encodeFrame(message)
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            connection.send(content: data, completion: .contentProcessed { error in
+                if let error {
+                    continuation.resume(throwing: LocalSyncError.connectionFailed(error.localizedDescription))
+                } else {
+                    continuation.resume()
+                }
+            })
+        }
+    }
+
+    private func sendAndClose(_ message: SyncWireMessage, on connection: NWConnection) async throws {
+        let data = try LocalSyncFraming.encodeFrame(message)
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            connection.send(content: data, isComplete: true, completion: .contentProcessed { error in
+                if let error {
+                    continuation.resume(throwing: LocalSyncError.connectionFailed(error.localizedDescription))
+                } else {
+                    continuation.resume()
+                }
+                connection.cancel()
+            })
+        }
     }
 
     private func sendOneWay(to endpoint: NWEndpoint, message: SyncWireMessage) {
@@ -492,7 +1134,7 @@ public final class LocalSyncTransport: ObservableObject {
         connection.stateUpdateHandler = { state in
             switch state {
             case .ready:
-                connection.send(content: data, completion: .contentProcessed { _ in
+                connection.send(content: data, isComplete: true, completion: .contentProcessed { _ in
                     connection.cancel()
                 })
             case .failed:
@@ -504,77 +1146,133 @@ public final class LocalSyncTransport: ObservableObject {
         connection.start(queue: networkQueue)
     }
 
-    private func sendAndReceiveOnce(to endpoint: NWEndpoint, message: SyncWireMessage) async throws -> SyncWireMessage {
-        let frameData = try LocalSyncFraming.encodeFrame(message)
+    private func openChannel(to endpoint: NWEndpoint) async throws -> SyncMessageChannel {
         let connection = NWConnection(to: endpoint, using: .tcp)
-        let queue = networkQueue
+        let channel = SyncMessageChannel(connection: connection)
+        try await channel.connect(on: networkQueue)
+        return channel
+    }
+    #endif
+}
 
-        return try await withCheckedThrowingContinuation { continuation in
-            let stateBox = SingleShotContinuationBox(continuation: continuation)
-            let bufferBox = ReceiveBufferBox()
+#if canImport(Network)
+/// One framed message stream over one NWConnection. Used for client-initiated
+/// pairing and sync exchanges where more than one reply is expected.
+private final class SyncMessageChannel: @unchecked Sendable {
+    let connection: NWConnection
+    let messages: AsyncStream<SyncWireMessage>
+    private let continuation: AsyncStream<SyncWireMessage>.Continuation
+    private let bufferBox = ReceiveBufferBox()
+    private let lock = NSLock()
+    private var finished = false
 
+    init(connection: NWConnection) {
+        self.connection = connection
+        var localContinuation: AsyncStream<SyncWireMessage>.Continuation!
+        self.messages = AsyncStream { localContinuation = $0 }
+        self.continuation = localContinuation
+    }
+
+    func connect(on queue: DispatchQueue) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let box = ConnectionReadyBox(continuation: continuation)
             connection.stateUpdateHandler = { state in
                 switch state {
                 case .ready:
-                    connection.send(content: frameData, completion: .contentProcessed { error in
-                        if let error {
-                            connection.cancel()
-                            stateBox.resume(throwing: LocalSyncError.connectionFailed(error.localizedDescription))
-                            return
-                        }
-                        Self.readSingleResponse(on: connection, bufferBox: bufferBox, stateBox: stateBox)
-                    })
+                    box.resume()
                 case .failed(let error):
-                    connection.cancel()
-                    stateBox.resume(throwing: LocalSyncError.connectionFailed(error.localizedDescription))
+                    box.resume(throwing: LocalSyncError.connectionFailed(error.localizedDescription))
                 case .cancelled:
-                    stateBox.resume(throwing: LocalSyncError.connectionFailed("Connection cancelled"))
+                    box.resume(throwing: LocalSyncError.connectionFailed("The connection was cancelled."))
                 default:
                     break
                 }
             }
             connection.start(queue: queue)
+            receiveNext()
         }
     }
 
-    private nonisolated static func readSingleResponse(
-        on connection: NWConnection,
-        bufferBox: ReceiveBufferBox,
-        stateBox: SingleShotContinuationBox
-    ) {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, isComplete, error in
+    func send(_ message: SyncWireMessage, closeAfter: Bool = false) async throws {
+        let data = try LocalSyncFraming.encodeFrame(message)
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            connection.send(content: data, isComplete: closeAfter, completion: .contentProcessed { error in
+                if let error {
+                    continuation.resume(throwing: LocalSyncError.connectionFailed(error.localizedDescription))
+                } else {
+                    continuation.resume()
+                }
+                if closeAfter {
+                    self.connection.cancel()
+                }
+            })
+        }
+    }
+
+    func close() {
+        finish()
+        connection.cancel()
+    }
+
+    private func finish() {
+        lock.lock()
+        guard !finished else {
+            lock.unlock()
+            return
+        }
+        finished = true
+        lock.unlock()
+        continuation.finish()
+    }
+
+    private func receiveNext() {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, isComplete, error in
+            guard let self else { return }
             if let data, !data.isEmpty {
                 do {
-                    let messages = try bufferBox.appendAndDecode(data)
-                    if let first = messages.first {
-                        connection.cancel()
-                        stateBox.resume(returning: first)
-                        return
+                    for message in try self.bufferBox.appendAndDecode(data) {
+                        self.continuation.yield(message)
                     }
                 } catch {
-                    connection.cancel()
-                    stateBox.resume(throwing: error)
+                    self.finish()
+                    self.connection.cancel()
                     return
                 }
             }
-
-            if let error {
-                connection.cancel()
-                stateBox.resume(throwing: LocalSyncError.connectionFailed(error.localizedDescription))
+            if isComplete || error != nil {
+                self.finish()
                 return
             }
-
-            if isComplete {
-                connection.cancel()
-                stateBox.resume(throwing: LocalSyncError.unexpectedResponse)
-                return
-            }
-
-            readSingleResponse(on: connection, bufferBox: bufferBox, stateBox: stateBox)
+            self.receiveNext()
         }
     }
-    #endif
 }
+
+private final class ConnectionReadyBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Error>?
+
+    init(continuation: CheckedContinuation<Void, Error>) {
+        self.continuation = continuation
+    }
+
+    func resume() {
+        lock.lock()
+        let cont = continuation
+        continuation = nil
+        lock.unlock()
+        cont?.resume()
+    }
+
+    func resume(throwing error: Error) {
+        lock.lock()
+        let cont = continuation
+        continuation = nil
+        lock.unlock()
+        cont?.resume(throwing: error)
+    }
+}
+#endif
 
 private final class ReceiveBufferBox: @unchecked Sendable {
     private let lock = NSLock()
@@ -585,31 +1283,6 @@ private final class ReceiveBufferBox: @unchecked Sendable {
         defer { lock.unlock() }
         buffer.append(chunk)
         return try LocalSyncFraming.decodeFrames(from: &buffer)
-    }
-}
-
-private final class SingleShotContinuationBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<SyncWireMessage, Error>?
-
-    init(continuation: CheckedContinuation<SyncWireMessage, Error>) {
-        self.continuation = continuation
-    }
-
-    func resume(returning value: SyncWireMessage) {
-        lock.lock()
-        let cont = continuation
-        continuation = nil
-        lock.unlock()
-        cont?.resume(returning: value)
-    }
-
-    func resume(throwing error: Error) {
-        lock.lock()
-        let cont = continuation
-        continuation = nil
-        lock.unlock()
-        cont?.resume(throwing: error)
     }
 }
 

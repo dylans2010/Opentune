@@ -7,8 +7,11 @@ final class MacLocalSyncManager: ObservableObject {
     @Published private(set) var discoveredPeers: [DiscoveredSyncPeer] = []
     @Published private(set) var pairedDevices: [PairedDevice] = []
     @Published private(set) var remotePresences: [String: RemotePlaybackPresence] = [:]
-    @Published private(set) var incomingPairRequest: LocalSyncTransport.IncomingPairRequest?
+    @Published private(set) var incomingPairRequest: PairingSession?
+    @Published private(set) var outgoingPairRequest: PairingSession?
+    @Published private(set) var pairingSessions: [PairingSession] = []
     @Published private(set) var isRunning: Bool = false
+    @Published private(set) var isSyncing: Bool = false
     @Published private(set) var lastSyncStatus: String?
 
     let transport: LocalSyncTransport
@@ -18,7 +21,7 @@ final class MacLocalSyncManager: ObservableObject {
     private let settings: MacSettingsStore
     private let deviceName: String
 
-    private var localDeviceID: String = ""
+    @Published private(set) var localDeviceID: String = ""
     private var cancellables: Set<AnyCancellable> = []
     private var lastBroadcastedVideoId: String?
     private var lastBroadcastedIsPlaying: Bool?
@@ -55,6 +58,25 @@ final class MacLocalSyncManager: ObservableObject {
         transport.stop()
     }
 
+    func restart() {
+        transport.stop()
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard let self else { return }
+            if self.localDeviceID.isEmpty {
+                self.localDeviceID = await self.deviceStore.localIdentity()
+            }
+            self.transport.start(deviceName: self.deviceName, platform: .macOS)
+        }
+    }
+
+    var deviceNameForDisplay: String { deviceName }
+
+    func isRecentlyActive(_ deviceID: String) -> Bool {
+        guard let presence = remotePresences[deviceID] else { return false }
+        return Date().timeIntervalSince(presence.updatedAt) < 45
+    }
+
     @discardableResult
     func requestPair(with peer: DiscoveredSyncPeer) -> String {
         transport.requestPair(with: peer)
@@ -68,12 +90,20 @@ final class MacLocalSyncManager: ObservableObject {
         try await transport.syncNow(with: deviceID)
     }
 
-    func acceptPairRequest() {
-        incomingPairRequest?.accept()
+    func approvePairing(_ requestID: String) {
+        transport.approvePairing(requestID: requestID)
     }
 
-    func rejectPairRequest() {
-        incomingPairRequest?.reject()
+    func rejectPairing(_ requestID: String) {
+        transport.rejectPairing(requestID: requestID)
+    }
+
+    func cancelPairing(_ requestID: String) {
+        transport.cancelPairing(requestID: requestID)
+    }
+
+    func pairingSession(id: String) -> PairingSession? {
+        transport.pairingSession(id: id)
     }
 
     // MARK: - Private
@@ -87,8 +117,14 @@ final class MacLocalSyncManager: ObservableObject {
             .assign(to: &$remotePresences)
         transport.$incomingPairRequest
             .assign(to: &$incomingPairRequest)
+        transport.$outgoingPairRequest
+            .assign(to: &$outgoingPairRequest)
+        transport.$pairingSessions
+            .assign(to: &$pairingSessions)
         transport.$isRunning
             .assign(to: &$isRunning)
+        transport.$isSyncing
+            .assign(to: &$isSyncing)
         transport.$lastSyncStatus
             .assign(to: &$lastSyncStatus)
     }
@@ -117,17 +153,20 @@ final class MacLocalSyncManager: ObservableObject {
             }
         }
 
+        transport.onMergeLibraryDocument = { [weak self] merged in
+            await MainActor.run {
+                guard let self else { return }
+                self.library.applyMergedLibraryDocument(merged)
+                self.library.refresh()
+            }
+        }
+
         transport.onReceiveSyncPayload = { [weak self] payload in
             await MainActor.run {
                 guard let self else { return }
-                let localDoc = self.library.currentSyncDocument()
-                let merged = LibrarySyncMerger.merge(local: localDoc, remote: payload.library)
-                self.library.applyMergedLibraryDocument(merged)
-
                 if self.settings.syncSettingsEnabled, let remoteSettings = payload.settings {
                     self.settings.applyBackupSnapshot(remoteSettings)
                 }
-                self.library.refresh()
             }
         }
     }

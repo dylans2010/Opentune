@@ -335,9 +335,15 @@ struct MacPlayerView: View {
             Button {
                 player.toggle()
             } label: {
-                Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.system(size: 54, weight: .semibold))
-                    .foregroundStyle(MacTheme.primaryText)
+                if player.isLoading {
+                    ProgressView()
+                        .controlSize(.regular)
+                        .frame(width: 54, height: 54)
+                } else {
+                    Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                        .font(.system(size: 54, weight: .semibold))
+                        .foregroundStyle(MacTheme.primaryText)
+                }
             }
             .buttonStyle(.plain)
             .help(player.isPlaying ? "Pause" : "Play")

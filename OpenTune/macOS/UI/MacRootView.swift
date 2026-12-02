@@ -102,6 +102,7 @@ struct MacRootView: View {
         }
         .onAppear {
             MacAccentStore.shared.reloadFromDefaults()
+            MacPairingSheetPresenter.shared.start(syncManager: syncManager)
         }
     }
 
@@ -461,11 +462,18 @@ private struct MacBottomPlayerBar: View {
             Button {
                 player.togglePlayPause()
             } label: {
-                Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.system(size: 30, weight: .semibold))
-                    .foregroundStyle(MacTheme.primaryText)
+                if player.isLoading {
+                    ProgressView()
+                        .controlSize(.small)
+                        .frame(width: 30, height: 30)
+                } else {
+                    Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                        .font(.system(size: 30, weight: .semibold))
+                        .foregroundStyle(MacTheme.primaryText)
+                }
             }
             .buttonStyle(.plain)
+            .disabled(player.isLoading)
             .help(player.isPlaying ? "Pause" : "Play")
 
             Button {
