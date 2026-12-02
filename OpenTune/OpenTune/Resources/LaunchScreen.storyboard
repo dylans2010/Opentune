@@ -17,29 +17,50 @@
                         <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
-                            <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" alignment="center" spacing="14" translatesAutoresizingMaskIntoConstraints="NO" id="stk-10-ctr">
-                                <rect key="frame" x="76.666666666666686" y="346" width="240" height="160"/>
+                            <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" alignment="center" spacing="20" translatesAutoresizingMaskIntoConstraints="NO" id="stk-10-hero">
+                                <rect key="frame" x="76.666666666666686" y="317" width="240" height="182"/>
                                 <subviews>
-                                    <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="waveform.circle.fill" catalog="system" translatesAutoresizingMaskIntoConstraints="NO" id="img-20-ico">
-                                        <rect key="frame" x="74" y="0.6666666666666643" width="92" height="90.666666666666686"/>
-                                        <color key="tintColor" name="AccentColor"/>
+                                    <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="vw-20-emblem">
+                                        <rect key="frame" x="68" y="0.0" width="104" height="104"/>
+                                        <subviews>
+                                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="app.fill" catalog="system" translatesAutoresizingMaskIntoConstraints="NO" id="img-20-squircle">
+                                                <rect key="frame" x="0.0" y="0.0" width="104" height="104"/>
+                                                <color key="tintColor" name="AccentColor"/>
+                                            </imageView>
+                                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="waveform" catalog="system" translatesAutoresizingMaskIntoConstraints="NO" id="img-21-glyph">
+                                                <rect key="frame" x="26" y="26" width="52" height="52"/>
+                                                <color key="tintColor" white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+                                                <preferredSymbolConfiguration key="preferredSymbolConfiguration" configurationType="pointSize" pointSize="42" weight="semibold"/>
+                                                <constraints>
+                                                    <constraint firstAttribute="width" constant="52" id="con-glyph-w"/>
+                                                    <constraint firstAttribute="height" constant="52" id="con-glyph-h"/>
+                                                </constraints>
+                                            </imageView>
+                                        </subviews>
+                                        <color key="backgroundColor" white="0.0" alpha="0.0" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
                                         <constraints>
-                                            <constraint firstAttribute="width" constant="92" id="con-w-92"/>
-                                            <constraint firstAttribute="height" constant="92" id="con-h-92"/>
+                                            <constraint firstAttribute="width" constant="104" id="con-emb-w"/>
+                                            <constraint firstAttribute="height" constant="104" id="con-emb-h"/>
+                                            <constraint firstItem="img-20-squircle" firstAttribute="top" secondItem="vw-20-emblem" secondAttribute="top" id="con-sq-top"/>
+                                            <constraint firstItem="img-20-squircle" firstAttribute="leading" secondItem="vw-20-emblem" secondAttribute="leading" id="con-sq-ld"/>
+                                            <constraint firstAttribute="trailing" secondItem="img-20-squircle" secondAttribute="trailing" id="con-sq-tr"/>
+                                            <constraint firstAttribute="bottom" secondItem="img-20-squircle" secondAttribute="bottom" id="con-sq-bt"/>
+                                            <constraint firstItem="img-21-glyph" firstAttribute="centerX" secondItem="vw-20-emblem" secondAttribute="centerX" id="con-glyph-cx"/>
+                                            <constraint firstItem="img-21-glyph" firstAttribute="centerY" secondItem="vw-20-emblem" secondAttribute="centerY" id="con-glyph-cy"/>
                                         </constraints>
-                                    </imageView>
-                                    <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" alignment="center" spacing="4" translatesAutoresizingMaskIntoConstraints="NO" id="stk-30-txt">
-                                        <rect key="frame" x="30" y="106" width="180" height="54"/>
+                                    </view>
+                                    <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" alignment="center" spacing="6" translatesAutoresizingMaskIntoConstraints="NO" id="stk-30-txt">
+                                        <rect key="frame" x="20" y="124" width="200" height="58"/>
                                         <subviews>
                                             <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="OpenTune" textAlignment="center" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="lbl-40-ttl">
-                                                <rect key="frame" x="15.333333333333329" y="0.0" width="149.33333333333337" height="36"/>
-                                                <fontDescription key="fontDescription" type="boldSystem" pointSize="30"/>
-                                                <nil key="textColor"/>
+                                                <rect key="frame" x="20" y="0.0" width="160" height="38"/>
+                                                <fontDescription key="fontDescription" type="boldSystem" pointSize="32"/>
+                                                <color key="textColor" systemColor="labelColor"/>
                                                 <nil key="highlightedColor"/>
                                             </label>
-                                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Hi-Res Music &amp; Lyrics" textAlignment="center" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="lbl-50-sub">
-                                                <rect key="frame" x="17" y="40" width="146" height="14"/>
-                                                <fontDescription key="fontDescription" type="system" weight="medium" pointSize="13"/>
+                                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Hi-Res Music • Lyrics • Radio" textAlignment="center" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="lbl-50-sub">
+                                                <rect key="frame" x="6" y="44" width="188" height="14"/>
+                                                <fontDescription key="fontDescription" type="system" weight="medium" pointSize="14"/>
                                                 <color key="textColor" systemColor="secondaryLabelColor"/>
                                                 <nil key="highlightedColor"/>
                                             </label>
@@ -47,14 +68,35 @@
                                     </stackView>
                                 </subviews>
                             </stackView>
+                            <stackView opaque="NO" contentMode="scaleToFill" alignment="center" spacing="6" translatesAutoresizingMaskIntoConstraints="NO" id="stk-60-foot">
+                                <rect key="frame" x="148.66666666666666" y="778" width="96" height="16"/>
+                                <subviews>
+                                    <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="music.note" catalog="system" translatesAutoresizingMaskIntoConstraints="NO" id="img-62-note">
+                                        <rect key="frame" x="0.0" y="1" width="13" height="14"/>
+                                        <color key="tintColor" name="AccentColor"/>
+                                        <constraints>
+                                            <constraint firstAttribute="width" constant="13" id="con-note-w"/>
+                                            <constraint firstAttribute="height" constant="13" id="con-note-h"/>
+                                        </constraints>
+                                    </imageView>
+                                    <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Hi-Res Audio" textAlignment="center" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="lbl-63-foot">
+                                        <rect key="frame" x="19" y="1" width="77" height="14"/>
+                                        <fontDescription key="fontDescription" type="system" weight="semibold" pointSize="12"/>
+                                        <color key="textColor" systemColor="secondaryLabelColor"/>
+                                        <nil key="highlightedColor"/>
+                                    </label>
+                                </subviews>
+                            </stackView>
                         </subviews>
                         <viewLayoutGuide key="safeArea" id="Bcu-3y-fUS"/>
                         <color key="backgroundColor" systemColor="systemBackgroundColor"/>
                         <constraints>
-                            <constraint firstItem="stk-10-ctr" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="con-cx-01"/>
-                            <constraint firstItem="stk-10-ctr" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="con-cy-01"/>
-                            <constraint firstItem="stk-10-ctr" firstAttribute="leading" relation="greaterThanOrEqual" secondItem="Bcu-3y-fUS" secondAttribute="leading" constant="24" id="con-ld-01"/>
-                            <constraint firstItem="Bcu-3y-fUS" firstAttribute="trailing" relation="greaterThanOrEqual" secondItem="stk-10-ctr" secondAttribute="trailing" constant="24" id="con-tr-01"/>
+                            <constraint firstItem="stk-10-hero" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="con-cx-01"/>
+                            <constraint firstItem="stk-10-hero" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" constant="-18" id="con-cy-01"/>
+                            <constraint firstItem="stk-10-hero" firstAttribute="leading" relation="greaterThanOrEqual" secondItem="Bcu-3y-fUS" secondAttribute="leading" constant="24" id="con-ld-01"/>
+                            <constraint firstItem="Bcu-3y-fUS" firstAttribute="trailing" relation="greaterThanOrEqual" secondItem="stk-10-hero" secondAttribute="trailing" constant="24" id="con-tr-01"/>
+                            <constraint firstItem="stk-60-foot" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="con-foot-cx"/>
+                            <constraint firstItem="Bcu-3y-fUS" firstAttribute="bottom" secondItem="stk-60-foot" secondAttribute="bottom" constant="24" id="con-foot-bt"/>
                         </constraints>
                     </view>
                 </viewController>
@@ -64,10 +106,15 @@
         </scene>
     </scenes>
     <resources>
-        <image name="waveform.circle.fill" catalog="system" width="128" height="123"/>
+        <image name="app.fill" catalog="system" width="128" height="114"/>
+        <image name="music.note" catalog="system" width="96" height="128"/>
+        <image name="waveform" catalog="system" width="125" height="128"/>
         <namedColor name="AccentColor">
             <color red="0.98039215686274506" green="0.17647058823529413" blue="0.33333333333333331" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
         </namedColor>
+        <systemColor name="labelColor">
+            <color white="0.0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+        </systemColor>
         <systemColor name="secondaryLabelColor">
             <color red="0.23529411759999999" green="0.23529411759999999" blue="0.26274509800000001" alpha="0.59999999999999998" colorSpace="custom" customColorSpace="sRGB"/>
         </systemColor>

@@ -264,6 +264,7 @@ struct SearchView: View {
                     }
                 }
             }
+            .presentationDetents([.medium])
         }
         .sheet(item: $selectedBrowseShelf) { shelf in
             ShelfFullListView(title: shelf.title, items: shelf.items) { item in
@@ -300,7 +301,7 @@ struct SearchView: View {
                     Haptics.selection()
                     showAskForMusic = true
                 } label: {
-                    Label("Ask for Music", systemImage: "apple.intelligence")
+                    IntelligenceSymbol(size: 18)
                 }
                 .accessibilityLabel("Ask for Music")
                 .accessibilityIdentifier("search-ask-for-music")
@@ -545,8 +546,6 @@ struct SearchView: View {
 
     @ViewBuilder
     private var discoverBrowseSections: some View {
-        discoverRow { askSection }
-        discoverRow { radioEntry }
         discoverRow { MoodStationsSection() }
         if personalizationEnabled {
             if !library.intelligentMixes.isEmpty {
@@ -564,42 +563,6 @@ struct SearchView: View {
         if !offlineMixes.mixes.isEmpty {
             discoverRow { OfflineMixSection() }
         }
-    }
-
-    private var radioEntry: some View {
-        Button {
-            Haptics.selection()
-            openRoute?(.radio)
-        } label: {
-            HStack(spacing: AppSpacing.md) {
-                Image(systemName: "dot.radiowaves.left.and.right")
-                    .font(.title2)
-                    .foregroundStyle(AppTheme.textAccent)
-                    .frame(width: 44, height: 44)
-                    .background(
-                        AppTheme.accent.opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
-                    )
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Radio")
-                        .font(.headline)
-                        .foregroundStyle(AppTheme.primaryText)
-                    Text("Live stations from around the world")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.subtle)
-                        .multilineTextAlignment(.leading)
-                }
-                Spacer()
-                Image(systemName: "chevron.forward")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppTheme.subtle)
-            }
-            .padding(AppSpacing.md)
-            .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal)
-        .accessibilityLabel("Radio. Live stations from around the world.")
     }
 
     private func discoverRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -972,6 +935,7 @@ struct SearchView: View {
                         let idx = entry.index
                         let song = entry.song
                         SongRow(song: song) {
+                            recordCurrentSearch()
                             player.play(offlineLibrarySongs, from: idx)
                         }
                         .listRowBackground(Color.clear)
@@ -982,6 +946,7 @@ struct SearchView: View {
                 Section("Playlists") {
                     ForEach(offlineLibraryPlaylists) { playlist in
                         Button {
+                            recordCurrentSearch()
                             openRoute?(.playlist(id: playlist.id))
                         } label: {
                             HStack(spacing: AppSpacing.sm) {
@@ -1010,6 +975,7 @@ struct SearchView: View {
                 Section("Saved Albums & Playlists") {
                     ForEach(offlineLibrarySaved) { saved in
                         Button {
+                            recordCurrentSearch()
                             openRoute?(.of(browseId: saved.browseId, title: saved.title))
                         } label: {
                             HStack(spacing: AppSpacing.sm) {
@@ -1044,6 +1010,7 @@ struct SearchView: View {
         case let .topTrack(song):
             Button {
                 Haptics.selection()
+                recordCurrentSearch()
                 player.play([song])
             } label: {
                 HStack(spacing: AppSpacing.sm) {
@@ -1073,12 +1040,14 @@ struct SearchView: View {
 
         case let .track(song):
             SongRow(song: song) {
+                recordCurrentSearch()
                 player.play([song])
             }
 
         case let .browse(item):
             Button {
                 Haptics.selection()
+                recordCurrentSearch()
                 openRoute?(Route.of(browseId: item.browseId, title: item.title))
             } label: {
                 HStack(spacing: AppSpacing.sm) {
@@ -1128,6 +1097,13 @@ struct SearchView: View {
         lastSeenFocusToken = focusToken
         consumePendingQuery()
         isSearchPresented = true
+    }
+
+    private func recordCurrentSearch() {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let term = trimmed.isEmpty ? searched.trimmingCharacters(in: .whitespacesAndNewlines) : trimmed
+        guard !term.isEmpty else { return }
+        library.recordSearch(term)
     }
 
     private func submit() {

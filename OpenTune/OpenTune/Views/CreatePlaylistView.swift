@@ -25,7 +25,6 @@ struct CreatePlaylistView: View {
     @State private var selected: [Song] = []
     @State private var recommendations: [Song] = []
     @State private var suggestionsExpanded = false
-    @State private var showingGenerator = false
     @State private var loadingRecommendations = false
     @State private var recommendationsLoaded = false
     @State private var searchQuery = ""
@@ -34,19 +33,19 @@ struct CreatePlaylistView: View {
     @State private var customArtworkData: Data?
     @State private var photoItem: PhotosPickerItem?
     @State private var showImagePlayground = false
-    @State private var isEditingSelection = false
-    @State private var showClearSongsConfirmation = false
+    @State private var showCamera = false
+    @State private var showArtworkCustomizer = false
     @State private var errorMessage: String?
 
-    private var canCreate: Bool { !selected.isEmpty }
+    private var canCreate: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !selected.isEmpty
+    }
 
     var body: some View {
         let selectedIds = Set(selected.map(\.videoId))
         return NavigationStack {
             List {
                 detailsSection
-                generateSection
-                songsSection
                 suggestionsSection(selectedIds)
                 searchSection(selectedIds)
             }
@@ -70,12 +69,21 @@ struct CreatePlaylistView: View {
                 recommendationsLoaded = true
                 await loadRecommendations()
             }
-            .sheet(isPresented: $showingGenerator) {
-                GeneratePlaylistView { generated in
-                    let known = Set(selected.map(\.videoId))
-                    selected.append(contentsOf: generated.songs.filter { !known.contains($0.videoId) })
-                    if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { name = generated.title }
-                    if descriptionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { descriptionText = generated.summary }
+            .sheet(isPresented: $showCamera) {
+                CameraImagePicker { image in
+                    if let data = image.jpegData(compressionQuality: 0.9),
+                       let normalized = normalizedCoverJPEG(data) {
+                        customArtworkData = normalized
+                    }
+                }
+                .ignoresSafeArea()
+            }
+            .sheet(isPresented: $showArtworkCustomizer) {
+                ArtworkCustomizerView { image in
+                    if let data = image.jpegData(compressionQuality: 0.9),
+                       let normalized = normalizedCoverJPEG(data) {
+                        customArtworkData = normalized
+                    }
                 }
             }
             .task(id: searchQuery) {
@@ -119,12 +127,6 @@ struct CreatePlaylistView: View {
             } message: {
                 Text(errorMessage ?? "")
             }
-            .confirmationDialog("Remove all songs?", isPresented: $showClearSongsConfirmation, titleVisibility: .visible) {
-                Button("Remove All", role: .destructive) {
-                    selected.removeAll()
-                    isEditingSelection = false
-                }
-            }
         }
     }
 
@@ -143,77 +145,6 @@ struct CreatePlaylistView: View {
                 .font(.headline)
             TextField("Description (optional)", text: $descriptionText, axis: .vertical)
                 .lineLimit(1...3)
-        }
-    }
-
-    private var songsSection: some View {
-        Section {
-            if selected.isEmpty {
-                Label("Generate a playlist, or add songs from the suggestions and search below.", systemImage: "music.note.list")
-                    .font(.subheadline)
-                    .foregroundStyle(AppTheme.subtle)
-            } else {
-                ForEach(selected) { song in
-                    songRow(song) { EmptyView() }
-                }
-                .onDelete { offsets in selected.remove(atOffsets: offsets) }
-                .onMove { from, to in selected.move(fromOffsets: from, toOffset: to) }
-            }
-        } header: {
-            HStack {
-                Text("Songs")
-                if !selected.isEmpty {
-                    Text("\(selected.count)")
-                        .monospacedDigit()
-                        .foregroundStyle(AppTheme.subtle)
-                }
-                Spacer()
-                if !selected.isEmpty {
-                    Button {
-                        isEditingSelection.toggle()
-                    } label: {
-                        Image(systemName: isEditingSelection ? "checkmark" : "arrow.up.arrow.down")
-                    }
-                    .accessibilityLabel(isEditingSelection ? "Done reordering" : "Reorder or remove songs")
-                    Button(role: .destructive) {
-                        showClearSongsConfirmation = true
-                    } label: {
-                        Image(systemName: "trash")
-                    }
-                    .foregroundStyle(AppTheme.destructive)
-                    .accessibilityLabel("Remove all songs")
-                    .padding(.leading, AppSpacing.sm)
-                }
-            }
-        }
-        .environment(\.editMode, .constant(isEditingSelection ? .active : .inactive))
-    }
-
-    private var generateSection: some View {
-        Section {
-            Button {
-                Haptics.selection()
-                showingGenerator = true
-            } label: {
-                HStack(spacing: AppSpacing.sm) {
-                    IntelligenceSymbol(size: 22)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Generate Playlist")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(AppTheme.primaryText)
-                        Text("Describe it and pick genres, languages and more")
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.subtle)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.forward")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AppTheme.subtle)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("create-playlist-generate")
         }
     }
 
@@ -308,6 +239,20 @@ struct CreatePlaylistView: View {
                     Menu {
                         PhotosPicker(selection: $photoItem, matching: .images) {
                             Label("Choose from Photos", systemImage: "photo.on.rectangle")
+                        }
+                        Button {
+                            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                                showCamera = true
+                            } else {
+                                errorMessage = String(localized: "Camera is not available on this device.")
+                            }
+                        } label: {
+                            Label("Take Photo", systemImage: "camera")
+                        }
+                        Button {
+                            showArtworkCustomizer = true
+                        } label: {
+                            Label("Customize Artwork", systemImage: "paintbrush.pointed")
                         }
                         if supportsImagePlayground {
                             Button {
@@ -438,5 +383,52 @@ struct CreatePlaylistView: View {
             openRoute?(.playlist(id: id))
         }
         dismiss()
+    }
+}
+
+private struct CameraImagePicker: UIViewControllerRepresentable {
+    let onImage: @MainActor (UIImage) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onImage: onImage, dismiss: dismiss)
+    }
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let onImage: @MainActor (UIImage) -> Void
+        let dismiss: DismissAction
+
+        init(onImage: @escaping @MainActor (UIImage) -> Void, dismiss: DismissAction) {
+            self.onImage = onImage
+            self.dismiss = dismiss
+        }
+
+        nonisolated func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
+            let image = info[.originalImage] as? UIImage
+            Task { @MainActor in
+                if let image {
+                    onImage(image)
+                }
+                dismiss()
+            }
+        }
+
+        nonisolated func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            Task { @MainActor in
+                dismiss()
+            }
+        }
     }
 }

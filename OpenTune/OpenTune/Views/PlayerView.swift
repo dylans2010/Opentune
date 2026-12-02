@@ -86,10 +86,6 @@ struct PlayerView: View {
                 animated: animatedBackground
             )
         }
-        .overlay {
-            DJNowPlayingInterface(session: djSession, tint: activeTint)
-                .ignoresSafeArea()
-        }
         .adaptiveAnimation(.spring(response: 0.38, dampingFraction: 0.92), value: pane, reduceMotion: reduceMotion)
         .task(id: player.current?.videoId) {
             await loadArtworkTint(for: player.current)
@@ -675,7 +671,10 @@ struct PlayerView: View {
 
     private var bottomBar: some View {
         LiquidGlassContainer(spacing: AppSpacing.sm) {
-            HStack(spacing: AppSpacing.sm) {
+            HStack(spacing: AppSpacing.xs) {
+                Color.clear
+                    .frame(maxWidth: .infinity, maxHeight: 1)
+
                 HStack(spacing: 2) {
                     Button {
                         Haptics.selection()
@@ -735,34 +734,60 @@ struct PlayerView: View {
                 }
                 .padding(3)
                 .liquidGlass(in: Capsule(), interactive: true)
+                .layoutPriority(1)
                 .adaptiveAnimation(.spring(response: 0.28, dampingFraction: 0.85), value: pane, reduceMotion: reduceMotion)
 
-                Spacer()
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
 
-                Button {
-                    Haptics.selection()
-                    activeSheet = .djConfig
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 14, weight: .semibold))
-                            .symbolEffect(.pulse, isActive: djSession.isGenerating)
-                        Text("DJ")
-                            .font(.subheadline.weight(.semibold))
+                    Button {
+                        Haptics.selection()
+                        activeSheet = .djConfig
+                    } label: {
+                        HStack(spacing: 5) {
+                            if djSession.isActive {
+                                Image(systemName: "apple.intelligence")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(AppTheme.intelligenceGradient)
+                                    .symbolEffect(.pulse, isActive: djSession.isGenerating)
+                            } else {
+                                Image(systemName: "sparkles")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(Color.white.opacity(0.82))
+                                    .symbolEffect(.pulse, isActive: djSession.isGenerating)
+                            }
+                            Text("DJ")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(djSession.isActive ? Color.white : Color.white.opacity(0.82))
+                        }
+                        .padding(.horizontal, 14)
+                        .frame(height: 40)
+                        .background {
+                            if djSession.isActive {
+                                Capsule(style: .continuous)
+                                    .fill(AppTheme.intelligenceGradient.opacity(0.18))
+                            }
+                        }
                     }
-                    .foregroundStyle(djSession.isActive ? Color.white : Color.white.opacity(0.82))
-                    .padding(.horizontal, 14)
-                    .frame(height: 40)
+                    .liquidGlass(in: Capsule(), interactive: true)
+                    .overlay {
+                        if djSession.isActive {
+                            Capsule(style: .continuous)
+                                .strokeBorder(AppTheme.intelligenceGradient, lineWidth: 1.2)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .shadow(
+                        color: djSession.isActive ? AppTheme.intelligenceColors[1].opacity(0.32) : .clear,
+                        radius: 8,
+                        y: 2
+                    )
+                    .buttonStyle(PlayerPressButtonStyle(scale: 0.92))
+                    .accessibilityLabel(djSession.isActive ? "DJ, Active" : "DJ")
+                    .accessibilityHint("Opens DJ controls")
+                    .accessibilityIdentifier("now-playing-dj")
                 }
-                .liquidGlass(
-                    in: Capsule(),
-                    tint: djSession.isActive ? activeTint.opacity(0.42) : nil,
-                    interactive: true
-                )
-                .buttonStyle(PlayerPressButtonStyle(scale: 0.92))
-                .accessibilityLabel(djSession.isActive ? "DJ, Active" : "DJ")
-                .accessibilityHint("Opens DJ controls")
-                .accessibilityIdentifier("now-playing-dj")
+                .frame(maxWidth: .infinity)
             }
         }
     }

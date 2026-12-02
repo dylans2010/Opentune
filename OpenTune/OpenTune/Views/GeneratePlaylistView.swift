@@ -63,12 +63,14 @@ struct GeneratePlaylistView: View {
     @State private var generationTask: Task<Void, Never>?
     @State private var generationID = 0
     @State private var result: GeneratedPlaylist?
+    @State private var manualSongs: [Song] = []
     @State private var title = ""
     @State private var errorMessage: String?
 
     @State private var customArtworkData: Data?
     @State private var photoItem: PhotosPickerItem?
     @State private var showPhotoPicker = false
+    @State private var showAddSongsSheet = false
     @State private var replacingIds: Set<String> = []
     @State private var replaceError: String?
 
@@ -92,12 +94,12 @@ struct GeneratePlaylistView: View {
     private static let activityOptions = [
         "Workout", "Running", "Focus", "Study", "Party", "Driving", "Commute", "Cooking", "Gaming", "Sleep",
     ]
-    private static let suggestedPrompts = [
+    private static let playlistIdeas = [
+        "Songs from the '90s everyone knows",
+        "Weekend family getaway",
+        "High-energy songs for a run",
         "Rainy Sunday morning, soft vocals, a little jazz",
-        "High-energy gym session",
-        "Deep focus, no lyrics",
         "Road trip sing-alongs",
-        "Dinner party background music",
         "Late-night wind down",
     ]
 
@@ -113,216 +115,603 @@ struct GeneratePlaylistView: View {
             + (scope == .newMusic ? 0 : 1) + (length == .automatic ? 0 : 1) + (trackLength == .any ? 0 : 1) + (allowExplicit ? 0 : 1)
     }
 
+    private var combinedSongs: [Song] {
+        var seen = Set<String>()
+        var all: [Song] = []
+        for song in manualSongs where seen.insert(song.videoId).inserted {
+            all.append(song)
+        }
+        if let result {
+            for song in result.songs where seen.insert(song.videoId).inserted {
+                all.append(song)
+            }
+        }
+        return all
+    }
+
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: AppSpacing.lg) {
-                    header
-                    promptCard
-                    suggestedPromptsRow
-                    filtersCard
-                    generateButton
-                    if generating {
-                        progressCard
-                    }
-                    if let result {
-                        resultCard(result)
-                            .transition(.opacity.combined(with: .move(edge: .bottom)))
-                    }
-                }
-                .padding(.horizontal, AppSpacing.md)
-                .padding(.vertical, AppSpacing.md)
-                .frame(maxWidth: 640)
-                .frame(maxWidth: .infinity)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .background { GenerateBackdrop().ignoresSafeArea() }
-            .navigationTitle("Generate Playlist")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                    }
-                    .accessibilityLabel("Close")
-                }
-                if activeFilterCount > 0 || !prompt.isEmpty {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button("Reset") { reset() }
-                    }
-                }
-            }
-            .alert("Something Went Wrong", isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { if !$0 { errorMessage = nil } }
-            )) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(errorMessage ?? "")
-            }
-            .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
-            .onChange(of: photoItem) { _, item in
-                guard let item else { return }
-                Task {
-                    do {
-                        if let data = try await item.loadTransferable(type: Data.self) {
-                            setArtwork(data)
-                        }
-                    } catch {
-                        errorMessage = error.localizedDescription
-                    }
-                }
-            }
-            .onDisappear { generationTask?.cancel() }
-        }
-    }
+        ZStack(alignment: .bottom) {
+            PlaygroundBackdrop()
+                .ignoresSafeArea()
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.xs) {
-            IntelligenceSymbol(size: 34)
-            Text("What do you want to hear?")
-                .font(.title2.weight(.bold))
-                .foregroundStyle(AppTheme.primaryText)
-                .accessibilityAddTraits(.isHeader)
-            Text("Describe the playlist, narrow it with filters, and OpenTune builds it from real songs in the catalogue and your library.")
-                .font(.subheadline)
-                .foregroundStyle(AppTheme.subtle)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.top, AppSpacing.xs)
-    }
+            VStack(spacing: 0) {
+                topBar
+                    .padding(.horizontal, AppSpacing.md)
+                    .padding(.top, AppSpacing.sm)
+                    .padding(.bottom, AppSpacing.xs)
 
-    private var promptCard: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.xs) {
-            TextField("Rainy Sunday morning, soft vocals, a little jazz…", text: $prompt, axis: .vertical)
-                .lineLimit(3...6)
-                .textFieldStyle(.plain)
-                .focused($promptFocused)
-                .accessibilityIdentifier("generate-playlist-prompt")
-            if !prompt.isEmpty {
-                HStack {
-                    Spacer()
-                    Button("Clear") { prompt = "" }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AppTheme.textAccent)
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-            }
-        }
-        .padding(AppSpacing.md)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .intelligenceCard()
-    }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: AppSpacing.md) {
+                        titleField
+                        addSongsRow
 
-    private var suggestedPromptsRow: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.xs) {
-            Text("Try one")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(AppTheme.subtle)
-                .padding(.horizontal, AppSpacing.xs)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: AppSpacing.xs) {
-                    ForEach(Self.suggestedPrompts, id: \.self) { suggestion in
-                        FilterChip(title: suggestion, isSelected: false) {
-                            promptFocused = false
-                            prompt = suggestion
+                        if generating {
+                            progressCard
+                                .padding(.top, AppSpacing.sm)
+                        } else if !combinedSongs.isEmpty || result != nil {
+                            resultsSection
+                                .padding(.top, AppSpacing.xs)
+                        } else {
+                            emptyStateCopy
+                                .padding(.top, 72)
                         }
                     }
+                    .padding(.horizontal, AppSpacing.md)
+                    .padding(.top, AppSpacing.sm)
+                    .padding(.bottom, result == nil && !generating ? 360 : 130)
+                    .frame(maxWidth: 640)
+                    .frame(maxWidth: .infinity)
+                }
+                .scrollDismissesKeyboard(.interactively)
+            }
+
+            bottomGlassPanel
+        }
+        .preferredColorScheme(.dark)
+        .alert("Something Went Wrong", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
+        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            Task {
+                do {
+                    if let data = try await item.loadTransferable(type: Data.self) {
+                        setArtwork(data)
+                    }
+                } catch {
+                    errorMessage = error.localizedDescription
                 }
             }
-            .scrollClipDisabled()
+        }
+        .sheet(isPresented: $showAddSongsSheet) {
+            AddSongsSheet(selected: $manualSongs)
+        }
+        .onDisappear { generationTask?.cancel() }
+    }
+
+    // MARK: - Top Bar
+
+    private var topBar: some View {
+        HStack {
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: 40)
+                    .background(Color.white.opacity(0.14), in: Circle())
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close")
+
+            Spacer()
+
+            if !combinedSongs.isEmpty {
+                Button {
+                    saveCurrentPlaylist()
+                } label: {
+                    Text(onUse == nil ? "Save" : "Use")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .frame(height: 40)
+                        .background(AppTheme.accent, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("generate-playlist-save")
+            }
+
+            optionsMenu
         }
     }
 
-    private var filtersCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Filters")
-                    .font(.headline)
-                    .foregroundStyle(AppTheme.primaryText)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                if activeFilterCount > 0 {
-                    Text("\(activeFilterCount) active")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AppTheme.textAccent)
-                }
-            }
-            .padding(.bottom, AppSpacing.xs)
+    private var optionsMenu: some View {
+        Menu {
+            Menu {
+                multiPicker("Genre", systemImage: "guitars", options: Self.genreOptions, selection: $genres)
+                multiPicker("Mood", systemImage: "face.smiling", options: Self.moodOptions, selection: $moods)
+                multiPicker("Language", systemImage: "globe", options: Self.languageOptions, selection: $languages)
+                multiPicker("Era", systemImage: "calendar", options: Self.eraOptions, selection: $eras)
 
-            multiPicker("Genre", systemImage: "guitars", options: Self.genreOptions, selection: $genres)
-            rowDivider
-            multiPicker("Mood", systemImage: "face.smiling", options: Self.moodOptions, selection: $moods)
-            rowDivider
-            multiPicker("Language", systemImage: "globe", options: Self.languageOptions, selection: $languages)
-            rowDivider
-            multiPicker("Era", systemImage: "calendar", options: Self.eraOptions, selection: $eras)
-            rowDivider
-            filterRow("Activity", systemImage: "figure.run", value: activity ?? String(localized: "Any")) {
                 Picker("Activity", selection: $activity) {
                     Text("Any").tag(String?.none)
                     ForEach(Self.activityOptions, id: \.self) { option in
                         Text(LocalizedStringKey(option)).tag(String?.some(option))
                     }
                 }
-            }
-            rowDivider
-            filterRow("Songs From", systemImage: "square.stack", value: scopeName(scope)) {
                 Picker("Songs From", selection: $scope) {
                     ForEach(PlaylistGenerationRequest.Scope.allCases, id: \.self) { option in
                         Text(scopeName(option)).tag(option)
                     }
                 }
-            }
-            rowDivider
-            filterRow("Playlist Length", systemImage: "list.number", value: lengthName(length)) {
                 Picker("Playlist Length", selection: $length) {
                     ForEach(PlaylistGenerationRequest.Length.allCases, id: \.self) { option in
                         Text(lengthName(option)).tag(option)
                     }
                 }
-            }
-            rowDivider
-            filterRow("Song Length", systemImage: "timer", value: trackLengthName(trackLength)) {
                 Picker("Song Length", selection: $trackLength) {
                     ForEach(PlaylistGenerationRequest.TrackLength.allCases, id: \.self) { option in
                         Text(trackLengthName(option)).tag(option)
                     }
                 }
+                Toggle("Allow Explicit Songs", isOn: $allowExplicit)
+            } label: {
+                Label(
+                    activeFilterCount > 0 ? "Filters (\(activeFilterCount))" : "Filters",
+                    systemImage: "slider.horizontal.3"
+                )
             }
-            rowDivider
-            Toggle(isOn: $allowExplicit) {
-                Label("Allow Explicit Songs", systemImage: "e.square")
-                    .foregroundStyle(AppTheme.primaryText)
-            }
-            .tint(AppTheme.accent)
-            .padding(.vertical, AppSpacing.xs)
 
-            Text("Genre, mood and language steer the search. The catalogue doesn't label every song, so a few picks can fall outside them.")
-                .font(.caption)
-                .foregroundStyle(AppTheme.subtle)
-                .padding(.top, AppSpacing.xs)
+            Button {
+                showPhotoPicker = true
+            } label: {
+                Label("Choose Cover Photo", systemImage: "photo.on.rectangle")
+            }
+
+            if customArtworkData != nil {
+                Button(role: .destructive) {
+                    customArtworkData = nil
+                } label: {
+                    Label("Use Automatic Cover", systemImage: "square.grid.2x2")
+                }
+            }
+
+            if activeFilterCount > 0 || !prompt.isEmpty || result != nil || !manualSongs.isEmpty {
+                Divider()
+                Button(role: .destructive) {
+                    reset()
+                } label: {
+                    Label("Reset", systemImage: "arrow.counterclockwise")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: 40, height: 40)
+                .background(Color.white.opacity(0.14), in: Circle())
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75))
+        }
+        .menuActionDismissBehavior(.disabled)
+        .accessibilityLabel("Options")
+    }
+
+    // MARK: - Header & Empty State
+
+    private var titleField: some View {
+        TextField("Playlist Title", text: $title)
+            .font(.largeTitle.weight(.bold))
+            .foregroundStyle(.white)
+            .tint(AppTheme.accent)
+            .submitLabel(.done)
+    }
+
+    private var addSongsRow: some View {
+        Button {
+            Haptics.selection()
+            showAddSongsSheet = true
+        } label: {
+            HStack(spacing: AppSpacing.sm) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.white.opacity(0.12))
+                        .frame(width: 46, height: 46)
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "music.note")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(4)
+                        Image(systemName: "plus.circle.fill")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white, Color.black.opacity(0.8))
+                            .offset(x: 4, y: -3)
+                    }
+                }
+
+                Text("Add Songs")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(.white)
+
+                if !manualSongs.isEmpty {
+                    Text("\(manualSongs.count)")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.75))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.white.opacity(0.14), in: Capsule())
+                }
+
+                Spacer()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var emptyStateCopy: some View {
+        Text("Start with an idea, use the prompts, or add songs and a title.")
+            .font(.callout)
+            .foregroundStyle(Color.white.opacity(0.65))
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 300)
+            .frame(maxWidth: .infinity)
+    }
+
+    // MARK: - Progress & Results
+
+    private var progressCard: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            HStack(spacing: AppSpacing.sm) {
+                ProgressView(value: progressReporter.value)
+                    .tint(AppTheme.accent)
+                Button("Cancel") { cancelGeneration() }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Cancel generation")
+            }
+            if !progressReporter.stage.isEmpty {
+                Text(progressReporter.stage)
+                    .font(.caption)
+                    .foregroundStyle(Color.white.opacity(0.7))
+                    .accessibilityLabel("Generation progress: \(progressReporter.stage)")
+            }
         }
         .padding(AppSpacing.md)
-        .intelligenceCard()
+        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
     }
 
-    private var rowDivider: some View {
-        Divider().opacity(0.5)
+    private var resultsSection: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.md) {
+            if let result, result.songs.isEmpty, manualSongs.isEmpty {
+                Label(result.note ?? String(localized: "No songs were found."), systemImage: "exclamationmark.circle")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.white.opacity(0.75))
+                    .padding(AppSpacing.md)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+            } else {
+                resultSummaryHeader
+
+                if let note = result?.note {
+                    Label(note, systemImage: "info.circle")
+                        .font(.caption)
+                        .foregroundStyle(Color.white.opacity(0.7))
+                }
+                if let replaceError {
+                    Label(replaceError, systemImage: "exclamationmark.circle")
+                        .font(.caption)
+                        .foregroundStyle(Color.white.opacity(0.7))
+                }
+
+                HStack(spacing: AppSpacing.sm) {
+                    Button {
+                        Haptics.impact(.light)
+                        player.play(combinedSongs)
+                    } label: {
+                        Label("Play", systemImage: "play.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 42)
+                            .background(Color.white.opacity(0.14), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    if result != nil {
+                        Button {
+                            generate()
+                        } label: {
+                            Label("Regenerate", systemImage: "arrow.triangle.2.circlepath")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 42)
+                                .background(Color.white.opacity(0.14), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(generating)
+                    }
+                }
+
+                LazyVStack(spacing: AppSpacing.sm) {
+                    ForEach(combinedSongs.indexed) { entry in
+                        songRow(entry.song)
+                    }
+                }
+            }
+        }
+        .padding(AppSpacing.md)
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
     }
+
+    private var resultSummaryHeader: some View {
+        HStack(alignment: .center, spacing: AppSpacing.sm) {
+            Button {
+                showPhotoPicker = true
+            } label: {
+                ZStack(alignment: .bottomTrailing) {
+                    coverPreview
+                        .frame(width: 72, height: 72)
+                    Image(systemName: "camera.fill")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 24, height: 24)
+                        .background(Color.black.opacity(0.65), in: Circle())
+                        .offset(x: 4, y: 4)
+                }
+            }
+            .buttonStyle(.plain)
+
+            VStack(alignment: .leading, spacing: 3) {
+                if let summary = result?.summary, !summary.isEmpty {
+                    Text(summary)
+                        .font(.caption)
+                        .foregroundStyle(Color.white.opacity(0.75))
+                        .lineLimit(2)
+                }
+                Text(countText(combinedSongs))
+                    .font(.caption.weight(.medium).monospacedDigit())
+                    .foregroundStyle(Color.white.opacity(0.7))
+                if result?.usedFoundationModels == true {
+                    Label("Apple Intelligence", systemImage: "apple.intelligence")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(AppTheme.intelligenceGradient)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    @ViewBuilder
+    private var coverPreview: some View {
+        if let customArtworkData, let image = UIImage(data: customArtworkData) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+        } else {
+            MixCover(songs: combinedSongs, corner: AppRadius.md)
+        }
+    }
+
+    private func songRow(_ song: Song) -> some View {
+        let isGenerated = result?.songs.contains(where: { $0.videoId == song.videoId }) == true
+        return HStack(spacing: AppSpacing.xs) {
+            Artwork(url: song.thumbnailUrl)
+                .frame(width: 44, height: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(song.title)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                SubtitleLine(text: song.artist, explicit: song.isExplicit == true)
+            }
+            Spacer(minLength: 0)
+            if replacingIds.contains(song.videoId) {
+                ProgressView().controlSize(.small)
+            } else {
+                PreviewButton(song: song, previews: previews)
+                if isGenerated {
+                    Button {
+                        Haptics.selection()
+                        replace(song)
+                    } label: {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.title3)
+                            .foregroundStyle(Color.white.opacity(0.65))
+                            .frame(width: 34, height: 34)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Replace \(song.title) with a similar song")
+                }
+                Button {
+                    Haptics.selection()
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { remove(song) }
+                } label: {
+                    Image(systemName: "minus.circle")
+                        .font(.title3)
+                        .foregroundStyle(Color.white.opacity(0.65))
+                        .frame(width: 34, height: 34)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Remove \(song.title)")
+            }
+            SongMenu(song: song, inPlaylist: nil)
+                .foregroundStyle(Color.white.opacity(0.65))
+        }
+    }
+
+    // MARK: - Bottom Translucent Glass Panel
+
+    private var bottomGlassPanel: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            Capsule()
+                .fill(Color.white.opacity(0.35))
+                .frame(width: 36, height: 4)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 10)
+
+            promptInputPill
+
+            HStack(spacing: 6) {
+                Text("BETA")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.black.opacity(0.85))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.white.opacity(0.65), in: Capsule())
+
+                Text("Playlist Playground may create unexpected results.")
+                    .font(.caption)
+                    .foregroundStyle(Color.white.opacity(0.65))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .padding(.horizontal, 4)
+
+            if result == nil && !generating {
+                VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                    Text("New Playlist Ideas")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.white.opacity(0.7))
+                        .padding(.top, 4)
+
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            ForEach(Array(Self.playlistIdeas.enumerated()), id: \.offset) { index, idea in
+                                Button {
+                                    Haptics.selection()
+                                    prompt = idea
+                                    generate()
+                                } label: {
+                                    HStack(spacing: AppSpacing.sm) {
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .fill(Color.white.opacity(0.1))
+                                            .frame(width: 44, height: 44)
+                                            .overlay {
+                                                Image(systemName: "music.note.list")
+                                                    .font(.body.weight(.semibold))
+                                                    .foregroundStyle(.white.opacity(0.8))
+                                            }
+                                        Text(idea)
+                                            .font(.body)
+                                            .foregroundStyle(.white)
+                                            .multilineTextAlignment(.leading)
+                                            .lineLimit(2)
+                                        Spacer(minLength: 0)
+                                    }
+                                    .padding(.horizontal, AppSpacing.sm)
+                                    .padding(.vertical, 10)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+
+                                if index < Self.playlistIdeas.count - 1 {
+                                    Divider()
+                                        .overlay(Color.white.opacity(0.1))
+                                        .padding(.leading, 68)
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 205)
+                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+            }
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.bottom, AppSpacing.md)
+        .background {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(.ultraThinMaterial)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.24, green: 0.16, blue: 0.34).opacity(0.42),
+                                    Color(red: 0.12, green: 0.12, blue: 0.20).opacity(0.55),
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75)
+                }
+                .ignoresSafeArea(edges: .bottom)
+        }
+        .padding(.horizontal, 6)
+    }
+
+    private var promptInputPill: some View {
+        HStack(spacing: AppSpacing.xs) {
+            ZStack(alignment: .topLeading) {
+                Image(systemName: "music.note")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.leading, 4)
+                    .padding(.top, 2)
+                Image(systemName: "sparkles")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white)
+                    .offset(x: -2, y: -2)
+            }
+            .frame(width: 26, height: 26)
+
+            TextField("What do you want to hear?", text: $prompt)
+                .font(.body)
+                .foregroundStyle(.white)
+                .tint(AppTheme.accent)
+                .focused($promptFocused)
+                .submitLabel(.go)
+                .onSubmit { generate() }
+                .accessibilityIdentifier("generate-playlist-prompt")
+
+            if request.hasContent {
+                Button {
+                    generate()
+                } label: {
+                    Image(systemName: generating ? "hourglass" : "arrow.up.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(AppTheme.accent)
+                }
+                .buttonStyle(.plain)
+                .disabled(generating)
+                .accessibilityIdentifier("generate-playlist-run")
+                .accessibilityLabel("Generate playlist")
+            } else {
+                Button {
+                    promptFocused = true
+                } label: {
+                    Image(systemName: "mic")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Color.white.opacity(0.75))
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dictate prompt")
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Color.white.opacity(0.1), in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
+    }
+
+    // MARK: - Filter Helpers
 
     private func multiPicker(_ title: LocalizedStringKey, systemImage: String, options: [String], selection: Binding<[String]>) -> some View {
-        let chosen = selection.wrappedValue
-        let value: String
-        switch chosen.count {
-        case 0: value = String(localized: "Any")
-        case 1, 2: value = chosen.joined(separator: ", ")
-        default: value = "\(chosen.prefix(2).joined(separator: ", ")) +\(chosen.count - 2)"
-        }
-        return filterRow(title, systemImage: systemImage, value: value, isActive: !chosen.isEmpty) {
+        Menu {
             ForEach(options, id: \.self) { option in
                 Toggle(LocalizedStringKey(option), isOn: Binding(
                     get: { selection.wrappedValue.contains(option) },
@@ -335,268 +724,12 @@ struct GeneratePlaylistView: View {
                     }
                 ))
             }
-            if !chosen.isEmpty {
+            if !selection.wrappedValue.isEmpty {
                 Divider()
                 Button("Clear", role: .destructive) { selection.wrappedValue.removeAll() }
             }
-        }
-        .menuActionDismissBehavior(.disabled)
-    }
-
-    private func filterRow<MenuContent: View>(
-        _ title: LocalizedStringKey, systemImage: String, value: String, isActive: Bool? = nil,
-        @ViewBuilder content: () -> MenuContent
-    ) -> some View {
-        Menu {
-            content()
         } label: {
-            HStack(spacing: AppSpacing.sm) {
-                Image(systemName: systemImage)
-                    .font(.subheadline)
-                    .foregroundStyle(AppTheme.subtle)
-                    .frame(width: 24)
-                Text(title)
-                    .foregroundStyle(AppTheme.primaryText)
-                Spacer(minLength: AppSpacing.sm)
-                Text(value)
-                    .font(.subheadline)
-                    .foregroundStyle(isActive ?? (value != String(localized: "Any")) ? AppTheme.textAccent : AppTheme.subtle)
-                    .lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(AppTheme.tertiaryText)
-            }
-            .padding(.vertical, AppSpacing.sm)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var generateButton: some View {
-        Button {
-            generate()
-        } label: {
-            HStack(spacing: AppSpacing.xs) {
-                if generating {
-                    ProgressView()
-                        .tint(.white)
-                } else {
-                    Image(systemName: "apple.intelligence")
-                }
-                Text(generating ? "Generating…" : (result == nil ? "Generate Playlist" : "Generate Again"))
-            }
-            .font(.headline)
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(AppTheme.intelligenceGradient.opacity(request.hasContent ? 1 : 0.4), in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .disabled(!request.hasContent || generating)
-        .accessibilityIdentifier("generate-playlist-run")
-    }
-
-    private var progressCard: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            HStack(spacing: AppSpacing.sm) {
-                ProgressView(value: progressReporter.value)
-                    .tint(AppTheme.textAccent)
-                Button("Cancel") { cancelGeneration() }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppTheme.textAccent)
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Cancel generation")
-            }
-            if !progressReporter.stage.isEmpty {
-                Text(progressReporter.stage)
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.subtle)
-                    .accessibilityLabel("Generation progress: \(progressReporter.stage)")
-            }
-        }
-        .padding(AppSpacing.md)
-        .intelligenceCard()
-    }
-
-    private func resultCard(_ result: GeneratedPlaylist) -> some View {
-        VStack(alignment: .leading, spacing: AppSpacing.md) {
-            if result.songs.isEmpty {
-                Label(result.note ?? String(localized: "No songs were found."), systemImage: "exclamationmark.circle")
-                    .font(.subheadline)
-                    .foregroundStyle(AppTheme.subtle)
-            } else {
-                resultHeader(result)
-                if let note = result.note {
-                    Label(note, systemImage: "info.circle")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.subtle)
-                }
-                if let replaceError {
-                    Label(replaceError, systemImage: "exclamationmark.circle")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.subtle)
-                }
-
-                HStack(spacing: AppSpacing.sm) {
-                    Button {
-                        save(result)
-                    } label: {
-                        Label(onUse == nil ? "Save Playlist" : "Use These Songs", systemImage: onUse == nil ? "plus" : "checkmark")
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .liquidGlassButton(prominent: true, tint: AppTheme.accent)
-                    .accessibilityIdentifier("generate-playlist-save")
-
-                    Button {
-                        Haptics.impact(.light)
-                        player.play(result.songs)
-                    } label: {
-                        Label("Play", systemImage: "play.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .liquidGlassButton()
-
-                    Button {
-                        generate()
-                    } label: {
-                        Label("Regenerate", systemImage: "arrow.triangle.2.circlepath")
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .liquidGlassButton()
-                    .disabled(generating)
-                    .accessibilityLabel("Regenerate playlist")
-                }
-
-                LazyVStack(spacing: AppSpacing.sm) {
-                    ForEach(result.songs.indexed) { entry in
-                        songRow(entry.song)
-                    }
-                }
-            }
-        }
-        .padding(AppSpacing.md)
-        .intelligenceCard()
-    }
-
-    private func resultHeader(_ result: GeneratedPlaylist) -> some View {
-        HStack(alignment: .top, spacing: AppSpacing.sm) {
-            ZStack(alignment: .bottomTrailing) {
-                coverPreview(for: result)
-                    .frame(width: 96, height: 96)
-                Button {
-                    showPhotoPicker = true
-                } label: {
-                    Image(systemName: "camera.fill")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AppTheme.primaryText)
-                        .frame(width: 30, height: 30)
-                        .liquidGlass(in: Circle(), interactive: true)
-                        .padding(7)
-                }
-                .buttonStyle(.plain)
-                .offset(x: 6, y: 6)
-                .accessibilityLabel(customArtworkData == nil ? "Choose custom cover artwork" : "Change custom cover artwork")
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                TextField("Playlist name", text: $title)
-                    .font(.headline)
-                    .foregroundStyle(AppTheme.primaryText)
-                if !result.summary.isEmpty {
-                    Text(result.summary)
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.subtle)
-                        .lineLimit(3)
-                }
-                Text(countText(result.songs))
-                    .font(.caption.weight(.medium).monospacedDigit())
-                    .foregroundStyle(AppTheme.subtle)
-                if result.usedFoundationModels {
-                    Label("Apple Intelligence", systemImage: "apple.intelligence")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(AppTheme.intelligenceGradient)
-                }
-                if customArtworkData != nil {
-                    Button("Use automatic cover", role: .destructive) {
-                        customArtworkData = nil
-                    }
-                    .font(.caption.weight(.semibold))
-                    .buttonStyle(.plain)
-                } else {
-                    Text("Cover is a collage of the songs — tap the camera to use your own.")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.subtle)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func coverPreview(for result: GeneratedPlaylist) -> some View {
-        if let customArtworkData, let image = UIImage(data: customArtworkData) {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
-        } else {
-            MixCover(songs: result.songs, corner: AppRadius.md)
-        }
-    }
-
-    private func songRow(_ song: Song) -> some View {
-        // No track-number column: the row already carries artwork, title,
-        // preview, replace, remove and the song menu, which left ~47pt for
-        // the title on a 375pt phone. Order is still evident from position.
-        HStack(spacing: AppSpacing.xs) {
-            Artwork(url: song.thumbnailUrl)
-                .frame(width: 44, height: 44)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(song.title)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(AppTheme.primaryText)
-                    .lineLimit(1)
-                SubtitleLine(text: song.artist, explicit: song.isExplicit == true)
-            }
-            Spacer(minLength: 0)
-            if replacingIds.contains(song.videoId) {
-                ProgressView().controlSize(.small)
-            } else {
-                PreviewButton(song: song, previews: previews)
-                Button {
-                    Haptics.selection()
-                    replace(song)
-                } label: {
-                    Image(systemName: "arrow.triangle.2.circlepath")
-                        .font(.title3)
-                        .foregroundStyle(AppTheme.subtle)
-                        .frame(width: 36, height: 36)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Replace \(song.title) with a similar song")
-                Button {
-                    Haptics.selection()
-                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { remove(song) }
-                } label: {
-                    Image(systemName: "minus.circle")
-                        .font(.title3)
-                        .foregroundStyle(AppTheme.subtle)
-                        .frame(width: 36, height: 36)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Remove \(song.title)")
-            }
-            SongMenu(song: song, inPlaylist: nil)
-                .foregroundStyle(AppTheme.subtle)
+            Label(title, systemImage: systemImage)
         }
     }
 
@@ -633,9 +766,9 @@ struct GeneratePlaylistView: View {
         }
     }
 
+    // MARK: - Actions
+
     private func generate() {
-        // One in-flight generation at a time: double-taps are ignored, and a stale
-        // completion (after Cancel or a newer run) never overwrites the current result.
         guard request.hasContent, !generating else { return }
         promptFocused = false
         generationID += 1
@@ -656,7 +789,9 @@ struct GeneratePlaylistView: View {
                 return
             }
             generating = false
-            title = generated.title
+            if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                title = generated.title
+            }
             customArtworkData = nil
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { result = generated }
             Haptics.notification(generated.songs.isEmpty ? .warning : .success)
@@ -676,7 +811,7 @@ struct GeneratePlaylistView: View {
         guard let index = current.songs.firstIndex(where: { $0.videoId == song.videoId }) else { return }
         replacingIds.insert(song.videoId)
         replaceError = nil
-        let excluded = Set(current.songs.map(\.videoId))
+        let excluded = Set(combinedSongs.map(\.videoId))
         let libraryOnly = scope == .library
         let store = library.intelligenceStore
         Task {
@@ -698,12 +833,14 @@ struct GeneratePlaylistView: View {
     }
 
     private func remove(_ song: Song) {
-        guard var current = result else { return }
-        current.songs.removeAll { $0.videoId == song.videoId }
-        if current.songs.count < PlaylistGenerator.minimumSongs, !current.songs.isEmpty {
-            current.note = String(localized: "Fewer than \(PlaylistGenerator.minimumSongs) songs left. Generate again for a fuller playlist.")
+        manualSongs.removeAll { $0.videoId == song.videoId }
+        if var current = result {
+            current.songs.removeAll { $0.videoId == song.videoId }
+            if current.songs.count < PlaylistGenerator.minimumSongs, !current.songs.isEmpty {
+                current.note = String(localized: "Fewer than \(PlaylistGenerator.minimumSongs) songs left. Generate again for a fuller playlist.")
+            }
+            result = current
         }
-        result = current
     }
 
     private func reset() {
@@ -717,6 +854,10 @@ struct GeneratePlaylistView: View {
         length = .automatic
         trackLength = .any
         allowExplicit = true
+        result = nil
+        manualSongs = []
+        title = ""
+        customArtworkData = nil
     }
 
     private func setArtwork(_ data: Data) {
@@ -727,36 +868,43 @@ struct GeneratePlaylistView: View {
         customArtworkData = normalized
     }
 
-    private func save(_ generated: GeneratedPlaylist) {
-        guard !generated.songs.isEmpty else { return }
+    private func saveCurrentPlaylist() {
+        let songs = combinedSongs
+        guard !songs.isEmpty else { return }
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        var final = generated
-        final.title = trimmed.isEmpty ? (generated.title.isEmpty ? "Generated Playlist" : generated.title) : trimmed
+        let fallbackTitle = result?.title.isEmpty == false ? (result?.title ?? "Generated Playlist") : "Generated Playlist"
+        let finalTitle = trimmed.isEmpty ? fallbackTitle : trimmed
+
         if let onUse {
+            var final = result ?? GeneratedPlaylist(
+                title: finalTitle,
+                summary: "",
+                songs: songs,
+                usedFoundationModels: false
+            )
+            final.title = finalTitle
+            final.songs = songs
             onUse(final)
             Haptics.notification(.success)
             dismiss()
             return
         }
-        var name = final.title
+
+        var name = finalTitle
         var suffix = 2
         while library.playlists.contains(where: { $0.name == name }) {
-            name = "\(final.title) (\(suffix))"
+            name = "\(finalTitle) (\(suffix))"
             suffix += 1
         }
-        let id = library.createPlaylist(name, description: final.summary.isEmpty ? nil : final.summary, songs: final.songs)
-        // Generated-playlist save (slice D's single entry point): queue
-        // lyric-translation preparation for the playlist's songs. Fire-and-forget
-        // at the lowest priority — these are catalogue songs, not new library
-        // additions — and the job no-ops for songs already prepared.
+        let summary = result?.summary ?? ""
+        let id = library.createPlaylist(name, description: summary.isEmpty ? nil : summary, songs: songs)
         Task(priority: .utility) {
-            await LyricsTranslationManager.shared.enqueuePreparation(for: final.songs, priority: .other)
+            await LyricsTranslationManager.shared.enqueuePreparation(for: songs, priority: .other)
         }
         if let customArtworkData {
             do {
                 try library.setPlaylistArtwork(id, imageData: customArtworkData)
             } catch {
-                // The playlist itself is saved; only the custom cover failed.
                 errorMessage = error.localizedDescription
             }
         }
@@ -766,38 +914,91 @@ struct GeneratePlaylistView: View {
     }
 }
 
-private struct GenerateBackdrop: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var drifting = false
+private struct PlaygroundBackdrop: View {
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Color(red: 0.04, green: 0.04, blue: 0.05)
+
+            RadialGradient(
+                colors: [
+                    Color(red: 0.44, green: 0.19, blue: 0.27).opacity(0.65),
+                    Color(red: 0.24, green: 0.14, blue: 0.34).opacity(0.40),
+                    Color.clear,
+                ],
+                center: UnitPoint(x: 0.5, y: 0.72),
+                startRadius: 20,
+                endRadius: 340
+            )
+        }
+    }
+}
+
+private struct AddSongsSheet: View {
+    @Binding var selected: [Song]
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var results: [Song] = []
+    @State private var searching = false
 
     var body: some View {
-        ZStack {
-            AppTheme.background
-            if !reduceTransparency {
-                let colors = AppTheme.intelligenceColors
-                let base = Color(.systemGroupedBackground)
-                MeshGradient(
-                    width: 3,
-                    height: 3,
-                    points: [
-                        [0, 0], [0.5, 0], [1, 0],
-                        [0, 0.5], [drifting ? 0.62 : 0.38, drifting ? 0.42 : 0.58], [1, 0.5],
-                        [0, 1], [0.5, 1], [1, 1],
-                    ],
-                    colors: [
-                        colors[0], colors[1], colors[2],
-                        base, colors[2], colors[3],
-                        base, base, colors[3],
-                    ]
-                )
-                .opacity(colorScheme == .dark ? 0.22 : 0.16)
+        let selectedIds = Set(selected.map(\.videoId))
+        return NavigationStack {
+            List {
+                if results.isEmpty && !searching && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text("No songs found.")
+                        .foregroundStyle(AppTheme.subtle)
+                } else {
+                    ForEach(results) { song in
+                        let added = selectedIds.contains(song.videoId)
+                        HStack(spacing: AppSpacing.sm) {
+                            Artwork(url: song.thumbnailUrl)
+                                .frame(width: 44, height: 44)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(song.title)
+                                    .font(.body.weight(.medium))
+                                    .lineLimit(1)
+                                SubtitleLine(text: song.artist, explicit: song.isExplicit == true)
+                            }
+                            Spacer()
+                            Button {
+                                if added {
+                                    selected.removeAll { $0.videoId == song.videoId }
+                                } else {
+                                    selected.append(song)
+                                    Haptics.selection()
+                                }
+                            } label: {
+                                Image(systemName: added ? "checkmark.circle.fill" : "plus.circle.fill")
+                                    .font(.title2)
+                                    .foregroundStyle(added ? AppTheme.subtle : AppTheme.accent)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
             }
-        }
-        .onAppear {
-            guard !reduceMotion, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
-            withAnimation(.easeInOut(duration: 9).repeatForever(autoreverses: true)) { drifting = true }
+            .searchable(text: $query, prompt: "Search songs")
+            .navigationTitle("Add Songs")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .task(id: query) {
+                let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else {
+                    results = []
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                guard !Task.isCancelled else { return }
+                searching = true
+                defer { searching = false }
+                let found = (try? await MusicCatalogSearch.shared.songs(trimmed)) ?? []
+                guard !Task.isCancelled else { return }
+                results = found
+            }
         }
     }
 }

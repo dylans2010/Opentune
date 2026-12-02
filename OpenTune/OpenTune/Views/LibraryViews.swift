@@ -151,16 +151,17 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        contentArea
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .safeAreaInset(edge: .top, spacing: 0) {
-                tabChips
-                    .background(AppTheme.background)
-                    .overlay(alignment: .bottom) {
-                        Divider().opacity(0.35)
-                    }
-            }
-            .background(AppTheme.background)
+        VStack(spacing: 0) {
+            tabChips
+                .background(AppTheme.background)
+                .overlay(alignment: .bottom) {
+                    Divider().opacity(0.35)
+                }
+
+            contentArea
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(AppTheme.background)
         .navigationTitle("Library")
         .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search your library")
         .toolbar { toolbarContent }

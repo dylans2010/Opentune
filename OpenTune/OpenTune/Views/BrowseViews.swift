@@ -260,8 +260,6 @@ struct ArtistView: View {
     @Environment(\.openRoute) private var openRoute
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("appearance.artworkColors") private var artworkColors = true
 
     let browseId: String
@@ -273,17 +271,14 @@ struct ArtistView: View {
     @State private var headerSecondaryTint: Color?
     @State private var headerCollapsed = false
     @State private var aboutExpanded = false
-    @ScaledMetric(relativeTo: .subheadline) private var shelfCardWidth: CGFloat = 140
+    @ScaledMetric(relativeTo: .subheadline) private var shelfCardWidth: CGFloat = 148
 
     private var shareURL: URL {
         URL(string: "https://music.youtube.com/channel/\(browseId)")!
     }
 
-    /// Full-viewport immersive header height; taller on regular size class.
-    private var headerHeight: CGFloat { sizeClass == .regular ? 560 : 460 }
+    private var headerHeight: CGFloat { sizeClass == .regular ? 500 : 400 }
 
-    /// The artist's queue is current when the playing/paused track is one of
-    /// this artist's Top songs.
     private var isArtistCurrent: Bool {
         guard let page, let currentId = status.currentId else { return false }
         return page.songs.contains { $0.videoId == currentId }
@@ -305,103 +300,33 @@ struct ArtistView: View {
                         headerTint: headerTint
                     )
 
+                    artistActionBar(page)
+
                     if !page.songs.isEmpty {
-                        artistActionBar(page)
-
-                        HStack {
-                            SectionTitle(title: "Top Songs")
-                            if let more = page.moreSongsBrowseId {
-                                Button("All") {
-                                    openRoute?(.collection(browseId: more, title: page.name))
-                                }
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(AppTheme.textAccent)
-                            }
-                        }
-                        .padding(.horizontal)
-                        .padding(.top, AppSpacing.sm)
-
-                        LazyVStack(spacing: 10) {
-                            ForEach(page.songs.indexed) { entry in
-                                let i = entry.index
-                                let song = entry.song
-                                SongRow(
-                                    song: song,
-                                    number: i + 1,
-                                    subtitle: song.albumName?.isEmpty == false ? song.albumName : song.artist,
-                                    showsArtworkWithNumber: true
-                                ) {
-                                    player.play(page.songs, from: i)
-                                }
-                            }
-                        }
-                        .padding(.horizontal)
-                        .padding(.top, AppSpacing.xs)
+                        topSongsSection(page)
                     }
 
                     ForEach(page.shelves) { shelf in
-                        VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                            SectionTitle(title: shelf.title)
-                                .padding(.horizontal)
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                LazyHStack(alignment: .top, spacing: 14) {
-                                    ForEach(shelf.items) { item in
-                                        // Tap gesture, not a Button: a Button
-                                        // claims the touch and fights the
-                                        // parent vertical scroller over
-                                        // tap-vs-drag, which starved
-                                        // horizontal scrolling. onTapGesture
-                                        // only fires on a clean tap, so a
-                                        // drag belongs to the scroller.
-                                        ShelfCard(item: item, width: shelfCardWidth)
-                                            .contentShape(Rectangle())
-                                            .onTapGesture {
-                                                Haptics.selection()
-                                                if let id = item.browseId {
-                                                    openRoute?(.of(browseId: id, title: item.title))
-                                                } else if let s = item.song {
-                                                    player.play([s])
-                                                }
-                                            }
-                                    }
-                                }
-                            }
-                            .contentMargins(.horizontal, 16, for: .scrollContent)
-                        }
-                        .padding(.top, AppSpacing.lg)
+                        artistShelfSection(shelf)
                     }
 
-                    if let d = page.description, !d.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            SectionTitle(title: "About")
-                            Text(d)
-                                .font(.footnote)
-                                .foregroundStyle(AppTheme.subtle)
-                                .lineSpacing(2)
-                                .lineLimit(aboutExpanded ? nil : 5)
-                            if d.count > 260 {
-                                Button(aboutExpanded ? "Show less" : "Show more") {
-                                    Haptics.selection()
-                                    withAnimation { aboutExpanded.toggle() }
-                                }
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(AppTheme.textAccent)
-                                .accessibilityLabel(aboutExpanded ? "Show less of the artist description" : "Show more of the artist description")
-                            }
-                        }
-                        .padding(.horizontal)
-                        .padding(.top, AppSpacing.lg)
+                    if let description = page.description, !description.isEmpty {
+                        aboutSection(description)
                     }
                 } else if let structuredError {
                     if structuredError == .offline {
                         OfflineState { Task { await load() } }
+                            .padding(.top, 80)
                     } else {
                         ErrorState(message: structuredError.userMessage) { Task { await load() } }
+                            .padding(.top, 80)
                     }
                 } else {
                     LoadingState(message: "Loading artist…")
+                        .padding(.top, 100)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, AppSpacing.lg)
         }
         .ignoresSafeArea(edges: page == nil ? [] : .top)
@@ -462,12 +387,7 @@ struct ArtistView: View {
                 }
             }
         }
-        // Coarse threshold only: the outer view needs to know when the
-        // header has collapsed, not the continuous offset. Writing only on
-        // a threshold crossing keeps this view from rebuilding on every
-        // scroll tick; the continuous parallax math lives in
-        // ArtistHeaderView, whose own state invalidates only the header.
-        .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y > headerHeight * 0.4 }) { _, newValue in
+        .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y > headerHeight * 0.45 }) { _, newValue in
             if headerCollapsed != newValue { headerCollapsed = newValue }
         }
         .task {
@@ -481,113 +401,101 @@ struct ArtistView: View {
         .bottomScrollClearance()
     }
 
-/// Immersive artist header. Owns its own scroll observation so the parallax
-/// and fade math invalidates only the header — the previous full-body
-/// `@State scrollOffset` rebuilt the whole ArtistView (shelves included) on
-/// every vertical scroll tick, which starved horizontal shelf gestures.
-private struct ArtistHeaderView: View {
-    let page: ArtistPage
-    let browseId: String
-    let headerHeight: CGFloat
-    let artworkColors: Bool
-    let headerTint: Color?
-
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var scrollOffset: CGFloat = 0
-
-    var body: some View {
-        let tint = artworkColors ? AppTheme.adaptiveTint(from: headerTint) : AppTheme.accent
-        let overscroll = max(0, -scrollOffset)
-        let scrolled = max(0, scrollOffset)
-        let fade = min(1, scrolled / headerHeight)
-        return ZStack(alignment: .bottom) {
-            MotionArtworkView(
-                artistKeys: MotionArtworkPolicy.artistKeys(browseId: browseId, name: page.name),
-                staticURL: page.thumbnailUrl,
-                size: Art.player,
-                corner: 0
-            )
-            .aspectRatio(contentMode: .fill)
-            .frame(maxWidth: .infinity)
-            // Taller than the header (bottom-anchored, cropped by the header)
-            // so the parallax offset never exposes a gap at the top edge.
-            .frame(height: headerHeight + 160)
-            .clipped()
-            .scaleEffect(reduceMotion ? 1 : 1 + min(0.25, overscroll / headerHeight), anchor: .center)
-            .offset(y: reduceMotion ? 0 : scrolled * 0.25)
-            .opacity(1 - fade * 0.35)
-
-            // Top scrim so the glass navigation controls stay readable.
-            VStack(spacing: 0) {
-                LinearGradient(
-                    colors: [.black.opacity(0.35), .clear],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 140)
-                Spacer()
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            // Bottom dissolve into the artwork-derived backdrop.
-            VStack(spacing: 0) {
-                Spacer()
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: tint.opacity(0.18), location: 0.35),
-                        .init(color: AppTheme.background.opacity(0.65), location: 0.72),
-                        .init(color: AppTheme.background, location: 1),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 240)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            // Light-mode legibility scrim: the dissolve above fades to the
-            // (light) page background right where the white name sits, so
-            // without this the text washes out over light artwork. Dark mode
-            // already dissolves to a dark background, so no scrim is needed
-            // there.
-            if colorScheme == .light {
-                VStack(spacing: 0) {
-                    Spacer()
-                    LinearGradient(
-                        stops: [
-                            .init(color: .black.opacity(0.38), location: 0),
-                            .init(color: .black.opacity(0.38), location: 0.65),
-                            .init(color: .black.opacity(0.18), location: 0.88),
-                            .init(color: .clear, location: 1),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: 180)
+    private func topSongsSection(_ page: ArtistPage) -> some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            HStack(alignment: .center, spacing: AppSpacing.sm) {
+                SectionTitle(title: "Top Songs")
+                if let more = page.moreSongsBrowseId {
+                    Button("See All") {
+                        Haptics.selection()
+                        openRoute?(.collection(browseId: more, title: page.name))
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppTheme.textAccent)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .padding(.horizontal, 16)
 
-            Text(page.name ?? "")
-                .font(.largeTitle.weight(.bold))
-                .foregroundStyle(Color.white)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .accessibilityAddTraits(.isHeader)
-                .shadow(color: .black.opacity(0.45), radius: 6, y: 2)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal)
-                .padding(.bottom, 22)
+            LazyVStack(spacing: 10) {
+                ForEach(page.songs.indexed) { entry in
+                    let i = entry.index
+                    let song = entry.song
+                    SongRow(
+                        song: song,
+                        number: i + 1,
+                        subtitle: song.albumName?.isEmpty == false ? song.albumName : song.artist,
+                        showsArtworkWithNumber: true
+                    ) {
+                        player.play(page.songs, from: i)
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
         }
-        .frame(height: headerHeight)
-        .clipped()
-        .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, newValue in
-            scrollOffset = newValue
-        }
+        .padding(.top, AppSpacing.sm)
     }
-}
+
+    private func artistShelfSection(_ shelf: HomeShelf) -> some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            HStack(alignment: .center, spacing: AppSpacing.sm) {
+                SectionTitle(title: shelf.title, strapline: shelf.strapline)
+                if let more = shelf.moreBrowseId {
+                    Button("See All") {
+                        Haptics.selection()
+                        openRoute?(.collection(browseId: more, title: shelf.title))
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppTheme.textAccent)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+            }
+            .padding(.horizontal, 16)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(shelf.items) { item in
+                        ShelfCard(item: item, width: shelfCardWidth)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                Haptics.selection()
+                                if let id = item.browseId {
+                                    openRoute?(.of(browseId: id, title: item.title))
+                                } else if let song = item.song {
+                                    player.play([song])
+                                }
+                            }
+                    }
+                }
+            }
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+        }
+        .padding(.top, AppSpacing.lg)
+    }
+
+    private func aboutSection(_ description: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(title: "About")
+            Text(description)
+                .font(.footnote)
+                .foregroundStyle(AppTheme.subtle)
+                .lineSpacing(3)
+                .lineLimit(aboutExpanded ? nil : 5)
+            if description.count > 260 {
+                Button(aboutExpanded ? "Show less" : "Show more") {
+                    Haptics.selection()
+                    withAnimation { aboutExpanded.toggle() }
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(AppTheme.textAccent)
+                .accessibilityLabel(aboutExpanded ? "Show less of the artist description" : "Show more of the artist description")
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, AppSpacing.lg)
+    }
 
     private func artistActionBar(_ page: ArtistPage) -> some View {
         let tint = artworkColors ? AppTheme.adaptiveTint(from: headerTint) : AppTheme.accent
@@ -608,7 +516,7 @@ private struct ArtistHeaderView: View {
                 Label(isArtistPlaying ? "Pause" : "Play", systemImage: isArtistPlaying ? "pause.fill" : "play.fill")
                     .font(.headline)
                     .foregroundStyle(Color.white)
-                    .frame(minWidth: 120)
+                    .frame(minWidth: 132)
                     .frame(height: 44)
             }
             .buttonStyle(.plain)
@@ -625,6 +533,7 @@ private struct ArtistHeaderView: View {
             }
         }
         .frame(maxWidth: .infinity)
+        .padding(.horizontal, 16)
         .padding(.top, AppSpacing.xs)
         .padding(.bottom, AppSpacing.md)
     }
@@ -674,6 +583,119 @@ private struct ArtistHeaderView: View {
         async let secondary = ArtworkColorExtractor.shared.secondaryColor(forArtwork: urlString)
         headerTint = await dominant
         headerSecondaryTint = await secondary
+    }
+}
+
+/// Full-width Apple Music-style artist hero header.
+///
+/// Constrains the artwork strictly to the container width via `GeometryReader`
+/// inside `.background` so square artwork never expands the outer `ScrollView`
+/// width, and isolates `onScrollGeometryChange` here so vertical scroll ticks
+/// never invalidate horizontal shelves below.
+private struct ArtistHeaderView: View {
+    let page: ArtistPage
+    let browseId: String
+    let headerHeight: CGFloat
+    let artworkColors: Bool
+    let headerTint: Color?
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var scrollOffset: CGFloat = 0
+
+    private var statsText: String? {
+        let listeners = page.monthlyListenerCount?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let listeners, !listeners.isEmpty { return listeners }
+        let subscribers = page.subscriberCountText?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let subscribers, !subscribers.isEmpty { return subscribers }
+        return nil
+    }
+
+    var body: some View {
+        let tint = artworkColors ? AppTheme.adaptiveTint(from: headerTint) : AppTheme.accent
+        let overscroll = max(0, -scrollOffset)
+        let scrolled = max(0, scrollOffset)
+        let fade = min(1, scrolled / max(1, headerHeight))
+
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: headerHeight)
+            .background {
+                GeometryReader { geo in
+                    MotionArtworkView(
+                        artistKeys: MotionArtworkPolicy.artistKeys(browseId: browseId, name: page.name),
+                        staticURL: page.thumbnailUrl,
+                        size: Art.player,
+                        corner: 0
+                    )
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: geo.size.width, height: headerHeight + overscroll, alignment: .center)
+                    .clipped()
+                    .offset(y: reduceMotion ? 0 : (scrollOffset < 0 ? -overscroll : scrolled * 0.25))
+                    .opacity(1 - fade * 0.35)
+                }
+            }
+            .overlay(alignment: .top) {
+                LinearGradient(
+                    colors: [.black.opacity(0.42), .clear],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 120)
+            }
+            .overlay(alignment: .bottom) {
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: tint.opacity(0.16), location: 0.35),
+                        .init(color: AppTheme.background.opacity(0.72), location: 0.72),
+                        .init(color: AppTheme.background, location: 1),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: min(240, headerHeight * 0.6))
+            }
+            .overlay(alignment: .bottom) {
+                if colorScheme == .light {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .black.opacity(0.28), location: 0.45),
+                            .init(color: .black.opacity(0.12), location: 0.85),
+                            .init(color: .clear, location: 1),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: 160)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                VStack(spacing: 4) {
+                    Text(page.name ?? "")
+                        .font(.largeTitle.weight(.bold))
+                        .foregroundStyle(Color.white)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .accessibilityAddTraits(.isHeader)
+                        .shadow(color: .black.opacity(0.45), radius: 8, y: 2)
+
+                    if let statsText {
+                        Text(statsText)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.white.opacity(0.85))
+                            .shadow(color: .black.opacity(0.4), radius: 4, y: 1)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 18)
+            }
+            .clipped()
+            .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, newValue in
+                scrollOffset = newValue
+            }
     }
 }
 

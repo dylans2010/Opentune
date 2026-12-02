@@ -13,8 +13,8 @@ struct SingVocalLevelControl: View {
     @State private var lastSentLevel: Double = -1
     @State private var lastSentTime: TimeInterval = 0
 
-    private let pillWidth: CGFloat = 54
-    private let pillHeight: CGFloat = 132
+    private let pillWidth: CGFloat = 40
+    private let pillHeight: CGFloat = 94
 
     private var activeLevel: Double {
         dragLevel ?? player.singVocalLevel
@@ -55,7 +55,7 @@ struct SingVocalLevelControl: View {
         return GeometryReader { geo in
             let height = geo.size.height
             let fillHeight = max(0, min(height, height * clamped))
-            let iconIsOnWhite = fillHeight > height * 0.28
+            let iconIsOnWhite = fillHeight > 22
 
             ZStack(alignment: .bottom) {
                 Capsule(style: .continuous)
@@ -67,8 +67,8 @@ struct SingVocalLevelControl: View {
                     .animation(nil, value: dragLevel)
 
                 singIcon(foreground: iconIsOnWhite ? Color.black.opacity(0.75) : Color.white)
-                    .frame(height: height * 0.48)
                     .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.bottom, 10)
                     .animation(nil, value: dragLevel)
             }
             .clipShape(Capsule(style: .continuous))
@@ -76,10 +76,14 @@ struct SingVocalLevelControl: View {
                 Capsule(style: .continuous)
                     .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
             )
-            .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
+            .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
             .contentShape(Capsule(style: .continuous))
+            .onTapGesture {
+                Haptics.selection()
+                player.disableSingForCurrentSong()
+            }
             .gesture(
-                DragGesture(minimumDistance: 0)
+                DragGesture(minimumDistance: 6)
                     .onChanged { value in
                         if dragLevel == nil {
                             Haptics.selection()
@@ -128,6 +132,7 @@ struct SingVocalLevelControl: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Vocals level")
+        .accessibilityHint("Tap to turn off Sing, or drag to adjust vocal level")
         .accessibilityValue(vocalLevelText)
         .accessibilityAdjustableAction { direction in
             let delta = direction == .increment ? 0.1 : -0.1
@@ -145,17 +150,18 @@ struct SingVocalLevelControl: View {
             Haptics.selection()
             action()
         } label: {
-            ZStack {
+            ZStack(alignment: .bottom) {
                 Capsule(style: .continuous)
-                    .fill(Color.white.opacity(0.22))
+                    .fill(Color.white.opacity(0.10))
                     .overlay(
                         Capsule(style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
+                            .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
                     )
-                singIcon(foreground: Color.white.opacity(0.92))
+                singIcon(foreground: Color.white.opacity(0.45))
+                    .padding(.bottom, 10)
             }
             .frame(width: pillWidth, height: pillHeight)
-            .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
+            .shadow(color: .black.opacity(0.10), radius: 6, y: 2)
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -222,11 +228,11 @@ struct SingVocalLevelControl: View {
     private func singIcon(foreground: Color) -> some View {
         ZStack {
             Image(systemName: "mic.fill")
-                .font(.system(size: 20, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .rotationEffect(.degrees(35))
             Image(systemName: "sparkles")
-                .font(.system(size: 12, weight: .semibold))
-                .offset(x: -10, y: -9)
+                .font(.system(size: 9, weight: .semibold))
+                .offset(x: -8, y: -7)
         }
         .foregroundStyle(foreground)
         .accessibilityHidden(true)
