@@ -1,11 +1,13 @@
 import OpenTuneCore
 import SwiftUI
 
-/// The floating vertical capsule Sing control that lives in the lyrics pane.
-/// Matches the tall rounded pill with a translucent upper track, bright white
-/// filled lower portion, and a mic + sparkles icon inside the fill.
+/// The floating Sing control that lives in the lyrics pane.
+/// Shows a compact Liquid Glass button when Sing is off, and expands into
+/// a vertical vocal-level slider with the mic + sparkles icon pinned at the
+/// bottom when Sing is active.
 struct SingVocalLevelControl: View {
     @EnvironmentObject private var player: Player
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var onOpenSingSettings: (() -> Void)? = nil
 
@@ -21,33 +23,38 @@ struct SingVocalLevelControl: View {
     }
 
     var body: some View {
-        switch player.singState {
-        case .ready where player.singStemsActive:
-            verticalSlider
-        case .separating(let progress):
-            separatingPill(progress: progress)
-        case .failed(let error):
-            failedPill(error: error)
-        case .ready:
-            inactivePill(
-                accessibilityLabel: "Turn on Sing",
-                accessibilityHint: "Activates separated vocals so you can adjust vocal level"
-            ) {
-                player.activateSingStemsForCurrentSong()
-            }
-        case .notSeparated:
-            switch player.singEligibility {
-            case .eligible:
-                inactivePill(
-                    accessibilityLabel: "Prepare Sing",
-                    accessibilityHint: "Separates vocals on this device so you can sing along"
+        Group {
+            switch player.singState {
+            case .ready where player.singStemsActive:
+                verticalSlider
+            case .separating(let progress):
+                separatingPill(progress: progress)
+            case .failed(let error):
+                failedPill(error: error)
+            case .ready:
+                compactButton(
+                    isPrepared: true,
+                    accessibilityLabel: "Turn on Sing",
+                    accessibilityHint: "Activates separated vocals so you can adjust vocal level"
                 ) {
-                    player.separateVocalsForCurrentSong()
+                    player.activateSingStemsForCurrentSong()
                 }
-            case .noSong, .streamOnly, .localFileUnavailable:
-                EmptyView()
+            case .notSeparated:
+                switch player.singEligibility {
+                case .eligible:
+                    compactButton(
+                        isPrepared: false,
+                        accessibilityLabel: "Prepare Sing",
+                        accessibilityHint: "Separates vocals on this device so you can sing along"
+                    ) {
+                        player.separateVocalsForCurrentSong()
+                    }
+                case .noSong, .streamOnly, .localFileUnavailable:
+                    EmptyView()
+                }
             }
         }
+        .adaptiveAnimation(.spring(response: 0.3, dampingFraction: 0.85), value: player.singStemsActive, reduceMotion: reduceMotion)
     }
 
     private var verticalSlider: some View {
@@ -141,7 +148,8 @@ struct SingVocalLevelControl: View {
         }
     }
 
-    private func inactivePill(
+    private func compactButton(
+        isPrepared: Bool,
         accessibilityLabel: String,
         accessibilityHint: String,
         action: @escaping () -> Void
@@ -150,20 +158,15 @@ struct SingVocalLevelControl: View {
             Haptics.selection()
             action()
         } label: {
-            ZStack(alignment: .bottom) {
-                Capsule(style: .continuous)
-                    .fill(Color.white.opacity(0.10))
-                    .overlay(
-                        Capsule(style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
-                    )
-                singIcon(foreground: Color.white.opacity(0.45))
-                    .padding(.bottom, 10)
-            }
-            .frame(width: pillWidth, height: pillHeight)
-            .shadow(color: .black.opacity(0.10), radius: 6, y: 2)
+            singIcon(foreground: isPrepared ? Color.white.opacity(0.84) : Color.white.opacity(0.50))
+                .frame(width: pillWidth, height: pillWidth)
         }
         .buttonStyle(.plain)
+        .liquidGlass(
+            in: Capsule(),
+            tint: isPrepared ? Color.white.opacity(0.16) : nil,
+            interactive: true
+        )
         .contextMenu {
             if let onOpenSingSettings {
                 Button {
@@ -178,22 +181,17 @@ struct SingVocalLevelControl: View {
     }
 
     private func separatingPill(progress: Double) -> some View {
-        ZStack {
-            Capsule(style: .continuous)
-                .fill(Color.white.opacity(0.22))
-                .overlay(
-                    Capsule(style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
-                )
-            VStack(spacing: 8) {
-                ProgressView()
-                    .tint(.white)
-                Text("\(Int((progress * 100).rounded()))%")
-                    .font(.caption2.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(Color.white.opacity(0.88))
-            }
+        HStack(spacing: 5) {
+            ProgressView()
+                .controlSize(.mini)
+                .tint(.white)
+            Text("\(Int((progress * 100).rounded()))%")
+                .font(.caption2.weight(.semibold).monospacedDigit())
+                .foregroundStyle(Color.white.opacity(0.88))
         }
-        .frame(width: pillWidth, height: pillHeight)
+        .padding(.horizontal, 10)
+        .frame(height: pillWidth)
+        .liquidGlass(in: Capsule(), tint: Color.white.opacity(0.16), interactive: false)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Preparing vocals")
         .accessibilityValue("\(Int((progress * 100).rounded())) percent")
@@ -208,20 +206,13 @@ struct SingVocalLevelControl: View {
                 player.separateVocalsForCurrentSong()
             }
         } label: {
-            ZStack {
-                Capsule(style: .continuous)
-                    .fill(Color.white.opacity(0.22))
-                    .overlay(
-                        Capsule(style: .continuous)
-                            .strokeBorder(Color.red.opacity(0.45), lineWidth: 1)
-                    )
-                Image(systemName: "exclamationmark.triangle")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Color.white)
-            }
-            .frame(width: pillWidth, height: pillHeight)
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Color.white)
+                .frame(width: pillWidth, height: pillWidth)
         }
         .buttonStyle(.plain)
+        .liquidGlass(in: Capsule(), tint: Color.red.opacity(0.28), interactive: true)
         .accessibilityLabel(error.localizedDescription)
     }
 

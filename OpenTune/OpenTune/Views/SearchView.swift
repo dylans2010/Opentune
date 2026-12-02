@@ -38,6 +38,189 @@ enum PendingSearchQuery {
     }
 }
 
+struct RecentSearchItem: Codable, Hashable, Identifiable, Sendable {
+    enum Kind: String, Codable, Hashable, Sendable {
+        case song
+        case artist
+        case album
+        case playlist
+    }
+
+    let kind: Kind
+    let id: String
+    let title: String
+    let subtitle: String
+    let artworkURL: String?
+    let videoId: String?
+    let browseId: String?
+    let durationText: String?
+    let artistId: String?
+    let albumId: String?
+    let albumName: String?
+    let isVideo: Bool?
+    let isExplicit: Bool?
+
+    var typeLabel: String {
+        switch kind {
+        case .artist:
+            return "Artist"
+        case .song:
+            return subtitle.isEmpty ? "Song" : "Song • \(subtitle)"
+        case .album:
+            return formattedBrowseSubtitle(prefix: "Album")
+        case .playlist:
+            return formattedBrowseSubtitle(prefix: "Playlist")
+        }
+    }
+
+    private func formattedBrowseSubtitle(prefix: String) -> String {
+        let trimmed = subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return prefix }
+        if trimmed.localizedCaseInsensitiveContains(prefix) {
+            return trimmed
+        }
+        return "\(prefix) • \(trimmed)"
+    }
+
+    func toSong() -> Song? {
+        guard kind == .song, let videoId, !videoId.isEmpty else { return nil }
+        return Song(
+            videoId: videoId,
+            title: title,
+            artist: subtitle,
+            thumbnailUrl: artworkURL,
+            durationText: durationText,
+            artistId: artistId,
+            albumId: albumId,
+            albumName: albumName,
+            isVideo: isVideo ?? false,
+            isExplicit: isExplicit
+        )
+    }
+
+    static func song(_ song: Song) -> RecentSearchItem {
+        RecentSearchItem(
+            kind: .song,
+            id: "song:\(song.videoId)",
+            title: song.title,
+            subtitle: song.artist,
+            artworkURL: song.thumbnailUrl,
+            videoId: song.videoId,
+            browseId: nil,
+            durationText: song.durationText,
+            artistId: song.artistId,
+            albumId: song.albumId,
+            albumName: song.albumName,
+            isVideo: song.isVideo,
+            isExplicit: song.isExplicit
+        )
+    }
+
+    static func browse(_ item: BrowseItem) -> RecentSearchItem {
+        let resolvedType: BrowseType = item.type == .other ? BrowseType.of(item.browseId) : item.type
+        let kind: Kind
+        switch resolvedType {
+        case .artist: kind = .artist
+        case .album: kind = .album
+        case .playlist, .other: kind = .playlist
+        }
+        return RecentSearchItem(
+            kind: kind,
+            id: "\(kind.rawValue):\(item.browseId)",
+            title: item.title,
+            subtitle: item.subtitle,
+            artworkURL: item.thumbnailUrl,
+            videoId: nil,
+            browseId: item.browseId,
+            durationText: nil,
+            artistId: nil,
+            albumId: nil,
+            albumName: nil,
+            isVideo: nil,
+            isExplicit: item.explicit
+        )
+    }
+
+    static func saved(_ saved: SavedCollection) -> RecentSearchItem {
+        let resolvedType = BrowseType.of(saved.browseId)
+        let kind: Kind
+        switch resolvedType {
+        case .artist: kind = .artist
+        case .album: kind = .album
+        case .playlist, .other: kind = .playlist
+        }
+        return RecentSearchItem(
+            kind: kind,
+            id: "\(kind.rawValue):\(saved.browseId)",
+            title: saved.title,
+            subtitle: saved.subtitle,
+            artworkURL: saved.thumbnailUrl,
+            videoId: nil,
+            browseId: saved.browseId,
+            durationText: nil,
+            artistId: nil,
+            albumId: nil,
+            albumName: nil,
+            isVideo: nil,
+            isExplicit: nil
+        )
+    }
+}
+
+@MainActor
+final class RecentSearchStore: ObservableObject {
+    static let shared = RecentSearchStore()
+
+    @Published private(set) var items: [RecentSearchItem] = []
+
+    private let storageKey = "opentune.search.recentItems.v1"
+    private let maxItems = 20
+
+    private init() {
+        load()
+    }
+
+    func record(_ item: RecentSearchItem) {
+        items.removeAll { $0.id == item.id }
+        items.insert(item, at: 0)
+        if items.count > maxItems {
+            items.removeLast(items.count - maxItems)
+        }
+        save()
+    }
+
+    func remove(_ item: RecentSearchItem) {
+        items.removeAll { $0.id == item.id }
+        save()
+    }
+
+    func clear() {
+        items.removeAll()
+        save()
+    }
+
+    private func load() {
+        guard let data = UserDefaults.standard.data(forKey: storageKey),
+              let decoded = try? JSONDecoder().decode([RecentSearchItem].self, from: data) else {
+            items = []
+            return
+        }
+        items = decoded
+    }
+
+    private func save() {
+        guard let data = try? JSONEncoder().encode(items) else { return }
+        UserDefaults.standard.set(data, forKey: storageKey)
+    }
+}
+
+private struct AskPromptPreset: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let icon: String
+    let detailedPrompt: String
+}
+
 struct SearchView: View {
     @PlayerHandle private var player
     @EnvironmentObject private var library: Library
@@ -74,23 +257,81 @@ struct SearchView: View {
 
     // Discover (browse) state, folded in from the former Discover tab.
     @State private var intelligenceQuery = ""
+    @State private var selectedPresetID: String?
     @State private var intelligenceResult: LibraryQueryResult?
     @State private var runningIntelligence = false
     @State private var savedPlaylistBanner: String?
+    @State private var pulseIntelligence = false
     @FocusState private var promptFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var recentSearches = RecentSearchStore.shared
     @ObservedObject private var rediscover = RediscoverStore.shared
     @ObservedObject private var offlineMixes = OfflineMixStore.shared
     @ObservedObject private var userChoices = UserMusicChoicesCoordinator.shared
     @State private var selectedTrackSet: TrackCollectionSelection?
     @State private var mixListSheet: MixListSelection?
 
-    private let quickPrompts = [
-        "new for me",
-        "late night vibes",
-        "focus flow",
-        "workout energy",
-        "most played",
-        "forgotten"
+    private let askPresets: [AskPromptPreset] = [
+        AskPromptPreset(
+            id: "late-night-drive",
+            title: "Late Night Drive",
+            icon: "moon.stars.fill",
+            detailedPrompt: "Moody, atmospheric late-night synthwave, dark R&B, and nocturnal indie electronic with warm analog basslines, lush reverb, mid-tempo 95-110 BPM groove, and introspective vocals for a midnight highway drive"
+        ),
+        AskPromptPreset(
+            id: "deep-focus",
+            title: "Deep Focus",
+            icon: "brain.head.profile",
+            detailedPrompt: "Minimalist instrumental ambient, neo-classical piano, warm lo-fi downtempo beats, and subtle modular textures with steady 70-90 BPM pacing, zero jarring vocals, and spacious acoustics for deep concentration"
+        ),
+        AskPromptPreset(
+            id: "golden-hour",
+            title: "Golden Hour",
+            icon: "sun.horizon.fill",
+            detailedPrompt: "Warm, sun-drenched indie pop, soulful funk, and breezy yacht-rock grooves with crisp acoustic guitars, Rhodes electric piano, uplifting 100-115 BPM rhythm, and nostalgic late-afternoon summer energy"
+        ),
+        AskPromptPreset(
+            id: "workout-surge",
+            title: "Workout Surge",
+            icon: "flame.fill",
+            detailedPrompt: "High-octane hip-hop, driving electronic dance, and punchy alt-rock anthems with heavy sub-bass, crisp percussion, relentless 125-145 BPM tempo, and adrenaline-fueled momentum"
+        ),
+        AskPromptPreset(
+            id: "rainy-acoustic",
+            title: "Rainy Day Acoustic",
+            icon: "cloud.rain.fill",
+            detailedPrompt: "Intimate acoustic folk, tender singer-songwriter ballads, and stripped-back chamber indie with fingerpicked guitar, soft cello, hushed vocals, and reflective, cozy melancholic warmth"
+        ),
+        AskPromptPreset(
+            id: "sunday-morning",
+            title: "Sunday Morning",
+            icon: "cup.and.saucer.fill",
+            detailedPrompt: "Easygoing neo-soul, classic Motown warmth, mellow jazz-hop, and laid-back acoustic grooves with velvety horns, gentle shuffle drums, and relaxed weekend-morning optimism"
+        ),
+        AskPromptPreset(
+            id: "indie-discovery",
+            title: "Indie Discovery",
+            icon: "sparkles",
+            detailedPrompt: "Fresh, eclectic alternative indie, dream pop, and bedroom electronic cuts with shimmering chorus guitars, creative synth hooks, and understated, forward-looking production"
+        ),
+        AskPromptPreset(
+            id: "after-hours-jazz",
+            title: "After Hours Jazz",
+            icon: "music.quarternote.3",
+            detailedPrompt: "Smoky late-night jazz, cool hard bop, and modern nu-jazz with upright bass, brushed snare, expressive saxophone, and warm Rhodes chords for an intimate lounge atmosphere"
+        ),
+        AskPromptPreset(
+            id: "new-for-me",
+            title: "New For Me",
+            icon: "wand.and.stars",
+            detailedPrompt: "Fresh discovery tracks tailored to my taste profile, blending unfamiliar artists with familiar sonic textures, modern production, and standout melodies I haven't played yet"
+        ),
+        AskPromptPreset(
+            id: "forgotten-favorites",
+            title: "Forgotten Favorites",
+            icon: "clock.arrow.trianglehead.counterclockwise.rotate.90",
+            detailedPrompt: "Deep cuts and beloved tracks from my listening history that I haven't played recently, bringing back nostalgic favorites and overlooked gems"
+        )
     ]
 
     private final class LibrarySearchMemo {
@@ -151,10 +392,15 @@ struct SearchView: View {
         return (rankedSongs, rankedPlaylists, rankedSaved)
     }
 
-    private var matchingRecentSearches: [String] {
+    private var matchingRecentItems: [RecentSearchItem] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return [] }
-        return library.searches.filter { $0.localizedCaseInsensitiveContains(q) && $0.caseInsensitiveCompare(q) != .orderedSame }.prefix(3).map { $0 }
+        return Array(
+            recentSearches.items.filter {
+                $0.title.localizedCaseInsensitiveContains(q) || $0.subtitle.localizedCaseInsensitiveContains(q)
+            }
+            .prefix(3)
+        )
     }
 
     var body: some View {
@@ -249,9 +495,13 @@ struct SearchView: View {
         .background(AppTheme.background)
         .sheet(isPresented: $showAskForMusic) {
             NavigationStack {
-                ScrollView {
-                    askSection
-                        .padding(.vertical, AppSpacing.md)
+                ZStack {
+                    askSheetAmbientGlow
+                    ScrollView {
+                        askSection
+                            .padding(.vertical, AppSpacing.md)
+                    }
+                    .scrollDismissesKeyboard(.interactively)
                 }
                 .background(AppTheme.background)
                 .navigationTitle("Ask for Music")
@@ -261,10 +511,12 @@ struct SearchView: View {
                         Button("Done") {
                             showAskForMusic = false
                         }
+                        .liquidGlassButton()
                     }
                 }
             }
             .presentationDetents([.medium])
+            .presentationBackground(.ultraThinMaterial)
         }
         .sheet(item: $selectedBrowseShelf) { shelf in
             ShelfFullListView(title: shelf.title, items: shelf.items) { item in
@@ -296,7 +548,7 @@ struct SearchView: View {
             submit()
         }
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     Haptics.selection()
                     showAskForMusic = true
@@ -305,7 +557,11 @@ struct SearchView: View {
                 }
                 .accessibilityLabel("Ask for Music")
                 .accessibilityIdentifier("search-ask-for-music")
+            }
 
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+
+            ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     Haptics.selection()
                     openRoute?(.radio)
@@ -414,7 +670,7 @@ struct SearchView: View {
 
     @ViewBuilder
     private var activeSearchRecentSearchesSection: some View {
-        if library.searches.isEmpty {
+        if recentSearches.items.isEmpty {
             ContentUnavailableView(
                 "No recent searches",
                 systemImage: "clock.arrow.circlepath",
@@ -430,12 +686,13 @@ struct SearchView: View {
     @ViewBuilder
     private var suggestionsSection: some View {
         if isSearchPresented, scope != .inLibrary, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let recents = matchingRecentSearches
-            let remote = Array(suggestions.filter { !recents.contains($0) }.prefix(max(0, 6 - recents.count)))
+            let recents = matchingRecentItems
+            let recentTitles = Set(recents.map { $0.title.lowercased() })
+            let remote = Array(suggestions.filter { !recentTitles.contains($0.lowercased()) }.prefix(max(0, 6 - recents.count)))
             if !recents.isEmpty || !remote.isEmpty {
                 Section {
-                    ForEach(recents, id: \.self) { text in
-                        suggestionRow(text, systemImage: "clock.arrow.circlepath")
+                    ForEach(recents) { item in
+                        recentSearchRow(item)
                     }
                     ForEach(remote, id: \.self) { text in
                         suggestionRow(text, systemImage: "magnifyingglass")
@@ -572,16 +829,47 @@ struct SearchView: View {
             .listRowSeparator(.hidden)
     }
 
+    private var askSheetAmbientGlow: some View {
+        ZStack {
+            Circle()
+                .fill(AppTheme.intelligenceGradient)
+                .frame(width: 280, height: 280)
+                .blur(radius: 90)
+                .opacity(runningIntelligence ? 0.24 : 0.14)
+                .offset(x: -90, y: -150)
+
+            Circle()
+                .fill(AppTheme.accent.opacity(0.35))
+                .frame(width: 240, height: 240)
+                .blur(radius: 85)
+                .opacity(runningIntelligence ? 0.22 : 0.12)
+                .offset(x: 110, y: 120)
+        }
+        .animation(.easeInOut(duration: 0.45), value: runningIntelligence)
+        .allowsHitTesting(false)
+        .ignoresSafeArea()
+    }
+
     private var askSection: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+        VStack(alignment: .leading, spacing: AppSpacing.md) {
             HStack(spacing: AppSpacing.sm) {
-                IntelligenceSymbol(size: 22)
-                VStack(alignment: .leading, spacing: 1) {
+                ZStack {
+                    Circle()
+                        .fill(AppTheme.intelligenceGradient.opacity(0.16))
+                        .frame(width: 40, height: 40)
+                        .scaleEffect(runningIntelligence && !reduceMotion && pulseIntelligence ? 1.16 : 1.0)
+                        .opacity(runningIntelligence && !reduceMotion && pulseIntelligence ? 0.45 : 0.9)
+                    IntelligenceSymbol(size: 20)
+                        .scaleEffect(runningIntelligence && !reduceMotion && pulseIntelligence ? 1.08 : 1.0)
+                }
+                .liquidGlass(in: Circle())
+
+                VStack(alignment: .leading, spacing: 2) {
                     Text("Ask for Music")
                         .font(.headline)
                         .foregroundStyle(AppTheme.primaryText)
                         .accessibilityAddTraits(.isHeader)
-                    Text("Describe a mood, an activity, or an artist")
+                    Text("Describe a mood, tempo, era, or activity")
                         .font(.caption)
                         .foregroundStyle(AppTheme.subtle)
                 }
@@ -591,42 +879,110 @@ struct SearchView: View {
             promptField
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: AppSpacing.xs) {
-                    ForEach(quickPrompts, id: \.self) { prompt in
-                        FilterChip(title: prompt.capitalized, isSelected: intelligenceQuery == prompt) {
-                            intelligenceQuery = prompt
-                            Task { await runIntelligenceSearch() }
+                LiquidGlassContainer(spacing: AppSpacing.xs) {
+                    HStack(spacing: AppSpacing.xs) {
+                        ForEach(askPresets) { preset in
+                            let isSelected = selectedPresetID == preset.id
+                            Button {
+                                Haptics.selection()
+                                selectedPresetID = preset.id
+                                intelligenceQuery = preset.title
+                                Task { await runIntelligenceSearch(customPrompt: preset.detailedPrompt) }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: preset.icon)
+                                        .font(.caption.weight(.semibold))
+                                    Text(preset.title)
+                                        .font(.subheadline.weight(.semibold))
+                                }
+                                .foregroundStyle(isSelected ? AppTheme.textAccent : AppTheme.primaryText)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .frame(minHeight: 40)
+                                .liquidGlass(
+                                    in: Capsule(),
+                                    tint: isSelected ? AppTheme.accent.opacity(0.28) : nil,
+                                    interactive: true
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
                         }
-                        .frame(minHeight: 44)
                     }
                 }
             }
             .scrollClipDisabled()
 
+            if runningIntelligence {
+                askSearchingStatusView
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
+            }
+
             if let result = intelligenceResult {
-                Divider()
                 intelligenceResult(result)
-                    .transition(.opacity)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
 
             if let savedPlaylistBanner {
                 Label(savedPlaylistBanner, systemImage: "checkmark.circle.fill")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(AppTheme.success)
+                    .padding(.horizontal, AppSpacing.md)
+                    .padding(.vertical, AppSpacing.sm)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .liquidGlass(in: Capsule(), tint: AppTheme.success.opacity(0.18))
             }
         }
         .padding(AppSpacing.md)
         .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
         .intelligenceCard()
         .padding(.horizontal)
+        .onChange(of: runningIntelligence) { _, active in
+            if active && !reduceMotion {
+                withAnimation(.easeInOut(duration: 0.95).repeatForever(autoreverses: true)) {
+                    pulseIntelligence = true
+                }
+            } else {
+                withAnimation(.easeOut(duration: 0.2)) {
+                    pulseIntelligence = false
+                }
+            }
+        }
+    }
+
+    private var askSearchingStatusView: some View {
+        TimelineView(.periodic(from: .now, by: 0.45)) { context in
+            let tick = Int(context.date.timeIntervalSinceReferenceDate / 0.45) % 4
+            let dots = String(repeating: ".", count: tick)
+            HStack(spacing: AppSpacing.sm) {
+                IntelligenceSymbol(size: 16)
+                    .opacity(reduceMotion ? 1.0 : (tick.isMultiple(of: 2) ? 1.0 : 0.55))
+                    .animation(.easeInOut(duration: 0.4), value: tick)
+                Text("Curating your music\(dots)")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(AppTheme.primaryText)
+                    .monospacedDigit()
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, AppSpacing.md)
+            .padding(.vertical, 10)
+            .liquidGlass(in: Capsule(), tint: AppTheme.accent.opacity(0.14))
+        }
     }
 
     private var promptField: some View {
         HStack(spacing: AppSpacing.xs) {
-            TextField("Try “chill indie” or “workout”", text: $intelligenceQuery)
+            TextField("Try “midnight synthwave drive” or “warm acoustic”", text: $intelligenceQuery)
                 .textFieldStyle(.plain)
                 .submitLabel(.search)
                 .focused($promptFocused)
+                .onChange(of: intelligenceQuery) { _, newValue in
+                    if let selectedPresetID,
+                       let preset = askPresets.first(where: { $0.id == selectedPresetID }),
+                       preset.title != newValue {
+                        self.selectedPresetID = nil
+                    }
+                }
                 .onSubmit {
                     Task { await runIntelligenceSearch() }
                 }
@@ -634,9 +990,11 @@ struct SearchView: View {
             if runningIntelligence {
                 ProgressView()
                     .controlSize(.small)
+                    .padding(.trailing, 4)
             } else if !intelligenceQuery.isEmpty {
                 Button {
                     intelligenceQuery = ""
+                    selectedPresetID = nil
                     intelligenceResult = nil
                     savedPlaylistBanner = nil
                 } label: {
@@ -661,13 +1019,14 @@ struct SearchView: View {
             }
         }
         .padding(.horizontal, AppSpacing.md)
-        .frame(minHeight: 46)
-        .background(Color.primary.opacity(0.06), in: Capsule())
+        .frame(minHeight: 48)
+        .liquidGlass(in: Capsule(), tint: promptFocused ? AppTheme.accent.opacity(0.14) : nil, interactive: true)
     }
 
     private func intelligenceResult(_ result: LibraryQueryResult) -> some View {
         let primarySongs = result.recommendedSongs.isEmpty ? result.matchedSongs : result.recommendedSongs
-        let defaultTitle = result.generatedPlaylists.first?.title ?? intelligenceQuery.capitalized
+        let selectedPresetTitle = selectedPresetID.flatMap { id in askPresets.first(where: { $0.id == id })?.title }
+        let defaultTitle = result.generatedPlaylists.first?.title ?? selectedPresetTitle ?? intelligenceQuery.capitalized
 
         return VStack(alignment: .leading, spacing: AppSpacing.md) {
             HStack(alignment: .top, spacing: AppSpacing.sm) {
@@ -696,9 +1055,8 @@ struct SearchView: View {
                             Image(systemName: "plus")
                                 .font(.body.weight(.semibold))
                                 .frame(width: 44, height: 44)
-                                .background(Color.primary.opacity(0.08), in: Circle())
                         }
-                        .buttonStyle(.plain)
+                        .liquidGlassButton(prominent: false)
                         .foregroundStyle(AppTheme.primaryText)
                         .accessibilityLabel("Save as playlist")
 
@@ -709,9 +1067,8 @@ struct SearchView: View {
                             Image(systemName: "play.fill")
                                 .font(.body.weight(.bold))
                                 .frame(width: 44, height: 44)
-                                .background(AppTheme.accent, in: Circle())
                         }
-                        .buttonStyle(.plain)
+                        .liquidGlassButton(prominent: true, tint: AppTheme.accent)
                         .foregroundStyle(AppTheme.onAccentGlyph)
                         .accessibilityLabel("Play \(primarySongs.count) songs")
                     }
@@ -753,6 +1110,8 @@ struct SearchView: View {
                 }
             }
         }
+        .padding(AppSpacing.md)
+        .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
     }
 
     private var mixesSection: some View {
@@ -831,23 +1190,34 @@ struct SearchView: View {
         .accessibilityLabel("Personalization is paused. Open Settings to enable personalization.")
     }
 
-    private func runIntelligenceSearch() async {
-        let prompt = intelligenceQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func runIntelligenceSearch(customPrompt: String? = nil) async {
+        let activePresetPrompt = selectedPresetID.flatMap { id in
+            askPresets.first(where: { $0.id == id })?.detailedPrompt
+        }
+        let rawPrompt = customPrompt ?? activePresetPrompt ?? intelligenceQuery
+        let prompt = rawPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty, !runningIntelligence else { return }
         promptFocused = false
-        runningIntelligence = true
-        savedPlaylistBanner = nil
-        defer { runningIntelligence = false }
+        withAnimation(.easeInOut(duration: 0.2)) {
+            runningIntelligence = true
+            savedPlaylistBanner = nil
+        }
+        defer {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                runningIntelligence = false
+            }
+        }
 
         let result = await LibraryIntelligence.searchWithIntelligence(prompt, in: library.intelligenceStore)
-        withAnimation(.easeInOut(duration: 0.2)) { intelligenceResult = result }
+        withAnimation(.easeInOut(duration: 0.25)) { intelligenceResult = result }
     }
 
     private func saveResultAsPlaylist(_ result: LibraryQueryResult) {
         let songsToSave = result.recommendedSongs.isEmpty ? result.matchedSongs : result.recommendedSongs
         guard !songsToSave.isEmpty else { return }
+        let selectedPresetTitle = selectedPresetID.flatMap { id in askPresets.first(where: { $0.id == id })?.title }
         let trimmed = intelligenceQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        let name = result.generatedPlaylists.first?.title ?? (trimmed.isEmpty ? "New Playlist" : trimmed.capitalized)
+        let name = result.generatedPlaylists.first?.title ?? selectedPresetTitle ?? (trimmed.isEmpty ? "New Playlist" : trimmed.capitalized)
         library.createPlaylist(name, songs: songsToSave)
         Haptics.notification(.success)
         savedPlaylistBanner = "Saved “\(name)” with \(songsToSave.count) songs"
@@ -871,37 +1241,65 @@ struct SearchView: View {
 
     @ViewBuilder
     private var recentSearchesSection: some View {
-        if !library.searches.isEmpty {
+        if !recentSearches.items.isEmpty {
             Section {
-                ForEach(Array(library.searches.prefix(8)), id: \.self) { s in
-                    Button {
-                        Haptics.selection()
-                        query = s
-                        submit()
-                    } label: {
-                        Label(s, systemImage: "clock.arrow.circlepath")
-                            .foregroundStyle(AppTheme.primaryText)
-                    }
-                    .swipeActions {
-                        Button(role: .destructive) {
-                            library.removeSearch(s)
-                        } label: {
-                            Label("Remove", systemImage: "xmark")
+                ForEach(Array(recentSearches.items.prefix(10))) { item in
+                    recentSearchRow(item)
+                        .swipeActions {
+                            Button(role: .destructive) {
+                                recentSearches.remove(item)
+                            } label: {
+                                Label("Remove", systemImage: "xmark")
+                            }
                         }
-                    }
                 }
             } header: {
                 HStack {
                     Text("Recent searches")
                     Spacer()
                     Button("Clear") {
-                        library.clearSearches()
+                        recentSearches.clear()
                     }
                     .font(.caption)
                     .accessibilityLabel("Clear recent searches")
                 }
             }
             .listRowBackground(Color.clear)
+        }
+    }
+
+    private func recentSearchRow(_ item: RecentSearchItem) -> some View {
+        Button {
+            Haptics.selection()
+            openRecentItem(item)
+        } label: {
+            HStack(spacing: AppSpacing.sm) {
+                Artwork(url: item.artworkURL, circle: item.kind == .artist)
+                    .frame(width: 48, height: 48)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(AppTheme.primaryText)
+                        .lineLimit(1)
+                    SubtitleLine(text: item.typeLabel, explicit: item.isExplicit == true, font: .caption)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: item.kind == .song ? "play.circle.fill" : "chevron.forward")
+                    .font(item.kind == .song ? .title3 : .body)
+                    .foregroundStyle(item.kind == .song ? AppTheme.textAccent : AppTheme.subtle)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(item.title), \(item.typeLabel)")
+    }
+
+    private func openRecentItem(_ item: RecentSearchItem) {
+        recentSearches.record(item)
+        if let song = item.toSong() {
+            player.play([song])
+        } else if let browseId = item.browseId {
+            openRoute?(.of(browseId: browseId, title: item.title))
         }
     }
 
@@ -935,7 +1333,7 @@ struct SearchView: View {
                         let idx = entry.index
                         let song = entry.song
                         SongRow(song: song) {
-                            recordCurrentSearch()
+                            recentSearches.record(.song(song))
                             player.play(offlineLibrarySongs, from: idx)
                         }
                         .listRowBackground(Color.clear)
@@ -946,7 +1344,6 @@ struct SearchView: View {
                 Section("Playlists") {
                     ForEach(offlineLibraryPlaylists) { playlist in
                         Button {
-                            recordCurrentSearch()
                             openRoute?(.playlist(id: playlist.id))
                         } label: {
                             HStack(spacing: AppSpacing.sm) {
@@ -975,7 +1372,7 @@ struct SearchView: View {
                 Section("Saved Albums & Playlists") {
                     ForEach(offlineLibrarySaved) { saved in
                         Button {
-                            recordCurrentSearch()
+                            recentSearches.record(.saved(saved))
                             openRoute?(.of(browseId: saved.browseId, title: saved.title))
                         } label: {
                             HStack(spacing: AppSpacing.sm) {
@@ -1010,7 +1407,7 @@ struct SearchView: View {
         case let .topTrack(song):
             Button {
                 Haptics.selection()
-                recordCurrentSearch()
+                recentSearches.record(.song(song))
                 player.play([song])
             } label: {
                 HStack(spacing: AppSpacing.sm) {
@@ -1040,14 +1437,14 @@ struct SearchView: View {
 
         case let .track(song):
             SongRow(song: song) {
-                recordCurrentSearch()
+                recentSearches.record(.song(song))
                 player.play([song])
             }
 
         case let .browse(item):
             Button {
                 Haptics.selection()
-                recordCurrentSearch()
+                recentSearches.record(.browse(item))
                 openRoute?(Route.of(browseId: item.browseId, title: item.title))
             } label: {
                 HStack(spacing: AppSpacing.sm) {
@@ -1099,17 +1496,9 @@ struct SearchView: View {
         isSearchPresented = true
     }
 
-    private func recordCurrentSearch() {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let term = trimmed.isEmpty ? searched.trimmingCharacters(in: .whitespacesAndNewlines) : trimmed
-        guard !term.isEmpty else { return }
-        library.recordSearch(term)
-    }
-
     private func submit() {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
-        library.recordSearch(q)
         suggestions = []
         if scope == .inLibrary {
             searched = q

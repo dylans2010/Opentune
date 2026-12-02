@@ -770,12 +770,22 @@ struct LyricsPane: View {
                             isUserScrolling = false
                             scrollToLine(active, with: proxy)
                         } label: {
-                            Image(systemName: "arrow.up.to.line")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Color.white)
-                                .frame(width: 40, height: 40)
+                            HStack(spacing: 4) {
+                                Image(systemName: "arrow.up.to.line")
+                                    .font(.system(size: 10, weight: .semibold))
+                                Text("Jump to Line")
+                                    .font(.caption2.weight(.semibold))
+                            }
+                            .foregroundStyle(Color.white.opacity(0.92))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
                         }
-                        .liquidGlass(in: Circle(), interactive: true)
+                        .buttonStyle(.plain)
+                        .liquidGlass(
+                            in: Capsule(),
+                            tint: AppTheme.accent.opacity(0.35),
+                            interactive: true
+                        )
                         .padding(.bottom, AppSpacing.sm)
                         .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
                         .accessibilityLabel("Return to current lyric line")
@@ -844,8 +854,8 @@ struct LyricsPane: View {
                     .foregroundStyle(Color.white)
             }
         }
-        .tracking(-0.4)
-        .lineSpacing(4)
+        .tracking(-0.5)
+        .lineSpacing(2)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(TranslatedLineModifier(
@@ -872,7 +882,7 @@ struct LyricsPane: View {
     /// bright copy is revealed under the playhead instead of switching colour.
     /// A custom flow layout keeps the large lyric type wrapping naturally.
     private func wordMaskedText(words: [LyricWord], positionMs: Int64) -> some View {
-        LyricWordsLayout(horizontalSpacing: 5, lineSpacing: 4) {
+        LyricWordsLayout(horizontalSpacing: 5, lineSpacing: 2) {
             ForEach(Array(words.enumerated()), id: \.offset) { _, word in
                 let fill: CGFloat = {
                     guard positionMs >= word.startMs else { return 0 }
@@ -912,16 +922,16 @@ struct LyricsPane: View {
                     plainLyricsRows(lines) { line, _ in
                         highlightedText(line, query: trimmedQuery)
                             .font(plainFont)
-                            .tracking(-0.4)
-                            .lineSpacing(4)
+                            .tracking(-0.5)
+                            .lineSpacing(2)
                             .opacity(line.localizedCaseInsensitiveContains(trimmedQuery) || line.isEmpty ? 1.0 : 0.3)
                     }
                 } else if translationDisplayMode == .translatedOnly && translationActive && translated != nil {
                     plainLyricsRows(lines) { line, index in
                         Text(translationText(at: index) ?? line)
                             .font(plainFont)
-                            .tracking(-0.4)
-                            .lineSpacing(4)
+                            .tracking(-0.5)
+                            .lineSpacing(2)
                             .foregroundStyle(AppTheme.primaryText)
                     }
                     .textSelection(.enabled)
@@ -929,8 +939,8 @@ struct LyricsPane: View {
                     plainLyricsRows(lines) { line, index in
                         Text(line)
                             .font(plainFont)
-                            .tracking(-0.4)
-                            .lineSpacing(4)
+                            .tracking(-0.5)
+                            .lineSpacing(2)
                             .foregroundStyle(AppTheme.primaryText)
                             .modifier(TranslatedLineModifier(translation: translationText(at: index), font: plainTranslationFont))
                     }
@@ -939,8 +949,8 @@ struct LyricsPane: View {
                     Text(text)
                         .font(plainFont)
                         .foregroundStyle(AppTheme.primaryText)
-                        .tracking(-0.4)
-                        .lineSpacing(4)
+                        .tracking(-0.5)
+                        .lineSpacing(2)
                         .textSelection(.enabled)
                 }
 

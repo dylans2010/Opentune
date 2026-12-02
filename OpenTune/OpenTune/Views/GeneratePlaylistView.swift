@@ -198,38 +198,53 @@ struct GeneratePlaylistView: View {
     // MARK: - Top Bar
 
     private var topBar: some View {
-        HStack {
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
-                    .background(Color.white.opacity(0.14), in: Circle())
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Close")
-
-            Spacer()
-
-            if !combinedSongs.isEmpty {
+        LiquidGlassContainer(spacing: AppSpacing.sm) {
+            HStack {
                 Button {
-                    saveCurrentPlaylist()
+                    dismiss()
                 } label: {
-                    Text(onUse == nil ? "Save" : "Use")
-                        .font(.subheadline.weight(.semibold))
+                    Image(systemName: "xmark")
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .frame(height: 40)
-                        .background(AppTheme.accent, in: Capsule())
+                        .frame(width: 40, height: 40)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("generate-playlist-save")
-            }
+                .liquidGlass(in: Circle(), interactive: true)
+                .overlay(
+                    Circle()
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.32), Color.white.opacity(0.08)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 0.75
+                        )
+                        .allowsHitTesting(false)
+                )
+                .accessibilityLabel("Close")
 
-            optionsMenu
+                Spacer()
+
+                if !combinedSongs.isEmpty {
+                    Button {
+                        saveCurrentPlaylist()
+                    } label: {
+                        Text(onUse == nil ? "Save" : "Use")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 16)
+                            .frame(height: 40)
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .liquidGlass(in: Capsule(), tint: AppTheme.accent, interactive: true)
+                    .accessibilityIdentifier("generate-playlist-save")
+                }
+
+                optionsMenu
+            }
         }
     }
 
@@ -297,8 +312,20 @@ struct GeneratePlaylistView: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.white)
                 .frame(width: 40, height: 40)
-                .background(Color.white.opacity(0.14), in: Circle())
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75))
+                .contentShape(Circle())
+                .liquidGlass(in: Circle(), interactive: true)
+                .overlay(
+                    Circle()
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.32), Color.white.opacity(0.08)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 0.75
+                        )
+                        .allowsHitTesting(false)
+                )
         }
         .menuActionDismissBehavior(.disabled)
         .accessibilityLabel("Options")
@@ -551,10 +578,18 @@ struct GeneratePlaylistView: View {
     // MARK: - Bottom Translucent Glass Panel
 
     private var bottomGlassPanel: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+        let panelShape = RoundedRectangle(cornerRadius: 30, style: .continuous)
+        let ideasShape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let tileShape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+
+        return VStack(alignment: .leading, spacing: AppSpacing.sm) {
             Capsule()
-                .fill(Color.white.opacity(0.35))
-                .frame(width: 36, height: 4)
+                .fill(Color.white.opacity(0.42))
+                .frame(width: 38, height: 4.5)
+                .overlay(
+                    Capsule()
+                        .strokeBorder(Color.white.opacity(0.25), lineWidth: 0.5)
+                )
                 .frame(maxWidth: .infinity)
                 .padding(.top, 10)
 
@@ -564,13 +599,18 @@ struct GeneratePlaylistView: View {
                 Text("BETA")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(.black.opacity(0.85))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color.white.opacity(0.65), in: Capsule())
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2.5)
+                    .liquidGlass(in: Capsule(), tint: Color.white.opacity(0.55))
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5)
+                            .allowsHitTesting(false)
+                    )
 
                 Text("Playlist Playground may create unexpected results.")
                     .font(.caption)
-                    .foregroundStyle(Color.white.opacity(0.65))
+                    .foregroundStyle(Color.white.opacity(0.68))
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
@@ -580,8 +620,9 @@ struct GeneratePlaylistView: View {
                 VStack(alignment: .leading, spacing: AppSpacing.xs) {
                     Text("New Playlist Ideas")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.white.opacity(0.7))
+                        .foregroundStyle(Color.white.opacity(0.75))
                         .padding(.top, 4)
+                        .padding(.horizontal, 4)
 
                     ScrollView {
                         VStack(spacing: 0) {
@@ -592,13 +633,26 @@ struct GeneratePlaylistView: View {
                                     generate()
                                 } label: {
                                     HStack(spacing: AppSpacing.sm) {
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .fill(Color.white.opacity(0.1))
-                                            .frame(width: 44, height: 44)
+                                        tileShape
+                                            .fill(Color.white.opacity(0.08))
+                                            .frame(width: 46, height: 46)
+                                            .liquidGlass(in: tileShape, tint: Color.white.opacity(0.06))
+                                            .overlay(
+                                                tileShape
+                                                    .strokeBorder(
+                                                        LinearGradient(
+                                                            colors: [Color.white.opacity(0.28), Color.white.opacity(0.07)],
+                                                            startPoint: .topLeading,
+                                                            endPoint: .bottomTrailing
+                                                        ),
+                                                        lineWidth: 0.6
+                                                    )
+                                                    .allowsHitTesting(false)
+                                            )
                                             .overlay {
                                                 Image(systemName: "music.note.list")
                                                     .font(.body.weight(.semibold))
-                                                    .foregroundStyle(.white.opacity(0.8))
+                                                    .foregroundStyle(.white.opacity(0.88))
                                             }
                                         Text(idea)
                                             .font(.body)
@@ -614,43 +668,58 @@ struct GeneratePlaylistView: View {
                                 .buttonStyle(.plain)
 
                                 if index < Self.playlistIdeas.count - 1 {
-                                    Divider()
-                                        .overlay(Color.white.opacity(0.1))
-                                        .padding(.leading, 68)
+                                    Rectangle()
+                                        .fill(Color.white.opacity(0.11))
+                                        .frame(height: 0.5)
+                                        .padding(.leading, 70)
+                                        .padding(.trailing, AppSpacing.sm)
                                 }
                             }
                         }
                     }
                     .frame(maxHeight: 205)
-                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .liquidGlass(in: ideasShape, tint: Color.white.opacity(0.04))
+                    .overlay(
+                        ideasShape
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.22), Color.white.opacity(0.06)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 0.75
+                            )
+                            .allowsHitTesting(false)
+                    )
                 }
             }
         }
         .padding(.horizontal, AppSpacing.md)
         .padding(.bottom, AppSpacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.24, green: 0.16, blue: 0.34).opacity(0.42),
-                                    Color(red: 0.12, green: 0.12, blue: 0.20).opacity(0.55),
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75)
-                }
-                .ignoresSafeArea(edges: .bottom)
-        }
+        .liquidGlass(
+            in: panelShape,
+            tint: Color(red: 0.24, green: 0.16, blue: 0.36).opacity(0.22),
+            interactive: true
+        )
+        .overlay(
+            panelShape
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(0.35),
+                            Color.white.opacity(0.16),
+                            Color.white.opacity(0.08),
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
+                .allowsHitTesting(false)
+        )
+        .shadow(color: .black.opacity(0.45), radius: 24, y: 8)
         .padding(.horizontal, 6)
+        .padding(.bottom, 2)
     }
 
     private var promptInputPill: some View {
@@ -681,11 +750,14 @@ struct GeneratePlaylistView: View {
                 Button {
                     generate()
                 } label: {
-                    Image(systemName: generating ? "hourglass" : "arrow.up.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(AppTheme.accent)
+                    Image(systemName: generating ? "hourglass" : "arrow.up")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 30, height: 30)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .liquidGlass(in: Circle(), tint: AppTheme.accent, interactive: true)
                 .disabled(generating)
                 .accessibilityIdentifier("generate-playlist-run")
                 .accessibilityLabel("Generate playlist")
@@ -694,18 +766,31 @@ struct GeneratePlaylistView: View {
                     promptFocused = true
                 } label: {
                     Image(systemName: "mic")
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(Color.white.opacity(0.75))
-                        .frame(width: 28, height: 28)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Color.white.opacity(0.8))
+                        .frame(width: 30, height: 30)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .liquidGlass(in: Circle(), tint: Color.white.opacity(0.06), interactive: true)
                 .accessibilityLabel("Dictate prompt")
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Color.white.opacity(0.1), in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
+        .padding(.vertical, 9)
+        .liquidGlass(in: Capsule(), tint: Color.white.opacity(0.05), interactive: true)
+        .overlay(
+            Capsule()
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.28), Color.white.opacity(0.07)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.75
+                )
+                .allowsHitTesting(false)
+        )
     }
 
     // MARK: - Filter Helpers
@@ -921,13 +1006,24 @@ private struct PlaygroundBackdrop: View {
 
             RadialGradient(
                 colors: [
-                    Color(red: 0.44, green: 0.19, blue: 0.27).opacity(0.65),
-                    Color(red: 0.24, green: 0.14, blue: 0.34).opacity(0.40),
+                    Color(red: 0.52, green: 0.19, blue: 0.30).opacity(0.72),
+                    Color(red: 0.32, green: 0.15, blue: 0.36).opacity(0.45),
                     Color.clear,
                 ],
-                center: UnitPoint(x: 0.5, y: 0.72),
+                center: UnitPoint(x: 0.45, y: 0.66),
                 startRadius: 20,
-                endRadius: 340
+                endRadius: 360
+            )
+
+            RadialGradient(
+                colors: [
+                    Color(red: 0.25, green: 0.20, blue: 0.54).opacity(0.60),
+                    Color(red: 0.16, green: 0.14, blue: 0.34).opacity(0.32),
+                    Color.clear,
+                ],
+                center: UnitPoint(x: 0.68, y: 0.88),
+                startRadius: 24,
+                endRadius: 320
             )
         }
     }

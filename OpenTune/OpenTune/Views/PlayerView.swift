@@ -744,35 +744,30 @@ struct PlayerView: View {
                         Haptics.selection()
                         activeSheet = .djConfig
                     } label: {
-                        HStack(spacing: 5) {
-                            if djSession.isActive {
-                                Image(systemName: "apple.intelligence")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(AppTheme.intelligenceGradient)
-                                    .symbolEffect(.pulse, isActive: djSession.isGenerating)
-                            } else {
-                                Image(systemName: "sparkles")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(Color.white.opacity(0.82))
-                                    .symbolEffect(.pulse, isActive: djSession.isGenerating)
+                        Image(systemName: "apple.intelligence")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(
+                                djSession.isActive
+                                    ? AnyShapeStyle(AppTheme.intelligenceGradient)
+                                    : AnyShapeStyle(Color.white.opacity(0.82))
+                            )
+                            .symbolEffect(.pulse, isActive: djSession.isGenerating)
+                            .frame(width: 40, height: 40)
+                            .background {
+                                if djSession.isActive {
+                                    Circle()
+                                        .fill(AppTheme.intelligenceGradient.opacity(0.18))
+                                }
                             }
-                            Text("DJ")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(djSession.isActive ? Color.white : Color.white.opacity(0.82))
-                        }
-                        .padding(.horizontal, 14)
-                        .frame(height: 40)
-                        .background {
-                            if djSession.isActive {
-                                Capsule(style: .continuous)
-                                    .fill(AppTheme.intelligenceGradient.opacity(0.18))
-                            }
-                        }
                     }
-                    .liquidGlass(in: Capsule(), interactive: true)
+                    .liquidGlass(
+                        in: Circle(),
+                        tint: djSession.isActive ? AppTheme.intelligenceColors[1].opacity(0.22) : nil,
+                        interactive: true
+                    )
                     .overlay {
                         if djSession.isActive {
-                            Capsule(style: .continuous)
+                            Circle()
                                 .strokeBorder(AppTheme.intelligenceGradient, lineWidth: 1.2)
                                 .allowsHitTesting(false)
                         }
