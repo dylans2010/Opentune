@@ -19,6 +19,7 @@ struct SingView: View {
 struct SingContentView: View {
     @EnvironmentObject private var player: Player
     @StateObject private var viewModel = SingViewModel()
+    @AppStorage(SingPreparationCoordinator.autoPrepareKey) private var autoPrepare = true
     @State private var confirmDeleteStems = false
     @State private var modelPendingDeletion: SingModelDescriptor?
 
@@ -68,6 +69,13 @@ struct SingContentView: View {
                 Text("Separation Model")
             } footer: {
                 Text("The model is downloaded once and stays on this device until you delete it.")
+            }
+
+            Section {
+                Toggle("Prepare songs automatically", isOn: $autoPrepare)
+                    .accessibilityHint("Separates downloaded songs in the background so Sing starts faster.")
+            } footer: {
+                Text("Preparation runs only while the app is active, never on cellular-only battery saver, and only for downloaded songs. It never turns Sing on by itself.")
             }
 
             Section {

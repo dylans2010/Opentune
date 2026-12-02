@@ -196,7 +196,13 @@ struct CollectionView: View {
     private func applyPage(_ nextPage: CollectionPage) {
         page = nextPage
         let title = nextPage.title.isEmpty ? (initialTitle ?? "") : nextPage.title
-        motionTarget = BrowseType.of(browseId) == .album ? .album(browseId: browseId, title: title, songs: nextPage.songs) : nil
+        if BrowseType.of(browseId) == .album {
+            motionTarget = .album(browseId: browseId, title: title, songs: nextPage.songs)
+        } else if let key = MotionArtworkPolicy.albumKey(albumId: browseId) {
+            motionTarget = MotionArtworkTarget(keys: [key], title: title)
+        } else {
+            motionTarget = nil
+        }
         cachedDurationText = collectionLengthText(nextPage.songs)
     }
 
@@ -303,7 +309,7 @@ struct ArtistView: View {
                         artistActionBar(page)
 
                         HStack {
-                            SectionTitle(title: "Top songs")
+                            SectionTitle(title: "Top Songs")
                             if let more = page.moreSongsBrowseId {
                                 Button("All") {
                                     openRoute?(.collection(browseId: more, title: page.name))
@@ -319,7 +325,12 @@ struct ArtistView: View {
                             ForEach(page.songs.indexed) { entry in
                                 let i = entry.index
                                 let song = entry.song
-                                SongRow(song: song, number: i + 1, subtitle: popularSubtitle(for: song), showsArtworkWithNumber: true) {
+                                SongRow(
+                                    song: song,
+                                    number: i + 1,
+                                    subtitle: song.albumName?.isEmpty == false ? song.albumName : song.artist,
+                                    showsArtworkWithNumber: true
+                                ) {
                                     player.play(page.songs, from: i)
                                 }
                             }
@@ -361,15 +372,14 @@ struct ArtistView: View {
                     }
 
                     if let d = page.description, !d.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 8) {
                             SectionTitle(title: "About")
                             Text(d)
                                 .font(.footnote)
                                 .foregroundStyle(AppTheme.subtle)
-                                .lineLimit(aboutExpanded ? nil : 8)
-                            // ~8 lines at footnote size; only offer expansion
-                            // when the text is long enough to be truncated.
-                            if d.count > 400 {
+                                .lineSpacing(2)
+                                .lineLimit(aboutExpanded ? nil : 5)
+                            if d.count > 260 {
                                 Button(aboutExpanded ? "Show less" : "Show more") {
                                     Haptics.selection()
                                     withAnimation { aboutExpanded.toggle() }
@@ -526,23 +536,22 @@ private struct ArtistHeaderView: View {
                 LinearGradient(
                     stops: [
                         .init(color: .clear, location: 0),
-                        .init(color: tint.opacity(0.25), location: 0.45),
+                        .init(color: tint.opacity(0.18), location: 0.35),
+                        .init(color: AppTheme.background.opacity(0.65), location: 0.72),
                         .init(color: AppTheme.background, location: 1),
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                .frame(height: 220)
+                .frame(height: 240)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // Light-mode legibility scrim: the dissolve above fades to the
-            // (light) page background right where the white name and
-            // listener count sit, so without this the text washes out over
-            // light artwork. Dark mode already dissolves to a dark
-            // background, so no scrim is needed there. Kept deliberately
-            // lighter than the previous 0.55 hold — the name and count both
-            // carry a text shadow, which does most of the work now.
+            // (light) page background right where the white name sits, so
+            // without this the text washes out over light artwork. Dark mode
+            // already dissolves to a dark background, so no scrim is needed
+            // there.
             if colorScheme == .light {
                 VStack(spacing: 0) {
                     Spacer()
@@ -561,25 +570,16 @@ private struct ArtistHeaderView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
-            VStack(spacing: 6) {
-                Text(page.name ?? "")
-                    .font(.largeTitle.weight(.bold))
-                    .foregroundStyle(Color.white)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .accessibilityAddTraits(.isHeader)
-                    .shadow(color: .black.opacity(0.45), radius: 6, y: 2)
-                if let listeners = page.monthlyListenerCount ?? page.subscriberCountText {
-                    Text(listeners)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.white.opacity(0.85))
-                        .multilineTextAlignment(.center)
-                        .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal)
-            .padding(.bottom, 28)
+            Text(page.name ?? "")
+                .font(.largeTitle.weight(.bold))
+                .foregroundStyle(Color.white)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .accessibilityAddTraits(.isHeader)
+                .shadow(color: .black.opacity(0.45), radius: 6, y: 2)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal)
+                .padding(.bottom, 22)
         }
         .frame(height: headerHeight)
         .clipped()
@@ -625,20 +625,8 @@ private struct ArtistHeaderView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, AppSpacing.md)
-    }
-
-    /// Popular secondary line: real local play counts when the user has
-    /// played the song, otherwise the artist/duration metadata. Counts come
-    /// from `Library.playCounts` (local listening only); the catalogue
-    /// provides no play counts, and none are fabricated.
-    private func popularSubtitle(for song: Song) -> String {
-        let plays = library.playCount(for: song.videoId)
-        if plays > 0 {
-            let duration = song.durationText.map { " • \($0)" } ?? ""
-            return "\(plays) play\(plays == 1 ? "" : "s")\(duration)"
-        }
-        return [song.artist, song.durationText].compactMap { $0 }.joined(separator: " • ")
+        .padding(.top, AppSpacing.xs)
+        .padding(.bottom, AppSpacing.md)
     }
 
     private func toggleFollow(page: ArtistPage) {

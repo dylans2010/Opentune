@@ -317,15 +317,17 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             if let existing = inFlight[key] {
                 return existing
             }
+            pending.removeAll { $0.key == key }
             let newTask = Task<TranslatedLyrics?, Never> { [weak self] in
                 guard let self else { return nil }
-                return await BackgroundWorkCoordinator.shared.run(lane: .lyrics, priority: .userRequested) {
-                    guard let lyrics = await self.lyrics(for: song) else { return nil }
-                    let result = await self.performTranslation(song: song, lyrics: lyrics, target: target)
+                defer {
                     self.lock.withLock {
                         self.inFlight[key] = nil
                     }
-                    return result
+                }
+                return await BackgroundWorkCoordinator.shared.run(lane: .lyrics, priority: .userRequested) {
+                    guard let lyrics = await self.lyrics(for: song) else { return nil }
+                    return await self.performTranslation(song: song, lyrics: lyrics, target: target)
                 }
             }
             inFlight[key] = newTask
@@ -349,6 +351,10 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         let hash = Self.lyricsHash(for: lyrics.fullText)
         if let existing = readEntry(recordingId: song.videoId, target: resolvedTarget.minimalIdentifier),
            existing.lyricsHash == hash {
+            return
+        }
+        if let source = languageDetector.dominantLanguage(for: Self.detectionSample(from: lyrics)),
+           source.minimalIdentifier == resolvedTarget.minimalIdentifier {
             return
         }
         if enqueue(song: song, lyrics: lyrics, target: resolvedTarget, priority: priority) == .enqueued {
@@ -722,15 +728,13 @@ public final class LyricsTranslationManager: @unchecked Sendable {
 
     public func cachedTranslation(for song: Song, target: Locale.Language) async -> TranslatedLyrics? {
         guard let entry = readEntry(recordingId: song.videoId, target: target.minimalIdentifier) else { return nil }
-        // Cache bug fix: the lyrics-hash check used to be skipped whenever the
-        // source lyrics weren't already cached, so a translation could be
-        // served for lyrics that had since changed (or for a different
-        // recording that reused the id). Fetch the lyrics first and only
-        // trust the entry when its recorded hash still matches. When the
-        // lyrics cannot be obtained at all, serve nothing rather than an
-        // unvalidated translation.
-        guard let lyrics = await lyrics(for: song) else { return nil }
-        guard entry.lyricsHash == Self.lyricsHash(for: lyrics.fullText) else { return nil }
+        // Validate against current lyrics when obtainable so stale
+        // translations for updated lyrics aren't served. When offline or when
+        // LyricsCache has evicted the source lyrics, fall back to the persisted
+        // entry on disk so cached translations remain immediately available.
+        if let lyrics = await lyrics(for: song) {
+            guard entry.lyricsHash == Self.lyricsHash(for: lyrics.fullText) else { return nil }
+        }
         return entry.translatedLyrics
     }
 
@@ -899,17 +903,25 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         let originals = lyrics.lineTexts
         let nonEmpty = originals.enumerated().filter { !$0.element.trimmingCharacters(in: .whitespaces).isEmpty }
         guard !nonEmpty.isEmpty else { return nil }
+        var uniqueLines: [String] = []
+        var uniqueIndexByText: [String: Int] = [:]
+        for (_, text) in nonEmpty {
+            if uniqueIndexByText[text] == nil {
+                uniqueIndexByText[text] = uniqueLines.count
+                uniqueLines.append(text)
+            }
+        }
         let translatedTexts: [String]
         let provider: String
         do {
-            (translatedTexts, provider) = try await translator.translateReportingProvider(lines: nonEmpty.map(\.element), from: source, to: target)
+            (translatedTexts, provider) = try await translator.translateReportingProvider(lines: uniqueLines, from: source, to: target)
         } catch is CancellationError {
             return nil
         } catch {
             recordFailure(key: JobKey(recordingId: song.videoId, target: target.minimalIdentifier), reason: .translationFailed)
             return nil
         }
-        guard translatedTexts.count == nonEmpty.count,
+        guard translatedTexts.count == uniqueLines.count,
               translatedTexts.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
             recordFailure(key: JobKey(recordingId: song.videoId, target: target.minimalIdentifier), reason: .translationFailed)
             return nil
@@ -917,8 +929,10 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         guard !Task.isCancelled else { return nil }
 
         var byIndex: [Int: String] = [:]
-        for (indexed, translated) in zip(nonEmpty, translatedTexts) {
-            byIndex[indexed.offset] = translated
+        for (offset, text) in nonEmpty {
+            if let uniqueIndex = uniqueIndexByText[text] {
+                byIndex[offset] = translatedTexts[uniqueIndex]
+            }
         }
         let lines: [TranslatedLyrics.TranslatedLine] = originals.enumerated().map { index, original in
             let (start, end) = Self.timing(of: lyrics, lineIndex: index)
@@ -1365,11 +1379,11 @@ private final class FoundationModelsLyricsTranslator: LyricsTranslator, @uncheck
         """
         var translated: [String] = []
         translated.reserveCapacity(lines.count)
+        let session = LanguageModelSession(instructions: instructions)
         for start in stride(from: 0, to: lines.count, by: Self.batchSize) {
             try Task.checkCancellation()
             let batch = Array(lines[start..<min(start + Self.batchSize, lines.count)])
             let prompt = batch.enumerated().map { "\($0.offset + 1): \($0.element)" }.joined(separator: "\n")
-            let session = LanguageModelSession(instructions: instructions)
             let response = try await session.respond(to: prompt)
             let parsed = Self.parse(response.content, expecting: batch.count)
             guard parsed.count == batch.count else { throw LyricsTranslationError.invalidResult }

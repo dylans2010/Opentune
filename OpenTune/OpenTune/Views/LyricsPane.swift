@@ -113,13 +113,13 @@ struct LyricsPane: View {
             return
         }
         let target = manager.effectiveTargetLanguage()
-        translationStatus = .translating
         if let cached = await manager.cachedTranslation(for: song, target: target) {
             guard !Task.isCancelled, player.current?.videoId == song.videoId else { return }
             translated = cached
             translationStatus = .done
             return
         }
+        translationStatus = .translating
         if let result = await manager.translatedLyrics(for: song, target: target) {
             guard !Task.isCancelled, player.current?.videoId == song.videoId else { return }
             translated = result
@@ -168,11 +168,19 @@ struct LyricsPane: View {
     }
 
     private var syncedFont: Font {
-        .system(size: fontSize.syncedBaseSize * dynamicScale, weight: .bold, design: .rounded)
+        .system(size: fontSize.syncedBaseSize * dynamicScale, weight: .bold, design: .default)
+    }
+
+    private var translationFont: Font {
+        .system(size: max(13, (fontSize.syncedBaseSize - 8) * dynamicScale), weight: .semibold, design: .default)
     }
 
     private var plainFont: Font {
         .system(size: fontSize.plainBaseSize * dynamicScale, weight: .medium, design: .default)
+    }
+
+    private var plainTranslationFont: Font {
+        .system(size: max(13, (fontSize.plainBaseSize - 3) * dynamicScale), weight: .regular, design: .default)
     }
 
     var body: some View {
@@ -707,7 +715,8 @@ struct LyricsPane: View {
                             .padding(.top, AppSpacing.md)
                     }
                     .padding(.horizontal, AppSpacing.md)
-                    .padding(.vertical, 64)
+                    .padding(.top, 96)
+                    .padding(.bottom, 140)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .simultaneousGesture(
@@ -782,11 +791,12 @@ struct LyricsPane: View {
     ) -> some View {
         let baseOpacity: Double = {
             if hasActiveFilter {
-                return isSearchMatch ? 1.0 : 0.25
+                return isSearchMatch ? 1.0 : 0.22
             }
             if isActive { return 1.0 }
-            if distanceFromActive > 2 { return isPast ? 0.32 : 0.24 }
-            return isPast ? 0.45 : 0.34
+            if distanceFromActive == 1 { return isPast ? 0.42 : 0.48 }
+            if distanceFromActive == 2 { return isPast ? 0.30 : 0.36 }
+            return isPast ? 0.22 : 0.26
         }()
 
         let mainText = translationDisplayMode == .translatedOnly ? (translationText(at: index) ?? line.text) : line.text
@@ -805,16 +815,18 @@ struct LyricsPane: View {
                     .foregroundStyle(AppTheme.primaryText)
             }
         }
-        .lineSpacing(4)
+        .lineSpacing(3)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(TranslatedLineModifier(
             translation: translationDisplayMode == .originalAndTranslated && translationActive ? translationText(at: index) : nil,
-            font: plainFont
+            font: translationFont,
+            isActive: isActive
         ))
         .contentShape(Rectangle())
         .opacity(baseOpacity)
-        .scaleEffect(isActive || (hasActiveFilter && isSearchMatch) ? 1.0 : 0.96, anchor: .leading)
+        .shadow(color: isActive && !hasActiveFilter ? AppTheme.primaryText.opacity(0.28) : .clear, radius: 10, y: 0)
+        .scaleEffect(isActive || (hasActiveFilter && isSearchMatch) ? 1.0 : 0.95, anchor: .leading)
         .adaptiveAnimation(.spring(response: 0.42, dampingFraction: 0.92), value: isActive, reduceMotion: reduceMotion)
         // Animate the size change when a translation appears or disappears
         // for this line instead of jumping the layout; the original and its
@@ -830,15 +842,17 @@ struct LyricsPane: View {
         words.enumerated().reduce(Text("")) { partial, item in
             let (idx, word) = item
             let prefix = idx == 0 ? "" : " "
-            let color: Color
+            let opacity: Double
             if positionMs >= word.endMs {
-                color = AppTheme.primaryText
+                opacity = 1.0
             } else if positionMs >= word.startMs {
-                color = AppTheme.textAccent
+                let span = max(1, word.endMs - word.startMs)
+                let progress = Double(positionMs - word.startMs) / Double(span)
+                opacity = 0.45 + 0.55 * min(1, max(0, progress))
             } else {
-                color = AppTheme.primaryText.opacity(0.48)
+                opacity = 0.45
             }
-            return Text("\(partial)\(Text(prefix + word.text).foregroundColor(color))")
+            return Text("\(partial)\(Text(prefix + word.text).foregroundColor(AppTheme.primaryText.opacity(opacity)))")
         }
     }
 
@@ -856,10 +870,6 @@ struct LyricsPane: View {
 
         return ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: AppSpacing.md) {
-                Text("These lyrics aren't synced to the music.")
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.subtle)
-
                 if isSearching && !trimmedQuery.isEmpty {
                     plainLyricsRows(lines) { line, _ in
                         highlightedText(line, query: trimmedQuery)
@@ -879,7 +889,7 @@ struct LyricsPane: View {
                         Text(line)
                             .font(plainFont)
                             .foregroundStyle(AppTheme.primaryText)
-                            .modifier(TranslatedLineModifier(translation: translationText(at: index), font: plainFont))
+                            .modifier(TranslatedLineModifier(translation: translationText(at: index), font: plainTranslationFont))
                     }
                     .textSelection(.enabled)
                 } else {
@@ -1261,22 +1271,16 @@ private struct InstrumentalBreakView: View {
     let reduceMotion: Bool
 
     var body: some View {
-        HStack(spacing: AppSpacing.xs) {
-            Image(systemName: "music.note")
-                .font(.caption.weight(.semibold))
-            HStack(spacing: 5) {
-                ForEach(0..<3, id: \.self) { dot in
-                    Circle()
-                        .frame(width: 6, height: 6)
-                        .opacity(isActive ? 0.9 - Double(dot) * 0.15 : 0.35)
-                }
+        HStack(spacing: 6) {
+            ForEach(0..<3, id: \.self) { dot in
+                Circle()
+                    .frame(width: 8, height: 8)
+                    .opacity(isActive ? 0.9 - Double(dot) * 0.15 : 0.35)
             }
-            Text("Instrumental")
-                .font(.caption.weight(.semibold))
         }
-        .foregroundStyle(isActive ? AppTheme.textAccent : AppTheme.subtle)
+        .foregroundStyle(isActive ? AppTheme.primaryText : AppTheme.subtle)
         .padding(.vertical, AppSpacing.xxs)
-        .scaleEffect(isActive && !reduceMotion ? 1.04 : 1.0, anchor: .leading)
+        .scaleEffect(isActive && !reduceMotion ? 1.06 : 1.0, anchor: .leading)
         .adaptiveAnimation(.easeInOut(duration: 0.3), value: isActive, reduceMotion: reduceMotion)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Instrumental break")
@@ -1286,6 +1290,7 @@ private struct InstrumentalBreakView: View {
 private struct TranslatedLineModifier: ViewModifier {
     let translation: String?
     let font: Font
+    var isActive: Bool = true
 
     func body(content: Content) -> some View {
         if let translation, !translation.isEmpty {
@@ -1293,7 +1298,7 @@ private struct TranslatedLineModifier: ViewModifier {
                 content
                 Text(translation)
                     .font(font)
-                    .foregroundStyle(AppTheme.subtle)
+                    .foregroundStyle(AppTheme.primaryText.opacity(isActive ? 0.72 : 0.58))
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

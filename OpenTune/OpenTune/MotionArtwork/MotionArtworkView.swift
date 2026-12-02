@@ -103,7 +103,9 @@ struct MotionArtworkView: View {
         }
         .onAppear {
             isVisible = true
-            manager.presenterAppeared(presenter)
+            if !covered {
+                manager.presenterAppeared(presenter)
+            }
         }
         .onDisappear {
             isVisible = false
@@ -111,6 +113,13 @@ struct MotionArtworkView: View {
             holdsPlayback = false
             playback = nil
             isReady = false
+        }
+        .onChange(of: covered) { _, isCovered in
+            if isCovered {
+                manager.presenterDisappeared(presenter)
+            } else if isVisible {
+                manager.presenterAppeared(presenter)
+            }
         }
         .task(id: ResolveID(request: request?.id, revision: manager.revision, enabled: isEnabled)) {
             guard let request, isEnabled else {

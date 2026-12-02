@@ -302,7 +302,13 @@ public enum RecommendationEngine {
 
         let favoriteArtistSet = Set(topArtists.prefix(5).map(\.artist))
         let dailyFromLibrary = signals.values
-            .sorted { ($0.playCount * 2 + ($0.isLiked ? 3 : 0) - $0.skipCount) > ($1.playCount * 2 + ($1.isLiked ? 3 : 0) - $1.skipCount) }
+            .sorted { lhs, rhs in
+                let left = lhs.playCount * 2 + (lhs.isLiked ? 3 : 0) - lhs.skipCount
+                let right = rhs.playCount * 2 + (rhs.isLiked ? 3 : 0) - rhs.skipCount
+                // Scores tie constantly for an unplayed library; without a
+                // stable final key the mix order changes on every launch.
+                return left == right ? lhs.song.videoId < rhs.song.videoId : left > right
+            }
             .map(\.song)
         let dailyCandidates = candidateTracks.filter { favoriteArtistSet.contains($0.artist) }
         addMix(

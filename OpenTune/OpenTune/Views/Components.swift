@@ -35,6 +35,8 @@ enum Route: Hashable {
     case collection(browseId: String, title: String?)
     case artist(browseId: String)
     case playlist(id: String)
+    case radio
+    case radioStation(RadioStation)
 
     static func of(browseId: String, title: String? = nil) -> Route {
         BrowseType.of(browseId) == .artist ? .artist(browseId: browseId) : .collection(browseId: browseId, title: title)
@@ -654,9 +656,10 @@ struct FilterChip: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
                 .frame(minHeight: 44)
-                .background(
-                    isSelected ? AnyShapeStyle(AppTheme.accent.opacity(0.15)) : AnyShapeStyle(AppTheme.card),
-                    in: Capsule()
+                .liquidGlass(
+                    in: Capsule(),
+                    tint: isSelected ? AppTheme.accent.opacity(0.24) : nil,
+                    interactive: true
                 )
         }
         .buttonStyle(.plain)
@@ -931,6 +934,8 @@ struct RoutedStack<Content: View>: View {
                     case let .collection(id, title): CollectionView(browseId: id, initialTitle: title)
                     case let .artist(id): ArtistView(browseId: id)
                     case let .playlist(id): LocalPlaylistView(id: id)
+                    case .radio: RadioBrowseView()
+                    case let .radioStation(station): RadioNowPlayingView(station: station)
                     }
                 }
                 .navigationDestination(for: SettingsDestination.self) { destination in

@@ -678,7 +678,13 @@ public enum BackupImporter {
             }
         }
 
-        // Identity mapping: Replace keeps every source id.
+        // Identity mapping: Replace keeps every source id. Map the playlists
+        // actually present in the restored document as well as the manifest,
+        // because a valid library.json can contain playlists the manifest
+        // entry list doesn't enumerate.
+        for playlist in payload.playlists {
+            report.playlistIdMapping[playlist.id] = playlist.id
+        }
         for playlist in extracted.manifest?.playlists ?? [] {
             report.playlistIdMapping[playlist.sourcePlaylistId] = playlist.sourcePlaylistId
         }

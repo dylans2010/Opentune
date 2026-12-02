@@ -6,6 +6,7 @@ import SwiftUI
 struct PlayerView: View {
     @EnvironmentObject private var player: Player
     @EnvironmentObject private var library: Library
+    @ObservedObject private var djSession = DJSession.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -33,6 +34,7 @@ struct PlayerView: View {
         case sectionRepeat
         case trackInfo
         case history
+        case djConfig
         case route(Route)
         case addToPlaylist(Song)
         case editInfo(String)
@@ -44,6 +46,7 @@ struct PlayerView: View {
             case .sectionRepeat: return "sectionRepeat"
             case .trackInfo: return "trackInfo"
             case .history: return "history"
+            case .djConfig: return "djConfig"
             case .route(let route): return "route-\(String(describing: route))"
             case .addToPlaylist(let song): return "addToPlaylist-\(song.videoId)"
             case .editInfo(let videoId): return "editInfo-\(videoId)"
@@ -100,6 +103,8 @@ struct PlayerView: View {
                 TrackDiagnosticsSheet(song: player.current, artworkTint: activeTint)
             case .history:
                 QueueHistorySheet()
+            case .djConfig:
+                DJControlSheet()
             case .route(let route):
                 PlayerRouteSheet(route: route)
             case .addToPlaylist(let song):
@@ -450,6 +455,12 @@ struct PlayerView: View {
 
             Section {
                 Button {
+                    activeSheet = .djConfig
+                } label: {
+                    Label(djSession.isActive ? "Configure DJ · Active" : "Configure DJ", systemImage: "sparkles")
+                }
+
+                Button {
                     activeSheet = .trackInfo
                 } label: {
                     Label("Track Info & Quality", systemImage: "waveform.path.ecg")
@@ -459,7 +470,7 @@ struct PlayerView: View {
 
                 if background != "amoled" {
                     Toggle(isOn: $animatedBackground) {
-                        Label("Animated Backdrop", systemImage: "sparkles")
+                        Label("Animated Backdrop", systemImage: "sparkles.tv")
                     }
                 }
             }
@@ -533,17 +544,17 @@ struct PlayerView: View {
 
     private var coverPane: some View {
         GeometryReader { geo in
-            let side = max(0, min(geo.size.width, geo.size.height) - 12)
-            MotionArtworkView(song: player.current, staticURL: player.current?.thumbnailUrl, size: Art.player, corner: AppRadius.xl)
+            let side = max(0, min(geo.size.width, geo.size.height) - 16)
+            MotionArtworkView(song: player.current, staticURL: player.current?.thumbnailUrl, size: Art.player, corner: AppRadius.lg)
                 .frame(width: side, height: side)
                 .overlay(
-                    RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                    RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
                 )
-                .scaleEffect(player.isPlaying ? 1.0 : 0.89)
-                .shadow(color: activeTint.opacity(player.isPlaying ? 0.22 : 0.08), radius: 28, y: 12)
-                .shadow(color: .black.opacity(player.isPlaying ? 0.34 : 0.20), radius: 18, y: 10)
-                .adaptiveAnimation(.spring(response: 0.48, dampingFraction: 0.76), value: player.isPlaying, reduceMotion: reduceMotion)
+                .scaleEffect(player.isPlaying ? 1.0 : 0.86)
+                .shadow(color: activeTint.opacity(player.isPlaying ? 0.20 : 0.06), radius: 26, y: 12)
+                .shadow(color: .black.opacity(player.isPlaying ? 0.36 : 0.18), radius: 20, y: 10)
+                .adaptiveAnimation(.spring(response: 0.48, dampingFraction: 0.78), value: player.isPlaying, reduceMotion: reduceMotion)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) {
@@ -561,14 +572,15 @@ struct PlayerView: View {
         if let song = player.current {
             VStack(alignment: .leading, spacing: AppSpacing.xs) {
                 HStack(alignment: .center, spacing: AppSpacing.sm) {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(song.title)
-                            .font(.title2.weight(.bold))
+                            .font(.title3.weight(.bold))
                             .tracking(-0.3)
                             .foregroundStyle(AppTheme.primaryText)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.78)
-                        SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: .subheadline.weight(.medium))
+                            .minimumScaleFactor(0.8)
+                        SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: .body.weight(.medium))
+                            .foregroundStyle(AppTheme.primaryText.opacity(0.72))
                     }
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
 
@@ -577,10 +589,10 @@ struct PlayerView: View {
                         library.toggleLike(song)
                     } label: {
                         Image(systemName: library.isLiked(song) ? "heart.fill" : "heart")
-                            .font(.system(size: 18, weight: .semibold))
+                            .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(library.isLiked(song) ? activeTint : AppTheme.primaryText.opacity(0.85))
                             .symbolEffectBounce(library.isLiked(song))
-                            .frame(width: 40, height: 40)
+                            .frame(width: 38, height: 38)
                     }
                     .liquidGlass(in: Circle(), tint: library.isLiked(song) ? activeTint.opacity(0.24) : nil, interactive: true)
                     .buttonStyle(PlayerPressButtonStyle(scale: 0.9))
@@ -619,8 +631,8 @@ struct PlayerView: View {
             } label: {
                 VStack(spacing: 4) {
                     Image(systemName: "shuffle")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(player.shuffled ? activeTint : AppTheme.subtle)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(player.shuffled ? activeTint : AppTheme.primaryText.opacity(0.62))
                     Circle()
                         .fill(player.shuffled ? activeTint : .clear)
                         .frame(width: 4, height: 4)
@@ -642,7 +654,7 @@ struct PlayerView: View {
                 player.previous()
             } label: {
                 Image(systemName: "backward.fill")
-                    .font(.system(size: 26, weight: .semibold))
+                    .font(.system(size: 28, weight: .semibold))
                     .foregroundStyle(AppTheme.primaryText)
                     .frame(width: 52, height: 52)
                     .contentShape(Rectangle())
@@ -660,15 +672,15 @@ struct PlayerView: View {
                 ZStack {
                     Circle()
                         .fill(Color.primary)
-                        .frame(width: 72, height: 72)
-                        .shadow(color: activeTint.opacity(0.28), radius: 18, y: 4)
-                        .shadow(color: .black.opacity(0.24), radius: 10, y: 4)
+                        .frame(width: 68, height: 68)
+                        .shadow(color: activeTint.opacity(0.22), radius: 16, y: 4)
+                        .shadow(color: .black.opacity(0.20), radius: 8, y: 4)
                     if player.isBuffering && !player.isPlaying {
                         ProgressView()
                             .tint(Color(.systemBackground))
                     } else {
                         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 28, weight: .bold))
+                            .font(.system(size: 27, weight: .bold))
                             .foregroundStyle(Color(.systemBackground))
                             .contentTransition(.symbolEffect(.replace))
                             .offset(x: player.isPlaying ? 0 : 2)
@@ -687,7 +699,7 @@ struct PlayerView: View {
                 player.next()
             } label: {
                 Image(systemName: "forward.fill")
-                    .font(.system(size: 26, weight: .semibold))
+                    .font(.system(size: 28, weight: .semibold))
                     .foregroundStyle(AppTheme.primaryText)
                     .frame(width: 52, height: 52)
                     .contentShape(Rectangle())
@@ -704,8 +716,8 @@ struct PlayerView: View {
             } label: {
                 VStack(spacing: 4) {
                     Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(player.repeatMode == .off ? AppTheme.subtle : activeTint)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(player.repeatMode == .off ? AppTheme.primaryText.opacity(0.62) : activeTint)
                     Circle()
                         .fill(player.repeatMode == .off ? .clear : activeTint)
                         .frame(width: 4, height: 4)
@@ -725,39 +737,96 @@ struct PlayerView: View {
     }
 
     private var bottomBar: some View {
-        HStack(spacing: 48) {
-            Button {
-                Haptics.selection()
-                pane = .lyrics
-            } label: {
-                Image(systemName: "quote.bubble")
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(pane == .lyrics ? AppTheme.accent : AppTheme.primaryText.opacity(0.82))
+        LiquidGlassContainer(spacing: AppSpacing.lg) {
+            HStack(spacing: 40) {
+                Button {
+                    Haptics.selection()
+                    pane = .lyrics
+                } label: {
+                    Image(systemName: "quote.bubble")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(pane == .lyrics ? AppTheme.accent : AppTheme.primaryText.opacity(0.80))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PlayerPressButtonStyle(scale: 0.9))
+                .accessibilityLabel("Lyrics")
+                .accessibilityHint("Shows the lyrics full screen")
+                .accessibilityValue(pane == .lyrics ? "Selected" : "Not selected")
+                .accessibilityIdentifier("now-playing-lyrics")
+
+                Button {
+                    Haptics.selection()
+                    if djSession.isActive {
+                        djSession.stop()
+                    } else {
+                        djSession.start()
+                    }
+                } label: {
+                    Group {
+                        if djSession.isGenerating {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(activeTint)
+                        } else {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(djSession.isActive ? activeTint : AppTheme.primaryText.opacity(0.84))
+                        }
+                    }
+                    .frame(width: 44, height: 44)
+                }
+                .liquidGlass(in: Circle(), tint: djSession.isActive ? activeTint.opacity(0.28) : nil, interactive: true)
+                .buttonStyle(PlayerPressButtonStyle(scale: 0.9))
+                .contextMenu {
+                    Button {
+                        activeSheet = .djConfig
+                    } label: {
+                        Label("Configure DJ…", systemImage: "slider.horizontal.3")
+                    }
+                    if djSession.isActive {
+                        Button {
+                            djSession.regenerate()
+                        } label: {
+                            Label("Regenerate Upcoming", systemImage: "arrow.triangle.2.circlepath")
+                        }
+                        .disabled(djSession.isGenerating)
+                        Button(role: .destructive) {
+                            djSession.stop()
+                        } label: {
+                            Label("Stop DJ", systemImage: "stop.circle")
+                        }
+                    } else {
+                        Button {
+                            djSession.start()
+                        } label: {
+                            Label("Start DJ", systemImage: "play.fill")
+                        }
+                        .disabled(djSession.isGenerating)
+                    }
+                }
+                .accessibilityLabel("DJ")
+                .accessibilityValue(djSession.isActive ? Text("Active, \(djSession.direction.title)") : Text("Off"))
+                .accessibilityHint("Tap to toggle DJ without stopping playback. Touch and hold to configure.")
+                .accessibilityIdentifier("now-playing-dj")
+
+                Image(systemName: "airplayaudio")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(AppTheme.primaryText.opacity(0.80))
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
+                    .accessibilityHidden(true)
+                    .overlay {
+                        AirPlayButton(activeTint: UIColor(activeTint))
+                            .frame(width: 44, height: 44)
+                            .opacity(0.02)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("AirPlay")
+                            .accessibilityHint("Choose speakers, headphones, or AirPlay devices")
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityIdentifier("now-playing-airplay")
+                    }
             }
-            .buttonStyle(PlayerPressButtonStyle(scale: 0.9))
-            .accessibilityLabel("Lyrics")
-            .accessibilityHint("Shows the lyrics full screen")
-            .accessibilityValue(pane == .lyrics ? "Selected" : "Not selected")
-            .accessibilityIdentifier("now-playing-lyrics")
-
-            Image(systemName: "airplayaudio")
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(AppTheme.primaryText.opacity(0.82))
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-                .accessibilityHidden(true)
-                .overlay {
-                    AirPlayButton(activeTint: UIColor(activeTint))
-                        .frame(width: 44, height: 44)
-                        .opacity(0.02)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("AirPlay")
-                        .accessibilityHint("Choose speakers, headphones, or AirPlay devices")
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityIdentifier("now-playing-airplay")
-                }
         }
     }
 }
@@ -794,7 +863,7 @@ private struct PlayerSeekBar: View {
         let safeDuration = max(duration, 1)
         let fraction = min(max(activePosition / safeDuration, 0), 1)
         let isScrubbing = scrub != nil
-        let trackHeight: CGFloat = isScrubbing ? 9 : 5
+        let trackHeight: CGFloat = isScrubbing ? 8 : 4
 
         return VStack(spacing: 6) {
             GeometryReader { geo in
@@ -848,12 +917,12 @@ private struct PlayerSeekBar: View {
 
             HStack {
                 Text(formatTime(activePosition))
-                    .foregroundStyle(isScrubbing ? AppTheme.primaryText : AppTheme.subtle)
+                    .foregroundStyle(isScrubbing ? AppTheme.primaryText : AppTheme.primaryText.opacity(0.62))
                 Spacer()
                 Text("-" + formatTime(max(0, duration - activePosition)))
-                    .foregroundStyle(isScrubbing ? AppTheme.primaryText : AppTheme.subtle)
+                    .foregroundStyle(isScrubbing ? AppTheme.primaryText : AppTheme.primaryText.opacity(0.62))
             }
-            .font(.caption2.monospacedDigit().weight(.semibold))
+            .font(.caption2.monospacedDigit().weight(.medium))
         }
     }
 
@@ -959,15 +1028,15 @@ private struct PlayerBackdrop: View {
                                 .rotationEffect(.degrees(drifting ? 7 : -4))
                         }
                         .clipped()
-                        .opacity(0.68)
+                        .opacity(0.72)
                         .transition(.opacity)
                 }
 
                 LinearGradient(
                     colors: [
                         tint.opacity(style == "gradient" ? 0.44 : 0.22),
-                        scrim.opacity(0.38),
-                        scrim.opacity(0.76)
+                        scrim.opacity(0.42),
+                        scrim.opacity(0.82)
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
@@ -1434,6 +1503,8 @@ private struct PlayerRouteSheet: View {
                 case let .collection(id, title): CollectionView(browseId: id, initialTitle: title)
                 case let .artist(id): ArtistView(browseId: id)
                 case let .playlist(id): LocalPlaylistView(id: id)
+                case .radio: RadioBrowseView()
+                case let .radioStation(station): RadioNowPlayingView(station: station)
                 }
             }
             .toolbar {

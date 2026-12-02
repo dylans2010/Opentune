@@ -151,12 +151,11 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            tabChips
-
-            contentArea
-        }
-        .background(AppTheme.background)
+        contentArea
+            .safeAreaInset(edge: .top, spacing: 0) {
+                tabChips
+            }
+            .background(AppTheme.background)
         .navigationTitle("Library")
         .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search your library")
         .toolbar { toolbarContent }
@@ -518,8 +517,6 @@ struct LibraryView: View {
                     ForEach(rootPlaylists) { playlist in
                         playlistRow(playlist)
                     }
-                } header: {
-                    librarySectionHeader("Playlists", count: rootPlaylists.count)
                 }
             }
 

@@ -132,6 +132,11 @@ final class Library: ObservableObject {
 
     var intelligenceStore: LibraryStore { store }
 
+    /// Catalog candidates discovered for personalization, refreshed in the
+    /// background. Read-only: discovery rows only ever rank these, never
+    /// invent tracks.
+    var personalizedFreshCandidates: [Song] { cachedFreshCandidates }
+
     func clearHistory() {
         store.clearHistory()
         ListeningEventBus.shared.publish(.historyCleared(at: Date()))

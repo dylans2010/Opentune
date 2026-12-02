@@ -1,14 +1,12 @@
 import OpenTuneCore
 import SwiftUI
 
-/// DJ is a listening experience, not a chatbot: an artwork-driven session header, the song
-/// that's playing now with transport controls, the queue the DJ is building next, and a
-/// natural-language composer for steering it. Generation never touches the song that's
-/// playing — it only replaces or extends the automatic queue behind it.
+/// Compact DJ configuration and session control view: steers the automatic queue via
+/// natural-language instructions, manages the active session, and previews upcoming picks.
+/// Generation never touches the song that's playing — it only replaces or extends the
+/// automatic queue behind it.
 struct DJView: View {
     @ObservedObject private var session = DJSession.shared
-    @EnvironmentObject private var library: Library
-    @EnvironmentObject private var status: NowPlayingStatus
     @PlayerHandle private var player
     @Environment(\.openRoute) private var openRoute
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -30,14 +28,11 @@ struct DJView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: AppSpacing.lg) {
+            VStack(alignment: .leading, spacing: AppSpacing.md) {
                 if session.hasRestorableSession {
                     restoreBanner
                 }
-                hero
-                if session.isActive {
-                    nowPlayingCard
-                }
+                directionHeader
                 if let message = session.message {
                     messageBanner(message)
                 }
@@ -56,9 +51,8 @@ struct DJView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .bottomScrollClearance()
-        .artworkBackdrop(session.isActive ? session.current?.thumbnailUrl : nil)
         .navigationTitle("DJ")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -126,71 +120,68 @@ struct DJView: View {
         .intelligenceCard()
     }
 
-    // MARK: - Hero
+    // MARK: - Direction Header
 
-    private var hero: some View {
-        VStack(spacing: AppSpacing.md) {
-            Group {
-                if session.isActive, let current = session.current {
-                    Artwork(url: current.thumbnailUrl, size: Art.header, corner: AppRadius.xl)
-                        .accessibilityLabel("Now playing \(current.title) by \(current.artist)")
-                } else {
-                    RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous)
-                        .fill(AppTheme.card)
-                        .overlay { IntelligenceSymbol(size: 72) }
-                        .accessibilityHidden(true)
+    private var directionHeader: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            HStack(spacing: AppSpacing.sm) {
+                IntelligenceSymbol(size: 26)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(session.direction.title)
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(AppTheme.primaryText)
+                        .lineLimit(2)
+                        .accessibilityAddTraits(.isHeader)
+                    if !session.direction.detail.isEmpty {
+                        Text(session.direction.detail)
+                            .font(.subheadline)
+                            .foregroundStyle(AppTheme.subtle)
+                            .lineLimit(2)
+                    }
+                }
+                Spacer(minLength: 0)
+                if session.isActive {
+                    Text("Active")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(AppTheme.textAccent)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(AppTheme.accent.opacity(0.14), in: Capsule())
                 }
             }
-            .frame(maxWidth: 260)
-            .aspectRatio(1, contentMode: .fit)
-            .shadow(color: .black.opacity(0.25), radius: 18, y: 10)
 
-            VStack(spacing: AppSpacing.xxs) {
-                Text(session.direction.title)
-                    .font(.title2.weight(.bold))
-                    .foregroundStyle(AppTheme.primaryText)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(3)
-                    .accessibilityAddTraits(.isHeader)
-                if !session.direction.detail.isEmpty {
-                    Text(session.direction.detail)
-                        .font(.subheadline)
+            if !directionTags.isEmpty {
+                CentredFlowLayout(spacing: AppSpacing.xs) {
+                    ForEach(directionTags, id: \.self) { tag in
+                        Text(tag)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(AppTheme.textAccent)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(AppTheme.accent.opacity(0.12), in: Capsule())
+                    }
+                }
+            }
+
+            if session.direction.usedModel {
+                Label("Apple Intelligence", systemImage: "apple.intelligence")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(AppTheme.intelligenceGradient)
+            }
+
+            if session.isGenerating {
+                HStack(spacing: AppSpacing.xs) {
+                    ProgressView().controlSize(.small)
+                    Text("Finding what's next…")
+                        .font(.caption)
                         .foregroundStyle(AppTheme.subtle)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(3)
                 }
-                if !directionTags.isEmpty {
-                    CentredFlowLayout(spacing: AppSpacing.xs) {
-                        ForEach(directionTags, id: \.self) { tag in
-                            Text(tag)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(AppTheme.textAccent)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
-                                .background(AppTheme.accent.opacity(0.12), in: Capsule())
-                        }
-                    }
-                    .padding(.top, 2)
-                }
-                if session.direction.usedModel {
-                    Label("Apple Intelligence", systemImage: "apple.intelligence")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(AppTheme.intelligenceGradient)
-                        .padding(.top, 2)
-                }
-                if session.isGenerating {
-                    HStack(spacing: AppSpacing.xs) {
-                        ProgressView().controlSize(.small)
-                        Text("Finding what's next…")
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.subtle)
-                    }
-                    .padding(.top, 2)
-                    .accessibilityLabel("DJ is finding what's next")
-                }
+                .accessibilityLabel("DJ is finding what's next")
             }
         }
-        .frame(maxWidth: .infinity)
+        .padding(AppSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .intelligenceCard()
     }
 
     private var directionTags: [String] {
@@ -201,110 +192,6 @@ struct DJView: View {
         if let decade = intent.decade { tags.append("\(decade)s") }
         tags += intent.artists.prefix(2)
         return tags
-    }
-
-    // MARK: - Now Playing
-
-    @ViewBuilder
-    private var nowPlayingCard: some View {
-        if let current = session.current {
-            VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                HStack(spacing: AppSpacing.xs) {
-                    Text("Now Playing")
-                        .font(.headline)
-                        .foregroundStyle(AppTheme.primaryText)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 0)
-                    if session.isNew(current) {
-                        Text("New to you")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(AppTheme.textAccent)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(AppTheme.accent.opacity(0.12), in: Capsule())
-                    }
-                }
-
-                HStack(spacing: AppSpacing.sm) {
-                    Artwork(url: current.thumbnailUrl)
-                        .frame(width: 52, height: 52)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(current.title)
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(AppTheme.primaryText)
-                            .lineLimit(1)
-                        SubtitleLine(text: current.artist, explicit: current.isExplicit == true)
-                        if session.showsExplanations, let reason = session.reason(for: current) {
-                            Text(reason.text)
-                                .font(.caption)
-                                .foregroundStyle(AppTheme.subtle)
-                                .lineLimit(2)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                    likeButton(for: current)
-                }
-
-                HStack(spacing: AppSpacing.lg) {
-                    Spacer(minLength: 0)
-                    Button {
-                        player.previous()
-                    } label: {
-                        Image(systemName: "backward.fill")
-                            .font(.title3)
-                            .foregroundStyle(AppTheme.primaryText)
-                            .frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Previous song")
-                    Button {
-                        Haptics.impact(.light)
-                        player.toggle()
-                    } label: {
-                        Image(systemName: status.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.title2)
-                            .foregroundStyle(.white)
-                            .frame(width: 64, height: 64)
-                            .background(AppTheme.accent, in: Circle())
-                            .shadow(color: AppTheme.accent.opacity(0.35), radius: 10, y: 4)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(status.isPlaying ? "Pause" : "Play")
-                    Button {
-                        player.next()
-                    } label: {
-                        Image(systemName: "forward.fill")
-                            .font(.title3)
-                            .foregroundStyle(AppTheme.primaryText)
-                            .frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Next song")
-                    Spacer(minLength: 0)
-                }
-            }
-            .padding(AppSpacing.md)
-            .intelligenceCard()
-        }
-    }
-
-    private func likeButton(for song: Song) -> some View {
-        let liked = library.isLiked(song)
-        return Button {
-            let wasLiked = library.isLiked(song)
-            library.toggleLike(song)
-            // A like is also "more like this" for the DJ; an unlike is not a dislike.
-            if !wasLiked { session.more(like: song) }
-            Haptics.impact(.light)
-        } label: {
-            Image(systemName: liked ? "heart.fill" : "heart")
-                .font(.title3)
-                .foregroundStyle(liked ? AppTheme.destructive : AppTheme.primaryText)
-                .frame(width: 44, height: 44)
-                .liquidGlass(in: Circle(), interactive: true)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(liked ? "Unlike \(song.title)" : "Like \(song.title)")
     }
 
     // MARK: - Message
@@ -401,6 +288,21 @@ struct DJView: View {
             .buttonBorderShape(.capsule)
             .controlSize(.large)
             .disabled(session.isGenerating)
+
+            if session.isActive {
+                Button(role: .destructive) {
+                    Haptics.impact(.light)
+                    session.stop()
+                } label: {
+                    Image(systemName: "stop.fill")
+                        .font(.body.weight(.semibold))
+                        .frame(minWidth: 28, minHeight: 28)
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.circle)
+                .controlSize(.large)
+                .accessibilityLabel("Stop DJ")
+            }
 
             Button {
                 save()
@@ -534,39 +436,19 @@ struct DJView: View {
     }
 }
 
-struct DJEntryCard: View {
-    @ObservedObject private var session = DJSession.shared
+struct DJControlSheet: View {
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationLink(value: IntelligenceDestination.dj) {
-            HStack(spacing: AppSpacing.md) {
-                IntelligenceSymbol(size: 34)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("DJ")
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(AppTheme.primaryText)
-                    Text(session.isActive ? "Playing: \(session.direction.title)" : "A personal mix that follows your taste and your instructions")
-                        .font(.subheadline)
-                        .foregroundStyle(AppTheme.subtle)
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(2)
+        NavigationStack {
+            DJView()
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.forward")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(AppTheme.subtle)
-                    .accessibilityHidden(true)
-            }
-            .padding(AppSpacing.md)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
-            .intelligenceCard()
         }
-        .buttonStyle(.plain)
-        .padding(.horizontal)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(session.isActive ? "DJ, playing \(session.direction.title)" : "DJ")
-        .accessibilityHint("Opens your personal DJ")
+        .presentationDetents([.medium, .large])
     }
 }
 

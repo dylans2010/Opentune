@@ -36,7 +36,6 @@ struct HomeView: View {
     @State private var predictionGeneration = 0
     @State private var selectedMixDetail: TrackCollectionSelection?
     @State private var selectedRediscoverKind: RediscoverCollectionKind?
-    @State private var showingDJ = false
 
     /// Song cards already shown in the predictive carousel / Frequent grid.
     /// Top Tracks and Recommended below exclude these so Home shows no
@@ -125,7 +124,7 @@ struct HomeView: View {
                 }
 
                 if !recommendedItems.isEmpty {
-                    ShelfItemSection(title: "Recommended For You", strapline: "New tracks outside your library", items: recommendedItems, seeAll: {
+                    ShelfItemSection(title: "Recommended For You", items: recommendedItems, seeAll: {
                         selectedShelf = ShelfSelection(title: "Recommended For You", items: recommendedItems, songs: library.recommendedSongs)
                     }) { item in
                         open(item, in: recommendedItems, songs: library.recommendedSongs)
@@ -202,9 +201,6 @@ struct HomeView: View {
         }
         .sheet(item: $selectedRediscoverKind) { kind in
             RediscoverSheet(kind: kind)
-        }
-        .sheet(isPresented: $showingDJ) {
-            DJSessionSheet()
         }
         .artworkBackdrop(prominentArtworkURL)
         .navigationTitle("Home")
@@ -477,18 +473,14 @@ struct HomeView: View {
         case .rediscover:
             if let kind = target.rediscoverKind { selectedRediscoverKind = kind }
         case .dj:
-            showingDJ = true
+            if !target.songs.isEmpty {
+                player.play(target.songs)
+            }
         }
     }
 
     private func playCard(_ target: HomeCardTarget) {
         switch target.kind {
-        case .dj:
-            if !target.songs.isEmpty {
-                player.play(target.songs)
-            } else {
-                showingDJ = true
-            }
         default:
             if let song = target.songs.first, target.kind == .song {
                 player.play([song])

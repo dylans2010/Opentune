@@ -58,7 +58,13 @@ enum TransitionMixBuilder {
         return true
     }
 
-    static func build(outgoing: URL, incoming: URL, plan: TransitionPlan) -> EngineTransition? {
+    static func build(
+        outgoing: URL,
+        incoming: URL,
+        plan: TransitionPlan,
+        outgoingGain: Float = 1.0,
+        incomingGain: Float = 1.0
+    ) -> EngineTransition? {
         guard let out = try? AVAudioFile(forReading: outgoing), let next = try? AVAudioFile(forReading: incoming),
               out.processingFormat == next.processingFormat, out.processingFormat.commonFormat == .pcmFormatFloat32,
               !out.processingFormat.isInterleaved else { return nil }
@@ -82,9 +88,9 @@ enum TransitionMixBuilder {
         let total = Int(fadeFrames)
         for frame in 0..<total {
             let time = Double(frame) / rate
-            let outGain = Float(plan.outgoingGain(at: time))
+            let outGain = Float(plan.outgoingGain(at: time)) * outgoingGain
             if frame >= delay {
-                let inGain = Float(plan.incomingGain(at: time))
+                let inGain = Float(plan.incomingGain(at: time)) * incomingGain
                 for channel in 0..<channels {
                     mixData[channel][frame] = mixData[channel][frame] * outGain + headData[channel][frame - delay] * inGain
                 }
@@ -96,7 +102,7 @@ enum TransitionMixBuilder {
         if delay > 0 {
             guard let rest = slice(head, from: AVAudioFrameCount(overlapFrames)), let restData = rest.floatChannelData else { return nil }
             for frame in 0..<Int(rest.frameLength) {
-                let gain = Float(plan.incomingGain(at: Double(total + frame) / rate))
+                let gain = Float(plan.incomingGain(at: Double(total + frame) / rate)) * incomingGain
                 for channel in 0..<channels { restData[channel][frame] *= gain }
             }
             fadeIn = rest
@@ -104,8 +110,22 @@ enum TransitionMixBuilder {
         return EngineTransition(mixStartFrame: mixStart, overlap: mix, fadeIn: fadeIn, entryFrame: incomingStart + overlapFrames, plan: plan)
     }
 
-    static func preview(outgoing: URL, incoming: URL, plan: TransitionPlan, lead: Double, tail: Double) -> AVAudioPCMBuffer? {
-        guard let transition = build(outgoing: outgoing, incoming: incoming, plan: plan),
+    static func preview(
+        outgoing: URL,
+        incoming: URL,
+        plan: TransitionPlan,
+        lead: Double,
+        tail: Double,
+        outgoingGain: Float = 1.0,
+        incomingGain: Float = 1.0
+    ) -> AVAudioPCMBuffer? {
+        guard let transition = build(
+            outgoing: outgoing,
+            incoming: incoming,
+            plan: plan,
+            outgoingGain: outgoingGain,
+            incomingGain: incomingGain
+        ),
               let out = try? AVAudioFile(forReading: outgoing), let next = try? AVAudioFile(forReading: incoming) else { return nil }
         let format = out.processingFormat
         let rate = format.sampleRate
@@ -113,11 +133,21 @@ enum TransitionMixBuilder {
         let tailFrames = max(0, min(next.length - transition.resumeFrame, AVAudioFramePosition(tail * rate)))
         var parts: [AVAudioPCMBuffer] = []
         if leadFrames > 0, let before = try? read(out, from: transition.mixStartFrame - leadFrames, frames: AVAudioFrameCount(leadFrames)) {
+            if outgoingGain != 1.0, let data = before.floatChannelData {
+                for channel in 0..<Int(format.channelCount) {
+                    for frame in 0..<Int(before.frameLength) { data[channel][frame] *= outgoingGain }
+                }
+            }
             parts.append(before)
         }
         parts.append(transition.overlap)
         if let fadeIn = transition.fadeIn { parts.append(fadeIn) }
         if tailFrames > 0, let after = try? read(next, from: transition.resumeFrame, frames: AVAudioFrameCount(tailFrames)) {
+            if incomingGain != 1.0, let data = after.floatChannelData {
+                for channel in 0..<Int(format.channelCount) {
+                    for frame in 0..<Int(after.frameLength) { data[channel][frame] *= incomingGain }
+                }
+            }
             parts.append(after)
         }
         let total = parts.reduce(AVAudioFrameCount(0)) { $0 + $1.frameLength }

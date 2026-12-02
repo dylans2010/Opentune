@@ -17,6 +17,7 @@ public final class VocalSeparationEngine: @unchecked Sendable {
     #if canImport(CoreML)
     private var loadedModels: [SingModelID: MLModel] = [:]
     private var runnerOverride: (any SingModelRunner)?
+    private var backgroundPrepTask: Task<Void, Never>?
     #endif
 
     public init(modelManager: SingModelManager = .shared, stemCache: SingStemCache = .shared) {
@@ -40,6 +41,8 @@ public final class VocalSeparationEngine: @unchecked Sendable {
     public func unloadModels() {
         #if canImport(CoreML)
         lock.withLock {
+            backgroundPrepTask?.cancel()
+            backgroundPrepTask = nil
             loadedModels.removeAll()
         }
         #endif
@@ -76,6 +79,10 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         guard model.downloadable else {
             throw SingError.modelNotConfigured(model.conversionStatus ?? "This model has no verified download yet.")
         }
+        lock.withLock {
+            backgroundPrepTask?.cancel()
+            backgroundPrepTask = nil
+        }
         let separation = Task.detached(priority: .userInitiated) { [self] in
             try await BackgroundWorkCoordinator.shared.run(lane: .vocalSeparation, priority: .userRequested) {
                 try Task.checkCancellation()
@@ -89,6 +96,51 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         }
         #else
         throw SingError.unsupportedPlatform
+        #endif
+    }
+
+    /// Proactively compiles and loads the preferred Sing model if it is already
+    /// downloaded, without interrupting active playback.
+    public func prepareModelIfReady() async {
+        #if canImport(CoreML) && canImport(AVFoundation)
+        guard let model = modelManager.preferredReadyModel(), model.downloadable else { return }
+        guard await BackgroundWorkCoordinator.shared.shouldAllowHeavyBackgroundAI() else { return }
+        _ = try? await BackgroundWorkCoordinator.shared.run(lane: .vocalSeparation, priority: .backgroundRefresh) {
+            try Task.checkCancellation()
+            _ = try await self.loadRunner(for: model)
+        }
+        #endif
+    }
+
+    /// Proactively separates stems for an eligible local track in the background
+    /// via `BackgroundWorkCoordinator` so Sing activates immediately when requested.
+    public func prepareTrackInBackground(
+        sourceURL: URL,
+        videoId: String,
+        priority: BackgroundWorkPriority = .upcomingPlayback
+    ) async {
+        #if canImport(CoreML) && canImport(AVFoundation)
+        guard let model = modelManager.preferredReadyModel(), model.downloadable else { return }
+        guard FileManager.default.fileExists(atPath: sourceURL.path) else { return }
+        if await stemCache.stems(for: videoId, sourceURL: sourceURL) != nil { return }
+        guard await BackgroundWorkCoordinator.shared.shouldAllowHeavyBackgroundAI() else { return }
+        let task = Task.detached(priority: .utility) { [self] in
+            _ = try? await BackgroundWorkCoordinator.shared.run(lane: .vocalSeparation, priority: priority) {
+                try Task.checkCancellation()
+                guard await BackgroundWorkCoordinator.shared.shouldAllowHeavyBackgroundAI() else { return }
+                if await self.stemCache.stems(for: videoId, sourceURL: sourceURL) != nil { return }
+                _ = try? await self.performSeparation(sourceURL: sourceURL, videoId: videoId, model: model) { _ in }
+            }
+        }
+        lock.withLock {
+            backgroundPrepTask?.cancel()
+            backgroundPrepTask = task
+        }
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
         #endif
     }
 
@@ -502,33 +554,52 @@ public final class VocalSeparationEngine: @unchecked Sendable {
 
     private func packInput(left: SingSpectrogram, right: SingSpectrogram, bins: Int, frames: Int, dataType: SingMultiArrayDataType) throws -> MLMultiArray {
         // The tensor layout is the publisher's contract: [1, 4, dim_f,
-        // dim_t], planes [L_re, L_im, R_re, R_im], flat row-major index
-        // ((plane * dim_f) + bin) * dim_t + frame — identical for every
-        // model. Only the element type varies (fp16 for UVR).
+        // dim_t], planes [L_re, L_im, R_re, R_im]. Use the array's actual
+        // strides rather than assuming packed row-major layout, because
+        // Core ML / ANE allocations may pad inner dimensions.
         let input = try MLMultiArray(shape: [1, 4, bins, frames] as [NSNumber], dataType: dataType == .float16 ? .float16 : .float32)
-        switch dataType {
-        case .float16:
-            let ptr = input.dataPointer.bindMemory(to: Float16.self, capacity: 4 * bins * frames)
-            for frame in 0..<frames {
-                for bin in 0..<bins {
-                    let (lr, li) = left[bin, frame]
-                    let (rr, ri) = right[bin, frame]
-                    ptr[(0 * bins + bin) * frames + frame] = Float16(lr)
-                    ptr[(1 * bins + bin) * frames + frame] = Float16(li)
-                    ptr[(2 * bins + bin) * frames + frame] = Float16(rr)
-                    ptr[(3 * bins + bin) * frames + frame] = Float16(ri)
-                }
+        let strides = input.strides.map(\.intValue)
+        guard strides.count == 4, strides.allSatisfy({ $0 >= 0 }) else {
+            throw SingError.unexpectedModelOutput("Unexpected input MLMultiArray strides: \(strides).")
+        }
+        let s1 = strides[1]
+        let s2 = strides[2]
+        let s3 = strides[3]
+        let maxIndex = 3 * s1 + max(0, bins - 1) * s2 + max(0, frames - 1) * s3
+        try input.withUnsafeMutableBytes { rawBuffer, _ in
+            let elementStride = dataType == .float16 ? MemoryLayout<Float16>.stride : MemoryLayout<Float>.stride
+            let availableElements = rawBuffer.count / elementStride
+            guard availableElements >= maxIndex + 1, let baseAddress = rawBuffer.baseAddress else {
+                throw SingError.unexpectedModelOutput("Input MLMultiArray buffer too small (\(availableElements) < \(maxIndex + 1)).")
             }
-        case .float32:
-            let ptr = input.dataPointer.bindMemory(to: Float.self, capacity: 4 * bins * frames)
-            for frame in 0..<frames {
-                for bin in 0..<bins {
-                    let (lr, li) = left[bin, frame]
-                    let (rr, ri) = right[bin, frame]
-                    ptr[(0 * bins + bin) * frames + frame] = lr
-                    ptr[(1 * bins + bin) * frames + frame] = li
-                    ptr[(2 * bins + bin) * frames + frame] = rr
-                    ptr[(3 * bins + bin) * frames + frame] = ri
+            switch dataType {
+            case .float16:
+                let ptr = baseAddress.assumingMemoryBound(to: Float16.self)
+                for frame in 0..<frames {
+                    let frameOffset = frame * s3
+                    for bin in 0..<bins {
+                        let (lr, li) = left[bin, frame]
+                        let (rr, ri) = right[bin, frame]
+                        let base = bin * s2 + frameOffset
+                        ptr[base] = Float16(lr)
+                        ptr[s1 + base] = Float16(li)
+                        ptr[2 * s1 + base] = Float16(rr)
+                        ptr[3 * s1 + base] = Float16(ri)
+                    }
+                }
+            case .float32:
+                let ptr = baseAddress.assumingMemoryBound(to: Float.self)
+                for frame in 0..<frames {
+                    let frameOffset = frame * s3
+                    for bin in 0..<bins {
+                        let (lr, li) = left[bin, frame]
+                        let (rr, ri) = right[bin, frame]
+                        let base = bin * s2 + frameOffset
+                        ptr[base] = lr
+                        ptr[s1 + base] = li
+                        ptr[2 * s1 + base] = rr
+                        ptr[3 * s1 + base] = ri
+                    }
                 }
             }
         }
@@ -549,28 +620,29 @@ public final class VocalSeparationEngine: @unchecked Sendable {
                 "Model output data type does not match the catalog (\(model.ioDataType))."
             )
         }
-        let values: [Float] = {
-            switch model.ioDataType {
-            case .float16:
-                let ptr = output.dataPointer.bindMemory(to: Float16.self, capacity: output.count)
-                return (0..<output.count).map { Float(ptr[$0]) }
-            case .float32:
-                let ptr = output.dataPointer.bindMemory(to: Float.self, capacity: output.count)
-                return Array(UnsafeBufferPointer(start: ptr, count: output.count))
+        switch model.outputKind {
+        case .vocalsOnly:
+            guard shape == [1, 4, bins, frames] else {
+                throw SingError.unexpectedModelOutput("Expected [1, 4, \(bins), \(frames)], got \(shape).")
             }
-        }()
-        func stemSpectrogram(channelOffset: Int) -> SingSpectrogram {
-            var spec = SingSpectrogram(bins: bins, frames: frames)
-            for frame in 0..<frames {
-                for bin in 0..<bins {
-                    let base = ((channelOffset * bins) + bin) * frames + frame
-                    let r = values[base]
-                    let i = values[base + bins * frames]
-                    spec[bin, frame] = (r, i)
-                }
+        case .allStems:
+            guard shape == [1, 16, bins, frames] || shape == [4, 4, bins, frames] else {
+                throw SingError.unexpectedModelOutput("Expected [1, 16, \(bins), \(frames)] or [4, 4, \(bins), \(frames)], got \(shape).")
             }
-            return spec
+            guard (0..<4).contains(model.vocalsStemIndex) else {
+                throw SingError.modelNotConfigured("Invalid vocals stem index \(model.vocalsStemIndex).")
+            }
         }
+        let strides = output.strides.map(\.intValue)
+        guard strides.count == shape.count, strides.count == 4, strides.allSatisfy({ $0 >= 0 }) else {
+            throw SingError.unexpectedModelOutput("Unexpected output MLMultiArray strides: \(strides).")
+        }
+        let s0 = strides[0]
+        let s1 = strides[1]
+        let s2 = strides[2]
+        let s3 = strides[3]
+        let maxIndex = zip(shape, strides).reduce(0) { $0 + max(0, $1.0 - 1) * $1.1 }
+
         func complexSubtract(_ a: SingSpectrogram, _ b: SingSpectrogram) -> SingSpectrogram {
             var out = SingSpectrogram(bins: a.bins, frames: a.frames)
             for frame in 0..<a.frames {
@@ -596,24 +668,61 @@ public final class VocalSeparationEngine: @unchecked Sendable {
             return out
         }
 
-        switch model.outputKind {
-        case .vocalsOnly:
-            guard shape == [1, 4, bins, frames] else {
-                throw SingError.unexpectedModelOutput("Expected [1, 4, \(bins), \(frames)], got \(shape).")
+        return try output.withUnsafeBytes { rawBuffer in
+            let elementStride = model.ioDataType == .float16 ? MemoryLayout<Float16>.stride : MemoryLayout<Float>.stride
+            let availableElements = rawBuffer.count / elementStride
+            guard availableElements >= maxIndex + 1, let baseAddress = rawBuffer.baseAddress else {
+                throw SingError.unexpectedModelOutput(
+                    "Output MLMultiArray buffer too small (\(availableElements) < \(maxIndex + 1))."
+                )
             }
-            let vL = stemSpectrogram(channelOffset: 0)
-            let vR = stemSpectrogram(channelOffset: 2)
-            return (vL, vR, complexSubtract(mixLeft, vL), complexSubtract(mixRight, vR))
-        case .allStems:
-            if shape == [1, 16, bins, frames] || shape == [4, 4, bins, frames] {
-                guard (0..<4).contains(model.vocalsStemIndex) else {
-                    throw SingError.modelNotConfigured("Invalid vocals stem index \(model.vocalsStemIndex).")
+
+            func stemSpectrogram(batchIndex: Int = 0, channelOffset: Int) -> SingSpectrogram {
+                var spec = SingSpectrogram(bins: bins, frames: frames)
+                let batchBase = batchIndex * s0
+                let realBase = batchBase + channelOffset * s1
+                let imagBase = batchBase + (channelOffset + 1) * s1
+                switch model.ioDataType {
+                case .float16:
+                    let ptr = baseAddress.assumingMemoryBound(to: Float16.self)
+                    for frame in 0..<frames {
+                        let frameOffset = frame * s3
+                        for bin in 0..<bins {
+                            let offset = bin * s2 + frameOffset
+                            spec[bin, frame] = (Float(ptr[realBase + offset]), Float(ptr[imagBase + offset]))
+                        }
+                    }
+                case .float32:
+                    let ptr = baseAddress.assumingMemoryBound(to: Float.self)
+                    for frame in 0..<frames {
+                        let frameOffset = frame * s3
+                        for bin in 0..<bins {
+                            let offset = bin * s2 + frameOffset
+                            spec[bin, frame] = (ptr[realBase + offset], ptr[imagBase + offset])
+                        }
+                    }
                 }
+                return spec
+            }
+
+            switch model.outputKind {
+            case .vocalsOnly:
+                let vL = stemSpectrogram(channelOffset: 0)
+                let vR = stemSpectrogram(channelOffset: 2)
+                return (vL, vR, complexSubtract(mixLeft, vL), complexSubtract(mixRight, vR))
+            case .allStems:
                 var stemsL: [SingSpectrogram] = []
                 var stemsR: [SingSpectrogram] = []
-                for s in 0..<4 {
-                    stemsL.append(stemSpectrogram(channelOffset: s * 4))
-                    stemsR.append(stemSpectrogram(channelOffset: s * 4 + 2))
+                if shape[0] == 4 {
+                    for s in 0..<4 {
+                        stemsL.append(stemSpectrogram(batchIndex: s, channelOffset: 0))
+                        stemsR.append(stemSpectrogram(batchIndex: s, channelOffset: 2))
+                    }
+                } else {
+                    for s in 0..<4 {
+                        stemsL.append(stemSpectrogram(channelOffset: s * 4))
+                        stemsR.append(stemSpectrogram(channelOffset: s * 4 + 2))
+                    }
                 }
                 let vL = stemsL[model.vocalsStemIndex]
                 let vR = stemsR[model.vocalsStemIndex]
@@ -621,7 +730,6 @@ public final class VocalSeparationEngine: @unchecked Sendable {
                 let iR = complexAdd(stemsR.enumerated().filter { $0.offset != model.vocalsStemIndex }.map(\.element))
                 return (vL, vR, iL, iR)
             }
-            throw SingError.unexpectedModelOutput("Expected [1, 16, \(bins), \(frames)] or [4, 4, \(bins), \(frames)], got \(shape).")
         }
     }
 

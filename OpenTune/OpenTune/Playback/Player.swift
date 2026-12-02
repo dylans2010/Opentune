@@ -219,8 +219,15 @@ final class Player: ObservableObject {
         return FileManager.default.fileExists(atPath: offline.url.path) ? .eligible : .localFileUnavailable
     }
 
+    /// Remembers that the user actually wants separated vocals on. Background
+    /// preparation must never turn Sing on by itself: cached stems are only
+    /// activated automatically for a user who has opted in.
+    static let singEnabledKey = "sing.userEnabled"
+    static var singUserEnabled: Bool { UserDefaults.standard.bool(forKey: singEnabledKey) }
+
     func separateVocalsForCurrentSong() {
         guard let song = current else { return }
+        UserDefaults.standard.set(true, forKey: Self.singEnabledKey)
         guard singEligibility == .eligible, let offline = library.offline(song.videoId) else {
             singState = .failed(.noLocalFile)
             return
@@ -260,6 +267,7 @@ final class Player: ObservableObject {
 
     func activateSingStemsForCurrentSong() {
         guard let song = current, let offline = library.offline(song.videoId) else { return }
+        UserDefaults.standard.set(true, forKey: Self.singEnabledKey)
         // "Use Separated Vocals" after "Play Original Mix": the bypass flag must be
         // lifted here or activateSingStems(_:for:) silently no-ops on !singBypassed
         // and the control stays dead on .ready until the track changes.
@@ -280,6 +288,13 @@ final class Player: ObservableObject {
         if audioEnginePlayer.activateSingStems(vocalsURL: stems.vocalsURL, instrumentalURL: stems.instrumentalURL) {
             singStemsActive = true
             singState = .ready
+            transitionBuildTask?.cancel()
+            transitionBuildTask = nil
+            transitionBuildEntryId = nil
+            gaplessEntryId = nil
+            engineCrossfadeActive = false
+            activeTransitionPlan = nil
+            updateDiagnostics()
         } else {
             singState = .failed(.undecodableFile("The separated stems could not be loaded."))
         }
@@ -290,14 +305,37 @@ final class Player: ObservableObject {
               let offline = library.offline(song.videoId),
               let stems = await SingStemCache.shared.stems(for: song.videoId, sourceURL: offline.url),
               current?.videoId == song.videoId else { return }
-        activateSingStems(stems, for: song)
+        if Self.singUserEnabled {
+            activateSingStems(stems, for: song)
+        } else if singState == .notSeparated {
+            // Stems are ready from the background pass; let the user choose
+            // "Use Separated Vocals" instead of changing the mix silently.
+            singState = .ready
+        }
+    }
+
+    /// Schedules automatic, bounded Sing preparation for downloaded tracks.
+    /// Playback is untouched while it runs; a cached result just shortens the
+    /// wait when the user opens Sing.
+    private func prepareSingInBackground(for song: Song) {
+        guard !singBypassed else { return }
+        SingPreparationCoordinator.shared.schedule(
+            current: song,
+            upcoming: Array(upNext.prefix(2)),
+            library: library
+        )
     }
 
     func setSingVocalLevel(_ level: Double) {
-        singVocalLevel = level
+        let clamped = max(0, min(1, level))
+        guard abs(clamped - singVocalLevel) > 0.002
+            || (clamped == 0 && singVocalLevel > 0)
+            || (clamped == 1 && singVocalLevel < 1) else { return }
+        singVocalLevel = clamped
     }
 
     func disableSingForCurrentSong() {
+        UserDefaults.standard.set(false, forKey: Self.singEnabledKey)
         singBypassed = true
         singStemsActive = false
         audioEnginePlayer.deactivateSingStems()
@@ -489,15 +527,21 @@ final class Player: ObservableObject {
 
     @Published var singVocalLevel: Double = Player.savedSingVocalLevel {
         didSet {
-            singVocalLevel = max(0, min(1, singVocalLevel))
-            UserDefaults.standard.set(singVocalLevel, forKey: "sing.vocalLevel")
             audioEnginePlayer.setVocalLevel(Float(singVocalLevel))
+            singVocalLevelSaveTask?.cancel()
+            let value = singVocalLevel
+            singVocalLevelSaveTask = Task {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled else { return }
+                UserDefaults.standard.set(value, forKey: "sing.vocalLevel")
+            }
         }
     }
     @Published private(set) var singState: SingSeparationState = .notSeparated
     @Published private(set) var singStemsActive = false
     private var singBypassed = false
     private var singTask: Task<Void, Never>?
+    private var singVocalLevelSaveTask: Task<Void, Never>?
 
     private static var savedSingVocalLevel: Double {
         guard let value = UserDefaults.standard.object(forKey: "sing.vocalLevel") as? NSNumber else { return 1 }
@@ -893,19 +937,16 @@ final class Player: ObservableObject {
 
     func audioAnalysisDidFinish(_ analysis: TrackAudioAnalysis) {
         // Analysis for the outgoing or incoming track arrived after the join was
-        // already queued as a plain gapless join (no premix, because no analysis
-        // was cached when it was built). Rebuild once so the real analysis can
-        // drive silence skipping / beat alignment instead of the fallback plan.
-        // No-ops when nothing is queued, when a premix is already queued, or when
-        // the resolved profile does not crossfade; never blocks playback.
-        if analysis.videoId != current?.videoId,
-           analysis.videoId == nextTransitionSong?.videoId,
-           isUsingAudioEngine, gaplessEntryId != nil, audioEnginePlayer.queuedTransition == nil,
+        // already queued (as a plain gapless join or an unanalyzed fallback premix).
+        // Rebuild once before the crossfade begins so real analysis can drive
+        // silence skipping / beat alignment instead of the fallback plan.
+        if analysis.videoId == current?.videoId || analysis.videoId == nextTransitionSong?.videoId,
+           isUsingAudioEngine, gaplessEntryId != nil, !engineCrossfadeActive,
+           audioEnginePlayer.queuedTransition.map({ precisePosition < $0.outgoingFadeStart }) ?? true,
            effectiveTransitionProfile.crossfades, !isSectionLooping {
             audioEnginePlayer.cancelQueued()
             gaplessEntryId = nil
             refreshGapless()
-            return
         }
         guard current?.videoId == analysis.videoId else { return }
         refreshLoudnessFacts()
@@ -1549,6 +1590,9 @@ final class Player: ObservableObject {
     }
 
     private func load(autoplay play: Bool = true, seekTo initialPosition: Double? = nil, resetRecovery: Bool = true) {
+        // Library playback always wins the audio session: a live station must
+        // not keep streaming underneath the song.
+        RadioPlaybackManager.shared.stop()
         guard let song = current else { return }
         if listenTracker?.song.videoId != song.videoId || initialPosition == nil { finishListening(.replaced) }
         cancelCrossfade()
@@ -1651,7 +1695,11 @@ final class Player: ObservableObject {
                 )
                 recordPlaybackEvent(.trackLoaded, song: song, message: "Local track loaded", detail: offline.url.lastPathComponent)
                 syncNowPlayingState()
-                Task { [weak self] in await self?.activateCachedSingStems(for: song) }
+                Task { [weak self] in
+                    guard let self else { return }
+                    await self.activateCachedSingStems(for: song)
+                    self.prepareSingInBackground(for: song)
+                }
                 return
             } catch {
                 isUsingAudioEngine = false
@@ -1841,15 +1889,29 @@ final class Player: ObservableObject {
         updateDiagnostics()
     }
 
-    private func incomingGain(loudnessDb: Double?, replayGain: ReplayGainInfo?, albumGain: ReplayGainInfo?, tap: StreamEffectsTap?) -> Float {
+    private func incomingGain(
+        for song: Song,
+        loudnessDb: Double?,
+        replayGain: ReplayGainInfo?,
+        albumGain: ReplayGainInfo?,
+        tap: StreamEffectsTap?
+    ) async -> Float {
+        let store = AudioAnalysisStore.shared
+        let stored = await store.loudness(for: song.videoId)
         let track = LoudnessMeasurement.best([
+            stored,
             replayGain.map { LoudnessMeasurement(replayGain: $0) },
             loudnessDb.map { LoudnessMeasurement(streamLoudnessDb: $0) },
         ])
+        let storedAlbum: AlbumLoudness? = if let albumKey = AudioAnalysisCoordinator.albumKey(for: song) {
+            await store.albumLoudness(albumKey)
+        } else {
+            nil
+        }
         let album = albumGain.map { tag -> AlbumLoudness in
             let measurement = LoudnessMeasurement(replayGain: tag)
             return AlbumLoudness(lufs: measurement.lufs, peakDb: measurement.peakDb, trackCount: 0)
-        }
+        } ?? storedAlbum
         let gain = LoudnessGain.compute(settings: loudness, track: track, album: album, pipelineCanBoost: tap != nil)
         guard let tap else { return Float(min(1, gain.linear)) }
         tap.relay.submit(EffectsKernelParameter.values(
@@ -1997,7 +2059,23 @@ final class Player: ObservableObject {
                     self.rejectCrossfade(incomingEntryId)
                     return
                 }
-                let prepared = try await self.prepareItem(for: incomingSong)
+                let prepared: PreparedItem
+                do {
+                    prepared = try await self.prepareItem(for: incomingSong)
+                } catch is CancellationError {
+                    self.cancelCrossfade()
+                    return
+                } catch {
+                    if self.current?.videoId == outgoingSong.videoId {
+                        if !incomingIsLocal {
+                            await Innertube.shared.reportStreamBlocked(incomingSong.videoId)
+                        }
+                        self.rejectCrossfade(incomingEntryId)
+                    } else {
+                        self.cancelCrossfade()
+                    }
+                    return
+                }
                 guard !Task.isCancelled, self.current?.videoId == outgoingSong.videoId else {
                     self.cancelCrossfade()
                     return
@@ -2017,8 +2095,38 @@ final class Player: ObservableObject {
                         to: CMTime(seconds: plan.incomingStart, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero
                     )
                 }
-                let incomingBase = self.incomingGain(
-                    loudnessDb: prepared.loudnessDb, replayGain: prepared.replayGain, albumGain: prepared.albumGain, tap: prepared.tap
+                // Wait briefly for the incoming item to become ready/buffered so it
+                // doesn't cut in silently while still buffering.
+                for _ in 0..<60 {
+                    guard !Task.isCancelled, self.current?.videoId == outgoingSong.videoId else {
+                        self.cancelCrossfade()
+                        return
+                    }
+                    if prepared.item.status == .failed {
+                        if !prepared.isOffline {
+                            await Innertube.shared.reportStreamBlocked(incomingSong.videoId)
+                        }
+                        self.rejectCrossfade(incomingEntryId)
+                        return
+                    }
+                    if prepared.item.status == .readyToPlay, prepared.isOffline || prepared.item.isPlaybackLikelyToKeepUp {
+                        break
+                    }
+                    try await Task.sleep(for: .milliseconds(50))
+                }
+                if prepared.item.status != .readyToPlay {
+                    if prepared.item.status == .failed, !prepared.isOffline {
+                        await Innertube.shared.reportStreamBlocked(incomingSong.videoId)
+                    }
+                    self.rejectCrossfade(incomingEntryId)
+                    return
+                }
+                let incomingBase = await self.incomingGain(
+                    for: incomingSong,
+                    loudnessDb: prepared.loudnessDb,
+                    replayGain: prepared.replayGain,
+                    albumGain: prepared.albumGain,
+                    tap: prepared.tap
                 )
                 guard !Task.isCancelled, self.current?.videoId == outgoingSong.videoId else {
                     self.cancelCrossfade()
@@ -2045,9 +2153,15 @@ final class Player: ObservableObject {
                         if time >= plan.totalDuration { break }
                         continue
                     }
-                    guard self.current?.videoId == outgoingSong.videoId, self.activeCrossfade != nil,
-                          prepared.item.status != .failed else {
+                    guard self.current?.videoId == outgoingSong.videoId, self.activeCrossfade != nil else {
                         self.cancelCrossfade()
+                        return
+                    }
+                    if prepared.item.status == .failed {
+                        if !prepared.isOffline {
+                            await Innertube.shared.reportStreamBlocked(incomingSong.videoId)
+                        }
+                        self.rejectCrossfade(incomingEntryId)
                         return
                     }
                     let time = self.precisePosition - plan.outgoingFadeStart
@@ -2072,7 +2186,7 @@ final class Player: ObservableObject {
                         incomingPlayer.volume = incomingBase * self.fade * Float(plan.incomingGain(at: time))
                     }
                     if time >= plan.fadeDuration - 0.12, !self.completeCrossfadeHandover() {
-                        self.cancelCrossfade()
+                        self.rejectCrossfade(incomingEntryId)
                         return
                     }
                 }
@@ -2081,8 +2195,10 @@ final class Player: ObservableObject {
                 self.crossfadeTask = nil
                 self.activeTransitionPlan = nil
                 self.applyVolume()
-            } catch {
+            } catch is CancellationError {
                 self.cancelCrossfade()
+            } catch {
+                self.rejectCrossfade(incomingEntryId)
             }
         }
     }
@@ -2292,7 +2408,7 @@ final class Player: ObservableObject {
             duration: duration,
             position: position,
             lookahead: profile.crossfades
-                ? TransitionPlanner.leadTime(profile: profile, preroll: 2) + 8
+                ? max(18, TransitionPlanner.leadTime(profile: profile, preroll: 4) + 4)
                 : GaplessPlanner.defaultLookahead
         )
         let targetEntry = target.map { entries[$0] }
@@ -2339,6 +2455,27 @@ final class Player: ObservableObject {
             let store = AudioAnalysisStore.shared
             let outgoingAnalysis = await store.cached(outgoing.videoId)
             let incomingAnalysis = await store.cached(incoming.videoId)
+            let outgoingLinear = Float(max(0.01, self?.loudnessGain.linear ?? 1))
+            let incomingReplay = await self?.replayGain(for: incomingURL)
+            let incomingStored = await store.loudness(for: incoming.videoId)
+            let incomingOfflineDb = await MainActor.run { self?.library.offline(incoming.videoId)?.loudnessDb }
+            let incomingTrack = LoudnessMeasurement.best([
+                incomingStored,
+                incomingReplay.map { LoudnessMeasurement(replayGain: $0) },
+                incomingOfflineDb.map { LoudnessMeasurement(streamLoudnessDb: $0) },
+            ])
+            let incomingAlbum: AlbumLoudness? = if let albumKey = AudioAnalysisCoordinator.albumKey(for: incoming) {
+                await store.albumLoudness(albumKey)
+            } else {
+                nil
+            }
+            let loudnessSettings = await MainActor.run { self?.loudness ?? LoudnessSettings() }
+            let incomingLinear = Float(LoudnessGain.compute(
+                settings: loudnessSettings, track: incomingTrack, album: incomingAlbum, pipelineCanBoost: true
+            ).linear)
+            // StageAudioUnit already applies outgoingLinear during the overlap
+            // buffer, so scale incoming relative to outgoing to avoid a jump.
+            let relativeIncomingGain = incomingLinear / outgoingLinear
             // Automatic plan: with automatic on and no stored length, the
             // fallback crossfade is substituted here; with no cached analysis the
             // plan is the plain fallback, never a fabricated beat/tempo plan.
@@ -2354,7 +2491,13 @@ final class Player: ObservableObject {
             var transition: EngineTransition?
             if let plan {
                 transition = await Task.detached(priority: .userInitiated) {
-                    TransitionMixBuilder.build(outgoing: outgoingURL, incoming: incomingURL, plan: plan)
+                    TransitionMixBuilder.build(
+                        outgoing: outgoingURL,
+                        incoming: incomingURL,
+                        plan: plan,
+                        outgoingGain: 1.0,
+                        incomingGain: relativeIncomingGain
+                    )
                 }.value
             }
             guard !Task.isCancelled, let self else { return }
@@ -2713,7 +2856,7 @@ final class Player: ObservableObject {
         }
         guard !isSectionLooping else { return }
         if isUsingAudioEngine, gaplessEntryId == nil, transitionBuildTask == nil, duration > 0,
-           (duration - seconds) <= max(15, audioEnginePlayer.transitionReserve + 8) {
+           (duration - seconds) <= max(18, TransitionPlanner.leadTime(profile: effectiveTransitionProfile, preroll: 4) + 4) {
             refreshGapless()
         }
         if isUsingAudioEngine {
@@ -3155,12 +3298,45 @@ final class Player: ObservableObject {
 
     private func configureRemoteCommands() {
         let c = MPRemoteCommandCenter.shared()
-        c.playCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { if self?.isPlaying == false { self?.toggle() } }; return .success }
-        c.pauseCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.pause() }; return .success }
-        c.togglePlayPauseCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.toggle() }; return .success }
-        c.nextTrackCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.next() }; return .success }
-        c.previousTrackCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.previous() }; return .success }
+        c.playCommand.addTarget { [weak self] _ in
+            MainActor.assumeIsolated {
+                if RadioPlaybackManager.shared.isActive {
+                    RadioPlaybackManager.shared.resume()
+                } else if self?.isPlaying == false {
+                    self?.toggle()
+                }
+            }
+            return .success
+        }
+        c.pauseCommand.addTarget { [weak self] _ in
+            MainActor.assumeIsolated {
+                if RadioPlaybackManager.shared.isActive {
+                    RadioPlaybackManager.shared.pause()
+                } else {
+                    self?.pause()
+                }
+            }
+            return .success
+        }
+        c.togglePlayPauseCommand.addTarget { [weak self] _ in
+            MainActor.assumeIsolated {
+                if RadioPlaybackManager.shared.isActive {
+                    RadioPlaybackManager.shared.toggle()
+                } else {
+                    self?.toggle()
+                }
+            }
+            return .success
+        }
+        // A live stream has no next or previous item and no seek target.
+        c.nextTrackCommand.addTarget { _ in
+            RadioPlaybackManager.shared.isActive ? .noSuchContent : .success
+        }
+        c.previousTrackCommand.addTarget { _ in
+            RadioPlaybackManager.shared.isActive ? .noSuchContent : .success
+        }
         c.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard !RadioPlaybackManager.shared.isActive else { return .noSuchContent }
             guard let e = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             MainActor.assumeIsolated { self?.seek(to: e.positionTime) }
             return .success
@@ -3185,6 +3361,9 @@ final class Player: ObservableObject {
 
     private func updateNowPlaying() {
         defer { AppPlaybackBridge.shared.syncWidgetSnapshot() }
+        // Radio owns Now Playing while a station is live; writing the paused
+        // song here would replace the station on the Lock Screen.
+        guard !RadioPlaybackManager.shared.isActive else { return }
         guard let song = current else {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             MPNowPlayingInfoCenter.default().playbackState = .stopped
@@ -3241,7 +3420,7 @@ final class Player: ObservableObject {
     }
 }
 
-private final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable {
+final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable {
     private static let scheme = "opentune-stream"
     private let videoId: String
     private var currentURL: URL

@@ -21,6 +21,8 @@ enum IntelligenceBootstrap {
         MoodStationManager.shared.attach(library: library, player: player)
         DJSession.shared.attach(library: library, player: player)
         GlobalCacheManager.shared.register(IntelligenceFeatureCache.shared)
+        GlobalCacheManager.shared.register(UserMusicChoicesCache.shared)
+        GlobalCacheManager.shared.register(RadioService.shared)
         registerBackgroundRefresh()
         let store = library.intelligenceStore
         Task(priority: .background) {

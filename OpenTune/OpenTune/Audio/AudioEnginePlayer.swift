@@ -502,6 +502,9 @@ final class AudioEnginePlayer {
         let wasPlaying = isPlaying
         generation &+= 1
         stopPlaybackNodes()
+        if engine.isRunning {
+            engine.stop()
+        }
         pending = nil
         queuedURL = nil
         queuedTransition = nil
@@ -513,8 +516,16 @@ final class AudioEnginePlayer {
         seekFrameOffset = frame
         schedule(fromFrame: frame)
         if wasPlaying {
-            if !engine.isRunning { try? engine.start() }
-            playPlaybackNodes()
+            onBeforeEngineStart?()
+            if startEngineWithRetry() {
+                playPlaybackNodes()
+                isPlaying = engine.isRunning
+                if isPlaying { startTimer() } else { stopTimer() }
+            } else {
+                isPlaying = false
+                stopTimer()
+            }
+            onPlaybackStateChanged?(isPlaying)
         }
         return true
     }
@@ -529,22 +540,35 @@ final class AudioEnginePlayer {
         let wasPlaying = isPlaying
         generation &+= 1
         stopPlaybackNodes()
+        if engine.isRunning {
+            engine.stop()
+        }
         singStems = nil
         connectGraph(format: file.processingFormat)
         applyAllParameters()
         seekFrameOffset = frame
         schedule(fromFrame: frame)
         if wasPlaying {
-            if !engine.isRunning { try? engine.start() }
-            playPlaybackNodes()
+            onBeforeEngineStart?()
+            if startEngineWithRetry() {
+                playPlaybackNodes()
+                isPlaying = engine.isRunning
+                if isPlaying { startTimer() } else { stopTimer() }
+            } else {
+                isPlaying = false
+                stopTimer()
+            }
+            onPlaybackStateChanged?(isPlaying)
         }
     }
 
     private func connectGraph(format: AVAudioFormat) {
         let format = singStems?.vocals.processingFormat ?? format
         let stereo = AVAudioFormat(standardFormatWithSampleRate: format.sampleRate, channels: 2) ?? format
-        if graphSampleRate != 0, graphSampleRate != format.sampleRate {
+        if engine.isRunning {
             engine.stop()
+        }
+        if graphSampleRate != 0, graphSampleRate != format.sampleRate {
             engine.reset()
         }
         graphSampleRate = format.sampleRate
@@ -564,6 +588,7 @@ final class AudioEnginePlayer {
         }
         engine.connect(sourceMixer, to: timePitch, format: stereo)
         effects.connect(in: engine, from: timePitch, to: engine.mainMixerNode, format: stereo)
+        engine.prepare()
     }
 
     private func applyAllParameters() {
@@ -717,6 +742,12 @@ final class AudioEnginePlayer {
         if let stems = singStems {
             let vocalsCount = min(count, stems.vocals.length - startFrame)
             let instrumentalCount = min(count, stems.instrumental.length - startFrame)
+            if vocalsCount <= 0 && instrumentalCount <= 0 {
+                if let completion {
+                    Task { @MainActor in completion() }
+                }
+                return
+            }
             if vocalsCount > 0 {
                 vocalsNode.scheduleSegment(
                     stems.vocals,
@@ -734,7 +765,7 @@ final class AudioEnginePlayer {
                     frameCount: AVAudioFrameCount(instrumentalCount),
                     at: nil,
                     completionCallbackType: callback,
-                    completionHandler: nil
+                    completionHandler: vocalsCount > 0 ? nil : handler
                 )
             }
             return

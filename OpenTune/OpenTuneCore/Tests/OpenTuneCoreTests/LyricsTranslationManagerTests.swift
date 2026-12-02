@@ -1,0 +1,120 @@
+import Foundation
+import Testing
+@testable import OpenTuneCore
+
+private actor MockTranslatorState {
+    var translatedCalls: [[String]] = []
+
+    func record(_ lines: [String]) {
+        translatedCalls.append(lines)
+    }
+
+    func calls() -> [[String]] {
+        translatedCalls
+    }
+}
+
+private struct MockLyricsTranslator: LyricsTranslator {
+    let state = MockTranslatorState()
+
+    func translate(lines: [String], from source: Locale.Language?, to target: Locale.Language) async throws -> [String] {
+        await state.record(lines)
+        return lines.map { "[\(target.minimalIdentifier)] \($0)" }
+    }
+
+    func availability(sample: String, from source: Locale.Language?, to target: Locale.Language) async -> LyricsTranslationAvailability {
+        .supported
+    }
+}
+
+private struct FixedLanguageDetector: LyricsLanguageDetector {
+    let language: Locale.Language?
+
+    func dominantLanguage(for text: String) -> Locale.Language? {
+        language
+    }
+}
+
+@Test func cachedTranslationSurvivesLyricsCacheEvictionAndRestart() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("LyricsTranslationTest-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let defaultsSuite = "test.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: defaultsSuite)!
+    defer { defaults.removePersistentDomain(forName: defaultsSuite) }
+
+    let lyricsCache = LyricsCache(directory: dir)
+    let song = Song(videoId: "offline-test-song", title: "zxqv-offline-only-title-\(UUID().uuidString)", artist: "zxqv-offline-only-artist")
+    let lyrics = Lyrics.plain("Bonjour\nAu revoir\nBonjour", source: "Test")
+    await lyricsCache.set(lyrics, for: song.videoId)
+
+    let translator = MockLyricsTranslator()
+    let detector = FixedLanguageDetector(language: Locale.Language(identifier: "fr"))
+    let target = Locale.Language(identifier: "en")
+
+    let manager1 = LyricsTranslationManager(
+        baseDirectory: dir,
+        translator: translator,
+        languageDetector: detector,
+        lyricsCache: lyricsCache,
+        userDefaults: defaults
+    )
+    let firstResult = await manager1.translatedLyrics(for: song, target: target)
+    #expect(firstResult?.lines.count == 3)
+    #expect(firstResult?.lines[0].translated == "[en] Bonjour")
+    #expect(firstResult?.lines[2].translated == "[en] Bonjour")
+
+    // Verify repeated lines were deduplicated before hitting the translator.
+    let calls = await translator.state.calls()
+    #expect(calls.count == 1)
+    #expect(calls[0] == ["Bonjour", "Au revoir"])
+
+    // Simulate LyricsCache eviction + app restart with a fresh LyricsCache & manager.
+    await lyricsCache.remove(videoId: song.videoId)
+    let emptyLyricsCache = LyricsCache(directory: nil)
+    let manager2 = LyricsTranslationManager(
+        baseDirectory: dir,
+        translator: translator,
+        languageDetector: detector,
+        lyricsCache: emptyLyricsCache,
+        userDefaults: defaults
+    )
+
+    let offlineCached = await manager2.cachedTranslation(for: song, target: target)
+    #expect(offlineCached?.lines.count == 3)
+    #expect(offlineCached?.lines[0].translated == "[en] Bonjour")
+    #expect(offlineCached?.lines[1].translated == "[en] Au revoir")
+    // Ensure no extra translation call was made.
+    #expect((await translator.state.calls()).count == 1)
+}
+
+@Test func cachedTranslationInvalidatesWhenSourceLyricsChange() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("LyricsTranslationHashTest-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let defaultsSuite = "test.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: defaultsSuite)!
+    defer { defaults.removePersistentDomain(forName: defaultsSuite) }
+
+    let lyricsCache = LyricsCache(directory: dir)
+    let song = Song(videoId: "hash-test-song", title: "Hash Song", artist: "Artist")
+    await lyricsCache.set(.plain("Hola mundo", source: "Test"), for: song.videoId)
+
+    let manager = LyricsTranslationManager(
+        baseDirectory: dir,
+        translator: MockLyricsTranslator(),
+        languageDetector: FixedLanguageDetector(language: Locale.Language(identifier: "es")),
+        lyricsCache: lyricsCache,
+        userDefaults: defaults
+    )
+    let target = Locale.Language(identifier: "en")
+    let initial = await manager.translatedLyrics(for: song, target: target)
+    #expect(initial != nil)
+
+    // Update source lyrics to different text -> cached translation must invalidate.
+    await lyricsCache.set(.plain("Adios mundo", source: "Test"), for: song.videoId)
+    let invalidated = await manager.cachedTranslation(for: song, target: target)
+    #expect(invalidated == nil)
+}

@@ -115,6 +115,7 @@ struct PredictiveSuggestionCard: View {
     let target: HomeCardTarget
     var actions: HomeCardActions
     var onSelect: (HomeCardTarget) -> Void
+    var isProminent: Bool = true
     var width: CGFloat = 272
 
     /// Card width that grows with Dynamic Type so headline text keeps room
@@ -122,20 +123,68 @@ struct PredictiveSuggestionCard: View {
     /// card on wide screens.
     @ScaledMetric(relativeTo: .headline) private var scaledWidth: CGFloat = 272
     private var cardWidth: CGFloat { min(max(width, scaledWidth), 340) }
+    @State private var tint: Color?
+
+    private var artworkURLForTint: String? {
+        target.thumbnailUrl ?? target.songs.first?.thumbnailUrl
+    }
+
+    private var motionTarget: MotionArtworkTarget? {
+        switch target.kind {
+        case .song:
+            if let song = target.songs.first {
+                return .song(song)
+            }
+            if let videoId = target.videoId, let key = MotionArtworkPolicy.songKey(videoId) {
+                return MotionArtworkTarget(keys: [key], title: target.title)
+            }
+            return nil
+        case .album:
+            let motion = MotionArtworkTarget.album(
+                browseId: target.browseId ?? target.playlistId ?? "",
+                title: target.title,
+                songs: target.songs
+            )
+            return motion.keys.isEmpty ? nil : motion
+        case .playlist:
+            guard let id = target.playlistId ?? target.browseId,
+                  let key = MotionArtworkPolicy.albumKey(albumId: id) else { return nil }
+            return MotionArtworkTarget(keys: [key], title: target.title)
+        case .artist:
+            let keys = MotionArtworkPolicy.artistKeys(browseId: target.browseId, name: target.title)
+            return keys.isEmpty ? nil : MotionArtworkTarget(keys: keys, title: target.title)
+        case .mix, .rediscover, .dj:
+            return nil
+        }
+    }
 
     var body: some View {
         Button {
             Haptics.selection()
             onSelect(target)
         } label: {
-            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            VStack(alignment: .leading, spacing: 0) {
                 ZStack(alignment: .bottomTrailing) {
                     Group {
                         if (target.kind == .mix || target.kind == .rediscover), target.songs.count >= 2 {
-                            MixCover(songs: target.songs, corner: AppRadius.lg)
+                            MixCover(songs: target.songs, corner: 0)
                                 .frame(width: cardWidth, height: cardWidth)
+                        } else if target.kind == .song, let song = target.songs.first {
+                            MotionArtworkView(song: song, staticURL: target.thumbnailUrl, size: Art.card, corner: 0)
+                                .frame(width: cardWidth, height: cardWidth)
+                                .motionArtworkCovered(!isProminent)
+                        } else if let motionTarget {
+                            if target.kind == .artist {
+                                MotionArtworkView(artistKeys: motionTarget.keys, staticURL: target.thumbnailUrl, size: Art.card, corner: 0)
+                                    .frame(width: cardWidth, height: cardWidth)
+                                    .motionArtworkCovered(!isProminent)
+                            } else {
+                                MotionArtworkView(albumKeys: motionTarget.keys, staticURL: target.thumbnailUrl, size: Art.card, corner: 0)
+                                    .frame(width: cardWidth, height: cardWidth)
+                                    .motionArtworkCovered(!isProminent)
+                            }
                         } else {
-                            Artwork(url: target.thumbnailUrl, size: Art.card, corner: AppRadius.lg)
+                            Artwork(url: target.thumbnailUrl, size: Art.card, corner: 0)
                                 .frame(width: cardWidth, height: cardWidth)
                         }
                     }
@@ -156,32 +205,35 @@ struct PredictiveSuggestionCard: View {
                     .accessibilityLabel("Play \(target.title)")
                 }
 
-                Text(target.title)
-                    .font(.headline)
-                    .foregroundStyle(AppTheme.primaryText)
-                    .lineLimit(1)
-                    .frame(maxWidth: cardWidth, alignment: .leading)
-
-                Text(target.subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(AppTheme.subtle)
-                    .lineLimit(1)
-                    .frame(maxWidth: cardWidth, alignment: .leading)
-
-                if let reason = target.reason, !reason.isEmpty {
-                    Text(reason)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(AppTheme.textAccent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(target.title)
+                        .font(.headline)
+                        .foregroundStyle(AppTheme.primaryText)
                         .lineLimit(1)
-                        .frame(maxWidth: cardWidth, alignment: .leading)
+
+                    Text(target.subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(AppTheme.subtle)
+                        .lineLimit(1)
                 }
+                .padding(.horizontal, AppSpacing.md)
+                .padding(.vertical, AppSpacing.sm)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(width: cardWidth, alignment: .leading)
+            .liquidGlass(
+                in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous),
+                tint: tint.map { AppTheme.adaptiveTint(from: $0).opacity(0.25) }
+            )
+            .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
         }
         .buttonStyle(.plain)
         .homeCardContextMenu(target: target, actions: actions)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(target.title), \(target.subtitle). \(target.reason ?? "")")
+        .accessibilityLabel("\(target.title), \(target.subtitle)")
+        .task(id: artworkURLForTint) {
+            tint = await ArtworkColorExtractor.shared.dominantColor(forArtwork: artworkURLForTint)
+        }
     }
 }
 
@@ -193,14 +245,19 @@ struct PredictiveCarouselSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            SectionTitle(title: "For You Right Now", strapline: "Picked from your listening")
+            SectionTitle(title: "For You Right Now")
                 .padding(.horizontal)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: AppSpacing.md) {
                     ForEach(suggestions) { suggestion in
-                        PredictiveSuggestionCard(target: suggestion.target, actions: actions, onSelect: onSelect)
-                            .id(suggestion.id)
+                        PredictiveSuggestionCard(
+                            target: suggestion.target,
+                            actions: actions,
+                            onSelect: onSelect,
+                            isProminent: (prominentId ?? suggestions.first?.id) == suggestion.id
+                        )
+                        .id(suggestion.id)
                     }
                 }
                 .scrollTargetLayout()
@@ -212,7 +269,7 @@ struct PredictiveCarouselSection: View {
     }
 }
 
-// MARK: - Frequently Accessed grid
+// MARK: - Quick Picks grid
 
 struct FrequentAccessCell: View {
     let target: HomeCardTarget
@@ -227,8 +284,8 @@ struct FrequentAccessCell: View {
             onSelect(target)
         } label: {
             HStack(spacing: AppSpacing.sm) {
-                Artwork(url: target.thumbnailUrl, size: Art.row, corner: AppRadius.sm)
-                    .frame(width: 48, height: 48)
+                Artwork(url: target.thumbnailUrl, size: Art.row, corner: 6)
+                    .frame(width: 38, height: 38)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(target.title)
@@ -242,7 +299,8 @@ struct FrequentAccessCell: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(AppSpacing.sm)
+            .padding(.vertical, 6)
+            .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .liquidGlass(
                 in: RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous),
@@ -271,15 +329,15 @@ struct FrequentAccessGrid: View {
     /// the full regular-width content area.
     private var columns: [GridItem] {
         let count = horizontalSizeClass == .regular ? 3 : 2
-        return Array(repeating: GridItem(.flexible(), spacing: AppSpacing.sm), count: count)
+        return Array(repeating: GridItem(.flexible(), spacing: 8), count: count)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            SectionTitle(title: "Frequently Accessed Music", strapline: "Your most-played music")
+            SectionTitle(title: "Quick Picks")
                 .padding(.horizontal)
 
-            LazyVGrid(columns: columns, spacing: AppSpacing.sm) {
+            LazyVGrid(columns: columns, spacing: 8) {
                 ForEach(items) { item in
                     FrequentAccessCell(target: item.target, actions: actions, onSelect: onSelect)
                 }
@@ -329,17 +387,3 @@ struct RediscoverSheet: View {
     }
 }
 
-struct DJSessionSheet: View {
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            DJView()
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Done") { dismiss() }
-                    }
-                }
-        }
-    }
-}
