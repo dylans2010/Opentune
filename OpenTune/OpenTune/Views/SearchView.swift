@@ -168,6 +168,16 @@ struct SearchView: View {
                     discoverBrowseSections
                     recentSearchesSection
                     browseCategoriesSection
+                    if personalizationEnabled {
+                        discoverRow {
+                            UserMusicChoicesLoadMoreFooter(
+                                isLoading: userChoices.isLoadingMore,
+                                hasMore: userChoices.hasMore
+                            ) {
+                                Task { await userChoices.loadMore(library: library) }
+                            }
+                        }
+                    }
                 }
 
                 if scope == .inLibrary {
@@ -497,33 +507,13 @@ struct SearchView: View {
         if personalizationEnabled {
             ForEach(userChoices.sections) { section in
                 discoverRow {
-                    ShelfSection(
-                        title: section.title,
-                        strapline: section.subtitle,
-                        seeAll: {
-                            selectedTrackSet = TrackCollectionSelection(
-                                title: section.title,
-                                subtitle: section.subtitle,
-                                songs: section.songs
-                            )
+                    UserMusicChoicesShelfView(
+                        section: section,
+                        onSeeAllCollection: { selectedTrackSet = $0 },
+                        onSeeAllBrowse: { title, items in
+                            selectedBrowseShelf = HomeShelf(title: title, items: items)
                         }
-                    ) {
-                        ForEach(section.songs) { song in
-                            Button {
-                                Haptics.selection()
-                                player.play([song])
-                            } label: {
-                                MediaCard(
-                                    title: song.title,
-                                    subtitle: song.artist,
-                                    thumbnailUrl: song.thumbnailUrl,
-                                    explicit: song.isExplicit == true
-                                )
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(Text(song.title + " by " + song.artist))
-                        }
-                    }
+                    )
                 }
             }
         }

@@ -3,6 +3,11 @@ import Foundation
 import FoundationNetworking
 #endif
 
+public extension Notification.Name {
+    /// Posted after a separated stem pair is committed to the persistent cache.
+    static let singStemsDidBecomeReady = Notification.Name("com.opentune.singStemsDidBecomeReady")
+}
+
 public struct LyricWord: Codable, Hashable, Sendable {
     public var startMs: Int64
     public var endMs: Int64

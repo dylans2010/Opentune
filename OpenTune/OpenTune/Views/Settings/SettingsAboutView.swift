@@ -1,44 +1,281 @@
 import OpenTuneCore
 import SwiftUI
+import UIKit
 
 struct AboutSettingsView: View {
+    private enum ReleasesState: Equatable {
+        case loading
+        case loaded([GitHubRelease])
+        case failed(String)
+    }
+
+    @State private var appearance = AppearanceStore.shared
+    @State private var releasesState: ReleasesState = .loading
+    @State private var showOlderReleases = false
+
+    private let versionInfo = AppVersionInfo.current
+
     var body: some View {
         Form {
+            headerSection
+
+            Section("Updates & Feedback") {
+                NavigationLink(value: SettingsDestination.checkForUpdates) {
+                    Label("Check for Updates", systemImage: "arrow.triangle.2.circlepath")
+                }
+
+                NavigationLink(value: SettingsDestination.feedback) {
+                    Label("Send Feedback", systemImage: "envelope")
+                }
+            }
+
+            releaseNotesSection
+
             Section {
-                LabeledContent("Version") {
-                    Text(appVersionString)
-                        .foregroundStyle(AppTheme.subtle)
-                        .monospacedDigit()
+                NavigationLink(value: SettingsDestination.licenses) {
+                    Label("Open-Source Licenses & Acknowledgments", systemImage: "doc.plaintext")
                 }
 
-                NavigationLink("Open-source licenses & acknowledgments", value: SettingsDestination.licenses)
-
-                NavigationLink("Provider privacy", value: SettingsDestination.providerPrivacy)
-
-                if let feedback = URL(string: "https://github.com/dylans2010/Opentune/issues") {
-                    Link(destination: feedback) {
-                        Label("Send feedback", systemImage: "envelope")
-                    }
+                NavigationLink(value: SettingsDestination.providerPrivacy) {
+                    Label("Provider Privacy", systemImage: "hand.raised")
                 }
 
-                if let releases = URL(string: "https://github.com/dylans2010/Opentune/commits/main") {
-                    Link(destination: releases) {
-                        Label("Release notes", systemImage: "doc.text")
-                    }
+                Link(destination: GitHubReleaseService.releasesPageURL) {
+                    Label("GitHub Repository & Releases", systemImage: "chevron.left.forwardslash.chevron.right")
                 }
+            } header: {
+                Text("Legal & Privacy")
             } footer: {
                 Text("Powered by YouTube Music InnerTube & LRCLIB synced lyrics.")
             }
         }
         .navigationTitle("About")
         .navigationBarTitleDisplayMode(.inline)
+        .refreshable {
+            await loadReleases(forceRefresh: true)
+        }
+        .task {
+            await loadReleases(forceRefresh: false)
+        }
+    }
+
+    private var headerSection: some View {
+        Section {
+            HStack(spacing: 16) {
+                SelectedAppIconView(selectedAppIcon: appearance.selectedAppIcon)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("OpenTune")
+                        .font(.title2.weight(.bold))
+
+                    Text("Version \(versionInfo.shortVersion) (Build \(versionInfo.buildNumber))")
+                        .font(.subheadline)
+                        .foregroundStyle(AppTheme.subtle)
+                        .monospacedDigit()
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 6)
+
+            LabeledContent("Version") {
+                Text(versionInfo.shortVersion)
+                    .foregroundStyle(AppTheme.subtle)
+                    .monospacedDigit()
+            }
+
+            LabeledContent("Build") {
+                Text(versionInfo.buildNumber)
+                    .foregroundStyle(AppTheme.subtle)
+                    .monospacedDigit()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var releaseNotesSection: some View {
+        Section {
+            switch releasesState {
+            case .loading:
+                HStack(spacing: 12) {
+                    ProgressView()
+                    Text("Loading release notes…")
+                        .foregroundStyle(AppTheme.subtle)
+                }
+                .padding(.vertical, 4)
+
+            case let .loaded(releases):
+                if let latest = releases.first {
+                    releaseRow(for: latest)
+
+                    if releases.count > 1 {
+                        DisclosureGroup(
+                            isExpanded: $showOlderReleases,
+                            content: {
+                                ForEach(releases.dropFirst().prefix(5)) { release in
+                                    releaseRow(for: release)
+                                }
+                            },
+                            label: {
+                                Label("Previous Releases", systemImage: "clock.arrow.circlepath")
+                                    .font(.subheadline.weight(.medium))
+                            }
+                        )
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("No releases published yet")
+                            .font(.subheadline.weight(.medium))
+                        Text("Release notes will appear here once a release is published on GitHub.")
+                            .font(.footnote)
+                            .foregroundStyle(AppTheme.subtle)
+                    }
+                    .padding(.vertical, 4)
+                }
+
+            case let .failed(message):
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Couldn't load release notes", systemImage: "exclamationmark.triangle")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.orange)
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(AppTheme.subtle)
+                    Button("Try Again") {
+                        Task { await loadReleases(forceRefresh: true) }
+                    }
+                    .font(.footnote.weight(.semibold))
+                }
+                .padding(.vertical, 4)
+            }
+        } header: {
+            Text("Release Notes")
+        }
+    }
+
+    @ViewBuilder
+    private func releaseRow(for release: GitHubRelease) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(release.displayTitle)
+                    .font(.headline)
+
+                if release.prerelease {
+                    Text("Pre-release")
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(AppTheme.accent.opacity(0.16), in: Capsule())
+                        .foregroundStyle(AppTheme.accent)
+                }
+
+                Spacer()
+
+                if let date = release.publishedDate {
+                    Text(date.formatted(date: .abbreviated, time: .omitted))
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                }
+            }
+
+            if release.releaseNotes.isEmpty {
+                Text("No release notes provided.")
+                    .font(.subheadline)
+                    .foregroundStyle(AppTheme.subtle)
+            } else {
+                MarkdownView(source: release.releaseNotes)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func loadReleases(forceRefresh: Bool) async {
+        if case .failed = releasesState {
+            releasesState = .loading
+        }
+        do {
+            let releases = try await GitHubReleaseService.shared.fetchReleases(forceRefresh: forceRefresh)
+            releasesState = .loaded(releases)
+        } catch {
+            releasesState = .failed(error.localizedDescription)
+        }
     }
 }
 
-private var appVersionString: String {
-    let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
-    let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
-    return "\(version) (\(build))"
+private struct SelectedAppIconView: View {
+    let selectedAppIcon: AppearanceStore.AppIconOption
+
+    private var iconImage: UIImage? {
+        let activeName = UIApplication.shared.alternateIconName ?? selectedAppIcon.assetName
+
+        if let activeName, let image = Self.loadIcon(named: activeName) {
+            return image
+        }
+        return Self.loadPrimaryIcon()
+    }
+
+    var body: some View {
+        Group {
+            if let iconImage {
+                Image(uiImage: iconImage)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
+            } else {
+                ZStack {
+                    LinearGradient(
+                        colors: [AppTheme.accent, AppTheme.accent.opacity(0.7)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    Image(systemName: "music.note")
+                        .font(.title.weight(.bold))
+                        .foregroundStyle(.white)
+                }
+            }
+        }
+        .frame(width: 68, height: 68)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(.primary.opacity(0.12), lineWidth: 0.5)
+        )
+        .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+    }
+
+    private static func loadIcon(named name: String) -> UIImage? {
+        if let image = UIImage(named: name) {
+            return image
+        }
+        if let icons = Bundle.main.infoDictionary?["CFBundleIcons"] as? [String: Any],
+           let alternates = icons["CFBundleAlternateIcons"] as? [String: Any],
+           let entry = alternates[name] as? [String: Any],
+           let files = entry["CFBundleIconFiles"] as? [String] {
+            for file in files.reversed() {
+                if let image = UIImage(named: file) {
+                    return image
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func loadPrimaryIcon() -> UIImage? {
+        if let icons = Bundle.main.infoDictionary?["CFBundleIcons"] as? [String: Any],
+           let primary = icons["CFBundlePrimaryIcon"] as? [String: Any],
+           let files = primary["CFBundleIconFiles"] as? [String] {
+            for file in files.reversed() {
+                if let image = UIImage(named: file) {
+                    return image
+                }
+            }
+        }
+        for candidate in ["AppIcon60x60", "AppIcon", "AppIcon-1024"] {
+            if let image = UIImage(named: candidate) {
+                return image
+            }
+        }
+        return nil
+    }
 }
 
 struct OpenSourceLicensesView: View {

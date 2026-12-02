@@ -18,6 +18,7 @@ public final class VocalSeparationEngine: @unchecked Sendable {
     private var loadedModels: [SingModelID: MLModel] = [:]
     private var runnerOverride: (any SingModelRunner)?
     private var backgroundPrepTask: Task<Void, Never>?
+    private var backgroundPrepKey: String?
     #endif
 
     public init(modelManager: SingModelManager = .shared, stemCache: SingStemCache = .shared) {
@@ -43,6 +44,7 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         lock.withLock {
             backgroundPrepTask?.cancel()
             backgroundPrepTask = nil
+            backgroundPrepKey = nil
             loadedModels.removeAll()
         }
         #endif
@@ -71,7 +73,7 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws -> SingSeparatedStems {
         #if canImport(CoreML) && canImport(AVFoundation)
-        if let cached = await stemCache.stems(for: videoId, sourceURL: sourceURL) {
+        if let cached = await stemCache.stems(for: videoId, sourceURL: sourceURL, modelID: model.id) {
             progress(1)
             return cached
         }
@@ -79,9 +81,23 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         guard model.downloadable else {
             throw SingError.modelNotConfigured(model.conversionStatus ?? "This model has no verified download yet.")
         }
+        let key = Self.preparationKey(videoId: videoId, modelID: model.id)
+        // If proactive preparation is already running for this exact track and
+        // model, join it instead of cancelling and starting the whole DSP pass
+        // again. The cached result appears as soon as that pass commits.
+        if let existing = lock.withLock({ backgroundPrepKey == key ? backgroundPrepTask : nil }) {
+            await existing.value
+            if let cached = await stemCache.stems(for: videoId, sourceURL: sourceURL, modelID: model.id) {
+                progress(1)
+                return cached
+            }
+        }
         lock.withLock {
-            backgroundPrepTask?.cancel()
-            backgroundPrepTask = nil
+            if backgroundPrepKey != key {
+                backgroundPrepTask?.cancel()
+                backgroundPrepTask = nil
+                backgroundPrepKey = nil
+            }
         }
         let separation = Task.detached(priority: .userInitiated) { [self] in
             try await BackgroundWorkCoordinator.shared.run(lane: .vocalSeparation, priority: .userRequested) {
@@ -122,19 +138,29 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         #if canImport(CoreML) && canImport(AVFoundation)
         guard let model = modelManager.preferredReadyModel(), model.downloadable else { return }
         guard FileManager.default.fileExists(atPath: sourceURL.path) else { return }
-        if await stemCache.stems(for: videoId, sourceURL: sourceURL) != nil { return }
+        if await stemCache.stems(for: videoId, sourceURL: sourceURL, modelID: model.id) != nil { return }
         guard await BackgroundWorkCoordinator.shared.shouldAllowHeavyBackgroundAI() else { return }
+        let key = Self.preparationKey(videoId: videoId, modelID: model.id)
         let task = Task.detached(priority: .utility) { [self] in
             _ = try? await BackgroundWorkCoordinator.shared.run(lane: .vocalSeparation, priority: priority) {
                 try Task.checkCancellation()
                 guard await BackgroundWorkCoordinator.shared.shouldAllowHeavyBackgroundAI() else { return }
-                if await self.stemCache.stems(for: videoId, sourceURL: sourceURL) != nil { return }
+                if await self.stemCache.stems(for: videoId, sourceURL: sourceURL, modelID: model.id) != nil { return }
                 _ = try? await self.performSeparation(sourceURL: sourceURL, videoId: videoId, model: model) { _ in }
             }
         }
         lock.withLock {
             backgroundPrepTask?.cancel()
             backgroundPrepTask = task
+            backgroundPrepKey = key
+        }
+        defer {
+            lock.withLock {
+                if backgroundPrepKey == key {
+                    backgroundPrepTask = nil
+                    backgroundPrepKey = nil
+                }
+            }
         }
         await withTaskCancellationHandler {
             await task.value
@@ -142,6 +168,10 @@ public final class VocalSeparationEngine: @unchecked Sendable {
             task.cancel()
         }
         #endif
+    }
+
+    private static func preparationKey(videoId: String, modelID: SingModelID) -> String {
+        videoId + "|" + modelID.rawValue
     }
 
     #if canImport(CoreML) && canImport(AVFoundation)

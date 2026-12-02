@@ -33,8 +33,10 @@
 - Primary navigation is a genuine native `TabView` (`RootView`, one `Tab` per destination, `.tabViewStyle(.sidebarAdaptable)`, `.tabBarMinimizeBehavior(.onScrollDown)`, `.tint(AppTheme.accent)`). The three primary destinations are Home, Search and Library; Recently Played, Downloads, Statistics and Settings are hidden from the tab bar (`.defaultVisibility(.hidden, for: .tabBar)`) and live in the "Your Music" sidebar section on regular size class. Each tab keeps its own `RoutedStack`, so navigation history and scroll position survive switching. The Mini Player sits in `.tabViewBottomAccessory`. The old custom Liquid Glass capsule + separate circular Library control are gone — do not reintroduce them. Discover no longer exists as a destination — its content (DJ, Ask for Music, Mood Stations, mixes, Rediscover, Smart Collections, Offline Mix) lives in SearchView's empty-query browse state. Search focus is driven by a focus token (`focusSearch()`, via Cmd-F / `.openTuneFocusSearch` / deep links), not a cover. `SearchView`
   draws its own search field, keyboard-dismiss and close buttons (no `.searchable`), so it can always be left.
 - The Library search field uses `.navigationBarDrawer(displayMode: .always)` and is never applied conditionally.
-- The player has one options menu (header ellipsis: sleep, speed, song actions). Panes: top picker Now Playing /
-  Queue, bottom Lyrics / AirPlay control. The lyrics pane is immersive: nothing but the header and the lyrics.
+- The player has one options menu (header ellipsis: sleep, speed, song actions). There is no permanent
+  Now Playing / Queue picker: the bottom bar keeps Lyrics, DJ (plus conditional DJ Settings), AirPlay and
+  Queue reachable, and Queue toggles back to Now Playing. The lyrics pane is immersive: header plus lyrics,
+  with only the compact Sing controls and lyric utilities shown when relevant.
 
 ## Performance
 

@@ -12,6 +12,7 @@ enum AudioBootstrap {
         guard !started else { return }
         started = true
         GlobalCacheManager.shared.register(AudioAnalysisStore.shared)
+        GlobalCacheManager.shared.register(SingStemCache.shared)
         AudioAnalysisCoordinator.shared.onResult = { [weak player] analysis in
             player?.audioAnalysisDidFinish(analysis)
         }

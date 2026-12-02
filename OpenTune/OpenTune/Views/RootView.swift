@@ -295,25 +295,41 @@ private struct NowPlayingActivityBridge: View {
 
 struct MiniPlayer: View {
     @EnvironmentObject private var player: Player
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("appearance.artworkColors") private var artworkColors = true
     let open: () -> Void
 
     @State private var artworkTint: Color?
+    @State private var dragOffset: CGFloat = 0
+    @State private var slideEdge: Edge = .trailing
 
     var body: some View {
         if let song = player.current {
             VStack(spacing: 0) {
                 HStack(spacing: AppSpacing.sm) {
-                    Artwork(url: song.thumbnailUrl, size: Art.row, corner: AppRadius.sm)
-                        .frame(width: 36, height: 36)
+                    HStack(spacing: AppSpacing.sm) {
+                        Artwork(url: song.thumbnailUrl, size: Art.row, corner: AppRadius.sm)
+                            .frame(width: 36, height: 36)
 
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(song.title)
-                            .font(AppType.songTitle)
-                            .foregroundStyle(AppTheme.primaryText)
-                            .lineLimit(1)
-                        SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: AppType.artist)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(song.title)
+                                .font(AppType.songTitle)
+                                .foregroundStyle(AppTheme.primaryText)
+                                .lineLimit(1)
+                            SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: AppType.artist)
+                        }
                     }
+                    .id(song.videoId)
+                    .offset(x: dragOffset)
+                    .opacity(1.0 - min(0.35, abs(dragOffset) / 140.0))
+                    .transition(
+                        reduceMotion
+                            ? .opacity
+                            : .asymmetric(
+                                insertion: .move(edge: slideEdge).combined(with: .opacity),
+                                removal: .move(edge: slideEdge == .trailing ? .leading : .trailing).combined(with: .opacity)
+                            )
+                    )
 
                     Spacer(minLength: 4)
 
@@ -322,25 +338,16 @@ struct MiniPlayer: View {
                             Haptics.impact(.light)
                             player.toggle()
                         } label: {
-                            ZStack {
-                                Circle()
-                                    .stroke(AppTheme.separator, lineWidth: 2.5)
-                                ProgressReader { progress in
-                                    Circle()
-                                        .trim(from: 0, to: progress.fraction)
-                                        .stroke(AppTheme.adaptiveTint(from: artworkTint), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                                        .rotationEffect(.degrees(-90))
-                                }
+                            Group {
                                 if player.isBuffering && !player.isPlaying {
                                     ProgressView()
                                         .scaleEffect(0.7)
                                 } else {
                                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                        .font(.system(size: 13, weight: .bold))
+                                        .font(.system(size: 15, weight: .bold))
                                         .foregroundStyle(AppTheme.primaryText)
                                 }
                             }
-                            .frame(width: 34, height: 34)
                             .frame(width: 44, height: 44)
                         }
                         .buttonStyle(.plain)
@@ -348,8 +355,11 @@ struct MiniPlayer: View {
                         .accessibilityIdentifier("mini-player-play-pause")
 
                         Button {
+                            slideEdge = .trailing
                             Haptics.impact(.light)
-                            player.next()
+                            withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82)) {
+                                player.next()
+                            }
                         } label: {
                             Image(systemName: "forward.fill")
                                 .font(.system(size: 13, weight: .semibold))
@@ -375,24 +385,51 @@ struct MiniPlayer: View {
                     .accessibilityHidden(true)
                 }
             }
+            .clipped()
             .contentShape(Rectangle())
+            .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82), value: song.videoId)
             .onTapGesture {
                 Haptics.selection()
                 open()
             }
             .gesture(
-                DragGesture(minimumDistance: 20).onEnded { value in
-                    if value.translation.height < -30 {
-                        Haptics.selection()
-                        open()
-                    } else if value.translation.width < -60 {
-                        Haptics.impact(.light)
-                        player.next()
-                    } else if value.translation.width > 60 {
-                        Haptics.impact(.light)
-                        player.previous()
+                DragGesture(minimumDistance: 16)
+                    .onChanged { value in
+                        guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                        let clamped = max(-90, min(90, value.translation.width * 0.45))
+                        dragOffset = clamped
                     }
-                }
+                    .onEnded { value in
+                        let horizontal = value.translation.width
+                        let vertical = value.translation.height
+                        let predictedHorizontal = value.predictedEndTranslation.width
+
+                        if vertical < -30 && abs(vertical) > abs(horizontal) {
+                            withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.82)) {
+                                dragOffset = 0
+                            }
+                            Haptics.selection()
+                            open()
+                        } else if horizontal < -50 || predictedHorizontal < -80 {
+                            slideEdge = .trailing
+                            Haptics.impact(.light)
+                            withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82)) {
+                                dragOffset = 0
+                                player.next()
+                            }
+                        } else if horizontal > 50 || predictedHorizontal > 80 {
+                            slideEdge = .leading
+                            Haptics.impact(.light)
+                            withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82)) {
+                                dragOffset = 0
+                                player.previous()
+                            }
+                        } else {
+                            withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.82)) {
+                                dragOffset = 0
+                            }
+                        }
+                    }
             )
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Now playing: \(song.title) by \(song.artist)")

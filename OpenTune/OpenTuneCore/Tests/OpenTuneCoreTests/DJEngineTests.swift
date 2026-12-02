@@ -213,6 +213,7 @@ private actor DJFakeCatalog: RecommendationCatalogSource {
 
     #expect(picks.count == 10)
     #expect(Set(picks.map(\.id)).count == picks.count)
+    #expect(picks.allSatisfy { (0.0...1.0).contains($0.confidence) })
     #expect(!picks.contains { $0.id == "q3" || $0.id == "disliked" })
     #expect(picks.filter { $0.song.artist == "Prolific" }.count == DJEngine.maxPerArtist)
     for pick in picks {
@@ -264,6 +265,53 @@ private actor DJFakeCatalog: RecommendationCatalogSource {
     let plan = DJEngine.plan(for: direction, library: [], memory: .empty, now: djNow)
     let picks = DJEngine.select(candidates: candidates, direction: direction, plan: plan, memory: .empty, signals: signals, after: current, now: djNow)
     #expect(Set(picks.map(\.id)) == ["jazz2", "jazz3", "jazz4", "jazz5"])
+}
+
+@Test func djSequencingPrefersTempoCompatibleNeighbours() {
+    let current = djSong("current", artist: "Current")
+    let close = djSong("close", artist: "Close")
+    let jump = djSong("jump", artist: "Jump")
+    let other = djSong("other", artist: "Other")
+    func analysis(_ id: String, bpm: Double) -> TrackAudioAnalysis {
+        TrackAudioAnalysis(videoId: id, durationSeconds: 180, tempoBPM: bpm, energy: 0.5)
+    }
+    let analyses = [
+        current.videoId: analysis(current.videoId, bpm: 120),
+        close.videoId: analysis(close.videoId, bpm: 122),
+        jump.videoId: analysis(jump.videoId, bpm: 175),
+        other.videoId: analysis(other.videoId, bpm: 100),
+    ]
+    let ordered = DJSessionSequencer.order(
+        [jump, close, other], after: current, analyses: analyses, mode: .forYou, preferences: .default
+    )
+    #expect(ordered.first?.videoId == close.videoId)
+}
+
+@Test func djPickConfidenceIsAdditiveForStoredSessions() throws {
+    let pick = DJPick(
+        song: djSong("stored", artist: "Stored"), reason: DJReason(kind: .fromLibrary, text: "From your library"),
+        isNew: false, confidence: 0.83
+    )
+    let encoded = try JSONEncoder().encode(pick)
+    let raw = try JSONSerialization.jsonObject(with: encoded)
+    var object = try #require(raw as? [String: Any])
+    object.removeValue(forKey: "confidence")
+    let legacy = try JSONSerialization.data(withJSONObject: object)
+    let decoded = try JSONDecoder().decode(DJPick.self, from: legacy)
+    #expect(decoded.song.videoId == "stored")
+    #expect(decoded.confidence == 0.5)
+}
+
+@Test func djEveryListeningModeProducesAGroundedDirection() {
+    #expect(DJListeningMode.allCases.count == 13)
+    let current = djSong("current", artist: "Current", genre: "Rock", year: 1999)
+    let intent = DJIntentParser.parse("something energetic")
+    for mode in DJListeningMode.allCases {
+        let direction = DJEngine.direction(for: intent, current: current, memory: .empty, mode: mode)
+        #expect(direction.mode == mode)
+        #expect(!direction.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        #expect(direction.intent.action == mode.intent(base: intent, preferences: .default).action)
+    }
 }
 
 @Test func djCatalogResolverBoundsConcurrencyDedupesAndAttributesSources() async {

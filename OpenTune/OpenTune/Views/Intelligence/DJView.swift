@@ -13,6 +13,9 @@ struct DJView: View {
     @FocusState private var instructionFocused: Bool
     @State private var instruction = ""
     @State private var savedPlaylistID: String?
+    @State private var showPersonalization = false
+    @State private var draftPreferences = DJPreferences.default
+    @State private var explanation: String?
     /// Mirrors SongRow's artwork width so the reason/thumbs row under each upcoming
     /// song stays aligned with the song text at every Dynamic Type size.
     @ScaledMetric(relativeTo: .body) private var upcomingIndent: CGFloat = 50
@@ -32,14 +35,18 @@ struct DJView: View {
                 if session.hasRestorableSession {
                     restoreBanner
                 }
+                modeStrip
                 directionHeader
                 if let message = session.message {
                     messageBanner(message)
                 }
-                instructionCard
                 sessionControls
+                personalizationCard
+                instructionCard
                 if session.isActive {
                     upcomingSection
+                    currentFeedbackCard
+                    sessionActions
                 } else if !session.isGenerating {
                     aboutCard
                 }
@@ -73,7 +80,10 @@ struct DJView: View {
                 .accessibilityLabel("DJ options")
             }
         }
-        .task { session.restoreIfNeeded() }
+        .task {
+            session.restoreIfNeeded()
+            draftPreferences = session.preferences
+        }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: session.isActive)
     }
 
@@ -118,6 +128,37 @@ struct DJView: View {
         }
         .padding(AppSpacing.md)
         .intelligenceCard()
+    }
+
+    // MARK: - Modes
+
+    private var modeStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: AppSpacing.xs) {
+                ForEach(DJListeningMode.allCases) { mode in
+                    Button {
+                        Haptics.selection()
+                        explanation = nil
+                        session.setMode(mode)
+                    } label: {
+                        Label(mode.title, systemImage: mode.systemImage)
+                            .font(.caption.weight(.semibold))
+                            .labelStyle(.titleAndIcon)
+                            .foregroundStyle(session.mode == mode ? AppTheme.accent : AppTheme.primaryText)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(
+                                session.mode == mode ? AppTheme.accent.opacity(0.16) : Color.primary.opacity(0.06),
+                                in: Capsule()
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(session.mode == mode ? [.isSelected] : [])
+                }
+            }
+            .padding(.vertical, 2)
+        }
+        .scrollClipDisabled()
     }
 
     // MARK: - Direction Header
@@ -260,6 +301,261 @@ struct DJView: View {
                 }
             }
             .scrollClipDisabled()
+        }
+        .padding(AppSpacing.md)
+        .intelligenceCard()
+    }
+
+    // MARK: - Feedback on the current song
+
+    private var currentFeedbackCard: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            if let song = player.current {
+                HStack(alignment: .center, spacing: AppSpacing.sm) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(song.title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppTheme.primaryText)
+                            .lineLimit(1)
+                        Text(song.artist)
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.subtle)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    Button {
+                        Haptics.impact(.light)
+                        explanation = session.explanation(for: song)
+                            ?? "This song was already playing when the session started."
+                    } label: {
+                        Image(systemName: "questionmark.circle")
+                            .font(.body)
+                            .frame(width: 38, height: 38)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Explain this recommendation")
+                    Button {
+                        Haptics.impact(.light)
+                        session.more(like: song)
+                    } label: {
+                        Image(systemName: "hand.thumbsup")
+                            .font(.body)
+                            .frame(width: 38, height: 38)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("More like this")
+                    Button {
+                        Haptics.impact(.light)
+                        session.less(like: song)
+                    } label: {
+                        Image(systemName: "hand.thumbsdown")
+                            .font(.body)
+                            .frame(width: 38, height: 38)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Less like this")
+                    Menu {
+                        Button("Not This Song", systemImage: "xmark.circle") { session.notThisSong(song) }
+                        Button("Avoid This Artist", systemImage: "person.slash") { session.avoidArtist(song) }
+                        Divider()
+                        Menu("Change Mood", systemImage: "face.smiling") {
+                            ForEach(MoodStationKind.allCases) { mood in
+                                Button(mood.title) { session.changeMood(mood) }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(.body)
+                            .frame(width: 38, height: 38)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("More feedback options")
+                }
+            }
+            if let explanation {
+                HStack(alignment: .top, spacing: AppSpacing.xs) {
+                    Image(systemName: "sparkles")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.textAccent)
+                    Text(explanation)
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button {
+                        self.explanation = nil
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption.weight(.semibold))
+                            .frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Dismiss explanation")
+                }
+            }
+        }
+        .padding(AppSpacing.sm)
+        .intelligenceCard()
+    }
+
+    // MARK: - Personalization
+
+    private var personalizationCard: some View {
+        DisclosureGroup(isExpanded: $showPersonalization) {
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text("Familiar or new")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(AppTheme.primaryText)
+                        Spacer(minLength: 0)
+                        Text(draftPreferences.familiarity < 0.4 ? "More discovery" : draftPreferences.familiarity > 0.7 ? "More familiar" : "Balanced")
+                            .font(.caption2)
+                            .foregroundStyle(AppTheme.subtle)
+                    }
+                    Slider(value: $draftPreferences.familiarity, in: 0...1)
+                        .accessibilityLabel("Familiar or new music")
+                }
+                Picker("Artist variety", selection: $draftPreferences.artistDiversity) {
+                    Text("Low").tag(1)
+                    Text("Balanced").tag(2)
+                    Text("High").tag(3)
+                    Text("Maximum").tag(4)
+                }
+                .pickerStyle(.menu)
+                Picker("Genre variety", selection: $draftPreferences.genreDiversity) {
+                    ForEach(DJGenreDiversity.allCases) { value in Text(value.title).tag(value) }
+                }
+                .pickerStyle(.menu)
+                Picker("Repeats", selection: $draftPreferences.repetition) {
+                    ForEach(DJRepetitionPreference.allCases) { value in Text(value.title).tag(value) }
+                }
+                .pickerStyle(.menu)
+                Picker("Language", selection: languageBinding) {
+                    Text("Any language").tag("")
+                    ForEach(Self.languages, id: \.code) { language in
+                        Text(language.name).tag(language.code)
+                    }
+                }
+                .pickerStyle(.menu)
+                Toggle("Allow explicit tracks", isOn: $draftPreferences.allowExplicit)
+                Text("Language steering uses on-device recognition of song and artist text; songs it cannot recognise are left unfiltered.")
+                    .font(.caption2)
+                    .foregroundStyle(AppTheme.subtle)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    session.updatePreferences(draftPreferences)
+                    Haptics.impact(.light)
+                } label: {
+                    Text("Apply to this Session")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .disabled(draftPreferences == session.preferences)
+            }
+            .padding(.top, AppSpacing.xs)
+        } label: {
+            Label("Personalization", systemImage: "slider.horizontal.3")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(AppTheme.primaryText)
+        }
+        .tint(AppTheme.textAccent)
+        .padding(AppSpacing.md)
+        .intelligenceCard()
+    }
+
+    private static let languages: [(code: String, name: String)] = [
+        ("es", "Spanish"), ("fr", "French"), ("de", "German"), ("pt", "Portuguese"),
+        ("it", "Italian"), ("ja", "Japanese"), ("ko", "Korean"), ("hi", "Hindi"),
+    ]
+
+    private var languageBinding: Binding<String> {
+        Binding(
+            get: { draftPreferences.languages.first ?? "" },
+            set: { draftPreferences.languages = $0.isEmpty ? [] : [$0] }
+        )
+    }
+
+    // MARK: - Session actions
+
+    private var feedbackSummary: String? {
+        let feedback = session.feedback
+        var parts: [String] = []
+        if !feedback.likedSongIds.isEmpty { parts.append("\(feedback.likedSongIds.count) liked") }
+        if !feedback.dislikedSongIds.isEmpty { parts.append("\(feedback.dislikedSongIds.count) less like this") }
+        if !feedback.rejectedSongIds.isEmpty { parts.append("\(feedback.rejectedSongIds.count) not this song") }
+        if !feedback.avoidedArtistKeys.isEmpty {
+            parts.append("\(feedback.avoidedArtistKeys.count) artist\(feedback.avoidedArtistKeys.count == 1 ? "" : "s") avoided")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private var sessionActions: some View {
+        VStack(spacing: AppSpacing.xs) {
+            if let feedbackSummary = feedbackSummary {
+                HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xs) {
+                    Image(systemName: "hand.thumbsup")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.textAccent)
+                    Text(feedbackSummary)
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("DJ feedback: \(feedbackSummary)")
+            }
+
+            Button {
+                save()
+            } label: {
+                Label(savedPlaylistID == nil ? "Save Session as Playlist" : "Saved to Playlists", systemImage: savedPlaylistID == nil ? "text.badge.plus" : "checkmark")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .disabled(!session.canSave)
+
+            HStack(spacing: AppSpacing.xs) {
+                Button {
+                    session.refreshQueue()
+                } label: {
+                    Label("Refresh Queue", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .disabled(session.isGenerating)
+
+                Button(role: .destructive) {
+                    session.stop()
+                } label: {
+                    Label("End DJ", systemImage: "stop.fill")
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+            }
+
+            Button(role: .destructive) {
+                session.resetPersonalization()
+            } label: {
+                Text("Reset DJ Feedback")
+                    .font(.caption)
+                    .frame(maxWidth: .infinity, minHeight: 36)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(AppTheme.subtle)
         }
         .padding(AppSpacing.md)
         .intelligenceCard()
@@ -448,7 +744,8 @@ struct DJControlSheet: View {
                     }
                 }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
     }
 }
 

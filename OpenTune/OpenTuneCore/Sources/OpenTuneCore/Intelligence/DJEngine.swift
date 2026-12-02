@@ -210,10 +210,14 @@ public struct DJDirection: Codable, Hashable, Sendable {
     public var avoidGenres: [String]
     public var queries: [String]
     public var usedModel: Bool
+    /// The listening mode this direction belongs to. Older persisted sessions
+    /// decode as `.forYou`, which is exactly the behaviour they were created with.
+    public var mode: DJListeningMode
 
     public init(
         title: String, detail: String, intent: DJIntent, seed: Song? = nil, avoidArtists: [String] = [],
-        avoidGenres: [String] = [], queries: [String] = [], usedModel: Bool = false
+        avoidGenres: [String] = [], queries: [String] = [], usedModel: Bool = false,
+        mode: DJListeningMode = .forYou
     ) {
         self.title = title
         self.detail = detail
@@ -223,6 +227,7 @@ public struct DJDirection: Codable, Hashable, Sendable {
         self.avoidGenres = avoidGenres
         self.queries = queries
         self.usedModel = usedModel
+        self.mode = mode
     }
 
     public init(from decoder: Decoder) throws {
@@ -235,6 +240,7 @@ public struct DJDirection: Codable, Hashable, Sendable {
         avoidGenres = try c.decodeIfPresent([String].self, forKey: .avoidGenres) ?? []
         queries = try c.decodeIfPresent([String].self, forKey: .queries) ?? []
         usedModel = try c.decodeIfPresent(Bool.self, forKey: .usedModel) ?? false
+        mode = try c.decodeIfPresent(DJListeningMode.self, forKey: .mode) ?? .forYou
     }
 }
 
@@ -265,13 +271,28 @@ public struct DJPick: Codable, Hashable, Sendable, Identifiable {
     public var song: Song
     public var reason: DJReason
     public var isNew: Bool
+    /// A bounded, advisory estimate of how strongly the real ranking signals
+    /// support this pick. It never changes the queue order; the session uses it
+    /// to describe a pick honestly as a strong match or an exploratory choice.
+    public var confidence: Double
 
     public var id: String { song.videoId }
 
-    public init(song: Song, reason: DJReason, isNew: Bool) {
+    public init(song: Song, reason: DJReason, isNew: Bool, confidence: Double = 0.5) {
         self.song = song
         self.reason = reason
         self.isNew = isNew
+        self.confidence = confidence
+    }
+
+    private enum CodingKeys: String, CodingKey { case song, reason, isNew, confidence }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        song = try c.decode(Song.self, forKey: .song)
+        reason = try c.decode(DJReason.self, forKey: .reason)
+        isNew = try c.decodeIfPresent(Bool.self, forKey: .isNew) ?? false
+        confidence = try c.decodeIfPresent(Double.self, forKey: .confidence) ?? 0.5
     }
 }
 
@@ -433,18 +454,20 @@ public enum DJEngine {
     }
 
     public static func direction(
-        for intent: DJIntent, current: Song?, memory: MusicMemorySnapshot, variation: Int = 0, modelPlan: DJModelPlan? = nil
+        for intent: DJIntent, current: Song?, memory: MusicMemorySnapshot, variation: Int = 0,
+        modelPlan: DJModelPlan? = nil, mode: DJListeningMode = .forYou, preferences: DJPreferences = .default
     ) -> DJDirection {
-        var intent = intent
+        var intent = mode.intent(base: intent, preferences: preferences)
         if intent.action == .moreLikeThis, current == nil { intent.action = .steer }
         let queries = modelPlan?.queries ?? searchQueries(for: intent, memory: memory, variation: variation)
+        var direction: DJDirection
         switch intent.action {
         case .moreLikeThis:
             let seed = current
-            return DJDirection(
+            direction = DJDirection(
                 title: "More Like \(seed?.title ?? "This")",
                 detail: seed.map { "Music similar to \($0.title) by \($0.artist)" } ?? "",
-                intent: intent, seed: seed
+                intent: intent, seed: seed, mode: mode
             )
         case .somethingDifferent:
             var avoid = memory.rankedArtists(limit: 10).map(\.key)
@@ -453,34 +476,40 @@ public enum DJEngine {
                 avoid.append(MusicMemorySnapshot.artistKey(for: current))
                 if let genre = current.genre, !genre.isEmpty { avoidGenres.append(MusicMemorySnapshot.key(genre)) }
             }
-            return DJDirection(
+            direction = DJDirection(
                 title: "Something Different",
                 detail: current.map { "A change from \(MusicMemorySnapshot.primaryArtist($0.artist)) and your usual artists" }
                     ?? "Away from your usual artists",
-                intent: intent, avoidArtists: avoid, avoidGenres: avoidGenres, queries: queries
+                intent: intent, avoidArtists: avoid, avoidGenres: avoidGenres, queries: queries, mode: mode
             )
         case .unheardRecently:
-            return DJDirection(title: "Not Heard Lately", detail: "Songs you enjoyed but haven't played recently", intent: intent)
+            direction = DJDirection(title: "Not Heard Lately", detail: "Songs you enjoyed but have not played recently", intent: intent, mode: mode)
         case .discover:
-            return DJDirection(title: "New Discoveries", detail: "Music you haven't played, based on your taste", intent: intent, queries: queries)
+            direction = DJDirection(title: "New Discoveries", detail: "Music you have not played, based on your taste", intent: intent, queries: queries, mode: mode)
         case .familiar:
-            return DJDirection(title: "Your Favorites", detail: "Songs you play and like the most", intent: intent)
+            direction = DJDirection(title: "Your Favorites", detail: "Songs you play and like the most", intent: intent, mode: mode)
         case .steer:
             if intent.isOpen {
-                return DJDirection(title: "For You", detail: "Your favorites mixed with new finds", intent: intent, queries: queries)
+                direction = DJDirection(title: "For You", detail: "Your favorites mixed with new finds", intent: intent, queries: queries, mode: mode)
+            } else {
+                var parts: [String] = []
+                if let decade = intent.decade { parts.append(decade % 100 == 0 ? "\(decade)s" : "\(decade % 100)s") }
+                parts += intent.genres.prefix(2)
+                if let mood = intent.mood { parts.append(mood.title) }
+                parts += intent.artists.prefix(2)
+                let composed = parts.isEmpty ? intent.terms.capitalized : parts.joined(separator: " ")
+                direction = DJDirection(
+                    title: modelPlan?.title ?? (composed.isEmpty ? "For You" : composed),
+                    detail: "Following “\(intent.instruction)”",
+                    intent: intent, queries: queries, usedModel: modelPlan != nil, mode: mode
+                )
             }
-            var parts: [String] = []
-            if let decade = intent.decade { parts.append(decade % 100 == 0 ? "\(decade)s" : "\(decade % 100)s") }
-            parts += intent.genres.prefix(2)
-            if let mood = intent.mood { parts.append(mood.title) }
-            parts += intent.artists.prefix(2)
-            let composed = parts.isEmpty ? intent.terms.capitalized : parts.joined(separator: " ")
-            return DJDirection(
-                title: modelPlan?.title ?? (composed.isEmpty ? "For You" : composed),
-                detail: "Following “\(intent.instruction)”",
-                intent: intent, queries: queries, usedModel: modelPlan != nil
-            )
         }
+        if mode != .forYou, mode != .custom {
+            direction.title = mode.title
+            direction.detail = mode == .mood ? (preferences.mood?.blurb ?? mode.detail) : mode.detail
+        }
+        return direction
     }
 
     public static func favorites(in memory: MusicMemorySnapshot, limit: Int, variation: Int = 0, now: Date) -> [Song] {
@@ -501,43 +530,70 @@ public enum DJEngine {
 
     public static func plan(
         for direction: DJDirection, library: [Song], memory: MusicMemorySnapshot, signals: SessionSignals = SessionSignals(),
-        variation: Int = 0, now: Date = Date(), calendar: Calendar = .current
+        variation: Int = 0, now: Date = Date(), calendar: Calendar = .current,
+        preferences: DJPreferences = .default
     ) -> DJPlan {
         let intent = direction.intent
+        let base: DJPlan
         switch intent.action {
         case .moreLikeThis:
             var queries: [String] = []
             if let seed = direction.seed { queries.append("\(MusicMemorySnapshot.primaryArtist(seed.artist)) similar artists") }
-            return DJPlan(queries: queries, radioSeeds: direction.seed.map { [$0] } ?? [], libraryShare: 0.25, newOnly: false)
+            base = DJPlan(queries: queries, radioSeeds: direction.seed.map { [$0] } ?? [], libraryShare: 0.25, newOnly: false)
         case .somethingDifferent:
-            return DJPlan(queries: direction.queries, radioSeeds: [], libraryShare: 0, newOnly: false)
+            base = DJPlan(queries: direction.queries, radioSeeds: [], libraryShare: 0, newOnly: false)
         case .unheardRecently, .familiar:
-            return DJPlan(queries: [], radioSeeds: [], libraryShare: 1, newOnly: false)
+            base = DJPlan(queries: [], radioSeeds: [], libraryShare: 1, newOnly: false)
         case .discover:
-            return DJPlan(
-                queries: direction.queries, radioSeeds: favorites(in: memory, limit: 2, variation: variation, now: now),
+            base = DJPlan(
+                queries: direction.queries, radioSeeds: favorites(in: memory, limit: 3, variation: variation, now: now),
                 libraryShare: 0, newOnly: true
             )
         case .steer:
             if intent.isOpen {
-                let mood = MoodStationKind.suggested(forHour: calendar.component(.hour, from: now))
+                let mood = intent.mood ?? MoodStationKind.suggested(forHour: calendar.component(.hour, from: now))
                 var queries = Array(searchQueries(for: DJIntent(action: .discover), memory: memory, variation: variation).prefix(2))
                 queries += MoodStationEngine.queries(for: .builtIn(mood), memory: memory, round: variation, limit: 1)
                 let seeds = Array((signals.likedSongs.prefix(1) + favorites(in: memory, limit: 2, variation: variation, now: now)).prefix(3))
-                return DJPlan(queries: queries, radioSeeds: seeds, libraryShare: 0.5, newOnly: false)
+                base = DJPlan(queries: queries, radioSeeds: seeds, libraryShare: 0.5, newOnly: false)
+            } else {
+                var seeds: [Song] = []
+                let artistKeys = Set(intent.artists.map(MusicMemorySnapshot.key))
+                if !artistKeys.isEmpty {
+                    seeds = Array(library.filter { !$0.isLocalTrack && artistKeys.contains(MusicMemorySnapshot.artistKey(for: $0)) }.prefix(2))
+                }
+                base = DJPlan(queries: direction.queries, radioSeeds: seeds, libraryShare: 0.4, newOnly: false)
             }
-            var seeds: [Song] = []
-            let artistKeys = Set(intent.artists.map(MusicMemorySnapshot.key))
-            if !artistKeys.isEmpty {
-                seeds = Array(library.filter { !$0.isLocalTrack && artistKeys.contains(MusicMemorySnapshot.artistKey(for: $0)) }.prefix(2))
-            }
-            return DJPlan(queries: direction.queries, radioSeeds: seeds, libraryShare: 0.4, newOnly: false)
         }
+        var plan = base
+        switch direction.mode {
+        case .discover, .surprise:
+            plan.libraryShare = direction.mode == .surprise ? 0.05 : 0
+            plan.newOnly = true
+        case .favorites, .throwback:
+            plan.libraryShare = 1
+            plan.newOnly = false
+        case .rediscover:
+            plan.libraryShare = 1
+            plan.newOnly = false
+        case .custom:
+            break
+        default:
+            if !plan.newOnly, plan.libraryShare > 0, plan.libraryShare < 1 {
+                plan.libraryShare = min(0.9, max(0.1, (plan.libraryShare + preferences.libraryShare) / 2))
+            }
+        }
+        if direction.mode == .surprise {
+            plan.libraryShare = 0.05
+            plan.newOnly = true
+        }
+        return plan
     }
 
     public static func libraryCandidates(
         for direction: DJDirection, library: [Song], memory: MusicMemorySnapshot,
-        analyses: [String: TrackAudioAnalysis] = [:], now: Date = Date(), limit: Int = 120
+        analyses: [String: TrackAudioAnalysis] = [:], now: Date = Date(), limit: Int = 120,
+        preferences: DJPreferences = .default, feedback: DJFeedback = DJFeedback()
     ) -> [CatalogCandidate] {
         let intent = direction.intent
         guard intent.action != .discover, intent.action != .somethingDifferent else { return [] }
@@ -559,6 +615,13 @@ public enum DJEngine {
 
         func matches(_ song: Song) -> Bool {
             let track = memory.isEnabled ? memory.tracks[song.videoId] : nil
+            if !preferences.allowExplicit, song.isExplicit == true { return false }
+            if feedback.isAvoided(song) || feedback.rejectedSongIds.contains(song.videoId) { return false }
+            if feedback.dislikedSongIds.contains(song.videoId) { return false }
+            if preferences.repetition == .avoidRecent, let track, track.plays > 0,
+               now.timeIntervalSince(track.lastPlayedAt) < 3 * 3_600, intent.action != .moreLikeThis {
+                return false
+            }
             switch intent.action {
             case .unheardRecently:
                 guard let track, track.plays > 0 else { return !memory.isEnabled || memory.tracks[song.videoId] == nil }
@@ -588,7 +651,17 @@ public enum DJEngine {
             }
         }
 
-        let ranked = Array(IntelligenceText.ranked(pool.filter(matches), memory: memory, now: now).prefix(limit))
+        var eligible = pool.filter(matches)
+        if direction.mode == .throwback {
+            let currentYear = Calendar.current.component(.year, from: now)
+            let older = eligible.filter { song in
+                if let year = song.releaseYear, year <= currentYear - 6 { return true }
+                guard let track = memory.tracks[song.videoId], track.plays > 0 else { return false }
+                return now.timeIntervalSince(track.lastPlayedAt) >= 180 * 86_400
+            }
+            if older.count >= 8 { eligible = older }
+        }
+        let ranked = Array(IntelligenceText.ranked(eligible, memory: memory, now: now).prefix(limit))
         return ranked.enumerated().map { CatalogCandidate(song: $1, source: .library, rank: $0, poolSize: ranked.count) }
     }
 
@@ -596,7 +669,8 @@ public enum DJEngine {
         candidates: [CatalogCandidate], direction: DJDirection, plan: DJPlan, memory: MusicMemorySnapshot,
         signals: SessionSignals = SessionSignals(), libraryIds: Set<String> = [], exclude: Set<String> = [],
         analyses: [String: TrackAudioAnalysis] = [:], after current: Song? = nil, count: Int = batchSize,
-        now: Date = Date(), seed: UInt64 = 0
+        now: Date = Date(), seed: UInt64 = 0, preferences: DJPreferences = .default,
+        feedback: DJFeedback = DJFeedback()
     ) -> [DJPick] {
         var generator = SeededGenerator(seed: seed)
         let intent = direction.intent
@@ -623,19 +697,35 @@ public enum DJEngine {
             guard !avoidArtists.contains(artist) else { continue }
             if let genre = song.genre, avoidGenres.contains(MusicMemorySnapshot.key(genre)) { continue }
             if signals.isBlocked(song), !namedArtists.contains(artist) { continue }
+            if !preferences.allowExplicit, song.isExplicit == true { continue }
+            if feedback.isAvoided(song) || feedback.rejectedSongIds.contains(song.videoId)
+                || feedback.dislikedSongIds.contains(song.videoId) { continue }
             let track = memory.isEnabled ? memory.tracks[song.videoId] : nil
             if let track, track.feedback < 0 { continue }
+            if preferences.repetition == .avoidRecent, let track, track.plays > 0,
+               now.timeIntervalSince(track.lastPlayedAt) < 3 * 3_600, intent.action != .moreLikeThis {
+                continue
+            }
             let isKnown = (track?.plays ?? 0) > 0 || libraryIds.contains(song.videoId) || candidate.source == .library
             if plan.newOnly, isKnown { continue }
             seen.insert(song.videoId)
 
             var score = (memory.preference(for: song, now: now) - 0.5) * 0.8
             score += 0.35 * candidate.rankScore
+            score += feedback.score(song)
+            score += (preferences.familiarity - 0.5) * (isKnown ? 0.18 : -0.18)
             var moodScore: Double?
             if let mood = intent.mood {
                 let value = mood.localScore(for: song, analysis: analyses[song.videoId], memory: memory, now: now)
                 moodScore = value
                 score += (value - 0.5) * 0.9
+            }
+            if let energy = analyses[song.videoId]?.energy {
+                let target = preferences.targetEnergy(for: direction.mode)
+                score += (1 - min(1, abs(energy - target))) * 0.16
+            }
+            if !preferences.languages.isEmpty, let language = DJLanguageDetection.language(for: song) {
+                score += preferences.languages.contains(language) ? 0.12 : -0.08
             }
             if !genrePhrases.isEmpty, IntelligenceText.hits(genrePhrases, inPadded: IntelligenceText.songText(song)) > 0 { score += 0.3 }
             score += signals.adjustment(for: song)
@@ -673,7 +763,7 @@ public enum DJEngine {
                 let song = entry.candidate.song
                 guard !pickedIds.contains(song.videoId) else { continue }
                 let artist = MusicMemorySnapshot.artistKey(for: song)
-                if !namedArtists.contains(artist), artistCounts[artist, default: 0] >= maxPerArtist { continue }
+                if !namedArtists.contains(artist), artistCounts[artist, default: 0] >= preferences.artistDiversity { continue }
                 artistCounts[artist, default: 0] += 1
                 pickedIds.insert(song.videoId)
                 picked.append(entry)
@@ -683,18 +773,34 @@ public enum DJEngine {
 
         take(known, wantedKnown)
         take(fresh, wantedFresh)
-        if picked.count < count { take(fresh, count - picked.count) }
+        if !direction.mode.isFamiliarityForward, picked.count < count { take(fresh, count - picked.count) }
         if picked.count < count { take(known, count - picked.count) }
         picked.sort(by: byScore)
 
         var byId: [String: Scored] = [:]
         for entry in picked { byId[entry.candidate.song.videoId] = entry }
-        return IntelligentShuffle.spread(picked.map(\.candidate.song), after: current).compactMap { song in
+        let ordered = DJSessionSequencer.order(
+            picked.map(\.candidate.song), after: current, analyses: analyses,
+            mode: direction.mode, preferences: preferences
+        )
+        func confidence(for entry: Scored) -> Double {
+            var value = 0.38
+            value += entry.known ? 0.14 : 0.04
+            let plays = entry.track?.plays ?? 0
+            if plays >= 5 { value += 0.12 } else if plays > 0 { value += 0.06 }
+            if analyses[entry.candidate.song.videoId] != nil { value += 0.05 }
+            if entry.moodScore != nil { value += 0.07 }
+            value += min(0.16, max(-0.18, entry.score * 0.10))
+            value += min(0.12, max(-0.25, feedback.score(entry.candidate.song) * 0.12))
+            return min(0.98, max(0.05, value))
+        }
+        return ordered.compactMap { song in
             guard let entry = byId[song.videoId] else { return nil }
             return DJPick(
                 song: song,
                 reason: reason(for: entry.candidate, track: entry.track, known: entry.known, moodScore: entry.moodScore, direction: direction, memory: memory, now: now),
-                isNew: !entry.known
+                isNew: !entry.known,
+                confidence: confidence(for: entry)
             )
         }
     }

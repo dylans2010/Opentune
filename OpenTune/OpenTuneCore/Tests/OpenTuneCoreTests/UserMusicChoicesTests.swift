@@ -254,4 +254,162 @@ struct UserMusicChoicesTests {
         let cleared = await cache.load(allowStale: true)
         #expect(cleared == nil)
     }
+
+    @Test func tasteProfileExtractsGraphAndAdjacentGenres() {
+        let directory = choicesDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = LibraryStore(directory: directory)
+        let now = Date()
+
+        let s1 = choicesSong("g1", artist: "Artist A", genre: "Indie Rock", duration: "4:10")
+        let s2 = choicesSong("g2", artist: "Artist B", genre: "Indie Rock", duration: "4:20")
+        let s3 = choicesSong("g3", artist: "Artist C", genre: "Electronic", duration: "3:40")
+        store.toggleLike(s1)
+        store.toggleLike(s2)
+        store.recordPlay(s1, at: now.addingTimeInterval(-300), completed: true)
+        store.recordPlay(s2, at: now.addingTimeInterval(-120), completed: true)
+        store.recordPlay(s3, at: now.addingTimeInterval(-60), completed: true)
+        _ = store.createPlaylist("Co-Play Mix", description: nil, songs: [s1, s2, s3], folderId: nil)
+
+        let profile = UserMusicChoicesEngine.buildTasteProfile(from: store, memory: .empty, now: now)
+        #expect(!profile.topArtists.isEmpty)
+        #expect(profile.topGenres.contains { $0.name == "Indie Rock" })
+        #expect(!profile.adjacentGenres.isEmpty)
+        #expect(!profile.relatedArtistPairs.isEmpty)
+    }
+
+    @Test func catalogEnrichmentAndLoadMoreProduceNonDuplicateBatches() async {
+        let directory = choicesDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = LibraryStore(directory: directory)
+        let now = Date()
+
+        for i in 0..<4 {
+            let song = choicesSong("lib-\(i)", artist: "Seed Artist \(i % 2)", genre: "Indie")
+            store.toggleLike(song)
+            store.recordPlay(song, at: now.addingTimeInterval(-Double(i + 1) * 120), completed: true)
+        }
+
+        let mockCatalog = MockChoicesCatalogSource()
+        let base = UserMusicChoicesEngine.generate(from: store, memory: .empty, now: now)
+        let enriched = await UserMusicChoicesEngine.enrichInitial(
+            snapshot: base,
+            store: store,
+            memory: .empty,
+            isOnline: true,
+            catalog: mockCatalog,
+            now: now
+        )
+
+        #expect(enriched.sections.contains { $0.category == .playlists })
+        #expect(enriched.sections.contains { $0.category == .similarArtists })
+        #expect(enriched.sections.contains { $0.category == .songCollections })
+        #expect(enriched.sections.contains { $0.category == .genreExplorations })
+
+        let page1 = await UserMusicChoicesEngine.loadMore(
+            from: store,
+            memory: .empty,
+            cursor: enriched.cursor,
+            isOnline: true,
+            catalog: mockCatalog,
+            now: now
+        )
+        #expect(!page1.sections.isEmpty)
+        #expect(page1.cursor.pageIndex == 1)
+
+        let page2 = await UserMusicChoicesEngine.loadMore(
+            from: store,
+            memory: .empty,
+            cursor: page1.cursor,
+            isOnline: true,
+            catalog: mockCatalog,
+            now: now
+        )
+        #expect(page2.cursor.pageIndex == 2)
+
+        let initialIds = Set(enriched.sections.map(\.id))
+        let page1Ids = Set(page1.sections.map(\.id))
+        let page2Ids = Set(page2.sections.map(\.id))
+        #expect(initialIds.isDisjoint(with: page1Ids))
+        #expect(page1Ids.isDisjoint(with: page2Ids))
+    }
+
+    @Test func offlineLoadMoreUsesLibraryAcousticClusters() async {
+        let directory = choicesDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = LibraryStore(directory: directory)
+        let now = Date()
+
+        for i in 0..<8 {
+            let song = choicesSong("focus-\(i)", artist: "Ambient Artist \(i % 2)", genre: "Ambient", duration: "4:30")
+            store.toggleLike(song)
+            store.recordPlay(song, at: now.addingTimeInterval(-Double(i + 1) * 300), completed: true)
+        }
+
+        let base = UserMusicChoicesEngine.generate(from: store, memory: .empty, now: now, limitPerSection: 4, maxSections: 1)
+        let page1 = await UserMusicChoicesEngine.loadMore(
+            from: store,
+            memory: .empty,
+            cursor: base.cursor,
+            isOnline: false,
+            catalog: MockChoicesCatalogSource(),
+            now: now,
+            limitPerSection: 4
+        )
+        #expect(!page1.sections.isEmpty)
+        let libraryIds = Set(store.allLibrarySongs().map(\.videoId))
+        for section in page1.sections {
+            #expect(Set(section.songs.map(\.videoId)).isSubset(of: libraryIds))
+        }
+    }
+}
+
+private struct MockChoicesCatalogSource: UserMusicChoicesCatalogSource {
+    func search(_ query: String, params: String?) async throws -> [SearchResult] {
+        let tag = abs(query.hashValue % 100_000)
+        if params == InnertubeUserMusicChoicesCatalogSource.playlistsParams {
+            return (0..<4).map { idx in
+                .browse(BrowseItem(
+                    browseId: "VLmock-\(tag)-\(idx)",
+                    title: "\(query) Mix \(idx)",
+                    subtitle: "Curated Playlist",
+                    thumbnailUrl: nil,
+                    type: .playlist,
+                    explicit: false
+                ))
+            }
+        }
+        if params == InnertubeUserMusicChoicesCatalogSource.artistsParams {
+            return (0..<4).map { idx in
+                .browse(BrowseItem(
+                    browseId: "UCmock-\(tag)-\(idx)",
+                    title: "Artist \(tag)-\(idx)",
+                    subtitle: "Artist",
+                    thumbnailUrl: nil,
+                    type: .artist,
+                    explicit: false
+                ))
+            }
+        }
+        if params == InnertubeUserMusicChoicesCatalogSource.albumsParams {
+            return (0..<4).map { idx in
+                .browse(BrowseItem(
+                    browseId: "MPREmock-\(tag)-\(idx)",
+                    title: "Collection \(tag)-\(idx)",
+                    subtitle: "Album",
+                    thumbnailUrl: nil,
+                    type: .album,
+                    explicit: false
+                ))
+            }
+        }
+        return (0..<5).map { idx in
+            .track(Song(
+                videoId: "vid-\(tag)-\(idx)",
+                title: "\(query) Track \(idx)",
+                artist: "Catalog Artist \(idx)",
+                durationText: "3:20"
+            ))
+        }
+    }
 }

@@ -41,6 +41,7 @@ final class RadioPlaybackManager: ObservableObject {
     private var artworkTask: Task<Void, Never>?
     private var interruptionTask: Task<Void, Never>?
     private var routeTask: Task<Void, Never>?
+    private var itemNotificationTokens: [NSObjectProtocol] = []
 
     var isActive: Bool { station != nil }
 
@@ -53,7 +54,9 @@ final class RadioPlaybackManager: ObservableObject {
     // MARK: - Playback
 
     func play(_ station: RadioStation) {
-        guard station.streamURL.scheme == "http" || station.streamURL.scheme == "https" else {
+        let url = station.streamURL
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty else {
             errorMessage = "This station does not have a playable stream."
             return
         }
@@ -64,14 +67,20 @@ final class RadioPlaybackManager: ObservableObject {
         isBuffering = true
         isPlaying = false
 
-        let item = AVPlayerItem(url: station.streamURL)
+        let item = AVPlayerItem(url: url)
         item.preferredForwardBufferDuration = 8
         let av = AVPlayer(playerItem: item)
         av.automaticallyWaitsToMinimizeStalling = true
         player = av
 
         observe(item: item, player: av)
-        activateAudioSession()
+        guard activateAudioSession() else {
+            isBuffering = false
+            errorMessage = "Audio output is unavailable right now. Try again."
+            teardownPlayer()
+            publishNowPlaying()
+            return
+        }
         av.play()
         publishNowPlaying()
 
@@ -82,8 +91,21 @@ final class RadioPlaybackManager: ObservableObject {
     }
 
     func resume() {
-        guard station != nil, let player else { return }
-        activateAudioSession()
+        guard let station, let player else { return }
+        // A failed item never recovers by calling play() again. Rebuild the
+        // stream instead of leaving the station stuck in a failed state.
+        if player.currentItem?.status == .failed {
+            play(station)
+            return
+        }
+        guard activateAudioSession() else {
+            errorMessage = "Audio output is unavailable right now. Try again."
+            isBuffering = false
+            publishNowPlaying()
+            return
+        }
+        errorMessage = nil
+        isBuffering = player.timeControlStatus != .playing
         player.play()
         publishNowPlaying()
     }
@@ -95,7 +117,7 @@ final class RadioPlaybackManager: ObservableObject {
     }
 
     func toggle() {
-        if isPlaying || player?.timeControlStatus == .waitingToPlayAtSpecifiedRate {
+        if isPlaying || isBuffering || player?.timeControlStatus == .waitingToPlayAtSpecifiedRate {
             pause()
         } else {
             resume()
@@ -140,6 +162,10 @@ final class RadioPlaybackManager: ObservableObject {
         statusObservation = nil
         timeControlObservation?.invalidate()
         timeControlObservation = nil
+        for token in itemNotificationTokens {
+            NotificationCenter.default.removeObserver(token)
+        }
+        itemNotificationTokens.removeAll()
         player?.pause()
         player?.replaceCurrentItem(with: nil)
         player = nil
@@ -171,14 +197,57 @@ final class RadioPlaybackManager: ObservableObject {
                 self.publishNowPlaying()
             }
         }
+
+        let failed = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main
+        ) { [weak self] note in
+            let detail = (note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)?.localizedDescription
+            Task { @MainActor in
+                guard let self, self.player === av, av.currentItem === item else { return }
+                self.isBuffering = false
+                self.isPlaying = false
+                self.errorMessage = detail?.isEmpty == false ? "This station stopped responding." : "This station is unavailable right now."
+                self.publishNowPlaying()
+            }
+        }
+        let stalled = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.playbackStalledNotification, object: item, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.player === av, av.currentItem === item else { return }
+                self.isBuffering = true
+                self.isPlaying = false
+                self.publishNowPlaying()
+            }
+        }
+        let ended = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.player === av, av.currentItem === item else { return }
+                self.isBuffering = true
+                self.isPlaying = false
+                // Some finite MP3/AAC endpoints reach the end; restarting keeps
+                // the station live without inventing a duration or a seek bar.
+                av.seek(to: .zero)
+                av.play()
+            }
+        }
+        itemNotificationTokens.append(contentsOf: [failed, stalled, ended])
     }
 
-    private func activateAudioSession() {
+    @discardableResult
+    private func activateAudioSession() -> Bool {
         let session = AVAudioSession.sharedInstance()
-        if session.category != .playback || session.mode != .default || session.routeSharingPolicy != .longFormAudio {
-            try? session.setCategory(.playback, mode: .default, policy: .longFormAudio)
+        do {
+            if session.category != .playback || session.mode != .default || session.routeSharingPolicy != .longFormAudio {
+                try session.setCategory(.playback, mode: .default, policy: .longFormAudio)
+            }
+            try session.setActive(true)
+            return true
+        } catch {
+            return false
         }
-        try? session.setActive(true)
     }
 
     private func publishNowPlaying() {
@@ -197,7 +266,11 @@ final class RadioPlaybackManager: ObservableObject {
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
         if !detail.isEmpty { info[MPMediaItemPropertyAlbumTitle] = detail }
-        if let artwork = MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPMediaItemPropertyArtwork] {
+        // Keep artwork only when it belongs to this station. Reusing whatever
+        // was in Now Playing would show the previous song's cover on radio.
+        if let current = MPNowPlayingInfoCenter.default().nowPlayingInfo,
+           current[MPMediaItemPropertyTitle] as? String == station.name,
+           let artwork = current[MPMediaItemPropertyArtwork] {
             info[MPMediaItemPropertyArtwork] = artwork
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info

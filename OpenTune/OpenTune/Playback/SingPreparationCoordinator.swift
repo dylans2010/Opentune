@@ -2,60 +2,81 @@ import Foundation
 import OpenTuneCore
 
 /// Prepares Sing in the background so a downloaded song can be separated
-/// before the user opens the Sing pane. Work is serialised, prioritises the
-/// song that is actually playing, then the next queue items, and yields to
-/// playback / low-power / thermal pressure through BackgroundWorkCoordinator.
-///
-/// Nothing here downloads a separation model: preparation only starts when a
-/// model is already installed. When no stems are cached, playback is never
-/// interrupted; the user sees normal separation progress if they open Sing
-/// before the background pass finishes.
+/// before the user opens Sing. Work is intentionally serial (concurrency 1)
+/// to keep Core ML memory bounded; promising candidates are ordered as the
+/// current song, the up-next queue, then favourites, library regulars and
+/// recent downloads. Playback is never interrupted, and the persistent
+/// `SingStemCache` makes a completed pass available immediately after a
+/// relaunch.
 @MainActor
 final class SingPreparationCoordinator {
     static let shared = SingPreparationCoordinator()
     static let autoPrepareKey = "sing.autoPrepare"
+    static let prepareUpcomingKey = "sing.prepareUpcoming"
+    static let offlinePreparationKey = "sing.prepareOffline"
+
+    /// A short, bounded look-ahead keeps preparation useful without turning
+    /// a large library into a permanent background job.
+    private static let maxCandidates = 24
 
     private var task: Task<Void, Never>?
-    private var scheduledVideoIds: [String] = []
+    private var scheduledKey = ""
 
     static var autoPrepareEnabled: Bool {
         UserDefaults.standard.object(forKey: autoPrepareKey) as? Bool ?? true
     }
 
-    /// Schedules preparation for the current track and (bounded) upcoming
-    /// tracks. Safe to call on every track change; repeats are ignored.
+    static var prepareUpcomingEnabled: Bool {
+        UserDefaults.standard.object(forKey: prepareUpcomingKey) as? Bool ?? true
+    }
+
+    static var offlinePreparationEnabled: Bool {
+        UserDefaults.standard.object(forKey: offlinePreparationKey) as? Bool ?? true
+    }
+
+    /// Schedules preparation for the current track and a bounded, prioritised
+    /// set of likely next songs. Safe to call on every track change; repeats
+    /// are ignored and a changed priority set cancels the previous pass.
     func schedule(current: Song?, upcoming: [Song], library: Library) {
         guard Self.autoPrepareEnabled else {
             cancel()
             return
         }
-        guard SingModelManager.shared.preferredReadyModel()?.downloadable == true else { return }
-
-        var candidates: [(song: Song, url: URL)] = []
-        var seen = Set<String>()
-        for song in ([current].compactMap { $0 } + upcoming.prefix(2)) {
-            guard seen.insert(song.videoId).inserted, !song.isLocalTrack else { continue }
-            guard let offline = library.offline(song.videoId) else { continue }
-            guard FileManager.default.fileExists(atPath: offline.url.path) else { continue }
-            candidates.append((song, offline.url))
-        }
-        let ids = candidates.map { $0.song.videoId }
-        guard !ids.isEmpty else {
+        guard let model = SingModelManager.shared.preferredReadyModel(), model.downloadable else {
             cancel()
             return
         }
-        guard ids != scheduledVideoIds else { return }
-        scheduledVideoIds = ids
+
+        let ordered = Self.candidates(
+            current: current,
+            upcoming: Self.prepareUpcomingEnabled ? upcoming : [],
+            library: library,
+            includeLibrary: Self.offlinePreparationEnabled
+        )
+        let key = model.id.rawValue + "|" + ordered.map { $0.song.videoId }.joined(separator: ",")
+        guard key != scheduledKey else { return }
+        scheduledKey = key
         task?.cancel()
+
+        guard !ordered.isEmpty else {
+            task = nil
+            return
+        }
+
         task = Task(priority: .utility) { [weak self] in
             await VocalSeparationEngine.shared.prepareModelIfReady()
-            for (index, candidate) in candidates.enumerated() {
+            for (index, candidate) in ordered.enumerated() {
                 if Task.isCancelled { return }
-                let alreadyPrepared = await SingStemCache.shared.stems(
+                if await SingStemCache.shared.stems(
                     for: candidate.song.videoId,
-                    sourceURL: candidate.url
-                ) != nil
-                if alreadyPrepared { continue }
+                    sourceURL: candidate.url,
+                    modelID: model.id
+                ) != nil {
+                    continue
+                }
+                // The current song is the one the listener is most likely to
+                // open Sing for, so it may proceed even under mild pressure.
+                // Everything else yields to playback and thermal limits.
                 if candidate.song.videoId != current?.videoId,
                    !(await BackgroundWorkCoordinator.shared.shouldAllowHeavyBackgroundAI()) {
                     break
@@ -74,6 +95,47 @@ final class SingPreparationCoordinator {
     func cancel() {
         task?.cancel()
         task = nil
-        scheduledVideoIds = []
+        scheduledKey = ""
+    }
+
+    private static func candidates(
+        current: Song?,
+        upcoming: [Song],
+        library: Library,
+        includeLibrary: Bool
+    ) -> [(song: Song, url: URL)] {
+        var ordered: [Song] = []
+        var seen = Set<String>()
+
+        func add(_ song: Song) {
+            guard ordered.count < maxCandidates, seen.insert(song.videoId).inserted else { return }
+            ordered.append(song)
+        }
+
+        if let current { add(current) }
+        for song in upcoming { add(song) }
+
+        if includeLibrary {
+            let favourites = library.liked.sorted {
+                library.playCount(for: $0.videoId) > library.playCount(for: $1.videoId)
+            }
+            for song in favourites.prefix(8) { add(song) }
+
+            for downloaded in library.downloads.prefix(8) { add(downloaded.song) }
+
+            let regulars = library.allLibrarySongs
+                .filter { library.playCount(for: $0.videoId) > 0 }
+                .sorted { library.playCount(for: $0.videoId) > library.playCount(for: $1.videoId) }
+            for song in regulars.prefix(8) { add(song) }
+        }
+
+        return ordered.compactMap { song in
+            guard !song.isLocalTrack,
+                  let offline = library.offline(song.videoId),
+                  FileManager.default.fileExists(atPath: offline.url.path) else {
+                return nil
+            }
+            return (song, offline.url)
+        }
     }
 }

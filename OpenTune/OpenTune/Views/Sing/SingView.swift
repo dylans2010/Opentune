@@ -20,40 +20,73 @@ struct SingContentView: View {
     @EnvironmentObject private var player: Player
     @StateObject private var viewModel = SingViewModel()
     @AppStorage(SingPreparationCoordinator.autoPrepareKey) private var autoPrepare = true
+    @AppStorage(SingPreparationCoordinator.prepareUpcomingKey) private var prepareUpcoming = true
+    @AppStorage(SingPreparationCoordinator.offlinePreparationKey) private var prepareOffline = true
+    @AppStorage("sing.userEnabled") private var singEnabled = false
     @State private var confirmDeleteStems = false
     @State private var modelPendingDeletion: SingModelDescriptor?
+    @State private var showAdvanced = false
 
     private var availableModels: [SingModelDescriptor] { SingModelCatalog.all.filter(\.downloadable) }
     private var upcomingModels: [SingModelDescriptor] { SingModelCatalog.all.filter { !$0.downloadable } }
 
     var body: some View {
-        List {
+        Form {
             Section {
+                Toggle("Sing", isOn: $singEnabled)
+                    .accessibilityHint("Separates vocals on this device so you can sing along")
                 if let song = player.current {
                     HStack(spacing: AppSpacing.sm) {
                         Artwork(url: song.thumbnailUrl)
-                            .frame(width: 48, height: 48)
+                            .frame(width: 40, height: 40)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(song.title)
-                                .font(.body.weight(.semibold))
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(AppTheme.primaryText)
                                 .lineLimit(1)
                             Text(song.artist)
-                                .font(.subheadline)
+                                .font(.caption)
                                 .foregroundStyle(AppTheme.subtle)
                                 .lineLimit(1)
                         }
                     }
-                    SingVocalLevelControl()
                 } else {
-                    Label("Play a downloaded song to separate its vocals.", systemImage: "music.mic")
+                    Label("Play a downloaded song to sing along.", systemImage: "music.mic")
                         .font(.subheadline)
                         .foregroundStyle(AppTheme.subtle)
                 }
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("Default Vocal Level")
+                        Spacer()
+                        Text(vocalLevelText)
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(AppTheme.subtle)
+                    }
+                    Slider(value: Binding(
+                        get: { player.singVocalLevel },
+                        set: { player.setSingVocalLevel($0) }
+                    ), in: 0...1)
+                    .accessibilityLabel("Default vocal level")
+                    .accessibilityValue(vocalLevelText)
+                }
             } header: {
-                Text("Now Playing")
+                Text("Sing")
             } footer: {
                 Text("Sing lowers or removes the vocals so you can sing along. It works on downloaded songs and runs entirely on this device.")
+            }
+
+            Section {
+                Toggle("Automatic Preparation", isOn: $autoPrepare)
+                Toggle("Prepare Upcoming Songs", isOn: $prepareUpcoming)
+                    .disabled(!autoPrepare)
+                Toggle("Offline Preparation", isOn: $prepareOffline)
+                    .disabled(!autoPrepare || !prepareUpcoming)
+            } header: {
+                Text("Preparation")
+            } footer: {
+                Text("Preparation is serial and bounded, runs only while the app is active, and yields to playback, Low Power Mode and thermal pressure. Offline Preparation readies downloaded favourites and frequent songs, not just the current queue. It never turns Sing on by itself.")
             }
 
             Section {
@@ -72,19 +105,12 @@ struct SingContentView: View {
             }
 
             Section {
-                Toggle("Prepare songs automatically", isOn: $autoPrepare)
-                    .accessibilityHint("Separates downloaded songs in the background so Sing starts faster.")
-            } footer: {
-                Text("Preparation runs only while the app is active, never on cellular-only battery saver, and only for downloaded songs. It never turns Sing on by itself.")
-            }
-
-            Section {
                 if viewModel.isLoaded {
+                    LabeledContent("Cache Storage", value: viewModel.stemsSizeText)
                     LabeledContent("Songs with separated vocals", value: "\(viewModel.stemsCount)")
-                    LabeledContent("Separated audio", value: viewModel.stemsSizeText)
                     LabeledContent("Downloaded models", value: viewModel.modelsSizeText)
                     if viewModel.stemsCount > 0 {
-                        Button("Delete Separated Audio", role: .destructive) {
+                        Button("Clear Sing Cache", role: .destructive) {
                             confirmDeleteStems = true
                         }
                     }
@@ -95,7 +121,23 @@ struct SingContentView: View {
             } header: {
                 Text("Storage")
             } footer: {
-                Text("Separated audio is kept per song, so a song only needs to be processed once.")
+                Text("Separated audio is kept per song and survives relaunch, so a song only needs to be processed once.")
+            }
+
+            Section {
+                DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
+                    LabeledContent("Cached stems", value: "\(viewModel.stemsCount) songs")
+                    LabeledContent("Stem cache", value: viewModel.stemsSizeText)
+                    LabeledContent("Models", value: viewModel.modelsSizeText)
+                    LabeledContent("Automatic preparation", value: autoPrepare ? "On" : "Off")
+                    LabeledContent("Upcoming preparation", value: prepareUpcoming ? "On" : "Off")
+                    LabeledContent("Offline preparation", value: prepareOffline ? "On" : "Off")
+                    if let model = SingModelManager.shared.preferredReadyModel() {
+                        LabeledContent("Separation model", value: model.displayName)
+                    } else {
+                        LabeledContent("Separation model", value: "Not installed")
+                    }
+                }
             }
 
             if !upcomingModels.isEmpty {
@@ -121,6 +163,16 @@ struct SingContentView: View {
         .onChange(of: player.current?.videoId) {
             Task { await viewModel.refresh() }
         }
+        .onChange(of: singEnabled) { _, enabled in
+            if enabled {
+                player.activateSingStemsForCurrentSong()
+            } else {
+                player.disableSingForCurrentSong()
+            }
+        }
+        .onChange(of: autoPrepare) { player.refreshSingPreparation() }
+        .onChange(of: prepareUpcoming) { player.refreshSingPreparation() }
+        .onChange(of: prepareOffline) { player.refreshSingPreparation() }
         .confirmationDialog("Delete all separated audio?", isPresented: $confirmDeleteStems, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { viewModel.deleteAllStems() }
         } message: {
@@ -138,6 +190,12 @@ struct SingContentView: View {
         } message: {
             Text("You can download it again at any time.")
         }
+    }
+
+    private var vocalLevelText: String {
+        if player.singVocalLevel <= 0 { return "Off" }
+        if player.singVocalLevel >= 1 { return "Full" }
+        return "\(Int((player.singVocalLevel * 100).rounded()))%"
     }
 
     private func modelRow(_ descriptor: SingModelDescriptor) -> some View {

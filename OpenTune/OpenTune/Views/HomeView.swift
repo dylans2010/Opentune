@@ -6,6 +6,8 @@ struct HomeView: View {
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var localSync: LocalSyncManager
     @ObservedObject private var rediscoverStore = RediscoverStore.shared
+    @ObservedObject private var userChoices = UserMusicChoicesCoordinator.shared
+    @AppStorage("discovery.personalizationEnabled") private var personalizationEnabled = true
     @Environment(\.openRoute) private var openRoute
     @Environment(\.openSettings) private var openSettings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -139,11 +141,23 @@ struct HomeView: View {
                     }
                 }
 
+                if personalizationEnabled {
+                    ForEach(userChoices.sections) { section in
+                        UserMusicChoicesShelfView(
+                            section: section,
+                            onSeeAllCollection: { selectedMixDetail = $0 },
+                            onSeeAllBrowse: { title, items in
+                                selectedShelf = ShelfSelection(title: title, items: items, songs: nil)
+                            }
+                        )
+                    }
+                }
+
                 if loading && shelves.isEmpty {
                     ProgressView("Loading your music…")
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, AppSpacing.lg)
-                } else if !isOnline && shelves.isEmpty {
+                } else if !isOnline && shelves.isEmpty && userChoices.sections.isEmpty {
                     ContentUnavailableView {
                         Label("You're offline", systemImage: "wifi.slash")
                     } description: {
@@ -151,7 +165,7 @@ struct HomeView: View {
                     } actions: {
                         Button("Try again") { Task { await load() } }
                     }
-                } else if let structuredError, shelves.isEmpty {
+                } else if let structuredError, shelves.isEmpty && userChoices.sections.isEmpty {
                     ContentUnavailableView {
                         Label("Couldn't load", systemImage: "wifi.exclamationmark")
                     } description: {
@@ -159,7 +173,7 @@ struct HomeView: View {
                     } actions: {
                         Button("Try again") { Task { await load() } }
                     }
-                } else if !loading && shelves.isEmpty && library.recent.isEmpty && heavyRotationSongs.isEmpty && predictions.isEmpty && frequentItems.isEmpty {
+                } else if !loading && shelves.isEmpty && library.recent.isEmpty && heavyRotationSongs.isEmpty && predictions.isEmpty && frequentItems.isEmpty && userChoices.sections.isEmpty {
                     ContentUnavailableView {
                         Label("Nothing here yet", systemImage: "music.note.house")
                     } description: {
@@ -182,6 +196,15 @@ struct HomeView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, AppSpacing.sm)
                             .onAppear { Task { await loadMore() } }
+                    }
+                }
+
+                if personalizationEnabled {
+                    UserMusicChoicesLoadMoreFooter(
+                        isLoading: userChoices.isLoadingMore,
+                        hasMore: userChoices.hasMore
+                    ) {
+                        Task { await userChoices.loadMore(library: library) }
                     }
                 }
             }
@@ -222,12 +245,14 @@ struct HomeView: View {
         .refreshable {
             await load(forceRefresh: true)
             await refreshPredictions(force: true)
+            await userChoices.refresh(library: library, force: true)
         }
         .sheet(item: $selectedRecentCollection) { collection in
             RecentCollectionSheet(collection: collection)
         }
         .task {
             recomputeLocalShelves()
+            userChoices.activate(library: library)
             if let cachedPredictions = await PredictiveHomeCache.load() {
                 predictions = cachedPredictions.suggestions
                 frequentItems = cachedPredictions.frequent
@@ -246,6 +271,10 @@ struct HomeView: View {
             }
             await library.refreshPersonalizedDiscovery()
             await refreshPredictions()
+            await userChoices.refresh(library: library)
+        }
+        .onChange(of: library.revision) { _, _ in
+            Task { await userChoices.refresh(library: library) }
         }
         .onChange(of: library.historyCount) {
             recomputeLocalShelves()

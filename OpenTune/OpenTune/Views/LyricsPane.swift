@@ -39,6 +39,8 @@ struct LyricsPane: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
 
+    var onDismissLyrics: (() -> Void)? = nil
+
     @AppStorage("lyrics.fontSize") private var fontSizeRaw: String = LyricsFontSize.medium.rawValue
     @ScaledMetric(relativeTo: .title2) private var dynamicScale: CGFloat = 1.0
 
@@ -185,38 +187,38 @@ struct LyricsPane: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if player.lyrics != nil {
-                controlsHeader
+            if player.current != nil || player.lyrics != nil {
+                compactHeader
             }
 
             if isSearching, player.lyrics != nil {
                 searchBar
-                    .padding(.horizontal, AppSpacing.md)
                     .padding(.bottom, AppSpacing.xs)
                     .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
 
             if showOffsetControls, case .synced = player.lyrics {
                 offsetAdjustmentBar
-                    .padding(.horizontal, AppSpacing.md)
                     .padding(.bottom, AppSpacing.xs)
-                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-            }
-
-            if showSingRow {
-                singRow
                     .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
 
             if sectionPick != nil, case .synced = player.lyrics {
                 sectionPickBar
-                    .padding(.horizontal, AppSpacing.md)
                     .padding(.bottom, AppSpacing.xs)
                     .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
 
             lyricsContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .bottomTrailing) {
+                    if showSingControl {
+                        SingVocalLevelControl(onOpenSingSettings: { showSingSheet = true })
+                            .padding(.trailing, 4)
+                            .padding(.bottom, AppSpacing.sm)
+                            .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+                    }
+                }
         }
         .onChange(of: searchQuery) { recomputeSearchMatches() }
         .onChange(of: isSearching) { recomputeSearchMatches() }
@@ -302,11 +304,45 @@ struct LyricsPane: View {
         }
         .sheet(isPresented: $showSingSheet) {
             SingView()
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
     }
 
-    private var controlsHeader: some View {
-        HStack(spacing: AppSpacing.xs) {
+    private var compactHeader: some View {
+        HStack(spacing: AppSpacing.sm) {
+            if let song = player.current {
+                Button {
+                    Haptics.selection()
+                    onDismissLyrics?()
+                } label: {
+                    HStack(spacing: AppSpacing.sm) {
+                        Artwork(url: song.thumbnailUrl)
+                            .frame(width: 44, height: 44)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .shadow(color: .black.opacity(0.28), radius: 6, y: 3)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(song.title)
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(Color.white)
+                                .lineLimit(1)
+                            Text(song.artist)
+                                .font(.subheadline)
+                                .foregroundStyle(Color.white.opacity(0.70))
+                                .lineLimit(1)
+                        }
+                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("\(song.title) by \(song.artist)"))
+                .accessibilityHint("Returns to Now Playing")
+            } else {
+                Spacer()
+            }
+
             if case .synced = player.lyrics, player.lyricOffsetMs != 0 {
                 Button {
                     Haptics.selection()
@@ -316,21 +352,20 @@ struct LyricsPane: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "timer")
-                            .font(.subheadline.weight(.semibold))
+                            .font(.caption.weight(.semibold))
                         Text(formattedOffset(player.lyricOffsetMs))
                             .font(.caption2.weight(.bold).monospacedDigit())
                     }
-                    .foregroundStyle(AppTheme.textAccent)
+                    .foregroundStyle(Color.white)
                     .padding(.horizontal, 10)
-                    .frame(minHeight: 44)
+                    .frame(height: 32)
+                    .background(Color.white.opacity(0.16), in: Capsule())
                 }
-                .liquidGlass(in: Capsule(), interactive: true)
+                .buttonStyle(.plain)
                 .accessibilityLabel("Adjust lyrics timing")
                 .accessibilityValue(formattedOffset(player.lyricOffsetMs))
                 .accessibilityHint("Shift synced lyrics earlier or later")
             }
-
-            Spacer()
 
             Menu {
                 Picker("Text Size", selection: $fontSizeRaw) {
@@ -409,6 +444,12 @@ struct LyricsPane: View {
                 Divider()
 
                 Button {
+                    showSingSheet = true
+                } label: {
+                    Label("Sing Settings…", systemImage: "music.mic")
+                }
+
+                Button {
                     openVersionPicker()
                 } label: {
                     Label("Choose Different Version", systemImage: "rectangle.stack")
@@ -431,16 +472,16 @@ struct LyricsPane: View {
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppTheme.primaryText)
-                    .frame(width: 44, height: 44)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 32, height: 32)
+                    .background(Color.white.opacity(0.16), in: Circle())
             }
-            .liquidGlass(in: Circle(), interactive: true)
             .accessibilityLabel("Lyrics options")
             .accessibilityValue(Text("Text size \(fontSize.displayName)"))
         }
-        .padding(.horizontal, AppSpacing.md)
-        .padding(.vertical, AppSpacing.xs)
+        .padding(.top, AppSpacing.sm)
+        .padding(.bottom, AppSpacing.xs)
     }
 
     private var sectionPickBar: some View {
@@ -493,32 +534,13 @@ struct LyricsPane: View {
         return start >= section.lowerBound - 0.05 && start < section.upperBound - 0.05
     }
 
-    private var showSingRow: Bool {
+    private var showSingControl: Bool {
         switch player.singState {
         case .notSeparated:
             return player.singEligibility == .eligible
         default:
             return true
         }
-    }
-
-    private var singRow: some View {
-        HStack(spacing: AppSpacing.sm) {
-            SingVocalLevelControl(onOpenSingSettings: { showSingSheet = true })
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-                showSingSheet = true
-            } label: {
-                Image(systemName: "music.mic")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppTheme.primaryText)
-                    .frame(width: 44, height: 44)
-            }
-            .liquidGlass(in: Circle(), interactive: true)
-            .accessibilityLabel("Sing settings")
-        }
-        .padding(.horizontal, AppSpacing.md)
-        .padding(.bottom, AppSpacing.xs)
     }
 
     private var searchBar: some View {
@@ -714,9 +736,9 @@ struct LyricsPane: View {
                         attributionFooter()
                             .padding(.top, AppSpacing.md)
                     }
-                    .padding(.horizontal, AppSpacing.md)
-                    .padding(.top, 96)
-                    .padding(.bottom, 140)
+                    .padding(.top, 24)
+                    .padding(.bottom, 120)
+                    .padding(.trailing, showSingControl ? 64 : 0)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .simultaneousGesture(
@@ -741,7 +763,7 @@ struct LyricsPane: View {
                         proxy.scrollTo(active, anchor: .center)
                     }
                 }
-                .overlay(alignment: .bottom) {
+                .overlay(alignment: .bottomLeading) {
                     if isUserScrolling && active >= 0 {
                         Button {
                             Haptics.selection()
@@ -750,11 +772,11 @@ struct LyricsPane: View {
                         } label: {
                             Image(systemName: "arrow.up.to.line")
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(AppTheme.primaryText)
-                                .frame(width: 44, height: 44)
+                                .foregroundStyle(Color.white)
+                                .frame(width: 40, height: 40)
                         }
                         .liquidGlass(in: Circle(), interactive: true)
-                        .padding(.bottom, AppSpacing.md)
+                        .padding(.bottom, AppSpacing.sm)
                         .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
                         .accessibilityLabel("Return to current lyric line")
                         .accessibilityHint("Resumes automatic scrolling to the active lyric")
@@ -794,9 +816,16 @@ struct LyricsPane: View {
                 return isSearchMatch ? 1.0 : 0.22
             }
             if isActive { return 1.0 }
-            if distanceFromActive == 1 { return isPast ? 0.42 : 0.48 }
-            if distanceFromActive == 2 { return isPast ? 0.30 : 0.36 }
-            return isPast ? 0.22 : 0.26
+            if distanceFromActive == 1 { return isPast ? 0.44 : 0.52 }
+            if distanceFromActive == 2 { return isPast ? 0.28 : 0.34 }
+            return isPast ? 0.18 : 0.24
+        }()
+
+        let blurRadius: CGFloat = {
+            if reduceMotion || hasActiveFilter || isActive { return 0 }
+            if distanceFromActive == 1 { return isPast ? 0.8 : 0.4 }
+            if distanceFromActive == 2 { return 1.2 }
+            return 1.8
         }()
 
         let mainText = translationDisplayMode == .translatedOnly ? (translationText(at: index) ?? line.text) : line.text
@@ -807,12 +836,12 @@ struct LyricsPane: View {
                 highlightedText(mainText, query: searchQuery)
                     .font(syncedFont)
             } else if showWordSync, let words = line.words, !words.isEmpty {
-                wordSyncedText(words: words, positionMs: positionMs)
+                wordMaskedText(words: words, positionMs: positionMs)
                     .font(syncedFont)
             } else {
                 Text(mainText)
                     .font(syncedFont)
-                    .foregroundStyle(AppTheme.primaryText)
+                    .foregroundStyle(Color.white)
             }
         }
         .lineSpacing(3)
@@ -825,8 +854,9 @@ struct LyricsPane: View {
         ))
         .contentShape(Rectangle())
         .opacity(baseOpacity)
-        .shadow(color: isActive && !hasActiveFilter ? AppTheme.primaryText.opacity(0.28) : .clear, radius: 10, y: 0)
-        .scaleEffect(isActive || (hasActiveFilter && isSearchMatch) ? 1.0 : 0.95, anchor: .leading)
+        .blur(radius: blurRadius)
+        .shadow(color: isActive && !hasActiveFilter ? Color.white.opacity(0.22) : .clear, radius: 10, y: 0)
+        .scaleEffect(isActive || (hasActiveFilter && isSearchMatch) ? 1.0 : 0.96, anchor: .leading)
         .adaptiveAnimation(.spring(response: 0.42, dampingFraction: 0.92), value: isActive, reduceMotion: reduceMotion)
         // Animate the size change when a translation appears or disappears
         // for this line instead of jumping the layout; the original and its
@@ -838,21 +868,30 @@ struct LyricsPane: View {
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
     }
 
-    private func wordSyncedText(words: [LyricWord], positionMs: Int64) -> Text {
-        words.enumerated().reduce(Text("")) { partial, item in
-            let (idx, word) = item
-            let prefix = idx == 0 ? "" : " "
-            let opacity: Double
-            if positionMs >= word.endMs {
-                opacity = 1.0
-            } else if positionMs >= word.startMs {
-                let span = max(1, word.endMs - word.startMs)
-                let progress = Double(positionMs - word.startMs) / Double(span)
-                opacity = 0.45 + 0.55 * min(1, max(0, progress))
-            } else {
-                opacity = 0.45
+    /// Real word timestamps drive a mask that fills each word from the leading
+    /// edge. The dim base stays visible so the upcoming line is readable; the
+    /// bright copy is revealed under the playhead instead of switching colour.
+    /// A custom flow layout keeps the large lyric type wrapping naturally.
+    private func wordMaskedText(words: [LyricWord], positionMs: Int64) -> some View {
+        LyricWordsLayout(horizontalSpacing: 6, lineSpacing: 3) {
+            ForEach(Array(words.enumerated()), id: \.offset) { _, word in
+                let fill: CGFloat = {
+                    guard positionMs >= word.startMs else { return 0 }
+                    guard positionMs < word.endMs else { return 1 }
+                    let span = max(1, word.endMs - word.startMs)
+                    return CGFloat(min(1, max(0, Double(positionMs - word.startMs) / Double(span))))
+                }()
+                ZStack(alignment: .leading) {
+                    Text(word.text)
+                        .foregroundStyle(Color.white.opacity(0.45))
+                    Text(word.text)
+                        .foregroundStyle(Color.white)
+                        .mask(alignment: .leading) {
+                            Rectangle().scaleEffect(x: fill, anchor: .leading)
+                        }
+                }
+                .fixedSize()
             }
-            return Text("\(partial)\(Text(prefix + word.text).foregroundColor(AppTheme.primaryText.opacity(opacity)))")
         }
     }
 
@@ -949,16 +988,18 @@ struct LyricsPane: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// The footer carries no visible attribution text: source and translation
-    /// credits live in the Lyrics Info sheet ("About These Lyrics" in the
-    /// options menu) and in Settings → About, which already names LRCLIB.
-    /// LRCLIB's published API terms ask only for a descriptive User-Agent
-    /// (already sent on every request), not for an on-screen credit, so
-    /// moving the credit off the main interface drops nothing mandatory.
-    /// The report control is symbol-only; the action and its accessibility
-    /// label are unchanged.
+    /// A compact provider credit stays on the lyric surface. Imported and
+    /// user-edited lyrics are labelled as the listener's own instead of being
+    /// attributed to a provider that did not supply them.
     private func attributionFooter() -> some View {
         HStack(spacing: AppSpacing.sm) {
+            if let source = player.lyrics?.source, !source.isEmpty,
+               source != "Custom", source != "Custom LRC" {
+                Text("Lyrics from \(source)")
+                    .font(.caption2)
+                    .foregroundStyle(AppTheme.subtle)
+                    .accessibilityLabel("Lyrics provided by \(source)")
+            }
             Spacer()
 
             Button {
@@ -1284,6 +1325,52 @@ private struct InstrumentalBreakView: View {
         .adaptiveAnimation(.easeInOut(duration: 0.3), value: isActive, reduceMotion: reduceMotion)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Instrumental break")
+    }
+}
+
+private struct LyricWordsLayout: Layout {
+    var horizontalSpacing: CGFloat
+    var lineSpacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var usedWidth: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            let gap = x > 0 ? horizontalSpacing : 0
+            if x > 0, x + gap + size.width > maxWidth {
+                y += rowHeight + lineSpacing
+                x = 0
+                rowHeight = 0
+            }
+            if x > 0 { x += horizontalSpacing }
+            x += size.width
+            usedWidth = max(usedWidth, x)
+            rowHeight = max(rowHeight, size.height)
+        }
+        return CGSize(width: maxWidth.isFinite ? maxWidth : usedWidth, height: y + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var rowHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            let gap = x > bounds.minX ? horizontalSpacing : 0
+            if x > bounds.minX, x + gap + size.width > bounds.maxX {
+                y += rowHeight + lineSpacing
+                x = bounds.minX
+                rowHeight = 0
+            }
+            if x > bounds.minX { x += horizontalSpacing }
+            subview.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(width: size.width, height: size.height))
+            x += size.width
+            rowHeight = max(rowHeight, size.height)
+        }
     }
 }
 

@@ -27,18 +27,491 @@ final class AccentStore: @unchecked Sendable {
     static let shared = AccentStore()
 
     private(set) var preset: AppTheme.AccentPreset
+    private(set) var useCustomColor: Bool
+    private(set) var customHex: String
+
+    private static let useCustomKey = "appearance.useCustomAccent"
+    private static let customHexKey = "appearance.customAccentHex"
 
     private init() {
         let raw = UserDefaults.standard.string(forKey: AppTheme.accentStorageKey)
         preset = raw.flatMap(AppTheme.AccentPreset.init(rawValue:)) ?? .crimson
+        useCustomColor = UserDefaults.standard.bool(forKey: Self.useCustomKey)
+        customHex = UserDefaults.standard.string(forKey: Self.customHexKey) ?? "#FF5A65"
+    }
+
+    var activeColor: Color {
+        if useCustomColor, let rgb = Self.parseHex(customHex) {
+            return Color(red: rgb.red, green: rgb.green, blue: rgb.blue)
+        }
+        return preset.color
+    }
+
+    var activeTextColor: Color {
+        if useCustomColor, let rgb = Self.parseHex(customHex) {
+            return Color(uiColor: UIColor { traits in
+                guard traits.userInterfaceStyle != .dark else {
+                    return UIColor(red: rgb.red, green: rgb.green, blue: rgb.blue, alpha: 1)
+                }
+                let k: CGFloat = 0.6
+                return UIColor(red: rgb.red * k, green: rgb.green * k, blue: rgb.blue * k, alpha: 1)
+            })
+        }
+        return preset.textColor
+    }
+
+    var activeDisplayName: String {
+        useCustomColor ? String(localized: "Custom") : preset.displayName
     }
 
     @MainActor
     func select(_ preset: AppTheme.AccentPreset) {
-        guard self.preset != preset else { return }
+        let changed = self.preset != preset || self.useCustomColor
+        guard changed else { return }
         self.preset = preset
+        self.useCustomColor = false
         UserDefaults.standard.set(preset.rawValue, forKey: AppTheme.accentStorageKey)
+        UserDefaults.standard.set(false, forKey: Self.useCustomKey)
         NotificationCenter.default.post(name: .openTuneAccentChanged, object: nil)
+    }
+
+    @MainActor
+    func selectCustomColor(_ color: Color) {
+        let hex = Self.hexString(from: color)
+        self.customHex = hex
+        self.useCustomColor = true
+        UserDefaults.standard.set(hex, forKey: Self.customHexKey)
+        UserDefaults.standard.set(true, forKey: Self.useCustomKey)
+        NotificationCenter.default.post(name: .openTuneAccentChanged, object: nil)
+    }
+
+    private static func parseHex(_ hex: String) -> (red: CGFloat, green: CGFloat, blue: CGFloat)? {
+        var cleaned = hex.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        if cleaned.hasPrefix("#") { cleaned.removeFirst() }
+        guard cleaned.count == 6, let value = UInt64(cleaned, radix: 16) else { return nil }
+        return (
+            red: CGFloat((value >> 16) & 0xFF) / 255.0,
+            green: CGFloat((value >> 8) & 0xFF) / 255.0,
+            blue: CGFloat(value & 0xFF) / 255.0
+        )
+    }
+
+    private static func hexString(from color: Color) -> String {
+        var r: CGFloat = 1, g: CGFloat = 0.35, b: CGFloat = 0.4, a: CGFloat = 1
+        UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+        let ri = max(0, min(255, Int(round(r * 255))))
+        let gi = max(0, min(255, Int(round(g * 255))))
+        let bi = max(0, min(255, Int(round(b * 255))))
+        return String(format: "#%02X%02X%02X", ri, gi, bi)
+    }
+}
+
+@Observable
+final class AppearanceStore: @unchecked Sendable {
+    static let shared = AppearanceStore()
+
+    enum ThemeMode: String, CaseIterable, Identifiable, Codable, Sendable {
+        case system
+        case light
+        case dark
+        case amoled
+
+        var id: String { rawValue }
+
+        var displayName: String {
+            switch self {
+            case .system: return String(localized: "System")
+            case .light: return String(localized: "Light")
+            case .dark: return String(localized: "Dark")
+            case .amoled: return String(localized: "True Black AMOLED")
+            }
+        }
+
+        var colorSchemeValue: String {
+            switch self {
+            case .system: return "system"
+            case .light: return "light"
+            case .dark, .amoled: return "dark"
+            }
+        }
+    }
+
+    enum ArtworkCornerStyle: String, CaseIterable, Identifiable, Codable, Sendable {
+        case sharp
+        case rounded
+        case squircle
+        case pillSoft
+
+        var id: String { rawValue }
+
+        var displayName: String {
+            switch self {
+            case .sharp: return String(localized: "Sharp")
+            case .rounded: return String(localized: "Rounded")
+            case .squircle: return String(localized: "Squircle")
+            case .pillSoft: return String(localized: "Pill-soft")
+            }
+        }
+
+        var cornerRadius: CGFloat {
+            switch self {
+            case .sharp: return 2
+            case .rounded: return 10
+            case .squircle: return 16
+            case .pillSoft: return 24
+            }
+        }
+    }
+
+    enum CardStyle: String, CaseIterable, Identifiable, Codable, Sendable {
+        case glass
+        case frosted
+        case solid
+        case minimal
+
+        var id: String { rawValue }
+
+        var displayName: String {
+            switch self {
+            case .glass: return String(localized: "Glass")
+            case .frosted: return String(localized: "Frosted")
+            case .solid: return String(localized: "Solid")
+            case .minimal: return String(localized: "Minimal")
+            }
+        }
+    }
+
+    enum FontDesignOption: String, CaseIterable, Identifiable, Codable, Sendable {
+        case system
+        case rounded
+        case serif
+        case monospaced
+
+        var id: String { rawValue }
+
+        var displayName: String {
+            switch self {
+            case .system: return String(localized: "Default")
+            case .rounded: return String(localized: "Rounded")
+            case .serif: return String(localized: "Serif")
+            case .monospaced: return String(localized: "Monospaced")
+            }
+        }
+    }
+
+    enum TextWeightOption: String, CaseIterable, Identifiable, Codable, Sendable {
+        case regular
+        case medium
+        case bold
+
+        var id: String { rawValue }
+
+        var displayName: String {
+            switch self {
+            case .regular: return String(localized: "Regular")
+            case .medium: return String(localized: "Medium")
+            case .bold: return String(localized: "Bold")
+            }
+        }
+    }
+
+    enum UIDensity: String, CaseIterable, Identifiable, Codable, Sendable {
+        case compact
+        case standard
+        case spacious
+
+        var id: String { rawValue }
+
+        var displayName: String {
+            switch self {
+            case .compact: return String(localized: "Compact")
+            case .standard: return String(localized: "Standard")
+            case .spacious: return String(localized: "Spacious")
+            }
+        }
+
+        var rowVerticalPadding: CGFloat {
+            switch self {
+            case .compact: return 4
+            case .standard: return 8
+            case .spacious: return 12
+            }
+        }
+    }
+
+    enum AppIconOption: String, CaseIterable, Identifiable, Codable, Sendable {
+        case classic
+        case midnight
+        case sunset
+        case neon
+        case ocean
+        case forest
+        case obsidian
+        case roseGold
+        case cyber
+        case vinyl
+        case cassette
+        case prism
+        case aurora
+        case crimson
+        case emerald
+        case royal
+        case monochrome
+        case retro
+        case vaporwave
+        case minimal
+        case gold
+        case arctic
+        case amber
+        case velvet
+        case cobalt
+
+        var id: String { rawValue }
+
+        var assetName: String? {
+            switch self {
+            case .classic: return nil
+            case .midnight: return "AppIcon-Midnight"
+            case .sunset: return "AppIcon-Sunset"
+            case .neon: return "AppIcon-Neon"
+            case .ocean: return "AppIcon-Ocean"
+            case .forest: return "AppIcon-Forest"
+            case .obsidian: return "AppIcon-Obsidian"
+            case .roseGold: return "AppIcon-RoseGold"
+            case .cyber: return "AppIcon-Cyber"
+            case .vinyl: return "AppIcon-Vinyl"
+            case .cassette: return "AppIcon-Cassette"
+            case .prism: return "AppIcon-Prism"
+            case .aurora: return "AppIcon-Aurora"
+            case .crimson: return "AppIcon-Crimson"
+            case .emerald: return "AppIcon-Emerald"
+            case .royal: return "AppIcon-Royal"
+            case .monochrome: return "AppIcon-Monochrome"
+            case .retro: return "AppIcon-Retro"
+            case .vaporwave: return "AppIcon-Vaporwave"
+            case .minimal: return "AppIcon-Minimal"
+            case .gold: return "AppIcon-Gold"
+            case .arctic: return "AppIcon-Arctic"
+            case .amber: return "AppIcon-Amber"
+            case .velvet: return "AppIcon-Velvet"
+            case .cobalt: return "AppIcon-Cobalt"
+            }
+        }
+
+        var displayName: String {
+            switch self {
+            case .classic: return String(localized: "Classic")
+            case .midnight: return String(localized: "Midnight")
+            case .sunset: return String(localized: "Sunset")
+            case .neon: return String(localized: "Neon")
+            case .ocean: return String(localized: "Ocean")
+            case .forest: return String(localized: "Forest")
+            case .obsidian: return String(localized: "Obsidian")
+            case .roseGold: return String(localized: "Rose Gold")
+            case .cyber: return String(localized: "Cyber")
+            case .vinyl: return String(localized: "Vinyl")
+            case .cassette: return String(localized: "Cassette")
+            case .prism: return String(localized: "Prism")
+            case .aurora: return String(localized: "Aurora")
+            case .crimson: return String(localized: "Crimson")
+            case .emerald: return String(localized: "Emerald")
+            case .royal: return String(localized: "Royal")
+            case .monochrome: return String(localized: "Monochrome")
+            case .retro: return String(localized: "Retro")
+            case .vaporwave: return String(localized: "Vaporwave")
+            case .minimal: return String(localized: "Minimal")
+            case .gold: return String(localized: "Gold")
+            case .arctic: return String(localized: "Arctic")
+            case .amber: return String(localized: "Amber")
+            case .velvet: return String(localized: "Velvet")
+            case .cobalt: return String(localized: "Cobalt")
+            }
+        }
+
+        var previewStyle: (top: Color, bottom: Color, accent: Color, symbol: String) {
+            switch self {
+            case .classic: return (Color(red: 0.96, green: 0.25, blue: 0.36), Color(red: 0.65, green: 0.08, blue: 0.22), .white, "music.note")
+            case .midnight: return (Color(red: 0.05, green: 0.06, blue: 0.16), Color(red: 0.15, green: 0.19, blue: 0.42), Color(red: 0.51, green: 0.65, blue: 1.0), "waveform")
+            case .sunset: return (Color(red: 1.0, green: 0.37, blue: 0.23), Color(red: 0.77, green: 0.15, blue: 0.46), Color(red: 1.0, green: 0.91, blue: 0.73), "sun.horizon.fill")
+            case .neon: return (Color(red: 0.05, green: 0.04, blue: 0.13), Color(red: 0.11, green: 0.06, blue: 0.24), Color(red: 0.0, green: 1.0, blue: 0.84), "waveform.path.ecg")
+            case .ocean: return (Color(red: 0.02, green: 0.22, blue: 0.38), Color(red: 0.07, green: 0.64, blue: 0.78), Color(red: 0.82, green: 0.98, blue: 1.0), "water.waves")
+            case .forest: return (Color(red: 0.05, green: 0.18, blue: 0.13), Color(red: 0.14, green: 0.45, blue: 0.28), Color(red: 0.71, green: 0.96, blue: 0.78), "chart.bar.fill")
+            case .obsidian: return (Color(red: 0.04, green: 0.04, blue: 0.05), Color(red: 0.13, green: 0.13, blue: 0.16), .white, "play.circle.fill")
+            case .roseGold: return (Color(red: 0.58, green: 0.34, blue: 0.35), Color(red: 0.91, green: 0.66, blue: 0.64), Color(red: 1.0, green: 0.94, blue: 0.93), "music.note")
+            case .cyber: return (Color(red: 0.07, green: 0.03, blue: 0.13), Color(red: 0.28, green: 0.07, blue: 0.42), Color(red: 1.0, green: 0.19, blue: 0.70), "music.note")
+            case .vinyl: return (Color(red: 0.09, green: 0.09, blue: 0.10), Color(red: 0.19, green: 0.19, blue: 0.22), Color(red: 1.0, green: 0.35, blue: 0.39), "opticaldisc.fill")
+            case .cassette: return (Color(red: 0.17, green: 0.19, blue: 0.23), Color(red: 0.11, green: 0.12, blue: 0.15), Color(red: 1.0, green: 0.69, blue: 0.23), "recordingtape")
+            case .prism: return (Color(red: 0.10, green: 0.09, blue: 0.22), Color(red: 0.31, green: 0.16, blue: 0.52), .white, "triangle.fill")
+            case .aurora: return (Color(red: 0.03, green: 0.14, blue: 0.21), Color(red: 0.10, green: 0.58, blue: 0.50), Color(red: 0.66, green: 1.0, blue: 0.88), "sparkles")
+            case .crimson: return (Color(red: 0.55, green: 0.06, blue: 0.13), Color(red: 0.92, green: 0.23, blue: 0.31), .white, "music.note")
+            case .emerald: return (Color(red: 0.03, green: 0.35, blue: 0.22), Color(red: 0.13, green: 0.77, blue: 0.49), .white, "chart.bar.fill")
+            case .royal: return (Color(red: 0.13, green: 0.09, blue: 0.44), Color(red: 0.38, green: 0.23, blue: 0.83), Color(red: 0.96, green: 0.86, blue: 0.55), "crown.fill")
+            case .monochrome: return (Color(red: 0.09, green: 0.09, blue: 0.09), Color(red: 0.25, green: 0.25, blue: 0.25), .white, "chart.bar.fill")
+            case .retro: return (Color(red: 0.85, green: 0.46, blue: 0.20), Color(red: 0.64, green: 0.19, blue: 0.28), Color(red: 0.99, green: 0.93, blue: 0.77), "sun.max.fill")
+            case .vaporwave: return (Color(red: 0.36, green: 0.16, blue: 0.66), Color(red: 0.95, green: 0.37, blue: 0.70), Color(red: 0.44, green: 0.96, blue: 1.0), "music.note")
+            case .minimal: return (Color(red: 0.95, green: 0.95, blue: 0.97), Color(red: 0.87, green: 0.88, blue: 0.91), Color(red: 0.11, green: 0.11, blue: 0.13), "music.note")
+            case .gold: return (Color(red: 0.38, green: 0.27, blue: 0.05), Color(red: 0.83, green: 0.64, blue: 0.19), Color(red: 1.0, green: 0.97, blue: 0.82), "play.circle.fill")
+            case .arctic: return (Color(red: 0.73, green: 0.89, blue: 0.97), Color(red: 0.46, green: 0.71, blue: 0.89), Color(red: 0.07, green: 0.20, blue: 0.35), "snowflake")
+            case .amber: return (Color(red: 0.52, green: 0.22, blue: 0.03), Color(red: 0.95, green: 0.58, blue: 0.09), Color(red: 1.0, green: 0.96, blue: 0.85), "waveform.path.ecg")
+            case .velvet: return (Color(red: 0.27, green: 0.05, blue: 0.20), Color(red: 0.58, green: 0.13, blue: 0.36), Color(red: 1.0, green: 0.84, blue: 0.93), "opticaldisc.fill")
+            case .cobalt: return (Color(red: 0.05, green: 0.16, blue: 0.50), Color(red: 0.16, green: 0.46, blue: 0.96), .white, "music.note")
+            }
+        }
+    }
+
+    static let themeModeKey = "appearance.themeMode"
+    static let colorSchemeKey = "appearance.colorScheme"
+    static let artworkCornerKey = "appearance.artworkCornerStyle"
+    static let cardStyleKey = "appearance.cardStyle"
+    static let blurIntensityKey = "appearance.backdropBlurIntensity"
+    static let tintIntensityKey = "appearance.backdropTintIntensity"
+    static let fontKey = "appearance.font"
+    static let weightKey = "appearance.weight"
+    static let uiDensityKey = "appearance.uiDensity"
+    static let appIconIDKey = "appearance.appIconID"
+    static let appIconNameKey = "appearance.appIconName"
+    static let artworkShadowKey = "appearance.artworkShadow"
+    static let highContrastLyricsKey = "appearance.highContrastLyrics"
+    static let compactMiniPlayerKey = "appearance.compactMiniPlayer"
+
+    private(set) var themeMode: ThemeMode
+    private(set) var artworkCornerStyle: ArtworkCornerStyle
+    private(set) var cardStyle: CardStyle
+    private(set) var backdropBlurIntensity: Double
+    private(set) var backdropTintIntensity: Double
+    private(set) var fontDesign: FontDesignOption
+    private(set) var textWeight: TextWeightOption
+    private(set) var uiDensity: UIDensity
+    private(set) var selectedAppIcon: AppIconOption
+    private(set) var artworkShadow: Bool
+    private(set) var highContrastLyrics: Bool
+    private(set) var compactMiniPlayer: Bool
+
+    private init() {
+        let d = UserDefaults.standard
+        if let rawTheme = d.string(forKey: Self.themeModeKey), let parsed = ThemeMode(rawValue: rawTheme) {
+            themeMode = parsed
+        } else if let rawScheme = d.string(forKey: Self.colorSchemeKey), let parsed = ThemeMode(rawValue: rawScheme) {
+            themeMode = parsed
+        } else {
+            themeMode = .system
+        }
+
+        artworkCornerStyle = d.string(forKey: Self.artworkCornerKey).flatMap(ArtworkCornerStyle.init(rawValue:)) ?? .rounded
+        cardStyle = d.string(forKey: Self.cardStyleKey).flatMap(CardStyle.init(rawValue:)) ?? .glass
+        backdropBlurIntensity = d.object(forKey: Self.blurIntensityKey) != nil ? d.double(forKey: Self.blurIntensityKey) : 0.7
+        backdropTintIntensity = d.object(forKey: Self.tintIntensityKey) != nil ? d.double(forKey: Self.tintIntensityKey) : 0.6
+        fontDesign = d.string(forKey: Self.fontKey).flatMap(FontDesignOption.init(rawValue:)) ?? .system
+        textWeight = d.string(forKey: Self.weightKey).flatMap(TextWeightOption.init(rawValue:)) ?? .regular
+        uiDensity = d.string(forKey: Self.uiDensityKey).flatMap(UIDensity.init(rawValue:)) ?? .standard
+        selectedAppIcon = d.string(forKey: Self.appIconIDKey).flatMap(AppIconOption.init(rawValue:)) ?? .classic
+        artworkShadow = d.object(forKey: Self.artworkShadowKey) != nil ? d.bool(forKey: Self.artworkShadowKey) : true
+        highContrastLyrics = d.bool(forKey: Self.highContrastLyricsKey)
+        compactMiniPlayer = d.bool(forKey: Self.compactMiniPlayerKey)
+    }
+
+    @MainActor
+    func setThemeMode(_ mode: ThemeMode) {
+        themeMode = mode
+        UserDefaults.standard.set(mode.rawValue, forKey: Self.themeModeKey)
+        UserDefaults.standard.set(mode.colorSchemeValue, forKey: Self.colorSchemeKey)
+    }
+
+    @MainActor
+    func setArtworkCornerStyle(_ style: ArtworkCornerStyle) {
+        artworkCornerStyle = style
+        UserDefaults.standard.set(style.rawValue, forKey: Self.artworkCornerKey)
+    }
+
+    @MainActor
+    func setCardStyle(_ style: CardStyle) {
+        cardStyle = style
+        UserDefaults.standard.set(style.rawValue, forKey: Self.cardStyleKey)
+    }
+
+    @MainActor
+    func setBackdropBlurIntensity(_ value: Double) {
+        let clamped = max(0, min(1, value))
+        backdropBlurIntensity = clamped
+        UserDefaults.standard.set(clamped, forKey: Self.blurIntensityKey)
+    }
+
+    @MainActor
+    func setBackdropTintIntensity(_ value: Double) {
+        let clamped = max(0, min(1, value))
+        backdropTintIntensity = clamped
+        UserDefaults.standard.set(clamped, forKey: Self.tintIntensityKey)
+    }
+
+    @MainActor
+    func setFontDesign(_ option: FontDesignOption) {
+        fontDesign = option
+        UserDefaults.standard.set(option.rawValue, forKey: Self.fontKey)
+    }
+
+    @MainActor
+    func setTextWeight(_ option: TextWeightOption) {
+        textWeight = option
+        UserDefaults.standard.set(option.rawValue, forKey: Self.weightKey)
+    }
+
+    @MainActor
+    func setUIDensity(_ density: UIDensity) {
+        uiDensity = density
+        UserDefaults.standard.set(density.rawValue, forKey: Self.uiDensityKey)
+    }
+
+    @MainActor
+    func setArtworkShadow(_ enabled: Bool) {
+        artworkShadow = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.artworkShadowKey)
+    }
+
+    @MainActor
+    func setHighContrastLyrics(_ enabled: Bool) {
+        highContrastLyrics = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.highContrastLyricsKey)
+    }
+
+    @MainActor
+    func setCompactMiniPlayer(_ enabled: Bool) {
+        compactMiniPlayer = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.compactMiniPlayerKey)
+    }
+
+    @MainActor
+    func setAppIcon(_ option: AppIconOption) {
+        selectedAppIcon = option
+        UserDefaults.standard.set(option.rawValue, forKey: Self.appIconIDKey)
+        UserDefaults.standard.set(option.displayName, forKey: Self.appIconNameKey)
+
+        guard UIApplication.shared.supportsAlternateIcons else { return }
+        let targetName = option.assetName
+        guard UIApplication.shared.alternateIconName != targetName else { return }
+        UIApplication.shared.setAlternateIconName(targetName) { _ in }
+    }
+
+    @MainActor
+    func resetToDefaults() {
+        setThemeMode(.system)
+        AccentStore.shared.select(.crimson)
+        setAppIcon(.classic)
+        setArtworkCornerStyle(.rounded)
+        setCardStyle(.glass)
+        setBackdropBlurIntensity(0.7)
+        setBackdropTintIntensity(0.6)
+        setFontDesign(.system)
+        setTextWeight(.regular)
+        setUIDensity(.standard)
+        setArtworkShadow(true)
+        setHighContrastLyrics(false)
+        setCompactMiniPlayer(false)
+
+        let d = UserDefaults.standard
+        d.set(true, forKey: "appearance.artworkColors")
+        d.set(true, forKey: "player.animatedBackground")
+        d.set(true, forKey: Haptics.enabledKey)
+        d.set(MotionArtworkPreference.standard.rawValue, forKey: MotionArtworkPreference.storageKey)
     }
 }
 
@@ -145,11 +618,11 @@ enum AppTheme {
     }
 
     static var accent: Color {
-        currentPreset.color
+        AccentStore.shared.activeColor
     }
 
     static var textAccent: Color {
-        currentPreset.textColor
+        AccentStore.shared.activeTextColor
     }
 
     static let intelligenceColors: [Color] = [
@@ -163,7 +636,9 @@ enum AppTheme {
         LinearGradient(colors: intelligenceColors, startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
-    static let background = Color(.systemGroupedBackground)
+    static var background: Color {
+        AppearanceStore.shared.themeMode == .amoled ? .black : Color(.systemGroupedBackground)
+    }
     static let secondaryBackground = Color(.secondarySystemGroupedBackground)
     static let card = Color(.secondarySystemGroupedBackground)
     static let elevatedSurface = Color(.tertiarySystemGroupedBackground)
@@ -606,7 +1081,8 @@ struct ArtworkBackdrop: View {
         ZStack {
             AppTheme.background
             if let tint, !reduceTransparency {
-                let strength = colorScheme == .dark ? 1.0 : 0.68
+                let tintScale = AppearanceStore.shared.backdropTintIntensity / 0.6
+                let strength = (colorScheme == .dark ? 1.0 : 0.68) * tintScale
                 LinearGradient(
                     stops: [
                         .init(color: tint.opacity(0.50 * strength), location: 0),

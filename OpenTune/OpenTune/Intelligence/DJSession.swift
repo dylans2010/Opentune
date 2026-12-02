@@ -6,11 +6,17 @@ import OpenTuneCore
 final class DJSession: ObservableObject {
     static let shared = DJSession()
     static let explanationsKey = "dj.showExplanations"
+    static let preferencesKey = "dj.preferences"
+    static let feedbackKey = "dj.feedback"
     nonisolated static let stateKey = "dj-session"
 
     @Published private(set) var isActive = false
     @Published private(set) var isGenerating = false
     @Published private(set) var direction = DJEngine.direction(for: DJIntent(), current: nil, memory: .empty)
+    @Published private(set) var mode: DJListeningMode = .forYou
+    @Published private(set) var preferences = DJSession.loadPreferences()
+    @Published private(set) var feedback = DJSession.loadFeedback()
+    @Published private(set) var startedAt: Date?
     @Published private(set) var current: Song?
     @Published private(set) var upcoming: [Song] = []
     @Published private(set) var message: String?
@@ -36,6 +42,7 @@ final class DJSession: ObservableObject {
     private var task: Task<Void, Never>?
     private var eventTask: Task<Void, Never>?
     private var queueObserver: AnyCancellable?
+    private var radioObserver: AnyCancellable?
     private var restored = false
 
     private enum Request: Sendable {
@@ -59,6 +66,18 @@ final class DJSession: ObservableObject {
     func attach(library: Library, player: Player) {
         self.library = library
         self.player = player
+        // Live radio owns the audio output. If a session was already running,
+        // end it instead of letting a stale DJ queue keep the ambient state on
+        // or silently replace the station behind the listener.
+        radioObserver = RadioPlaybackManager.shared.$station
+            .compactMap { $0 }
+            .sink { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.isActive else { return }
+                    self.stop()
+                    self.message = "Internet Radio is live. DJ stopped so it cannot replace the station."
+                }
+            }
     }
 
     var canSave: Bool { isActive && (current != nil || !upcoming.isEmpty) }
@@ -74,6 +93,7 @@ final class DJSession: ObservableObject {
             guard let state = await IntelligenceFeatureCache.shared.load(DJSessionState.self, key: Self.stateKey)?.value,
                   let self, !self.isActive, self.task == nil else { return }
             self.direction = state.direction
+            self.mode = state.direction.mode
             self.variation = state.variation
             // Only offer a resume for a recent session; a week-old queue is stale taste.
             guard !state.picks.isEmpty, Date().timeIntervalSince(state.savedAt) < 7 * 86_400 else { return }
@@ -88,7 +108,10 @@ final class DJSession: ObservableObject {
         guard !isActive, let player, !restorablePicks.isEmpty else { return }
         let picks = restorablePicks
         let songs = picks.map(\.song)
-        if let direction = restorableDirection { self.direction = direction }
+        if let direction = restorableDirection {
+            self.direction = direction
+            self.mode = direction.mode
+        }
         restorablePicks = []
         restorableDirection = nil
         for pick in picks { self.picks[pick.id] = pick }
@@ -108,9 +131,38 @@ final class DJSession: ObservableObject {
         }
     }
 
-    func start() {
+    func start(mode selected: DJListeningMode? = nil) {
         guard !isGenerating else { return }
-        run(.direction(direction), mode: .replaceUpcoming)
+        guard !RadioPlaybackManager.shared.isActive else {
+            message = "Internet Radio is playing. Stop the station to start DJ."
+            return
+        }
+        if let selected { mode = selected }
+        variation += 1
+        let base = DJIntent()
+        let made = DJEngine.direction(
+            for: base, current: player?.current, memory: MusicMemoryManager.shared.snapshot,
+            variation: variation, mode: mode, preferences: preferences
+        )
+        run(.direction(made), mode: .replaceUpcoming)
+    }
+
+    func setMode(_ newMode: DJListeningMode) {
+        guard newMode != mode else { return }
+        mode = newMode
+        variation += 1
+        if isActive || isGenerating {
+            let made = DJEngine.direction(
+                for: DJIntent(), current: player?.current, memory: MusicMemoryManager.shared.snapshot,
+                variation: variation, mode: newMode, preferences: preferences
+            )
+            run(.direction(made), mode: .replaceUpcoming)
+        } else {
+            direction = DJEngine.direction(
+                for: DJIntent(), current: player?.current, memory: MusicMemoryManager.shared.snapshot,
+                variation: variation, mode: newMode, preferences: preferences
+            )
+        }
     }
 
     func instruct(_ text: String) {
@@ -124,13 +176,46 @@ final class DJSession: ObservableObject {
         variation += 1
         run(.direction(DJEngine.direction(
             for: direction.intent, current: direction.seed ?? player?.current, memory: MusicMemoryManager.shared.snapshot,
-            variation: variation, modelPlan: direction.usedModel ? DJModelPlan(title: direction.title, queries: direction.queries) : nil
+            variation: variation, modelPlan: direction.usedModel ? DJModelPlan(title: direction.title, queries: direction.queries) : nil,
+            mode: mode, preferences: preferences
         )), mode: .replaceUpcoming)
     }
 
+    func refreshQueue() { regenerate() }
+
     func resetDirection() {
         variation += 1
-        run(.direction(DJEngine.direction(for: DJIntent(), current: nil, memory: MusicMemoryManager.shared.snapshot, variation: variation)), mode: .replaceUpcoming)
+        let base = mode == .forYou ? DJIntent() : direction.intent
+        run(.direction(DJEngine.direction(
+            for: base, current: player?.current, memory: MusicMemoryManager.shared.snapshot,
+            variation: variation, mode: mode, preferences: preferences
+        )), mode: .replaceUpcoming)
+    }
+
+    func updatePreferences(_ update: DJPreferences) {
+        preferences = update
+        Self.savePreferences(update)
+        guard isActive || isGenerating else { return }
+        variation += 1
+        let base = direction.intent
+        run(.direction(DJEngine.direction(
+            for: base, current: direction.seed ?? player?.current, memory: MusicMemoryManager.shared.snapshot,
+            variation: variation, mode: mode, preferences: preferences
+        )), mode: .replaceUpcoming)
+    }
+
+    func changeMood(_ mood: MoodStationKind) {
+        var updated = preferences
+        updated.mood = mood
+        preferences = updated
+        Self.savePreferences(updated)
+        mode = .mood
+        variation += 1
+        let made = DJEngine.direction(
+            for: DJIntent(), current: player?.current, memory: MusicMemoryManager.shared.snapshot,
+            variation: variation, mode: .mood, preferences: preferences
+        )
+        run(.direction(made), mode: .replaceUpcoming)
     }
 
     func stop() {
@@ -142,6 +227,7 @@ final class DJSession: ObservableObject {
         queueObserver = nil
         isActive = false
         isGenerating = false
+        startedAt = nil
         sessionIds.removeAll()
         played.removeAll()
         picks.removeAll()
@@ -155,15 +241,90 @@ final class DJSession: ObservableObject {
 
     func more(like song: Song) {
         signals.more(like: song)
+        feedback.moreLike(song)
+        Self.saveFeedback(feedback)
         MusicMemoryManager.shared.setFeedback(1, for: song)
         persistState()
     }
 
     func less(like song: Song) {
         signals.less(like: song)
+        feedback.lessLike(song)
+        Self.saveFeedback(feedback)
         MusicMemoryManager.shared.setFeedback(-1, for: song)
         pruneBlocked()
         persistState()
+    }
+
+    func notThisSong(_ song: Song) {
+        signals.skippedIds.insert(song.videoId)
+        feedback.reject(song)
+        Self.saveFeedback(feedback)
+        announce("Removed \(song.title) from this session")
+        pruneBlocked()
+        if isActive { run(.direction(direction), mode: .replaceUpcoming) }
+    }
+
+    func avoidArtist(_ song: Song) {
+        let artist = MusicMemorySnapshot.primaryArtist(song.artist)
+        feedback.avoid(artistOf: song)
+        Self.saveFeedback(feedback)
+        if !direction.avoidArtists.contains(MusicMemorySnapshot.artistKey(for: song)) {
+            direction.avoidArtists.append(MusicMemorySnapshot.artistKey(for: song))
+        }
+        announce("Avoiding \(artist) in this session")
+        pruneBlocked()
+        if isActive { run(.direction(direction), mode: .replaceUpcoming) }
+    }
+
+    func resetPersonalization() {
+        feedback.reset()
+        Self.saveFeedback(feedback)
+        signals = SessionSignals()
+        message = "DJ personalization reset. Your listening history is untouched."
+        persistState()
+    }
+
+    /// A truthful explanation built from the same signals that ranked the pick:
+    /// the stored reason, whether the catalogue knew the song, and the mode.
+    func explanation(for song: Song) -> String? {
+        guard let pick = picks[song.videoId] else { return nil }
+        var parts = [pick.reason.text]
+        parts.append(pick.isNew ? "New to your library" : "Already in your library")
+        parts.append("\(mode.title) session")
+        if feedback.likedSongIds.contains(song.videoId) { parts.append("You asked for more like this") }
+        if pick.confidence >= 0.72 {
+            parts.append("Strong match")
+        } else if pick.confidence <= 0.34 {
+            parts.append("Exploratory pick")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    func announce(_ text: String) {
+        message = text
+    }
+
+    private static func loadPreferences() -> DJPreferences {
+        guard let data = UserDefaults.standard.data(forKey: preferencesKey),
+              let value = try? JSONDecoder().decode(DJPreferences.self, from: data) else { return .default }
+        return value
+    }
+
+    private static func savePreferences(_ value: DJPreferences) {
+        guard let data = try? JSONEncoder().encode(value) else { return }
+        UserDefaults.standard.set(data, forKey: preferencesKey)
+    }
+
+    private static func loadFeedback() -> DJFeedback {
+        guard let data = UserDefaults.standard.data(forKey: feedbackKey),
+              let value = try? JSONDecoder().decode(DJFeedback.self, from: data) else { return DJFeedback() }
+        return value
+    }
+
+    private static func saveFeedback(_ value: DJFeedback) {
+        guard let data = try? JSONEncoder().encode(value) else { return }
+        UserDefaults.standard.set(data, forKey: feedbackKey)
     }
 
     @discardableResult
@@ -183,6 +344,11 @@ final class DJSession: ObservableObject {
 
     private func run(_ request: Request, mode: Mode) {
         guard let player, let library else { return }
+        guard !RadioPlaybackManager.shared.isActive else {
+            isGenerating = false
+            message = "DJ does not take over Internet Radio. Stop the station first."
+            return
+        }
         restorablePicks = []
         restorableDirection = nil
         generation += 1
@@ -202,10 +368,14 @@ final class DJSession: ObservableObject {
         let variation = variation
         let excluded = exclude
         let after = mode == .extend ? upNext.last ?? playing : playing
+        let listeningMode = direction.mode
+        let preferences = preferences
+        let feedback = feedback
         task = Task { [weak self] in
             let outcome = await Self.build(
                 request: request, current: playing, after: after,
-                librarySongs: librarySongs, store: store, signals: signals, exclude: excluded, variation: variation
+                librarySongs: librarySongs, store: store, signals: signals, exclude: excluded, variation: variation,
+                mode: listeningMode, preferences: preferences, feedback: feedback
             )
             guard let self, token == self.generation, !Task.isCancelled else { return }
             self.isGenerating = false
@@ -220,7 +390,10 @@ final class DJSession: ObservableObject {
 
     private func apply(_ outcome: Outcome, mode: Mode) {
         guard let player else { return }
-        if mode == .replaceUpcoming { direction = outcome.direction }
+        if mode == .replaceUpcoming {
+            direction = outcome.direction
+            self.mode = outcome.direction.mode
+        }
         guard !outcome.picks.isEmpty else {
             if mode == .replaceUpcoming {
                 message = outcome.online
@@ -251,6 +424,7 @@ final class DJSession: ObservableObject {
         }
         if !isActive {
             isActive = true
+            startedAt = Date()
             observeSession()
         }
         syncQueue()
@@ -301,9 +475,18 @@ final class DJSession: ObservableObject {
 
     private func syncQueue() {
         guard isActive, let player else { return }
-        guard let playing = player.current, (sessionIds.contains(playing.videoId) || player.isManuallyQueued(playing)) else {
+        guard !RadioPlaybackManager.shared.isActive else {
             stop()
             return
+        }
+        guard let playing = player.current else {
+            if player.queue.isEmpty, !isGenerating { run(.direction(direction), mode: .extend) }
+            return
+        }
+        // A song the listener chose after the session started does not end DJ:
+        // the new song becomes the current point and DJ replenishes after it.
+        if !sessionIds.contains(playing.videoId) {
+            sessionIds.insert(playing.videoId)
         }
         let next = Array(player.upNext)
         if current != playing { current = playing }
@@ -329,7 +512,8 @@ final class DJSession: ObservableObject {
 
     private nonisolated static func build(
         request: Request, current: Song?, after: Song?, librarySongs: [Song], store: LibraryStore,
-        signals: SessionSignals, exclude: Set<String>, variation: Int
+        signals: SessionSignals, exclude: Set<String>, variation: Int,
+        mode: DJListeningMode, preferences: DJPreferences, feedback: DJFeedback
     ) async -> Outcome {
         let now = Date()
         let memory = await MusicMemoryStore.shared.snapshot()
@@ -350,14 +534,23 @@ final class DJSession: ObservableObject {
             if intent.action == .steer, !intent.isFullyRecognized {
                 modelPlan = await DJModelPlanner.plan(instruction: text, current: current, memory: memory)
             }
-            direction = DJEngine.direction(for: intent, current: current, memory: memory, variation: variation, modelPlan: modelPlan)
+            direction = DJEngine.direction(
+                for: intent, current: current, memory: memory, variation: variation, modelPlan: modelPlan,
+                mode: mode, preferences: preferences
+            )
         }
         guard !Task.isCancelled else { return Outcome(direction: direction, picks: [], online: online) }
 
-        let plan = DJEngine.plan(for: direction, library: librarySongs, memory: memory, signals: signals, variation: variation, now: now)
+        let plan = DJEngine.plan(
+            for: direction, library: librarySongs, memory: memory, signals: signals, variation: variation, now: now,
+            preferences: preferences
+        )
         let downloaded = Set(store.downloads.map(\.song.videoId))
         let analyses = await IntelligenceInputs.analyses(for: librarySongs.filter { $0.isLocalTrack || downloaded.contains($0.videoId) })
-        var candidates = DJEngine.libraryCandidates(for: direction, library: librarySongs, memory: memory, analyses: analyses, now: now)
+        var candidates = DJEngine.libraryCandidates(
+            for: direction, library: librarySongs, memory: memory, analyses: analyses, now: now,
+            preferences: preferences, feedback: feedback
+        )
         if online {
             if plan.usesCatalog {
                 candidates += await catalogCandidates(for: plan)
@@ -369,10 +562,12 @@ final class DJSession: ObservableObject {
 
         var libraryIds = Set(librarySongs.map(\.videoId))
         libraryIds.formUnion(store.history.map(\.song.videoId))
-        let recent = direction.intent.action == .moreLikeThis ? [] : IntelligenceInputs.recentlyPlayedIds(in: memory, now: now)
+        let recent = (direction.intent.action == .moreLikeThis || preferences.repetition == .allow)
+            ? [] : IntelligenceInputs.recentlyPlayedIds(in: memory, now: now)
         var selected = DJEngine.select(
             candidates: candidates, direction: direction, plan: plan, memory: memory, signals: signals, libraryIds: libraryIds,
-            exclude: exclude.union(recent), analyses: analyses, after: after, now: now, seed: UInt64.random(in: 0...UInt64.max)
+            exclude: exclude.union(recent), analyses: analyses, after: after, now: now, seed: UInt64.random(in: 0...UInt64.max),
+            preferences: preferences, feedback: feedback
         )
         if plan.newOnly {
             let allowed = Set(RecommendationEngine.filterNewRecommendations(selected.map(\.song), excluding: store, now: now).map(\.videoId))

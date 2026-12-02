@@ -32,13 +32,19 @@ Library chips, native TabView + Mini Player, symbol Lyrics/AirPlay controls.
 - Stride-safe MLMultiArray input/output indexing (validated layouts + bounds), engine stop/reset
   before graph mutation, debounced UserDefaults writes, single @Published write path, bounded
   translation/separation tasks, separation cache.
-- NEW this session: SingPreparationCoordinator + Player wiring.
-  - Prepares the current downloaded track and up to two upcoming ones, serialised, only when a
-    separation model is already installed, never downloading a model on its own.
+- NEW this session: proactive Sing preparation + Player wiring.
+  - Prepares the current downloaded track, up to 12 upcoming songs, favourites, downloads,
+    frequently played library songs; 24 candidates maximum, serialised (concurrency 1), only when
+    a separation model is already installed. Never downloads a model on its own.
   - Yields to playback, Low Power Mode and thermal pressure through BackgroundWorkCoordinator.
-  - Never turns Sing on by itself: cached stems only auto-activate after the user has enabled
-    separated vocals (sing.userEnabled); otherwise Sing shows "ready".
-  - Toggle "Prepare songs automatically" in Sing settings (sing.autoPrepare, default on).
+  - Cached stems auto-activate only after the user enabled separated vocals (sing.userEnabled);
+    otherwise Sing shows "ready". A readiness notification activates the current track as soon as
+    a background pass commits, without waiting for the next song.
+  - Joins an in-flight background separation instead of cancelling/restarting it when the user
+    opens Sing for the same track and model.
+  - Toggles: "Prepare songs automatically", "Prepare upcoming songs", "Offline preparation".
+  - Persistent cache now lives under Caches/OpenTune/Sing (GlobalCacheManager participant),
+    with LRU limits (2 GB / 200 entries) and source-hash + model + pipeline validation.
 
 ## Phase 4 — IMPLEMENTED & VERIFIED (build + Core tests); live-network and UI smoke checks in progress
 
@@ -101,6 +107,79 @@ Library chips, native TabView + Mini Player, symbol Lyrics/AirPlay controls.
 - Outstanding: no manual runtime pass of the new Radio playback, OCUserMusicChoices rows or Sing
   auto-prepare on the device was performed in this session; only build, install and launch are verified.
 - Commit + push: this commit.
+
+## Phase 6 — DJ 2.0, immersive playback, Sing and radio hardening — IN PROGRESS (build/tests; runtime pending)
+
+### DJ 2.0 — IMPLEMENTED, build/tests; runtime session audit pending
+- Core: Intelligence/DJListening.swift and DJEngine.swift now carry 13 modes (For You, Discover,
+  Favorites, Rediscover, Mix, Mood, Similar, Energy, Chill, Focus, Throwback, Surprise, Custom),
+  persisted preferences and feedback, context/similarity/discovery/confidence signals, energy
+  trajectory, artist and genre diversity, fatigue avoidance, skip recovery, mode-aware planning
+  and deterministic fallback. Natural-language instructions resolve against the real catalogue;
+  no titles/artists/IDs are invented. Apple Foundation Models are optional and only shape queries.
+- Each DJPick now carries an additive, bounded confidence estimate derived from real signals
+  (known track, play count, analysis, mood match, ranking score and feedback) and never affects
+  queue order. Older stored picks decode with the neutral default. The explanation names a strong
+  match or exploratory pick only at honest thresholds.
+- Session: DJSession.swift preserves manual queue entries, mutates only automatic picks, replenishes
+  automatically, validates the queue, records feedback and can save a session. Starting a station
+  stops an already-running DJ session (observed from the real radio state), and starting DJ while a
+  station is live is refused; neither path can replace the other's audio.
+- UI: Views/Intelligence/DJView.swift ordered Session → Personalization → Instructions → Upcoming
+  → Feedback → Session actions. The session actions card shows a persisted feedback summary
+  (liked / less like this / rejected / avoided artists) and a truthful "Reset DJ Feedback" action.
+  DJControlSheet uses .sheet and .presentationDetents([.medium]) exclusively, with internal scrolling.
+- Now Playing: dedicated Views/Player/DJNowPlayingInterface.swift overlay-only animated perimeter,
+  artwork-derived palette, activation/updating/deactivation states from the real DJSession, no hit
+  testing or layout changes, gated for Reduce Motion / Low Power / thermal / memory / background.
+  DJ symbol toggles or opens configuration; a small slider.horizontal.3 settings button appears
+  only while DJ is active.
+
+### Now Playing / Lyrics / Sing — IMPLEMENTED, build; visual runtime pass pending
+- Now Playing: Apple Music proportions, smaller corner container, dominant primary controls,
+  secondary controls reduced, explicit badge, elapsed/remaining progress, lyrics preview, AirPlay,
+  Queue, DJ and conditional DJ Settings. The oversized filled play circle was removed; the primary
+  transport is now a large plain symbol. Queue stays reachable without restoring a permanent
+  segmented control.
+- Lyrics: large bold active line, inactive line fading/scale, immersive artwork backdrop, masked
+  scroll edges, tap-to-seek, instrumental-break rows. Progressive word highlighting uses real
+  provider timestamps and a clipping mask (per-word fill from startMs/endMs); lines without verified
+  word timings never claim word sync. Translated text sits below the original, and a compact
+  "Lyrics from <provider>" credit remains on the lyric surface.
+- Sing: compact microphone activation and compact native vocal slider; no full-screen preparation
+  or oversized Separate Vocals button. Sing settings are a native Form with Sing, Automatic
+  Preparation, Default Vocal Level, Prepare Upcoming Songs, Offline Preparation, Cache Storage and
+  Clear Sing Cache; diagnostics sit in Advanced.
+
+### Internet Radio — HARDENED, source-audited; live runtime verification BLOCKED
+- Root-cause audit: remote-command handlers read RadioPlaybackManager.shared.isActive from
+  MediaPlayer callbacks that can run off the main actor. The previous unconditional
+  MainActor.assumeIsolated would trap (Swift 6 actor-isolation crash) in exactly that case. The
+  handlers now branch on Thread.isMainThread: synchronous work on main, a MainActor task otherwise;
+  next/previous/seek fail safely off-main instead of trapping. Library-to-radio handoff now stops
+  the AVAudioEngine path, pauses the library player and marks it radio-suspended even on the
+  AVPlayer path, so a later play cannot run a song under a live stream.
+- RadioPlaybackManager validates HTTP(S)/host, activates the audio session before av.play(), tears
+  down old KVO/notification tokens, handles item failure/stall/interruption/route loss, rebuilds a
+  failed item on resume, restarts finite streams at zero, and no longer leaks the previous song's
+  artwork into the station's Now Playing metadata.
+- RadioNowPlayingView rebuilt as a live-stream screen: artwork, LIVE badge, station metadata,
+  favorite/play/AirPlay, retry, codec/bitrate/country chips, related stations and a live-stream
+  note. No seek bar, duration or track list. Related-station loading is race-safe.
+- No crash report was found in ~/Library/Logs/DiagnosticReports and no iOS simulator/runtime is
+  currently available. Live playback, redirects, interruption recovery and invalid-stream handling
+  are NOT runtime-verified and must not be reported as such.
+
+### Verification status
+- Core: `swift build && swift test` PASS — 240 tests / 13 suites, including all-13-DJ-modes,
+  tempo-compatible sequencing, confidence bounds and legacy DJPick decoding.
+- OpenShareSDK: `swift build && swift test` PASS — 52 tests / 5 suites.
+- iOS Simulator arm64: BUILD SUCCEEDED, 0 warnings.
+- macOS OpenTuneMac: BUILD SUCCEEDED; only the existing AppIntents metadata-skip warning
+  (no AppIntents.framework dependency).
+- Runtime playback, live radio, audible Sing separation and on-device visual checks remain
+  unverified; no installed iOS Simulator runtime and no crash report were available in this
+  environment.
 
 ## Verification commands
 - Core: cd OpenTune/OpenTuneCore && swift build && swift test

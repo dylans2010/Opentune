@@ -1,6 +1,6 @@
 import Foundation
 
-public actor SingStemCache {
+public actor SingStemCache: FeatureCacheParticipant {
     public static let shared = SingStemCache()
 
     private struct Manifest: Codable {
@@ -31,20 +31,19 @@ public actor SingStemCache {
     private let directory: URL
 
     public init(baseDirectory: URL? = nil) {
-        let base = baseDirectory ?? FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("OpenTune", isDirectory: true)
+        let base = baseDirectory ?? FeatureCacheDirectory.url("Sing")
         self.directory = base.appendingPathComponent("SingStems", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
-    public func stems(for videoId: String, sourceURL: URL) async -> SingSeparatedStems? {
+    public func stems(for videoId: String, sourceURL: URL, modelID: SingModelID? = nil) async -> SingSeparatedStems? {
         let folder = directory.appendingPathComponent(videoId, isDirectory: true)
         let manifestURL = folder.appendingPathComponent(Self.manifestFileName)
         guard let data = try? Data(contentsOf: manifestURL),
               let manifest = try? JSONDecoder().decode(Manifest.self, from: data),
               manifest.pipelineRevision == Self.pipelineRevision,
-              manifest.videoId == videoId else {
+              manifest.videoId == videoId,
+              modelID == nil || manifest.modelID == modelID else {
             return nil
         }
         let vocalsURL = folder.appendingPathComponent(Self.vocalsFileName)
@@ -100,6 +99,11 @@ public actor SingStemCache {
             try? encoded.write(to: folder.appendingPathComponent(Self.manifestFileName), options: .atomic)
         }
         await pruneIfNeeded()
+        NotificationCenter.default.post(
+            name: .singStemsDidBecomeReady,
+            object: nil,
+            userInfo: ["videoId": videoId, "modelID": modelID.rawValue]
+        )
         return SingSeparatedStems(
             videoId: videoId, vocalsURL: vocalsURL, instrumentalURL: instrumentalURL,
             modelID: modelID, sourceSHA256Hex: sourceHash,
@@ -153,6 +157,30 @@ public actor SingStemCache {
             try? FileManager.default.removeItem(at: victim.folder)
             total -= size
         }
+    }
+
+    // MARK: - Feature cache
+
+    public nonisolated var cacheID: String { "sing.stems" }
+    public nonisolated var cacheDisplayName: String { "Sing Stems" }
+
+    public func cacheMetrics() async -> FeatureCacheMetrics {
+        FeatureCacheMetrics(
+            id: cacheID,
+            displayName: cacheDisplayName,
+            diskBytes: totalSizeBytes(),
+            diskEntries: entryCount()
+        )
+    }
+
+    public func purgeCacheMemory() async {}
+
+    public func clearCache() async {
+        removeAll()
+    }
+
+    public func pruneCache() async {
+        await pruneIfNeeded()
     }
 
     private func folderSize(_ folder: URL) -> Int64 {

@@ -266,16 +266,29 @@ final class Player: ObservableObject {
     }
 
     func activateSingStemsForCurrentSong() {
-        guard let song = current, let offline = library.offline(song.videoId) else { return }
+        guard let song = current else { return }
         UserDefaults.standard.set(true, forKey: Self.singEnabledKey)
+        guard singEligibility == .eligible, let offline = library.offline(song.videoId) else {
+            singState = .failed(.noLocalFile)
+            return
+        }
         // "Use Separated Vocals" after "Play Original Mix": the bypass flag must be
         // lifted here or activateSingStems(_:for:) silently no-ops on !singBypassed
         // and the control stays dead on .ready until the track changes.
         singBypassed = false
         Task { [weak self] in
             guard let self else { return }
-            guard let stems = await SingStemCache.shared.stems(for: song.videoId, sourceURL: offline.url) else {
-                self.singState = .failed(.staleStems)
+            guard let modelID = SingModelManager.shared.preferredReadyModel()?.id else {
+                self.singState = .failed(.modelNotReady)
+                return
+            }
+            guard let stems = await SingStemCache.shared.stems(
+                for: song.videoId, sourceURL: offline.url, modelID: modelID
+            ) else {
+                // The cache may have been pruned between the ready state and the
+                // tap. Fall back to a real separation instead of a dead "Sing"
+                // control; separate() re-checks the cache first.
+                self.separateVocalsForCurrentSong()
                 return
             }
             guard self.current?.videoId == song.videoId else { return }
@@ -303,7 +316,8 @@ final class Player: ObservableObject {
     private func activateCachedSingStems(for song: Song) async {
         guard isUsingAudioEngine, !singBypassed, current?.videoId == song.videoId,
               let offline = library.offline(song.videoId),
-              let stems = await SingStemCache.shared.stems(for: song.videoId, sourceURL: offline.url),
+              let modelID = SingModelManager.shared.preferredReadyModel()?.id,
+              let stems = await SingStemCache.shared.stems(for: song.videoId, sourceURL: offline.url, modelID: modelID),
               current?.videoId == song.videoId else { return }
         if Self.singUserEnabled {
             activateSingStems(stems, for: song)
@@ -321,9 +335,18 @@ final class Player: ObservableObject {
         guard !singBypassed else { return }
         SingPreparationCoordinator.shared.schedule(
             current: song,
-            upcoming: Array(upNext.prefix(2)),
+            upcoming: Array(upNext.prefix(12)),
             library: library
         )
+    }
+
+    /// Re-evaluates proactive Sing preparation after its settings change.
+    func refreshSingPreparation() {
+        guard let song = current else {
+            SingPreparationCoordinator.shared.cancel()
+            return
+        }
+        prepareSingInBackground(for: song)
     }
 
     func setSingVocalLevel(_ level: Double) {
@@ -482,6 +505,10 @@ final class Player: ObservableObject {
     private var player = AVPlayer()
     private let audioEnginePlayer = AudioEnginePlayer()
     private var isUsingAudioEngine = false
+    /// Set when radio takes the audio session and the engine graph was torn
+    /// down. The next library play must rebuild the graph at the current
+    /// hardware format instead of resuming stale nodes.
+    private var radioSuspended = false
     private let library: Library
 
     private var timeObserver: Any?
@@ -496,6 +523,7 @@ final class Player: ObservableObject {
     private var prefetchTask: Task<Void, Never>?
     private var prefetchedVideoId: String?
     private var memoryPressureObserver: NSObjectProtocol?
+    private var singStemsObserver: NSObjectProtocol?
     private var resourceLoader: StreamResourceLoader?
     private var countedPlay = false
     private var artworkFor: String?
@@ -701,6 +729,23 @@ final class Player: ObservableObject {
                 self?.prefetchTask = nil
                 self?.replayGainCache.removeAll()
                 self?.albumGainByURL.removeAll()
+            }
+        }
+        singStemsObserver = NotificationCenter.default.addObserver(
+            forName: .singStemsDidBecomeReady,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let videoId = note.userInfo?["videoId"] as? String
+            MainActor.assumeIsolated {
+                guard let self,
+                      let videoId,
+                      let song = self.current,
+                      song.videoId == videoId else { return }
+                Task { [weak self] in
+                    guard let self else { return }
+                    await self.activateCachedSingStems(for: song)
+                }
             }
         }
     }
@@ -1454,6 +1499,11 @@ final class Player: ObservableObject {
             pause()
         } else {
             if let sleepAt, sleepAt.timeIntervalSinceNow <= 0 { sleep(inMinutes: nil) }
+            if radioSuspended {
+                radioSuspended = false
+                load(seekTo: position > 1 ? position : nil)
+                return
+            }
             ensureAudioSessionActive()
             playbackIntent = true
             if isUsingAudioEngine {
@@ -1473,6 +1523,24 @@ final class Player: ObservableObject {
     func pause() {
         playbackIntent = false
         pausePlayers()
+    }
+
+    /// Hands the audio session to a live radio stream. The song, queue and
+    /// playhead are preserved, but the AVAudioEngine graph is stopped so a
+    /// route/sample-rate change cannot leave stale nodes behind. The next
+    /// library play rebuilds it through `load(seekTo:)`.
+    func prepareForRadio() {
+        guard !RadioPlaybackManager.shared.isActive else { return }
+        let usedEngine = isUsingAudioEngine
+        let hadTrack = current != nil
+        pause()
+        if usedEngine {
+            audioEnginePlayer.stop()
+        }
+        // Even the AVPlayer path must remember that the library was paused for
+        // radio; otherwise a later play command could start a song underneath
+        // the live stream.
+        if hadTrack { radioSuspended = true }
     }
 
     private func pausePreservingIntent() {
@@ -1593,6 +1661,7 @@ final class Player: ObservableObject {
         // Library playback always wins the audio session: a live station must
         // not keep streaming underneath the song.
         RadioPlaybackManager.shared.stop()
+        radioSuspended = false
         guard let song = current else { return }
         if listenTracker?.song.videoId != song.videoId || initialPosition == nil { finishListening(.replaced) }
         cancelCrossfade()
@@ -3296,10 +3365,26 @@ final class Player: ObservableObject {
         }
     }
 
+    /// MediaPlayer does not promise which queue invokes a remote handler.
+    /// Never call `MainActor.assumeIsolated` unconditionally: doing that on a
+    /// background callback is itself a Swift 6 executor trap (the old radio
+    /// crash path). If the callback is already on the main thread, run it
+    /// synchronously so the command result is accurate; otherwise hand the
+    /// work to the main actor and return an optimistic success.
+    private nonisolated static func performRemoteCommand(
+        _ action: @escaping @MainActor @Sendable () -> Void
+    ) {
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { action() }
+        } else {
+            Task { @MainActor in action() }
+        }
+    }
+
     private func configureRemoteCommands() {
         let c = MPRemoteCommandCenter.shared()
         c.playCommand.addTarget { [weak self] _ in
-            MainActor.assumeIsolated {
+            Self.performRemoteCommand {
                 if RadioPlaybackManager.shared.isActive {
                     RadioPlaybackManager.shared.resume()
                 } else if self?.isPlaying == false {
@@ -3309,7 +3394,7 @@ final class Player: ObservableObject {
             return .success
         }
         c.pauseCommand.addTarget { [weak self] _ in
-            MainActor.assumeIsolated {
+            Self.performRemoteCommand {
                 if RadioPlaybackManager.shared.isActive {
                     RadioPlaybackManager.shared.pause()
                 } else {
@@ -3319,7 +3404,7 @@ final class Player: ObservableObject {
             return .success
         }
         c.togglePlayPauseCommand.addTarget { [weak self] _ in
-            MainActor.assumeIsolated {
+            Self.performRemoteCommand {
                 if RadioPlaybackManager.shared.isActive {
                     RadioPlaybackManager.shared.toggle()
                 } else {
@@ -3328,18 +3413,30 @@ final class Player: ObservableObject {
             }
             return .success
         }
-        // A live stream has no next or previous item and no seek target.
+        // A live stream has no next/previous item and no seek target. The
+        // handler status has to be returned synchronously, so only read the
+        // radio singleton when MediaPlayer called us on the main thread;
+        // otherwise decline without touching main-actor state.
         c.nextTrackCommand.addTarget { _ in
-            RadioPlaybackManager.shared.isActive ? .noSuchContent : .success
+            guard Thread.isMainThread else { return .success }
+            return MainActor.assumeIsolated {
+                RadioPlaybackManager.shared.isActive ? .noSuchContent : .success
+            }
         }
         c.previousTrackCommand.addTarget { _ in
-            RadioPlaybackManager.shared.isActive ? .noSuchContent : .success
+            guard Thread.isMainThread else { return .success }
+            return MainActor.assumeIsolated {
+                RadioPlaybackManager.shared.isActive ? .noSuchContent : .success
+            }
         }
         c.changePlaybackPositionCommand.addTarget { [weak self] event in
-            guard !RadioPlaybackManager.shared.isActive else { return .noSuchContent }
-            guard let e = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
-            MainActor.assumeIsolated { self?.seek(to: e.positionTime) }
-            return .success
+            guard Thread.isMainThread else { return .commandFailed }
+            return MainActor.assumeIsolated {
+                guard !RadioPlaybackManager.shared.isActive else { return .noSuchContent }
+                guard let e = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+                self?.seek(to: e.positionTime)
+                return .success
+            }
         }
     }
 
