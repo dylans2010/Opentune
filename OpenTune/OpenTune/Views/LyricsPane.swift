@@ -19,17 +19,17 @@ enum LyricsFontSize: String, CaseIterable, Identifiable, Sendable {
 
     var syncedBaseSize: CGFloat {
         switch self {
-        case .small: return 21
-        case .medium: return 26
-        case .large: return 32
+        case .small: return 22
+        case .medium: return 27
+        case .large: return 33
         }
     }
 
     var plainBaseSize: CGFloat {
         switch self {
         case .small: return 16
-        case .medium: return 19
-        case .large: return 23
+        case .medium: return 18
+        case .large: return 21
         }
     }
 }
@@ -174,11 +174,11 @@ struct LyricsPane: View {
     }
 
     private var translationFont: Font {
-        .system(size: max(13, (fontSize.syncedBaseSize - 8) * dynamicScale), weight: .semibold, design: .default)
+        .system(size: max(14, (fontSize.syncedBaseSize - 9) * dynamicScale), weight: .medium, design: .default)
     }
 
     private var plainFont: Font {
-        .system(size: fontSize.plainBaseSize * dynamicScale, weight: .medium, design: .default)
+        .system(size: fontSize.plainBaseSize * dynamicScale, weight: .semibold, design: .default)
     }
 
     private var plainTranslationFont: Font {
@@ -844,7 +844,8 @@ struct LyricsPane: View {
                     .foregroundStyle(Color.white)
             }
         }
-        .lineSpacing(3)
+        .tracking(-0.35)
+        .lineSpacing(2)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(TranslatedLineModifier(
@@ -873,7 +874,7 @@ struct LyricsPane: View {
     /// bright copy is revealed under the playhead instead of switching colour.
     /// A custom flow layout keeps the large lyric type wrapping naturally.
     private func wordMaskedText(words: [LyricWord], positionMs: Int64) -> some View {
-        LyricWordsLayout(horizontalSpacing: 6, lineSpacing: 3) {
+        LyricWordsLayout(horizontalSpacing: 5, lineSpacing: 2) {
             ForEach(Array(words.enumerated()), id: \.offset) { _, word in
                 let fill: CGFloat = {
                     guard positionMs >= word.startMs else { return 0 }
@@ -935,7 +936,8 @@ struct LyricsPane: View {
                     Text(text)
                         .font(plainFont)
                         .foregroundStyle(AppTheme.primaryText)
-                        .lineSpacing(8)
+                        .tracking(-0.2)
+                        .lineSpacing(6)
                         .textSelection(.enabled)
                 }
 

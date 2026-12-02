@@ -1,5 +1,6 @@
 import OpenTuneCore
 import SwiftUI
+import UIKit
 
 enum SearchScope: String, CaseIterable, Identifiable {
     case all = "All"
@@ -52,7 +53,8 @@ struct SearchView: View {
 
     @State private var query = ""
     @State private var scope: SearchScope = .all
-    @FocusState private var searchFocused: Bool
+    @State private var isSearchPresented = false
+    @State private var showAskForMusic = false
     @State private var results: [SearchResult] = []
     @State private var suggestions: [String] = []
     @State private var searching = false
@@ -156,33 +158,26 @@ struct SearchView: View {
     }
 
     var body: some View {
+        let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+
         VStack(spacing: 0) {
-            searchHeader
-            scopeBar
+            if isSearchPresented || !trimmedQuery.isEmpty || !searched.isEmpty {
+                scopeBar
+            }
 
             List {
                 suggestionsSection
 
-                if query.isEmpty, searched.isEmpty {
+                if isSearchPresented && trimmedQuery.isEmpty {
+                    activeSearchRecentSearchesSection
+                } else if query.isEmpty, searched.isEmpty {
                     userMusicChoicesSections
                     discoverBrowseSections
                     recentSearchesSection
                     browseCategoriesSection
-                    if personalizationEnabled {
-                        discoverRow {
-                            UserMusicChoicesLoadMoreFooter(
-                                isLoading: userChoices.isLoadingMore,
-                                hasMore: userChoices.hasMore
-                            ) {
-                                Task { await userChoices.loadMore(library: library) }
-                            }
-                        }
-                    }
-                }
-
-                if scope == .inLibrary {
+                } else if scope == .inLibrary {
                     librarySearchResultsSection
-                } else if !isOnline && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                } else if !isOnline && !trimmedQuery.isEmpty {
                     Label("You're offline — showing matches from your library.", systemImage: "wifi.slash")
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(AppTheme.subtle)
@@ -252,6 +247,24 @@ struct SearchView: View {
             }
         }
         .background(AppTheme.background)
+        .sheet(isPresented: $showAskForMusic) {
+            NavigationStack {
+                ScrollView {
+                    askSection
+                        .padding(.vertical, AppSpacing.md)
+                }
+                .background(AppTheme.background)
+                .navigationTitle("Ask for Music")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") {
+                            showAskForMusic = false
+                        }
+                    }
+                }
+            }
+        }
         .sheet(item: $selectedBrowseShelf) { shelf in
             ShelfFullListView(title: shelf.title, items: shelf.items) { item in
                 openShelfItem(item)
@@ -270,9 +283,45 @@ struct SearchView: View {
             }
         }
         .navigationTitle("Search")
-        .toolbar(.hidden, for: .navigationBar)
+        .searchable(
+            text: $query,
+            isPresented: $isSearchPresented,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: scope == .inLibrary ? "Search your library" : "Songs, albums, artists"
+        )
+        .autocorrectionDisabled()
+        .textInputAutocapitalization(.never)
+        .onSubmit(of: .search) {
+            submit()
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    Haptics.selection()
+                    showAskForMusic = true
+                } label: {
+                    Label("Ask for Music", systemImage: "apple.intelligence")
+                }
+                .accessibilityLabel("Ask for Music")
+                .accessibilityIdentifier("search-ask-for-music")
+
+                Button {
+                    Haptics.selection()
+                    openRoute?(.radio)
+                } label: {
+                    Label("Radio", systemImage: "dot.radiowaves.left.and.right")
+                }
+                .accessibilityLabel("Radio")
+                .accessibilityIdentifier("search-radio")
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .openTuneFocusSearch)) { _ in
             DispatchQueue.main.async { consumePendingQuery() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            if isSearchPresented && !showAskForMusic && query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                isSearchPresented = false
+            }
         }
         .onAppear {
             applyFocusTokenIfNeeded()
@@ -287,8 +336,22 @@ struct SearchView: View {
             if active {
                 applyFocusTokenIfNeeded()
             } else {
-                searchFocused = false
                 promptFocused = false
+                if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    isSearchPresented = false
+                }
+            }
+        }
+        .onChange(of: isSearchPresented) { _, presented in
+            if !presented {
+                cancelInFlightSearch()
+                query = ""
+                searched = ""
+                results = []
+                continuation = nil
+                resultsKey = ""
+                suggestions = []
+                structuredError = nil
             }
         }
         .onChange(of: query) { _, q in
@@ -348,63 +411,24 @@ struct SearchView: View {
         }
     }
 
-    private var searchHeader: some View {
-        HStack(spacing: AppSpacing.xs) {
-            HStack(spacing: AppSpacing.xs) {
-                Image(systemName: "magnifyingglass")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppTheme.subtle)
-                    .accessibilityHidden(true)
-                TextField(scope == .inLibrary ? "Search your library" : "Songs, albums, artists", text: $query)
-                    .textFieldStyle(.plain)
-                    .submitLabel(.search)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .focused($searchFocused)
-                    .onSubmit { submit() }
-                    .accessibilityIdentifier("search-field")
-                if !query.isEmpty {
-                    Button {
-                        query = ""
-                        searchFocused = true
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(AppTheme.subtle)
-                            .frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear search")
-                }
-            }
-            .padding(.horizontal, AppSpacing.sm)
-            .frame(minHeight: 44)
-            .liquidGlass(in: Capsule(), interactive: true)
-
-            if searchFocused {
-                Button {
-                    searchFocused = false
-                } label: {
-                    Image(systemName: "keyboard.chevron.compact.down")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AppTheme.primaryText)
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain)
-                .liquidGlass(in: Circle(), interactive: true)
-                .accessibilityLabel("Hide keyboard")
-                .accessibilityIdentifier("search-hide-keyboard")
-                .transition(.scale.combined(with: .opacity))
-            }
+    @ViewBuilder
+    private var activeSearchRecentSearchesSection: some View {
+        if library.searches.isEmpty {
+            ContentUnavailableView(
+                "No recent searches",
+                systemImage: "clock.arrow.circlepath",
+                description: Text("Search for songs, albums, artists, or playlists.")
+            )
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        } else {
+            recentSearchesSection
         }
-        .padding(.horizontal, AppSpacing.md)
-        .padding(.top, AppSpacing.xs)
-        .padding(.bottom, AppSpacing.xxs)
-        .animation(.snappy(duration: 0.2), value: searchFocused)
     }
 
     @ViewBuilder
     private var suggestionsSection: some View {
-        if searchFocused, scope != .inLibrary, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if isSearchPresented, scope != .inLibrary, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let recents = matchingRecentSearches
             let remote = Array(suggestions.filter { !recents.contains($0) }.prefix(max(0, 6 - recents.count)))
             if !recents.isEmpty || !remote.isEmpty {
@@ -1090,11 +1114,12 @@ struct SearchView: View {
 
     private func consumePendingQuery() {
         guard let q = PendingSearchQuery.take() else { return }
+        isSearchPresented = true
         query = q
         submit()
     }
 
-    /// Focuses the search field when RootView asked for it (Cmd-F, deep link,
+    /// Presents the search field when RootView asked for it (Cmd-F, deep link,
     /// App Intent). The token is only honoured while this destination is the
     /// selected one, so a focus request can never pop the keyboard over
     /// another destination — it waits until Search becomes active.
@@ -1102,12 +1127,11 @@ struct SearchView: View {
         guard isActive, focusToken != lastSeenFocusToken else { return }
         lastSeenFocusToken = focusToken
         consumePendingQuery()
-        searchFocused = true
+        isSearchPresented = true
     }
 
     private func submit() {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        searchFocused = false
         guard !q.isEmpty else { return }
         library.recordSearch(q)
         suggestions = []

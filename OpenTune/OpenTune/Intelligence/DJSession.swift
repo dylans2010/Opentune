@@ -44,6 +44,7 @@ final class DJSession: ObservableObject {
     private var queueObserver: AnyCancellable?
     private var radioObserver: AnyCancellable?
     private var restored = false
+    private var preDJSnapshot: Player.PlaybackSnapshot?
 
     private enum Request: Sendable {
         case instruction(String)
@@ -74,7 +75,7 @@ final class DJSession: ObservableObject {
             .sink { [weak self] _ in
                 Task { @MainActor [weak self] in
                     guard let self, self.isActive else { return }
-                    self.stop()
+                    self.stop(restorePreviousPlayback: false)
                     self.message = "Internet Radio is live. DJ stopped so it cannot replace the station."
                 }
             }
@@ -116,6 +117,7 @@ final class DJSession: ObservableObject {
         restorableDirection = nil
         for pick in picks { self.picks[pick.id] = pick }
         sessionIds = Set(songs.map(\.videoId))
+        preDJSnapshot = player.snapshotPlaybackState()
         player.play(songs)
         isActive = true
         observeSession()
@@ -218,7 +220,10 @@ final class DJSession: ObservableObject {
         run(.direction(made), mode: .replaceUpcoming)
     }
 
-    func stop() {
+    func stop(restorePreviousPlayback: Bool = true) {
+        let wasActive = isActive
+        let snapshot = preDJSnapshot
+        preDJSnapshot = nil
         generation += 1
         task?.cancel()
         task = nil
@@ -237,6 +242,9 @@ final class DJSession: ObservableObject {
         message = nil
         restorablePicks = []
         restorableDirection = nil
+        if restorePreviousPlayback, wasActive {
+            player?.restorePlaybackState(snapshot)
+        }
     }
 
     func more(like song: Song) {
@@ -408,6 +416,9 @@ final class DJSession: ObservableObject {
         let songs = outcome.picks.map(\.song)
         for pick in outcome.picks { picks[pick.id] = pick }
         sessionIds.formUnion(songs.map(\.videoId))
+        if !isActive {
+            preDJSnapshot = player.snapshotPlaybackState()
+        }
         if player.current == nil {
             player.play(songs)
         } else {
@@ -476,7 +487,7 @@ final class DJSession: ObservableObject {
     private func syncQueue() {
         guard isActive, let player else { return }
         guard !RadioPlaybackManager.shared.isActive else {
-            stop()
+            stop(restorePreviousPlayback: false)
             return
         }
         guard let playing = player.current else {

@@ -27,6 +27,10 @@ struct AboutSettingsView: View {
                 NavigationLink(value: SettingsDestination.feedback) {
                     Label("Send Feedback", systemImage: "envelope")
                 }
+
+                NavigationLink(value: SettingsDestination.diagnostics) {
+                    Label("Diagnostics", systemImage: "stethoscope")
+                }
             }
 
             releaseNotesSection

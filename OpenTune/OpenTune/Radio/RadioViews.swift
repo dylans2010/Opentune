@@ -12,38 +12,195 @@ struct RadioBrowseView: View {
     @State private var snapshot: RadioDiscoverySnapshot?
     @State private var loading = false
     @State private var loadError: String?
+    @State private var countries: [RadioFacet] = []
+    @State private var tags: [RadioFacet] = []
+    @State private var selectedCountry: String?
+    @State private var selectedTag: String?
     @State private var query = ""
     @State private var searching = false
     @State private var searchResults: [RadioStation] = []
     @State private var searchError: String?
+    @State private var isFiltering = false
     @State private var searchTask: Task<Void, Never>?
+
+    private var hasActiveFilter: Bool {
+        searching || selectedCountry != nil || selectedTag != nil
+    }
 
     var body: some View {
         List {
-            if searching {
+            if hasActiveFilter {
                 searchSection
             } else {
                 browseSections
             }
         }
         .listStyle(.insetGrouped)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            filterBar
+                .background(AppTheme.background)
+                .overlay(alignment: .bottom) {
+                    Divider().opacity(0.35)
+                }
+        }
         .navigationTitle("Radio")
         .searchable(
             text: $query,
             placement: .navigationBarDrawer(displayMode: .always),
             prompt: "Stations, genres, countries"
         )
-        .onSubmit(of: .search) { runSearch() }
+        .onSubmit(of: .search) { runFilterSearch() }
         .onChange(of: query) { _, newValue in
             if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                searchTask?.cancel()
                 searching = false
-                searchResults = []
-                searchError = nil
+                if selectedCountry != nil || selectedTag != nil {
+                    runFilterSearch()
+                } else {
+                    searchTask?.cancel()
+                    searchResults = []
+                    searchError = nil
+                    isFiltering = false
+                }
             }
+        }
+        .onChange(of: selectedCountry) { _, _ in
+            runFilterSearch()
+        }
+        .onChange(of: selectedTag) { _, _ in
+            runFilterSearch()
         }
         .task { await load() }
         .refreshable { await load(force: true) }
+    }
+
+    // MARK: Sticky Filter Bar
+
+    private var filterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: AppSpacing.xs) {
+                regionMenuChip
+                genreMenuChip
+
+                if selectedCountry != nil || selectedTag != nil {
+                    FilterChip(title: "Clear", isSelected: false) {
+                        selectedCountry = nil
+                        selectedTag = nil
+                    }
+                }
+
+                ForEach(quickTags) { facet in
+                    let isSelected = selectedTag?.caseInsensitiveCompare(facet.name) == .orderedSame
+                    FilterChip(title: facet.name.capitalized, isSelected: isSelected) {
+                        selectedTag = isSelected ? nil : facet.name
+                    }
+                }
+            }
+            .padding(.horizontal, AppSpacing.md)
+            .padding(.vertical, AppSpacing.xs)
+        }
+    }
+
+    private var quickTags: [RadioFacet] {
+        if !tags.isEmpty {
+            return Array(tags.prefix(12))
+        }
+        return (snapshot?.genres ?? []).map { RadioFacet(name: $0.title.lowercased(), count: $0.stations.count) }
+    }
+
+    private var regionMenuChip: some View {
+        Menu {
+            Button {
+                Haptics.selection()
+                selectedCountry = nil
+            } label: {
+                if selectedCountry == nil {
+                    Label("All Regions", systemImage: "checkmark")
+                } else {
+                    Text("All Regions")
+                }
+            }
+            if !countries.isEmpty {
+                Divider()
+                ForEach(countries.prefix(60)) { country in
+                    Button {
+                        Haptics.selection()
+                        selectedCountry = country.name
+                    } label: {
+                        if selectedCountry?.caseInsensitiveCompare(country.name) == .orderedSame {
+                            Label(country.name, systemImage: "checkmark")
+                        } else {
+                            Text(country.name)
+                        }
+                    }
+                }
+            }
+        } label: {
+            pickerChipLabel(
+                icon: "globe",
+                title: selectedCountry ?? "All Regions",
+                isSelected: selectedCountry != nil
+            )
+        }
+        .accessibilityLabel("Region filter: \(selectedCountry ?? "All Regions")")
+    }
+
+    private var genreMenuChip: some View {
+        Menu {
+            Button {
+                Haptics.selection()
+                selectedTag = nil
+            } label: {
+                if selectedTag == nil {
+                    Label("All Genres", systemImage: "checkmark")
+                } else {
+                    Text("All Genres")
+                }
+            }
+            if !tags.isEmpty {
+                Divider()
+                ForEach(tags.prefix(50)) { tag in
+                    Button {
+                        Haptics.selection()
+                        selectedTag = tag.name
+                    } label: {
+                        if selectedTag?.caseInsensitiveCompare(tag.name) == .orderedSame {
+                            Label(tag.name.capitalized, systemImage: "checkmark")
+                        } else {
+                            Text(tag.name.capitalized)
+                        }
+                    }
+                }
+            }
+        } label: {
+            pickerChipLabel(
+                icon: "tag",
+                title: selectedTag?.capitalized ?? "All Genres",
+                isSelected: selectedTag != nil
+            )
+        }
+        .accessibilityLabel("Genre filter: \(selectedTag?.capitalized ?? "All Genres")")
+    }
+
+    private func pickerChipLabel(icon: String, title: String, isSelected: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.caption.weight(.semibold))
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+            Image(systemName: "chevron.down")
+                .font(.caption2.weight(.bold))
+                .opacity(0.75)
+        }
+        .foregroundStyle(isSelected ? AppTheme.textAccent : AppTheme.primaryText)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .frame(minHeight: 44)
+        .liquidGlass(
+            in: Capsule(),
+            tint: isSelected ? AppTheme.accent.opacity(0.24) : nil,
+            interactive: true
+        )
     }
 
     // MARK: Sections
@@ -99,27 +256,55 @@ struct RadioBrowseView: View {
 
     @ViewBuilder
     private var searchSection: some View {
-        if let searchError {
+        if isFiltering && searchResults.isEmpty {
+            Section {
+                HStack {
+                    Spacer()
+                    ProgressView("Loading stations…")
+                    Spacer()
+                }
+            }
+        } else if let searchError {
             Section {
                 ContentUnavailableView {
-                    Label("Could not search stations", systemImage: "magnifyingglass")
+                    Label("Could not load stations", systemImage: "magnifyingglass")
                 } description: {
                     Text(searchError)
                 } actions: {
-                    Button("Try again") { runSearch() }
+                    Button("Try again") { runFilterSearch() }
                 }
             }
             .listRowBackground(Color.clear)
         } else if searchResults.isEmpty {
             Section {
-                ContentUnavailableView.search(text: query)
+                if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    ContentUnavailableView.search(text: query)
+                } else {
+                    ContentUnavailableView {
+                        Label("No stations found", systemImage: "dot.radiowaves.left.and.right")
+                    } description: {
+                        Text("Try choosing a different region or genre.")
+                    } actions: {
+                        Button("Reset filters") {
+                            selectedCountry = nil
+                            selectedTag = nil
+                        }
+                    }
+                }
             }
             .listRowBackground(Color.clear)
         } else {
-            Section("Stations") {
+            Section(filteredSectionTitle) {
                 ForEach(searchResults) { stationRow($0) }
             }
         }
+    }
+
+    private var filteredSectionTitle: String {
+        var parts: [String] = []
+        if let selectedCountry { parts.append(selectedCountry) }
+        if let selectedTag { parts.append(selectedTag.capitalized) }
+        return parts.isEmpty ? "Stations" : parts.joined(separator: " · ")
     }
 
     private func stationRow(_ station: RadioStation) -> some View {
@@ -191,7 +376,12 @@ struct RadioBrowseView: View {
             snapshot = cached
         }
         do {
-            snapshot = try await RadioService.shared.sections(forceRefresh: force)
+            async let loadedSections = RadioService.shared.sections(forceRefresh: force)
+            async let loadedCountries = RadioService.shared.countries()
+            async let loadedTags = RadioService.shared.tags(limit: 50)
+            snapshot = try await loadedSections
+            countries = (try? await loadedCountries) ?? countries
+            tags = (try? await loadedTags) ?? tags
             loadError = nil
         } catch {
             if snapshot == nil {
@@ -202,29 +392,163 @@ struct RadioBrowseView: View {
         await radio.refreshUserData()
     }
 
-    private func runSearch() {
+    private func runFilterSearch() {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            searching = false
+        searching = !trimmed.isEmpty
+        guard searching || selectedCountry != nil || selectedTag != nil else {
+            searchTask?.cancel()
+            isFiltering = false
             searchResults = []
             searchError = nil
             return
         }
         searchTask?.cancel()
-        searching = true
+        isFiltering = true
         searchError = nil
+        let countryFilter = selectedCountry
+        let tagFilter = selectedTag
         searchTask = Task {
             do {
-                let found = try await RadioService.shared.search(text: trimmed)
+                let filter = RadioFilter(tag: tagFilter, country: countryFilter, limit: 60)
+                let found = try await RadioService.shared.search(
+                    text: trimmed.isEmpty ? nil : trimmed,
+                    filter: filter
+                )
                 guard !Task.isCancelled else { return }
                 searchResults = found
+                isFiltering = false
             } catch {
                 guard !Task.isCancelled else { return }
                 searchResults = []
+                isFiltering = false
                 searchError = (error as? LocalizedError)?.errorDescription
                     ?? "Could not reach the radio directory."
             }
         }
+    }
+}
+
+// MARK: - Mini Player
+
+struct RadioMiniPlayer: View {
+    @ObservedObject private var radio = RadioPlaybackManager.shared
+    let station: RadioStation
+    let open: () -> Void
+
+    private var activeStation: RadioStation {
+        radio.station ?? station
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: AppSpacing.sm) {
+                HStack(spacing: AppSpacing.sm) {
+                    Artwork(url: activeStation.faviconURL?.absoluteString, size: Art.row, corner: AppRadius.sm)
+                        .frame(width: 36, height: 36)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(activeStation.name)
+                            .font(AppType.songTitle)
+                            .foregroundStyle(AppTheme.primaryText)
+                            .lineLimit(1)
+
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(statusDotColor)
+                                .frame(width: 6, height: 6)
+                            Text(miniSubtitle)
+                                .font(AppType.artist)
+                                .foregroundStyle(AppTheme.subtle)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                HStack(spacing: AppSpacing.xxs) {
+                    Button {
+                        Haptics.impact(.light)
+                        radio.toggle()
+                    } label: {
+                        Group {
+                            if radio.isBuffering && !radio.isPlaying {
+                                ProgressView()
+                                    .scaleEffect(0.7)
+                            } else {
+                                Image(systemName: radio.isPlaying ? "pause.fill" : "play.fill")
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundStyle(AppTheme.primaryText)
+                            }
+                        }
+                        .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(radio.isPlaying ? "Pause radio" : "Play radio")
+                    .accessibilityIdentifier("radio-mini-player-play-pause")
+
+                    Button {
+                        Haptics.impact(.light)
+                        radio.stop()
+                    } label: {
+                        Image(systemName: "stop.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(AppTheme.primaryText)
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Stop radio")
+                    .accessibilityIdentifier("radio-mini-player-stop")
+                }
+            }
+            .padding(.horizontal, AppSpacing.sm)
+            .padding(.vertical, 6)
+            .frame(minHeight: 44)
+
+            Rectangle()
+                .fill(radio.isPlaying ? AppTheme.accent : AppTheme.subtle.opacity(0.35))
+                .frame(height: 2)
+                .accessibilityHidden(true)
+        }
+        .clipped()
+        .contentShape(Rectangle())
+        .onTapGesture {
+            Haptics.selection()
+            open()
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Radio now playing: \(activeStation.name)")
+        .accessibilityHint("Double-tap to open radio player")
+        .accessibilityAction(named: radio.isPlaying ? "Pause" : "Play") {
+            radio.toggle()
+        }
+        .accessibilityAction(named: "Stop") {
+            radio.stop()
+        }
+    }
+
+    private var statusDotColor: Color {
+        if radio.errorMessage != nil { return .red }
+        if radio.isPlaying { return .red }
+        return AppTheme.subtle
+    }
+
+    private var miniSubtitle: String {
+        var parts: [String] = []
+        if radio.errorMessage != nil {
+            parts.append("Unavailable")
+        } else if radio.isBuffering && !radio.isPlaying {
+            parts.append("Connecting…")
+        } else if radio.isPlaying {
+            parts.append("LIVE")
+        } else {
+            parts.append("Paused")
+        }
+        if let tag = activeStation.tags.first, !tag.isEmpty {
+            parts.append(tag.capitalized)
+        } else if !activeStation.country.isEmpty {
+            parts.append(activeStation.country)
+        }
+        return parts.joined(separator: " · ")
     }
 }
 
@@ -379,7 +703,7 @@ struct RadioNowPlayingView: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 34) {
+        HStack(spacing: 22) {
             Button {
                 Haptics.selection()
                 Task { await radio.toggleFavorite(current) }
@@ -421,6 +745,19 @@ struct RadioNowPlayingView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(isCurrent && radio.isPlaying ? "Pause radio" : "Play radio")
             .accessibilityValue(Text(statusText))
+
+            Button {
+                Haptics.impact(.light)
+                radio.stop()
+            } label: {
+                Image(systemName: "stop.fill")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(isCurrent ? AppTheme.primaryText.opacity(0.85) : AppTheme.subtle.opacity(0.45))
+                    .frame(width: 48, height: 48)
+            }
+            .buttonStyle(.plain)
+            .disabled(!isCurrent)
+            .accessibilityLabel("Stop radio")
 
             AirPlayButton(activeTint: UIColor(AppTheme.accent))
                 .frame(width: 48, height: 48)

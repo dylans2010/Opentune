@@ -150,7 +150,7 @@ struct PlayerView: View {
     }
 
     private var portraitBody: some View {
-        VStack(spacing: AppSpacing.sm) {
+        VStack(spacing: AppSpacing.md) {
             if pane == .queue {
                 queueHeaderBar
             }
@@ -166,7 +166,7 @@ struct PlayerView: View {
                 paneContent
 
                 if player.current != nil {
-                    VStack(spacing: AppSpacing.md) {
+                    VStack(spacing: AppSpacing.lg) {
                         if pane == .cover {
                             titleRow
                         }
@@ -176,12 +176,15 @@ struct PlayerView: View {
                             tint: activeTint,
                             repeatSection: player.repeatSection,
                             repeatSectionEnabled: player.repeatSectionEnabled,
-                            showMusicHaptics: haptics.activeMode != .none
+                            musicHapticsSupported: haptics.isSupported,
+                            musicHapticsEnabled: haptics.isEnabled,
+                            musicHapticsActive: haptics.activeMode != .none,
+                            onToggleMusicHaptics: { haptics.isEnabled.toggle() }
                         )
 
                         controls
 
-                        VStack(spacing: AppSpacing.xs) {
+                        VStack(spacing: AppSpacing.md) {
                             VolumeBar(tint: .white)
                             bottomBar
                         }
@@ -190,10 +193,11 @@ struct PlayerView: View {
                 }
             }
         }
-        .frame(maxWidth: horizontalSizeClass == .regular ? 540 : .infinity)
-        .padding(.horizontal, AppSpacing.lg)
-        .padding(.top, pane == .cover ? AppSpacing.md : AppSpacing.xs)
-        .padding(.bottom, AppSpacing.sm)
+        .frame(maxWidth: horizontalSizeClass == .regular ? 460 : 390)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, AppSpacing.xl)
+        .padding(.top, pane == .cover ? AppSpacing.lg : AppSpacing.xs)
+        .padding(.bottom, AppSpacing.md)
     }
 
     private var compactBody: some View {
@@ -216,7 +220,7 @@ struct PlayerView: View {
 
                 if player.current != nil {
                     ScrollView(showsIndicators: false) {
-                        VStack(spacing: AppSpacing.md) {
+                        VStack(spacing: AppSpacing.lg) {
                             if pane == .cover {
                                 titleRow
                             }
@@ -225,7 +229,10 @@ struct PlayerView: View {
                                 tint: activeTint,
                                 repeatSection: player.repeatSection,
                                 repeatSectionEnabled: player.repeatSectionEnabled,
-                                showMusicHaptics: haptics.activeMode != .none
+                                musicHapticsSupported: haptics.isSupported,
+                                musicHapticsEnabled: haptics.isEnabled,
+                                musicHapticsActive: haptics.activeMode != .none,
+                                onToggleMusicHaptics: { haptics.isEnabled.toggle() }
                             )
                             controls
                             VolumeBar(tint: .white)
@@ -274,42 +281,53 @@ struct PlayerView: View {
     }
 
     private var queueHeaderBar: some View {
-        HStack(spacing: AppSpacing.sm) {
-            if let song = player.current {
-                Button {
-                    Haptics.selection()
-                    pane = .cover
-                } label: {
-                    HStack(spacing: AppSpacing.sm) {
-                        Artwork(url: song.thumbnailUrl)
-                            .frame(width: 44, height: 44)
-                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(song.title)
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(Color.white)
-                                .lineLimit(1)
-                            Text(song.artist)
-                                .font(.subheadline)
-                                .foregroundStyle(Color.white.opacity(0.70))
-                                .lineLimit(1)
+        VStack(spacing: AppSpacing.xs) {
+            HStack(spacing: AppSpacing.sm) {
+                if let song = player.current {
+                    Button {
+                        Haptics.selection()
+                        pane = .cover
+                    } label: {
+                        HStack(spacing: AppSpacing.sm) {
+                            Artwork(url: song.thumbnailUrl)
+                                .frame(width: 42, height: 42)
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
+                                )
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(song.title)
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(Color.white)
+                                    .lineLimit(1)
+                                Text(song.artist)
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(Color.white.opacity(0.68))
+                                    .lineLimit(1)
+                            }
+                            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                         }
-                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("\(song.title) by \(song.artist)"))
+                    .accessibilityHint("Returns to Now Playing")
+                } else {
+                    Text("Up Next")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Color.white)
+                    Spacer()
                 }
-                .buttonStyle(.plain)
-            } else {
-                Text("Up Next")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Color.white)
-                Spacer()
+
+                optionsMenu
             }
 
-            optionsMenu
+            Rectangle()
+                .fill(Color.white.opacity(0.08))
+                .frame(height: 0.5)
         }
-        .padding(.top, AppSpacing.sm)
-        .padding(.bottom, AppSpacing.xs)
+        .padding(.top, AppSpacing.xs)
     }
 
     private var sleepIsOn: Bool { player.sleepAt != nil || player.sleepAtSongEnd }
@@ -656,72 +674,96 @@ struct PlayerView: View {
     }
 
     private var bottomBar: some View {
-        HStack {
-            Spacer()
+        LiquidGlassContainer(spacing: AppSpacing.sm) {
+            HStack(spacing: AppSpacing.sm) {
+                HStack(spacing: 2) {
+                    Button {
+                        Haptics.selection()
+                        pane = pane == .lyrics ? .cover : .lyrics
+                    } label: {
+                        Image(systemName: pane == .lyrics ? "quote.bubble.fill" : "quote.bubble")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(pane == .lyrics ? Color.white : Color.white.opacity(0.70))
+                            .frame(width: 44, height: 34)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(pane == .lyrics ? Color.white.opacity(0.24) : Color.clear)
+                            )
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(PlayerPressButtonStyle(scale: 0.92))
+                    .accessibilityLabel("Lyrics")
+                    .accessibilityHint("Shows or hides the lyrics")
+                    .accessibilityValue(pane == .lyrics ? "Selected" : "Not selected")
+                    .accessibilityIdentifier("now-playing-lyrics")
 
-            Button {
-                Haptics.selection()
-                pane = pane == .lyrics ? .cover : .lyrics
-            } label: {
-                Image(systemName: pane == .lyrics ? "quote.bubble.fill" : "quote.bubble")
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(pane == .lyrics ? Color.white : Color.white.opacity(0.62))
-                    .frame(width: 34, height: 34)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(pane == .lyrics ? Color.white.opacity(0.22) : Color.clear)
-                    )
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(PlayerPressButtonStyle(scale: 0.9))
-            .accessibilityLabel("Lyrics")
-            .accessibilityHint("Shows or hides the lyrics")
-            .accessibilityValue(pane == .lyrics ? "Selected" : "Not selected")
-            .accessibilityIdentifier("now-playing-lyrics")
+                    Image(systemName: "airplayaudio")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.70))
+                        .frame(width: 44, height: 34)
+                        .contentShape(Capsule())
+                        .accessibilityHidden(true)
+                        .overlay {
+                            AirPlayButton(activeTint: .white)
+                                .frame(width: 44, height: 34)
+                                .opacity(0.02)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("AirPlay")
+                                .accessibilityHint("Choose speakers, headphones, or AirPlay devices")
+                                .accessibilityAddTraits(.isButton)
+                                .accessibilityIdentifier("now-playing-airplay")
+                        }
 
-            Spacer()
-
-            Image(systemName: "airplayaudio")
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.62))
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-                .accessibilityHidden(true)
-                .overlay {
-                    AirPlayButton(activeTint: .white)
-                        .frame(width: 44, height: 44)
-                        .opacity(0.02)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("AirPlay")
-                        .accessibilityHint("Choose speakers, headphones, or AirPlay devices")
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityIdentifier("now-playing-airplay")
+                    Button {
+                        Haptics.selection()
+                        pane = pane == .queue ? .cover : .queue
+                    } label: {
+                        Image(systemName: "list.bullet")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(pane == .queue ? Color.white : Color.white.opacity(0.70))
+                            .frame(width: 44, height: 34)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(pane == .queue ? Color.white.opacity(0.24) : Color.clear)
+                            )
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(PlayerPressButtonStyle(scale: 0.92))
+                    .accessibilityLabel(pane == .queue ? "Now Playing" : "Queue")
+                    .accessibilityValue(pane == .queue ? "Queue shown" : "Now Playing shown")
+                    .accessibilityIdentifier("now-playing-queue")
                 }
+                .padding(3)
+                .liquidGlass(in: Capsule(), interactive: true)
+                .adaptiveAnimation(.spring(response: 0.28, dampingFraction: 0.85), value: pane, reduceMotion: reduceMotion)
 
-            Spacer()
+                Spacer()
 
-            Button {
-                Haptics.selection()
-                pane = pane == .queue ? .cover : .queue
-            } label: {
-                Image(systemName: "list.bullet")
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(pane == .queue ? Color.white : Color.white.opacity(0.62))
-                    .frame(width: 34, height: 34)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(pane == .queue ? Color.white.opacity(0.22) : Color.clear)
-                    )
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                Button {
+                    Haptics.selection()
+                    activeSheet = .djConfig
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 14, weight: .semibold))
+                            .symbolEffect(.pulse, isActive: djSession.isGenerating)
+                        Text("DJ")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .foregroundStyle(djSession.isActive ? Color.white : Color.white.opacity(0.82))
+                    .padding(.horizontal, 14)
+                    .frame(height: 40)
+                }
+                .liquidGlass(
+                    in: Capsule(),
+                    tint: djSession.isActive ? activeTint.opacity(0.42) : nil,
+                    interactive: true
+                )
+                .buttonStyle(PlayerPressButtonStyle(scale: 0.92))
+                .accessibilityLabel(djSession.isActive ? "DJ, Active" : "DJ")
+                .accessibilityHint("Opens DJ controls")
+                .accessibilityIdentifier("now-playing-dj")
             }
-            .buttonStyle(PlayerPressButtonStyle(scale: 0.9))
-            .accessibilityLabel(pane == .queue ? "Now Playing" : "Queue")
-            .accessibilityValue(pane == .queue ? "Queue shown" : "Now Playing shown")
-            .accessibilityIdentifier("now-playing-queue")
-
-            Spacer()
         }
     }
 }
@@ -746,7 +788,10 @@ private struct PlayerSeekBar: View {
     let tint: Color
     let repeatSection: ClosedRange<Double>?
     let repeatSectionEnabled: Bool
-    var showMusicHaptics: Bool = false
+    var musicHapticsSupported: Bool = false
+    var musicHapticsEnabled: Bool = false
+    var musicHapticsActive: Bool = false
+    var onToggleMusicHaptics: (() -> Void)? = nil
 
     var body: some View {
         ProgressReader { progress in
@@ -821,18 +866,34 @@ private struct PlayerSeekBar: View {
                 }
                 .font(.caption2.monospacedDigit().weight(.medium))
 
-                if showMusicHaptics {
-                    HStack(spacing: 4) {
-                        Image(systemName: "apple.haptics.and.music.note")
-                            .font(.system(size: 10, weight: .semibold))
-                        Text("Music Haptics")
-                            .font(.caption2.weight(.semibold))
+                if musicHapticsSupported {
+                    Button {
+                        Haptics.selection()
+                        onToggleMusicHaptics?()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: musicHapticsEnabled ? "apple.haptics.and.music.note" : "apple.haptics.and.music.note.slash")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text("Music Haptics")
+                                .font(.caption2.weight(.semibold))
+                        }
+                        .foregroundStyle(
+                            musicHapticsEnabled
+                                ? (musicHapticsActive ? Color.white : Color.white.opacity(0.84))
+                                : Color.white.opacity(0.50)
+                        )
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
                     }
-                    .foregroundStyle(Color.white.opacity(0.68))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color.white.opacity(0.12), in: Capsule())
-                    .accessibilityLabel("Music Haptics active")
+                    .liquidGlass(
+                        in: Capsule(),
+                        tint: musicHapticsEnabled ? (musicHapticsActive ? tint.opacity(0.45) : Color.white.opacity(0.16)) : nil,
+                        interactive: true
+                    )
+                    .buttonStyle(PlayerPressButtonStyle(scale: 0.94))
+                    .accessibilityLabel("Music Haptics")
+                    .accessibilityValue(musicHapticsEnabled ? (musicHapticsActive ? "On, active" : "On") : "Off")
+                    .accessibilityHint("Toggles Music Haptics on or off")
                 }
             }
         }
@@ -966,10 +1027,20 @@ struct QueuePane: View {
                 if !manuallyQueued.isEmpty {
                     Section {
                         ForEach(manuallyQueued, id: \.offset) { item in
-                            SongRow(song: item.song) {
-                                player.jump(to: player.index + 1 + item.offset)
-                            }
+                            QueueRow(
+                                song: item.song,
+                                onTap: {
+                                    Haptics.selection()
+                                    player.jump(to: player.index + 1 + item.offset)
+                                },
+                                onRemove: {
+                                    Haptics.impact(.light)
+                                    player.remove(at: IndexSet(integer: item.offset))
+                                }
+                            )
                             .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+                            .listRowSeparatorTint(Color.white.opacity(0.08))
                         }
                         .onDelete { localOffsets in
                             let mapped = IndexSet(localOffsets.map { manuallyQueued[$0].offset })
@@ -980,15 +1051,20 @@ struct QueuePane: View {
                             move(within: manuallyQueued, from: localSource, to: localDestination)
                         }
                     } header: {
-                        HStack {
-                            Label("Manually Queued", systemImage: "text.insert")
+                        HStack(spacing: 6) {
+                            Label("Queued", systemImage: "text.insert")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(AppTheme.textAccent)
                             Spacer()
                             Text("\(manuallyQueued.count)")
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(AppTheme.subtle)
+                                .font(.caption2.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(Color.white.opacity(0.65))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Color.white.opacity(0.10), in: Capsule())
                         }
+                        .textCase(nil)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 4, trailing: 0))
                     }
                 }
 
@@ -1003,10 +1079,20 @@ struct QueuePane: View {
                         .listRowSeparator(.hidden)
                     } else {
                         ForEach(autoplayUpcoming, id: \.offset) { item in
-                            SongRow(song: item.song) {
-                                player.jump(to: player.index + 1 + item.offset)
-                            }
+                            QueueRow(
+                                song: item.song,
+                                onTap: {
+                                    Haptics.selection()
+                                    player.jump(to: player.index + 1 + item.offset)
+                                },
+                                onRemove: {
+                                    Haptics.impact(.light)
+                                    player.remove(at: IndexSet(integer: item.offset))
+                                }
+                            )
                             .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+                            .listRowSeparatorTint(Color.white.opacity(0.08))
                         }
                         .onDelete { localOffsets in
                             let mapped = IndexSet(localOffsets.map { autoplayUpcoming[$0].offset })
@@ -1018,24 +1104,30 @@ struct QueuePane: View {
                         }
                     }
                 } header: {
-                    HStack {
-                        Text(manuallyQueued.isEmpty ? "Up Next" : "Up Next / Autoplay")
+                    HStack(spacing: 8) {
+                        Text(manuallyQueued.isEmpty ? "Up Next" : "Autoplay")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(AppTheme.subtle)
+                            .foregroundStyle(Color.white.opacity(0.65))
                         Spacer()
-                        Toggle("Autoplay", isOn: Binding(get: { player.autoplay }, set: { player.autoplay = $0 }))
-                            .labelsHidden()
-                            .accessibilityLabel("Autoplay")
-                            .tint(AppTheme.accent)
-                        Text("Autoplay")
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.subtle)
-                            .accessibilityHidden(true)
+                        HStack(spacing: 6) {
+                            Text("Autoplay")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(Color.white.opacity(0.55))
+                                .accessibilityHidden(true)
+                            Toggle("Autoplay", isOn: Binding(get: { player.autoplay }, set: { player.autoplay = $0 }))
+                                .labelsHidden()
+                                .controlSize(.mini)
+                                .accessibilityLabel("Autoplay")
+                                .tint(AppTheme.accent)
+                        }
                     }
+                    .textCase(nil)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 4, trailing: 0))
                 }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .scrollIndicators(.hidden)
             .environment(\.editMode, $editMode)
         }
         .alert("Save Queue as Playlist", isPresented: $showingSavePlaylist) {
@@ -1052,6 +1144,14 @@ struct QueuePane: View {
     private var queueToolbar: some View {
         LiquidGlassContainer(spacing: AppSpacing.xs) {
             HStack(spacing: AppSpacing.xs) {
+                if !player.upNext.isEmpty {
+                    Text("\(player.upNext.count) Up Next")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(Color.white.opacity(0.60))
+                }
+
+                Spacer()
+
                 if player.canUndoQueue {
                     Button {
                         Haptics.impact(.light)
@@ -1059,15 +1159,13 @@ struct QueuePane: View {
                     } label: {
                         Label("Undo", systemImage: "arrow.uturn.backward")
                             .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
                     }
                     .liquidGlass(in: Capsule(), tint: AppTheme.accent.opacity(0.3), interactive: true)
                     .buttonStyle(PlayerPressButtonStyle(scale: 0.94))
                     .foregroundStyle(AppTheme.primaryText)
                 }
-
-                Spacer()
 
                 Button {
                     Haptics.selection()
@@ -1076,7 +1174,7 @@ struct QueuePane: View {
                     Text(editMode == .active ? "Done" : "Edit")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
+                        .padding(.vertical, 6)
                 }
                 .liquidGlass(in: Capsule(), interactive: true)
                 .buttonStyle(PlayerPressButtonStyle(scale: 0.94))
@@ -1110,15 +1208,15 @@ struct QueuePane: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.caption.weight(.bold))
                         .foregroundStyle(AppTheme.primaryText)
-                        .frame(width: 34, height: 34)
+                        .frame(width: 30, height: 30)
                 }
                 .liquidGlass(in: Circle(), interactive: true)
                 .accessibilityLabel("Queue options")
             }
         }
-        .padding(.vertical, 2)
+        .padding(.top, 2)
     }
 
     private func move(within section: [(offset: Int, song: Song)], from localSource: IndexSet, to localDestination: Int) {
@@ -1142,6 +1240,52 @@ struct QueuePane: View {
         guard !tracks.isEmpty else { return }
         library.createPlaylist(name, songs: tracks)
         Haptics.notification(.success)
+    }
+}
+
+private struct QueueRow: View {
+    let song: Song
+    let onTap: () -> Void
+    let onRemove: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: AppSpacing.sm) {
+                Artwork(url: song.thumbnailUrl)
+                    .frame(width: 42, height: 42)
+                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
+                    )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(song.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.white)
+                        .lineLimit(1)
+                    SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: .caption)
+                        .foregroundStyle(Color.white.opacity(0.62))
+                }
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button {
+                onTap()
+            } label: {
+                Label("Play Now", systemImage: "play.fill")
+            }
+            Button(role: .destructive) {
+                onRemove()
+            } label: {
+                Label("Remove from Queue", systemImage: "trash")
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(song.title) by \(song.artist)")
     }
 }
 

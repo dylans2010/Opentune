@@ -10,6 +10,8 @@ struct SingVocalLevelControl: View {
     var onOpenSingSettings: (() -> Void)? = nil
 
     @State private var dragLevel: Double?
+    @State private var lastSentLevel: Double = -1
+    @State private var lastSentTime: TimeInterval = 0
 
     private let pillWidth: CGFloat = 54
     private let pillHeight: CGFloat = 132
@@ -62,10 +64,12 @@ struct SingVocalLevelControl: View {
                 Rectangle()
                     .fill(Color.white)
                     .frame(height: fillHeight)
+                    .animation(nil, value: dragLevel)
 
                 singIcon(foreground: iconIsOnWhite ? Color.black.opacity(0.75) : Color.white)
                     .frame(height: height * 0.48)
                     .frame(maxWidth: .infinity, alignment: .center)
+                    .animation(nil, value: dragLevel)
             }
             .clipShape(Capsule(style: .continuous))
             .overlay(
@@ -77,16 +81,31 @@ struct SingVocalLevelControl: View {
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
-                        if dragLevel == nil { Haptics.selection() }
+                        if dragLevel == nil {
+                            Haptics.selection()
+                            lastSentLevel = player.singVocalLevel
+                            lastSentTime = 0
+                        }
                         let fraction = 1.0 - (value.location.y / max(height, 1))
                         let next = min(max(Double(fraction), 0), 1)
-                        dragLevel = next
-                        player.setSingVocalLevel(next)
+                        var transaction = Transaction()
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) {
+                            dragLevel = next
+                        }
+                        let now = Date.timeIntervalSinceReferenceDate
+                        if abs(next - lastSentLevel) >= 0.02, now - lastSentTime >= 0.03 {
+                            lastSentLevel = next
+                            lastSentTime = now
+                            player.setSingVocalLevel(next)
+                        }
                     }
                     .onEnded { value in
                         let fraction = 1.0 - (value.location.y / max(height, 1))
                         let next = min(max(Double(fraction), 0), 1)
                         player.setSingVocalLevel(next)
+                        lastSentLevel = -1
+                        lastSentTime = 0
                         dragLevel = nil
                     }
             )

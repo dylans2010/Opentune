@@ -44,6 +44,7 @@ struct RootView: View {
 
     private enum RootSheet: Identifiable {
         case player(lyrics: Bool)
+        case radio(RadioStation)
         case playlist(id: String)
         case transfer(OpenShareCenter.Presentation)
         case onboarding
@@ -52,6 +53,7 @@ struct RootView: View {
         var id: String {
             switch self {
             case .player: return "player"
+            case .radio(let station): return "radio-\(station.id)"
             case .playlist(let id): return "playlist-\(id)"
             case .transfer(let presentation): return "transfer-\(presentation.id.uuidString)"
             case .onboarding: return "onboarding"
@@ -152,7 +154,10 @@ struct RootView: View {
         }
         .tabViewStyle(.sidebarAdaptable)
         .tabViewBottomAccessory {
-            FloatingMiniPlayer(open: { activeSheet = .player(lyrics: false) })
+            FloatingMiniPlayer(
+                openPlayer: { activeSheet = .player(lyrics: false) },
+                openRadio: { station in activeSheet = .radio(station) }
+            )
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         .tint(AppTheme.accent)
@@ -180,6 +185,16 @@ struct RootView: View {
         case .player(let lyrics):
             PlayerView(initialPane: lyrics ? .lyrics : .cover)
                 .presentationDragIndicator(.visible)
+        case .radio(let station):
+            NavigationStack {
+                RadioNowPlayingView(station: station)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done") { activeSheet = nil }
+                        }
+                    }
+            }
+            .presentationDragIndicator(.visible)
         case .playlist(let id):
             RoutedStack {
                 LocalPlaylistView(id: id)
@@ -258,18 +273,30 @@ struct RootView: View {
 
 private struct FloatingMiniPlayer: View {
     @EnvironmentObject private var status: NowPlayingStatus
+    @ObservedObject private var radio = RadioPlaybackManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let open: () -> Void
+    let openPlayer: () -> Void
+    let openRadio: (RadioStation) -> Void
+
+    private var isVisible: Bool {
+        radio.station != nil || status.currentId != nil
+    }
 
     var body: some View {
         Group {
-            if status.currentId != nil {
-                MiniPlayer(open: open)
+            if let station = radio.station {
+                RadioMiniPlayer(station: station) {
+                    openRadio(station)
+                }
+                .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            } else if status.currentId != nil {
+                MiniPlayer(open: openPlayer)
                     .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: status.currentId != nil)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: isVisible)
     }
 }
 
@@ -307,31 +334,35 @@ struct MiniPlayer: View {
         if let song = player.current {
             VStack(spacing: 0) {
                 HStack(spacing: AppSpacing.sm) {
-                    HStack(spacing: AppSpacing.sm) {
-                        Artwork(url: song.thumbnailUrl, size: Art.row, corner: AppRadius.sm)
-                            .frame(width: 36, height: 36)
+                    ZStack(alignment: .leading) {
+                        HStack(spacing: AppSpacing.sm) {
+                            Artwork(url: song.thumbnailUrl, size: Art.row, corner: AppRadius.sm)
+                                .frame(width: 36, height: 36)
 
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(song.title)
-                                .font(AppType.songTitle)
-                                .foregroundStyle(AppTheme.primaryText)
-                                .lineLimit(1)
-                            SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: AppType.artist)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(song.title)
+                                    .font(AppType.songTitle)
+                                    .foregroundStyle(AppTheme.primaryText)
+                                    .lineLimit(1)
+                                SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: AppType.artist)
+                            }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .id(song.videoId)
+                        .offset(x: dragOffset)
+                        .opacity(1.0 - min(0.35, abs(dragOffset) / 160.0))
+                        .transition(
+                            reduceMotion
+                                ? .opacity
+                                : .asymmetric(
+                                    insertion: .move(edge: slideEdge).combined(with: .opacity),
+                                    removal: .move(edge: slideEdge == .trailing ? .leading : .trailing).combined(with: .opacity)
+                                )
+                        )
                     }
-                    .id(song.videoId)
-                    .offset(x: dragOffset)
-                    .opacity(1.0 - min(0.35, abs(dragOffset) / 140.0))
-                    .transition(
-                        reduceMotion
-                            ? .opacity
-                            : .asymmetric(
-                                insertion: .move(edge: slideEdge).combined(with: .opacity),
-                                removal: .move(edge: slideEdge == .trailing ? .leading : .trailing).combined(with: .opacity)
-                            )
-                    )
-
-                    Spacer(minLength: 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .clipped()
+                    .contentShape(Rectangle())
 
                     HStack(spacing: AppSpacing.xxs) {
                         Button {
@@ -357,7 +388,8 @@ struct MiniPlayer: View {
                         Button {
                             slideEdge = .trailing
                             Haptics.impact(.light)
-                            withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82)) {
+                            withAnimation(reduceMotion ? nil : .snappy(duration: 0.3, extraBounce: 0.04)) {
+                                dragOffset = 0
                                 player.next()
                             }
                         } label: {
@@ -387,17 +419,26 @@ struct MiniPlayer: View {
             }
             .clipped()
             .contentShape(Rectangle())
-            .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82), value: song.videoId)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.3, extraBounce: 0.04), value: song.videoId)
+            .onChange(of: song.videoId) { _, _ in
+                dragOffset = 0
+            }
             .onTapGesture {
                 Haptics.selection()
                 open()
             }
             .gesture(
-                DragGesture(minimumDistance: 16)
+                DragGesture(minimumDistance: 10)
                     .onChanged { value in
                         guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                        let clamped = max(-90, min(90, value.translation.width * 0.45))
-                        dragOffset = clamped
+                        let clamped = max(-110, min(110, value.translation.width * 0.6))
+                        if reduceMotion {
+                            dragOffset = clamped
+                        } else {
+                            withAnimation(.interactiveSpring(response: 0.2, dampingFraction: 0.88)) {
+                                dragOffset = clamped
+                            }
+                        }
                     }
                     .onEnded { value in
                         let horizontal = value.translation.width
@@ -405,27 +446,27 @@ struct MiniPlayer: View {
                         let predictedHorizontal = value.predictedEndTranslation.width
 
                         if vertical < -30 && abs(vertical) > abs(horizontal) {
-                            withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.82)) {
+                            withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
                                 dragOffset = 0
                             }
                             Haptics.selection()
                             open()
-                        } else if horizontal < -50 || predictedHorizontal < -80 {
+                        } else if horizontal < -45 || predictedHorizontal < -80 {
                             slideEdge = .trailing
                             Haptics.impact(.light)
-                            withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82)) {
+                            withAnimation(reduceMotion ? nil : .snappy(duration: 0.3, extraBounce: 0.04)) {
                                 dragOffset = 0
                                 player.next()
                             }
-                        } else if horizontal > 50 || predictedHorizontal > 80 {
+                        } else if horizontal > 45 || predictedHorizontal > 80 {
                             slideEdge = .leading
                             Haptics.impact(.light)
-                            withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82)) {
+                            withAnimation(reduceMotion ? nil : .snappy(duration: 0.3, extraBounce: 0.04)) {
                                 dragOffset = 0
                                 player.previous()
                             }
                         } else {
-                            withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.82)) {
+                            withAnimation(reduceMotion ? nil : .snappy(duration: 0.26)) {
                                 dragOffset = 0
                             }
                         }

@@ -95,15 +95,6 @@ struct AppearanceView: View {
                 NavigationLink(value: SettingsDestination.about) {
                     Label("About", systemImage: "info.circle")
                 }
-                NavigationLink(value: SettingsDestination.checkForUpdates) {
-                    Label("Check for Updates", systemImage: "arrow.triangle.2.circlepath")
-                }
-                NavigationLink(value: SettingsDestination.feedback) {
-                    Label("Send Feedback", systemImage: "envelope")
-                }
-                NavigationLink(value: SettingsDestination.diagnostics) {
-                    Label("Diagnostics", systemImage: "stethoscope")
-                }
             }
         }
         .navigationTitle("Settings")

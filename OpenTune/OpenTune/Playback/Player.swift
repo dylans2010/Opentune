@@ -1442,6 +1442,87 @@ final class Player: ObservableObject {
         library.saveSession(state)
     }
 
+    struct PlaybackSnapshot: Sendable {
+        let queueState: QueueState
+        let repeatMode: RepeatMode
+        let position: Double
+        let wasPlaying: Bool
+    }
+
+    func snapshotPlaybackState() -> PlaybackSnapshot? {
+        guard !queueState.isEmpty, queueState.current != nil else { return nil }
+        return PlaybackSnapshot(
+            queueState: queueState,
+            repeatMode: repeatMode,
+            position: max(0, precisePosition),
+            wasPlaying: isPlaying || playbackIntent
+        )
+    }
+
+    func restorePlaybackState(_ snapshot: PlaybackSnapshot?) {
+        cancelCrossfade()
+        radioTask?.cancel()
+        radioTask = nil
+        radioAdvancePending = false
+        pendingRadioSeedVideoId = nil
+        pendingRadioSeedPosition = 0
+
+        guard let snapshot, !snapshot.queueState.isEmpty, snapshot.queueState.current != nil else {
+            loadTask?.cancel()
+            prefetchTask?.cancel()
+            stallRecoveryTask?.cancel()
+            stallRecoveryTask = nil
+            endLoadBackgroundTask()
+            finishListening(.stopped)
+            playbackIntent = false
+            audioEnginePlayer.stop()
+            isUsingAudioEngine = false
+            player.pause()
+            player.replaceCurrentItem(with: nil)
+            resourceLoader = nil
+            queueState = QueueState()
+            isPlaying = false
+            isBuffering = false
+            position = 0
+            duration = 0
+            durationSource = .none
+            syncNowPlayingState()
+            return
+        }
+
+        let previousVideoId = current?.videoId
+        queueState = snapshot.queueState
+        repeatMode = snapshot.repeatMode
+
+        var restoredPosition = max(0, snapshot.position)
+        if let song = queueState.current {
+            let catalogDuration = Double(song.durationMs) / 1000
+            if catalogDuration > 0 {
+                if restoredPosition >= catalogDuration - 1 {
+                    restoredPosition = 0
+                } else {
+                    restoredPosition = min(restoredPosition, max(0, catalogDuration - 2))
+                }
+            }
+        }
+
+        if previousVideoId == snapshot.queueState.current?.videoId,
+           isUsingAudioEngine || player.currentItem != nil {
+            if abs(precisePosition - restoredPosition) > 1.0 {
+                seek(to: restoredPosition)
+            }
+            if snapshot.wasPlaying, !isPlaying {
+                toggle()
+            } else if !snapshot.wasPlaying, isPlaying {
+                pause()
+            }
+            queueChanged()
+        } else {
+            load(autoplay: snapshot.wasPlaying, seekTo: restoredPosition)
+            saveSession()
+        }
+    }
+
     func restoreSession() {
         guard let state = library.loadSession(),
               !state.queue.isEmpty,
@@ -1674,7 +1755,7 @@ final class Player: ObservableObject {
         streamNeedsReload = false
         currentISRC = nil
         playbackIntent = play
-        pendingRestoreSeek = (!play && (initialPosition ?? 0) > 0) ? initialPosition : nil
+        pendingRestoreSeek = (initialPosition ?? 0) > 0 ? initialPosition : nil
         Task { await BackgroundWorkCoordinator.shared.setPlaybackState(active: play, starting: play) }
         replayGainTask?.cancel()
         currentReplayGain = nil
