@@ -39,18 +39,19 @@ public final class RecommendationsCoordinator: ObservableObject {
         GlobalCacheManager.shared.register(RecommendationCache.shared)
     }
 
-    /// Full launch wiring: registers the cache and attaches the library
-    /// store the Core system builds its local taste profile from. The
-    /// engine registry needs no wiring here: the built-in catalog engine is
-    /// registered by `MusicRecommendationsSystem` itself, and concrete
-    /// engines (including a native on-device engine, when it lands) are
-    /// registered with the system through `register(_:)` by whoever owns
-    /// them — never as a placeholder for an engine that does not exist yet.
+    /// Full launch wiring: registers the cache, attaches the library
+    /// store the Core system builds its local taste profile from, and
+    /// registers the default engine set (five Swift engines plus the
+    /// native C taste engine) with the system. The built-in catalog
+    /// engine is registered by `MusicRecommendationsSystem` itself.
     public func start(library: Library) {
         start()
         let store = library.intelligenceStore
         Task {
             await MusicRecommendationsSystem.shared.attach(store: store)
+            for engine in RecommendationEngines.default(libraryStore: store) {
+                await MusicRecommendationsSystem.shared.register(engine)
+            }
         }
     }
 }

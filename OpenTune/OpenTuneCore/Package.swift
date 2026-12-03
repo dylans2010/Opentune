@@ -16,7 +16,18 @@ let package = Package(
         .package(url: "https://github.com/weichsel/ZIPFoundation.git", .upToNextMinor(from: "0.9.21")),
     ],
     targets: [
-        .target(name: "OpenTuneCore", dependencies: [.product(name: "ZIPFoundation", package: "ZIPFoundation")]),
-        .testTarget(name: "OpenTuneCoreTests", dependencies: ["OpenTuneCore"]),
+        // Native C recommendation scorer (no dependencies, no I/O — see
+        // Sources/CNativeRecommendations). SwiftPM C-target layout:
+        // sources in Sources/CNativeRecommendations, public headers in
+        // Sources/CNativeRecommendations/include/CNativeRecommendations.
+        .target(name: "CNativeRecommendations", path: "Sources/CNativeRecommendations", publicHeadersPath: "include"),
+        .target(
+            name: "OpenTuneCore",
+            dependencies: [
+                "CNativeRecommendations",
+                .product(name: "ZIPFoundation", package: "ZIPFoundation"),
+            ]
+        ),
+        .testTarget(name: "OpenTuneCoreTests", dependencies: ["OpenTuneCore", "CNativeRecommendations"]),
     ]
 )
