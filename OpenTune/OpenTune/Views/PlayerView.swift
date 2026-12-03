@@ -676,6 +676,28 @@ struct PlayerView: View {
         .accessibilityIdentifier(id)
     }
 
+    private var hapticsButton: some View {
+        let supported = haptics.isSupported
+        let enabled = supported && haptics.isEnabled
+        return Button {
+            Haptics.selection()
+            haptics.isEnabled.toggle()
+        } label: {
+            Image(systemName: enabled ? "apple.haptics.and.music.note" : "apple.haptics.and.music.note.slash")
+                .font(.system(size: 21, weight: .semibold))
+                .foregroundStyle(enabled ? Color.white : Color.white.opacity(supported ? 0.67 : 0.35))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+                .liquidGlass(in: Circle(), tint: enabled ? activeTint : nil, interactive: true)
+        }
+        .buttonStyle(PlayerPressButtonStyle())
+        .disabled(!supported)
+        .accessibilityLabel("Music Haptics")
+        .accessibilityValue(Text(haptics.isEnabled ? String(localized: "On") : String(localized: "Off")))
+        .accessibilityHint(supported ? Text("Turns Music Haptics on or off") : Text("This device doesn't support haptics"))
+        .accessibilityIdentifier("now-playing-haptics")
+    }
+
     private var bottomBar: some View {
         HStack(spacing: 0) {
             transportButton(pane == .lyrics ? "quote.bubble.fill" : "quote.bubble", size: 21,
@@ -701,6 +723,9 @@ struct PlayerView: View {
                         .accessibilityAddTraits(.isButton)
                         .accessibilityIdentifier("now-playing-airplay")
                 }
+                .frame(maxWidth: .infinity)
+
+            hapticsButton
                 .frame(maxWidth: .infinity)
 
             transportButton(pane == .queue ? "list.bullet.rectangle.fill" : "list.bullet", size: 21,

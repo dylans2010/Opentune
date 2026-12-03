@@ -286,6 +286,7 @@ public final class MusicHapticsManager: ObservableObject {
 
     private func willEnterForeground() {
         isForeground = true
+        if timelineFailure == .backgrounded { timelineFailure = nil }
         reevaluate()
     }
 
@@ -327,17 +328,13 @@ public final class MusicHapticsManager: ObservableObject {
             finish(.none, reason: systemReason)
             return
         }
-        guard isForeground else {
-            finish(.none, reason: .backgrounded)
-            return
-        }
         guard player.isPlaying else {
             finish(.none, reason: timeline == nil ? timelineFailure : nil)
             return
         }
         guard let timeline else {
             prepareTimeline(for: song)
-            finish(.none, reason: timelineFailure ?? .preparing)
+            finish(.none, reason: timelineFailure ?? (isForeground ? .preparing : .backgrounded))
             return
         }
         if timelinePlayer.start(events: timeline) {
@@ -360,11 +357,14 @@ public final class MusicHapticsManager: ObservableObject {
         let videoId = song.videoId
         let localFile = library.offline(videoId)?.url
         let allowStream = analyzesStreamedSongs
+        let foreground = isForeground
         timelineTask = Task { [weak self] in
             var failure: MusicHapticsUnavailableReason?
             var events = await HapticTimelineStore.shared.cached(videoId)
             if events == nil {
-                if localFile != nil {
+                if !foreground {
+                    failure = .backgrounded
+                } else if localFile != nil {
                     events = await HapticTimelineStore.shared.timeline(for: videoId, localFile: localFile)
                     if events == nil { failure = .analysisFailed }
                 } else if !allowStream || song.isLocalTrack {

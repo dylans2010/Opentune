@@ -75,7 +75,7 @@ struct HapticsSettingsSection: View {
         case .appDisabled: return String(localized: "Music Haptics is off.")
         case .nothingPlaying: return String(localized: "Play a song to feel it.")
         case .preparing: return String(localized: "Getting haptics ready for this song…")
-        case .backgrounded: return String(localized: "Paused while OpenTune is in the background.")
+        case .backgrounded: return String(localized: "Not ready yet — haptics start when OpenTune returns to the foreground.")
         case .streamingOnCellular: return String(localized: "Streamed songs are analyzed on Wi-Fi. Download this song to feel it now.")
         case .noLocalAudio: return String(localized: "Download this song, or include streamed songs below.")
         case .analysisFailed: return String(localized: "This song's audio couldn't be analyzed.")
