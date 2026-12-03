@@ -100,7 +100,7 @@ private struct ReplayHeadline: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(AppTheme.subtle)
             Text(StatFormat.duration(summary.totals.listenedMs))
-                .font(.system(.largeTitle, design: .rounded).weight(.bold).monospacedDigit())
+                .font(.largeTitle.weight(.bold).monospacedDigit())
                 .foregroundStyle(AppTheme.primaryText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -140,7 +140,7 @@ struct ReplayShareCard: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(StatFormat.duration(summary.totals.listenedMs))
-                    .font(.system(size: 64, weight: .heavy, design: .rounded))
+                    .font(.system(size: 64, weight: .heavy, design: .default))
                 Text("\(StatFormat.plays(summary.totals.plays)) · \(summary.uniqueSongs.formatted()) songs · \(summary.uniqueArtists.formatted()) artists")
                     .font(.system(size: 18, weight: .medium))
                     .opacity(0.9)

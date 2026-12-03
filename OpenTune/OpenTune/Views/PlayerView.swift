@@ -24,13 +24,6 @@ struct PlayerView: View {
     @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.30, dampingFraction: 0.88)))
     private var dismissalDrag: CGFloat = 0
     @State private var activeSheet: PlayerSheet?
-    @State private var motionEditor = MotionArtworkEditorModel()
-    @State private var motionTarget: MotionArtworkTarget?
-
-    private struct MotionTargetSync: Hashable {
-        let videoId: String?
-        let picking: Bool
-    }
 
     private enum PlayerSheet: Identifiable {
         case audioSettings
@@ -95,6 +88,7 @@ struct PlayerView: View {
                 artworkURL: artworkURL,
                 primary: currentPalette?.primary,
                 secondary: currentPalette?.secondary,
+                highlight: currentPalette?.highlight,
                 style: background,
                 animated: animatedBackground
             )
@@ -139,15 +133,6 @@ struct PlayerView: View {
         .onReceive(NotificationCenter.default.publisher(for: .openTuneShowLyrics)) { _ in
             pane = .lyrics
         }
-        .onChange(
-            of: MotionTargetSync(videoId: player.current?.videoId, picking: motionEditor.showsPhotos || motionEditor.showsFiles),
-            initial: true
-        ) { _, sync in
-            guard !sync.picking else { return }
-            let target = player.current.map(MotionArtworkTarget.song)
-            motionTarget = target?.keys.isEmpty == false ? target : nil
-        }
-        .motionArtworkEditor(motionEditor, target: motionTarget)
         .environment(\.openRoute) { route in
             activeSheet = .route(route)
         }
@@ -220,8 +205,18 @@ struct PlayerView: View {
 
                 if player.current == nil && pane == .cover {
                     emptyPlayer
+                    HStack {
+                        Spacer()
+                        djToggleButton
+                    }
+                    .padding(.bottom, tight ? 0 : 4)
                 } else if player.current == nil {
                     paneContent
+                    HStack {
+                        Spacer()
+                        djToggleButton
+                    }
+                    .padding(.bottom, tight ? 0 : 4)
                 } else if pane == .cover {
                     if dynamicTypeSize.isAccessibilitySize {
                         ScrollView {
@@ -280,6 +275,12 @@ struct PlayerView: View {
                     }
                     .scrollIndicators(.hidden)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            if player.current == nil {
+                HStack {
+                    Spacer()
+                    djToggleButton
                 }
             }
         }
@@ -445,13 +446,6 @@ struct PlayerView: View {
                     }
                     SongOfflineMenuItems(song: song) {
                         activeSheet = .editInfo(song.videoId)
-                    }
-                    if let motionTarget {
-                        Menu {
-                            MotionArtworkMenuItems(model: motionEditor, target: motionTarget)
-                        } label: {
-                            Label("Motion Artwork", systemImage: "livephoto")
-                        }
                     }
                 }
 
@@ -629,16 +623,6 @@ struct PlayerView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
                 }
-
-                if motionEditor.isProcessing {
-                    Label("Preparing motion artwork…", systemImage: "livephoto.play")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.white.opacity(0.85))
-                        .padding(.horizontal, AppSpacing.sm)
-                        .padding(.vertical, 6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
-                }
             }
         }
     }
@@ -743,7 +727,62 @@ struct PlayerView: View {
                 pane = pane == .queue ? .cover : .queue
             }
             .frame(maxWidth: .infinity)
+
+            djToggleButton
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
+    }
+
+    private var djToggleButton: some View {
+        let isOn = djSession.isActive
+        let isBusy = djSession.isGenerating
+
+        return Button {
+            Haptics.selection()
+            if isOn || isBusy {
+                djSession.stop()
+            } else {
+                djSession.start()
+            }
+        } label: {
+            HStack(spacing: 4) {
+                if isBusy && !isOn {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .tint(.white)
+                } else {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                Text("DJ")
+                    .font(.caption.weight(.bold))
+            }
+            .foregroundStyle(isOn ? Color.black.opacity(0.9) : Color.white.opacity(0.88))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(isOn ? activeTint : Color.white.opacity(0.14))
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(isOn ? Color.clear : Color.white.opacity(0.18), lineWidth: 0.5)
+            )
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PlayerPressButtonStyle())
+        .contextMenu {
+            Button {
+                activeSheet = .djConfig
+            } label: {
+                Label("Configure DJ", systemImage: "slider.horizontal.3")
+            }
+        }
+        .accessibilityLabel("DJ")
+        .accessibilityValue(isBusy ? Text("Starting") : isOn ? Text("On") : Text("Off"))
+        .accessibilityHint("Double tap to turn DJ on or off. Long press to configure DJ.")
+        .accessibilityIdentifier("now-playing-dj")
     }
 }
 
@@ -907,6 +946,7 @@ private struct PlayerBackdrop: View {
     let artworkURL: String?
     let primary: Color?
     let secondary: Color?
+    let highlight: Color?
     let style: String
     let animated: Bool
 
@@ -922,14 +962,80 @@ private struct PlayerBackdrop: View {
         animated && !reduceMotion && scenePhase == .active && !ProcessInfo.processInfo.isLowPowerModeEnabled
     }
 
+    private var tintStrength: Double {
+        // Scale around default 0.6 so default is already vivid (1.0),
+        // while still responding to the Appearance tint intensity slider.
+        let intensity = AppearanceStore.shared.backdropTintIntensity
+        return min(1.25, max(0.35, 0.35 + (intensity / 0.6) * 0.65))
+    }
+
+    private func boostedColor(
+        _ color: Color?,
+        fallback: Color,
+        saturationScale: CGFloat = 1.4,
+        minSaturation: CGFloat = 0.55,
+        brightnessRange: ClosedRange<CGFloat> = 0.42...0.78
+    ) -> Color {
+        guard let color else { return fallback }
+        var hue: CGFloat = 0
+        var saturation: CGFloat = 0
+        var brightness: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard UIColor(color).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) else {
+            return color
+        }
+        guard saturation > 0.08 else {
+            let clampedBrightness = min(max(brightness, brightnessRange.lowerBound * 0.6), brightnessRange.upperBound * 0.65)
+            return Color(hue: Double(hue), saturation: Double(saturation), brightness: Double(clampedBrightness))
+        }
+        let boostedSaturation = min(1.0, max(saturation * saturationScale, minSaturation))
+        let clampedBrightness = min(max(brightness, brightnessRange.lowerBound), brightnessRange.upperBound)
+        return Color(hue: Double(hue), saturation: Double(boostedSaturation), brightness: Double(clampedBrightness))
+    }
+
     var body: some View {
+        let strength = tintStrength
+        let baseTop = boostedColor(
+            highlight ?? primary,
+            fallback: Color(white: 0.16),
+            saturationScale: 1.45,
+            minSaturation: 0.62,
+            brightnessRange: 0.46...0.76
+        )
+        let baseMid = boostedColor(
+            primary ?? highlight,
+            fallback: Color(white: 0.11),
+            saturationScale: 1.4,
+            minSaturation: 0.55,
+            brightnessRange: 0.34...0.64
+        )
+        let baseBottom = boostedColor(
+            secondary ?? primary ?? highlight,
+            fallback: Color(white: 0.06),
+            saturationScale: 1.35,
+            minSaturation: 0.50,
+            brightnessRange: 0.22...0.40
+        )
+        let glowPrimary = boostedColor(
+            highlight ?? primary,
+            fallback: baseTop,
+            saturationScale: 1.55,
+            minSaturation: 0.72,
+            brightnessRange: 0.55...0.88
+        )
+        let glowSecondary = boostedColor(
+            secondary ?? highlight,
+            fallback: baseMid,
+            saturationScale: 1.55,
+            minSaturation: 0.72,
+            brightnessRange: 0.52...0.86
+        )
+
         ZStack {
-            if style == "amoled" {
-                Color.black
-            } else if reduceTransparency {
+            if style == "amoled" || reduceTransparency {
                 Color.black
             } else {
-                Color(white: 0.024)
+                Color(white: 0.03)
 
                 if style == "artwork", imageURL == artworkURL, let image {
                     Color.clear
@@ -938,31 +1044,58 @@ private struct PlayerBackdrop: View {
                                 .resizable()
                                 .interpolation(.high)
                                 .scaledToFill()
-                                .scaleEffect(drifting ? 1.20 : 1.10)
+                                .scaleEffect(drifting ? 1.24 : 1.12)
+                                .saturation(1.45)
+                                .contrast(1.08)
                         }
                         .clipped()
-                        .opacity(0.24)
+                        .opacity(0.55)
                         .transition(.opacity)
                 }
 
                 LinearGradient(
+                    stops: [
+                        .init(color: baseTop.opacity(min(1.0, 0.88 * strength)), location: 0.0),
+                        .init(color: baseMid.opacity(min(1.0, 0.78 * strength)), location: 0.48),
+                        .init(color: baseBottom.opacity(min(1.0, 0.90 * strength)), location: 1.0)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+
+                RadialGradient(
                     colors: [
-                        (primary ?? Color(white: 0.14)).opacity(0.72),
-                        (primary ?? Color(white: 0.09)).opacity(0.36),
-                        Color.black.opacity(0.62)
+                        glowPrimary.opacity(min(0.85, 0.56 * strength)),
+                        glowPrimary.opacity(min(0.45, 0.22 * strength)),
+                        .clear
+                    ],
+                    center: drifting ? UnitPoint(x: 0.24, y: 0.22) : UnitPoint(x: 0.34, y: 0.28),
+                    startRadius: 20,
+                    endRadius: 420
+                )
+
+                RadialGradient(
+                    colors: [
+                        glowSecondary.opacity(min(0.85, 0.54 * strength)),
+                        glowSecondary.opacity(min(0.45, 0.20 * strength)),
+                        .clear
+                    ],
+                    center: drifting ? UnitPoint(x: 0.78, y: 0.66) : UnitPoint(x: 0.66, y: 0.56),
+                    startRadius: 20,
+                    endRadius: 380
+                )
+
+                // Subtle contrast scrim so white titles, lyrics, and controls stay crisp
+                // without washing out the artwork colors.
+                LinearGradient(
+                    stops: [
+                        .init(color: Color.black.opacity(0.14), location: 0.0),
+                        .init(color: Color.black.opacity(0.16), location: 0.52),
+                        .init(color: Color.black.opacity(0.40), location: 1.0)
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-
-                if let secondary {
-                    RadialGradient(
-                        colors: [secondary.opacity(0.19), .clear],
-                        center: UnitPoint(x: 0.61, y: 0.48),
-                        startRadius: 10,
-                        endRadius: 250
-                    )
-                }
             }
         }
         .ignoresSafeArea()

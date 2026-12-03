@@ -69,7 +69,7 @@ final class MotionArtworkManager: ObservableObject {
         case missing
     }
 
-    private let providers: [any MotionArtworkProvider] = [MotionArtworkUserStore.shared, MotionArtworkEmbeddedProvider()]
+    private let providers: [any MotionArtworkProvider] = [MotionArtworkEmbeddedProvider(), MotionArtworkRemoteProvider()]
     private var presenters: [UUID] = []
     private var resolved: [String: Resolution] = [:]
     private var inFlight: [String: Task<MotionArtworkAsset?, Never>] = [:]
@@ -135,7 +135,8 @@ final class MotionArtworkManager: ObservableObject {
 
     func asset(for request: MotionArtworkRequest) async -> MotionArtworkAsset? {
         let preference = preference
-        guard animatedBackgroundEnabled, preference.isEnabled, !request.keys.isEmpty || request.localFileName != nil else { return nil }
+        guard animatedBackgroundEnabled, preference.isEnabled,
+              !request.keys.isEmpty || request.localFileName != nil || (request.title != nil && request.artist != nil) else { return nil }
         let id = request.id
         switch resolved[id] {
         case .found(let asset): return asset
@@ -165,25 +166,8 @@ final class MotionArtworkManager: ObservableObject {
         return asset
     }
 
-    func hasUserArtwork(keys: [String]) async -> Bool {
-        await MotionArtworkUserStore.shared.hasArtwork(keys: keys)
-    }
-
-    func addUserArtwork(from source: URL, keys: [String], title: String) async throws {
-        let rendition = try await BackgroundWorkCoordinator.shared.run(lane: .artwork, priority: .userRequested) {
-            try await MotionArtworkProcessor.makeRendition(from: source)
-        }
-        if Task.isCancelled {
-            rendition.discard()
-            throw CancellationError()
-        }
-        try await MotionArtworkUserStore.shared.install(rendition, keys: keys, title: title)
-        assetsChanged()
-    }
-
-    func removeUserArtwork(keys: [String]) async throws {
-        guard try await MotionArtworkUserStore.shared.remove(keys: keys) else { return }
-        assetsChanged()
+    func clearNowPlaying() {
+        nowPlayingSong = nil
     }
 
     func preferenceChanged() {
@@ -277,7 +261,7 @@ final class MotionArtworkManager: ObservableObject {
         if let cached = nowPlayingArtwork, cached.id == asset.artworkID { return cached.artwork }
         let artwork = Self.makeAnimatedArtwork(id: asset.artworkID, video: asset.videoURL, preview: preview)
         nowPlayingArtwork = (asset.artworkID, artwork)
-        if asset.source == .embedded {
+        if asset.source == .embedded || asset.source == .remote {
             let pinned: Set<String> = [asset.id]
             Task { await MotionArtworkCache.shared.setPinned(pinned) }
         }

@@ -1,134 +1,433 @@
 {
-  "sourceLanguage": "en",
-  "strings": {
-    "": {},
-    "%@ %@ link": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$@ %2$@ link"
+  "sourceLanguage" : "en",
+  "strings" : {
+    "" : {
+
+    },
+    "-0.25s" : {
+
+    },
+    "%.1f s before the end" : {
+
+    },
+    "%.1f s crossfade" : {
+
+    },
+    "%.1f s crossfade · %.1f s overlap" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$.1f s crossfade · %2$.1f s overlap"
           }
         }
       }
     },
-    "%@ (%lld)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$@ (%2$lld)"
+    "%.1f s fade" : {
+
+    },
+    "%.1f s in" : {
+
+    },
+    "%.1f s overlap" : {
+
+    },
+    "%@" : {
+
+    },
+    "%@ – %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ – %2$@"
           }
         }
       }
     },
-    "%@ holds one playlist per file, so %lld files are saved in one folder.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$@ holds one playlist per file, so %2$lld files are saved in one folder."
+    "%@ — %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ — %2$@"
           }
         }
       }
     },
-    "%@ of %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$@ of %2$@"
+    "%@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@"
           }
         }
       }
     },
-    "%@ s": {},
-    "%@ — %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$@ — %2$@"
+    "%@ · %@ · boost needs a processed source" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@ · boost needs a processed source"
           }
         }
       }
     },
-    "%@ • %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$@ • %2$@"
+    "%@ · %@ · limited by peak" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@ · limited by peak"
           }
         }
       }
     },
-    "%@ • %@ on device": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$@ • %2$@ on device"
+    "%@ · %@ songs · %@ artists" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@ songs · %3$@ artists"
           }
         }
       }
     },
-    "%@ • %lld %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$@ • %2$lld %3$@"
+    "%@ · %@ songs · %@ artists · %@ days" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@ songs · %3$@ artists · %4$@ days"
           }
         }
       }
     },
-    "%@, %lld songs. %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$@, %2$lld songs. %3$@"
+    "%@ · %lld %@ still queued" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$lld %3$@ still queued"
           }
         }
       }
     },
-    "%@: %@ by %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$@: %2$@ by %3$@"
+    "%@ (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (%2$@)"
           }
         }
       }
     },
-    "%lld": {},
-    "%lld %@ • %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$lld %2$@ • %3$@"
+    "%@ (edited)" : {
+
+    },
+    "%@ • %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ • %2$@"
           }
         }
       }
     },
-    "%lld duplicate tracks detected": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld duplicate track detected"
+    "%@ • %@ • %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ • %2$@ • %3$@"
+          }
+        }
+      }
+    },
+    "%@ • %@ stored offline" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ • %2$@ stored offline"
+          }
+        }
+      }
+    },
+    "%@ • Device Sync" : {
+
+    },
+    "%@ artists" : {
+
+    },
+    "%@ by %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ by %2$@"
+          }
+        }
+      }
+    },
+    "%@ days" : {
+
+    },
+    "%@ days with listening" : {
+
+    },
+    "%@ different songs" : {
+
+    },
+    "%@ fades out over %.1f seconds while %@ fades in, overlapping for %.1f seconds" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ fades out over %2$.1f seconds while %3$@ fades in, overlapping for %4$.1f seconds"
+          }
+        }
+      }
+    },
+    "%@ has no songs to play." : {
+
+    },
+    "%@ in the 30 days before" : {
+
+    },
+    "%@ is not in any of your playlists." : {
+
+    },
+    "%@ less than last week" : {
+
+    },
+    "%@ less than the previous period" : {
+
+    },
+    "%@ listened" : {
+
+    },
+    "%@ more than last week" : {
+
+    },
+    "%@ more than the previous period" : {
+
+    },
+    "%@ of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@"
+          }
+        }
+      }
+    },
+    "%@ of %@ used" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@ used"
+          }
+        }
+      }
+    },
+    "%@ of all plays" : {
+
+    },
+    "%@ of listening" : {
+
+    },
+    "%@ on %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ on %2$@"
+          }
+        }
+      }
+    },
+    "%@ plays recorded before detailed tracking are counted as plays but have no listening time." : {
+
+    },
+    "%@ recently played" : {
+
+    },
+    "%@ recorded listens" : {
+
+    },
+    "%@ s" : {
+
+    },
+    "%@ songs" : {
+
+    },
+    "%@ songs · %@ artists · %@ first-time songs" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ songs · %2$@ artists · %3$@ first-time songs"
+          }
+        }
+      }
+    },
+    "%@ songs heard for the first time" : {
+
+    },
+    "%@ station%@. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ station%2$@. %3$@"
+          }
+        }
+      }
+    },
+    "%@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "%@, %@, available offline" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@, available offline"
+          }
+        }
+      }
+    },
+    "%@, %lld days with listening" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$lld days with listening"
+          }
+        }
+      }
+    },
+    "%@, %lld songs. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$lld songs. %3$@"
+          }
+        }
+      }
+    },
+    "%@, album by %@, %@ recently played" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, album by %2$@, %3$@ recently played"
+          }
+        }
+      }
+    },
+    "%@, new artists" : {
+
+    },
+    "%@, new songs" : {
+
+    },
+    "%@: %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: %2$@, %3$@"
+          }
+        }
+      }
+    },
+    "%@." : {
+
+    },
+    "%lld" : {
+
+    },
+    "%lld / %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld / %2$lld"
+          }
+        }
+      }
+    },
+    "%lld %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld %2$@"
+          }
+        }
+      }
+    },
+    "%lld active • %lld queued" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld active • %2$lld queued"
+          }
+        }
+      }
+    },
+    "%lld cached item%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld cached item%2$@"
+          }
+        }
+      }
+    },
+    "%lld days" : {
+
+    },
+    "%lld days running" : {
+
+    },
+    "%lld days with a play" : {
+
+    },
+    "%lld duplicate tracks detected" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld duplicate track detected"
                 }
               },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld duplicate tracks detected"
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld duplicate tracks detected"
                 }
               }
             }
@@ -136,23 +435,30 @@
         }
       }
     },
-    "%lld kbps": {},
-    "%lld matching lines": {},
-    "%lld minutes": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld minute"
+    "%lld kbps" : {
+
+    },
+    "%lld LUFS" : {
+
+    },
+    "%lld matching lines" : {
+
+    },
+    "%lld minutes" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minute"
                 }
               },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld minutes"
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minutes"
                 }
               }
             }
@@ -160,56 +466,90 @@
         }
       }
     },
-    "%lld new suggestions — tap to choose": {},
-    "%lld of %lld selected": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$lld of %2$lld selected"
+    "%lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld"
           }
         }
       }
     },
-    "%lld of %lld songs": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$lld of %2$lld songs"
+    "%lld percent" : {
+
+    },
+    "%lld playlists" : {
+
+    },
+    "%lld playlists • %lld liked" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld playlists • %2$lld liked"
           }
         }
       }
     },
-    "%lld playlists": {},
-    "%lld playlists, %lld songs": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$lld playlists, %2$lld songs"
+    "%lld playlists • %lld tracks" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld playlists • %2$lld tracks"
           }
         }
       }
     },
-    "%lld seconds": {},
-    "%lld selected": {},
-    "%lld songs": {
-      "comment": "Number of songs; pluralized in the string catalog",
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld song"
+    "%lld playlists • %lld tracks restored" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld playlists • %2$lld tracks restored"
+          }
+        }
+      }
+    },
+    "%lld seconds" : {
+
+    },
+    "%lld selected" : {
+
+    },
+    "%lld settings applied." : {
+
+    },
+    "%lld settings were skipped and your current values were kept." : {
+
+    },
+    "%lld song%@ skipped — the translation language isn't installed on this device." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld song%2$@ skipped — the translation language isn't installed on this device."
+          }
+        }
+      }
+    },
+    "%lld songs" : {
+      "comment" : "Number of songs; pluralized in the string catalog",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld song"
                 }
               },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld songs"
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld songs"
                 }
               }
             }
@@ -217,1008 +557,5070 @@
         }
       }
     },
-    "%lld songs still need a decision. Importing now leaves them out and keeps them in Unmatched Music.": {},
-    "%lld to review": {},
-    "%lld%%": {},
-    "%llds": {},
-    "+0.25s": {},
-    ", pitch preserved": {},
-    "-0.25s": {},
-    "15 minutes": {},
-    "30 minutes": {},
-    "45 minutes": {},
-    "60 minutes": {},
-    "A complete OpenTune backup (likes, playlists, folders, history and settings data) you can restore from Library › Import Backup.": {},
-    "A song you choose goes back into “%@” at position %lld.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "A song you choose goes back into “%1$@” at position %2$lld."
+    "%lld tracks" : {
+
+    },
+    "%lld tracks could not be restored." : {
+
+    },
+    "%lld Up Next" : {
+
+    },
+    "%lld. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld. %2$@"
           }
         }
       }
     },
-    "A title column is required. With a playlist column, each distinct value becomes its own playlist.": {},
-    "AMOLED black": {},
-    "About": {},
-    "About %@ remaining": {},
-    "Accent color": {},
-    "Accept": {},
-    "Accept All Suggested (%lld)": {},
-    "Accepted": {},
-    "Action": {},
-    "Active": {},
-    "Adaptive stream (HLS)": {},
-    "Add %@": {},
-    "Add Rule": {},
-    "Add to Playlist": {},
-    "Add to playlist": {},
-    "Add to queue": {},
-    "Adding to your library…": {},
-    "Additional Music Services": {},
-    "Additional music services": {},
-    "Adjust lyrics timing": {},
-    "Album": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "%lld%%" : {
+
     },
-    "Album artwork": {},
-    "Album artwork for %@ by %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Album artwork for %1$@ by %2$@"
+    "%lld%% Left" : {
+
+    },
+    "%lld%% Right" : {
+
+    },
+    "%lldh/%lldm • %lld evict" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lldh/%2$lldm • %3$lld evict"
           }
         }
       }
     },
-    "Albums": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "•" : {
+
     },
-    "All": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "+ Add Color" : {
+
     },
-    "All Library Songs": {},
-    "All Playlists": {},
-    "All rules (AND)": {},
-    "All songs": {},
-    "Allow Access to Apple Music": {},
-    "Also Like My Liked Songs in OpenTune": {},
-    "Animated Backdrop": {},
-    "Animated backgrounds": {},
-    "Any rule (OR)": {},
-    "Appearance": {},
-    "Appearance & Settings": {},
-    "Apple Intelligence": {},
-    "Apple Music access is managed by iOS. To turn it off, open Settings › OpenTune and switch off Media & Apple Music.": {},
-    "Apple Music library playlists": {},
-    "Apple frameworks": {},
-    "Apply": {},
-    "Artist": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "+0.25s" : {
+
     },
-    "Artists": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "◦" : {
+
     },
-    "Artwork": {},
-    "Artwork blur": {},
-    "Artwork-based colors": {},
-    "At end of song": {},
-    "Attribution": {},
-    "Audio": {},
-    "Audio Pipeline": {},
-    "Audio output": {},
-    "Auto": {},
-    "Automatic": {},
-    "Autoplay": {},
-    "Autoplay similar songs": {},
-    "Awaiting Review": {},
-    "Awaiting review": {},
-    "Back": {},
-    "Back Up Entire Library": {},
-    "Bitrate": {},
-    "Bold": {},
-    "Bring Your Music": {},
-    "Bring playlists and favorites from other services into your OpenTune library. Songs are matched against OpenTune's catalog; anything uncertain waits for your review.": {},
-    "Bring your playlists to OpenTune": {},
-    "Browse LRCLIB Versions": {},
-    "Build": {},
-    "Bypassed": {},
-    "CSV (spreadsheet)": {},
-    "CSV Columns": {},
-    "CSV, JSON, TXT, M3U/M3U8, PLS, XSPF or an Apple Music / iTunes library XML.": {},
-    "CSV, JSON, TXT, M3U/M3U8, PLS, XSPF, or an Apple Music / iTunes library XML. Files are read on this device.": {},
-    "CSV, M3U, XSPF, JSON and text files": {},
-    "Can't be matched": {},
-    "Cancel": {},
-    "Cancel Transfer": {},
-    "Cancel this transfer?": {},
-    "Cancelled": {},
-    "Category": {},
-    "Cellular quality": {},
-    "Change Column Mapping": {},
-    "Change Cover": {},
-    "Changes apply everywhere this track appears in your library. The audio file isn't modified.": {},
-    "Check These Lines": {},
-    "Choose": {},
-    "Choose Different Version": {},
-    "Choose File…": {},
-    "Choose Playlists": {},
-    "Choose Spotify Export (ZIP or JSON)…": {},
-    "Choose a Source": {},
-    "Choose a local plain-text LRC file for this track": {},
-    "Choose a playlist to add this song to.": {},
-    "Choose another source.": {},
-    "Choose from Files": {},
-    "Choose from Photos": {},
-    "Choose speakers, headphones, or AirPlay devices": {},
-    "Choose “Spotify data export” in Transfer Music and pick the ZIP, or share it to OpenTune.": {},
-    "Choose…": {},
-    "Chosen": {},
-    "Chosen manually": {},
-    "Clean Up Storage": {},
-    "Clean up orphaned files": {},
-    "Clear": {},
-    "Clear Downloads": {},
-    "Clear History": {},
-    "Clear Searches": {},
-    "Clear all downloaded songs?": {},
-    "Clear all downloads": {},
-    "Clear listening history": {},
-    "Clear listening history?": {},
-    "Clear prompt": {},
-    "Clear recent searches": {},
-    "Clear recent searches?": {},
-    "Clear search": {},
-    "Close": {},
-    "Close lyrics search": {},
-    "Close player": {},
-    "Codec": {},
-    "Collections": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "1 day" : {
+
     },
-    "Column %lld": {},
-    "Comparison": {},
-    "Completed": {},
-    "Confirm the request from the email Spotify sends you.": {},
-    "Connect": {},
-    "Connected": {},
-    "Connected Services": {},
-    "Connected over Wi-Fi": {},
-    "Connected over cellular": {},
-    "Connected services can be disconnected in the Transfer Center.": {},
-    "Constrained": {},
-    "Continue": {},
-    "Couldn't Change Cover": {},
-    "Couldn't Open": {},
-    "Couldn't Undo": {},
-    "Couldn't Update": {},
-    "Couldn't Update Track": {},
-    "Couldn't translate these lyrics: %@": {},
-    "Cover": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "1 day running" : {
+
     },
-    "Cover artwork": {},
-    "Create": {},
-    "Create a separate playlist": {},
-    "Crossfade": {},
-    "Crossfade curve": {},
-    "Crossfade duration": {},
-    "Daily": {
-      "comment": "Dynamic label resolved at runtime",
-      "extractionState": "manual"
+    "1 track" : {
+
     },
-    "Dark": {},
-    "Date": {},
-    "Date Added": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "2:30 – 5 min" : {
+
     },
-    "Default sleep timer": {},
-    "Delete": {},
-    "Delete Folder": {},
-    "Delete Imported File": {},
-    "Delete Playlist": {},
-    "Delete this playlist?": {},
-    "Delivery": {},
-    "Description": {},
-    "Deselect All": {},
-    "Destination": {},
-    "Details": {},
-    "Device": {},
-    "Diagnostics": {},
-    "Disconnect": {},
-    "Disconnect Spotify": {},
-    "Disconnect Spotify?": {},
-    "Discover": {},
-    "Discovery & Intelligence": {},
-    "Done": {},
-    "Double tap to like or unlike": {},
-    "Double tap to play": {},
-    "Double tap to toggle selection": {},
-    "Double-tap to jump to this line": {},
-    "Double-tap to open full player, or swipe left or right to change track": {},
-    "Download": {},
-    "Download All": {},
-    "Download Failed": {},
-    "Download all": {},
-    "Download over Wi-Fi only": {},
-    "Downloaded": {},
-    "Downloaded songs": {},
-    "Downloading %lld…": {},
-    "Downloading, %lld percent": {},
-    "Downloads": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "15 minutes" : {
+
     },
-    "Downloads & Storage": {},
-    "Duplicate": {},
-    "Duplicate Playlist": {},
-    "Duplicates": {},
-    "Duration": {},
-    "Duration (sec)": {},
-    "E": {},
-    "Edit": {},
-    "Edit Description": {},
-    "Edit Info": {},
-    "Edit Smart Playlist": {},
-    "Enable personalization in Settings to see custom mixes and smart collections.": {},
-    "End of Song": {},
-    "Equalizer": {},
-    "Equalizer & Audio": {},
-    "Equalizer & Audio Effects": {},
-    "Equalizer and audio settings": {},
-    "Equalizer processing": {},
-    "Exact match": {},
-    "Expensive": {},
-    "Explicit": {},
-    "Export Backup": {},
-    "Export Playlists": {},
-    "Export Selected as CSV": {},
-    "Export as CSV": {},
-    "Export library backup (JSON)": {},
-    "Exported %lld playlists.": {},
-    "Export…": {},
-    "Failed": {},
-    "Favorite": {},
-    "Favorites": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "30 minutes" : {
+
     },
-    "Favorites added": {},
-    "Field": {},
-    "Files no longer referenced by your library were removed.": {},
-    "Files, Links & Text": {},
-    "Filter and highlight matching lines": {},
-    "Find Duplicates": {},
-    "Find a Match": {},
-    "Finished": {},
-    "Finished %@ after %@ of work.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Finished %1$@ after %2$@ of work."
+    "45 minutes" : {
+
+    },
+    "60 minutes" : {
+
+    },
+    "A backup holds your playlists, likes, history and settings. It stays on this device until you share it." : {
+
+    },
+    "A backup holds your settings and your library (playlists and liked songs). Audio files are included only if you turn that on — they can be large, so metadata-only is the default." : {
+
+    },
+    "A day counts once you play at least one track for 30 seconds or half its length." : {
+
+    },
+    "A peak limiter keeps boosted audio below full scale." : {
+
+    },
+    "A printable summary with top lists and definitions" : {
+
+    },
+    "A profile assigned to an output device is applied automatically when audio moves to that device." : {
+
+    },
+    "About" : {
+
+    },
+    "About 15 songs" : {
+
+    },
+    "About 30 songs" : {
+
+    },
+    "About 50 songs" : {
+
+    },
+    "About 100 songs" : {
+
+    },
+    "About These Lyrics" : {
+
+    },
+    "Accent Color" : {
+
+    },
+    "Active" : {
+
+    },
+    "Active Background Tasks" : {
+
+    },
+    "Active Batches" : {
+
+    },
+    "Active on Your Other Devices" : {
+
+    },
+    "Activity" : {
+
+    },
+    "Adaptive stream (HLS)" : {
+
+    },
+    "Adapts when you skip, like, or ask for more or less of something" : {
+
+    },
+    "Add" : {
+
+    },
+    "Add %@" : {
+
+    },
+    "Add %@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Add %1$@ to %2$@"
           }
         }
       }
     },
-    "First Played (Discovered)": {},
-    "Folder Name": {},
-    "Folders": {},
-    "Font": {},
-    "For downloaded and imported songs when crossfade is off.": {},
-    "Format": {},
-    "Freed %@.": {},
-    "From the Source": {},
-    "Gapless playback": {},
-    "General": {},
-    "Genre": {},
-    "Go to album": {},
-    "Go to artist": {},
-    "Good afternoon": {
-      "comment": "Dynamic label resolved at runtime",
-      "extractionState": "manual"
+    "Add all %lld songs" : {
+
     },
-    "Good evening": {
-      "comment": "Dynamic label resolved at runtime",
-      "extractionState": "manual"
+    "Add Color" : {
+
     },
-    "Good morning": {
-      "comment": "Dynamic label resolved at runtime",
-      "extractionState": "manual"
+    "Add Label" : {
+
     },
-    "Gradient": {},
-    "Grid": {},
-    "Grid View": {},
-    "Haptic feedback": {},
-    "High": {},
-    "History": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "Add Session to Queue" : {
+
     },
-    "History entries": {},
-    "How to export from Apple Music": {},
-    "How to get your Spotify data export": {},
-    "ISRC": {},
-    "Import .lrc File": {},
-    "Import Audio Files": {},
-    "Import Backup": {},
-    "Import LRC lyrics file": {},
-    "Import Local Audio": {},
-    "Import a CSV Export Instead": {},
-    "Import an Apple Music Export Instead": {},
-    "Import from Another Service…": {},
-    "Import from Apple Music, Spotify, a link or a file.": {},
-    "Import from File": {},
-    "Import from Playlist Link": {},
-    "Import from Text": {},
-    "Import into This Playlist…": {},
-    "Import to Library": {},
-    "Imported": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "Add Songs" : {
+
     },
-    "Imported File": {},
-    "Imported Music": {},
-    "Imported Playlists": {},
-    "In Library": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "Add to %@" : {
+
     },
-    "In Progress": {},
-    "Inactive": {},
-    "Instrumental": {},
-    "Instrumental break": {},
-    "Interface": {},
-    "Interrupted": {},
-    "Interrupted — resume to continue": {},
-    "Its current songs are replaced. You can undo the import afterwards.": {},
-    "JSON": {},
-    "Keep Descriptions": {},
-    "Keep Going": {},
-    "Keep Playlist Names": {},
-    "Keep Repeated Songs": {},
-    "Keep Song Order": {},
-    "Keep imported playlists in a folder": {},
-    "Keep pitch": {},
-    "Keep pitch when changing speed": {},
-    "Keep the pitch": {},
-    "LRCLIB": {},
-    "Language": {},
-    "Large": {},
-    "Last Played": {},
-    "Late night": {
-      "comment": "Dynamic label resolved at runtime",
-      "extractionState": "manual"
+    "Add to favorites" : {
+
     },
-    "Layout": {},
-    "Let Me Review Uncertain Matches": {},
-    "Library": {},
-    "Library Albums": {},
-    "Library backup exported.": {},
-    "Library layout": {},
-    "Library options": {},
-    "Licenses": {},
-    "Light": {},
-    "Like": {},
-    "Like song": {},
-    "Liked": {},
-    "Liked Songs": {},
-    "Liked songs": {},
-    "Limited": {},
-    "List": {},
-    "List View": {},
-    "Listening Statistics": {},
-    "Listening history powers statistics, recommendations, smart playlists and collections. It stays on this device.": {},
-    "Load My Apple Music Playlists": {},
-    "Load My Spotify Playlists": {},
-    "Load Playlist": {},
-    "Loading": {},
-    "Loading lyrics": {},
-    "Loading lyrics…": {},
-    "Loading playlist %lld of %lld: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Loading playlist %1$lld of %2$lld: %3$@"
+    "Add to Library" : {
+
+    },
+    "Add to playlist" : {
+
+    },
+    "Add to Playlist" : {
+
+    },
+    "Add to queue" : {
+
+    },
+    "Added %@" : {
+
+    },
+    "Adds a few related songs from outside this list" : {
+
+    },
+    "Adjust Synchronization" : {
+
+    },
+    "Advanced" : {
+
+    },
+    "AirPlay" : {
+
+    },
+    "album" : {
+
+    },
+    "Album" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "Album artwork" : {
+
+    },
+    "Album artwork for %@ by %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Album artwork for %1$@ by %2$@"
           }
         }
       }
     },
-    "Loading playlists": {},
-    "Loading playlists…": {},
-    "Local file": {},
-    "Loudness": {},
-    "Loudness Normalization": {},
-    "Loudness normalization": {},
-    "Low": {},
-    "Lyrics": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "Album mode needs an album ReplayGain tag or %lld measured songs from the album; this song uses its own loudness until then." : {
+
     },
-    "Lyrics Out of Sync": {},
-    "Lyrics Versions": {},
-    "Lyrics come from LRCLIB, a free community database. Pick another version, fix the timing here, or correct the lyrics on LRCLIB.": {},
-    "Lyrics couldn't be found for this track.": {},
-    "Lyrics from %@": {},
-    "Lyrics from LRCLIB": {},
-    "Lyrics options": {},
-    "Lyrics preview": {},
-    "Lyrics text size": {},
-    "M3U8 playlist": {},
-    "Manage": {},
-    "Manually Queued": {},
-    "Match": {},
-    "Matched": {},
-    "Matching": {},
-    "Matching progress": {},
-    "Matching songs…": {},
-    "Matching stops. Nothing has been added to your library yet.": {},
-    "Matching “%@”": {},
-    "Medium": {},
-    "Merge into existing": {},
-    "Merged": {},
-    "Missing or Incomplete Lyrics": {},
-    "Mono Audio": {},
-    "Monospace": {},
-    "Monthly": {
-      "comment": "Dynamic label resolved at runtime",
-      "extractionState": "manual"
+    "Albums" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
     },
-    "More options": {},
-    "More options for %@": {},
-    "Most Played": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "Alignment" : {
+
     },
-    "Move playlists and liked songs from Apple Music, Spotify, a playlist link, a file or a pasted list into OpenTune. You review anything OpenTune isn't sure about before it's added.": {},
-    "Move to Folder": {},
-    "Music Services": {},
-    "Name": {},
-    "Name Conflicts": {},
-    "Needs Access": {},
-    "Needs Review": {},
-    "Needs review": {},
-    "Network": {},
-    "New": {},
-    "New Folder": {},
-    "New Name": {},
-    "New Playlist": {},
-    "New Smart Playlist": {},
-    "New playlist": {},
-    "Next Track": {},
-    "Next track": {},
-    "No %@ data yet.": {},
-    "No lyrics available": {},
-    "No orphaned files found.": {},
-    "No partner API access: Soundiiz's public import tool and TuneMyMusic don't offer an API OpenTune can use for your account. You can export from them to CSV and import the file here.": {},
-    "No playlists in this folder": {},
-    "No playlists were found.": {},
-    "No queue history yet": {},
-    "No songs found for “%@”.": {},
-    "No songs were found in the text. Put one song per line, like “Artist - Title”.": {},
-    "No tracks in your library matched that prompt yet.": {},
-    "No transfers yet": {},
-    "No unmatched music": {},
-    "None": {},
-    "None of These (Keep in Unmatched Music)": {},
-    "None of the chosen playlists has the same name as one in your library.": {},
-    "Not Available": {},
-    "Not Found": {},
-    "Not Now": {},
-    "Not found": {},
-    "Not matched yet": {},
-    "Not reported": {},
-    "Notes": {},
-    "Nothing here.": {},
-    "Now Playing": {},
-    "Now playing: %@ by %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Now playing: %1$@ by %2$@"
+    "All" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "All Genres" : {
+
+    },
+    "All Regions" : {
+
+    },
+    "All Time" : {
+
+    },
+    "Allow Explicit Songs" : {
+
+    },
+    "Allow explicit tracks" : {
+
+    },
+    "Amber" : {
+
+    },
+    "Analyse Waveform, Tempo and Beats" : {
+
+    },
+    "Analysing…" : {
+
+    },
+    "Animated Backdrop" : {
+
+    },
+    "Animated backgrounds" : {
+
+    },
+    "Any" : {
+
+    },
+    "Any language" : {
+
+    },
+    "App" : {
+
+    },
+    "App Icon" : {
+
+    },
+    "Appearance" : {
+
+    },
+    "Apple frameworks" : {
+
+    },
+    "Apple Intelligence" : {
+
+    },
+    "Apple Intelligence may help turn your description into catalogue searches. It never invents songs." : {
+
+    },
+    "Apple Intelligence models aren't available on this device right now." : {
+
+    },
+    "Apple Music Haptics" : {
+
+    },
+    "Apple Translation" : {
+
+    },
+    "Apple Translation translates lyrics with the system's on-device translation languages." : {
+
+    },
+    "Applies across the app, widgets, and Live Activities immediately." : {
+
+    },
+    "Apply" : {
+
+    },
+    "Apply to this Session" : {
+
+    },
+    "Arctic" : {
+
+    },
+    "Arrows compare positions with %@." : {
+
+    },
+    "Artist" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "Artist Insights" : {
+
+    },
+    "Artist options" : {
+
+    },
+    "Artist Page" : {
+
+    },
+    "Artist variety" : {
+
+    },
+    "artists" : {
+
+    },
+    "Artists" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "Artwork" : {
+
+    },
+    "Artwork & Surfaces" : {
+
+    },
+    "Artwork blur" : {
+
+    },
+    "Artwork Corners" : {
+
+    },
+    "Artwork shadow" : {
+
+    },
+    "Artwork-based colors" : {
+
+    },
+    "Ask for music" : {
+
+    },
+    "Ask for Music" : {
+
+    },
+    "Audio" : {
+
+    },
+    "Audio Effects" : {
+
+    },
+    "Audio Pipeline" : {
+
+    },
+    "Aurora" : {
+
+    },
+    "Auto" : {
+
+    },
+    "Automatic" : {
+
+    },
+    "Automatic · %.1f s crossfade" : {
+
+    },
+    "Automatic collage from the songs you add" : {
+
+    },
+    "Automatic downloads also wait during Low Power Mode, when the device is hot, and when free space is low. In the background they continue only when iOS grants background time." : {
+
+    },
+    "Automatic preparation" : {
+
+    },
+    "Automatic Preparation" : {
+
+    },
+    "Automatic preset" : {
+
+    },
+    "Automatic Removal" : {
+
+    },
+    "Automatic Transitions" : {
+
+    },
+    "Automatic transitions would play these songs normally — they are too short to overlap." : {
+
+    },
+    "Automatically keeps music you are likely to play available offline. Off unless you turn it on." : {
+
+    },
+    "Autoplay" : {
+
+    },
+    "Autoplay similar songs" : {
+
+    },
+    "Available" : {
+
+    },
+    "Available for this song" : {
+
+    },
+    "Available offline" : {
+
+    },
+    "Avoid This Artist" : {
+
+    },
+    "Back" : {
+
+    },
+    "Back to For You" : {
+
+    },
+    "Back Up" : {
+
+    },
+    "Back Up Entire Library" : {
+
+    },
+    "Backdrop & Tint" : {
+
+    },
+    "Backdrop Blur" : {
+
+    },
+    "Background" : {
+
+    },
+    "Background Studio" : {
+
+    },
+    "Backup & Restore" : {
+
+    },
+    "Backup from %@" : {
+
+    },
+    "Backup ready" : {
+
+    },
+    "Backups are ZIP files created by OpenTune. The file is checked before anything is imported, and a bad file is rejected without changing your library." : {
+
+    },
+    "Badge Tint" : {
+
+    },
+    "Balance" : {
+
+    },
+    "Balanced" : {
+
+    },
+    "Based on listening recorded since %@." : {
+
+    },
+    "Bass +%lld" : {
+
+    },
+    "Bass and treble are shelving filters at 110 Hz and 8 kHz. Vocal Presence lifts the 3 kHz range of the centre (mid) channel, where lead vocals usually sit; it doesn't isolate voices." : {
+
+    },
+    "Batches" : {
+
+    },
+    "Before detailed tracking" : {
+
+    },
+    "BETA" : {
+
+    },
+    "Biggest Day" : {
+
+    },
+    "Bitrate" : {
+
+    },
+    "Blue" : {
+
+    },
+    "Bold" : {
+
+    },
+    "Both" : {
+
+    },
+    "Bottom" : {
+
+    },
+    "Boundaries" : {
+
+    },
+    "Bring Your Music" : {
+
+    },
+    "Browse" : {
+
+    },
+    "Browse LRCLIB Versions" : {
+
+    },
+    "Build" : {
+
+    },
+    "Built only from %@ verified on this device. Nothing here needs a connection." : {
+
+    },
+    "Bypass All Effects" : {
+
+    },
+    "Bypassed" : {
+
+    },
+    "Cache & Background Engine" : {
+
+    },
+    "Cache & Storage" : {
+
+    },
+    "Cache Categories" : {
+
+    },
+    "Cache size" : {
+
+    },
+    "Cache Storage" : {
+
+    },
+    "Cache Working Set" : {
+
+    },
+    "Cached stems" : {
+
+    },
+    "Camera is not available on this device." : {
+
+    },
+    "Cancel" : {
+
+    },
+    "Cancel All" : {
+
+    },
+    "Cancel backup" : {
+
+    },
+    "Cancel Download" : {
+
+    },
+    "Cancel generation" : {
+
+    },
+    "Cancelled" : {
+
+    },
+    "Card Style" : {
+
+    },
+    "Cassette" : {
+
+    },
+    "Category" : {
+
+    },
+    "Cellular quality" : {
+
+    },
+    "Centre" : {
+
+    },
+    "Change cover" : {
+
+    },
+    "Change Cover" : {
+
+    },
+    "Change Mood" : {
+
+    },
+    "Changes apply everywhere this track appears in your library. The audio file isn't modified." : {
+
+    },
+    "Changes below apply to every transition." : {
+
+    },
+    "Changes below are saved for this pair only and used whenever these two songs play in this order." : {
+
+    },
+    "Chart" : {
+
+    },
+    "Check Again" : {
+
+    },
+    "Check for Updates" : {
+
+    },
+    "Check Now" : {
+
+    },
+    "Checking GitHub for updates…" : {
+
+    },
+    "Checking language support…" : {
+
+    },
+    "Checking your library" : {
+
+    },
+    "Checking…" : {
+
+    },
+    "Choose a backup file to restore" : {
+
+    },
+    "Choose a Backup File…" : {
+
+    },
+    "Choose a Different File" : {
+
+    },
+    "Choose Cover Photo" : {
+
+    },
+    "Choose Different Version" : {
+
+    },
+    "Choose from 25 custom app icons. Changes take effect immediately on supported devices." : {
+
+    },
+    "Choose from Files" : {
+
+    },
+    "Choose from Photos" : {
+
+    },
+    "Choose Playlists" : {
+
+    },
+    "Choose speakers, headphones, or AirPlay devices" : {
+
+    },
+    "Choose Standard or Intelligent Shuffle" : {
+
+    },
+    "Classic" : {
+
+    },
+    "Clear" : {
+
+    },
+    "Clear %@" : {
+
+    },
+    "Clear %lld Saved Song Transitions" : {
+
+    },
+    "Clear All Disposable Caches" : {
+
+    },
+    "Clear all disposable caches?" : {
+
+    },
+    "Clear all stored translations?" : {
+
+    },
+    "Clear Cache" : {
+
+    },
+    "Clear Data" : {
+
+    },
+    "Clear Date Range" : {
+
+    },
+    "Clear Disposable Caches" : {
+
+    },
+    "Clear Finished Queue History" : {
+
+    },
+    "Clear History" : {
+
+    },
+    "Clear listening history" : {
+
+    },
+    "Clear listening history & reset recommendations" : {
+
+    },
+    "Clear listening history & reset recommendations?" : {
+
+    },
+    "Clear listening history?" : {
+
+    },
+    "Clear Log" : {
+
+    },
+    "Clear playback log" : {
+
+    },
+    "Clear prompt" : {
+
+    },
+    "Clear Queue" : {
+
+    },
+    "Clear recent searches" : {
+
+    },
+    "Clear recent searches?" : {
+
+    },
+    "Clear search" : {
+
+    },
+    "Clear Searches" : {
+
+    },
+    "Clear Sing Cache" : {
+
+    },
+    "Clear the persisted playback log?" : {
+
+    },
+    "Clear translation cache" : {
+
+    },
+    "Clipping Protection" : {
+
+    },
+    "Close" : {
+
+    },
+    "Close player" : {
+
+    },
+    "Close Search" : {
+
+    },
+    "Cobalt" : {
+
+    },
+    "Codec" : {
+
+    },
+    "Collections" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "Color Scheme" : {
+
+    },
+    "Colors" : {
+
+    },
+    "Column" : {
+
+    },
+    "Coming later" : {
+
+    },
+    "Compact" : {
+
+    },
+    "Compact Mini Player" : {
+
+    },
+    "Completed" : {
+
+    },
+    "Compression" : {
+
+    },
+    "Compression evens out loud and quiet passages. Output gain is applied inside the app and never changes the system volume." : {
+
+    },
+    "Configure DJ" : {
+
+    },
+    "Configure DJ · Active" : {
+
+    },
+    "Confirm this code matches the one shown on %@ before you pair." : {
+
+    },
+    "Connect to the internet to browse YouTube Music shelves, or play your downloads from Library." : {
+
+    },
+    "Constrained" : {
+
+    },
+    "Continue your last session?" : {
+
+    },
+    "Copied to Clipboard" : {
+
+    },
+    "Copy Feedback" : {
+
+    },
+    "Coral" : {
+
+    },
+    "Could not check for updates" : {
+
+    },
+    "Could not load stations" : {
+
+    },
+    "Could not restore:" : {
+
+    },
+    "Couldn't Change Cover" : {
+
+    },
+    "Couldn't Complete That" : {
+
+    },
+    "Couldn't Create Playlist" : {
+
+    },
+    "Couldn't create that station. Try a different description." : {
+
+    },
+    "Couldn't find a replacement for “%@”. Try again." : {
+
+    },
+    "Couldn't finish" : {
+
+    },
+    "Couldn't load" : {
+
+    },
+    "Couldn't load more — Try again" : {
+
+    },
+    "Couldn't load release notes" : {
+
+    },
+    "Couldn't load versions" : {
+
+    },
+    "Couldn't save the backup" : {
+
+    },
+    "Couldn't save the report" : {
+
+    },
+    "Couldn't search" : {
+
+    },
+    "Couldn't Update Track" : {
+
+    },
+    "Count" : {
+
+    },
+    "Cover" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "Cover artwork" : {
+
+    },
+    "Create" : {
+
+    },
+    "Create a new station" : {
+
+    },
+    "Create backup" : {
+
+    },
+    "Create Backup" : {
+
+    },
+    "Create with Image Playground" : {
+
+    },
+    "Created by OpenTune %@" : {
+
+    },
+    "Creating station" : {
+
+    },
+    "Credits" : {
+
+    },
+    "Crimson" : {
+
+    },
+    "Crossfade" : {
+
+    },
+    "Crossfade is how long each song fades. Overlap is how long both are audible together; less overlap lets the first song fade further before the next one enters. Transition volume dips the mix while both play." : {
+
+    },
+    "Crossfade, overlap, fade curves, gapless playback and per-song transitions." : {
+
+    },
+    "CSV" : {
+
+    },
+    "Curating your music%@" : {
+
+    },
+    "Current" : {
+
+    },
+    "Current Output" : {
+
+    },
+    "Current song" : {
+
+    },
+    "Current Streak" : {
+
+    },
+    "Custom" : {
+
+    },
+    "Custom Accent Color" : {
+
+    },
+    "Custom Color" : {
+
+    },
+    "Custom cover" : {
+
+    },
+    "CUSTOM EDITION" : {
+
+    },
+    "Custom Transition for These Songs" : {
+
+    },
+    "Customize Artwork" : {
+
+    },
+    "Cyan" : {
+
+    },
+    "Cyber" : {
+
+    },
+    "Daily" : {
+      "comment" : "Dynamic label resolved at runtime",
+      "extractionState" : "manual"
+    },
+    "Dark" : {
+
+    },
+    "Data" : {
+
+    },
+    "Date Added" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "Date Range" : {
+
+    },
+    "Dates" : {
+
+    },
+    "Day" : {
+
+    },
+    "days" : {
+
+    },
+    "Days With a Play" : {
+
+    },
+    "Days With Listening" : {
+
+    },
+    "Decline" : {
+
+    },
+    "Default" : {
+
+    },
+    "Default sleep timer" : {
+
+    },
+    "Default vocal level" : {
+
+    },
+    "Default Vocal Level" : {
+
+    },
+    "Delete" : {
+
+    },
+    "Delete %@" : {
+
+    },
+    "Delete all separated audio?" : {
+
+    },
+    "Delete and Turn Off" : {
+
+    },
+    "Delete Folder" : {
+
+    },
+    "Delete Imported File" : {
+
+    },
+    "Delete Music Memory" : {
+
+    },
+    "Delete Music Memory?" : {
+
+    },
+    "Delete Playlist" : {
+
+    },
+    "Delete Preset" : {
+
+    },
+    "Delete Station" : {
+
+    },
+    "Delete this model?" : {
+
+    },
+    "Delete this playlist?" : {
+
+    },
+    "Delete this station?" : {
+
+    },
+    "Deleted profile" : {
+
+    },
+    "Delivery" : {
+
+    },
+    "Describe a mood, tempo, era, or activity" : {
+
+    },
+    "Describe it in your own words" : {
+
+    },
+    "Describe what happened, steps to reproduce, or what you'd like to see…" : {
+
+    },
+    "Describe your station" : {
+
+    },
+    "Description" : {
+
+    },
+    "Description (optional)" : {
+
+    },
+    "Details" : {
+
+    },
+    "Device" : {
+
+    },
+    "Device Pairing" : {
+
+    },
+    "Device Sync" : {
+
+    },
+    "Devices" : {
+
+    },
+    "Diagnostics" : {
+
+    },
+    "Dictate prompt" : {
+
+    },
+    "Disc %lld" : {
+
+    },
+    "Discoveries" : {
+
+    },
+    "Discovery" : {
+
+    },
+    "Dismiss" : {
+
+    },
+    "Dismiss explanation" : {
+
+    },
+    "Dismiss saved session" : {
+
+    },
+    "Display" : {
+
+    },
+    "Disposable caches accelerate startup, scrolling, offline artwork, recommendations, and translated lyrics. iOS can reclaim this space automatically when storage is low." : {
+
+    },
+    "Disposable Disk Cache" : {
+
+    },
+    "DJ" : {
+
+    },
+    "DJ feedback: %@" : {
+
+    },
+    "DJ is finding what's next" : {
+
+    },
+    "DJ learns from your Music Memory and builds a continuous queue from real songs in the catalogue and your library. Steer it in plain language any time — the song that's playing never stops while the DJ finds what's next." : {
+
+    },
+    "DJ options" : {
+
+    },
+    "Done" : {
+
+    },
+    "Done editing queue" : {
+
+    },
+    "Done selecting" : {
+
+    },
+    "Double tap to like or unlike" : {
+
+    },
+    "Double tap to play" : {
+
+    },
+    "Double tap to toggle selection" : {
+
+    },
+    "Double tap to turn DJ on or off. Long press to configure DJ." : {
+
+    },
+    "Double-tap to jump to this line" : {
+
+    },
+    "Double-tap to open full player, or swipe left or right to change track" : {
+
+    },
+    "Double-tap to open radio player" : {
+
+    },
+    "Down %lld" : {
+
+    },
+    "Download" : {
+
+    },
+    "Download failed" : {
+
+    },
+    "Download over Wi-Fi only" : {
+
+    },
+    "Download paused" : {
+
+    },
+    "Download progress %lld percent" : {
+
+    },
+    "Download queued" : {
+
+    },
+    "Download this song, or include streamed songs below." : {
+
+    },
+    "Downloaded" : {
+
+    },
+    "Downloaded and imported songs run through the audio engine. Progressive streams are processed with an audio tap; adaptive (HLS) streams can't be processed." : {
+
+    },
+    "Downloaded automatically" : {
+
+    },
+    "Downloaded Automatically" : {
+
+    },
+    "Downloaded models" : {
+
+    },
+    "Downloaded Music" : {
+
+    },
+    "Downloaded Songs" : {
+
+    },
+    "Downloaded songs are mixed sample-accurately inside the audio engine. Streams and mixed pairs fade between two players, with volume updated 25 times a second. Songs with different sample rates fall back to the two-player fade." : {
+
+    },
+    "Downloading" : {
+
+    },
+    "Downloading %@" : {
+
+    },
+    "Downloading, %lld percent" : {
+
+    },
+    "Downloading… %lld%%" : {
+
+    },
+    "Downloads" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "Downloads & Storage" : {
+
+    },
+    "Drag the handles to reorder. Tap a song to select it for bulk actions." : {
+
+    },
+    "Drop Shadow" : {
+
+    },
+    "Duplicate" : {
+
+    },
+    "Duplicate image" : {
+
+    },
+    "Duplicate label" : {
+
+    },
+    "Duplicate Playlist" : {
+
+    },
+    "Duplicate sticker" : {
+
+    },
+    "Duplicates" : {
+
+    },
+    "Duplicates found" : {
+
+    },
+    "Duration" : {
+
+    },
+    "Dynamics & Output" : {
+
+    },
+    "E" : {
+
+    },
+    "Earlier by %.1f seconds" : {
+
+    },
+    "Edit" : {
+
+    },
+    "Edit Info" : {
+
+    },
+    "Edit Label" : {
+
+    },
+    "Edit Playlist" : {
+
+    },
+    "Edit queue" : {
+
+    },
+    "Edit Section…" : {
+
+    },
+    "Effects" : {
+
+    },
+    "Effects apply to this stream. Reverb needs a downloaded copy." : {
+
+    },
+    "Effects apply to this track" : {
+
+    },
+    "Effects attach to this stream when you turn one on." : {
+
+    },
+    "Emerald" : {
+
+    },
+    "Enable personalization in Settings to see custom mixes and smart collections." : {
+
+    },
+    "End" : {
+
+    },
+    "End DJ" : {
+
+    },
+    "End of song" : {
+
+    },
+    "End of Song" : {
+
+    },
+    "End Point" : {
+
+    },
+    "Enter label" : {
+
+    },
+    "EQ" : {
+
+    },
+    "Equalizer" : {
+
+    },
+    "Equalizer & Audio" : {
+
+    },
+    "Equalizer & Audio Effects" : {
+
+    },
+    "Equalizer & Effects" : {
+
+    },
+    "Equalizer Presets" : {
+
+    },
+    "Equalizer processing" : {
+
+    },
+    "Era" : {
+
+    },
+    "Evens out perceived volume using ReplayGain tags, the loudness YouTube Music reports, or an on-device BS.1770 measurement of downloaded files. Dynamics are preserved, gain changes are ramped, and the system volume is never touched." : {
+
+    },
+    "Events are stored on this device only, newest first. The log is what a \"the music stopped by itself\" report is diagnosed from — it never contains credentials, and track identifiers are not shown here." : {
+
+    },
+    "Every eligible pair gets a transition without a manually saved one. Uses analysis of downloaded songs to skip silence, shorten fades over quiet endings and start the mix on a beat; without analysis it uses a plain crossfade, and pairs that can't overlap play gapless or normally." : {
+
+    },
+    "Everything" : {
+
+    },
+    "Everything OpenTune learned from your listening is erased from this device. Your library and history are not changed." : {
+
+    },
+    "Everything OpenTune learned is erased and Music Memory is turned off. Your library and history are not changed." : {
+
+    },
+    "Expensive" : {
+
+    },
+    "Expensive means a metered connection — Wi-Fi-only downloads wait for Wi-Fi. Constrained means Low Data Mode is on, so background work is limited." : {
+
+    },
+    "Explain Picks" : {
+
+    },
+    "Explain this recommendation" : {
+
+    },
+    "Explicit" : {
+
+    },
+    "Export %@" : {
+
+    },
+    "Export Backup" : {
+
+    },
+    "Export Current Preset" : {
+
+    },
+    "Export library backup (JSON)" : {
+
+    },
+    "Export…" : {
+
+    },
+    "Fade Curves" : {
+
+    },
+    "Fade In" : {
+
+    },
+    "Fade Out" : {
+
+    },
+    "Failed" : {
+
+    },
+    "Failed Downloads" : {
+
+    },
+    "Familiar or new" : {
+
+    },
+    "Familiar or new music" : {
+
+    },
+    "Fastest" : {
+
+    },
+    "Fastest runs Apple Translation and the on-device model side by side and uses whichever finishes translating the song first." : {
+
+    },
+    "Favorite" : {
+
+    },
+    "Favorites" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "Favourite Tracks" : {
+
+    },
+    "Feel the beat of the song through your iPhone while it plays." : {
+
+    },
+    "Fewer than %lld songs left. Generate again for a fuller playlist." : {
+
+    },
+    "Files no longer referenced by your library were removed." : {
+
+    },
+    "Files no longer referenced by your library will be removed." : {
+
+    },
+    "Film Grain" : {
+
+    },
+    "Filters" : {
+
+    },
+    "Filters (%lld)" : {
+
+    },
+    "Find Duplicates" : {
+
+    },
+    "Finding more songs…" : {
+
+    },
+    "Finding songs you might like…" : {
+
+    },
+    "Finding what's next…" : {
+
+    },
+    "Finishing up…" : {
+
+    },
+    "First Recorded Listen" : {
+
+    },
+    "First-Time Artists" : {
+
+    },
+    "First-Time Songs" : {
+
+    },
+    "First-time songs and artists per period" : {
+
+    },
+    "Flat" : {
+
+    },
+    "Folder" : {
+
+    },
+    "Folder Name" : {
+
+    },
+    "Folders" : {
+
+    },
+    "Follow" : {
+
+    },
+    "Followed Artists" : {
+
+    },
+    "Following" : {
+
+    },
+    "Font" : {
+
+    },
+    "Font Design" : {
+
+    },
+    "For the next pair" : {
+
+    },
+    "For this pair" : {
+
+    },
+    "Forest" : {
+
+    },
+    "Forget" : {
+
+    },
+    "Frame & Border" : {
+
+    },
+    "Frame Color" : {
+
+    },
+    "Frames & Effects" : {
+
+    },
+    "Freed %@." : {
+
+    },
+    "From" : {
+
+    },
+    "From %@" : {
+
+    },
+    "Frosted" : {
+
+    },
+    "Gain source" : {
+
+    },
+    "Gapless" : {
+
+    },
+    "Gapless Playback" : {
+
+    },
+    "Gapless queued" : {
+
+    },
+    "General" : {
+
+    },
+    "Generate from my settings" : {
+
+    },
+    "Generate playlist" : {
+
+    },
+    "Generate Playlist" : {
+
+    },
+    "Generation progress: %@" : {
+
+    },
+    "Genre" : {
+
+    },
+    "Genre filter: %@" : {
+
+    },
+    "Genre variety" : {
+
+    },
+    "Genres" : {
+
+    },
+    "Getting haptics ready for this song…" : {
+
+    },
+    "GitHub Repository & Releases" : {
+
+    },
+    "Glass" : {
+
+    },
+    "Go to album" : {
+
+    },
+    "Go to artist" : {
+
+    },
+    "Gold" : {
+
+    },
+    "Good afternoon" : {
+      "comment" : "Dynamic label resolved at runtime",
+      "extractionState" : "manual"
+    },
+    "Good evening" : {
+      "comment" : "Dynamic label resolved at runtime",
+      "extractionState" : "manual"
+    },
+    "Good morning" : {
+      "comment" : "Dynamic label resolved at runtime",
+      "extractionState" : "manual"
+    },
+    "Gradient" : {
+
+    },
+    "Graphite" : {
+
+    },
+    "Grid" : {
+
+    },
+    "Grid View" : {
+
+    },
+    "Grouping" : {
+
+    },
+    "Habits" : {
+
+    },
+    "Haptics" : {
+
+    },
+    "High" : {
+
+    },
+    "High-contrast lyrics" : {
+
+    },
+    "History" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "History entries" : {
+
+    },
+    "History recording is turned off in Privacy settings" : {
+
+    },
+    "History recording is turned off in Privacy settings. New listening is not being counted." : {
+
+    },
+    "Home" : {
+
+    },
+    "Hour" : {
+
+    },
+    "Hours" : {
+
+    },
+    "How DJ works" : {
+
+    },
+    "How it will play" : {
+
+    },
+    "How to import" : {
+
+    },
+    "How to import the backup" : {
+
+    },
+    "How your taste changes" : {
+
+    },
+    "Image" : {
+
+    },
+    "Import" : {
+
+    },
+    "Import .lrc File" : {
+
+    },
+    "Import Audio Files or ZIP" : {
+
+    },
+    "Import backup" : {
+
+    },
+    "Import Backup" : {
+
+    },
+    "Import finished" : {
+
+    },
+    "Import LRC lyrics file" : {
+
+    },
+    "Import Preset…" : {
+
+    },
+    "Imported" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "Imported Audio" : {
+
+    },
+    "Imported File" : {
+
+    },
+    "Imported from existing history" : {
+
+    },
+    "Imported Music" : {
+
+    },
+    "In Library" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "In-Memory Working Set" : {
+
+    },
+    "Inactive" : {
+
+    },
+    "Include audio files" : {
+
+    },
+    "Include device & app info" : {
+
+    },
+    "Include Recommendations" : {
+
+    },
+    "Include streamed songs" : {
+
+    },
+    "Includes %lld audio files" : {
+
+    },
+    "Includes settings" : {
+
+    },
+    "Indigo" : {
+
+    },
+    "Installed" : {
+
+    },
+    "Instrumental" : {
+
+    },
+    "Instrumental break" : {
+
+    },
+    "Intelligent downloads" : {
+
+    },
+    "Intelligent Downloads" : {
+
+    },
+    "Intelligent Downloads storage used" : {
+
+    },
+    "Intelligent Volume" : {
+
+    },
+    "Intensity" : {
+
+    },
+    "Interface" : {
+
+    },
+    "Joins downloaded and imported songs without a gap when crossfade is off." : {
+
+    },
+    "JSON" : {
+
+    },
+    "Jump to Line" : {
+
+    },
+    "Keep" : {
+
+    },
+    "Keep pitch" : {
+
+    },
+    "Keep pitch when changing speed" : {
+
+    },
+    "Keep the pitch" : {
+
+    },
+    "Keep turns a song into one of your own downloads. A song you remove here is downloaded again only after you play it." : {
+
+    },
+    "Keeps adding songs while it plays" : {
+
+    },
+    "Kind" : {
+
+    },
+    "Labels" : {
+
+    },
+    "Language" : {
+
+    },
+    "Language and region pick the catalogue OpenTune searches and browses." : {
+
+    },
+    "Language steering uses on-device recognition of song and artist text; songs it cannot recognise are left unfiltered." : {
+
+    },
+    "Language support" : {
+
+    },
+    "Large" : {
+
+    },
+    "Last 6" : {
+
+    },
+    "Last 12" : {
+
+    },
+    "Last 12 weeks" : {
+
+    },
+    "Last 12 Weeks" : {
+
+    },
+    "Last 30 days" : {
+
+    },
+    "Last 30 Days" : {
+
+    },
+    "Last checked" : {
+
+    },
+    "Last Listen" : {
+
+    },
+    "Last updated" : {
+
+    },
+    "Late night" : {
+      "comment" : "Dynamic label resolved at runtime",
+      "extractionState" : "manual"
+    },
+    "Later by %.1f seconds" : {
+
+    },
+    "Latest Period" : {
+
+    },
+    "Latest published release is %@ (%@)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Latest published release is %1$@ (%2$@)."
           }
         }
       }
     },
-    "OK": {},
-    "Off": {},
-    "Offline Download": {},
-    "Offline mode — showing your recent & downloaded music": {},
-    "Offline — matching waits for a connection.": {},
-    "On": {},
-    "On This Device": {},
-    "On this device": {},
-    "One song per line, like “Artist - Title” or “Title by Artist”. You can fix lines OpenTune isn't sure about on the next screen.": {},
-    "Open Settings": {},
-    "Open Spotify Privacy Settings": {},
-    "Open Spotify's Account Privacy page in a browser and sign in.": {},
-    "Open lyrics: %@": {},
-    "Open-source licenses & acknowledgments": {},
-    "OpenTune": {},
-    "OpenTune asks iOS for permission to read your Apple Music library. It only reads playlists and songs; it never changes them.": {},
-    "OpenTune deletes its Spotify sign-in from this device. Imported playlists stay.": {},
-    "OpenTune for iOS — built with Swift, SwiftUI, AVFoundation, and OpenTuneCore.": {},
-    "OpenTune guessed which part is the title and which is the artist. Tap a line to swap them.": {},
-    "OpenTune ships no third-party packages. OpenTuneCore is written from scratch for this project.": {},
-    "Opens Transfer Music": {},
-    "Opens matches for this song": {},
-    "Options": {},
-    "Output": {},
-    "Output Route": {},
-    "Paste a list of songs, one per line, like “Artist - Title”.": {},
-    "Paste a public Spotify or Apple Music playlist link.": {},
-    "Pasted Playlist": {},
-    "Pause": {},
-    "Paused": {},
-    "Pending": {},
-    "Period": {},
-    "Personalization is paused": {},
-    "Personalized mixes & collections": {},
-    "Pick the “my_spacy_data.zip” Spotify emailed you, or the Playlist JSON files inside it.": {},
-    "Pipeline": {},
-    "Plain text": {},
-    "Play": {},
-    "Play %lld": {},
-    "Play Count": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "Layout" : {
+
     },
-    "Play next": {},
-    "Playback": {},
-    "Playback position": {},
-    "Playback speed": {},
-    "Player background": {},
-    "Player options": {},
-    "Playlist": {},
-    "Playlist %lld of %lld: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Playlist %1$lld of %2$lld: %3$@"
+    "Legal & Privacy" : {
+
+    },
+    "Length" : {
+
+    },
+    "Less" : {
+
+    },
+    "Less like %@" : {
+
+    },
+    "Less like this" : {
+
+    },
+    "Less Like This" : {
+
+    },
+    "Letter Spacing" : {
+
+    },
+    "Library" : {
+
+    },
+    "Library Albums" : {
+
+    },
+    "Library Intelligence" : {
+
+    },
+    "Library layout" : {
+
+    },
+    "Library options" : {
+
+    },
+    "Library preparation" : {
+
+    },
+    "Library replaced" : {
+
+    },
+    "Licenses" : {
+
+    },
+    "Light" : {
+
+    },
+    "Like" : {
+
+    },
+    "Like Song" : {
+
+    },
+    "Liked" : {
+
+    },
+    "Liked songs" : {
+
+    },
+    "Lime" : {
+
+    },
+    "List" : {
+
+    },
+    "List View" : {
+
+    },
+    "Listening by hour" : {
+
+    },
+    "Listening by Hour" : {
+
+    },
+    "Listening Calendar" : {
+
+    },
+    "Listening calendar, %@" : {
+
+    },
+    "Listening Features" : {
+
+    },
+    "Listening Frequency" : {
+
+    },
+    "Listening history powers statistics, recommendations, generated playlists and collections. It stays on this device." : {
+
+    },
+    "Listening Reports" : {
+
+    },
+    "Listening Streaks" : {
+
+    },
+    "Listening Time" : {
+
+    },
+    "Listening time per period" : {
+
+    },
+    "Listening Trend" : {
+
+    },
+    "LIVE" : {
+
+    },
+    "Live stream — there is no seek bar or track list" : {
+
+    },
+    "Load full history" : {
+
+    },
+    "Loading" : {
+
+    },
+    "Loading lyrics" : {
+
+    },
+    "Loading lyrics…" : {
+
+    },
+    "Loading More Recommendations…" : {
+
+    },
+    "Loading more…" : {
+
+    },
+    "Loading Music Memory" : {
+
+    },
+    "Loading release notes…" : {
+
+    },
+    "Loading saved profiles…" : {
+
+    },
+    "Loading stations…" : {
+
+    },
+    "Loading statistics" : {
+
+    },
+    "Loading your music…" : {
+
+    },
+    "Loading…" : {
+
+    },
+    "Local file" : {
+
+    },
+    "Longest" : {
+
+    },
+    "Longest Streak" : {
+
+    },
+    "Loudness" : {
+
+    },
+    "Loudness Normalization" : {
+
+    },
+    "Low" : {
+
+    },
+    "LRCLIB" : {
+
+    },
+    "LRCLIB has no other lyrics for this track." : {
+
+    },
+    "Lyrics" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "Lyrics are translated on-device as they play, starting with the current song, the queue, downloads and recent plays." : {
+
+    },
+    "Lyrics come from LRCLIB, a free community database. Pick another version, fix the timing here, or correct the lyrics on LRCLIB." : {
+
+    },
+    "Lyrics couldn't be found for this track." : {
+
+    },
+    "Lyrics from" : {
+
+    },
+    "Lyrics from %@" : {
+
+    },
+    "Lyrics from %@ by %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Lyrics from %1$@ by %2$@"
           }
         }
       }
     },
-    "Playlist Covers": {},
-    "Playlist Description": {},
-    "Playlist Name": {},
-    "Playlist link": {},
-    "Playlist name": {},
-    "Playlists": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "Lyrics options" : {
+
     },
-    "Playlists created": {},
-    "Playlists it had already written stay in your library until you undo them.": {},
-    "Playlists merged": {},
-    "Playlists replaced": {},
-    "Playlists skipped": {},
-    "Playlists this transfer created are deleted, merged and replaced playlists get their previous songs back, and songs it liked are unliked.": {},
-    "Plays": {},
-    "Plays per Week (last 4 weeks)": {},
-    "Possible match": {},
-    "Powered by YouTube Music InnerTube & LRCLIB synced lyrics.": {},
-    "Preparing": {},
-    "Previous track": {},
-    "Privacy": {},
-    "Problems": {},
-    "Progressive stream": {},
-    "Provider privacy": {},
-    "Public Spotify and Apple Music playlist links work. Private playlists need a sign-in or a data export.": {},
-    "Public playlist links": {},
-    "Queue": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "Lyrics Out of Sync" : {
+
     },
-    "Queue History": {},
-    "Queue is empty": {},
-    "Queue length": {},
-    "Queued %lld songs for download": {},
-    "Queued gapless": {},
-    "Reading file…": {},
-    "Ready": {},
-    "Ready for review": {},
-    "Ready to start": {},
-    "Recent searches": {},
-    "Recently Added": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "Lyrics preview" : {
+
     },
-    "Recently Played": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "Lyrics provided by %@" : {
+
     },
-    "Record listening history": {},
-    "Region": {},
-    "Regular": {},
-    "Rejected": {},
-    "Release Date": {},
-    "Release Year": {},
-    "Release notes": {},
-    "Remove": {},
-    "Remove %lld songs from Unmatched Music?": {},
-    "Remove All Downloads": {},
-    "Remove Artwork": {},
-    "Remove Download": {},
-    "Remove Orphaned Files": {},
-    "Remove Selected": {},
-    "Remove download": {},
-    "Remove duplicate tracks": {},
-    "Remove from %@": {},
-    "Remove from Folder": {},
-    "Remove from Liked": {},
-    "Remove from Transfer Center": {},
-    "Remove from Unmatched Music": {},
-    "Remove from library": {},
-    "Remove from liked": {},
-    "Remove from liked songs": {},
-    "Remove from playlist": {},
-    "Remove this song from Unmatched Music?": {},
-    "Remove this transfer?": {},
-    "Rename": {},
-    "Rename Folder": {},
-    "Rename Playlist": {},
-    "Repeat": {},
-    "Repeated songs kept": {},
-    "Repeated songs left out": {},
-    "Replace and Start": {},
-    "Replace existing": {},
-    "Replace existing playlists?": {},
-    "Replaced": {},
-    "Report Incorrect Lyrics": {},
-    "Report a Problem": {},
-    "Reset": {},
-    "Reset Everything": {},
-    "Reset Profile": {},
-    "Reset all OpenTune data?": {},
-    "Reset history, downloads & settings": {},
-    "Reset recommendation & skip profile": {},
-    "Reset recommendation & skip profile?": {},
-    "Reset sync offset to zero": {},
-    "Restore playback session": {},
-    "Restored %lld songs to their playlists. %lld have new suggestions to choose from. %lld couldn't be retried.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Restored %1$lld songs to their playlists. %2$lld have new suggestions to choose from. %3$lld couldn't be retried."
+    "Lyrics remain the property of their respective rights holders and are shown for personal use only." : {
+
+    },
+    "Lyrics text size" : {
+
+    },
+    "Lyrics Versions" : {
+
+    },
+    "Magenta" : {
+
+    },
+    "Main" : {
+
+    },
+    "Make Another Backup" : {
+
+    },
+    "Make sure %@ shows this same code, then approve there." : {
+
+    },
+    "marked" : {
+
+    },
+    "Maximum" : {
+
+    },
+    "Maximum storage" : {
+
+    },
+    "Measure This Song" : {
+
+    },
+    "Measuring…" : {
+
+    },
+    "Medium" : {
+
+    },
+    "Memory Warnings" : {
+
+    },
+    "Metric" : {
+
+    },
+    "MetricKit Peak Memory" : {
+
+    },
+    "Midnight" : {
+
+    },
+    "Midnight Resonance" : {
+
+    },
+    "Milestones" : {
+
+    },
+    "Minimal" : {
+
+    },
+    "Mint" : {
+
+    },
+    "Minutes" : {
+
+    },
+    "Minutes listened per day, last 30 days" : {
+
+    },
+    "Missing or Incomplete Lyrics" : {
+
+    },
+    "Mix options" : {
+
+    },
+    "Mixes songs from your library with new finds from the catalogue" : {
+
+    },
+    "Models" : {
+
+    },
+    "Mono" : {
+
+    },
+    "Mono Audio" : {
+
+    },
+    "Monochrome" : {
+
+    },
+    "Monospace" : {
+
+    },
+    "Monospaced" : {
+
+    },
+    "Month" : {
+
+    },
+    "Monthly" : {
+      "comment" : "Dynamic label resolved at runtime",
+      "extractionState" : "manual"
+    },
+    "Monthly and yearly summaries" : {
+
+    },
+    "Monthly listening for %@" : {
+
+    },
+    "Months" : {
+
+    },
+    "Mood" : {
+
+    },
+    "More" : {
+
+    },
+    "More discovery" : {
+
+    },
+    "More familiar" : {
+
+    },
+    "More feedback options" : {
+
+    },
+    "More like %@" : {
+
+    },
+    "More like this" : {
+
+    },
+    "More Like This" : {
+
+    },
+    "More options" : {
+
+    },
+    "More options for %@" : {
+
+    },
+    "Most Completed" : {
+
+    },
+    "Most Played" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "Most Played Discoveries" : {
+
+    },
+    "Most Played Recently" : {
+
+    },
+    "Most plays around %@" : {
+
+    },
+    "Most Skipped" : {
+
+    },
+    "Motion artwork" : {
+
+    },
+    "Motion artwork loops pause automatically with Reduce Motion, Low Power Mode, or thermal pressure." : {
+
+    },
+    "Move Down" : {
+
+    },
+    "Move playlists from Spotify or Apple Music into OpenTune. Open Share reads the playlist from its link or a file, finds each song in OpenTune's catalog, and creates the playlist for you." : {
+
+    },
+    "Move selected songs to bottom" : {
+
+    },
+    "Move selected songs to top" : {
+
+    },
+    "Move to Folder" : {
+
+    },
+    "Move Up" : {
+
+    },
+    "Music" : {
+
+    },
+    "Music Evolution" : {
+
+    },
+    "Music Haptics" : {
+
+    },
+    "Music Haptics is off." : {
+
+    },
+    "Music Memory" : {
+
+    },
+    "Music Memory is off. Nothing new is remembered, and recommendations are not personalized." : {
+
+    },
+    "My Library" : {
+
+    },
+    "Name" : {
+
+    },
+    "Navigate" : {
+
+    },
+    "Nearby Devices" : {
+
+    },
+    "Neon" : {
+
+    },
+    "Network" : {
+
+    },
+    "New" : {
+
+    },
+    "NEW" : {
+
+    },
+    "New artists" : {
+
+    },
+    "New Artists" : {
+
+    },
+    "New entry" : {
+
+    },
+    "New Folder" : {
+
+    },
+    "New Music" : {
+
+    },
+    "New playlist" : {
+
+    },
+    "New Playlist" : {
+
+    },
+    "New Playlist Ideas" : {
+
+    },
+    "New songs" : {
+
+    },
+    "New songs among recent plays" : {
+
+    },
+    "New Station" : {
+
+    },
+    "Next period" : {
+
+    },
+    "Next song" : {
+
+    },
+    "Next track" : {
+
+    },
+    "Next Track" : {
+
+    },
+    "No" : {
+
+    },
+    "No active playback on paired devices" : {
+
+    },
+    "No audio files — streamed songs will play from the catalogue; local-only tracks need their audio files to play." : {
+
+    },
+    "No change" : {
+
+    },
+    "No crossfade" : {
+
+    },
+    "No day selected" : {
+
+    },
+    "No effects" : {
+
+    },
+    "No effects are turned on" : {
+
+    },
+    "No Folder" : {
+
+    },
+    "No haptic track for this song" : {
+
+    },
+    "No library matches" : {
+
+    },
+    "No listening recorded" : {
+
+    },
+    "No listening recorded for this artist" : {
+
+    },
+    "No listening recorded in the last 30 days." : {
+
+    },
+    "No listening recorded on this day." : {
+
+    },
+    "No listening recorded yet" : {
+
+    },
+    "No listening was recorded for %@, so rank movement is not shown." : {
+
+    },
+    "No local songs, playlists, or saved albums matched “%@”." : {
+
+    },
+    "No loudness data — original level" : {
+
+    },
+    "No lyrics available" : {
+
+    },
+    "No matching listens" : {
+
+    },
+    "No matching tracks found. Try another mood, artist, or genre." : {
+
+    },
+    "No orphaned files found." : {
+
+    },
+    "No other versions" : {
+
+    },
+    "No paired devices yet. Pair with a nearby Mac or iPhone below." : {
+
+    },
+    "No personal data, library contents, or listening history is included." : {
+
+    },
+    "No playback events this session yet. Stalls, stream failures, recoveries and interruptions are recorded here as they happen." : {
+
+    },
+    "No playlists in this folder" : {
+
+    },
+    "No published releases were found on GitHub yet." : {
+
+    },
+    "No queue history yet" : {
+
+    },
+    "No recent searches" : {
+
+    },
+    "No recommendations for this playlist right now." : {
+
+    },
+    "No release notes provided." : {
+
+    },
+    "No releases published yet" : {
+
+    },
+    "No saved profiles" : {
+
+    },
+    "No saved profiles yet. Use “Save as New Profile” on the Audio Effects page." : {
+
+    },
+    "No saved song transitions. Turn on “Custom Transition for These Songs” in Transition Studio while two songs are queued one after the other." : {
+
+    },
+    "No section" : {
+
+    },
+    "No separation model is available yet." : {
+
+    },
+    "No settings in this backup" : {
+
+    },
+    "No songs available to shuffle." : {
+
+    },
+    "No songs found." : {
+
+    },
+    "No songs found. Try a different title or artist." : {
+
+    },
+    "No songs were found." : {
+
+    },
+    "No songs yet — add songs from any song's menu: Add to playlist." : {
+
+    },
+    "No stations found" : {
+
+    },
+    "No streak yet" : {
+
+    },
+    "No suggestions yet — search below to add songs." : {
+
+    },
+    "No translation is available for this song." : {
+
+    },
+    "No waveform for streamed songs: only downloaded or imported audio is analysed, and nothing is downloaded just for analysis." : {
+
+    },
+    "No waveform: this song is streaming, and only downloaded or imported audio is analysed." : {
+
+    },
+    "No. %lld of %@ artists by plays" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No. %1$lld of %2$@ artists by plays"
           }
         }
       }
     },
-    "Resume": {},
-    "Resumes automatic scrolling to the active lyric": {},
-    "Retry": {},
-    "Retry Failed Songs": {},
-    "Retry Failures": {},
-    "Retry Matching": {},
-    "Retry Matching for All": {},
-    "Retrying %lld of %lld": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Retrying %1$lld of %2$lld"
+    "Nominal" : {
+
+    },
+    "None" : {
+
+    },
+    "None of the songs played in this period carry album information." : {
+
+    },
+    "None of the songs played in this period carry genre metadata." : {
+
+    },
+    "None of the songs you played carry genre metadata, so there is no genre trend to show." : {
+
+    },
+    "Normal" : {
+
+    },
+    "Normalize by" : {
+
+    },
+    "Not available" : {
+
+    },
+    "Not Available Yet" : {
+
+    },
+    "Not downloaded" : {
+
+    },
+    "Not enough downloaded songs fit %@ yet." : {
+
+    },
+    "Not enough verified downloads for this mix." : {
+
+    },
+    "Not in any playlist" : {
+
+    },
+    "Not Now" : {
+
+    },
+    "Not played for" : {
+
+    },
+    "Not processing" : {
+
+    },
+    "Not processing this track" : {
+
+    },
+    "Not reported" : {
+
+    },
+    "Not supported for this language" : {
+
+    },
+    "Not This Song" : {
+
+    },
+    "Not yet" : {
+
+    },
+    "Nothing found for “%@”" : {
+
+    },
+    "Nothing here yet" : {
+
+    },
+    "Nothing in your recorded history matches these filters." : {
+
+    },
+    "Nothing is playing" : {
+
+    },
+    "Nothing is playing. Pick a song to start a radio." : {
+
+    },
+    "Nothing Playing" : {
+
+    },
+    "Nothing queued yet." : {
+
+    },
+    "Nothing queued." : {
+
+    },
+    "Nothing recorded in this period" : {
+
+    },
+    "Nothing remembered yet. Play some music and it will appear here." : {
+
+    },
+    "Nothing to chart for this period" : {
+
+    },
+    "Nothing to report for this period" : {
+
+    },
+    "Now Playing" : {
+
+    },
+    "Now Playing & Mini Player" : {
+
+    },
+    "Now playing: %@ by %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Now playing: %1$@ by %2$@"
           }
         }
       }
     },
-    "Return to Current Line": {},
-    "Return to current lyric line": {},
-    "Review %lld Unmatched Songs": {},
-    "Review Matches": {},
-    "Review Song": {},
-    "Rounded": {},
-    "Rules (%lld matching tracks)": {},
-    "Save": {},
-    "Save Playlist": {},
-    "Save Queue as Playlist": {},
-    "Save as playlist": {},
-    "Save to Files": {},
-    "Save to library": {},
-    "Saved": {},
-    "Saved Albums & Collections": {},
-    "Saved Albums & Playlists": {},
-    "Saved collections": {},
-    "Saved to Playlists": {},
-    "Saves the current song and all upcoming tracks to a new playlist.": {},
-    "Scrubbing": {},
-    "Search": {},
-    "Search Again": {},
-    "Search OpenTune": {},
-    "Search in lyrics…": {},
-    "Search library with intelligence": {},
-    "Search lyrics": {},
-    "Search playlists": {},
-    "Search unmatched songs": {},
-    "Search your library": {},
-    "Search, browsing, radio and streaming requests go directly from this device to YouTube Music's servers through unofficial web endpoints. They include your search terms, the tracks you open, your language and region, and a visitor identifier YouTube issues. OpenTune does not sign you in and sends no account data. These endpoints can change or stop working without notice; YouTube's own terms and privacy policy apply to these requests.": {},
-    "Searching LRCLIB…": {},
-    "See all %lld tracks": {},
-    "Select": {},
-    "Select All": {},
-    "Select None": {},
-    "Send feedback": {},
-    "Serif": {},
-    "Settings": {},
-    "Several possible matches": {},
-    "Share": {},
-    "Share %@": {},
-    "Share Track": {},
-    "Share artist": {},
-    "Shift lyrics 0.25 seconds earlier": {},
-    "Shift lyrics 0.25 seconds later": {},
-    "Shift synced lyrics earlier or later": {},
-    "Show": {},
-    "Show Translation": {},
-    "Showing": {},
-    "Shows an on-device translation into your preferred language": {},
-    "Shuffle": {},
-    "Sign In with Spotify": {},
-    "Sign Out of Spotify": {},
-    "Sign in to import your Spotify playlists and Liked Songs.": {},
-    "Signed in as %@": {},
-    "Signed in to Spotify": {},
-    "Skip": {},
-    "Skip Count": {},
-    "Skip Songs That Aren't Found": {},
-    "Skip This Song": {},
-    "Skipped": {},
-    "Sleep timer": {},
-    "Sleep timer fade-out": {},
-    "Small": {},
-    "Smart Playlist Name": {},
-    "Smart Playlists": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "Obsidian" : {
+
     },
-    "So Far": {},
-    "Something Went Wrong": {},
-    "Song Count": {},
-    "Songs": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "Ocean" : {
+
     },
-    "Songs a transfer couldn't find in OpenTune's catalog appear here, so you can find them later.": {},
-    "Songs from %lld playlists will be added to the end of “%@”.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Songs from %1$lld playlists will be added to the end of “%2$@”."
+    "Off" : {
+
+    },
+    "Off in Accessibility settings" : {
+
+    },
+    "Offline" : {
+
+    },
+    "Offline Download" : {
+
+    },
+    "Offline Mixes" : {
+
+    },
+    "Offline Mixes, %lld built from your downloads" : {
+
+    },
+    "Offline mode — showing your recent & downloaded music" : {
+
+    },
+    "Offline preparation" : {
+
+    },
+    "Offline Preparation" : {
+
+    },
+    "OK" : {
+
+    },
+    "On" : {
+
+    },
+    "On Device Models" : {
+
+    },
+    "On Device Models translates lyrics with Apple Foundation Models (Apple Intelligence), entirely on this device." : {
+
+    },
+    "On this device" : {
+
+    },
+    "On This Device" : {
+
+    },
+    "On-device haptics" : {
+
+    },
+    "On-Device Haptics" : {
+
+    },
+    "Only automatic downloads are ever removed, least valuable first. Music you download yourself, or keep from the list below, is never removed automatically." : {
+
+    },
+    "Only boosts quiet songs as far as their measured peak allows." : {
+
+    },
+    "Only songs that were downloaded automatically are removed. Music you downloaded yourself or chose to keep stays on this device." : {
+
+    },
+    "Only while charging" : {
+
+    },
+    "Open %@" : {
+
+    },
+    "Open Album" : {
+
+    },
+    "Open GitHub Releases" : {
+
+    },
+    "Open LRCLIB" : {
+
+    },
+    "Open Lyrics" : {
+
+    },
+    "Open Now Playing" : {
+
+    },
+    "Open Share" : {
+
+    },
+    "Open Share Export" : {
+
+    },
+    "Open Share History" : {
+
+    },
+    "Open Share Merge" : {
+
+    },
+    "Open Share playlist files" : {
+
+    },
+    "Open Share rebuilds a playlist from its link: it reads the playlist, finds each song in OpenTune's catalog and creates the playlist for you." : {
+
+    },
+    "Open Share Sync" : {
+
+    },
+    "Open This Day in Timeline" : {
+
+    },
+    "Open-Source Licenses & Acknowledgments" : {
+
+    },
+    "Opens full lyrics" : {
+
+    },
+    "Opens lyrics for the current track in OpenTune." : {
+
+    },
+    "Opens OpenTune's search with your query." : {
+
+    },
+    "Opens the Now Playing screen in OpenTune." : {
+
+    },
+    "OpenTune" : {
+
+    },
+    "OPENTUNE" : {
+
+    },
+    "OpenTune couldn't load a radio for %@." : {
+
+    },
+    "OpenTune couldn't play that song." : {
+
+    },
+    "OpenTune couldn't start that radio." : {
+
+    },
+    "OpenTune data reset" : {
+
+    },
+    "OpenTune finds the beats in the song's audio on this device and taps along. Downloaded songs always work. Streamed songs are analyzed once on Wi-Fi, which uses about as much data as playing the song." : {
+
+    },
+    "OpenTune for iOS — built with Swift, SwiftUI, AVFoundation, and OpenTuneCore." : {
+
+    },
+    "OpenTune has no listening recorded before %@, so anything played earlier cannot be recognised." : {
+
+    },
+    "OpenTune has no listening recorded for these dates, so there is no report to export." : {
+
+    },
+    "OpenTune has no listening recorded for these dates." : {
+
+    },
+    "OpenTune has no plays recorded for these dates." : {
+
+    },
+    "OpenTune isn't ready yet." : {
+
+    },
+    "OpenTune prepares translations for your library in the background — current song first, then the queue, frequently played, Liked, recent, downloaded and recently added songs. Unfinished work resumes after a restart. Translations are stored on this device and work offline; songs whose lyrics are already in your language are never translated." : {
+
+    },
+    "OpenTune remembers what you play, finish, skip and like so DJ, Intelligent Shuffle, Mood Stations, Rediscover and Intelligent Downloads fit your taste. Music Memory stays on this device: OpenTune has no account and nothing is synced or uploaded." : {
+
+    },
+    "OpenTune searches the catalogue and your library for real songs that fit, and keeps the station going as you listen." : {
+
+    },
+    "OpenTune ships no third-party Swift packages. OpenTuneCore is written from scratch for this project. Vocal-separation models are downloaded separately and listed below." : {
+
+    },
+    "OpenTune Studio" : {
+
+    },
+    "Options" : {
+
+    },
+    "Options for %@" : {
+      "comment" : "A button that opens a context menu for a song. The argument is the song's title.",
+      "isCommentAutoGenerated" : true
+    },
+    "Orange" : {
+
+    },
+    "Original + translation" : {
+
+    },
+    "Original + Translation" : {
+
+    },
+    "Original only" : {
+
+    },
+    "Original Only" : {
+
+    },
+    "OS" : {
+
+    },
+    "Output" : {
+
+    },
+    "Output Route" : {
+
+    },
+    "Over 5 min" : {
+
+    },
+    "Overall Cache Hit Rate" : {
+
+    },
+    "Overlap" : {
+
+    },
+    "Overview" : {
+
+    },
+    "Pair" : {
+
+    },
+    "Paired %@" : {
+
+    },
+    "Paired Devices" : {
+
+    },
+    "Pattern Accent" : {
+
+    },
+    "Pause" : {
+
+    },
+    "Pause All" : {
+
+    },
+    "Pause Download" : {
+
+    },
+    "Pause Playback" : {
+
+    },
+    "Pause radio" : {
+
+    },
+    "Paused" : {
+
+    },
+    "Paused while OpenTune is in the background." : {
+
+    },
+    "Pauses the currently playing track in OpenTune." : {
+
+    },
+    "PDF" : {
+
+    },
+    "PDF, CSV and JSON" : {
+
+    },
+    "Peak Protection" : {
+
+    },
+    "Period" : {
+
+    },
+    "Personal" : {
+
+    },
+    "Personal Charts" : {
+
+    },
+    "Personalising the picks…" : {
+
+    },
+    "Personalization" : {
+
+    },
+    "Personalization is paused" : {
+
+    },
+    "Personalization is paused. Open Settings to enable personalization." : {
+
+    },
+    "Personalized mixes & collections" : {
+
+    },
+    "Pick a song from your library or search to start listening." : {
+
+    },
+    "Picked from what's already in this playlist" : {
+
+    },
+    "Pill Badge" : {
+
+    },
+    "Pill-soft" : {
+
+    },
+    "Pipeline" : {
+
+    },
+    "Plain text" : {
+
+    },
+    "Planning the playlist…" : {
+
+    },
+    "Play" : {
+
+    },
+    "Play %@" : {
+
+    },
+    "Play %lld songs" : {
+
+    },
+    "Play ${playlist}" : {
+
+    },
+    "Play ${song}" : {
+
+    },
+    "Play a downloaded song to sing along." : {
+
+    },
+    "Play a song to feel it." : {
+
+    },
+    "Play a song to repeat part of it." : {
+
+    },
+    "Play a song to see its transition into the next one. The diagram shows the fade shape only." : {
+
+    },
+    "Play a track today to keep your streak alive." : {
+
+    },
+    "Play a track today to start a new streak." : {
+
+    },
+    "Play Collection" : {
+
+    },
+    "Play Count" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "Play Favorites" : {
+
+    },
+    "Play next" : {
+
+    },
+    "Play Next" : {
+
+    },
+    "Play Now" : {
+
+    },
+    "Play or Pause" : {
+
+    },
+    "Play Original Mix" : {
+
+    },
+    "Play Playlist" : {
+
+    },
+    "Play radio" : {
+
+    },
+    "Play Recent Tracks" : {
+
+    },
+    "Play Session" : {
+
+    },
+    "Play some music and your statistics will build up from what you actually listen to." : {
+
+    },
+    "Play Song" : {
+
+    },
+    "Play Station" : {
+
+    },
+    "Playback" : {
+
+    },
+    "Playback events" : {
+
+    },
+    "Playback position" : {
+
+    },
+    "Playback speed" : {
+
+    },
+    "Playback stays independent on each device." : {
+
+    },
+    "Played offline" : {
+
+    },
+    "Played on Repeat" : {
+
+    },
+    "Played shuffled" : {
+
+    },
+    "Played through" : {
+
+    },
+    "Played Tracks" : {
+
+    },
+    "Player" : {
+
+    },
+    "Player background" : {
+
+    },
+    "Player options" : {
+
+    },
+    "Playing" : {
+
+    },
+    "Playing %@ by %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Playing %1$@ by %2$@."
           }
         }
       }
     },
-    "Songs imported": {},
-    "Songs in Library": {},
-    "Songs not found": {},
-    "Songs skipped": {},
-    "Songs that aren't found are kept in Unmatched Music either way. Uncertain matches are left out unless you review them.": {},
-    "Songs will be added to “%@”.": {},
-    "Songs, albums, artists": {},
-    "Songs, one per line": {},
-    "Sort": {},
-    "Sort By": {},
-    "Sort and layout": {},
-    "Source": {},
-    "Source ID or Link": {},
-    "Source Order": {},
-    "Speed": {},
-    "Spotify Data Export": {},
-    "Spotify can email you a copy of your data, including every playlist and your Liked Songs. OpenTune reads that file on your device; nothing is uploaded.": {},
-    "Spotify sign-in or Spotify data export": {},
-    "Start": {},
-    "Start %@ radio": {},
-    "Start Transfer": {},
-    "Start radio": {},
-    "Starting matching…": {},
-    "Starts a transfer from this source": {},
-    "Startup tab": {},
-    "Statistics": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "Playing %@." : {
+
     },
-    "Status": {},
-    "Status: %@": {},
-    "Steps": {},
-    "Still no match in OpenTune's catalog. Try searching with different words.": {},
-    "Stop": {},
-    "Stop downloading": {},
-    "Stops at %@": {},
-    "Storage": {},
-    "Storage Usage": {},
-    "Storage cleaned up (%@ used).": {},
-    "Storage used": {},
-    "Streaming": {},
-    "Strong match": {},
-    "Submit feedback about inaccurate or out-of-sync lyrics": {},
-    "Suggested Matches": {},
-    "Summary": {},
-    "Swaps title and artist": {},
-    "SwiftUI, AVFoundation, MediaPlayer, WidgetKit, ActivityKit, App Intents, Core Spotlight, Swift Charts and the Translation framework.": {},
-    "Sync Offset": {},
-    "Synced": {},
-    "Synchronized and plain lyrics provided by LRCLIB (lrclib.net), a community lyrics database. Lyrics remain the property of their respective rights holders and are shown for personal use only.": {},
-    "System": {},
-    "System sans": {},
-    "Text Size": {},
-    "Text size %@": {},
-    "Text weight": {},
-    "The data export works for every Spotify account and doesn't need sign-in.": {},
-    "The playlist this song was meant for no longer exists. Choose where to add it.": {},
-    "The record is deleted. Playlists it imported and its Unmatched Music stay in your library.": {},
-    "The selected file isn't an image.": {},
-    "The songs in %@ will be replaced by the imported songs. Undo Import restores them.": {},
-    "The “Account data” ZIP you request from Spotify's Privacy settings. Works without signing in.": {},
-    "Theme": {},
-    "These lyrics are already in your language.": {},
-    "These lyrics aren't synced to the music.": {},
-    "Third-party code": {},
-    "This clears listening signals used for personalized mixes and recommendations.": {},
-    "This deletes your listening history, recent searches, downloads, and resets preferences to defaults.": {},
-    "This song": {},
-    "This transfer was cancelled.": {},
-    "This transfer was removed.": {},
-    "Title": {
-      "comment": "Dynamic label resolved via LocalizedStringKey",
-      "extractionState": "manual"
+    "Playing Apple's haptic track for this song." : {
+
     },
-    "Title %@, artist %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Title %1$@, artist %2$@"
+    "Playing your liked songs in OpenTune." : {
+
+    },
+    "Playlist" : {
+
+    },
+    "Playlist Covers" : {
+
+    },
+    "Playlist files: CSV, JSON, XML, M3U, XSPF and text" : {
+
+    },
+    "Playlist Length" : {
+
+    },
+    "Playlist name" : {
+
+    },
+    "Playlist options" : {
+
+    },
+    "Playlist Playground may create unexpected results." : {
+
+    },
+    "Playlist services" : {
+
+    },
+    "Playlist Title" : {
+
+    },
+    "Playlists" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "Playlists & Favorites" : {
+
+    },
+    "Playlists to Download" : {
+
+    },
+    "Playlists You Play Most" : {
+
+    },
+    "plays" : {
+
+    },
+    "Plays" : {
+
+    },
+    "Plays a short, silent video loop in place of the cover on album pages and in Now Playing, and offers it to the system Now Playing display when available. Loops pause with Reduce Motion, Auto-Play Video Previews off, Low Power Mode, or when the device is hot." : {
+      "comment" : "A description of the Motion Artwork setting.",
+      "isCommentAutoGenerated" : true
+    },
+    "Plays a song from your OpenTune library, followed by its radio." : {
+
+    },
+    "Plays by hour of day" : {
+
+    },
+    "Plays by hour, last 30 days" : {
+
+    },
+    "Plays one of your OpenTune playlists." : {
+
+    },
+    "Plays per day, last 30 days" : {
+
+    },
+    "Plays per period" : {
+
+    },
+    "Plays your liked songs in OpenTune." : {
+
+    },
+    "Popular" : {
+
+    },
+    "Powered by YouTube Music InnerTube & LRCLIB synced lyrics." : {
+
+    },
+    "Pre-release" : {
+
+    },
+    "Precedence: a saved transition for these songs first, then the automatic preset above, then an automatically generated transition, then your global settings. A missing saved transition never turns transitions off. Section Repeat, Repeat One and Sing stems can still block a transition for a pair — see below." : {
+
+    },
+    "Preferred Artists" : {
+
+    },
+    "Preferred Genres" : {
+
+    },
+    "Preparation" : {
+
+    },
+    "Preparation is serial and bounded, runs only while the app is active, and yields to playback, Low Power Mode and thermal pressure. Offline Preparation readies downloaded favourites and frequent songs, not just the current queue. It never turns Sing on by itself." : {
+
+    },
+    "Prepare Upcoming Songs" : {
+
+    },
+    "Preparing download" : {
+
+    },
+    "Preparing vocals" : {
+
+    },
+    "Preparing…" : {
+
+    },
+    "Presence" : {
+
+    },
+    "Preset name" : {
+
+    },
+    "Presets" : {
+
+    },
+    "Preview %@, 15 seconds" : {
+
+    },
+    "Preview needs the current and the next song downloaded: it plays the real mix of the two files." : {
+
+    },
+    "Preview Transition" : {
+
+    },
+    "Previous period" : {
+
+    },
+    "Previous Releases" : {
+
+    },
+    "Previous track" : {
+
+    },
+    "Previous Track" : {
+
+    },
+    "Prioritize" : {
+
+    },
+    "Prioritize Download" : {
+
+    },
+    "Prism" : {
+
+    },
+    "Privacy" : {
+
+    },
+    "Processing" : {
+
+    },
+    "Processing this track" : {
+
+    },
+    "Profile" : {
+
+    },
+    "Profile name" : {
+
+    },
+    "Profiles & Devices" : {
+
+    },
+    "Profiles & Output Devices" : {
+
+    },
+    "Progressive stream" : {
+
+    },
+    "Protected Library Data" : {
+
+    },
+    "Provider privacy" : {
+
+    },
+    "Provider Privacy" : {
+
+    },
+    "Public playlist links" : {
+
+    },
+    "Published %@" : {
+
+    },
+    "Pull to refresh or search for something to listen to." : {
+
+    },
+    "Purple" : {
+
+    },
+    "Quarters" : {
+
+    },
+    "Query" : {
+
+    },
+    "Queue" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "Queue History" : {
+
+    },
+    "Queue is Empty" : {
+
+    },
+    "Queue length" : {
+
+    },
+    "Queue options" : {
+
+    },
+    "Queued" : {
+
+    },
+    "Queued (%lld)" : {
+
+    },
+    "Queued for download" : {
+
+    },
+    "Queued gapless" : {
+
+    },
+    "Radio" : {
+
+    },
+    "Radio from %@ is up next." : {
+
+    },
+    "Radio now playing: %@" : {
+
+    },
+    "Radio unavailable" : {
+
+    },
+    "Rainy day jazz, soft and slow…" : {
+
+    },
+    "Range" : {
+
+    },
+    "Ranked by plays, then listening time." : {
+
+    },
+    "Reached" : {
+
+    },
+    "Reached %@" : {
+
+    },
+    "Ready" : {
+
+    },
+    "Ready — starts when the song plays." : {
+
+    },
+    "Recent Activity" : {
+
+    },
+    "Recent searches" : {
+
+    },
+    "Recently Added" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "Recently Played" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "Recommendations are computed on-device. Apple Intelligence refines them when it is available; the deterministic recommendations keep working when it is not." : {
+
+    },
+    "Reconcile & Clean Orphaned Files" : {
+
+    },
+    "Record listening history" : {
+
+    },
+    "Recorded Crashes / Hangs" : {
+
+    },
+    "Recording not identified" : {
+
+    },
+    "Redo" : {
+
+    },
+    "Refresh" : {
+
+    },
+    "Refresh Lyrics" : {
+
+    },
+    "Refresh Mix" : {
+
+    },
+    "Refresh Queue" : {
+
+    },
+    "Refresh recommendations" : {
+
+    },
+    "Regenerate" : {
+
+    },
+    "Regenerate Upcoming" : {
+
+    },
+    "Region" : {
+
+    },
+    "Region filter: %@" : {
+
+    },
+    "Regular" : {
+
+    },
+    "Release Notes" : {
+
+    },
+    "Release Notes — %@" : {
+
+    },
+    "Release notes will appear here once a release is published on GitHub." : {
+
+    },
+    "Remove" : {
+
+    },
+    "Remove %@" : {
+
+    },
+    "Remove All Downloaded Music" : {
+
+    },
+    "Remove all downloaded songs?" : {
+
+    },
+    "Remove All Downloads" : {
+
+    },
+    "Remove All Intelligent Downloads" : {
+
+    },
+    "Remove all intelligent downloads?" : {
+
+    },
+    "Remove artist filter %@" : {
+
+    },
+    "Remove Artwork" : {
+
+    },
+    "Remove color" : {
+
+    },
+    "Remove Download" : {
+
+    },
+    "Remove Downloads" : {
+
+    },
+    "Remove from %@" : {
+
+    },
+    "Remove from favorites" : {
+
+    },
+    "Remove from Favorites" : {
+
+    },
+    "Remove from Folder" : {
+
+    },
+    "Remove from library" : {
+
+    },
+    "Remove from Library" : {
+
+    },
+    "Remove from Liked" : {
+
+    },
+    "Remove from Liked Songs" : {
+
+    },
+    "Remove from playlist" : {
+
+    },
+    "Remove from Queue" : {
+
+    },
+    "Remove Like" : {
+
+    },
+    "Remove Orphaned Files" : {
+
+    },
+    "Remove orphaned files?" : {
+
+    },
+    "Remove unused downloads" : {
+
+    },
+    "Remove when over the limit" : {
+
+    },
+    "Rename" : {
+
+    },
+    "Rename Folder" : {
+
+    },
+    "Rename Profile" : {
+
+    },
+    "Rename Station" : {
+
+    },
+    "Repeat" : {
+
+    },
+    "Repeat · All" : {
+
+    },
+    "Repeat · Off" : {
+
+    },
+    "Repeat · One" : {
+
+    },
+    "Repeat Lines…" : {
+
+    },
+    "Repeat Section" : {
+
+    },
+    "repeating" : {
+
+    },
+    "Repeats" : {
+
+    },
+    "Replace %@ with a similar song" : {
+
+    },
+    "Replace Everything" : {
+
+    },
+    "Replace your entire library?" : {
+
+    },
+    "Replay" : {
+
+    },
+    "Replay · %@" : {
+
+    },
+    "ReplayGain" : {
+
+    },
+    "Report a Problem" : {
+
+    },
+    "Report Incorrect Lyrics" : {
+
+    },
+    "Reports contain only totals and rankings calculated from the listening OpenTune recorded. They are created on this device and are not uploaded anywhere." : {
+
+    },
+    "Reset" : {
+
+    },
+    "Reset All Effects" : {
+
+    },
+    "Reset all OpenTune data" : {
+
+    },
+    "Reset all OpenTune data?" : {
+
+    },
+    "Reset Appearance to Defaults" : {
+
+    },
+    "Reset Appearance?" : {
+
+    },
+    "Reset Boundaries" : {
+
+    },
+    "Reset DJ Feedback" : {
+
+    },
+    "Reset erases everything learned so far and keeps learning from now on. Delete erases everything and turns Music Memory off." : {
+
+    },
+    "Reset Everything" : {
+
+    },
+    "Reset filters" : {
+
+    },
+    "Reset Music Memory" : {
+
+    },
+    "Reset Music Memory?" : {
+
+    },
+    "Reset Section" : {
+
+    },
+    "Reset Station Feedback" : {
+
+    },
+    "Reset sync offset to zero" : {
+
+    },
+    "Reset to Defaults" : {
+
+    },
+    "Resident Memory" : {
+
+    },
+    "Resolving" : {
+
+    },
+    "Restart Station" : {
+
+    },
+    "Restore" : {
+
+    },
+    "Restore playback session" : {
+
+    },
+    "Restores the default theme, Crimson accent, Classic app icon, typography, and visual toggles." : {
+
+    },
+    "Resume" : {
+
+    },
+    "Resume All" : {
+
+    },
+    "Resume Download" : {
+
+    },
+    "Resume pending translations" : {
+
+    },
+    "Resume Playback" : {
+
+    },
+    "Resume Session" : {
+
+    },
+    "Resumes automatic scrolling to the active lyric" : {
+
+    },
+    "Resumes playback in OpenTune." : {
+
+    },
+    "Retro" : {
+
+    },
+    "Retry" : {
+
+    },
+    "Retry All Failed" : {
+
+    },
+    "Retry Download" : {
+
+    },
+    "Retry Failed" : {
+
+    },
+    "Return to current lyric line" : {
+
+    },
+    "Returns to Now Playing" : {
+
+    },
+    "Returns to the previous track in OpenTune." : {
+
+    },
+    "Reverb" : {
+
+    },
+    "Reverb is applied to downloaded and imported songs." : {
+
+    },
+    "Reverb is only applied to downloaded and imported songs. The current stream plays without it." : {
+
+    },
+    "Review" : {
+
+    },
+    "Rose" : {
+
+    },
+    "Rose Gold" : {
+
+    },
+    "Rotation" : {
+
+    },
+    "Rounded" : {
+
+    },
+    "Row" : {
+
+    },
+    "Royal" : {
+
+    },
+    "Runtime & MetricKit" : {
+
+    },
+    "Save" : {
+
+    },
+    "Save a profile first, then choose it here to use it whenever this device is connected." : {
+
+    },
+    "Save as New Profile…" : {
+
+    },
+    "Save as playlist" : {
+
+    },
+    "Save as Playlist" : {
+
+    },
+    "Save as Preset…" : {
+
+    },
+    "Save Audio Profile" : {
+
+    },
+    "Save backup to Files" : {
+
+    },
+    "Save Changes…" : {
+
+    },
+    "Save Equalizer Preset" : {
+
+    },
+    "Save Preset" : {
+
+    },
+    "Save Queue as Playlist" : {
+
+    },
+    "Save Section" : {
+
+    },
+    "Save Section…" : {
+
+    },
+    "Save session as playlist" : {
+
+    },
+    "Save Session as Playlist" : {
+
+    },
+    "Save to Files" : {
+
+    },
+    "Save to Files…" : {
+
+    },
+    "Save to library" : {
+
+    },
+    "Save Transition Preset" : {
+
+    },
+    "Saved “%@” to your playlists." : {
+
+    },
+    "Saved Albums & Collections" : {
+
+    },
+    "Saved Albums & Playlists" : {
+
+    },
+    "Saved collections" : {
+
+    },
+    "Saved Profiles" : {
+
+    },
+    "Saved Sections" : {
+
+    },
+    "Saved sections are kept with this song and offered again the next time it plays." : {
+
+    },
+    "Saved Song Transitions" : {
+
+    },
+    "Saved to playlists" : {
+
+    },
+    "Saved to Playlists" : {
+
+    },
+    "Saves every effect on this page so you can switch back to it or tie it to an output device." : {
+
+    },
+    "Saves the current song and all upcoming tracks to a new playlist." : {
+
+    },
+    "Saves your current preamp and 10-band EQ curve." : {
+
+    },
+    "Scale" : {
+
+    },
+    "Search" : {
+
+    },
+    "Search %@" : {
+
+    },
+    "Search artists" : {
+
+    },
+    "Search collections" : {
+
+    },
+    "Search for songs, albums, artists, or playlists." : {
+
+    },
+    "Search imported" : {
+
+    },
+    "Search in lyrics…" : {
+
+    },
+    "Search in OpenTune" : {
+
+    },
+    "Search lyrics" : {
+
+    },
+    "Search Lyrics" : {
+
+    },
+    "Search OpenTune for ${query}" : {
+
+    },
+    "Search songs" : {
+
+    },
+    "Search songs, artists, albums" : {
+
+    },
+    "Search your library" : {
+
+    },
+    "Search, browsing, radio and streaming requests go directly from this device to YouTube Music's servers through unofficial web endpoints. They include your search terms, the tracks you open, your language and region, and a visitor identifier YouTube issues. OpenTune does not sign you in and sends no account data. These endpoints can change or stop working without notice; YouTube's own terms and privacy policy apply to these requests." : {
+
+    },
+    "Searching for Macs & iPhones on local Wi-Fi…" : {
+
+    },
+    "Searching LRCLIB…" : {
+
+    },
+    "Searching the catalogue…" : {
+
+    },
+    "Searching your library…" : {
+
+    },
+    "Searching…" : {
+
+    },
+    "section %@ to %@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "section %1$@ to %2$@ %3$@"
           }
         }
       }
     },
-    "Title and artist": {},
-    "To find lyrics, the title, artist and duration of the playing track are sent to lrclib.net. Reporting incorrect lyrics lets you pick another LRCLIB version, fix the timing, or open lrclib.net to correct them there; OpenTune itself sends no report.": {},
-    "Top result": {},
-    "Top result: %@ by %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Top result: %1$@ by %2$@"
+    "Section %lld" : {
+
+    },
+    "Section from %@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Section from %1$@ to %2$@"
           }
         }
       }
     },
-    "Total: %@": {},
-    "Track": {},
-    "Track & Audio Info": {},
-    "Track Info & Quality": {},
-    "Track Loudness": {},
-    "Tracks": {
-      "comment": "Dynamic label resolved at runtime",
-      "extractionState": "manual"
+    "Section Repeat" : {
+
     },
-    "Tracks you play during this session will appear here.": {},
-    "Transfer": {},
-    "Transfer Center": {},
-    "Transfer Complete": {},
-    "Transfer Music": {},
-    "Transfer Music from Another Service": {},
-    "Transfer Music…": {},
-    "Transfer complete": {},
-    "Transfer not found": {},
-    "Transfers pause if iOS suspends OpenTune and resume when you return.": {},
-    "Transfers you start appear here, so you can pause, resume and review them.": {},
-    "Translate Lyrics": {},
-    "Translate lyrics": {},
-    "Translated on device": {},
-    "Translation isn't available for this language.": {},
-    "Try \"late night\" or \"most played\"…": {},
-    "Turn Off": {},
-    "Unable to Import Lyrics": {},
-    "Unavailable": {},
-    "Under “Download your data”, select “Account data” and request it.": {},
-    "Undo": {},
-    "Undo Decision": {},
-    "Undo Import": {},
-    "Undo What Was Written": {},
-    "Undo this import?": {},
-    "Unknown": {},
-    "Unknown Artist": {},
-    "Unmatched Music": {},
-    "Unmatched Music options": {},
-    "Untitled": {},
-    "Up Next": {},
-    "Up Next / Autoplay": {},
-    "Use %@ Instead": {},
-    "Use Automatic Cover": {},
-    "Use Spotify Data Export Instead": {},
-    "Use This": {},
-    "Use the timing controls to shift the lyrics. The offset is saved for this song.": {},
-    "Uses ReplayGain tags in your files, or the loudness YouTube Music reports.": {},
-    "Value": {},
-    "Values are reported by the playback pipeline for the current stream. Streams are lossy-compressed; values that aren't reported are shown as such.": {},
-    "Version": {},
-    "Version: %@ — %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Version: %1$@ — %2$@"
+    "Section Repeat pauses transitions while a section is looping, Repeat One replays the same song instead of transitioning, and Sing keeps songs from being joined while separated stems are playing." : {
+
+    },
+    "Sections are at least one second long. Downloaded songs loop sample-accurately; streams loop with an exact seek." : {
+
+    },
+    "See All" : {
+
+    },
+    "See all %@" : {
+
+    },
+    "See all %lld tracks" : {
+
+    },
+    "Select" : {
+
+    },
+    "Select a day to see what you listened to." : {
+
+    },
+    "Select All" : {
+
+    },
+    "Select songs" : {
+
+    },
+    "Selected" : {
+
+    },
+    "Selected, %@" : {
+
+    },
+    "Send Feedback" : {
+
+    },
+    "Send instruction" : {
+
+    },
+    "Separated audio is kept per song and survives relaunch, so a song only needs to be processed once." : {
+
+    },
+    "Separates vocals on this device so you can sing along" : {
+
+    },
+    "Separation model" : {
+
+    },
+    "Separation Model" : {
+
+    },
+    "Serif" : {
+
+    },
+    "Session from %@" : {
+
+    },
+    "Session options" : {
+
+    },
+    "Sessions" : {
+
+    },
+    "Set End Here" : {
+
+    },
+    "Set Sleep Timer" : {
+
+    },
+    "Set Start at Current Position" : {
+
+    },
+    "Set Start Here" : {
+
+    },
+    "Set to current position" : {
+
+    },
+    "Sets a sleep timer to pause OpenTune after a number of minutes." : {
+
+    },
+    "Settings" : {
+
+    },
+    "Settings in the backup always replace the matching settings on this device, whichever option you pick." : {
+
+    },
+    "Share" : {
+
+    },
+    "Share Backup" : {
+
+    },
+    "Share Feedback Report" : {
+
+    },
+    "Share Summary Card" : {
+
+    },
+    "Share Track" : {
+
+    },
+    "Share What's Playing" : {
+
+    },
+    "Sharing" : {
+
+    },
+    "Sharp" : {
+
+    },
+    "Shift lyrics 0.25 seconds earlier" : {
+
+    },
+    "Shift lyrics 0.25 seconds later" : {
+
+    },
+    "Short summary" : {
+
+    },
+    "Show in Playlists" : {
+
+    },
+    "Show less" : {
+
+    },
+    "Show less of the artist description" : {
+
+    },
+    "Show more" : {
+
+    },
+    "Show more of the artist description" : {
+
+    },
+    "Show translation" : {
+
+    },
+    "Show Waveform" : {
+
+    },
+    "Shuffle" : {
+
+    },
+    "Shuffle · %@" : {
+
+    },
+    "Shuffle Collection" : {
+
+    },
+    "Shuffle Library" : {
+
+    },
+    "Shuffle Mode" : {
+
+    },
+    "Shuffle Music" : {
+
+    },
+    "Shuffle Recent Tracks" : {
+
+    },
+    "Shuffles your queue or library in OpenTune." : {
+
+    },
+    "Shuffling music in OpenTune." : {
+
+    },
+    "Sing" : {
+
+    },
+    "Sing lowers or removes the vocals so you can sing along. It works on downloaded songs and runs entirely on this device." : {
+
+    },
+    "Sing Settings…" : {
+
+    },
+    "Size" : {
+
+    },
+    "Skipped" : {
+
+    },
+    "Skipped settings:" : {
+
+    },
+    "Skips" : {
+
+    },
+    "Skips to the next track in the OpenTune queue." : {
+
+    },
+    "Sky" : {
+
+    },
+    "Sleep Timer" : {
+
+    },
+    "Sleep Timer · %@" : {
+
+    },
+    "Sleep Timer · End of Song" : {
+
+    },
+    "Sleep timer fade-out" : {
+
+    },
+    "Sleep timer off" : {
+
+    },
+    "Sleep timer on" : {
+
+    },
+    "Sleep timer set for %lld minutes." : {
+
+    },
+    "Sleep timer turned off." : {
+
+    },
+    "Small" : {
+
+    },
+    "Smart Playlists" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "Solid" : {
+
+    },
+    "Something Went Wrong" : {
+
+    },
+    "Song" : {
+
+    },
+    "Song Length" : {
+
+    },
+    "Song timeline" : {
+
+    },
+    "Song Transitions" : {
+
+    },
+    "songs" : {
+
+    },
+    "Songs" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "Songs From" : {
+
+    },
+    "Songs in Library" : {
+
+    },
+    "Songs play back to back with no gap." : {
+
+    },
+    "Songs play one after another." : {
+
+    },
+    "Songs Played" : {
+
+    },
+    "Songs remembered" : {
+
+    },
+    "Songs the provider refuses to serve as a complete file stay undownloaded and are listed as failed. Every file is validated as playable audio before it counts as available offline." : {
+
+    },
+    "Songs will need to be separated again before you can use Sing with them." : {
+
+    },
+    "Songs with separated vocals" : {
+
+    },
+    "Songs you add to Up Next will appear here." : {
+
+    },
+    "Songs, albums, artists" : {
+
+    },
+    "Sort" : {
+
+    },
+    "Sort and layout" : {
+
+    },
+    "Sort By" : {
+
+    },
+    "Source" : {
+
+    },
+    "Sources higher in the list download first. Tap Edit, then drag a source to change its priority." : {
+
+    },
+    "Space" : {
+
+    },
+    "Spacious" : {
+
+    },
+    "Speed" : {
+
+    },
+    "Speed · %@" : {
+
+    },
+    "Squircle" : {
+
+    },
+    "Standard" : {
+
+    },
+    "Start" : {
+
+    },
+    "Start DJ" : {
+
+    },
+    "Start of song" : {
+
+    },
+    "Start Point" : {
+
+    },
+    "Start radio" : {
+
+    },
+    "Start Radio" : {
+
+    },
+    "Start radio from ${song}" : {
+
+    },
+    "Start with an idea, use the prompts, or add songs and a title." : {
+
+    },
+    "Starting" : {
+
+    },
+    "Starting radio from %@." : {
+
+    },
+    "Starts a radio station from a song, or from the song playing now when none is chosen." : {
+
+    },
+    "Startup tab" : {
+
+    },
+    "Station artwork for %@" : {
+
+    },
+    "Station options" : {
+      "comment" : "A menu that appears when tapping the ellipsis icon in the navigation bar.",
+      "isCommentAutoGenerated" : true
+    },
+    "Station website" : {
+
+    },
+    "Stations, genres, countries" : {
+
+    },
+    "Statistics" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "Statistics appear once you have played their music." : {
+
+    },
+    "Statistics couldn't be loaded" : {
+
+    },
+    "Statistics since %@" : {
+
+    },
+    "Status" : {
+
+    },
+    "Stem cache" : {
+
+    },
+    "Stereo" : {
+
+    },
+    "Sticker Tint" : {
+
+    },
+    "Stickers" : {
+
+    },
+    "Stickers & Badges" : {
+
+    },
+    "Stop" : {
+
+    },
+    "Stop DJ" : {
+
+    },
+    "Stop Preview" : {
+
+    },
+    "Stop preview of %@" : {
+
+    },
+    "Stop radio" : {
+
+    },
+    "Stop Repeating Lines" : {
+
+    },
+    "Storage" : {
+
+    },
+    "Storage Usage" : {
+
+    },
+    "Storage used" : {
+
+    },
+    "Stored translations" : {
+
+    },
+    "Streak History" : {
+
+    },
+    "Streamed songs are analyzed on Wi-Fi. Download this song to feel it now." : {
+
+    },
+    "Streaming" : {
+
+    },
+    "Strength" : {
+
+    },
+    "Strong" : {
+
+    },
+    "Structured data for your own tools" : {
+
+    },
+    "Style" : {
+
+    },
+    "Style & Transform" : {
+
+    },
+    "Submit feedback about inaccurate or out-of-sync lyrics" : {
+
+    },
+    "Submit on GitHub" : {
+
+    },
+    "Submitting on GitHub opens a pre-filled issue in your browser." : {
+
+    },
+    "Suggested Songs" : {
+
+    },
+    "Sunset" : {
+
+    },
+    "Supported" : {
+
+    },
+    "SwiftUI, AVFoundation, MediaPlayer, WidgetKit, ActivityKit, App Intents, Core Spotlight, Swift Charts and the Translation framework." : {
+
+    },
+    "Swipe up or down to choose a day" : {
+
+    },
+    "Sync keeps transferred playlists up to date with their source. Merge combines playlists into a new one. Export saves playlist details as Open Share, JSON, CSV, XML or property list files — never audio." : {
+
+    },
+    "Sync Now" : {
+
+    },
+    "Sync Offset" : {
+
+    },
+    "Sync Options" : {
+
+    },
+    "Sync Settings" : {
+
+    },
+    "Synced" : {
+
+    },
+    "Synced %@" : {
+
+    },
+    "Synchronized and plain lyrics provided by LRCLIB (lrclib.net), a community lyrics database. Lyrics remain the property of their respective rights holders and are shown for personal use only." : {
+
+    },
+    "Syncs songs, playlists, liked songs, and settings over local Wi-Fi." : {
+
+    },
+    "System" : {
+
+    },
+    "System Language" : {
+
+    },
+    "System sans" : {
+
+    },
+    "Take Photo" : {
+
+    },
+    "Tap & selection feedback" : {
+
+    },
+    "Tap a tool below to customize your cover. Drag layers to position." : {
+
+    },
+    "Tap and selection feedback. Music Haptics — feeling the music while it plays — has its own section." : {
+
+    },
+    "Tap the first line to repeat" : {
+
+    },
+    "Tap the last line to repeat" : {
+
+    },
+    "Tap to turn off Sing, or drag to adjust vocal level" : {
+
+    },
+    "Tapping along with this song." : {
+
+    },
+    "Target loudness" : {
+
+    },
+    "Target Loudness" : {
+
+    },
+    "Teal" : {
+
+    },
+    "Tell the DJ where to go next" : {
+
+    },
+    "Text" : {
+
+    },
+    "Text Color" : {
+
+    },
+    "Text Size" : {
+
+    },
+    "Text size %@" : {
+
+    },
+    "Text weight" : {
+
+    },
+    "Text Weight" : {
+
+    },
+    "The accent applies across the app, widgets and Live Activities as soon as you pick it." : {
+
+    },
+    "The allocation applies only to automatic downloads. Downloads always use the best audio stream the provider offers for a song; a lower-quality download can't be chosen." : {
+
+    },
+    "The backup file couldn't be written. Check available storage and try again." : {
+
+    },
+    "The chosen profile is applied automatically whenever audio plays through this device." : {
+
+    },
+    "The default timer starts with a new listening session; you can still set a one-off timer from Now Playing." : {
+
+    },
+    "The end point is where the current song finishes fading out; the start point is where the next song begins." : {
+
+    },
+    "The first period always looks like a burst of discovery because nothing was recorded before it." : {
+
+    },
+    "The listening statistics on this device couldn't be read. Try again in a moment." : {
+
+    },
+    "The model is downloaded once and stays on this device until you delete it." : {
+
+    },
+    "The preview couldn't buffer one of the tracks in time." : {
+
+    },
+    "The preview couldn't load one of the streams: %@" : {
+
+    },
+    "The preview couldn't start: %@" : {
+
+    },
+    "The preview stopped because a stream failed." : {
+
+    },
+    "The report file is no longer available. Reopen this page and try again." : {
+
+    },
+    "The report files could not be written. Free up some storage and try again." : {
+
+    },
+    "The selected file isn't an image." : {
+
+    },
+    "Theme" : {
+
+    },
+    "These downloads are no longer on this device." : {
+
+    },
+    "These lyrics are already in your language." : {
+
+    },
+    "These two files can't be mixed: they use different sample rates or channel layouts, or one is too short." : {
+
+    },
+    "Third-party code" : {
+
+    },
+    "This clears your listening history — including the statistics computed from it — and the signals used for personalized mixes and recommendations." : {
+
+    },
+    "This deletes all listening history and resets your statistics, personalized mixes and recommendations." : {
+
+    },
+    "This deletes every playlist, liked song and downloaded record on this device, then restores exactly what is in the backup. This cannot be undone." : {
+
+    },
+    "This deletes your listening history, recent searches, downloads, translation cache, Sing models and cached stems, and the playback log, and resets preferences to defaults. Your playlists, likes and saved collections are kept." : {
+
+    },
+    "This device doesn't support haptics." : {
+
+    },
+    "This language pair cannot be translated on-device. Pick another target language." : {
+
+    },
+    "This Month" : {
+
+    },
+    "This pairing request is no longer available." : {
+
+    },
+    "This Song" : {
+
+    },
+    "This song's audio couldn't be analyzed." : {
+
+    },
+    "This stream can't be processed — effects apply to downloaded and progressive streams." : {
+
+    },
+    "This stream's audio track couldn't be tapped — effects apply to downloaded and progressive streams." : {
+
+    },
+    "This Week" : {
+
+    },
+    "Throttle State" : {
+
+    },
+    "Throttled (Power/Thermal)" : {
+
+    },
+    "Time of Day" : {
+
+    },
+    "Timeline" : {
+
+    },
+    "Tint Intensity" : {
+
+    },
+    "Title" : {
+      "comment" : "Dynamic label resolved via LocalizedStringKey",
+      "extractionState" : "manual"
+    },
+    "To" : {
+
+    },
+    "To find lyrics, the title, artist and duration of the playing track are sent to lrclib.net. Reporting incorrect lyrics lets you pick another LRCLIB version, fix the timing, or open lrclib.net to correct them there; OpenTune itself sends no report." : {
+
+    },
+    "Today" : {
+
+    },
+    "Today is counted. Come back tomorrow to keep it going." : {
+
+    },
+    "Toggles music playback in OpenTune." : {
+
+    },
+    "Tone" : {
+
+    },
+    "Top" : {
+
+    },
+    "Top %lld by plays" : {
+
+    },
+    "Top Albums" : {
+
+    },
+    "Top Artists" : {
+
+    },
+    "Top Genres" : {
+
+    },
+    "Top result" : {
+
+    },
+    "Top result: %@ by %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Top result: %1$@ by %2$@"
           }
         }
       }
     },
-    "Video ID": {},
-    "View Album": {},
-    "View Artist": {},
-    "Volume": {},
-    "Waiting": {},
-    "Waiting for Spotify…": {},
-    "Weekly": {
-      "comment": "Dynamic label resolved at runtime",
-      "extractionState": "manual"
+    "Top Songs" : {
+
     },
-    "What's playing?": {},
-    "When a Name Is Taken": {},
-    "When the export is ready (Spotify says this can take a few days), download the ZIP to Files.": {},
-    "Wi-Fi quality": {},
-    "Wrong Song or Artist": {},
-    "XSPF playlist": {},
-    "Year": {},
-    "You're offline — showing matches from your library.": {},
-    "YouTube Music": {},
-    "YouTube Music Stream": {},
-    "Your Apple Music library playlists.": {},
-    "Your Music": {},
-    "Your choice applies until the song is played again or you choose Search Again.": {},
-    "Your library, playlists, listening history, statistics, equalizer presets and settings are stored only in OpenTune's app container on this device. Recommendations, smart playlists and listening statistics are computed on-device. OpenTune has no analytics, tracking or advertising SDKs. Translation and on-device intelligence features use Apple frameworks that run locally where the system supports it.": {},
-    "at least": {},
-    "at most": {},
-    "contains": {},
-    "does not contain": {},
-    "greater than": {},
-    "https://open.spotify.com/playlist/…": {},
-    "iOS": {},
-    "is": {},
-    "is false": {},
-    "is not": {},
-    "is true": {},
-    "less than": {},
-    "older than (days)": {},
-    "within last (days)": {},
-    "“%@” matches your playlist “%@” (%lld songs)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "“%1$@” matches your playlist “%2$@” (%3$lld songs)"
+    "Total Disposable Cache" : {
+
+    },
+    "Total Library Storage" : {
+
+    },
+    "Total Listening Time" : {
+
+    },
+    "Total: %@" : {
+
+    },
+    "Totals, rankings and daily activity for spreadsheets" : {
+
+    },
+    "track" : {
+
+    },
+    "Track" : {
+
+    },
+    "Track & Audio Info" : {
+
+    },
+    "Track Info & Quality" : {
+
+    },
+    "Track Loudness" : {
+
+    },
+    "Tracks" : {
+      "comment" : "Dynamic label resolved at runtime",
+      "extractionState" : "manual"
+    },
+    "Tracks are added to Imported when the import finishes." : {
+
+    },
+    "Tracks you play during this session will appear here." : {
+
+    },
+    "Transfer Queue" : {
+
+    },
+    "Transition Points" : {
+
+    },
+    "Transition Studio" : {
+
+    },
+    "Transition timeline" : {
+
+    },
+    "Transition Volume" : {
+
+    },
+    "Transitions" : {
+
+    },
+    "Translate lyrics automatically" : {
+
+    },
+    "Translate to" : {
+
+    },
+    "Translate with" : {
+
+    },
+    "Translate With" : {
+
+    },
+    "Translated" : {
+
+    },
+    "Translated on device" : {
+
+    },
+    "Translating now" : {
+
+    },
+    "Translating…" : {
+
+    },
+    "Translation" : {
+
+    },
+    "Translation cache" : {
+
+    },
+    "Translation hasn't run for this song yet." : {
+
+    },
+    "Translation is off for this view. Turn it on in the lyrics options menu." : {
+
+    },
+    "Translation is unavailable here — it needs a supported device and does not run in the simulator." : {
+
+    },
+    "Translation isn't available for this language." : {
+
+    },
+    "Translation isn't available on this device." : {
+
+    },
+    "Translation Language" : {
+
+    },
+    "Translation only" : {
+
+    },
+    "Translation Only" : {
+
+    },
+    "Translations are stored only on this device, next to the lyrics cache. Clearing them re-translates lyrics the next time they play." : {
+
+    },
+    "Treble +%lld" : {
+
+    },
+    "True Black AMOLED" : {
+
+    },
+    "Try “midnight synthwave drive” or “warm acoustic”" : {
+
+    },
+    "Try a different spelling or search In Library." : {
+
+    },
+    "Try again" : {
+
+    },
+    "Try Again" : {
+
+    },
+    "Try choosing a different region or genre." : {
+
+    },
+    "Try generating again" : {
+
+    },
+    "Try switching the filter to All." : {
+
+    },
+    "Turn it back on to record what you listen to. Nothing is counted while it is off." : {
+
+    },
+    "Turn Off" : {
+
+    },
+    "Turn on On-device haptics below to feel this song." : {
+
+    },
+    "Type" : {
+
+    },
+    "Typo-tolerant offline search across your liked songs, playlists, albums, and downloads." : {
+
+    },
+    "Typography" : {
+
+    },
+    "Typography & Layout" : {
+
+    },
+    "UI Density" : {
+
+    },
+    "Unable to Import Lyrics" : {
+
+    },
+    "Unavailable on this device" : {
+
+    },
+    "Under 3 min" : {
+
+    },
+    "Undo" : {
+
+    },
+    "Unfollow" : {
+
+    },
+    "Unknown" : {
+
+    },
+    "Unknown Artist" : {
+
+    },
+    "Unpair" : {
+
+    },
+    "Unsaved" : {
+
+    },
+    "Until %@" : {
+
+    },
+    "Untitled" : {
+
+    },
+    "Up %lld" : {
+
+    },
+    "Up Next" : {
+
+    },
+    "Up to 25 songs picked from your listening history and the catalogue. Expand to add them." : {
+
+    },
+    "Up to date" : {
+
+    },
+    "Upcoming preparation" : {
+
+    },
+    "Update “%@”" : {
+
+    },
+    "Update Available: %@" : {
+
+    },
+    "Updates & Feedback" : {
+
+    },
+    "Use" : {
+
+    },
+    "Use Automatic Cover" : {
+
+    },
+    "Use the timing controls to shift the lyrics. The offset is saved for this song." : {
+
+    },
+    "Use with %@" : {
+
+    },
+    "Values are reported by the playback pipeline for the current stream. Streams are lossy-compressed; values that aren't reported are shown as such." : {
+
+    },
+    "Vaporwave" : {
+
+    },
+    "Velvet" : {
+
+    },
+    "Verification Code" : {
+
+    },
+    "Verifying" : {
+
+    },
+    "Version" : {
+
+    },
+    "Version %@ (Build %@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Version %1$@ (Build %2$@)"
           }
         }
       }
     },
-    "• %@": {},
-    "→ %@ — %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "→ %1$@ — %2$@"
-          }
-        }
-      }
+    "View & Download on GitHub" : {
+
+    },
+    "View Album" : {
+
+    },
+    "View Artist" : {
+
+    },
+    "View Lyrics" : {
+
+    },
+    "View Played Tracks" : {
+
+    },
+    "Vignette" : {
+
+    },
+    "Vinyl" : {
+
+    },
+    "Violet" : {
+
+    },
+    "Visual Effects" : {
+
+    },
+    "Vocal separation models" : {
+
+    },
+    "Vocals level" : {
+
+    },
+    "Volume" : {
+
+    },
+    "Volume Adjustment" : {
+
+    },
+    "Waiting for %@" : {
+
+    },
+    "Waiting to translate" : {
+
+    },
+    "Week" : {
+
+    },
+    "Weekly" : {
+      "comment" : "Dynamic label resolved at runtime",
+      "extractionState" : "manual"
+    },
+    "What do you want to hear?" : {
+
+    },
+    "What do you want to search for?" : {
+
+    },
+    "What to Download" : {
+
+    },
+    "What's in a Backup" : {
+
+    },
+    "When Music Haptics is on in Settings → Accessibility and Apple has a haptic track for the recording, it is used instead. To find it, OpenTune looks up the song's ISRC code in Deezer's public catalog using only the title and artist." : {
+
+    },
+    "When this is on, OpenTune downloads music you are likely to play so it is ready offline, using only your own listening activity on this device. It is off until you turn it on." : {
+
+    },
+    "When to Download" : {
+
+    },
+    "While a section repeats, crossfade, gapless hand-over and autoplay wait. Your repeat mode is kept and takes over again when you turn the section off." : {
+
+    },
+    "Why: %@" : {
+
+    },
+    "Wi-Fi only" : {
+
+    },
+    "Wi-Fi quality" : {
+
+    },
+    "Width" : {
+
+    },
+    "Width %lld%%" : {
+
+    },
+    "Width scales the difference between left and right (mid/side). It has no effect on mono recordings." : {
+
+    },
+    "Wrong Song or Artist" : {
+
+    },
+    "Year" : {
+
+    },
+    "Years" : {
+
+    },
+    "Yes" : {
+
+    },
+    "You can download it again at any time." : {
+
+    },
+    "You listen most around %@." : {
+
+    },
+    "You're offline" : {
+
+    },
+    "You're offline — showing matches from your library." : {
+
+    },
+    "You're up to date" : {
+
+    },
+    "Your choice applies until the song is played again or you choose Search Again." : {
+
+    },
+    "Your description is matched to moods, genres and catalogue searches on this device." : {
+
+    },
+    "Your downloaded songs, playlists, favorites, and listening history will not be affected." : {
+
+    },
+    "Your downloads" : {
+
+    },
+    "Your Feedback" : {
+
+    },
+    "Your library, playlists, listening history, statistics, equalizer presets and settings are stored only in OpenTune's app container on this device. Recommendations, generated playlists and listening statistics are computed on-device. OpenTune has no analytics, tracking or advertising SDKs. Translation and on-device intelligence features use Apple frameworks that run locally where the system supports it." : {
+
+    },
+    "Your liked songs library is empty." : {
+
+    },
+    "Your listening history uses %@ on this device. Clearing history in Privacy settings erases it." : {
+
+    },
+    "Your listening history, searches, downloads, caches and preferences were reset. Your playlists, likes and saved collections were kept." : {
+
+    },
+    "Your top songs, artists and albums" : {
+
+    },
+    "YouTube Music" : {
+
+    },
+    "YouTube Music Stream" : {
+
     }
   },
-  "version": "1.0"
+  "version" : "1.1"
 }

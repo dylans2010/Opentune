@@ -56,6 +56,15 @@ struct FrequentHomeItem: Codable, Hashable, Identifiable, Sendable {
     var mixId: String? = nil
     var songs: [Song] = []
     var score: Double = 0
+
+    /// Normalized primary-artist key used to enforce one Quick Picks slot per artist.
+    var artistKey: String {
+        if let firstSong = songs.first {
+            return MusicMemorySnapshot.artistKey(for: firstSong)
+        }
+        let raw = kind == .artist ? title : subtitle
+        return MusicMemorySnapshot.key(MusicMemorySnapshot.primaryArtist(raw))
+    }
 }
 
 /// The cached Home prediction payload. Stored in the Discovery cache
@@ -475,19 +484,14 @@ enum PredictiveHomeEngine {
 
     // MARK: Frequently Accessed
 
-    /// Ranked from real play counts with a 45-day recency decay. Only items
-    /// with genuine repeat access qualify (songs ≥ 2 plays, albums/artists/
-    /// playlists ≥ 3 aggregate plays); the grid shows fewer than 8 rather
-    /// than inventing entries. Order is cached in the payload so the grid
-    /// does not rearrange on every launch.
+    /// Ranked from real play counts with a 45-day recency decay. Quick Picks
+    /// shows albums and artists only (≥ 3 aggregate plays) and enforces at most
+    /// one slot per artist so an artist and their album never occupy two slots.
+    /// The grid shows fewer than 8 rather than inventing entries. Order is
+    /// cached in the payload so the grid does not rearrange on every launch.
     private static func rankFrequent(_ inputs: PredictiveHomeInputs) -> [FrequentHomeItem] {
         let now = inputs.now
         var items: [FrequentHomeItem] = []
-
-        var songById: [String: Song] = [:]
-        for song in inputs.allLibrarySongs where songById[song.videoId] == nil { songById[song.videoId] = song }
-        for record in inputs.history where songById[record.song.videoId] == nil { songById[record.song.videoId] = record.song }
-        for song in inputs.recent where songById[song.videoId] == nil { songById[song.videoId] = song }
 
         func decayedScore(plays: Int, lastPlayed: Date?) -> Double {
             let recency: Double
@@ -497,21 +501,6 @@ enum PredictiveHomeEngine {
                 recency = 0
             }
             return log(1 + Double(plays)) * (0.35 + 0.65 * recency)
-        }
-
-        // Songs.
-        for (videoId, count) in inputs.playCounts where count >= 2 {
-            guard let song = songById[videoId] else { continue }
-            items.append(FrequentHomeItem(
-                id: "song:\(videoId)",
-                kind: .song,
-                title: song.title,
-                subtitle: song.artist,
-                thumbnailUrl: song.thumbnailUrl,
-                videoId: videoId,
-                songs: [song],
-                score: decayedScore(plays: count, lastPlayed: inputs.lastPlayedDates[videoId])
-            ))
         }
 
         // Albums.
@@ -570,32 +559,40 @@ enum PredictiveHomeEngine {
             ))
         }
 
-        // Playlists.
-        for playlist in inputs.playlists where !playlist.songs.isEmpty {
-            let total = playlist.songs.reduce(0) { $0 + (inputs.playCounts[$1.videoId] ?? 0) }
-            guard total >= 3 else { continue }
-            let latest = playlist.songs.compactMap { inputs.lastPlayedDates[$0.videoId] }.max()
-            items.append(FrequentHomeItem(
-                id: "playlist:\(playlist.id)",
-                kind: .playlist,
-                title: playlist.name,
-                subtitle: songCount(playlist.songs.count),
-                thumbnailUrl: playlist.covers.first,
-                playlistId: playlist.id,
-                songs: playlist.songs,
-                score: decayedScore(plays: total, lastPlayed: latest)
-            ))
-        }
-
-        // Per-kind cap, then top 8 overall. Deterministic tiebreak by id.
+        // One slot per artist, balanced between albums and artists first, then
+        // filled up to maxFrequentItems if one kind has fewer candidates.
+        let sorted = items.sorted { $0.score == $1.score ? $0.id < $1.id : $0.score > $1.score }
+        let balancedCap = maxFrequentItems / 2
         var kindCounts: [FrequentHomeItem.Kind: Int] = [:]
+        var seenArtists = Set<String>()
+        var seenIds = Set<String>()
         var capped: [FrequentHomeItem] = []
-        for item in items.sorted(by: { $0.score == $1.score ? $0.id < $1.id : $0.score > $1.score }) {
-            guard (kindCounts[item.kind] ?? 0) < 3 else { continue }
+
+        for item in sorted {
+            guard (kindCounts[item.kind] ?? 0) < balancedCap else { continue }
+            let artistKey = item.artistKey
+            if !artistKey.isEmpty {
+                guard seenArtists.insert(artistKey).inserted else { continue }
+            }
             kindCounts[item.kind, default: 0] += 1
+            seenIds.insert(item.id)
             capped.append(item)
             if capped.count == maxFrequentItems { break }
         }
+
+        if capped.count < maxFrequentItems {
+            for item in sorted where !seenIds.contains(item.id) {
+                let artistKey = item.artistKey
+                if !artistKey.isEmpty {
+                    guard seenArtists.insert(artistKey).inserted else { continue }
+                }
+                seenIds.insert(item.id)
+                capped.append(item)
+                if capped.count == maxFrequentItems { break }
+            }
+            capped.sort { $0.score == $1.score ? $0.id < $1.id : $0.score > $1.score }
+        }
+
         return capped
     }
 

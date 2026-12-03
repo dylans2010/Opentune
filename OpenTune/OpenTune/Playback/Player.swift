@@ -3543,6 +3543,7 @@ final class Player: ObservableObject {
         // song here would replace the station on the Lock Screen.
         guard !RadioPlaybackManager.shared.isActive else { return }
         guard let song = current else {
+            MotionArtworkManager.shared.clearNowPlaying()
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             MPNowPlayingInfoCenter.default().playbackState = .stopped
             return

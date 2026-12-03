@@ -152,8 +152,8 @@ func appFontDesign(_ name: String) -> Font.Design {
 func textWeight(_ name: String) -> Font.Weight {
     switch name {
     case "bold": return .bold
-    case "regular": return .regular
-    default: return .medium
+    case "medium": return .medium
+    default: return .regular
     }
 }
 
@@ -167,8 +167,13 @@ struct AppReadability: ViewModifier {
     @AppStorage("appearance.font") private var font = "system"
     @AppStorage("appearance.weight") private var weight = "regular"
 
+    @ViewBuilder
     func body(content: Content) -> some View {
-        content.fontDesign(appFontDesign(font)).fontWeight(textWeight(weight))
+        if weight == "regular" {
+            content.fontDesign(appFontDesign(font))
+        } else {
+            content.fontDesign(appFontDesign(font)).fontWeight(textWeight(weight))
+        }
     }
 }
 

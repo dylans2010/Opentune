@@ -125,7 +125,7 @@ struct AppearanceSettingsView: View {
                         MotionArtworkManager.shared.preferenceChanged()
                     }
             } footer: {
-                Text("Plays a short, silent video loop in place of the cover on album pages and in Now Playing, and offers it to the system Now Playing display. The catalogue OpenTune browses has no animated covers, so motion artwork comes only from a video or animated image you add from an album's More menu, or from a video track inside a file you imported. It stays on this device and needs no network. Apple Music's animated covers aren't offered to other apps through Apple's public APIs. Loops pause with Reduce Motion, Auto-Play Video Previews off, Low Power Mode, or when the device is hot.")
+                Text("Plays a short, silent video loop in place of the cover on album pages and in Now Playing, and offers it to the system Now Playing display when available. Loops pause with Reduce Motion, Auto-Play Video Previews off, Low Power Mode, or when the device is hot.")
             }
 
             Section {

@@ -82,7 +82,7 @@ struct ListeningReportsView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(AppTheme.subtle)
             Text(StatFormat.duration(summary.totals.listenedMs))
-                .font(.system(.largeTitle, design: .rounded).weight(.bold).monospacedDigit())
+                .font(.largeTitle.weight(.bold).monospacedDigit())
                 .foregroundStyle(AppTheme.primaryText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)

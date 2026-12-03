@@ -39,8 +39,10 @@ struct MotionArtworkView: View {
         self.corner = corner
     }
 
-    init(albumKeys: [String], staticURL: String?, size: Int = Art.header, corner: CGFloat = AppRadius.lg) {
-        request = albumKeys.isEmpty ? nil : MotionArtworkRequest(albumKeys: albumKeys)
+    init(albumKeys: [String], albumTitle: String? = nil, artist: String? = nil, staticURL: String?, size: Int = Art.header, corner: CGFloat = AppRadius.lg) {
+        request = albumKeys.isEmpty && (albumTitle == nil || artist == nil)
+            ? nil
+            : MotionArtworkRequest(albumKeys: albumKeys, title: albumTitle, artist: artist)
         self.staticURL = staticURL
         self.size = size
         self.corner = corner
@@ -122,16 +124,11 @@ struct MotionArtworkView: View {
             }
         }
         .task(id: ResolveID(request: request?.id, revision: manager.revision, enabled: isEnabled)) {
-            guard let request, isEnabled else {
-                asset = nil
-                return
-            }
+            asset = nil
+            guard let request, isEnabled else { return }
             let resolved = await manager.asset(for: request)
             guard !Task.isCancelled else { return }
             asset = resolved
-        }
-        .onChange(of: request?.id) {
-            asset = nil
         }
         .onChange(of: phase, initial: true) { _, next in
             apply(next)
@@ -209,7 +206,11 @@ private final class MotionArtworkPlayerUIView: UIView {
     }
 
     func attach(_ player: AVPlayer) {
-        guard let playerLayer, playerLayer.player !== player else { return }
+        guard let playerLayer else { return }
+        if playerLayer.player === player {
+            onReady?(playerLayer.isReadyForDisplay)
+            return
+        }
         observation?.invalidate()
         playerLayer.player = player
         observation = playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { @Sendable [weak self] layer, _ in

@@ -45,12 +45,14 @@ final class AppPlaybackBridge: PlaybackControlling {
     func togglePlayback() -> Bool {
         guard let player, player.current != nil else { return false }
         player.toggle()
+        WidgetSnapshotPublisher.shared.publishNow()
         return true
     }
 
     func pausePlayback() -> Bool {
         guard let player else { return false }
         player.pause()
+        WidgetSnapshotPublisher.shared.publishNow()
         return true
     }
 
@@ -59,18 +61,21 @@ final class AppPlaybackBridge: PlaybackControlling {
         if !player.isPlaying {
             player.toggle()
         }
+        WidgetSnapshotPublisher.shared.publishNow()
         return true
     }
 
     func nextTrack() -> Bool {
         guard let player, player.current != nil else { return false }
         player.next()
+        WidgetSnapshotPublisher.shared.publishNow()
         return true
     }
 
     func previousTrack() -> Bool {
         guard let player, player.current != nil else { return false }
         player.previous()
+        WidgetSnapshotPublisher.shared.publishNow()
         return true
     }
 

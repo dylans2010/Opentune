@@ -179,7 +179,14 @@ struct PredictiveSuggestionCard: View {
                                     .frame(width: cardWidth, height: cardWidth)
                                     .motionArtworkCovered(!isProminent)
                             } else {
-                                MotionArtworkView(albumKeys: motionTarget.keys, staticURL: target.thumbnailUrl, size: Art.card, corner: 0)
+                                MotionArtworkView(
+                                    albumKeys: motionTarget.keys,
+                                    albumTitle: target.kind == .album ? target.title : nil,
+                                    artist: target.songs.first?.artist,
+                                    staticURL: target.thumbnailUrl,
+                                    size: Art.card,
+                                    corner: 0
+                                )
                                     .frame(width: cardWidth, height: cardWidth)
                                     .motionArtworkCovered(!isProminent)
                             }
@@ -344,17 +351,30 @@ struct FrequentAccessGrid: View {
         return Array(repeating: GridItem(.flexible(), spacing: 8), count: count)
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            SectionTitle(title: "Quick Picks")
-                .padding(.horizontal)
+    /// Quick Picks shows albums and artists only, with at most one slot per artist.
+    private var displayedItems: [FrequentHomeItem] {
+        var seenArtists = Set<String>()
+        return items.filter { item in
+            guard item.kind == .album || item.kind == .artist else { return false }
+            let key = item.artistKey
+            return key.isEmpty || seenArtists.insert(key).inserted
+        }
+    }
 
-            LazyVGrid(columns: columns, spacing: 8) {
-                ForEach(items) { item in
-                    FrequentAccessCell(target: item.target, actions: actions, onSelect: onSelect)
+    var body: some View {
+        let visibleItems = displayedItems
+        if !visibleItems.isEmpty {
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                SectionTitle(title: "Quick Picks")
+                    .padding(.horizontal)
+
+                LazyVGrid(columns: columns, spacing: 8) {
+                    ForEach(visibleItems) { item in
+                        FrequentAccessCell(target: item.target, actions: actions, onSelect: onSelect)
+                    }
                 }
+                .padding(.horizontal)
             }
-            .padding(.horizontal)
         }
     }
 }

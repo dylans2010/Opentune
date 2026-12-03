@@ -11,8 +11,8 @@ packages:
     path: OpenShareSDK
 settings:
   base:
-    MARKETING_VERSION: "1.0.3"
-    CURRENT_PROJECT_VERSION: "1.0.3"
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "1.1.0"
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
     SWIFT_EMIT_LOC_STRINGS: YES
@@ -49,6 +49,11 @@ targets:
         SPOTIFY_CLIENT_ID: ""
         SPOTIFY_REDIRECT_URI: "opentune://spotify-auth"
         SPOTIFY_ACCESS_MODE: "disabled"
+    entitlements:
+      path: OpenTune/OpenTune.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.opentune.ios
     info:
       path: OpenTune/Info.plist
       properties:
@@ -138,6 +143,11 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.opentune.ios.widgets
         PRODUCT_NAME: OpenTuneWidgets
         TARGETED_DEVICE_FAMILY: "1,2"
+    entitlements:
+      path: OpenTuneWidgets/OpenTuneWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.opentune.ios
     info:
       path: OpenTuneWidgets/Info.plist
       properties:
@@ -159,6 +169,11 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.opentune.ios.share
         PRODUCT_NAME: OpenTuneShare
         TARGETED_DEVICE_FAMILY: "1,2"
+    entitlements:
+      path: OpenTuneShare/OpenTuneShare.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.opentune.ios
     info:
       path: OpenTuneShare/Info.plist
       properties:

@@ -99,7 +99,7 @@ enum MotionArtworkProcessor {
             .cropped(to: frame)
     }
 
-    private static func writePreview(of video: URL, to destination: URL) async throws {
+    static func writePreview(of video: URL, to destination: URL) async throws {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: video))
         generator.appliesPreferredTrackTransform = true
         generator.requestedTimeToleranceBefore = .zero

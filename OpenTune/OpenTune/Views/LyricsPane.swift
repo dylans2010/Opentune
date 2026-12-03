@@ -182,7 +182,7 @@ struct LyricsPane: View {
     }
 
     private var plainFont: Font {
-        .system(size: fontSize.plainBaseSize * dynamicScale, weight: .bold, design: .default)
+        .system(size: fontSize.plainBaseSize * dynamicScale, weight: .semibold, design: .default)
     }
 
     private var plainTranslationFont: Font {
@@ -225,6 +225,7 @@ struct LyricsPane: View {
                     }
                 }
         }
+        .fontDesign(.default)
         .onChange(of: searchQuery) { recomputeSearchMatches() }
         .onChange(of: isSearching) { recomputeSearchMatches() }
         .onChange(of: player.lyrics) {
@@ -835,8 +836,8 @@ struct LyricsPane: View {
                     .foregroundStyle(Color.white)
             }
         }
-        .tracking(-0.5)
-        .lineSpacing(2)
+        .tracking(-0.2)
+        .lineSpacing(5)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(TranslatedLineModifier(
@@ -863,7 +864,7 @@ struct LyricsPane: View {
     /// bright copy is revealed under the playhead instead of switching colour.
     /// A custom flow layout keeps the large lyric type wrapping naturally.
     private func wordMaskedText(words: [LyricWord], positionMs: Int64) -> some View {
-        LyricWordsLayout(horizontalSpacing: 5, lineSpacing: 2) {
+        LyricWordsLayout(horizontalSpacing: 5, lineSpacing: 5) {
             ForEach(Array(words.enumerated()), id: \.offset) { _, word in
                 let fill: CGFloat = {
                     guard positionMs >= word.startMs else { return 0 }
@@ -903,16 +904,16 @@ struct LyricsPane: View {
                     plainLyricsRows(lines) { line, _ in
                         highlightedText(line, query: trimmedQuery)
                             .font(plainFont)
-                            .tracking(-0.5)
-                            .lineSpacing(2)
+                            .tracking(-0.2)
+                            .lineSpacing(5)
                             .opacity(line.localizedCaseInsensitiveContains(trimmedQuery) || line.isEmpty ? 1.0 : 0.3)
                     }
                 } else if translationDisplayMode == .translatedOnly && translationActive && translated != nil {
                     plainLyricsRows(lines) { line, index in
                         Text(translationText(at: index) ?? line)
                             .font(plainFont)
-                            .tracking(-0.5)
-                            .lineSpacing(2)
+                            .tracking(-0.2)
+                            .lineSpacing(5)
                             .foregroundStyle(AppTheme.primaryText)
                     }
                     .textSelection(.enabled)
@@ -920,8 +921,8 @@ struct LyricsPane: View {
                     plainLyricsRows(lines) { line, index in
                         Text(line)
                             .font(plainFont)
-                            .tracking(-0.5)
-                            .lineSpacing(2)
+                            .tracking(-0.2)
+                            .lineSpacing(5)
                             .foregroundStyle(AppTheme.primaryText)
                             .modifier(TranslatedLineModifier(translation: translationText(at: index), font: plainTranslationFont))
                     }
@@ -930,8 +931,8 @@ struct LyricsPane: View {
                     Text(text)
                         .font(plainFont)
                         .foregroundStyle(AppTheme.primaryText)
-                        .tracking(-0.5)
-                        .lineSpacing(2)
+                        .tracking(-0.2)
+                        .lineSpacing(5)
                         .textSelection(.enabled)
                 }
 

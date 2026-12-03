@@ -49,7 +49,7 @@ struct ListeningStreaksView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(report.currentLength > 0 ? Color.orange : AppTheme.subtle)
             Text(days(report.currentLength))
-                .font(.system(.largeTitle, design: .rounded).weight(.bold).monospacedDigit())
+                .font(.largeTitle.weight(.bold).monospacedDigit())
                 .foregroundStyle(AppTheme.primaryText)
             Group {
                 if report.currentLength == 0 {

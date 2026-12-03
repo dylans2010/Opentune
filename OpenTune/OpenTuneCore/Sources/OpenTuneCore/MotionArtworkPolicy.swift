@@ -18,6 +18,7 @@ public enum MotionArtworkPreference: String, Codable, CaseIterable, Sendable {
 public enum MotionArtworkSource: String, Codable, CaseIterable, Sendable {
     case userSupplied
     case embedded
+    case remote
 }
 
 public enum MotionArtworkPauseReason: String, Codable, CaseIterable, Sendable {

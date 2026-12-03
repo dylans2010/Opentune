@@ -17,7 +17,6 @@ struct CollectionView: View {
     @State private var headerTint: Color?
     @State private var downloadedAllBanner = false
     @State private var motionTarget: MotionArtworkTarget?
-    @State private var motionEditor = MotionArtworkEditorModel()
 
     private var shareURL: URL {
         URL(string: "https://music.youtube.com/browse/\(browseId)")!
@@ -43,7 +42,14 @@ struct CollectionView: View {
                     DetailHeader(
                         cover: {
                             if let motionTarget {
-                                MotionArtworkView(albumKeys: motionTarget.keys, staticURL: page.thumbnailUrl, size: Art.header, corner: 14)
+                                MotionArtworkView(
+                                    albumKeys: motionTarget.keys,
+                                    albumTitle: page.title.isEmpty ? initialTitle : page.title,
+                                    artist: page.songs.first?.artist,
+                                    staticURL: page.thumbnailUrl,
+                                    size: Art.header,
+                                    corner: 14
+                                )
                             } else {
                                 Artwork(url: page.thumbnailUrl, size: Art.header, corner: 14)
                             }
@@ -64,8 +70,6 @@ struct CollectionView: View {
                             downloadedAllBanner = true
                         }
                     )
-
-                    MotionArtworkStatusLabel(model: motionEditor)
 
                     if downloadedAllBanner {
                         Label("Download queued", systemImage: "arrow.down.circle.fill")
@@ -159,11 +163,6 @@ struct CollectionView: View {
                         ShareLink(item: shareURL) {
                             Label("Share", systemImage: "square.and.arrow.up")
                         }
-                        if let motionTarget {
-                            Section {
-                                MotionArtworkMenuItems(model: motionEditor, target: motionTarget)
-                            }
-                        }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                             .accessibilityLabel("More options")
@@ -190,7 +189,6 @@ struct CollectionView: View {
         .task(id: page?.thumbnailUrl) {
             await extractHeaderTint(from: page?.thumbnailUrl)
         }
-        .motionArtworkEditor(motionEditor, target: motionTarget)
     }
 
     private func applyPage(_ nextPage: CollectionPage) {

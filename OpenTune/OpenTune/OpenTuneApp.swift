@@ -26,6 +26,7 @@ struct OpenTuneApp: App {
         MetricKitSubscriber.shared.start()
         UserDefaults.standard.register(defaults: [
             "appearance.colorScheme": "system",
+            "appearance.font": "system",
             "appearance.weight": "regular",
         ])
         let library = Library()
