@@ -58,6 +58,40 @@ enum TransitionMixBuilder {
         return true
     }
 
+    private struct SVF2Pole {
+        var ic1eq: Float = 0
+        var ic2eq: Float = 0
+
+        mutating func process(_ x: Float, g: Float, k: Float = 1.41421356) -> (low: Float, high: Float) {
+            let a1 = 1 / (1 + g * (g + k))
+            let a2 = g * a1
+            let a3 = g * a2
+            let v3 = x - ic2eq
+            let v1 = a1 * ic1eq + a2 * v3
+            let v2 = ic2eq + a2 * ic1eq + a3 * v3
+            ic1eq = 2 * v1 - ic1eq
+            ic2eq = 2 * v2 - ic2eq
+            let high = x - k * v1 - v2
+            return (v2, high)
+        }
+    }
+
+    @inline(__always)
+    private static func svfCoefficient(cutoffHz: Float, sampleRate: Float) -> Float {
+        let clamped = min(max(cutoffHz, 15), sampleRate * 0.45)
+        return tanf(.pi * clamped / sampleRate)
+    }
+
+    @inline(__always)
+    private static func softLimit(_ sample: Float) -> Float {
+        let threshold: Float = 0.92
+        let magnitude = abs(sample)
+        guard magnitude > threshold else { return sample }
+        let headroom: Float = 0.08
+        let limited = threshold + headroom * tanhf((magnitude - threshold) / headroom)
+        return sample < 0 ? -limited : limited
+    }
+
     static func build(
         outgoing: URL,
         incoming: URL,
@@ -86,13 +120,70 @@ enum TransitionMixBuilder {
         let channels = Int(out.processingFormat.channelCount)
         let delay = Int(delayFrames)
         let total = Int(fadeFrames)
+        let sampleRateF = Float(rate)
+        let effectiveIncomingGain = incomingGain == 1.0 ? Float(plan.incomingGainCompensation) : incomingGain
+        let useEQ = plan.eqStyle != .off && total > delay
+        let warmSweep = plan.eqStyle == .warmSweep
+        var outHPF = [SVF2Pole](repeating: SVF2Pole(), count: useEQ ? channels : 0)
+        var outLPF = [SVF2Pole](repeating: SVF2Pole(), count: useEQ && warmSweep ? channels : 0)
+        var inHPF = [SVF2Pole](repeating: SVF2Pole(), count: useEQ ? channels : 0)
+        var inLPF = [SVF2Pole](repeating: SVF2Pole(), count: useEQ && warmSweep ? channels : 0)
+        let overlapSpan = Float(max(1, total - delay))
+
         for frame in 0..<total {
             let time = Double(frame) / rate
             let outGain = Float(plan.outgoingGain(at: time)) * outgoingGain
             if frame >= delay {
-                let inGain = Float(plan.incomingGain(at: time)) * incomingGain
-                for channel in 0..<channels {
-                    mixData[channel][frame] = mixData[channel][frame] * outGain + headData[channel][frame - delay] * inGain
+                let inGain = Float(plan.incomingGain(at: time)) * effectiveIncomingGain
+                if useEQ {
+                    let p = min(max(Float(frame - delay) / overlapSpan, 0), 1)
+                    let smooth = p * p * (3 - 2 * p)
+                    let outHPFCutoff = 24 + (240 - 24) * smooth
+                    let outHPFG = svfCoefficient(cutoffHz: outHPFCutoff, sampleRate: sampleRateF)
+                    let outWet: Float = p < 0.1 ? p / 0.1 : 1
+
+                    let inHPFProgress = min(p / 0.75, 1)
+                    let inHPFSmooth = inHPFProgress * inHPFProgress * (3 - 2 * inHPFProgress)
+                    let inHPFCutoff = 220 - (220 - 24) * inHPFSmooth
+                    let inHPFG = svfCoefficient(cutoffHz: inHPFCutoff, sampleRate: sampleRateF)
+                    let inWet: Float = p > 0.85 ? (1 - p) / 0.15 : 1
+
+                    let outLPFG: Float
+                    let inLPFG: Float
+                    if warmSweep {
+                        let outLPFProgress = max(0, (p - 0.35) / 0.65)
+                        let outLPFCutoff = 20000 - (20000 - 7500) * outLPFProgress
+                        outLPFG = svfCoefficient(cutoffHz: outLPFCutoff, sampleRate: sampleRateF)
+
+                        let inLPFProgress = min(p / 0.65, 1)
+                        let inLPFCutoff = 5500 + (20000 - 5500) * inLPFProgress
+                        inLPFG = svfCoefficient(cutoffHz: inLPFCutoff, sampleRate: sampleRateF)
+                    } else {
+                        outLPFG = 0
+                        inLPFG = 0
+                    }
+
+                    for channel in 0..<channels {
+                        let outDry = mixData[channel][frame]
+                        var outFiltered = outHPF[channel].process(outDry, g: outHPFG).high
+                        if warmSweep {
+                            outFiltered = outLPF[channel].process(outFiltered, g: outLPFG).low
+                        }
+                        let outSample = outDry + (outFiltered - outDry) * outWet
+
+                        let inDry = headData[channel][frame - delay]
+                        var inFiltered = inHPF[channel].process(inDry, g: inHPFG).high
+                        if warmSweep {
+                            inFiltered = inLPF[channel].process(inFiltered, g: inLPFG).low
+                        }
+                        let inSample = inDry + (inFiltered - inDry) * inWet
+
+                        mixData[channel][frame] = softLimit(outSample * outGain + inSample * inGain)
+                    }
+                } else {
+                    for channel in 0..<channels {
+                        mixData[channel][frame] = softLimit(mixData[channel][frame] * outGain + headData[channel][frame - delay] * inGain)
+                    }
                 }
             } else {
                 for channel in 0..<channels { mixData[channel][frame] *= outGain }
@@ -102,7 +193,7 @@ enum TransitionMixBuilder {
         if delay > 0 {
             guard let rest = slice(head, from: AVAudioFrameCount(overlapFrames)), let restData = rest.floatChannelData else { return nil }
             for frame in 0..<Int(rest.frameLength) {
-                let gain = Float(plan.incomingGain(at: Double(total + frame) / rate)) * incomingGain
+                let gain = Float(plan.incomingGain(at: Double(total + frame) / rate)) * effectiveIncomingGain
                 for channel in 0..<channels { restData[channel][frame] *= gain }
             }
             fadeIn = rest
@@ -142,10 +233,11 @@ enum TransitionMixBuilder {
         }
         parts.append(transition.overlap)
         if let fadeIn = transition.fadeIn { parts.append(fadeIn) }
+        let effectiveIncomingGain = incomingGain == 1.0 ? Float(plan.incomingGainCompensation) : incomingGain
         if tailFrames > 0, let after = try? read(next, from: transition.resumeFrame, frames: AVAudioFrameCount(tailFrames)) {
-            if incomingGain != 1.0, let data = after.floatChannelData {
+            if effectiveIncomingGain != 1.0, let data = after.floatChannelData {
                 for channel in 0..<Int(format.channelCount) {
-                    for frame in 0..<Int(after.frameLength) { data[channel][frame] *= incomingGain }
+                    for frame in 0..<Int(after.frameLength) { data[channel][frame] *= effectiveIncomingGain }
                 }
             }
             parts.append(after)

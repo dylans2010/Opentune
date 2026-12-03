@@ -2,6 +2,9 @@ import OpenTuneCore
 import SwiftUI
 
 struct LyricsSettingsView: View {
+    @EnvironmentObject private var library: Library
+    @EnvironmentObject private var player: Player
+
     @AppStorage("lyrics.fontSize") private var lyricsSize = LyricsFontSize.medium.rawValue
     @AppStorage("player.lyricsPreview") private var lyricsPreview = true
 
@@ -14,7 +17,12 @@ struct LyricsSettingsView: View {
     @State private var cacheBytes: Int64 = 0
     @State private var cacheEntries = 0
     @State private var preparation: TranslationPreparationSnapshot?
+    @State private var isPreparingAll = false
     @State private var confirmClearCache = false
+
+    private var isTranslatingLibrary: Bool {
+        isPreparingAll || (preparation?.isRunning ?? false) || (preparation?.active ?? 0) > 0
+    }
 
     private var translationMode: Binding<LyricsTranslationMode> {
         Binding(
@@ -145,15 +153,50 @@ struct LyricsSettingsView: View {
                     .foregroundStyle(AppTheme.subtle)
                 }
 
+                if isTranslatingLibrary {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Translating library lyrics…")
+                            .foregroundStyle(AppTheme.subtle)
+                    }
+                    .accessibilityIdentifier("lyrics-translating-status")
+                }
+
                 Button {
+                    isPreparingAll = true
+                    let tiers = GlobalCacheManager.translationTiers(
+                        library: library,
+                        player: player,
+                        includeAllLibrarySongs: true
+                    )
+                    LyricsTranslationManager.shared.scheduleLibraryTranslationBackgroundTask()
                     Task {
-                        await LyricsTranslationManager.shared.resumePersistedJobs()
+                        await LyricsTranslationManager.shared.translateAllLibraryLyrics(tiers)
+                        isPreparingAll = false
                         await refreshPreparation()
+                        await refreshCacheStats()
                     }
                 } label: {
-                    Label("Resume pending translations", systemImage: "play.circle")
+                    if isTranslatingLibrary {
+                        Label("Translating library lyrics…", systemImage: "hourglass")
+                    } else {
+                        Label("Resume pending translations", systemImage: "play.circle")
+                    }
                 }
-                .disabled((preparation?.pending ?? 0) == 0)
+                .disabled(isTranslatingLibrary || (library.allLibrarySongs.isEmpty && (preparation?.pending ?? 0) == 0))
+                .accessibilityIdentifier("lyrics-resume-translations")
+
+                if isTranslatingLibrary {
+                    Button(role: .destructive) {
+                        LyricsTranslationManager.shared.cancelAllTranslations()
+                        isPreparingAll = false
+                        Task { await refreshPreparation() }
+                    } label: {
+                        Label("Cancel translations", systemImage: "stop.circle")
+                    }
+                    .accessibilityIdentifier("lyrics-cancel-translations")
+                }
             } header: {
                 Text("Library preparation")
             } footer: {

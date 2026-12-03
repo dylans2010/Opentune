@@ -115,6 +115,9 @@ struct OpenTuneApp: App {
                         openShare.scheduleBackgroundSync()
                         DownloadManager.scheduleBackgroundRefresh()
                         scheduleLyricsBackgroundRefresh()
+                        if LyricsTranslationManager.shared.preparationSnapshot().pending > 0 {
+                            LyricsTranslationManager.shared.scheduleLibraryTranslationBackgroundTask()
+                        }
                         // Hand active + queued downloads to the daemon-owned
                         // background session so they keep transferring after
                         // suspension, screen lock, and (for in-flight tasks)
@@ -216,6 +219,34 @@ private func registerLyricsBackgroundRefresh(library: Library) {
             }
             box.task.setTaskCompleted(success: true)
             scheduleLyricsBackgroundRefresh()
+        }
+    }
+    BGTaskScheduler.shared.register(forTaskWithIdentifier: LyricsTranslationManager.libraryTranslateBackgroundTaskIdentifier, using: nil) { task in
+        guard let processingTask = task as? BGProcessingTask else {
+            task.setTaskCompleted(success: false)
+            return
+        }
+        let box = LyricsBackgroundTaskBox(processingTask)
+        let workTask = Task { @MainActor in
+            guard !ProcessInfo.processInfo.isLowPowerModeEnabled else {
+                box.task.setTaskCompleted(success: true)
+                return
+            }
+            let tiers = GlobalCacheManager.translationTiers(
+                library: library,
+                includeAllLibrarySongs: true
+            )
+            let manager = LyricsTranslationManager.shared
+            await manager.runBackgroundLibraryTranslation(tiers)
+            let cancelled = Task.isCancelled
+            if manager.preparationSnapshot().pending > 0 {
+                manager.scheduleLibraryTranslationBackgroundTask()
+            }
+            box.task.setTaskCompleted(success: !cancelled)
+        }
+        processingTask.expirationHandler = {
+            workTask.cancel()
+            Task { LyricsTranslationManager.shared.cancelAllTranslations() }
         }
     }
     scheduleLyricsBackgroundRefresh()

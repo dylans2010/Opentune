@@ -87,7 +87,6 @@ struct PlayerView: View {
             PlayerBackdrop(
                 artworkURL: artworkURL,
                 primary: currentPalette?.primary,
-                secondary: currentPalette?.secondary,
                 highlight: currentPalette?.highlight,
                 style: background,
                 animated: animatedBackground
@@ -205,18 +204,8 @@ struct PlayerView: View {
 
                 if player.current == nil && pane == .cover {
                     emptyPlayer
-                    HStack {
-                        Spacer()
-                        djToggleButton
-                    }
-                    .padding(.bottom, tight ? 0 : 4)
                 } else if player.current == nil {
                     paneContent
-                    HStack {
-                        Spacer()
-                        djToggleButton
-                    }
-                    .padding(.bottom, tight ? 0 : 4)
                 } else if pane == .cover {
                     if dynamicTypeSize.isAccessibilitySize {
                         ScrollView {
@@ -277,12 +266,6 @@ struct PlayerView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            if player.current == nil {
-                HStack {
-                    Spacer()
-                    djToggleButton
-                }
-            }
         }
         .padding(.horizontal, AppSpacing.lg)
     }
@@ -336,10 +319,9 @@ struct PlayerView: View {
         }
         async let primary = ArtworkColorExtractor.shared.surfaceColor(forArtwork: url)
         async let highlight = ArtworkColorExtractor.shared.dominantColor(forArtwork: url)
-        async let secondary = ArtworkColorExtractor.shared.secondaryColor(forArtwork: url)
-        let (surface, vivid, accent) = await (primary, highlight, secondary)
+        let (surface, vivid) = await (primary, highlight)
         guard !Task.isCancelled, artworkURL == url else { return }
-        let palette = PlayerArtworkPalette(url: url, primary: surface, secondary: accent ?? vivid, highlight: vivid)
+        let palette = PlayerArtworkPalette(url: url, primary: surface, highlight: vivid)
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.42)) {
             artworkPalette = palette
         }
@@ -727,62 +709,7 @@ struct PlayerView: View {
                 pane = pane == .queue ? .cover : .queue
             }
             .frame(maxWidth: .infinity)
-
-            djToggleButton
-                .frame(maxWidth: .infinity, alignment: .trailing)
         }
-    }
-
-    private var djToggleButton: some View {
-        let isOn = djSession.isActive
-        let isBusy = djSession.isGenerating
-
-        return Button {
-            Haptics.selection()
-            if isOn || isBusy {
-                djSession.stop()
-            } else {
-                djSession.start()
-            }
-        } label: {
-            HStack(spacing: 4) {
-                if isBusy && !isOn {
-                    ProgressView()
-                        .controlSize(.mini)
-                        .tint(.white)
-                } else {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 12, weight: .semibold))
-                }
-                Text("DJ")
-                    .font(.caption.weight(.bold))
-            }
-            .foregroundStyle(isOn ? Color.black.opacity(0.9) : Color.white.opacity(0.88))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(
-                Capsule(style: .continuous)
-                    .fill(isOn ? activeTint : Color.white.opacity(0.14))
-            )
-            .overlay(
-                Capsule(style: .continuous)
-                    .strokeBorder(isOn ? Color.clear : Color.white.opacity(0.18), lineWidth: 0.5)
-            )
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PlayerPressButtonStyle())
-        .contextMenu {
-            Button {
-                activeSheet = .djConfig
-            } label: {
-                Label("Configure DJ", systemImage: "slider.horizontal.3")
-            }
-        }
-        .accessibilityLabel("DJ")
-        .accessibilityValue(isBusy ? Text("Starting") : isOn ? Text("On") : Text("Off"))
-        .accessibilityHint("Double tap to turn DJ on or off. Long press to configure DJ.")
-        .accessibilityIdentifier("now-playing-dj")
     }
 }
 
@@ -813,7 +740,6 @@ struct PlayerLikeButton: View {
 private struct PlayerArtworkPalette {
     let url: String
     let primary: Color?
-    let secondary: Color?
     let highlight: Color?
 
     var control: Color {
@@ -945,7 +871,6 @@ enum PlaybackSpeed {
 private struct PlayerBackdrop: View {
     let artworkURL: String?
     let primary: Color?
-    let secondary: Color?
     let highlight: Color?
     let style: String
     let animated: Bool
@@ -995,40 +920,41 @@ private struct PlayerBackdrop: View {
 
     var body: some View {
         let strength = tintStrength
+        let baseColor = highlight ?? primary
         let baseTop = boostedColor(
-            highlight ?? primary,
+            baseColor,
             fallback: Color(white: 0.16),
             saturationScale: 1.45,
             minSaturation: 0.62,
             brightnessRange: 0.46...0.76
         )
         let baseMid = boostedColor(
-            primary ?? highlight,
+            baseColor,
             fallback: Color(white: 0.11),
             saturationScale: 1.4,
             minSaturation: 0.55,
-            brightnessRange: 0.34...0.64
+            brightnessRange: 0.30...0.52
         )
         let baseBottom = boostedColor(
-            secondary ?? primary ?? highlight,
+            baseColor,
             fallback: Color(white: 0.06),
             saturationScale: 1.35,
             minSaturation: 0.50,
-            brightnessRange: 0.22...0.40
+            brightnessRange: 0.14...0.28
         )
         let glowPrimary = boostedColor(
-            highlight ?? primary,
+            baseColor,
             fallback: baseTop,
             saturationScale: 1.55,
             minSaturation: 0.72,
             brightnessRange: 0.55...0.88
         )
         let glowSecondary = boostedColor(
-            secondary ?? highlight,
+            baseColor,
             fallback: baseMid,
-            saturationScale: 1.55,
-            minSaturation: 0.72,
-            brightnessRange: 0.52...0.86
+            saturationScale: 1.45,
+            minSaturation: 0.60,
+            brightnessRange: 0.24...0.42
         )
 
         ZStack {

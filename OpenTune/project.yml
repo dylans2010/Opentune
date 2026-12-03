@@ -66,6 +66,7 @@ targets:
         BGTaskSchedulerPermittedIdentifiers:
           - com.opentune.downloads.refresh
           - com.opentune.lyrics.refresh
+          - com.opentune.lyrics.translate
           - com.opentune.openshare.sync
           - com.opentune.intelligence.refresh
         ITSAppUsesNonExemptEncryption: false

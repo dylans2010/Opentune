@@ -9,6 +9,7 @@ struct LibraryView: View {
     @EnvironmentObject private var openShare: OpenShareCenter
     @ObservedObject private var downloadObserver = DownloadProgressObserver.shared
     @ObservedObject private var offlineMixes = OfflineMixStore.shared
+    @ObservedObject private var djSession = DJSession.shared
     @Environment(\.openRoute) private var openRoute
     @Environment(\.openSettings) private var openSettings
     @Environment(\.openLibraryDestination) private var openLibraryDestination
@@ -103,6 +104,7 @@ struct LibraryView: View {
     private enum LibrarySheet: Identifiable {
         case createPlaylist
         case generatePlaylist
+        case djConfig
         case bulkPlaylistPicker
         case duplicates
         case storage
@@ -114,6 +116,7 @@ struct LibraryView: View {
             switch self {
             case .createPlaylist: return "createPlaylist"
             case .generatePlaylist: return "generatePlaylist"
+            case .djConfig: return "djConfig"
             case .bulkPlaylistPicker: return "bulkPlaylistPicker"
             case .duplicates: return "duplicates"
             case .storage: return "storage"
@@ -201,6 +204,8 @@ struct LibraryView: View {
                 CreatePlaylistView()
             case .generatePlaylist:
                 GeneratePlaylistView()
+            case .djConfig:
+                DJControlSheet()
             case .bulkPlaylistPicker:
                 BulkPlaylistPicker(songs: selectedSongsForCurrentTab) {
                     isSelecting = false
@@ -279,6 +284,8 @@ struct LibraryView: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItemGroup(placement: .navigationBarTrailing) {
+            djToolbarButton
+
             if currentTab.supportsSongSelection {
                 Button {
                     Haptics.selection()
@@ -384,6 +391,39 @@ struct LibraryView: View {
                     .accessibilityLabel("Library options")
             }
         }
+    }
+
+    private var djToolbarButton: some View {
+        let isOn = djSession.isActive
+        let isBusy = djSession.isGenerating
+
+        return Button {
+            Haptics.selection()
+            if isOn || isBusy {
+                djSession.stop()
+            } else {
+                djSession.start()
+            }
+        } label: {
+            if isBusy && !isOn {
+                ProgressView()
+                    .controlSize(.small)
+            } else {
+                Label("DJ", systemImage: "sparkles")
+                    .foregroundStyle(isOn ? AppTheme.textAccent : AppTheme.primaryText)
+            }
+        }
+        .contextMenu {
+            Button {
+                activeSheet = .djConfig
+            } label: {
+                Label("Configure DJ", systemImage: "slider.horizontal.3")
+            }
+        }
+        .accessibilityLabel("DJ")
+        .accessibilityValue(isBusy ? Text("Starting") : isOn ? Text("On") : Text("Off"))
+        .accessibilityHint("Double tap to turn DJ on or off. Long press to configure DJ.")
+        .accessibilityIdentifier("library-dj")
     }
 
     private var tabChips: some View {

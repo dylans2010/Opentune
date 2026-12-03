@@ -184,4 +184,63 @@ struct TransitionPlanTests {
         )
         #expect(CrossfadePlanner.plan(input)?.targetIndex == 1)
     }
+
+    @Test func smoothPowerCurvePreservesConstantPowerAndSmoothEndpoints() {
+        #expect(CrossfadeCurve.smoothPower.fadeIn(0) == 0)
+        #expect(abs(CrossfadeCurve.smoothPower.fadeIn(1) - 1) < 1e-9)
+        #expect(CrossfadeCurve.smoothPower.fadeOut(0) == 1)
+        #expect(abs(CrossfadeCurve.smoothPower.fadeOut(1)) < 1e-9)
+        // Gentle slope near endpoints (much smaller than linear/equalPower)
+        #expect(CrossfadeCurve.smoothPower.fadeIn(0.05) < CrossfadeCurve.equalPower.fadeIn(0.05))
+        #expect(CrossfadeCurve.smoothPower.fadeOut(0.95) < CrossfadeCurve.equalPower.fadeOut(0.95))
+        // Constant power across the curve
+        for step in 0...40 {
+            let t = Double(step) / 40.0
+            let power = pow(CrossfadeCurve.smoothPower.fadeIn(t), 2) + pow(CrossfadeCurve.smoothPower.fadeOut(t), 2)
+            #expect(abs(power - 1) < 1e-9)
+        }
+    }
+
+    @Test func standardAutomaticUsesSmootherDefaults() {
+        let defaults = TransitionProfile.standardAutomatic
+        #expect(defaults.automatic)
+        #expect(defaults.fadeOutCurve == .smoothPower)
+        #expect(defaults.fadeInCurve == .smoothPower)
+        #expect(defaults.eqStyle == .warmSweep)
+        #expect(defaults.phraseAlign)
+        #expect(defaults.loudnessMatch)
+        #expect(defaults.transitionVolume == 0.95)
+
+        let plan = try! #require(TransitionPlanner.planAutomatic(
+            profile: defaults, outgoing: .init(duration: 240), incoming: .init(duration: 240)
+        ))
+        #expect(plan.fadeDuration == 8)
+        #expect(plan.overlap == 7)
+        #expect(plan.incomingEntryDelay == 1)
+        #expect(plan.eqStyle == .warmSweep)
+        #expect(plan.adjustments.contains(.eqSwept))
+    }
+
+    @Test func automaticPhraseAlignmentAndLoudnessMatching() {
+        var outgoing = analysis(duration: 200.5, bpm: 120, beatOffset: 0.0)
+        outgoing.integratedLoudnessLUFS = -14.0
+        var incoming = analysis(duration: 180, bpm: 120, beatOffset: 0.0)
+        incoming.integratedLoudnessLUFS = -10.0
+        incoming.peakDb = -1.0
+
+        let plan = try! #require(TransitionPlanner.planAutomatic(
+            profile: .standardAutomatic,
+            outgoing: .init(duration: 200.5, analysis: outgoing),
+            incoming: .init(duration: 180, analysis: incoming)
+        ))
+        #expect(plan.adjustments.contains(.phraseAligned))
+        #expect(plan.adjustments.contains(.loudnessMatched))
+        #expect(plan.adjustments.contains(.eqSwept))
+        // -14 - (-10) = -4 dB attenuation on incoming
+        #expect(abs(plan.incomingGainCompensation - pow(10.0, -4.0 / 20.0)) < 1e-6)
+        let entry = plan.outgoingEnd - plan.overlap
+        // Should land on a 4-beat bar boundary (multiple of 2.0s at 120 BPM)
+        let barPhase = entry.truncatingRemainder(dividingBy: 2.0)
+        #expect(min(barPhase, 2.0 - barPhase) < 1e-6)
+    }
 }

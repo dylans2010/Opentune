@@ -335,3 +335,109 @@ private actor DJFakeCatalog: RecommendationCatalogSource {
     let nothing = await IntelligenceCatalog.candidates(queries: [], radioSeeds: [], source: catalog)
     #expect(nothing.isEmpty)
 }
+
+@Test func djDiscoverRotatesQueriesAndSteerFindsLibrarySeeds() {
+    var memory = MusicMemorySnapshot()
+    for (idx, artist) in ["Artist A", "Artist B", "Artist C", "Artist D"].enumerated() {
+        let song = djSong("s\(idx)", artist: artist, genre: idx < 2 ? "Indie" : "Jazz")
+        for day in 1...(4 - idx) {
+            memory.record(djSession(song, at: djNow.addingTimeInterval(-Double(day) * 86_400)))
+        }
+    }
+    let round0 = DJEngine.searchQueries(for: DJIntent(action: .discover), memory: memory, variation: 0)
+    let round1 = DJEngine.searchQueries(for: DJIntent(action: .discover), memory: memory, variation: 1)
+    #expect(round0 != round1)
+    #expect(round0.first == "Artist A similar artists")
+
+    let rockSong = djSong("r1", artist: "Rock Band", genre: "Rock", year: 1994)
+    let jazzSong = djSong("j1", artist: "Jazz Trio", genre: "Jazz", year: 1994)
+    let dir = DJEngine.direction(for: DJIntentParser.parse("90s rock"), current: nil, memory: memory)
+    let plan = DJEngine.plan(for: dir, library: [jazzSong, rockSong], memory: memory, now: djNow)
+    #expect(plan.radioSeeds == [rockSong])
+}
+
+@Test func djSelectScoresRelevanceSkipsVariantsAndDedupesCanonical() {
+    var memory = MusicMemorySnapshot()
+    let loyal = djSong("loyal", artist: "Loyal Artist", genre: "Indie")
+    let skipped = djSong("skipped", artist: "Skipped Artist", genre: "Indie")
+    for day in 1...4 {
+        memory.record(djSession(loyal, at: djNow.addingTimeInterval(-Double(day) * 86_400), listened: 210_000, reason: .finished))
+    }
+    for day in 1...3 {
+        memory.record(djSession(skipped, at: djNow.addingTimeInterval(-Double(day) * 3_600), listened: 5_000, reason: .skippedNext))
+    }
+
+    let dir = DJEngine.direction(for: DJIntentParser.parse("90s shoegaze"), current: nil, memory: memory)
+    let plan = DJPlan(queries: ["90s shoegaze"], radioSeeds: [], libraryShare: 0.4, newOnly: false)
+
+    let exactMatch = Song(videoId: "exact", title: "Lush Wall", artist: "Dreamers", durationText: "3:30", genre: "Shoegaze", releaseYear: 1993)
+    let duplicateUpload = Song(videoId: "exact-dup", title: "Lush Wall (Official Audio)", artist: "Dreamers", durationText: "3:30", genre: "Shoegaze", releaseYear: 1993)
+    let wrongDecade = Song(videoId: "wrong-dec", title: "Modern Track", artist: "Newcomers", durationText: "3:30", genre: "Shoegaze", releaseYear: 2022)
+    let karaoke = Song(videoId: "karaoke", title: "90s Shoegaze (Karaoke Version)", artist: "SingAlong", durationText: "3:30", releaseYear: 1995)
+
+    let candidates = [
+        CatalogCandidate(song: karaoke, source: .search(query: "90s shoegaze"), rank: 0, poolSize: 6),
+        CatalogCandidate(song: wrongDecade, source: .search(query: "90s shoegaze"), rank: 1, poolSize: 6),
+        CatalogCandidate(song: exactMatch, source: .search(query: "90s shoegaze"), rank: 2, poolSize: 6),
+        CatalogCandidate(song: duplicateUpload, source: .search(query: "90s shoegaze"), rank: 3, poolSize: 6),
+        CatalogCandidate(song: loyal, source: .library, rank: 0, poolSize: 2),
+        CatalogCandidate(song: skipped, source: .library, rank: 1, poolSize: 2),
+    ]
+
+    let picks = DJEngine.select(
+        candidates: candidates, direction: dir, plan: plan, memory: memory,
+        libraryIds: ["loyal", "skipped"], count: 6, now: djNow, seed: 42
+    )
+    let ids = picks.map(\.id)
+    // Duplicate upload of the same canonical song is deduplicated.
+    #expect(!(ids.contains("exact") && ids.contains("exact-dup")))
+    // Exact decade + genre match ranks ahead of wrong decade and karaoke variant.
+    if let exactIdx = ids.firstIndex(of: "exact"), let wrongIdx = ids.firstIndex(of: "wrong-dec") {
+        #expect(exactIdx < wrongIdx)
+    }
+    if let exactIdx = ids.firstIndex(of: "exact"), let karaokeIdx = ids.firstIndex(of: "karaoke") {
+        #expect(exactIdx < karaokeIdx)
+    }
+    // Loyal completed track ranks ahead of heavily skipped track.
+    if let loyalIdx = ids.firstIndex(of: "loyal"), let skippedIdx = ids.firstIndex(of: "skipped") {
+        #expect(loyalIdx < skippedIdx)
+    }
+}
+
+@Test func djSelectAndSequencerRespectContinuityAndArtistSpacing() {
+    let anchor = djSong("anchor", artist: "Anchor")
+    let matching = djSong("match", artist: "Match Artist")
+    let mismatch = djSong("mismatch", artist: "Mismatch Artist")
+    let analyses: [String: TrackAudioAnalysis] = [
+        "anchor": TrackAudioAnalysis(videoId: "anchor", durationSeconds: 200, tempoBPM: 120, energy: 0.7),
+        "match": TrackAudioAnalysis(videoId: "match", durationSeconds: 200, tempoBPM: 122, energy: 0.68),
+        "mismatch": TrackAudioAnalysis(videoId: "mismatch", durationSeconds: 200, tempoBPM: 175, energy: 0.2),
+    ]
+
+    let dir = DJEngine.direction(for: DJIntentParser.parse("more like this"), current: anchor, memory: .empty)
+    let plan = DJPlan(queries: [], radioSeeds: [anchor], libraryShare: 0, newOnly: false)
+    let candidates = [
+        CatalogCandidate(song: mismatch, source: .radio(seed: anchor), rank: 0, poolSize: 2),
+        CatalogCandidate(song: matching, source: .radio(seed: anchor), rank: 1, poolSize: 2),
+    ]
+    let picks = DJEngine.select(
+        candidates: candidates, direction: dir, plan: plan, memory: .empty,
+        analyses: analyses, after: anchor, count: 1, now: djNow, seed: 7
+    )
+    #expect(picks.map(\.id) == ["match"])
+
+    // Artist spacing over a 3-song window avoids A -> B -> A ping-pong when C is available.
+    let a1 = djSong("a1", artist: "Artist A")
+    let b1 = djSong("b1", artist: "Artist B")
+    let c1 = djSong("c1", artist: "Artist C")
+    let seqAnalyses: [String: TrackAudioAnalysis] = [
+        "a1": TrackAudioAnalysis(videoId: "a1", durationSeconds: 180, tempoBPM: 120, energy: 0.5),
+        "b1": TrackAudioAnalysis(videoId: "b1", durationSeconds: 180, tempoBPM: 120, energy: 0.5),
+        "c1": TrackAudioAnalysis(videoId: "c1", durationSeconds: 180, tempoBPM: 120, energy: 0.5),
+    ]
+    let ordered = DJSessionSequencer.order(
+        [a1, b1, c1], after: djSong("prev", artist: "Artist A"),
+        analyses: seqAnalyses, mode: .forYou, preferences: .default
+    )
+    #expect(ordered.first?.videoId != "a1")
+}

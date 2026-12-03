@@ -527,7 +527,11 @@ final class GlobalCacheManager: ObservableObject {
     /// priority wins); the "rest" tier is bounded so a very large library
     /// cannot queue unbounded work in one launch — the next launch picks up
     /// whatever is still untranslated.
-    private func scheduleTranslationPreparation(library: Library, player: Player) {
+    static func translationTiers(
+        library: Library,
+        player: Player? = nil,
+        includeAllLibrarySongs: Bool = false
+    ) -> [(priority: LyricsTranslationPriority, songs: [Song])] {
         let byId: [String: Song] = Dictionary(
             library.allLibrarySongs.map { ($0.videoId, $0) },
             uniquingKeysWith: { first, _ in first }
@@ -541,10 +545,12 @@ final class GlobalCacheManager: ObservableObject {
         let recentlyAdded = Array(library.allLibrarySongs
             .sorted { (library.addedDates[$0.videoId] ?? .distantPast) > (library.addedDates[$1.videoId] ?? .distantPast) }
             .prefix(50))
-        let rest = Array(library.allLibrarySongs.prefix(500))
-        let tiers: [(priority: LyricsTranslationPriority, songs: [Song])] = [
-            (.nowPlaying, player.current.map { [$0] } ?? []),
-            (.upcoming, Array(player.upNext)),
+        let rest = includeAllLibrarySongs
+            ? library.allLibrarySongs
+            : Array(library.allLibrarySongs.prefix(500))
+        return [
+            (.nowPlaying, player?.current.map { [$0] } ?? []),
+            (.upcoming, Array(player?.upNext ?? [])),
             (.frequent, frequent),
             (.liked, library.liked),
             (.recent, recentPlayed),
@@ -552,6 +558,10 @@ final class GlobalCacheManager: ObservableObject {
             (.recentlyAdded, recentlyAdded),
             (.other, rest),
         ]
+    }
+
+    private func scheduleTranslationPreparation(library: Library, player: Player) {
+        let tiers = Self.translationTiers(library: library, player: player, includeAllLibrarySongs: false)
         Task(priority: .utility) {
             await CacheWarmupCoordinator.shared.scheduleTranslationPreparation(tiers: tiers)
         }

@@ -118,3 +118,68 @@ private struct FixedLanguageDetector: LyricsLanguageDetector {
     let invalidated = await manager.cachedTranslation(for: song, target: target)
     #expect(invalidated == nil)
 }
+
+@Test func translateAllLibraryLyricsIndexesAndCachesResults() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("LyricsTranslationAllTest-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let defaultsSuite = "test.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: defaultsSuite)!
+    defer { defaults.removePersistentDomain(forName: defaultsSuite) }
+
+    let lyricsCache = LyricsCache(directory: dir)
+    let songs = (1...5).map { idx in
+        Song(videoId: "lib-song-\(idx)", title: "Song \(idx)", artist: "Artist \(idx)")
+    }
+    for song in songs {
+        await lyricsCache.set(.plain("Hola \(song.title)", source: "Test"), for: song.videoId)
+    }
+
+    let translator = MockLyricsTranslator()
+    let detector = FixedLanguageDetector(language: Locale.Language(identifier: "es"))
+    let target = Locale.Language(identifier: "en")
+
+    let manager = LyricsTranslationManager(
+        baseDirectory: dir,
+        translator: translator,
+        languageDetector: detector,
+        lyricsCache: lyricsCache,
+        userDefaults: defaults
+    )
+    // Even if automatic translation is off, explicit user-initiated library translation runs.
+    manager.isAutomaticTranslationEnabled = false
+
+    await manager.translateAllLibraryLyrics([(.other, songs)], target: target)
+    await manager.waitUntilIdle()
+
+    #expect(await manager.cacheEntryCount() == 5)
+    #expect(manager.preparationSnapshot().isRunning == false)
+    #expect(manager.preparationSnapshot().completedThisSession == 5)
+
+    let indexURL = dir
+        .appendingPathComponent("TranslationCache", isDirectory: true)
+        .appendingPathComponent("translation-index.json")
+    #expect(FileManager.default.fileExists(atPath: indexURL.path))
+
+    // Fresh manager instance reads from the persisted index + cache without re-translating.
+    let reloaded = LyricsTranslationManager(
+        baseDirectory: dir,
+        translator: translator,
+        languageDetector: detector,
+        lyricsCache: lyricsCache,
+        userDefaults: defaults
+    )
+    for song in songs {
+        let cached = await reloaded.cachedTranslation(for: song, target: target)
+        #expect(cached?.lines.first?.translated == "[en] Hola \(song.title)")
+    }
+    #expect((await translator.state.calls()).count == 5)
+}
+
+@Test func translationCacheLocationIsUnderDisposableCachesDirectory() {
+    let translationDir = OpenTuneCacheLocations.directory(for: .translation)
+    let cachesRoot = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].standardizedFileURL.path
+    #expect(translationDir.standardizedFileURL.path.hasPrefix(cachesRoot))
+    #expect(translationDir.standardizedFileURL.path.contains("/OpenTune/"))
+}

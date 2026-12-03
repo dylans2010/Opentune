@@ -203,6 +203,7 @@ final class TransitionPreviewPlayer: ObservableObject {
         isPlaying = true
         outPlayer.play()
 
+        let incomingScale = Float(min(max(plan.incomingGainCompensation, 0.25), 1.0))
         previewTask = Task { @MainActor [weak self] in
             var incomingStarted = false
             while let self, current == self.token {
@@ -224,7 +225,7 @@ final class TransitionPreviewPlayer: ObservableObject {
                             outPlayer.volume = 0
                             if outPlayer.rate > 0 { outPlayer.pause() }
                         }
-                        inPlayer.volume = Float(plan.incomingGain(at: time))
+                        inPlayer.volume = Float(plan.incomingGain(at: time)) * incomingScale
                         if time >= plan.totalDuration + tail {
                             self.finish(current)
                             return
@@ -241,7 +242,7 @@ final class TransitionPreviewPlayer: ObservableObject {
                 if time >= plan.incomingEntryDelay {
                     incomingStarted = true
                     inPlayer.play()
-                    inPlayer.volume = Float(plan.incomingGain(at: time))
+                    inPlayer.volume = Float(plan.incomingGain(at: time)) * incomingScale
                 }
             }
         }

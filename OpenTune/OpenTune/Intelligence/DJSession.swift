@@ -471,9 +471,26 @@ final class DJSession: ObservableObject {
         if signals.consecutiveSkips >= 2, !isGenerating {
             signals.consecutiveSkips = 0
             variation += 1
-            run(.direction(direction), mode: .replaceUpcoming)
+            let refreshed = refreshedDirection(using: player?.current)
+            run(.direction(refreshed), mode: .replaceUpcoming)
             message = "Adjusting after your skips"
         }
+    }
+
+    private func refreshedDirection(using currentSong: Song?) -> DJDirection {
+        var refreshed = DJEngine.direction(
+            for: direction.intent,
+            current: direction.seed ?? currentSong,
+            memory: MusicMemoryManager.shared.snapshot,
+            variation: variation,
+            modelPlan: direction.usedModel ? DJModelPlan(title: direction.title, queries: direction.queries) : nil,
+            mode: mode,
+            preferences: preferences
+        )
+        for artist in direction.avoidArtists where !refreshed.avoidArtists.contains(artist) {
+            refreshed.avoidArtists.append(artist)
+        }
+        return refreshed
     }
 
     private func pruneBlocked() {
@@ -503,7 +520,9 @@ final class DJSession: ObservableObject {
         if current != playing { current = playing }
         if upcoming != next { upcoming = next }
         if next.count <= DJEngine.refillThreshold, !isGenerating {
-            run(.direction(direction), mode: .extend)
+            variation += 1
+            let refreshed = refreshedDirection(using: playing)
+            run(.direction(refreshed), mode: .extend)
         }
     }
 
@@ -557,7 +576,11 @@ final class DJSession: ObservableObject {
             preferences: preferences
         )
         let downloaded = Set(store.downloads.map(\.song.videoId))
-        let analyses = await IntelligenceInputs.analyses(for: librarySongs.filter { $0.isLocalTrack || downloaded.contains($0.videoId) })
+        var analyzedSongs = librarySongs.filter { $0.isLocalTrack || downloaded.contains($0.videoId) }
+        for anchor in [current, after].compactMap({ $0 }) where !analyzedSongs.contains(where: { $0.videoId == anchor.videoId }) {
+            analyzedSongs.append(anchor)
+        }
+        let analyses = await IntelligenceInputs.analyses(for: analyzedSongs)
         var candidates = DJEngine.libraryCandidates(
             for: direction, library: librarySongs, memory: memory, analyses: analyses, now: now,
             preferences: preferences, feedback: feedback

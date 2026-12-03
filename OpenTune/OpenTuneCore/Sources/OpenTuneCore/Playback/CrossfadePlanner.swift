@@ -4,6 +4,7 @@ public enum CrossfadeCurve: String, Codable, CaseIterable, Sendable, Identifiabl
     case linear
     case equalPower
     case sCurve
+    case smoothPower
 
     public var id: String { rawValue }
 
@@ -12,6 +13,7 @@ public enum CrossfadeCurve: String, Codable, CaseIterable, Sendable, Identifiabl
         case .linear: return "Linear"
         case .equalPower: return "Equal Power"
         case .sCurve: return "S-Curve"
+        case .smoothPower: return "Smooth Power"
         }
     }
 
@@ -21,6 +23,9 @@ public enum CrossfadeCurve: String, Codable, CaseIterable, Sendable, Identifiabl
         case .linear: return t
         case .equalPower: return sin(t * .pi / 2)
         case .sCurve: return t * t * (3 - 2 * t)
+        case .smoothPower:
+            let s = t * t * (3 - 2 * t)
+            return sin(s * .pi / 2)
         }
     }
 
@@ -30,6 +35,25 @@ public enum CrossfadeCurve: String, Codable, CaseIterable, Sendable, Identifiabl
         case .linear: return 1 - t
         case .equalPower: return cos(t * .pi / 2)
         case .sCurve: return 1 - t * t * (3 - 2 * t)
+        case .smoothPower:
+            let s = t * t * (3 - 2 * t)
+            return cos(s * .pi / 2)
+        }
+    }
+}
+
+public enum TransitionEQStyle: String, Codable, CaseIterable, Sendable, Identifiable {
+    case off
+    case bassSwap
+    case warmSweep
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .off: return "Off"
+        case .bassSwap: return "Bass Swap"
+        case .warmSweep: return "Warm Blend"
         }
     }
 }
@@ -169,11 +193,15 @@ public struct TransitionProfile: Codable, Hashable, Sendable {
     public var transitionVolume: Double
     public var gapless: Bool
     public var automatic: Bool
+    public var eqStyle: TransitionEQStyle
+    public var phraseAlign: Bool
+    public var loudnessMatch: Bool
 
     public init(
         crossfadeDuration: Double = 0, overlapSeconds: Double? = nil, outgoingEndOffset: Double = 0, incomingStartOffset: Double = 0,
         fadeOutCurve: CrossfadeCurve = .equalPower, fadeInCurve: CrossfadeCurve = .equalPower, transitionVolume: Double = 1,
-        gapless: Bool = true, automatic: Bool = false
+        gapless: Bool = true, automatic: Bool = false,
+        eqStyle: TransitionEQStyle = .off, phraseAlign: Bool = false, loudnessMatch: Bool = false
     ) {
         self.crossfadeDuration = crossfadeDuration
         self.overlapSeconds = overlapSeconds ?? crossfadeDuration
@@ -184,12 +212,15 @@ public struct TransitionProfile: Codable, Hashable, Sendable {
         self.transitionVolume = transitionVolume
         self.gapless = gapless
         self.automatic = automatic
+        self.eqStyle = eqStyle
+        self.phraseAlign = phraseAlign
+        self.loudnessMatch = loudnessMatch
         self = clamped()
     }
 
     private enum CodingKeys: String, CodingKey {
         case crossfadeDuration, overlapSeconds, outgoingEndOffset, incomingStartOffset, fadeOutCurve, fadeInCurve
-        case transitionVolume, gapless, automatic
+        case transitionVolume, gapless, automatic, eqStyle, phraseAlign, loudnessMatch
     }
 
     public init(from decoder: Decoder) throws {
@@ -204,7 +235,10 @@ public struct TransitionProfile: Codable, Hashable, Sendable {
             fadeInCurve: (try? c.decodeIfPresent(CrossfadeCurve.self, forKey: .fadeInCurve)) ?? .equalPower,
             transitionVolume: try c.decodeIfPresent(Double.self, forKey: .transitionVolume) ?? 1,
             gapless: try c.decodeIfPresent(Bool.self, forKey: .gapless) ?? true,
-            automatic: try c.decodeIfPresent(Bool.self, forKey: .automatic) ?? false
+            automatic: try c.decodeIfPresent(Bool.self, forKey: .automatic) ?? false,
+            eqStyle: (try? c.decodeIfPresent(TransitionEQStyle.self, forKey: .eqStyle)) ?? .off,
+            phraseAlign: try c.decodeIfPresent(Bool.self, forKey: .phraseAlign) ?? false,
+            loudnessMatch: try c.decodeIfPresent(Bool.self, forKey: .loudnessMatch) ?? false
         )
     }
 
@@ -228,7 +262,8 @@ public struct TransitionProfile: Codable, Hashable, Sendable {
     /// The stored profile keeps `crossfadeDuration == 0` so "Off" still means off for a
     /// manual profile; the automatic engine substitutes this at plan time instead of
     /// treating a missing saved transition as "no transition".
-    public static let automaticFallbackDuration: Double = 6
+    public static let automaticFallbackDuration: Double = 8
+    public static let automaticFallbackOverlap: Double = 7
 
     /// The profile automatic transitions actually execute with. Identical to `self`
     /// unless automatic mode is on with no crossfade length, in which case the
@@ -239,16 +274,25 @@ public struct TransitionProfile: Codable, Hashable, Sendable {
         guard automatic, crossfadeDuration <= 0 else { return self }
         var copy = self
         copy.crossfadeDuration = Self.automaticFallbackDuration
-        copy.overlapSeconds = Self.automaticFallbackDuration
+        copy.overlapSeconds = Self.automaticFallbackOverlap
         return copy.clamped()
     }
 
     public static let standard = TransitionProfile()
 
     /// Fresh / reset default now that automatic transitions are the default: gapless
-    /// on, no stored crossfade length, automatic on (so pairs resolve to the
-    /// 6-second automatic fallback at plan time until the user changes anything).
-    public static let standardAutomatic = TransitionProfile(automatic: true)
+    /// on, no stored crossfade length, automatic on with Smooth Power curves, Warm
+    /// Blend EQ handoff, phrase alignment, and loudness matching (resolving to the
+    /// 8-second / 7-second overlap automatic fallback at plan time).
+    public static let standardAutomatic = TransitionProfile(
+        fadeOutCurve: .smoothPower,
+        fadeInCurve: .smoothPower,
+        transitionVolume: 0.95,
+        automatic: true,
+        eqStyle: .warmSweep,
+        phraseAlign: true,
+        loudnessMatch: true
+    )
 
     public static func migrated(crossfadeDuration: Double?, curve: CrossfadeCurve?, gapless: Bool?) -> TransitionProfile {
         TransitionProfile(
@@ -280,7 +324,10 @@ public struct TransitionPreset: Codable, Hashable, Identifiable, Sendable {
         TransitionPreset(id: "transition-classic", name: "Classic Crossfade", isBuiltIn: true, profile: TransitionProfile(crossfadeDuration: 6)),
         TransitionPreset(
             id: "transition-smooth", name: "Smooth Blend", isBuiltIn: true,
-            profile: TransitionProfile(crossfadeDuration: 10, fadeOutCurve: .sCurve, fadeInCurve: .sCurve, automatic: true)
+            profile: TransitionProfile(
+                crossfadeDuration: 10, overlapSeconds: 8.5, fadeOutCurve: .smoothPower, fadeInCurve: .smoothPower,
+                transitionVolume: 0.95, automatic: true, eqStyle: .warmSweep, phraseAlign: true, loudnessMatch: true
+            )
         ),
         TransitionPreset(
             id: "transition-quick", name: "Quick Cut", isBuiltIn: true,
@@ -288,7 +335,10 @@ public struct TransitionPreset: Codable, Hashable, Identifiable, Sendable {
         ),
         TransitionPreset(
             id: "transition-beat", name: "Beat Mix", isBuiltIn: true,
-            profile: TransitionProfile(crossfadeDuration: 8, transitionVolume: 0.9, automatic: true)
+            profile: TransitionProfile(
+                crossfadeDuration: 8, fadeOutCurve: .smoothPower, fadeInCurve: .smoothPower,
+                transitionVolume: 0.92, automatic: true, eqStyle: .bassSwap, phraseAlign: true, loudnessMatch: true
+            )
         ),
         TransitionPreset(
             id: "transition-radio", name: "Radio Fade", isBuiltIn: true,
@@ -469,7 +519,7 @@ public struct TransitionLibrary: Codable, Hashable, Sendable {
 
 public struct TransitionPlan: Equatable, Sendable {
     public enum Adjustment: String, Sendable, CaseIterable {
-        case skippedTrailingSilence, skippedLeadingSilence, shortenedForQuietEnding, beatAligned, beatMatched, shortenedForTrackLength
+        case skippedTrailingSilence, skippedLeadingSilence, shortenedForQuietEnding, beatAligned, beatMatched, phraseAligned, loudnessMatched, eqSwept, shortenedForTrackLength
 
         public var title: String {
             switch self {
@@ -478,6 +528,9 @@ public struct TransitionPlan: Equatable, Sendable {
             case .shortenedForQuietEnding: return "Shorter fade for a quiet ending"
             case .beatAligned: return "Starts on a beat"
             case .beatMatched: return "Beats lined up with the next song"
+            case .phraseAligned: return "Aligned to a 4-beat phrase"
+            case .loudnessMatched: return "Matched transition loudness"
+            case .eqSwept: return "Bass-swap EQ blend"
             case .shortenedForTrackLength: return "Shortened to fit the songs"
             }
         }
@@ -490,11 +543,14 @@ public struct TransitionPlan: Equatable, Sendable {
     public var fadeOutCurve: CrossfadeCurve
     public var fadeInCurve: CrossfadeCurve
     public var volume: Double
+    public var eqStyle: TransitionEQStyle
+    public var incomingGainCompensation: Double
     public var adjustments: [Adjustment]
 
     public init(
         outgoingFadeStart: Double, fadeDuration: Double, overlap: Double, incomingStart: Double,
-        fadeOutCurve: CrossfadeCurve, fadeInCurve: CrossfadeCurve, volume: Double, adjustments: [Adjustment] = []
+        fadeOutCurve: CrossfadeCurve, fadeInCurve: CrossfadeCurve, volume: Double,
+        eqStyle: TransitionEQStyle = .off, incomingGainCompensation: Double = 1.0, adjustments: [Adjustment] = []
     ) {
         self.outgoingFadeStart = outgoingFadeStart
         self.fadeDuration = fadeDuration
@@ -503,6 +559,8 @@ public struct TransitionPlan: Equatable, Sendable {
         self.fadeOutCurve = fadeOutCurve
         self.fadeInCurve = fadeInCurve
         self.volume = volume
+        self.eqStyle = eqStyle
+        self.incomingGainCompensation = incomingGainCompensation
         self.adjustments = adjustments
     }
 
@@ -511,7 +569,9 @@ public struct TransitionPlan: Equatable, Sendable {
     public var totalDuration: Double { 2 * fadeDuration - overlap }
     public var incomingPositionAtHandover: Double { incomingStart + overlap }
     public var incomingResume: Double { incomingStart + fadeDuration }
-    public var beatAligned: Bool { adjustments.contains(.beatAligned) || adjustments.contains(.beatMatched) }
+    public var beatAligned: Bool {
+        adjustments.contains(.beatAligned) || adjustments.contains(.beatMatched) || adjustments.contains(.phraseAligned)
+    }
 
     private func dip(at time: Double) -> Double {
         guard volume < 1, overlap > 0, time > incomingEntryDelay, time < fadeDuration else { return 1 }
@@ -615,12 +675,13 @@ public enum TransitionPlanner {
         if profile.automatic, let analysis = outgoing.analysis, let bpm = analysis.tempoBPM, bpm > 0 {
             let period = 60 / bpm
             let entry = end - overlap
-            if let beat = analysis.nearestBeat(to: entry, within: period / 2) {
+            let phraseBeat = profile.phraseAlign ? nearestPhraseBeat(in: analysis.beatTimes, to: entry, within: min(period * 2, 1.5)) : nil
+            if let beat = phraseBeat ?? analysis.nearestBeat(to: entry, within: period / 2) {
                 let shift = beat - entry
                 if fadeStart + shift > 0, end + shift <= outgoing.duration {
                     fadeStart += shift
                     end += shift
-                    adjustments.append(.beatAligned)
+                    adjustments.append(phraseBeat != nil ? .phraseAligned : .beatAligned)
                     if let next = incoming.analysis, temposCompatible(bpm, next.tempoBPM),
                        let nextBeat = next.beatTimes.first(where: { $0 >= incomingStart }),
                        nextBeat - incomingStart < 60 / max(next.tempoBPM ?? bpm, 1) * 2 {
@@ -632,11 +693,46 @@ public enum TransitionPlanner {
             }
         }
 
+        var incomingGainCompensation = 1.0
+        if profile.loudnessMatch,
+           let outLUFS = outgoing.analysis?.integratedLoudnessLUFS,
+           let inLUFS = incoming.analysis?.integratedLoudnessLUFS,
+           outLUFS.isFinite, inLUFS.isFinite {
+            var diffDb = min(max(outLUFS - inLUFS, -6.0), 4.0)
+            if let peakDb = incoming.analysis?.peakDb, peakDb.isFinite {
+                diffDb = min(diffDb, -0.5 - peakDb)
+            }
+            if abs(diffDb) >= 0.5 {
+                incomingGainCompensation = pow(10.0, diffDb / 20.0)
+                adjustments.append(.loudnessMatched)
+            }
+        }
+
+        if profile.eqStyle != .off, overlap > 0 {
+            adjustments.append(.eqSwept)
+        }
+
         return TransitionPlan(
             outgoingFadeStart: fadeStart, fadeDuration: fade, overlap: overlap, incomingStart: incomingStart,
             fadeOutCurve: profile.fadeOutCurve, fadeInCurve: profile.fadeInCurve, volume: profile.transitionVolume,
-            adjustments: adjustments
+            eqStyle: profile.eqStyle, incomingGainCompensation: incomingGainCompensation, adjustments: adjustments
         )
+    }
+
+    private static func nearestPhraseBeat(in beats: [Double], to target: Double, within tolerance: Double) -> Double? {
+        guard beats.count >= 8 else { return nil }
+        var best: Double?
+        var bestDistance = tolerance
+        var index = 0
+        while index < beats.count {
+            let distance = abs(beats[index] - target)
+            if distance <= bestDistance {
+                bestDistance = distance
+                best = beats[index]
+            }
+            index += 4
+        }
+        return best
     }
 
     public static func leadTime(profile raw: TransitionProfile, preroll: Double) -> Double {

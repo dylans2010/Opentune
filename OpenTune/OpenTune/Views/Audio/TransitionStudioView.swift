@@ -270,6 +270,24 @@ struct TransitionStudioView: View {
                     }
                 }
                 .disabled(!store.isLoaded)
+                Toggle(isOn: binding(\.phraseAlign)) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Phrase Alignment")
+                        Text("Prefers 4-beat bar boundaries when aligning transitions.")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.subtle)
+                    }
+                }
+                .tint(AppTheme.accent)
+                Toggle(isOn: binding(\.loudnessMatch)) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Match Transition Loudness")
+                        Text("Balances incoming volume using analysed track loudness.")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.subtle)
+                    }
+                }
+                .tint(AppTheme.accent)
             }
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
@@ -410,13 +428,20 @@ struct TransitionStudioView: View {
     @ViewBuilder
     private var shapeSection: some View {
         if profile.crossfades {
-            Section("Fade Curves") {
+            Section {
                 Picker("Fade Out", selection: binding(\.fadeOutCurve)) {
                     ForEach(CrossfadeCurve.allCases) { Text($0.title).tag($0) }
                 }
                 Picker("Fade In", selection: binding(\.fadeInCurve)) {
                     ForEach(CrossfadeCurve.allCases) { Text($0.title).tag($0) }
                 }
+                Picker("EQ Blend", selection: binding(\.eqStyle)) {
+                    ForEach(TransitionEQStyle.allCases) { Text($0.title).tag($0) }
+                }
+            } header: {
+                Text("Fade Curves & EQ")
+            } footer: {
+                Text("Smooth Power eases in and out with constant energy. Bass Swap clears low frequencies so basslines don't clash, and Warm Blend gently softens highs on the outgoing tail during sample-accurate mixes.")
             }
         }
     }

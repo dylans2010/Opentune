@@ -372,6 +372,7 @@ public enum DJSessionSequencer {
         var lastTempo = current.flatMap { analyses[$0.videoId]?.tempoBPM }
         let step = preferences.energyStep(for: mode)
         var lastArtists: [String] = current.map { [MusicMemorySnapshot.artistKey(for: $0)] } ?? []
+        var lastAlbum = current?.albumName.map(MusicMemorySnapshot.key)
         var lastGenre = current?.genre.map(MusicMemorySnapshot.key)
         var genreRun = lastGenre == nil ? 0 : 1
 
@@ -390,8 +391,15 @@ public enum DJSessionSequencer {
                     cost += min(0.4, min(direct, min(halfTime, doubleTime)) * 1.4)
                 }
                 let artist = MusicMemorySnapshot.artistKey(for: song)
-                if lastArtists.last == artist { cost += 0.55 }
-                if lastArtists.suffix(2).filter({ $0 == artist }).count == 2 { cost += 2.2 }
+                if lastArtists.last == artist {
+                    cost += 0.75
+                } else if lastArtists.suffix(3).contains(artist) {
+                    cost += 0.3
+                }
+                if lastArtists.suffix(3).filter({ $0 == artist }).count >= 2 { cost += 2.2 }
+                if let album = song.albumName.map(MusicMemorySnapshot.key), !album.isEmpty, album == lastAlbum {
+                    cost += 0.25
+                }
                 if let genre = song.genre.map(MusicMemorySnapshot.key), genre == lastGenre,
                    genreRun >= preferences.genreDiversity.maxRun { cost += 0.6 }
                 if cost < bestCost { bestCost = cost; bestIndex = index }
@@ -402,7 +410,8 @@ public enum DJSessionSequencer {
             if let bpm = analyses[song.videoId]?.tempoBPM, bpm > 0 { lastTempo = bpm }
             let artist = MusicMemorySnapshot.artistKey(for: song)
             lastArtists.append(artist)
-            if lastArtists.count > 2 { lastArtists.removeFirst() }
+            if lastArtists.count > 3 { lastArtists.removeFirst() }
+            lastAlbum = song.albumName.map(MusicMemorySnapshot.key)
             let genre = song.genre.map(MusicMemorySnapshot.key)
             genreRun = genre != nil && genre == lastGenre ? genreRun + 1 : (genre == nil ? 0 : 1)
             lastGenre = genre
