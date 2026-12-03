@@ -237,6 +237,22 @@ public final class DJVoiceManager: ObservableObject {
             throw DJVoiceError.cancelled
         } catch {
             inFlight[key] = nil
+            // A neural render that fails mid-request falls back to the
+            // system voice for this request instead of going silent, when
+            // automatic fallback is on. The fallback render goes through
+            // `synthesize` again with a system-voice request, so it gets
+            // its own cache key — a later neural-ready request is never
+            // served system-voice audio from the neural key.
+            if effectiveKind == .kokoroCoreML,
+               DJVoiceSettings.automaticFallback,
+               appleEngine.isAvailable,
+               !Task.isCancelled {
+                var fallbackRequest = request
+                fallbackRequest.text = trimmed
+                fallbackRequest.engineKind = .appleSpeech
+                fallbackRequest.modelVersion = ""
+                return try await synthesize(fallbackRequest)
+            }
             throw error
         }
     }

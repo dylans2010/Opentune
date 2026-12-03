@@ -237,3 +237,53 @@ Full detail: `OpenTune/DJVoice/THIRD-PARTY-NOTICES.md`.
   phrases, not a proof that every possible generated wording is grounded.
 - No existing repo-wide third-party-notices file was found for ZIPFoundation;
   if one is created later, the DJVoice notices should cross-reference it.
+
+---
+
+## Launch status — 2026-12-03, after push 2 (remote `893ce890`)
+
+The stale notes above predate the launch. Current state, verified on disk
+and on the remote:
+
+- **Push 1 `9bc01a79`**: Core types + catalog/profiles/personality/commentary,
+  Customize Voice UI, playback coordinator, audio processor, tracked edits,
+  69 tests, merged notices, this doc.
+- **Push 2 `893ce890`**: engine slice (manager, CoreML engine, AVSpeech
+  fallback, model manager, cache manager), backup round-trip, Combine fix,
+  R1/R2 coordinator fixes.
+- **Push 3 (pending)**: mid-request neural→system-voice fallback in
+  `DJVoiceManager.synthesize`.
+
+### Inference route (Dylan delegated this; decision made 2026-12-03)
+
+**Direct CoreML (`MLModel`), no third-party inference package.** The engine
+loads `aufklarer/Kokoro-82M-CoreML` (`kokoro_5s.mlmodelc`, FP16) from the
+on-demand download and calls `prediction` itself; feature names/shapes are
+resolved at load time by inspecting the compiled model's own
+`modelDescription`, never guessed. Rationale: zero new package dependencies
+(no speech-swift, no kokoro-ios, no MLX Swift in the build), no GPL anywhere
+in the path (dictionary G2P only in v1), and the model files come straight
+from the verified Hugging Face repo. The MLX route and speech-swift remain
+documented alternatives only; neither is bundled.
+
+### Honest gaps (carry into the final report, do not hide)
+
+- Neural speech has **never run**: no model file producible on this VM
+  (325 MB, no Apple toolchain). First run on a Mac against a real
+  downloaded model is the proof — especially the model-description
+  introspection and the first real prediction.
+- G2P encoder/decoder pair is **not driven**: words missing from
+  `us_gold.json`/`us_silver.json` throw `.generationFailed` naming the word;
+  digits throw ("numbers aren't supported"); punctuation is stripped before
+  lookup. The dictionaries are English, so non-English neural synthesis
+  will frequently fail cleanly and fall back to the system voice.
+- Commentary is English-only in v1 (`supportsCommentaryLanguage` en-US/en-GB);
+  34 non-English voices stay silent in sessions (they still speak previews).
+- macOS: the pane edits profiles/settings, but DJ voice playback and the
+  model download live in the iOS target only in v1 (manager/coordinator are
+  not in the macOS target). The macOS engine picker still lists all engines.
+- Ducking is dropped during active crossfades (`applyVolume` early return);
+  coordinator `waitUntil` polls up to 600 s (async suspension, not a block);
+  `ProfileManager.save()` still swallows errors silently.
+- No test was executed here (no Swift toolchain). "69 tests" is a count of
+  written `@Test` functions, not of passing tests.
