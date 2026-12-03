@@ -3497,18 +3497,39 @@ final class Player: ObservableObject {
         // A live stream has no next/previous item and no seek target. The
         // handler status has to be returned synchronously, so only read the
         // radio singleton when MediaPlayer called us on the main thread;
-        // otherwise decline without touching main-actor state.
-        c.nextTrackCommand.addTarget { _ in
-            guard Thread.isMainThread else { return .success }
-            return MainActor.assumeIsolated {
-                RadioPlaybackManager.shared.isActive ? .noSuchContent : .success
+        // otherwise dispatch to the main actor and return an optimistic
+        // success, matching play/pause. The handlers must call next() /
+        // previous() — the same queue-advance path the in-app buttons use,
+        // which records the ListeningEventBus handover — or Control Center,
+        // the Lock Screen and the Dynamic Island show enabled buttons that
+        // silently do nothing.
+        c.nextTrackCommand.addTarget { [weak self] _ in
+            if Thread.isMainThread {
+                return MainActor.assumeIsolated {
+                    guard !RadioPlaybackManager.shared.isActive else { return .noSuchContent }
+                    self?.next()
+                    return .success
+                }
             }
+            Self.performRemoteCommand {
+                guard !RadioPlaybackManager.shared.isActive else { return }
+                self?.next()
+            }
+            return .success
         }
-        c.previousTrackCommand.addTarget { _ in
-            guard Thread.isMainThread else { return .success }
-            return MainActor.assumeIsolated {
-                RadioPlaybackManager.shared.isActive ? .noSuchContent : .success
+        c.previousTrackCommand.addTarget { [weak self] _ in
+            if Thread.isMainThread {
+                return MainActor.assumeIsolated {
+                    guard !RadioPlaybackManager.shared.isActive else { return .noSuchContent }
+                    self?.previous()
+                    return .success
+                }
             }
+            Self.performRemoteCommand {
+                guard !RadioPlaybackManager.shared.isActive else { return }
+                self?.previous()
+            }
+            return .success
         }
         c.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard Thread.isMainThread else { return .commandFailed }
