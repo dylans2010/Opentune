@@ -41,6 +41,7 @@ struct OpenTuneApp: App {
         registerLyricsBackgroundRefresh(library: library)
         AppPlaybackBridge.shared.register(player: player, library: library)
         IntelligenceBootstrap.start(library: library, player: player)
+        RecommendationsCoordinator.shared.start(library: library)
         AudioBootstrap.start(library: library, player: player)
         ListeningStatisticsManager.shared.start(library: library)
         IntelligentDownloadCoordinator.shared.start(library: library)

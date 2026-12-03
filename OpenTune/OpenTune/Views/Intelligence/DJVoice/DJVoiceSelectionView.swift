@@ -154,7 +154,7 @@ struct DJVoiceSelectionView: View {
 
             Button {
                 select(entry)
-                Task { await coordinator.preview(DJVoiceScriptGenerator.defaultPreviewScript()) }
+                Task { await coordinator.preview(DJVoiceScriptGenerator.defaultPreviewScript(language: entry.language)) }
             } label: {
                 Image(systemName: isPreviewing ? "stop.fill" : "play.fill")
                     .frame(width: 44, height: 44)

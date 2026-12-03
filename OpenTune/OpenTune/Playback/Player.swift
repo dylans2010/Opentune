@@ -205,6 +205,12 @@ final class Player: ObservableObject {
     @Published var autoplay: Bool = UserDefaults.standard.object(forKey: "player.autoplay") as? Bool ?? true {
         didSet { UserDefaults.standard.set(autoplay, forKey: "player.autoplay") }
     }
+    /// After Playlist mode: what happens when a playlist finishes and
+    /// autoplay continues. The autoplay toggle above stays the master
+    /// on/off; this only chooses what autoplay continues *with*.
+    @Published var afterPlaylistMode: AfterPlaylistMode = AfterPlaylistMode.current {
+        didSet { AfterPlaylistMode.current = afterPlaylistMode }
+    }
     @Published var sleepFadeSeconds: Int = SleepFade.normalized(UserDefaults.standard.object(forKey: "player.sleepFadeSeconds") as? Int) {
         didSet {
             let normalized = SleepFade.normalized(sleepFadeSeconds)
@@ -550,6 +556,27 @@ final class Player: ObservableObject {
     private var radioAdvancePending = false
     private var pendingRadioSeedVideoId: String?
     private var pendingRadioSeedPosition: Double = 0
+
+    /// The playlist whose end the After Playlist mode acts on: the songs of
+    /// the list most recently started with `play()`, plus the generation
+    /// that was current when it started. A manual queue replacement bumps
+    /// the generation and replaces this run, so a stale run can never
+    /// restart an old playlist after the user chose something else.
+    /// Distinct from `RepeatMode.all`, which repeats the queue: this
+    /// restarts the playlist that just finished, from its first song.
+    private struct AfterPlaylistRun: Sendable {
+        var songs: [Song]
+        var generation: UUID
+    }
+
+    private var afterPlaylistRun: AfterPlaylistRun?
+    private var afterPlaylistGeneration = UUID()
+    /// Set by `play()` / `jump(to:)` when the user manually picks something,
+    /// consumed by the next `load()`: the recommendations system must hear
+    /// the manual selection *before* the new track's prefetch seeds, or the
+    /// invalidation would wipe the fresh context (`noteManualSelection`
+    /// clears it, and `nextSongs` returns [] without one).
+    private var pendingManualSelectionNote = false
     private var lastFailureRecoveryItem: ObjectIdentifier?
     @Published private(set) var playbackDiagnosticsEvents: [PlaybackDiagnosticsEvent] = []
 
@@ -1240,6 +1267,14 @@ final class Player: ObservableObject {
         radioAdvancePending = false
         pendingRadioSeedVideoId = nil
         pendingRadioSeedPosition = 0
+        // Manual selection replaces the queue, so it ends any After Playlist
+        // repeat run: the new list is the playlist from here on. A single
+        // song is not a playlist, so there is nothing to repeat.
+        afterPlaylistGeneration = UUID()
+        afterPlaylistRun = songs.count > 1
+            ? AfterPlaylistRun(songs: songs, generation: afterPlaylistGeneration)
+            : nil
+        pendingManualSelectionNote = true
         queueState.replace(songs, start: start)
         load()
         if songs.count == 1 { extendWithRadio() }
@@ -1285,6 +1320,14 @@ final class Player: ObservableObject {
         recordSkipIfEarly()
         if let cur = current { recordQueueHistory(cur) }
         recordPlaybackEvent(.queueTransition, song: current, message: "Jumped to track \(i + 1) of \(queue.count)", detail: queue[i].title)
+        // Jumping to a song outside the playlist that is repeating ends the
+        // repeat run: the user picked something else, so do not yank them
+        // back to the old playlist when the queue ends. Jumping within the
+        // playlist keeps the run.
+        if let run = afterPlaylistRun, !run.songs.contains(where: { $0.videoId == queue[i].videoId }) {
+            afterPlaylistRun = nil
+        }
+        pendingManualSelectionNote = true
         queueState.jump(to: i)
         load()
         saveSession()
@@ -1670,8 +1713,11 @@ final class Player: ObservableObject {
             // Persist the new track immediately (load() also saves, but the
             // outgoing track's position must not survive as the new track's).
             saveSession()
-        } else if autoplay {
-            extendWithRadio(thenAdvance: true)
+        } else if continuePastQueueEnd() {
+            // Queue exhausted: the shared continuation restarted the
+            // playlist (After Playlist -> Repeat) or kicked off a
+            // recommendations/radio extension when autoplay is on.
+            saveSession()
         }
     }
 
@@ -1755,6 +1801,29 @@ final class Player: ObservableObject {
         radioSuspended = false
         guard let song = current else { return }
         if listenTracker?.song.videoId != song.videoId || initialPosition == nil { finishListening(.replaced) }
+        // After Playlist: tell the recommendations system a track started
+        // and warm its ready list for the next handover. Detached and
+        // fire-and-forget on a utility Task: playback never waits on
+        // recommendations. A manual selection noted here runs first, so its
+        // invalidation cannot wipe the fresh context (noteManualSelection
+        // clears it, and nextSongs returns [] without one). Every skip
+        // flows through load(), so this also tops the ready list back up
+        // after next()/previous().
+        let noteManualSelectionFirst = pendingManualSelectionNote
+        pendingManualSelectionNote = false
+        let afterPlaylistSongs = afterPlaylistRun?.songs
+        let afterPlaylistContext = RecommendationContext(
+            seedSong: song,
+            playlistSongs: afterPlaylistSongs ?? [],
+            excludedVideoIds: Set(queueState.songs.map(\.videoId))
+        )
+        Task.detached(priority: .utility) { [song, afterPlaylistSongs, afterPlaylistContext, noteManualSelectionFirst] in
+            if noteManualSelectionFirst {
+                await MusicRecommendationsSystem.shared.noteManualSelection()
+            }
+            await MusicRecommendationsSystem.shared.noteTrackStarted(song, playlist: afterPlaylistSongs)
+            await MusicRecommendationsSystem.shared.prefetch(after: song, context: afterPlaylistContext, minimumReady: 10)
+        }
         cancelCrossfade()
         loadTask?.cancel()
         prefetchTask?.cancel()
@@ -2725,7 +2794,13 @@ final class Player: ObservableObject {
                 if let outgoing { recordQueueHistory(outgoing) }
                 load()
             } else {
-                pause()
+                // No next track was queued into the engine: this is a
+                // queue-end, not just a gapless miss. Finish the session
+                // as a natural end, then run the same continuation as
+                // next(): playlist restart or recommendations/radio
+                // extension when autoplay is on, otherwise stop.
+                finishListening(.finished)
+                if !continuePastQueueEnd() { pause() }
             }
             return
         }
@@ -3075,8 +3150,52 @@ final class Player: ObservableObject {
         startCrossfadeIfNeeded(at: seconds)
     }
 
+    /// Shared queue-end continuation: the queue is exhausted. Restarts the
+    /// playlist for After Playlist -> Repeat, otherwise extends the queue
+    /// with recommendations/radio when autoplay is on. Returns false when
+    /// nothing continues (autoplay off), so the caller can stop playback.
+    /// The autoplay toggle stays the master on/off: with autoplay off this
+    /// never auto-plays anything.
+    @discardableResult
+    private func continuePastQueueEnd() -> Bool {
+        guard autoplay else { return false }
+        if afterPlaylistMode == .repeatPlaylist, restartAfterPlaylist() { return true }
+        extendWithRadio(thenAdvance: true)
+        return true
+    }
+
+    /// Restarts the playlist that just finished, for After Playlist ->
+    /// Repeat. Replays the songs recorded when the playlist started
+    /// playing, from the first song (re-shuffled when shuffle was on).
+    /// Distinct from `RepeatMode.all`, which repeats the queue: this
+    /// restarts the playlist itself, so it also works when the queue has
+    /// grown with recommended songs. Returns false when there is no live
+    /// playlist run to restart (single-song queue, or a manual selection
+    /// ended the run). Finishes the outgoing session as a skip when it is
+    /// still open (manual Next at the last track); a natural end was
+    /// already finished as `.finished` by the caller, so that call no-ops.
+    @discardableResult
+    private func restartAfterPlaylist() -> Bool {
+        guard let run = afterPlaylistRun, run.generation == afterPlaylistGeneration, !run.songs.isEmpty else { return false }
+        let wasShuffled = queueState.isShuffled
+        let outgoing = current
+        finishListening(.skippedNext)
+        if let outgoing { recordQueueHistory(outgoing) }
+        recordPlaybackEvent(.queueTransition, song: outgoing, message: "Playlist finished; restarting from the first song", detail: run.songs.first?.title)
+        queueState.replace(run.songs, start: 0)
+        if wasShuffled { queueState.toggleShuffle() }
+        load()
+        saveSession()
+        return true
+    }
+
     private func extendWithRadio(thenAdvance: Bool = false) {
         guard let seed = queue.last else { return }
+        // Repeat mode with a live playlist run needs no fetch: the restart
+        // in continuePastQueueEnd() owns the handover. (A thenAdvance call
+        // never reaches here with a live run — next() restarts first — so
+        // no pending advance can strand here.)
+        if afterPlaylistMode == .repeatPlaylist, afterPlaylistRun != nil { return }
         if thenAdvance {
             radioAdvancePending = true
             pendingRadioSeedVideoId = current?.videoId
@@ -3086,28 +3205,52 @@ final class Player: ObservableObject {
         radioTask = Task { [weak self] in
             defer { Task { @MainActor in self?.radioTask = nil } }
             guard let self else { return }
-            guard await NetworkMonitor.shared.status.isConnected else {
+            // After Playlist -> Recommended feeds the queue from the
+            // recommendations system, via the existing appendAutoplay /
+            // pending-advance path. The legacy radio path is only the
+            // fallback when recommendations come back empty, so autoplay
+            // never stalls on an empty ready list. Recommendations are
+            // computed locally, so they are tried before the network gate.
+            let recommended = await MusicRecommendationsSystem.shared.nextSongs(
+                count: 10,
+                excluding: Set(self.queueState.songs.map(\.videoId))
+            )
+            guard !Task.isCancelled else { return }
+            let more: [Song]
+            let fromRecommendations = !recommended.isEmpty
+            if fromRecommendations {
+                more = recommended
+            } else if await NetworkMonitor.shared.status.isConnected {
+                do {
+                    more = try await MusicRepository.radio(after: seed)
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    self.recordPlaybackEvent(.radioFailed, song: seed, message: "Radio fetch failed", detail: "\(error)")
+                    self.failPendingRadioAdvance(reason: "Couldn't load more songs")
+                    return
+                }
+            } else {
                 self.recordPlaybackEvent(.radioAdvanceSkipped, song: seed, message: "Radio skipped while offline", detail: nil)
                 self.endPendingRadioAdvanceOffline()
                 return
             }
-            do {
-                let more = try await MusicRepository.radio(after: seed)
-                guard !Task.isCancelled else { return }
-                let added = self.queueState.appendAutoplay(more)
-                guard added > 0 else {
-                    self.recordPlaybackEvent(.radioEmpty, song: seed, message: "Radio returned no new songs", detail: nil)
-                    self.failPendingRadioAdvance(reason: "Couldn't load more songs")
-                    return
-                }
-                self.queueChanged()
-                self.recordPlaybackEvent(.radioAppended, song: seed, message: "Radio added \(added) song\(added == 1 ? "" : "s")", detail: nil)
-                self.firePendingRadioAdvanceIfNeeded()
-            } catch {
-                guard !Task.isCancelled else { return }
-                self.recordPlaybackEvent(.radioFailed, song: seed, message: "Radio fetch failed", detail: "\(error)")
+            guard !Task.isCancelled else { return }
+            let added = self.queueState.appendAutoplay(more)
+            guard added > 0 else {
+                self.recordPlaybackEvent(.radioEmpty, song: seed, message: "Radio returned no new songs", detail: nil)
                 self.failPendingRadioAdvance(reason: "Couldn't load more songs")
+                return
             }
+            self.queueChanged()
+            self.recordPlaybackEvent(
+                .radioAppended,
+                song: seed,
+                message: fromRecommendations
+                    ? "Recommendations added \(added) song\(added == 1 ? "" : "s")"
+                    : "Radio added \(added) song\(added == 1 ? "" : "s")",
+                detail: nil
+            )
+            self.firePendingRadioAdvanceIfNeeded()
         }
     }
 

@@ -16,6 +16,18 @@ struct PlaybackSettingsView: View {
                 }
 
                 Toggle("Autoplay similar songs", isOn: $player.autoplay)
+
+                Picker(selection: $player.afterPlaylistMode) {
+                    Text("Recommended").tag(AfterPlaylistMode.recommended)
+                    Text("Repeat").tag(AfterPlaylistMode.repeatPlaylist)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("After Playlist")
+                        Text("Choose what gets played after a playlist is finished.")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.subtle)
+                    }
+                }
             }
 
             Section {

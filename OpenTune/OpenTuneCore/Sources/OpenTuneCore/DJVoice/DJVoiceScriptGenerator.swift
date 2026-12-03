@@ -13,13 +13,23 @@ import Foundation
 // Personality changes vocabulary, sentence length, greeting style and
 // energy only — never the facts.
 //
-// Language honesty (v1): the templates below are English. A profile whose
-// language is not English gets `nil` from `script(for:...)` rather than
-// English commentary spoken through a non-English voice — the caller falls
-// back to silence (or its no-voice path) instead of a wrong-language
-// line. Localized templates are a later slice, not a silent substitution.
-// Profile language always follows its voice, so this also means
-// commentary only speaks for English voices in v1.
+// Language honesty: the templates live in
+// `DJVoiceLocalizedTemplates`, one complete table per catalog language.
+// A profile whose language has no table gets `nil` from
+// `script(for:...)` rather than commentary in the wrong language — the
+// caller falls back to silence (or its no-voice path) instead of a
+// wrong-language line. Profile language always follows its voice, so
+// commentary speaks in the voice's own language.
+//
+// Two inputs stay English-only and are omitted from non-English scripts
+// rather than spoken as English through a non-English voice: the pick's
+// reason text and `DJEngine.elapsedText`, both generated in English by
+// `DJEngine`. Localizing those inputs belongs to the engine. Elapsed
+// durations are recomputed from the raw dates with the per-language unit
+// templates, and listening-mode names come from the localized mode-title
+// table, so no English template string ever lands in a non-English
+// script. Song titles, artist names, album names and genre names are
+// data and pass through unchanged in every language.
 
 public enum DJVoiceScriptGenerator {
 
@@ -35,15 +45,17 @@ public enum DJVoiceScriptGenerator {
         case sessionSummary
     }
 
-    /// The only languages v1 commentary templates are written in.
+    /// The languages commentary templates exist for: exactly the
+    /// catalog languages (`DJVoiceCatalog.languages`). Anything else
+    /// gets `nil` from `script(for:...)`, never a wrong-language line.
     public static func supportsCommentaryLanguage(_ language: String) -> Bool {
-        language == "en-US" || language == "en-GB"
+        DJVoiceCatalog.languages.contains(language)
     }
 
     /// Builds the commentary text for one moment, or `nil` when the
     /// profile says to stay silent here: frequency `.off`, the context's
-    /// category disabled, the session greeting/summary switched off, a
-    /// non-English profile language, or a required input missing (for
+    /// category disabled, the session greeting/summary switched off, an
+    /// unsupported profile language, or a required input missing (for
     /// example a song intro with no pick).
     public static func script(
         for pick: DJPick?,
@@ -91,14 +103,24 @@ public enum DJVoiceScriptGenerator {
         }
         let trimmed = Array(sentences.prefix(max(1, maxSentences)))
         guard !trimmed.isEmpty else { return nil }
-        return trimmed.map { ensurePeriod($0) }.joined(separator: " ")
+        return trimmed.map { ensurePeriod($0, language: profile.language) }.joined(separator: " ")
     }
 
     /// The fixed preview line used where a concrete script cannot be
     /// built (no pick, no memory). It contains no claims about the
-    /// listener at all.
+    /// listener at all. The no-argument form keeps the v1 English line
+    /// for existing callers; pass a language for the localized line.
     public static func defaultPreviewScript() -> String {
-        "Hey, welcome back to OpenTune. I've put together some music I think you're going to enjoy. Let's get into it."
+        defaultPreviewScript(language: "en-US")
+    }
+
+    /// The fixed preview line in the given language. An unknown
+    /// language falls back to the English line — this is generic
+    /// preview copy, never commentary, and never a substitution inside
+    /// a real script.
+    public static func defaultPreviewScript(language: String) -> String {
+        DJVoiceLocalizedTemplates.templates(for: language)?.defaultPreview
+            ?? "Hey, welcome back to OpenTune. I've put together some music I think you're going to enjoy. Let's get into it."
     }
 
     /// Preview text for a scenario, for settings UI. Takes real inputs
@@ -119,27 +141,29 @@ public enum DJVoiceScriptGenerator {
             return real
         }
         let hour = Calendar.current.component(.hour, from: now)
+        let templates = DJVoiceLocalizedTemplates.templates(for: profile.language)
         switch context {
         case .sessionIntro:
-            return defaultPreviewScript()
+            return defaultPreviewScript(language: profile.language)
         case .songIntro:
-            return "Up next is a song picked for you."
+            return templates?.previewSongIntro ?? "Up next is a song picked for you."
         case .artistDiscovery:
-            return "Here's an artist you haven't heard before."
+            return templates?.previewArtistDiscovery ?? "Here's an artist you haven't heard before."
         case .favoriteSong:
-            return "Here's one of your favorites."
+            return templates?.previewFavorite ?? "Here's one of your favorites."
         case .lateNight:
-            return isLateNight(hour: hour)
-                ? "It's late, so let's keep this one mellow."
-                : "Winding down with something mellow."
+            if isLateNight(hour: hour) {
+                return templates?.previewLateNightLate ?? "It's late, so let's keep this one mellow."
+            }
+            return templates?.previewLateNightDay ?? "Winding down with something mellow."
         case .energeticTransition:
-            return "Picking up the energy from here."
+            return templates?.previewEnergetic ?? "Picking up the energy from here."
         case .relaxedTransition:
-            return "Easing into something calmer."
+            return templates?.previewRelaxed ?? "Easing into something calmer."
         case .transition:
-            return "Moving on to the next song."
+            return templates?.previewTransition ?? "Moving on to the next song."
         case .sessionSummary:
-            return "That wraps up your session. Thanks for listening."
+            return templates?.previewSummary ?? "That wraps up your session. Thanks for listening."
         }
     }
 
@@ -279,6 +303,9 @@ public enum DJVoiceScriptGenerator {
     private static func sessionIntroSentences(
         profile: DJVoiceProfile, memory: MusicMemorySnapshot, mode: DJListeningMode, hour: Int
     ) -> [String] {
+        if let templates = localizedTemplates(for: profile) {
+            return localizedSessionIntroSentences(profile: profile, memory: memory, mode: mode, hour: hour, templates: templates)
+        }
         var sentences: [String] = []
         switch profile.personality {
         case .energetic, .enthusiastic:
@@ -307,6 +334,9 @@ public enum DJVoiceScriptGenerator {
     private static func songIntroSentences(
         pick: DJPick, profile: DJVoiceProfile, memory: MusicMemorySnapshot, now: Date
     ) -> [String] {
+        if let templates = localizedTemplates(for: profile) {
+            return localizedSongIntroSentences(pick: pick, profile: profile, memory: memory, now: now, templates: templates)
+        }
         let song = pick.song
         var sentences: [String] = []
         let lead: String
@@ -337,6 +367,9 @@ public enum DJVoiceScriptGenerator {
     }
 
     private static func artistDiscoverySentences(pick: DJPick, profile: DJVoiceProfile) -> [String] {
+        if let templates = localizedTemplates(for: profile) {
+            return localizedArtistDiscoverySentences(pick: pick, profile: profile, templates: templates)
+        }
         let song = pick.song
         var sentences: [String] = []
         if pick.isNew {
@@ -362,6 +395,9 @@ public enum DJVoiceScriptGenerator {
     private static func favoriteSongSentences(
         pick: DJPick, profile: DJVoiceProfile, memory: MusicMemorySnapshot, now: Date
     ) -> [String] {
+        if let templates = localizedTemplates(for: profile) {
+            return localizedFavoriteSongSentences(pick: pick, profile: profile, memory: memory, now: now, templates: templates)
+        }
         let song = pick.song
         var sentences: [String] = []
         let track = memory.tracks[song.videoId]
@@ -387,6 +423,9 @@ public enum DJVoiceScriptGenerator {
     private static func lateNightSentences(
         pick: DJPick, profile: DJVoiceProfile, memory: MusicMemorySnapshot, now: Date, hour: Int
     ) -> [String] {
+        if let templates = localizedTemplates(for: profile) {
+            return localizedLateNightSentences(pick: pick, profile: profile, memory: memory, now: now, hour: hour, templates: templates)
+        }
         // The time-of-day claim follows the actual hour, never the
         // context name: a late-night context during the day does not
         // pretend it is night.
@@ -405,6 +444,9 @@ public enum DJVoiceScriptGenerator {
     }
 
     private static func transitionSentences(pick: DJPick, profile: DJVoiceProfile, energetic: Bool) -> [String] {
+        if let templates = localizedTemplates(for: profile) {
+            return localizedTransitionSentences(pick: pick, profile: profile, energetic: energetic, templates: templates)
+        }
         let song = pick.song
         var sentences: [String] = []
         if energetic {
@@ -435,6 +477,9 @@ public enum DJVoiceScriptGenerator {
     private static func songTransitionSentences(
         from: Song?, to: Song, pick: DJPick?, profile: DJVoiceProfile
     ) -> [String] {
+        if let templates = localizedTemplates(for: profile) {
+            return localizedSongTransitionSentences(from: from, to: to, profile: profile, templates: templates)
+        }
         var sentences: [String] = []
         if let from {
             sentences.append("From \(songLine(from)) to \(songLine(to))")
@@ -455,6 +500,9 @@ public enum DJVoiceScriptGenerator {
     private static func sessionSummarySentences(
         profile: DJVoiceProfile, memory: MusicMemorySnapshot, mode: DJListeningMode
     ) -> [String] {
+        if let templates = localizedTemplates(for: profile) {
+            return localizedSessionSummarySentences(profile: profile, memory: memory, mode: mode, templates: templates)
+        }
         var sentences: [String] = ["That wraps up your \(mode.title) session"]
         let artists = memory.topArtists(limit: 2)
         if artists.count == 2 {
@@ -476,10 +524,298 @@ public enum DJVoiceScriptGenerator {
         return sentences
     }
 
-    private static func ensurePeriod(_ sentence: String) -> String {
+    // MARK: - Localized sentence builders
+    //
+    // Parallel to the English builders above, driven by the per-language
+    // template table. Same inputs, same shape, same sentence cap — only
+    // the wording changes. Two English-only inputs are omitted here on
+    // purpose, never translated or substituted: the pick's reason text
+    // (`DJReason.text` is generated in English by `DJEngine`) and
+    // `DJEngine.elapsedText`. Elapsed durations are recomputed from the
+    // raw dates with the table's unit templates, and mode names come
+    // from the table's localized mode titles. A missing template for a
+    // shape omits that sentence; the script still works from the song
+    // line and the sentences that do exist.
+
+    /// The template table for a non-English profile, or `nil` for
+    /// English profiles (which keep the builders above) and for
+    /// unsupported languages (which stay silent).
+    private static func localizedTemplates(for profile: DJVoiceProfile) -> DJVoiceLanguageTemplates? {
+        guard profile.language != "en-US", profile.language != "en-GB" else { return nil }
+        return DJVoiceLocalizedTemplates.templates(for: profile.language)
+    }
+
+    private static func localizedSongLine(_ song: Song, templates: DJVoiceLanguageTemplates) -> String {
+        let values: [String: String] = [
+            "title": song.title,
+            "artist": song.artist,
+            "album": song.albumName ?? "",
+            "year": song.releaseYear.map(String.init) ?? "",
+        ]
+        if let album = song.albumName, !album.isEmpty {
+            if song.releaseYear != nil {
+                return DJVoiceLocalizedTemplates.formatted(templates.songLineAlbumYear, values)
+            }
+            return DJVoiceLocalizedTemplates.formatted(templates.songLineAlbum, values)
+        }
+        if song.releaseYear != nil {
+            return DJVoiceLocalizedTemplates.formatted(templates.songLineYear, values)
+        }
+        return DJVoiceLocalizedTemplates.formatted(templates.songLineBase, values)
+    }
+
+    /// Localized elapsed duration from raw dates, using the same day
+    /// buckets as `DJEngine.elapsedText` but the table's unit words.
+    private static func localizedElapsedText(since date: Date, now: Date, templates: DJVoiceLanguageTemplates) -> String {
+        let days = max(0, Int(now.timeIntervalSince(date) / 86_400))
+        return templates.elapsedText(days: days)
+    }
+
+    /// Memory facts about this song, localized: liked state, completion
+    /// count, play count, and last-played duration from the raw dates.
+    /// Returns nothing when the listener has no history with the song.
+    private static func localizedMemorySentence(
+        _ pick: DJPick, memory: MusicMemorySnapshot, now: Date, templates: DJVoiceLanguageTemplates
+    ) -> String? {
+        guard let track = memory.tracks[pick.song.videoId], track.plays > 0 else { return nil }
+        if track.isLiked {
+            return templates.memoryLiked
+        }
+        if track.completions >= 3 {
+            return DJVoiceLocalizedTemplates.formatted(templates.memoryCompletions, ["count": "\(track.completions)"])
+        }
+        if track.plays == 1 {
+            let elapsed = localizedElapsedText(since: track.lastPlayedAt, now: now, templates: templates)
+            return DJVoiceLocalizedTemplates.formatted(templates.memoryLastPlayed, ["elapsed": elapsed])
+        }
+        return DJVoiceLocalizedTemplates.formatted(templates.memoryPlays, ["count": "\(track.plays)"])
+    }
+
+    private static func localizedSessionIntroSentences(
+        profile: DJVoiceProfile, memory: MusicMemorySnapshot, mode: DJListeningMode, hour: Int,
+        templates: DJVoiceLanguageTemplates
+    ) -> [String] {
+        var sentences: [String] = []
+        let greeting = templates.greeting(forHour: hour)
+        switch profile.personality {
+        case .energetic, .enthusiastic:
+            sentences.append(DJVoiceLocalizedTemplates.formatted(templates.sessionIntroEnergetic, ["greeting": greeting]))
+        case .relaxed, .lateNight:
+            sentences.append(DJVoiceLocalizedTemplates.formatted(templates.sessionIntroRelaxed, ["greeting": greeting]))
+        case .radioHost:
+            sentences.append(DJVoiceLocalizedTemplates.formatted(templates.sessionIntroRadio, ["greeting": greeting]))
+        case .minimal:
+            break
+        case .humorous:
+            sentences.append(DJVoiceLocalizedTemplates.formatted(templates.sessionIntroHumorous, ["greeting": greeting]))
+        default:
+            sentences.append(DJVoiceLocalizedTemplates.formatted(templates.sessionIntroDefault, ["greeting": greeting]))
+        }
+        sentences.append(DJVoiceLocalizedTemplates.formatted(
+            templates.sessionMode, ["mode": templates.modeTitle(for: mode)]))
+        let artists = memory.topArtists(limit: 2)
+        if artists.count == 2 {
+            sentences.append(DJVoiceLocalizedTemplates.formatted(
+                templates.sessionArtistsTwo, ["artist1": artists[0], "artist2": artists[1]]))
+        } else if artists.count == 1 {
+            sentences.append(DJVoiceLocalizedTemplates.formatted(
+                templates.sessionArtistsOne, ["artist1": artists[0]]))
+        }
+        return sentences
+    }
+
+    private static func localizedSongIntroSentences(
+        pick: DJPick, profile: DJVoiceProfile, memory: MusicMemorySnapshot, now: Date,
+        templates: DJVoiceLanguageTemplates
+    ) -> [String] {
+        let song = localizedSongLine(pick.song, templates: templates)
+        var sentences: [String] = []
+        let lead: String
+        switch profile.personality {
+        case .energetic, .enthusiastic:
+            lead = DJVoiceLocalizedTemplates.formatted(templates.songIntroEnergetic, ["song": song])
+        case .relaxed, .lateNight:
+            lead = DJVoiceLocalizedTemplates.formatted(templates.songIntroRelaxed, ["song": song])
+        case .radioHost:
+            lead = DJVoiceLocalizedTemplates.formatted(templates.songIntroRadio, ["song": song])
+        case .minimal:
+            lead = DJVoiceLocalizedTemplates.formatted(templates.songIntroMinimal, ["song": song])
+        case .humorous:
+            lead = DJVoiceLocalizedTemplates.formatted(templates.songIntroHumorous, ["song": song])
+        case .discovery:
+            lead = pick.isNew
+                ? DJVoiceLocalizedTemplates.formatted(templates.songIntroDiscoveryNew, ["song": song])
+                : DJVoiceLocalizedTemplates.formatted(templates.songIntroDiscovery, ["song": song])
+        default:
+            lead = DJVoiceLocalizedTemplates.formatted(templates.songIntroDefault, ["song": song])
+        }
+        sentences.append(lead)
+        if let memory = localizedMemorySentence(pick, memory: memory, now: now, templates: templates) {
+            sentences.append(memory)
+        }
+        return sentences
+    }
+
+    private static func localizedArtistDiscoverySentences(
+        pick: DJPick, profile: DJVoiceProfile, templates: DJVoiceLanguageTemplates
+    ) -> [String] {
+        let song = localizedSongLine(pick.song, templates: templates)
+        var sentences: [String] = []
+        if pick.isNew {
+            switch profile.personality {
+            case .energetic, .enthusiastic:
+                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.discoveryNewEnergetic, ["song": song]))
+            case .discovery:
+                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.discoveryNewDiscovery, ["song": song]))
+            case .minimal:
+                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.discoveryNewMinimal, ["song": song]))
+            default:
+                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.discoveryNewDefault, ["song": song]))
+            }
+        } else {
+            sentences.append(DJVoiceLocalizedTemplates.formatted(templates.discoveryKnown, ["song": song]))
+        }
+        return sentences
+    }
+
+    private static func localizedFavoriteSongSentences(
+        pick: DJPick, profile: DJVoiceProfile, memory: MusicMemorySnapshot, now: Date,
+        templates: DJVoiceLanguageTemplates
+    ) -> [String] {
+        let song = localizedSongLine(pick.song, templates: templates)
+        var sentences: [String] = []
+        let track = memory.tracks[pick.song.videoId]
+        if let track, track.plays > 0 {
+            let elapsed = localizedElapsedText(since: track.lastPlayedAt, now: now, templates: templates)
+            switch profile.personality {
+            case .energetic, .enthusiastic:
+                sentences.append(DJVoiceLocalizedTemplates.formatted(
+                    templates.favoriteElapsedEnergetic, ["song": song, "elapsed": elapsed]))
+            case .minimal:
+                sentences.append(DJVoiceLocalizedTemplates.formatted(
+                    templates.favoriteElapsedMinimal, ["song": song, "elapsed": elapsed]))
+            default:
+                sentences.append(DJVoiceLocalizedTemplates.formatted(
+                    templates.favoriteElapsedDefault, ["song": song, "elapsed": elapsed]))
+            }
+        } else {
+            sentences.append(DJVoiceLocalizedTemplates.formatted(templates.favoriteNoHistory, ["song": song]))
+        }
+        if let memory = localizedMemorySentence(pick, memory: memory, now: now, templates: templates) {
+            sentences.append(memory)
+        }
+        return sentences
+    }
+
+    private static func localizedLateNightSentences(
+        pick: DJPick, profile: DJVoiceProfile, memory: MusicMemorySnapshot, now: Date, hour: Int,
+        templates: DJVoiceLanguageTemplates
+    ) -> [String] {
+        // The time-of-day claim follows the actual hour, never the
+        // context name: a late-night context during the day does not
+        // pretend it is night.
+        var sentences: [String] = []
+        if isLateNight(hour: hour) {
+            sentences.append(templates.lateNightLate)
+        } else {
+            sentences.append(DJVoiceLocalizedTemplates.formatted(
+                templates.lateNightDay, ["song": localizedSongLine(pick.song, templates: templates)]))
+            return sentences
+        }
+        sentences.append(localizedSongLine(pick.song, templates: templates))
+        if let memory = localizedMemorySentence(pick, memory: memory, now: now, templates: templates) {
+            sentences.append(memory)
+        }
+        return sentences
+    }
+
+    private static func localizedTransitionSentences(
+        pick: DJPick, profile: DJVoiceProfile, energetic: Bool, templates: DJVoiceLanguageTemplates
+    ) -> [String] {
+        let song = localizedSongLine(pick.song, templates: templates)
+        var sentences: [String] = []
+        if energetic {
+            switch profile.personality {
+            case .minimal:
+                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.transitionEnergeticMinimal, ["song": song]))
+            case .radioHost:
+                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.transitionEnergeticRadio, ["song": song]))
+            default:
+                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.transitionEnergeticDefault, ["song": song]))
+            }
+        } else {
+            switch profile.personality {
+            case .minimal:
+                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.transitionRelaxedMinimal, ["song": song]))
+            case .radioHost:
+                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.transitionRelaxedRadio, ["song": song]))
+            default:
+                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.transitionRelaxedDefault, ["song": song]))
+            }
+        }
+        return sentences
+    }
+
+    private static func localizedSongTransitionSentences(
+        from: Song?, to: Song, profile: DJVoiceProfile, templates: DJVoiceLanguageTemplates
+    ) -> [String] {
+        var sentences: [String] = []
+        if let from {
+            sentences.append(DJVoiceLocalizedTemplates.formatted(templates.songTransitionFromTo, [
+                "fromSong": localizedSongLine(from, templates: templates),
+                "toSong": localizedSongLine(to, templates: templates),
+            ]))
+            if let fromGenre = from.genre, let toGenre = to.genre,
+               !fromGenre.isEmpty, !toGenre.isEmpty,
+               MusicMemorySnapshot.key(fromGenre) != MusicMemorySnapshot.key(toGenre) {
+                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.songTransitionGenre, [
+                    "fromGenre": fromGenre, "toGenre": toGenre,
+                ]))
+            }
+        } else {
+            sentences.append(DJVoiceLocalizedTemplates.formatted(
+                templates.songTransitionNext, ["toSong": localizedSongLine(to, templates: templates)]))
+        }
+        return sentences
+    }
+
+    private static func localizedSessionSummarySentences(
+        profile: DJVoiceProfile, memory: MusicMemorySnapshot, mode: DJListeningMode,
+        templates: DJVoiceLanguageTemplates
+    ) -> [String] {
+        var sentences: [String] = [DJVoiceLocalizedTemplates.formatted(
+            templates.summaryWrap, ["mode": templates.modeTitle(for: mode)])]
+        let artists = memory.topArtists(limit: 2)
+        if artists.count == 2 {
+            sentences.append(DJVoiceLocalizedTemplates.formatted(
+                templates.sessionArtistsTwo, ["artist1": artists[0], "artist2": artists[1]]))
+        } else if artists.count == 1 {
+            sentences.append(DJVoiceLocalizedTemplates.formatted(
+                templates.sessionArtistsOne, ["artist1": artists[0]]))
+        }
+        if memory.totalPlays > 0 {
+            sentences.append(DJVoiceLocalizedTemplates.formatted(
+                templates.summaryPlays, ["count": "\(memory.totalPlays)"]))
+        }
+        switch profile.personality {
+        case .minimal:
+            break
+        case .radioHost:
+            sentences.append(templates.summaryThanksRadio)
+        default:
+            sentences.append(templates.summaryThanks)
+        }
+        return sentences
+    }
+
+    private static func ensurePeriod(_ sentence: String, language: String) -> String {
         let trimmed = sentence.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return trimmed }
-        if trimmed.hasSuffix(".") || trimmed.hasSuffix("!") || trimmed.hasSuffix("?") { return trimmed }
-        return trimmed + "."
+        if trimmed.hasSuffix(".") || trimmed.hasSuffix("!") || trimmed.hasSuffix("?")
+            || trimmed.hasSuffix("。") || trimmed.hasSuffix("！") || trimmed.hasSuffix("？") {
+            return trimmed
+        }
+        let terminator = DJVoiceLocalizedTemplates.templates(for: language)?.terminator ?? "."
+        return trimmed + terminator
     }
 }

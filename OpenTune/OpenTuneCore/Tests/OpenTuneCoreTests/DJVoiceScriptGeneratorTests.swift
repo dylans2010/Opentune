@@ -15,9 +15,10 @@ import Testing
 //   needs .sessionGreeting (plus `profile.sessionGreeting`).
 // - Frequency `.minimal` speaks only for greetings, summaries and
 //   favorites — never for song intros or transitions.
-// - Commentary is English-only in v1: a profile whose language is not
-//   en-US/en-GB gets `nil` (`supportsCommentaryLanguage`), never English
-//   commentary through a non-English voice.
+// - Commentary is multilingual: every catalog language gets localized
+//   templates (`supportsCommentaryLanguage` accepts exactly
+//   `DJVoiceCatalog.languages`); a profile whose language has no templates
+//   gets `nil`, never English commentary through a non-English voice.
 // - The hour comes from `Calendar.current`, so time-of-day expectations in
 //   these tests are derived from `Calendar.current` in-test instead of
 //   assuming UTC — they hold on any machine timezone.
@@ -221,16 +222,22 @@ private func djVoiceSession(_ song: Song, at date: Date) -> ListeningSession {
     #expect(djVoiceScript(for: nil, context: .lateNight, now: djVoiceLateNight) == nil, "Late-night commentary needs a pick")
 }
 
-@Test func djVoiceNonEnglishProfilesGetNoCommentaryInV1() {
-    #expect(DJVoiceScriptGenerator.supportsCommentaryLanguage("en-US"))
-    #expect(DJVoiceScriptGenerator.supportsCommentaryLanguage("en-GB"))
-    #expect(!DJVoiceScriptGenerator.supportsCommentaryLanguage("ja-JP"))
-    #expect(!DJVoiceScriptGenerator.supportsCommentaryLanguage("es-ES"))
-    #expect(!DJVoiceScriptGenerator.supportsCommentaryLanguage("zh-CN"))
+@Test func djVoiceNonEnglishProfilesGetLocalizedCommentary() {
+    for language in DJVoiceCatalog.languages {
+        #expect(DJVoiceScriptGenerator.supportsCommentaryLanguage(language))
+    }
+    #expect(!DJVoiceScriptGenerator.supportsCommentaryLanguage("de-DE"))
+    #expect(!DJVoiceScriptGenerator.supportsCommentaryLanguage("en"))
     let japanese = DJVoiceProfile(name: "Japanese", voiceId: "jf_nezumi")
     #expect(japanese.language == "ja-JP")
-    #expect(djVoiceScript(context: .sessionIntro, profile: japanese) == nil)
-    #expect(djVoiceScript(for: djVoicePick(), context: .songIntro, profile: japanese) == nil)
+    let sessionScript = try #require(djVoiceScript(context: .sessionIntro, profile: japanese))
+    #expect(!sessionScript.contains("Good morning"))
+    #expect(!sessionScript.contains("Good afternoon"))
+    #expect(!sessionScript.contains("Good evening"))
+    #expect(!sessionScript.contains("welcome back to OpenTune"))
+    let songScript = try #require(djVoiceScript(for: djVoicePick(), context: .songIntro, profile: japanese))
+    #expect(songScript.contains("Midnight Static"))
+    #expect(!songScript.contains("Up next is"))
 }
 
 @Test func djVoiceEmptyMemoryStillProducesASafeScriptOrNil() {

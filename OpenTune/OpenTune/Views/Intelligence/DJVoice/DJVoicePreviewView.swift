@@ -125,9 +125,9 @@ struct DJVoicePreviewView: View {
                         .lineLimit(3...8)
                         .accessibilityLabel("Preview text")
                     Button("Use Default Script") {
-                        text = DJVoiceScriptGenerator.defaultPreviewScript()
+                        text = DJVoiceScriptGenerator.defaultPreviewScript(language: profileManager.activeProfile.language)
                     }
-                    .disabled(text == DJVoiceScriptGenerator.defaultPreviewScript())
+                    .disabled(text == DJVoiceScriptGenerator.defaultPreviewScript(language: profileManager.activeProfile.language))
                 }
             } footer: {
                 Text(useScenario ? "The scenario writes its own script from your library and the session." : "Preview speaks with the active profile's voice.")
@@ -215,7 +215,7 @@ struct DJVoicePreviewView: View {
             }
         }
         .onAppear {
-            if text.isEmpty { text = DJVoiceScriptGenerator.defaultPreviewScript() }
+            if text.isEmpty { text = DJVoiceScriptGenerator.defaultPreviewScript(language: profileManager.activeProfile.language) }
         }
         .onDisappear {
             coordinator.stopPreview()
