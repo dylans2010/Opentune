@@ -550,15 +550,3 @@ struct DJCustomizeVoiceView: View {
         }
     }
 }
-
-extension DJVoiceEngineKind {
-    /// User-facing engine names. The neural engine is described generically;
-    /// no model name ever appears in the UI.
-    var displayName: String {
-        switch self {
-        case .kokoroMLX: return "Neural Voice"
-        case .kokoroCoreML: return "Neural Voice (Core ML)"
-        case .appleSpeech: return "Apple Speech"
-        }
-    }
-}

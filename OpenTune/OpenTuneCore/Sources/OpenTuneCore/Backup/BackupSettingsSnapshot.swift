@@ -456,8 +456,47 @@ public struct BackupSettingsSnapshot: Codable, Hashable, Sendable {
     public struct DJ: Codable, Hashable, Sendable {
         /// Whether DJ sessions show explanations (`DJSession.explanationsKey`).
         public var showExplanations: Bool?
+        /// Global "Use Voice Model for DJ" switch (`djvoice.useVoiceModel`).
+        /// The toggle itself is owned by the voice manager; this snapshot
+        /// only carries its value. Absent when the model was never enabled.
+        public var useVoiceModel: Bool?
+        /// The listener's DJ voice profiles (the `DJVoice/profiles.json`
+        /// document). Listening history, cached commentary, credentials
+        /// and model weights are never backed up — profiles only.
+        public var voiceProfiles: [DJVoiceProfile]?
+        /// The active DJ voice profile id.
+        public var activeVoiceProfileId: UUID?
+        /// Favorite voice ids, filtered to voices in the catalog on apply.
+        public var favoriteVoiceIds: [String]?
 
-        public init(showExplanations: Bool? = nil) { self.showExplanations = showExplanations }
+        public init(
+            showExplanations: Bool? = nil,
+            useVoiceModel: Bool? = nil,
+            voiceProfiles: [DJVoiceProfile]? = nil,
+            activeVoiceProfileId: UUID? = nil,
+            favoriteVoiceIds: [String]? = nil
+        ) {
+            self.showExplanations = showExplanations
+            self.useVoiceModel = useVoiceModel
+            self.voiceProfiles = voiceProfiles
+            self.activeVoiceProfileId = activeVoiceProfileId
+            self.favoriteVoiceIds = favoriteVoiceIds
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case showExplanations, useVoiceModel, voiceProfiles, activeVoiceProfileId, favoriteVoiceIds
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.init(
+                showExplanations: try c.decodeIfPresent(Bool.self, forKey: .showExplanations),
+                useVoiceModel: try c.decodeIfPresent(Bool.self, forKey: .useVoiceModel),
+                voiceProfiles: try c.decodeIfPresent([DJVoiceProfile].self, forKey: .voiceProfiles),
+                activeVoiceProfileId: try c.decodeIfPresent(UUID.self, forKey: .activeVoiceProfileId),
+                favoriteVoiceIds: try c.decodeIfPresent([String].self, forKey: .favoriteVoiceIds)
+            )
+        }
     }
 
     public struct AudioAnalysis: Codable, Hashable, Sendable {

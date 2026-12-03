@@ -41,6 +41,13 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         UserDefaults.standard.bool(forKey: "djvoice.useVoiceModel")
     }
 
+    /// Whether the DJ voice is enabled at all (master "DJ Voice" switch,
+    /// `djvoice.enabled`, default ON). Mirrors `voiceModelOptedIn`: the
+    /// coordinator only reads it. Entry points below return early when it
+    /// is off, so the toggle genuinely silences the DJ instead of only
+    /// changing footer copy.
+    static var isVoiceEnabled: Bool { DJVoiceSettings.voiceEnabled }
+
     @Published private(set) var voiceState: DJVoiceState = .idle
     @Published private(set) var speakingLevel: Float = 0
     @Published private(set) var isMuted = false
@@ -220,6 +227,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
     // MARK: - Previews
 
     func preview(text: String) async {
+        guard Self.isVoiceEnabled else { return }
         guard voiceState == .idle || voiceState == .ready || voiceState == .failed else { return }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isMuted else { return }
@@ -238,6 +246,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
     }
 
     func playPreviewScenario(_ context: DJVoiceScriptGenerator.Context) async {
+        guard Self.isVoiceEnabled else { return }
         guard voiceState == .idle || voiceState == .ready || voiceState == .failed else { return }
         let script = DJVoiceScriptGenerator.previewScript(
             for: context, profile: effectiveProfile, mode: lastMode
@@ -273,6 +282,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
     }
 
     func replayPreview() async {
+        guard Self.isVoiceEnabled else { return }
         guard voiceState == .idle || voiceState == .ready || voiceState == .failed else { return }
         guard let ready = lastPreview, !isMuted else { return }
         let token = nextGeneration()
@@ -351,6 +361,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         generation: Int,
         kind: SpeechKind
     ) async {
+        guard Self.isVoiceEnabled else { return }
         if let backoff = synthesisBackoffUntil, Date() < backoff { return }
         guard generation == self.generation, !Task.isCancelled else { return }
         let profile = effectiveProfile

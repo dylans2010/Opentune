@@ -358,7 +358,13 @@ extension OpenTuneCore.BackupSettingsSnapshot {
                 audioReactiveStrength: app.haptics?.audioReactiveStrength
             ),
             privacy: Privacy(recordHistory: app.privacy?.recordHistory),
-            dj: DJ(showExplanations: app.dj?.showExplanations),
+            dj: DJ(
+                showExplanations: app.dj?.showExplanations,
+                useVoiceModel: app.dj?.useVoiceModel,
+                voiceProfiles: app.dj?.voiceProfiles,
+                activeVoiceProfileId: app.dj?.activeVoiceProfileId,
+                favoriteVoiceIds: app.dj?.favoriteVoiceIds
+            ),
             intelligentDownloads: app.intelligentDownloads,
             musicMemoryEnabled: app.musicMemoryEnabled,
             openShareBackgroundSyncEnabled: app.openShareBackgroundSyncEnabled,
@@ -428,7 +434,13 @@ extension BackupSettingsSnapshot {
                 audioReactiveStrength: core.haptics.audioReactiveStrength
             ),
             privacy: Privacy(recordHistory: core.privacy.recordHistory),
-            dj: DJ(showExplanations: core.dj.showExplanations),
+            dj: DJ(
+                showExplanations: core.dj.showExplanations,
+                useVoiceModel: core.dj.useVoiceModel,
+                voiceProfiles: core.dj.voiceProfiles,
+                activeVoiceProfileId: core.dj.activeVoiceProfileId,
+                favoriteVoiceIds: core.dj.favoriteVoiceIds
+            ),
             sing: Sing(vocalLevel: core.sing.vocalLevel),
             intelligentDownloads: core.intelligentDownloads,
             musicMemoryEnabled: core.musicMemoryEnabled,

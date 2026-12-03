@@ -208,3 +208,19 @@ public protocol DJVoiceEngine: Sendable {
     func synthesize(_ request: DJVoiceRequest) async throws -> DJVoiceAudio
     func cancelAll()
 }
+
+// MARK: - User-facing engine names
+
+public extension DJVoiceEngineKind {
+    /// User-facing engine names. The neural engine is described generically;
+    /// no model name ever appears in the UI. Defined in Core so both the
+    /// iOS and macOS targets can use it (the macOS target compiles only
+    /// `macOS/` sources and cannot see view-local extensions).
+    var displayName: String {
+        switch self {
+        case .kokoroMLX: return "Neural Voice"
+        case .kokoroCoreML: return "Neural Voice (Core ML)"
+        case .appleSpeech: return "Apple Speech"
+        }
+    }
+}
