@@ -7,6 +7,8 @@ import SwiftUI
 /// automatic queue behind it.
 struct DJView: View {
     @ObservedObject private var session = DJSession.shared
+    @ObservedObject private var voiceProfileManager = DJVoiceProfileManager.shared
+    @ObservedObject private var voiceCoordinator = DJVoicePlaybackCoordinator.shared
     @PlayerHandle private var player
     @Environment(\.openRoute) private var openRoute
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -14,6 +16,7 @@ struct DJView: View {
     @State private var instruction = ""
     @State private var savedPlaylistID: String?
     @State private var showPersonalization = false
+    @State private var showingCustomizeVoice = false
     @State private var draftPreferences = DJPreferences.default
     @State private var explanation: String?
     /// Mirrors SongRow's artwork width so the reason/thumbs row under each upcoming
@@ -37,6 +40,7 @@ struct DJView: View {
                 }
                 modeStrip
                 directionHeader
+                voiceCard
                 if let message = session.message {
                     messageBanner(message)
                 }
@@ -84,7 +88,108 @@ struct DJView: View {
             session.restoreIfNeeded()
             draftPreferences = session.preferences
         }
+        .sheet(isPresented: $showingCustomizeVoice) {
+            NavigationStack {
+                DJCustomizeVoiceView()
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done") { showingCustomizeVoice = false }
+                        }
+                    }
+            }
+        }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: session.isActive)
+    }
+
+    // MARK: - DJ Voice
+
+    /// Compact voice strip: active profile, voice and personality, the live
+    /// speaking indicator, and the controls that belong in the DJ view.
+    /// Everything else lives in Customize Voice.
+    private var voiceCard: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            HStack(spacing: AppSpacing.sm) {
+                DJVoiceSpeakingIndicator()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(voiceProfileManager.activeProfile.name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppTheme.primaryText)
+                        .lineLimit(1)
+                    Text("\(activeVoiceName) · \(voiceProfileManager.activeProfile.personality.title)")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                        .lineLimit(1)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("DJ voice: \(voiceProfileManager.activeProfile.name), \(activeVoiceName), \(voiceProfileManager.activeProfile.personality.title)")
+                Spacer(minLength: 0)
+                Button {
+                    voiceCoordinator.setMuted(!voiceCoordinator.isMuted)
+                } label: {
+                    Image(systemName: voiceCoordinator.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .font(.body)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(voiceCoordinator.isMuted ? "Unmute DJ voice" : "Mute DJ voice")
+            }
+
+            HStack(spacing: AppSpacing.xs) {
+                Button {
+                    showingCustomizeVoice = true
+                } label: {
+                    Label("Customize Voice", systemImage: "waveform")
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+
+                if voiceCoordinator.voiceState == .speaking
+                    || voiceCoordinator.voiceState == .generating
+                    || voiceCoordinator.voiceState == .preparing {
+                    Button {
+                        voiceCoordinator.stopPreview()
+                    } label: {
+                        Label("Stop Preview", systemImage: "stop.fill")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 40)
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                } else {
+                    Button {
+                        Task { await voiceCoordinator.preview(DJVoiceScriptGenerator.defaultPreviewScript()) }
+                    } label: {
+                        Label("Quick Preview", systemImage: "play.fill")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 40)
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                }
+
+                Button {
+                    voiceCoordinator.skipCommentary()
+                } label: {
+                    Label("Skip", systemImage: "forward.end.fill")
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .disabled(voiceCoordinator.voiceState != .speaking)
+                .accessibilityLabel("Skip commentary")
+            }
+        }
+        .padding(AppSpacing.md)
+        .intelligenceCard()
+    }
+
+    private var activeVoiceName: String {
+        let voiceId = voiceProfileManager.activeProfile.voiceId
+        return DJVoiceCatalog.entry(for: voiceId)?.displayName ?? voiceId
     }
 
     // MARK: - Restore

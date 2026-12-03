@@ -79,6 +79,7 @@ final class DJSession: ObservableObject {
                     self.message = "Internet Radio is live. DJ stopped so it cannot replace the station."
                 }
             }
+        DJVoicePlaybackCoordinator.shared.attach(player: player)
     }
 
     var canSave: Bool { isActive && (current != nil || !upcoming.isEmpty) }
@@ -121,6 +122,7 @@ final class DJSession: ObservableObject {
         player.play(songs)
         isActive = true
         observeSession()
+        DJVoicePlaybackCoordinator.shared.sessionStarted(mode: mode)
         syncQueue()
         persistState()
     }
@@ -245,6 +247,7 @@ final class DJSession: ObservableObject {
         if restorePreviousPlayback, wasActive {
             player?.restorePlaybackState(snapshot)
         }
+        DJVoicePlaybackCoordinator.shared.sessionEnded()
     }
 
     func more(like song: Song) {
@@ -437,6 +440,7 @@ final class DJSession: ObservableObject {
             isActive = true
             startedAt = Date()
             observeSession()
+            DJVoicePlaybackCoordinator.shared.sessionStarted(mode: mode)
         }
         syncQueue()
         persistState()
@@ -467,6 +471,7 @@ final class DJSession: ObservableObject {
             if played.count > 200 { played.removeFirst(played.count - 200) }
         }
         guard session.isSkip else { return }
+        DJVoicePlaybackCoordinator.shared.songSkipped()
         pruneBlocked()
         if signals.consecutiveSkips >= 2, !isGenerating {
             signals.consecutiveSkips = 0
@@ -519,6 +524,10 @@ final class DJSession: ObservableObject {
         let next = Array(player.upNext)
         if current != playing { current = playing }
         if upcoming != next { upcoming = next }
+        DJVoicePlaybackCoordinator.shared.upcomingSongsChanged(
+            current: playing, upcoming: next, picks: picks,
+            memory: MusicMemoryManager.shared.snapshot, mode: mode
+        )
         if next.count <= DJEngine.refillThreshold, !isGenerating {
             variation += 1
             let refreshed = refreshedDirection(using: playing)

@@ -1,0 +1,564 @@
+import OpenTuneCore
+import SwiftUI
+
+/// Customize Voice — the single DJ voice settings page, reached from DJ,
+/// from Settings → DJ Voice, and from an active DJ session. Every control is
+/// backed by a real profile, manager or coordinator field; settings with no
+/// backing implementation are omitted, not faked. The voice model is
+/// optional: DJ works without it, using the system voice, and the UI says so.
+/// No model name appears in any user-facing string here.
+struct DJCustomizeVoiceView: View {
+    @ObservedObject private var profileManager = DJVoiceProfileManager.shared
+    @ObservedObject private var voiceManager = DJVoiceManager.shared
+    @ObservedObject private var coordinator = DJVoicePlaybackCoordinator.shared
+
+    @AppStorage("djvoice.enabled") private var djVoiceEnabled = true
+    @AppStorage("djvoice.useVoiceModel") private var useVoiceModel = false
+    @AppStorage("djvoice.automaticFallback") private var automaticFallback = true
+
+    @State private var showingVoiceSelection = false
+    @State private var showingProfiles = false
+    @State private var showingPreview = false
+    @State private var confirmingRemoveModel = false
+    @State private var confirmingReset = false
+    @State private var instructionsDraft = ""
+    @State private var instructionsCommitTask: Task<Void, Never>?
+
+    private var profile: DJVoiceProfile { profileManager.activeProfile }
+
+    private var catalog: [DJVoiceCatalogEntry] { DJVoiceCatalog.all }
+
+    private var selectedVoice: DJVoiceCatalogEntry? {
+        DJVoiceCatalog.entry(for: profile.voiceId)
+    }
+
+    private var isModelInstalled: Bool {
+        if case .installed = voiceManager.modelStatus { return true }
+        return false
+    }
+
+    private var availableEngines: [DJVoiceEngineKind] {
+        // Never offer an engine that does not exist: when the manager
+        // reports none yet, only the system voice is offered (it is
+        // always available when the device has any system voice).
+        voiceManager.availableEngines.isEmpty ? [.appleSpeech] : voiceManager.availableEngines
+    }
+
+    private var neuralEngineSelected: Bool {
+        profile.engine != .appleSpeech
+    }
+
+    var body: some View {
+        Form {
+            djVoiceSection
+            voiceSection
+            personalitySection
+            speechSection
+            commentarySection
+            audioSection
+            profilesSection
+            modelSection
+        }
+        .navigationTitle("Customize Voice")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            instructionsDraft = profile.customInstructions
+        }
+        .onChange(of: profile.customInstructions) { _, newValue in
+            if instructionsDraft != newValue { instructionsDraft = newValue }
+        }
+        .sheet(isPresented: $showingVoiceSelection) {
+            NavigationStack { DJVoiceSelectionView() }
+        }
+        .sheet(isPresented: $showingProfiles) {
+            NavigationStack { DJVoiceProfilesView() }
+        }
+        .sheet(isPresented: $showingPreview) {
+            NavigationStack { DJVoicePreviewView() }
+        }
+        .confirmationDialog(
+            "Remove Voice Model?",
+            isPresented: $confirmingRemoveModel,
+            titleVisibility: .visible
+        ) {
+            Button("Remove Model", role: .destructive) {
+                voiceManager.removeModel()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The downloaded voice model is deleted from this device. DJ keeps working with the system voice, and you can download the model again any time.")
+        }
+        .confirmationDialog(
+            "Reset Active Profile?",
+            isPresented: $confirmingReset,
+            titleVisibility: .visible
+        ) {
+            Button("Reset to Defaults", role: .destructive) {
+                profileManager.resetToDefaults()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The active profile's voice, personality, speech, commentary and audio settings return to their defaults.")
+        }
+    }
+
+    // MARK: - Binding helper
+
+    private func binding<Value>(_ keyPath: WritableKeyPath<DJVoiceProfile, Value>) -> Binding<Value> {
+        Binding(
+            get: { profileManager.activeProfile[keyPath: keyPath] },
+            set: { newValue in
+                profileManager.updateActiveProfile { $0[keyPath: keyPath] = newValue }
+            }
+        )
+    }
+
+    /// Bindings into `processing` flip the preset to `.custom` on write:
+    /// a hand-edited value no longer matches any named preset.
+    private func processingBinding<Value>(_ keyPath: WritableKeyPath<DJVoiceProcessingConfig, Value>) -> Binding<Value> {
+        Binding(
+            get: { profileManager.activeProfile.processing[keyPath: keyPath] },
+            set: { newValue in
+                profileManager.updateActiveProfile {
+                    $0.processing[keyPath: keyPath] = newValue
+                    $0.processingPreset = .custom
+                }
+            }
+        )
+    }
+
+    private var presetBinding: Binding<DJVoiceProcessingPreset> {
+        Binding(
+            get: { profileManager.activeProfile.processingPreset },
+            set: { preset in
+                profileManager.updateActiveProfile {
+                    $0.processingPreset = preset
+                    if let config = preset.config() { $0.processing = config }
+                }
+            }
+        )
+    }
+
+    // MARK: - DJ Voice
+
+    private var djVoiceSection: some View {
+        Section {
+            Toggle("DJ Voice", isOn: $djVoiceEnabled)
+        } footer: {
+            Text(djVoiceEnabled
+                ? "The DJ speaks between songs using the voice below."
+                : "The DJ still picks music, but does not speak. Turn DJ Voice back on to hear commentary again.")
+        }
+    }
+
+    // MARK: - Voice
+
+    private var voiceSection: some View {
+        Section("Voice") {
+            Picker("Voice Engine", selection: binding(\.engine)) {
+                ForEach(availableEngines, id: \.self) { engine in
+                    Text(engine.displayName).tag(engine)
+                }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityLabel("Voice engine")
+
+            Button {
+                showingVoiceSelection = true
+            } label: {
+                HStack(spacing: AppSpacing.sm) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(selectedVoice?.displayName ?? profile.voiceId)
+                            .foregroundStyle(AppTheme.primaryText)
+                        Text(voiceSubtitle)
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.subtle)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.forward")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppTheme.subtle)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Choose a voice, currently \(selectedVoice?.displayName ?? profile.voiceId)")
+
+            Button {
+                showingPreview = true
+            } label: {
+                Label("Preview Voice", systemImage: "play.fill")
+            }
+            .disabled(!djVoiceEnabled)
+            .accessibilityLabel("Preview voice")
+        } footer: {
+            if neuralEngineSelected && !isModelInstalled {
+                Text(useVoiceModel
+                    ? "The voice model is not downloaded yet, so the DJ speaks with the system voice until the download finishes."
+                    : "The neural voice needs the voice model. Turn on “Use Voice Model for DJ” below to download it — until then the DJ speaks with the system voice.")
+            } else if profile.engine == .appleSpeech {
+                Text("The DJ speaks with the system voice. No download needed.")
+            }
+        }
+    }
+
+    private var voiceSubtitle: String {
+        guard let voice = selectedVoice else { return profile.language }
+        var parts = [DJVoiceCatalogEntry.languageDisplayName(for: voice.language)]
+        if let accent = voice.accent { parts.append(accent.title) }
+        return parts.joined(separator: " · ")
+    }
+
+    // MARK: - Personality
+
+    private var personalitySection: some View {
+        Section("Personality") {
+            Picker("Personality", selection: binding(\.personality)) {
+                ForEach(DJPersonality.allCases) { personality in
+                    Text(personality.title).tag(personality)
+                }
+            }
+            .pickerStyle(.menu)
+
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                HStack {
+                    Text("Custom Instructions")
+                    Spacer(minLength: 0)
+                    Text("\(instructionsDraft.count)/1000")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                        .monospacedDigit()
+                        .accessibilityLabel("\(instructionsDraft.count) of 1000 characters")
+                }
+                TextEditor(text: $instructionsDraft)
+                    .frame(minHeight: 110)
+                    .accessibilityLabel("Custom instructions for the DJ voice")
+                    .onChange(of: instructionsDraft) { _, newValue in
+                        if newValue.count > 1000 {
+                            instructionsDraft = String(newValue.prefix(1000))
+                            return
+                        }
+                        instructionsCommitTask?.cancel()
+                        instructionsCommitTask = Task { @MainActor in
+                            try? await Task.sleep(for: .seconds(0.6))
+                            guard !Task.isCancelled else { return }
+                            profileManager.updateActiveProfile { $0.customInstructions = instructionsDraft }
+                        }
+                    }
+            }
+        } footer: {
+            Text("Personality, your instructions, and commentary length below are what shape how the DJ sounds. There are no separate energy or enthusiasm sliders — they have no backing setting.")
+        }
+    }
+
+    // MARK: - Speech
+
+    private var speechSection: some View {
+        Section("Speech") {
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                HStack {
+                    Text("Speaking Speed")
+                    Spacer(minLength: 0)
+                    Text("\(profile.speechRate, format: .number.precision(.fractionLength(2)))×")
+                        .foregroundStyle(AppTheme.subtle)
+                        .monospacedDigit()
+                        .accessibilityHidden(true)
+                }
+                Slider(value: binding(\.speechRate), in: 0.5...2.0, step: 0.05)
+                    .tint(AppTheme.accent)
+                    .accessibilityLabel("Speaking speed")
+                    .accessibilityValue("\(profile.speechRate, format: .number.precision(.fractionLength(2))) times")
+            }
+
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                HStack {
+                    Text("Pitch")
+                    Spacer(minLength: 0)
+                    Text(pitchText)
+                        .foregroundStyle(AppTheme.subtle)
+                        .monospacedDigit()
+                        .accessibilityHidden(true)
+                }
+                Slider(value: processingBinding(\.pitchSemitones), in: -12...12, step: 1)
+                    .tint(AppTheme.accent)
+                    .accessibilityLabel("Pitch")
+                    .accessibilityValue(pitchText)
+            }
+        }
+    }
+
+    private var pitchText: String {
+        let semitones = profile.processing.pitchSemitones
+        if semitones == 0 { return "Natural" }
+        return semitones > 0 ? "+\(Int(semitones)) semitones" : "\(Int(semitones)) semitones"
+    }
+
+    // MARK: - Commentary
+
+    private var commentarySection: some View {
+        Section("Commentary") {
+            Picker("How Often", selection: binding(\.commentaryFrequency)) {
+                ForEach(DJCommentaryFrequency.allCases) { frequency in
+                    Text(frequency.title).tag(frequency)
+                }
+            }
+            .pickerStyle(.menu)
+
+            Picker("Commentary Length", selection: binding(\.commentaryLength)) {
+                ForEach(DJCommentaryLength.allCases) { length in
+                    Text(length.title).tag(length)
+                }
+            }
+            .pickerStyle(.menu)
+
+            ForEach(DJCommentaryCategory.allCases) { category in
+                Toggle(category.title, isOn: categoryBinding(category))
+            }
+
+            Toggle("Speak Before Songs", isOn: binding(\.speakBeforeSongs))
+            Toggle("Speak Between Songs", isOn: binding(\.speakBetweenSongs))
+            Toggle("Speak Over Intros", isOn: binding(\.speakOverIntros))
+            Toggle("Session Greeting", isOn: binding(\.sessionGreeting))
+            Toggle("Session Summary", isOn: binding(\.sessionSummary))
+        } footer: {
+            Text("Commentary never talks over a song's vocals — it speaks before songs, between them, or over intros, as you allow here.")
+        }
+    }
+
+    private func categoryBinding(_ category: DJCommentaryCategory) -> Binding<Bool> {
+        Binding(
+            get: { profileManager.activeProfile.enabledCategories.contains(category) },
+            set: { enabled in
+                profileManager.updateActiveProfile {
+                    if enabled {
+                        $0.enabledCategories.insert(category)
+                    } else {
+                        $0.enabledCategories.remove(category)
+                    }
+                }
+            }
+        )
+    }
+
+    // MARK: - Audio
+
+    private var audioSection: some View {
+        Section("Audio") {
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                HStack {
+                    Text("Voice Volume")
+                    Spacer(minLength: 0)
+                    Text("\(Int(profile.voiceVolume * 100))%")
+                        .foregroundStyle(AppTheme.subtle)
+                        .monospacedDigit()
+                        .accessibilityHidden(true)
+                }
+                Slider(value: binding(\.voiceVolume), in: 0...1, step: 0.05)
+                    .tint(AppTheme.accent)
+                    .accessibilityLabel("Voice volume")
+                    .accessibilityValue("\(Int(profile.voiceVolume * 100)) percent")
+            }
+
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                HStack {
+                    Text("Music Ducking")
+                    Spacer(minLength: 0)
+                    Text("\(Int(profile.ducking * 100))%")
+                        .foregroundStyle(AppTheme.subtle)
+                        .monospacedDigit()
+                        .accessibilityHidden(true)
+                }
+                Slider(value: binding(\.ducking), in: 0...1, step: 0.05)
+                    .tint(AppTheme.accent)
+                    .accessibilityLabel("Music ducking")
+                    .accessibilityValue("\(Int(profile.ducking * 100)) percent")
+            }
+
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                HStack {
+                    Text("Duck Fade-In")
+                    Spacer(minLength: 0)
+                    Text("\(profile.duckFadeIn, format: .number.precision(.fractionLength(1)))s")
+                        .foregroundStyle(AppTheme.subtle)
+                        .monospacedDigit()
+                        .accessibilityHidden(true)
+                }
+                Slider(value: binding(\.duckFadeIn), in: 0.1...3.0, step: 0.1)
+                    .tint(AppTheme.accent)
+                    .accessibilityLabel("Duck fade-in")
+                    .accessibilityValue("\(profile.duckFadeIn, format: .number.precision(.fractionLength(1))) seconds")
+            }
+
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                HStack {
+                    Text("Restore Duration")
+                    Spacer(minLength: 0)
+                    Text("\(profile.restoreDuration, format: .number.precision(.fractionLength(1)))s")
+                        .foregroundStyle(AppTheme.subtle)
+                        .monospacedDigit()
+                        .accessibilityHidden(true)
+                }
+                Slider(value: binding(\.restoreDuration), in: 0.5...5.0, step: 0.1)
+                    .tint(AppTheme.accent)
+                    .accessibilityLabel("Restore duration")
+                    .accessibilityValue("\(profile.restoreDuration, format: .number.precision(.fractionLength(1))) seconds")
+            }
+
+            Picker("Processing Preset", selection: presetBinding) {
+                ForEach(DJVoiceProcessingPreset.allCases) { preset in
+                    Text(preset.title).tag(preset)
+                }
+            }
+            .pickerStyle(.menu)
+
+            Toggle("Normalize Volume", isOn: processingBinding(\.normalizationEnabled))
+
+            if profile.processingPreset == .custom {
+                processingEditors
+            } else {
+                Button("Customize Processing") {
+                    profileManager.updateActiveProfile { $0.processingPreset = .custom }
+                }
+            }
+        } footer: {
+            Text("Ducking lowers the music while the DJ speaks, then restores it over the restore duration. Customizing any processing value switches the preset to Custom.")
+        }
+    }
+
+    /// Per-parameter editors, shown only once the preset is Custom.
+    /// Editing any value here keeps the preset Custom.
+    private var processingEditors: some View {
+        Group {
+            processingSliderRow("Gain", value: processingBinding(\.gainDb), range: -12...12, text: "\(profile.processing.gainDb, format: .number.precision(.fractionLength(1))) dB")
+            processingSliderRow("Low EQ", value: processingBinding(\.eqLowDb), range: -12...12, text: "\(profile.processing.eqLowDb, format: .number.precision(.fractionLength(1))) dB")
+            processingSliderRow("Mid EQ", value: processingBinding(\.eqMidDb), range: -12...12, text: "\(profile.processing.eqMidDb, format: .number.precision(.fractionLength(1))) dB")
+            processingSliderRow("High EQ", value: processingBinding(\.eqHighDb), range: -12...12, text: "\(profile.processing.eqHighDb, format: .number.precision(.fractionLength(1))) dB")
+            processingSliderRow("Compression", value: processingBinding(\.compressionRatio), range: 1...20, step: 0.5, text: "\(profile.processing.compressionRatio, format: .number.precision(.fractionLength(1))):1")
+            processingSliderRow("Reverb", value: processingBinding(\.reverbMix), range: 0...1, text: "\(Int(profile.processing.reverbMix * 100))%")
+            Toggle("Radio Style", isOn: processingBinding(\.radioStyle))
+        }
+    }
+
+    private func processingSliderRow(
+        _ title: String,
+        value: Binding<Double>,
+        range: ClosedRange<Double>,
+        step: Double = 0.5,
+        text: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            HStack {
+                Text(title)
+                Spacer(minLength: 0)
+                Text(text)
+                    .foregroundStyle(AppTheme.subtle)
+                    .monospacedDigit()
+                    .accessibilityHidden(true)
+            }
+            Slider(value: value, in: range, step: step)
+                .tint(AppTheme.accent)
+                .accessibilityLabel(title)
+                .accessibilityValue(text)
+        }
+    }
+
+    // MARK: - Profiles
+
+    private var profilesSection: some View {
+        Section("Profiles") {
+            Picker("Current Profile", selection: Binding(
+                get: { profileManager.activeProfile.id },
+                set: { id in profileManager.selectProfile(id) }
+            )) {
+                ForEach(profileManager.profiles, id: \.id) { listed in
+                    Text(listed.name).tag(listed.id)
+                }
+            }
+            .pickerStyle(.menu)
+
+            Button {
+                showingProfiles = true
+            } label: {
+                Label("Manage Profiles", systemImage: "person.2")
+            }
+
+            Button("Reset Active Profile to Defaults", role: .destructive) {
+                confirmingReset = true
+            }
+        } footer: {
+            Text("Profiles hold a voice, personality, speech, commentary and audio setup together. Built-in presets are listed alongside profiles you create.")
+        }
+    }
+
+    // MARK: - Model
+
+    private var modelSection: some View {
+        Section("Model") {
+            Toggle("Use Voice Model for DJ", isOn: $useVoiceModel)
+                .onChange(of: useVoiceModel) { _, enabled in
+                    if enabled {
+                        voiceManager.ensureModelInstalled()
+                    }
+                }
+
+            LabeledContent("Voice Model", value: modelStatusText)
+
+            if case let .downloading(progress) = voiceManager.modelStatus {
+                VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                    HStack {
+                        Text("Downloading")
+                        Spacer(minLength: 0)
+                        Text("\(Int(progress * 100))%")
+                            .foregroundStyle(AppTheme.subtle)
+                            .monospacedDigit()
+                    }
+                    ProgressView(value: progress)
+                        .tint(AppTheme.accent)
+                        .accessibilityLabel("Voice model download, \(Int(progress * 100)) percent")
+                    Button("Cancel Download") {
+                        voiceManager.cancelDownload()
+                    }
+                    .font(.subheadline)
+                }
+            }
+
+            if case let .failed(message) = voiceManager.modelStatus {
+                Label(message, systemImage: "exclamationmark.triangle")
+                    .font(.subheadline)
+                    .foregroundStyle(AppTheme.destructive)
+            }
+
+            Toggle("Automatic Fallback", isOn: $automaticFallback)
+
+            Button("Remove Voice Model", role: .destructive) {
+                confirmingRemoveModel = true
+            }
+            .disabled(!isModelInstalled)
+        } footer: {
+            Text("The voice model is optional and downloaded on demand. Without it the DJ speaks with the system voice — DJ is never broken without the model. Turning the model off does not delete the download; removal is the separate action above. Automatic fallback switches to the system voice whenever the model is unavailable.")
+        }
+    }
+
+    private var modelStatusText: String {
+        switch voiceManager.modelStatus {
+        case .unknown: return "Checking…"
+        case .notInstalled: return "Not Downloaded"
+        case .downloading: return "Downloading…"
+        case let .installed(version): return "Downloaded · \(version)"
+        case .failed: return "Download Failed"
+        case .unavailable: return "Unavailable on This Device"
+        }
+    }
+}
+
+extension DJVoiceEngineKind {
+    /// User-facing engine names. The neural engine is described generically;
+    /// no model name ever appears in the UI.
+    var displayName: String {
+        switch self {
+        case .kokoroMLX: return "Neural Voice"
+        case .kokoroCoreML: return "Neural Voice (Core ML)"
+        case .appleSpeech: return "Apple Speech"
+        }
+    }
+}

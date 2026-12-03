@@ -10,6 +10,7 @@ struct MacSettingsView: View {
         case general = "General"
         case playback = "Playback"
         case appearance = "Appearance"
+        case djVoice = "DJ Voice"
         case deviceSync = "Device Sync"
         case openShare = "Open Share"
 
@@ -42,6 +43,12 @@ struct MacSettingsView: View {
                     Label("Appearance", systemImage: "paintbrush")
                 }
                 .tag(SettingsTab.appearance)
+
+            MacDJVoiceSettingsView()
+                .tabItem {
+                    Label("DJ Voice", systemImage: "waveform")
+                }
+                .tag(SettingsTab.djVoice)
 
             MacDeviceSyncSettingsTab()
                 .tabItem {

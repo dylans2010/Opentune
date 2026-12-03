@@ -249,7 +249,30 @@ public struct BackupSettingsSnapshot: Codable, Sendable, Equatable {
 
     public struct DJ: Codable, Sendable, Equatable {
         public var showExplanations: Bool?
-        public init(showExplanations: Bool? = nil) { self.showExplanations = showExplanations }
+        /// Global "Use Voice Model for DJ" switch (`djvoice.useVoiceModel`).
+        /// The toggle itself is owned by slice A; this snapshot only
+        /// carries its value. Absent when the model has never been enabled.
+        public var useVoiceModel: Bool?
+        /// The listener's DJ voice profiles (the `DJVoice/profiles.json`
+        /// document). Listening history, cached commentary, credentials
+        /// and model weights are never backed up — profiles only.
+        public var voiceProfiles: [DJVoiceProfile]?
+        public var activeVoiceProfileId: UUID?
+        /// Favorite voice ids, filtered to voices in the catalog on apply.
+        public var favoriteVoiceIds: [String]?
+        public init(
+            showExplanations: Bool? = nil,
+            useVoiceModel: Bool? = nil,
+            voiceProfiles: [DJVoiceProfile]? = nil,
+            activeVoiceProfileId: UUID? = nil,
+            favoriteVoiceIds: [String]? = nil
+        ) {
+            self.showExplanations = showExplanations
+            self.useVoiceModel = useVoiceModel
+            self.voiceProfiles = voiceProfiles
+            self.activeVoiceProfileId = activeVoiceProfileId
+            self.favoriteVoiceIds = favoriteVoiceIds
+        }
     }
 
     public struct Sing: Codable, Sendable, Equatable {
@@ -407,7 +430,19 @@ public enum BackupSettingsCollector {
             audioReactiveStrength: string(MusicHapticsManager.strengthKey)
         )
         snapshot.privacy = BackupSettingsSnapshot.Privacy(recordHistory: bool(Library.recordHistoryKey))
-        snapshot.dj = BackupSettingsSnapshot.DJ(showExplanations: bool(DJSession.explanationsKey))
+        let voiceDocument = await AudioDocumentFile.read(
+            DJVoiceProfileStoreDocument.self,
+            from: AudioDocumentFile.url(folder: "DJVoice", file: "profiles.json")
+        )
+        snapshot.dj = BackupSettingsSnapshot.DJ(
+            showExplanations: bool(DJSession.explanationsKey),
+            // Slice A owns this key; read by literal so the snapshot still
+            // collects when the toggle exists. Absent means never enabled.
+            useVoiceModel: bool("djvoice.useVoiceModel"),
+            voiceProfiles: voiceDocument?.profiles,
+            activeVoiceProfileId: voiceDocument?.activeProfileId,
+            favoriteVoiceIds: voiceDocument.map { Array($0.favoriteVoiceIds) }
+        )
         snapshot.sing = BackupSettingsSnapshot.Sing(vocalLevel: double("sing.vocalLevel"))
 
         // File-backed stores (all under Application Support/OpenTune/).
@@ -607,6 +642,29 @@ public enum BackupSettingsCollector {
 
         if let dj = snapshot.dj {
             setBool(dj.showExplanations, key: DJSession.explanationsKey)
+            setBool(dj.useVoiceModel, key: "djvoice.useVoiceModel")
+            if let voiceProfiles = dj.voiceProfiles, !voiceProfiles.isEmpty {
+                // Profiles decode through DJVoiceProfile, so unknown
+                // voices already fell back to the default voice and ranges
+                // were clamped. Keep only favorites for known voices, and
+                // drop an active id that names no restored profile.
+                let favorites = Set((dj.favoriteVoiceIds ?? []).filter(DJVoiceCatalog.contains(id:)))
+                let activeId = voiceProfiles.contains(where: { $0.id == dj.activeVoiceProfileId })
+                    ? dj.activeVoiceProfileId
+                    : voiceProfiles.first?.id
+                let document = DJVoiceProfileStoreDocument(
+                    profiles: voiceProfiles,
+                    activeProfileId: activeId,
+                    favoriteVoiceIds: favorites,
+                    recentlyUsedVoiceIds: []
+                )
+                AudioDocumentFile.write(document, to: AudioDocumentFile.url(folder: "DJVoice", file: "profiles.json"))
+                if let activeId {
+                    defaults.set(activeId.uuidString, forKey: DJVoiceProfileManager.activeProfileDefaultsKey)
+                }
+                applied += 1
+                restartNotes.append("DJ voice profiles apply after restarting OpenTune.")
+            }
         }
 
         if let sing = snapshot.sing, let level = sing.vocalLevel {

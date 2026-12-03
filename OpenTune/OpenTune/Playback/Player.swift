@@ -618,6 +618,16 @@ final class Player: ObservableObject {
     private var baseVolume: Float = 1
     private var fade: Float = 1
 
+    /// DJ voice duck factor (1 = full music volume, 0 = silent). Applied in
+    /// `applyVolume()` to both the AVPlayer and engine paths. Driven only by
+    /// `DJVoicePlaybackCoordinator` while voice speech plays; it never pauses
+    /// music and never touches `baseVolume`, `fade`, or `handoverFade`.
+    /// During an active crossfade `applyVolume()` is bypassed by design (the
+    /// crossfade drives volumes directly), so the factor is stored here and
+    /// re-applied when the crossfade hands over or is cancelled.
+    private(set) var djVoiceDuckFactor: Float = 1
+    private var djVoiceDuckTask: Task<Void, Never>?
+
     nonisolated private static var savedSpeed: Float {
         let v = UserDefaults.standard.float(forKey: "player.speed")
         return v >= 0.5 && v <= 2 ? v : 1
@@ -2124,8 +2134,49 @@ final class Player: ObservableObject {
 
     private func applyVolume() {
         guard !isCrossfading else { return }
-        player.volume = baseVolume * fade * handoverFade
-        audioEnginePlayer.setVolume(fade)
+        player.volume = baseVolume * fade * handoverFade * djVoiceDuckFactor
+        audioEnginePlayer.setVolume(fade * djVoiceDuckFactor)
+    }
+
+    /// Ramps the DJ voice duck factor toward `factor` (0...1, clamped).
+    /// Cancellable: a new ramp replaces the running one, and the final value
+    /// is always applied exactly. Any failure path restores 1.0 via
+    /// `restoreDJVoiceDuck()`; the ramp never changes base volume, sleep
+    /// fade, or crossfade state.
+    func setDJVoiceDuckFactor(_ factor: Float, animated: Bool, duration: TimeInterval) {
+        let target = min(1, max(0, factor))
+        djVoiceDuckTask?.cancel()
+        djVoiceDuckTask = nil
+        guard animated, duration > 0, djVoiceDuckFactor != target else {
+            djVoiceDuckFactor = target
+            applyVolume()
+            return
+        }
+        let start = djVoiceDuckFactor
+        let startTime = Date()
+        djVoiceDuckTask = Task { [weak self] in
+            guard let self else { return }
+            while true {
+                let elapsed = Date().timeIntervalSince(startTime)
+                let progress = min(1, elapsed / duration)
+                self.djVoiceDuckFactor = start + (target - start) * Float(progress)
+                self.applyVolume()
+                if progress >= 1 || Task.isCancelled { break }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            // Land exactly on the target unless a newer ramp replaced this one.
+            if !Task.isCancelled {
+                self.djVoiceDuckFactor = target
+                self.applyVolume()
+            }
+        }
+    }
+
+    /// Ramps music back to full volume after DJ voice speech ends. Safe to
+    /// call from any voice exit path (skip, session end, interruption, route
+    /// change, mute); a running duck ramp is replaced by the restore ramp.
+    func restoreDJVoiceDuck(duration: TimeInterval = 0.5) {
+        setDJVoiceDuckFactor(1, animated: true, duration: duration)
     }
 
     private var pitchAlgorithm: AVAudioTimePitchAlgorithm { keepPitch ? .spectral : .varispeed }
