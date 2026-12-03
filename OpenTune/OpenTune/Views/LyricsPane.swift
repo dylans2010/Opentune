@@ -19,9 +19,9 @@ enum LyricsFontSize: String, CaseIterable, Identifiable, Sendable {
 
     var syncedBaseSize: CGFloat {
         switch self {
-        case .small: return 24
-        case .medium: return 28
-        case .large: return 32
+        case .small: return 25
+        case .medium: return 29
+        case .large: return 33
         }
     }
 
@@ -36,10 +36,14 @@ enum LyricsFontSize: String, CaseIterable, Identifiable, Sendable {
 
 struct LyricsPane: View {
     @EnvironmentObject private var player: Player
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorSchemeContrast) private var accessibilityContrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
 
     var onDismissLyrics: (() -> Void)? = nil
+    var artworkTint: Color = .white
 
     @AppStorage("lyrics.fontSize") private var fontSizeRaw: String = LyricsFontSize.medium.rawValue
     @ScaledMetric(relativeTo: .title2) private var dynamicScale: CGFloat = 1.0
@@ -212,11 +216,12 @@ struct LyricsPane: View {
             lyricsContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .bottomTrailing) {
-                    if showSingControl {
-                        SingVocalLevelControl(onOpenSingSettings: { showSingSheet = true })
-                            .padding(.trailing, 4)
-                            .padding(.bottom, AppSpacing.sm)
-                            .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+                    HStack(spacing: 8) {
+                        if showSingControl {
+                            SingVocalLevelControl(onOpenSingSettings: { showSingSheet = true })
+                                .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+                        }
+                        lyricsOptions
                     }
                 }
         }
@@ -310,27 +315,24 @@ struct LyricsPane: View {
     }
 
     private var compactHeader: some View {
-        HStack(spacing: AppSpacing.sm) {
+        HStack(spacing: 14) {
             if let song = player.current {
                 Button {
                     Haptics.selection()
                     onDismissLyrics?()
                 } label: {
-                    HStack(spacing: AppSpacing.sm) {
-                        Artwork(url: song.thumbnailUrl)
-                            .frame(width: 44, height: 44)
-                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            .shadow(color: .black.opacity(0.28), radius: 6, y: 3)
+                    HStack(spacing: 14) {
+                        let side: CGFloat = verticalSizeClass == .compact ? 44 : 70
+                        Artwork(url: song.thumbnailUrl, size: Art.card, corner: 9)
+                            .frame(width: side, height: side)
+                            .shadow(color: .black.opacity(0.24), radius: 6, y: 3)
 
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: 3) {
                             Text(song.title)
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(Color.white)
-                                .lineLimit(1)
-                            Text(song.artist)
-                                .font(.subheadline)
-                                .foregroundStyle(Color.white.opacity(0.70))
-                                .lineLimit(1)
+                                .font(.title2.weight(.bold))
+                                .foregroundStyle(.white)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                            SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: .callout)
                         }
                         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     }
@@ -339,149 +341,128 @@ struct LyricsPane: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("\(song.title) by \(song.artist)"))
                 .accessibilityHint("Returns to Now Playing")
+
+                PlayerLikeButton(song: song, tint: artworkTint)
             } else {
                 Spacer()
             }
+        }
+        .padding(.bottom, verticalSizeClass == .compact ? 4 : 12)
+    }
 
-            if case .synced = player.lyrics, player.lyricOffsetMs != 0 {
+    private var lyricsOptions: some View {
+        Menu {
+            Picker("Text Size", selection: $fontSizeRaw) {
+                ForEach(LyricsFontSize.allCases) { size in
+                    Text(size.displayName).tag(size.rawValue)
+                }
+            }
+
+            Button {
+                Haptics.selection()
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                    isSearching.toggle()
+                    if !isSearching {
+                        searchQuery = ""
+                    }
+                }
+            } label: {
+                Label(isSearching ? "Close Search" : "Search Lyrics", systemImage: "magnifyingglass")
+            }
+
+            if case .synced = player.lyrics {
                 Button {
                     Haptics.selection()
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                         showOffsetControls.toggle()
                     }
                 } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "timer")
-                            .font(.caption.weight(.semibold))
-                        Text(formattedOffset(player.lyricOffsetMs))
-                            .font(.caption2.weight(.bold).monospacedDigit())
-                    }
-                    .foregroundStyle(Color.white)
-                    .padding(.horizontal, 10)
-                    .frame(height: 32)
-                    .background(Color.white.opacity(0.16), in: Capsule())
+                    Label("Adjust Synchronization", systemImage: "timer")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Adjust lyrics timing")
-                .accessibilityValue(formattedOffset(player.lyricOffsetMs))
-                .accessibilityHint("Shift synced lyrics earlier or later")
-            }
-
-            Menu {
-                Picker("Text Size", selection: $fontSizeRaw) {
-                    ForEach(LyricsFontSize.allCases) { size in
-                        Text(size.displayName).tag(size.rawValue)
-                    }
-                }
-
                 Button {
                     Haptics.selection()
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                        isSearching.toggle()
-                        if !isSearching {
-                            searchQuery = ""
-                        }
+                        sectionPick = sectionPick == nil ? .first : nil
                     }
                 } label: {
-                    Label(isSearching ? "Close Search" : "Search Lyrics", systemImage: "magnifyingglass")
+                    Label("Repeat Lines…", systemImage: "repeat.1")
                 }
-
-                if case .synced = player.lyrics {
-                    Button {
-                        Haptics.selection()
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                            showOffsetControls.toggle()
-                        }
+                if player.repeatSection != nil {
+                    Button(role: .destructive) {
+                        player.clearRepeatSection()
                     } label: {
-                        Label("Adjust Synchronization", systemImage: "timer")
-                    }
-                    Button {
-                        Haptics.selection()
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                            sectionPick = sectionPick == nil ? .first : nil
-                        }
-                    } label: {
-                        Label("Repeat Lines…", systemImage: "repeat.1")
-                    }
-                    if player.repeatSection != nil {
-                        Button(role: .destructive) {
-                            player.clearRepeatSection()
-                        } label: {
-                            Label("Stop Repeating Lines", systemImage: "xmark.circle")
-                        }
+                        Label("Stop Repeating Lines", systemImage: "xmark.circle")
                     }
                 }
-
-                Picker("Translation", selection: Binding(
-                    get: { manager.translationMode },
-                    set: { mode in
-                        manager.translationMode = mode
-                        refreshTranslation()
-                    }
-                )) {
-                    ForEach(LyricsTranslationMode.allCases, id: \.self) { mode in
-                        Text(translationModeName(mode)).tag(mode)
-                    }
-                }
-
-                Picker("Translation Language", selection: Binding(
-                    get: { manager.preferredTargetLanguage?.minimalIdentifier ?? "" },
-                    set: { code in
-                        manager.preferredTargetLanguage = code.isEmpty ? nil : Locale.Language(identifier: code)
-                        refreshTranslation()
-                    }
-                )) {
-                    ForEach(Self.translationLanguageCodes, id: \.self) { code in
-                        Text(translationLanguageName(for: code)).tag(code)
-                    }
-                }
-
-                if translationStatus == .translating && translationActive {
-                    Label("Translating…", systemImage: "hourglass")
-                        .foregroundStyle(.secondary)
-                }
-
-                Divider()
-
-                Button {
-                    showSingSheet = true
-                } label: {
-                    Label("Sing Settings…", systemImage: "music.mic")
-                }
-
-                Button {
-                    openVersionPicker()
-                } label: {
-                    Label("Choose Different Version", systemImage: "rectangle.stack")
-                }
-                Button {
-                    showLyricsInfoSheet = true
-                } label: {
-                    Label("About These Lyrics", systemImage: "info.circle")
-                }
-                Button {
-                    appliedCandidate = nil
-                    player.refreshLyrics()
-                } label: {
-                    Label("Refresh Lyrics", systemImage: "arrow.clockwise")
-                }
-                Button {
-                    isImportingLRC = true
-                } label: {
-                    Label("Import .lrc File", systemImage: "doc.badge.plus")
-                }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: 32, height: 32)
-                    .background(Color.white.opacity(0.16), in: Circle())
             }
-            .accessibilityLabel("Lyrics options")
-            .accessibilityValue(Text("Text size \(fontSize.displayName)"))
+
+            Picker("Translation", selection: Binding(
+                get: { manager.translationMode },
+                set: { mode in
+                    manager.translationMode = mode
+                    refreshTranslation()
+                }
+            )) {
+                ForEach(LyricsTranslationMode.allCases, id: \.self) { mode in
+                    Text(translationModeName(mode)).tag(mode)
+                }
+            }
+
+            Picker("Translation Language", selection: Binding(
+                get: { manager.preferredTargetLanguage?.minimalIdentifier ?? "" },
+                set: { code in
+                    manager.preferredTargetLanguage = code.isEmpty ? nil : Locale.Language(identifier: code)
+                    refreshTranslation()
+                }
+            )) {
+                ForEach(Self.translationLanguageCodes, id: \.self) { code in
+                    Text(translationLanguageName(for: code)).tag(code)
+                }
+            }
+
+            if translationStatus == .translating && translationActive {
+                Label("Translating…", systemImage: "hourglass")
+                    .foregroundStyle(.secondary)
+            }
+
+            Divider()
+
+            Button {
+                showSingSheet = true
+            } label: {
+                Label("Sing Settings…", systemImage: "music.mic")
+            }
+
+            Button {
+                openVersionPicker()
+            } label: {
+                Label("Choose Different Version", systemImage: "rectangle.stack")
+            }
+            Button {
+                showLyricsInfoSheet = true
+            } label: {
+                Label("About These Lyrics", systemImage: "info.circle")
+            }
+            Button {
+                appliedCandidate = nil
+                player.refreshLyrics()
+            } label: {
+                Label("Refresh Lyrics", systemImage: "arrow.clockwise")
+            }
+            Button {
+                isImportingLRC = true
+            } label: {
+                Label("Import .lrc File", systemImage: "doc.badge.plus")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(.system(size: 19, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.68))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
-        .padding(.top, AppSpacing.sm)
-        .padding(.bottom, AppSpacing.xs)
+        .accessibilityLabel("Lyrics options")
+        .accessibilityValue(Text("Text size \(fontSize.displayName)"))
     }
 
     private var sectionPickBar: some View {
@@ -681,7 +662,7 @@ struct LyricsPane: View {
             ZStack(alignment: .bottom) {
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
-                    LazyVStack(alignment: .leading, spacing: AppSpacing.lg) {
+                    LazyVStack(alignment: .leading, spacing: 24) {
                         if let first = lines.first, first.startMs > Self.instrumentalGapThresholdMs {
                             InstrumentalBreakView(isActive: positionMs < first.startMs, reduceMotion: reduceMotion)
                                 .id("instrumental-intro")
@@ -714,7 +695,7 @@ struct LyricsPane: View {
                             .overlay(alignment: .leading) {
                                 if lineIsInSection(index, line: line) {
                                     Capsule()
-                                        .fill(AppTheme.accent)
+                                        .fill(artworkTint)
                                         .frame(width: 3)
                                         .offset(x: -AppSpacing.xs)
                                         .accessibilityHidden(true)
@@ -738,7 +719,6 @@ struct LyricsPane: View {
                     }
                     .padding(.top, 24)
                     .padding(.bottom, 120)
-                    .padding(.trailing, showSingControl ? 64 : 0)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .simultaneousGesture(
@@ -783,7 +763,7 @@ struct LyricsPane: View {
                         .buttonStyle(.plain)
                         .liquidGlass(
                             in: Capsule(),
-                            tint: AppTheme.accent.opacity(0.35),
+                            tint: artworkTint.opacity(0.28),
                             interactive: true
                         )
                         .padding(.bottom, AppSpacing.sm)
@@ -826,16 +806,17 @@ struct LyricsPane: View {
                 return isSearchMatch ? 1.0 : 0.22
             }
             if isActive { return 1.0 }
-            if distanceFromActive == 1 { return isPast ? 0.44 : 0.52 }
-            if distanceFromActive == 2 { return isPast ? 0.28 : 0.34 }
-            return isPast ? 0.18 : 0.24
+            if accessibilityContrast == .increased || isUserScrolling { return 0.72 }
+            if distanceFromActive == 1 { return isPast ? 0.42 : 0.46 }
+            if distanceFromActive == 2 { return isPast ? 0.26 : 0.32 }
+            return isPast ? 0.15 : 0.21
         }()
 
         let blurRadius: CGFloat = {
-            if reduceMotion || hasActiveFilter || isActive { return 0 }
-            if distanceFromActive == 1 { return isPast ? 0.8 : 0.4 }
-            if distanceFromActive == 2 { return 1.2 }
-            return 1.8
+            if reduceMotion || accessibilityContrast == .increased || isUserScrolling || hasActiveFilter || isActive { return 0 }
+            if distanceFromActive == 1 { return 1.35 }
+            if distanceFromActive == 2 { return 2.1 }
+            return 3
         }()
 
         let mainText = translationDisplayMode == .translatedOnly ? (translationText(at: index) ?? line.text) : line.text

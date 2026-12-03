@@ -861,6 +861,39 @@ actor ArtworkColorExtractor {
         return result
     }
 
+    /// A coverage-weighted surface color preserves dominant dark/neutral areas;
+    /// the vivid palette is reserved for small controls and highlights.
+    func surfaceColor(forArtwork urlString: String?) async -> Color? {
+        guard let url = urlString.artworkAt(Art.row) else { return nil }
+        let key = url.absoluteString + "|player-surface"
+        if let cached = cachedColor(for: key) { return cached }
+        guard let image = await ArtworkCache.shared.image(for: url, maxPixelSize: Art.row, priority: .visibleContent) else {
+            return nil
+        }
+        if let existing = inFlight[key] { return await existing.value }
+        let task = Task<Color?, Never> {
+            let color = await Task.detached(priority: .utility) {
+                let pixels = Self.sampledRGBPixels(from: image)
+                guard !pixels.isEmpty else { return nil as UIColor? }
+                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
+                for pixel in pixels {
+                    r += pixel.r
+                    g += pixel.g
+                    b += pixel.b
+                }
+                let count = CGFloat(pixels.count)
+                return UIColor(red: r / count, green: g / count, blue: b / count, alpha: 1)
+            }.value
+            guard let color else { return nil }
+            cache.setObject(color, forKey: key as NSString)
+            return Color(uiColor: color)
+        }
+        inFlight[key] = task
+        let color = await task.value
+        inFlight[key] = nil
+        return color
+    }
+
     /// Secondary/complementary palette color for the same artwork, cached and
     /// persisted under the same key with a "|secondary" suffix, so it shares
     /// the dominant color's in-memory and `ArtworkCache` persistence. Returns

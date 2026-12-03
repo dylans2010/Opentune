@@ -260,6 +260,14 @@ private struct MacQuickPickCard: View {
     let onPlay: () -> Void
 
     @State private var isHovered = false
+    @State private var artworkPalette: (url: URL, color: Color)?
+
+    private var artworkURL: URL? { song.thumbnailUrl.artworkAt(Art.row) }
+
+    private var artworkTint: Color? {
+        guard artworkPalette?.url == artworkURL else { return nil }
+        return artworkPalette?.color
+    }
 
     private var isCurrent: Bool {
         player.currentSong?.videoId == song.videoId
@@ -286,7 +294,7 @@ private struct MacQuickPickCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(song.title)
                     .font(MacType.songTitle)
-                    .foregroundStyle(isCurrent ? MacTheme.textAccent : MacTheme.primaryText)
+                    .foregroundStyle(MacTheme.primaryText)
                     .lineLimit(1)
                 Text(song.artist)
                     .font(MacType.artist)
@@ -302,13 +310,22 @@ private struct MacQuickPickCard: View {
                 } label: {
                     Image(systemName: library.isLiked(song) ? "heart.fill" : "heart")
                         .font(.subheadline)
-                        .foregroundStyle(library.isLiked(song) ? MacTheme.accent : MacTheme.subtle)
+                        .foregroundStyle(library.isLiked(song) ? MacTheme.primaryText : MacTheme.subtle)
                 }
                 .buttonStyle(.plain)
             }
         }
         .padding(MacSpacing.xs)
-        .macGlassCard(cornerRadius: MacRadius.sm, interactive: true)
+        .background(
+            (artworkTint ?? .gray).opacity(artworkTint == nil ? 0.10 : 0.36),
+            in: RoundedRectangle(cornerRadius: MacRadius.sm, style: .continuous)
+        )
+        .macGlassCard(cornerRadius: MacRadius.sm, tint: artworkTint?.opacity(0.46), interactive: true)
+        .task(id: artworkURL) {
+            guard let url = artworkURL, let rgb = await MacArtworkCache.shared.tint(for: url),
+                  !Task.isCancelled else { return }
+            artworkPalette = (url, Color(red: rgb.x, green: rgb.y, blue: rgb.z))
+        }
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
         .onTapGesture {

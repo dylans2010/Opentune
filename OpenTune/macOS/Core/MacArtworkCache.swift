@@ -25,6 +25,41 @@ actor MacArtworkCache {
     private var inFlightImages: [String: Task<NSImage?, Never>] = [:]
     private var inFlightRaw: [String: Task<Data?, Never>] = [:]
 
+    private var artworkTints: [String: SIMD3<Double>] = [:]
+
+    func tint(for url: URL) async -> SIMD3<Double>? {
+        let key = url.absoluteString
+        if let cached = artworkTints[key] { return cached }
+        guard let artwork = await image(for: url, maxPixelSize: Art.row) else { return nil }
+        if let cached = artworkTints[key] { return cached }
+        let tint = await Task.detached(priority: .utility) { Self.sampleTint(artwork) }.value
+        if let tint {
+            if artworkTints.count >= 128, let keyToEvict = artworkTints.keys.first {
+                artworkTints.removeValue(forKey: keyToEvict)
+            }
+            artworkTints[key] = tint
+        }
+        return tint
+    }
+
+    private nonisolated static func sampleTint(_ artwork: NSImage) -> SIMD3<Double>? {
+        guard let source = artwork.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        return pixel.withUnsafeMutableBytes { storage in
+            guard let context = CGContext(
+                data: storage.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+            ) else { return nil }
+            context.interpolationQuality = .high
+            context.draw(source, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            let bytes = storage.bindMemory(to: UInt8.self)
+            let alpha = Double(bytes[3])
+            guard alpha > 0 else { return nil }
+            return SIMD3(Double(bytes[0]) / alpha, Double(bytes[1]) / alpha, Double(bytes[2]) / alpha)
+        }
+    }
+
     init(directory: URL? = nil) {
         let resolved = directory ?? OpenTuneCacheLocations.directory(for: .artwork)
         try? FileManager.default.createDirectory(at: resolved, withIntermediateDirectories: true)

@@ -276,7 +276,18 @@ struct FrequentAccessCell: View {
     var actions: HomeCardActions
     var onSelect: (HomeCardTarget) -> Void
 
-    @State private var tint: Color?
+    @State private var artworkPalette: (url: String, color: Color)?
+
+    private var artworkURL: String? { target.thumbnailUrl ?? target.songs.first?.thumbnailUrl }
+
+    private var artworkTint: Color? {
+        guard artworkPalette?.url == artworkURL else { return nil }
+        return artworkPalette?.color
+    }
+
+    private var cardShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
+    }
 
     var body: some View {
         Button {
@@ -284,7 +295,7 @@ struct FrequentAccessCell: View {
             onSelect(target)
         } label: {
             HStack(spacing: AppSpacing.sm) {
-                Artwork(url: target.thumbnailUrl, size: Art.row, corner: 6)
+                Artwork(url: artworkURL, size: Art.row, corner: 6)
                     .frame(width: 38, height: 38)
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -302,18 +313,19 @@ struct FrequentAccessCell: View {
             .padding(.vertical, 6)
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .liquidGlass(
-                in: RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous),
-                tint: tint.map { AppTheme.adaptiveTint(from: $0) }
-            )
+            .background {
+                cardShape.fill((artworkTint ?? .gray).opacity(artworkTint == nil ? 0.12 : 0.36))
+            }
+            .liquidGlass(in: cardShape, tint: artworkTint?.opacity(0.46))
         }
         .buttonStyle(.plain)
         .homeCardContextMenu(target: target, actions: actions)
         .accessibilityLabel("\(target.title), \(target.subtitle)")
-        .task(id: target.thumbnailUrl) {
-            // Async, cached palette extraction only — never synchronous image
-            // analysis, and never during scroll (the task runs once per URL).
-            tint = await ArtworkColorExtractor.shared.dominantColor(forArtwork: target.thumbnailUrl)
+        .task(id: artworkURL) {
+            guard let url = artworkURL,
+                  let color = await ArtworkColorExtractor.shared.dominantColor(forArtwork: url),
+                  !Task.isCancelled else { return }
+            artworkPalette = (url, color)
         }
     }
 }

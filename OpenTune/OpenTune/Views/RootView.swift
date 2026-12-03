@@ -41,9 +41,15 @@ struct RootView: View {
     @State private var searchFocusToken = 0
     @State private var didRestoreSession = false
     @State private var activeSheet: RootSheet?
+    @State private var playerCover: PlayerCover?
+
+    private enum PlayerCover: String, Identifiable {
+        case nowPlaying, lyrics
+
+        var id: String { rawValue }
+    }
 
     private enum RootSheet: Identifiable {
-        case player(lyrics: Bool)
         case radio(RadioStation)
         case playlist(id: String)
         case transfer(OpenShareCenter.Presentation)
@@ -52,7 +58,6 @@ struct RootView: View {
 
         var id: String {
             switch self {
-            case .player: return "player"
             case .radio(let station): return "radio-\(station.id)"
             case .playlist(let id): return "playlist-\(id)"
             case .transfer(let presentation): return "transfer-\(presentation.id.uuidString)"
@@ -64,6 +69,24 @@ struct RootView: View {
 
     private var activeSheetID: String? { activeSheet?.id }
 
+    private var rootSheetPresentation: Binding<RootSheet?> {
+        Binding(
+            get: { playerCover == nil ? activeSheet : nil },
+            set: { value in
+                if playerCover == nil { activeSheet = value }
+            }
+        )
+    }
+
+    private var playerPairingPresentation: Binding<RootSheet?> {
+        Binding(
+            get: { isPairingSheet(activeSheet) ? activeSheet : nil },
+            set: { value in
+                if isPairingSheet(activeSheet) { activeSheet = value }
+            }
+        )
+    }
+
     init() {
         let raw = UserDefaults.standard.string(forKey: "general.startupTab") ?? AppTab.home.rawValue
         let saved = AppTab(rawValue: raw) ?? .home
@@ -73,8 +96,12 @@ struct RootView: View {
 
     var body: some View {
         tabContent
-            .motionArtworkCovered(activeSheet != nil)
-            .sheet(item: $activeSheet) { sheet in rootSheet(sheet) }
+            .motionArtworkCovered(activeSheet != nil || playerCover != nil)
+            .sheet(item: rootSheetPresentation) { sheet in rootSheet(sheet) }
+            .fullScreenCover(item: $playerCover) { presentation in
+                PlayerView(initialPane: presentation == .lyrics ? .lyrics : .cover)
+                    .sheet(item: playerPairingPresentation) { sheet in rootSheet(sheet) }
+            }
             .onChange(of: openShare.presentation?.id) { _, newID in
                 if newID != nil, let presentation = openShare.presentation {
                     guard activeSheet == nil || isPairingSheet(activeSheet) == false else { return }
@@ -112,10 +139,10 @@ struct RootView: View {
             }
             .preferredColorScheme(resolvedColorScheme)
             .onReceive(NotificationCenter.default.publisher(for: .openTuneShowNowPlaying)) { _ in
-                activeSheet = .player(lyrics: false)
+                if playerCover == nil { playerCover = .nowPlaying }
             }
             .onReceive(NotificationCenter.default.publisher(for: .openTuneShowLyrics)) { _ in
-                activeSheet = .player(lyrics: true)
+                if playerCover == nil { playerCover = .lyrics }
             }
             .onReceive(NotificationCenter.default.publisher(for: .openTuneOpenPlaylist)) { note in
                 guard let id = note.userInfo?["playlistId"] as? String else { return }
@@ -155,7 +182,7 @@ struct RootView: View {
         .tabViewStyle(.sidebarAdaptable)
         .tabViewBottomAccessory {
             FloatingMiniPlayer(
-                openPlayer: { activeSheet = .player(lyrics: false) },
+                openPlayer: { if playerCover == nil { playerCover = .nowPlaying } },
                 openRadio: { station in activeSheet = .radio(station) }
             )
         }
@@ -182,9 +209,6 @@ struct RootView: View {
     @ViewBuilder
     private func rootSheet(_ sheet: RootSheet) -> some View {
         switch sheet {
-        case .player(let lyrics):
-            PlayerView(initialPane: lyrics ? .lyrics : .cover)
-                .presentationDragIndicator(.visible)
         case .radio(let station):
             NavigationStack {
                 RadioNowPlayingView(station: station)
