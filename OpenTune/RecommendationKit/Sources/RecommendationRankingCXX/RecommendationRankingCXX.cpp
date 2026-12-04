@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <numeric>
+#include <unordered_map>
 #include <vector>
 
 namespace {
@@ -46,6 +48,18 @@ double base_score(const double *features, const double *weights, double bias) {
     double score = bias;
     for (size_t i = 0; i < FeatureCount; ++i) score += weights[i] * features[i];
     return score;
+}
+
+struct ScoredRow {
+    double score;
+    size_t row;
+};
+
+// Descending score, ascending input index; the single tie-break rule
+// shared by every ranking path.
+bool ranks_before(const ScoredRow &left, const ScoredRow &right) {
+    if (left.score != right.score) return left.score > right.score;
+    return left.row < right.row;
 }
 
 } // namespace
@@ -123,6 +137,7 @@ RKRankStatus rk_rank_candidates(
     if (feature_matrix == nullptr || ranked_out == nullptr) return RK_RANK_ERR_NULL;
     if (count == 0) return RK_RANK_ERR_EMPTY;
     if (ranked_capacity < count) return RK_RANK_ERR_CAPACITY;
+    if (count > RK_RANK_MAX_CANDIDATES) return RK_RANK_ERR_TOO_LARGE;
     if (!std::isfinite(bias) || !std::isfinite(diversity_weight) || diversity_weight < 0.0) {
         return RK_RANK_ERR_INVALID;
     }
@@ -138,7 +153,7 @@ RKRankStatus rk_rank_candidates(
         return RK_RANK_ERR_INVALID;
     }
 
-    std::vector<double> scores(count);
+    std::vector<ScoredRow> ranked(count);
     for (size_t i = 0; i < count; ++i) {
         double score = base_score(&feature_matrix[i * FeatureCount], active, bias);
         if (confidence != nullptr) {
@@ -147,14 +162,30 @@ RKRankStatus rk_rank_candidates(
             if (c > 1.0) c = 1.0;
             score *= 0.25 + 0.75 * c;
         }
-        scores[i] = score;
+        if (!std::isfinite(score)) score = -std::numeric_limits<double>::infinity();
+        ranked[i] = ScoredRow{score, i};
         if (scores_out != nullptr) scores_out[i] = score;
     }
 
-    std::vector<bool> used(count, false);
-    std::vector<std::pair<uint64_t, int>> artist_repeat;
+    if (diversity_weight <= 0.0 || artist_keys == nullptr) {
+        // No diversity term depends on the result order, so one sort is
+        // enough — no per-position re-scan.
+        std::sort(ranked.begin(), ranked.end(), ranks_before);
+        for (size_t position = 0; position < count; ++position) {
+            ranked_out[position] = (int32_t)ranked[position].row;
+        }
+        return RK_RANK_OK;
+    }
+
+    // Diversity penalty grows with the number of already ranked artists
+    // (and the immediately previous one), so the pass is sequential.
+    // Artist counts live in a hash map: O(1) lookup per candidate
+    // instead of a linear scan over every distinct artist seen so far.
+    std::unordered_map<uint64_t, size_t> artist_repeat;
+    artist_repeat.reserve(count);
     bool has_previous_artist = false;
     uint64_t previous_artist = 0;
+    std::vector<bool> used(count, false);
 
     for (size_t position = 0; position < count; ++position) {
         size_t best = 0;
@@ -162,16 +193,12 @@ RKRankStatus rk_rank_candidates(
         bool found = false;
         for (size_t i = 0; i < count; ++i) {
             if (used[i]) continue;
-            double adjusted = scores[i];
-            if (artist_keys != nullptr && diversity_weight > 0.0) {
+            double adjusted = ranked[i].score;
+            if (std::isfinite(adjusted)) {
                 uint64_t key = artist_keys[i];
                 double repeats = 0.0;
-                for (const auto &entry : artist_repeat) {
-                    if (entry.first == key) {
-                        repeats = (double)entry.second;
-                        break;
-                    }
-                }
+                auto it = artist_repeat.find(key);
+                if (it != artist_repeat.end()) repeats = (double)it->second;
                 double penalty = 0.20 * repeats;
                 if (has_previous_artist && key == previous_artist) penalty += 0.50;
                 adjusted -= diversity_weight * penalty;
@@ -186,19 +213,9 @@ RKRankStatus rk_rank_candidates(
         if (!found) break;
         used[best] = true;
         ranked_out[position] = (int32_t)best;
-        if (artist_keys != nullptr) {
-            previous_artist = artist_keys[best];
-            has_previous_artist = true;
-            bool recorded = false;
-            for (auto &entry : artist_repeat) {
-                if (entry.first == previous_artist) {
-                    entry.second += 1;
-                    recorded = true;
-                    break;
-                }
-            }
-            if (!recorded) artist_repeat.emplace_back(previous_artist, 1);
-        }
+        previous_artist = artist_keys[best];
+        has_previous_artist = true;
+        artist_repeat[previous_artist] += 1;
     }
     return RK_RANK_OK;
 }
@@ -211,32 +228,39 @@ double rk_train_step(
     double learning_rate,
     double l2)
 {
-    if (weights == nullptr || positive == nullptr || negative == nullptr) {
-        return std::numeric_limits<double>::quiet_NaN();
-    }
-    if (!std::isfinite(learning_rate) || learning_rate <= 0.0) {
-        return std::numeric_limits<double>::quiet_NaN();
-    }
-    if (!std::isfinite(l2) || l2 < 0.0) return std::numeric_limits<double>::quiet_NaN();
-    if (!all_finite(weights, FeatureCount)) return std::numeric_limits<double>::quiet_NaN();
-    if (!all_finite(positive, FeatureCount) || !all_finite(negative, FeatureCount)) {
-        return std::numeric_limits<double>::quiet_NaN();
-    }
+    constexpr double invalid = std::numeric_limits<double>::quiet_NaN();
+    if (weights == nullptr || positive == nullptr || negative == nullptr) return invalid;
+    if (!std::isfinite(learning_rate) || learning_rate <= 0.0) return invalid;
+    if (!std::isfinite(l2) || l2 < 0.0) return invalid;
+    if (!all_finite(weights, FeatureCount)) return invalid;
+    if (!all_finite(positive, FeatureCount) || !all_finite(negative, FeatureCount)) return invalid;
 
     double gradient[FeatureCount];
+    double updated[FeatureCount];
     double margin = 0.0;
     for (size_t i = 0; i < FeatureCount; ++i) {
         gradient[i] = positive[i] - negative[i];
         margin += weights[i] * gradient[i];
     }
     double probability = 1.0 / (1.0 + std::exp(-margin));
+    if (!std::isfinite(probability)) return invalid;
     double factor = 1.0 - probability;
-    double current_bias = bias != nullptr ? *bias : 0.0;
     for (size_t i = 0; i < FeatureCount; ++i) {
-        weights[i] += learning_rate * (factor * gradient[i] - l2 * weights[i]);
-        if (!std::isfinite(weights[i])) return std::numeric_limits<double>::quiet_NaN();
+        updated[i] = weights[i] + learning_rate * (factor * gradient[i] - l2 * weights[i]);
+        if (!std::isfinite(updated[i])) return invalid;
     }
-    if (bias != nullptr) *bias = current_bias + learning_rate * (factor - l2 * current_bias);
+
+    // The bias is shared by both sides of the pair, so it cancels out of
+    // the margin: pairwise training has no bias gradient. Only the L2
+    // shrink applies, otherwise the bias ratchets against its clamp.
+    double current_bias = bias != nullptr ? *bias : 0.0;
+    double updated_bias = current_bias * (1.0 - learning_rate * l2);
+    if (!std::isfinite(updated_bias)) updated_bias = current_bias;
+
+    // Commit only after every value is known to be finite, so a failed
+    // step leaves the caller's weights and bias untouched.
+    std::memcpy(weights, updated, sizeof(updated));
+    if (bias != nullptr) *bias = updated_bias;
     return -std::log(std::max(probability, 1e-12));
 }
 
@@ -253,38 +277,53 @@ int32_t rk_topk_cosine(
         return RK_RANK_ERR_NULL;
     }
     if (count == 0 || dims == 0 || k == 0) return RK_RANK_ERR_EMPTY;
+    if (count > RK_RANK_MAX_CANDIDATES || dims > RK_RANK_MAX_DIMS) {
+        return RK_RANK_ERR_TOO_LARGE;
+    }
     if (!all_finite(query, dims)) return RK_RANK_ERR_INVALID;
 
-    std::vector<std::pair<double, size_t>> best;
-    best.reserve(k);
+    double query_norm_squared = 0.0;
+    for (size_t d = 0; d < dims; ++d) query_norm_squared += query[d] * query[d];
+    if (!std::isfinite(query_norm_squared)) return RK_RANK_ERR_INVALID;
+    double query_norm = std::sqrt(query_norm_squared);
+
+    const size_t limit = std::min(k, count);
+    std::vector<ScoredRow> best;
+    best.reserve(limit);
+
     for (size_t row = 0; row < count; ++row) {
         const double *vector = matrix + row * dims;
         if (!all_finite(vector, dims)) return RK_RANK_ERR_INVALID;
+        double dot = 0.0;
+        double norm_squared = 0.0;
+        for (size_t d = 0; d < dims; ++d) {
+            dot += query[d] * vector[d];
+            norm_squared += vector[d] * vector[d];
+        }
+        // A true cosine: a zero-norm vector (or query) has no defined
+        // direction, so it scores 0 rather than its raw dot product.
         double similarity = 0.0;
-        for (size_t d = 0; d < dims; ++d) similarity += query[d] * vector[d];
-        if (best.size() < k) {
-            best.emplace_back(similarity, row);
-            std::sort(best.begin(), best.end(), [](const auto &l, const auto &r) {
-                if (l.first != r.first) return l.first > r.first;
-                return l.second < r.second;
-            });
-        } else if (similarity > best.back().first + 1e-12 ||
-                   (std::fabs(similarity - best.back().first) <= 1e-12 && row < best.back().second)) {
-            best.back() = {similarity, row};
-            std::sort(best.begin(), best.end(), [](const auto &l, const auto &r) {
-                if (l.first != r.first) return l.first > r.first;
-                return l.second < r.second;
-            });
+        if (query_norm > 0.0 && norm_squared > 0.0) {
+            double value = dot / (query_norm * std::sqrt(norm_squared));
+            if (std::isfinite(value)) similarity = std::clamp(value, -1.0, 1.0);
+        }
+        const ScoredRow candidate{similarity, row};
+        if (best.size() < limit) {
+            // Linear insertion into the k-best list: k is a small limit,
+            // so this is O(k) per row and never a re-sort of the whole
+            // list.
+            auto position = std::lower_bound(best.begin(), best.end(), candidate, ranks_before);
+            best.insert(position, candidate);
+        } else if (ranks_before(candidate, best.back())) {
+            auto position = std::lower_bound(best.begin(), best.end(), candidate, ranks_before);
+            best.insert(position, candidate);
+            best.pop_back();
         }
     }
 
-    std::sort(best.begin(), best.end(), [](const auto &l, const auto &r) {
-        if (l.first != r.first) return l.first > r.first;
-        return l.second < r.second;
-    });
     for (size_t i = 0; i < best.size(); ++i) {
-        indices_out[i] = (int32_t)best[i].second;
-        scores_out[i] = best[i].first;
+        indices_out[i] = (int32_t)best[i].row;
+        scores_out[i] = best[i].score;
     }
     return (int32_t)best.size();
 }
@@ -303,7 +342,13 @@ RKRankStatus rk_kmeans(
     }
     if (count == 0 || dims == 0 || k == 0) return RK_RANK_ERR_EMPTY;
     if (k > count) return RK_RANK_ERR_CAPACITY;
+    if (count > RK_RANK_MAX_CANDIDATES || dims > RK_RANK_MAX_DIMS) {
+        return RK_RANK_ERR_TOO_LARGE;
+    }
     if (!all_finite(points, count * dims)) return RK_RANK_ERR_INVALID;
+    // A caller-supplied iteration count is bounded here; an unbounded
+    // `size_t` would otherwise mean an unbounded loop.
+    if (iterations > RK_RANK_MAX_ITERATIONS) iterations = RK_RANK_MAX_ITERATIONS;
 
     auto distance = [&](size_t row, const double *centroid) {
         double sum = 0.0;

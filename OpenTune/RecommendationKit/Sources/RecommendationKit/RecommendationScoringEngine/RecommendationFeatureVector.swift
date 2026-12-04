@@ -27,9 +27,14 @@ public enum ScoringFeature: Int, CaseIterable, Hashable, Sendable {
 /// A numeric description of one candidate under one request. The values
 /// are computed from learned state and real catalog information; every
 /// feature is finite and in its documented range.
-public struct RecommendationFeatureVector: Hashable, Sendable {
+public struct RecommendationFeatureVector: Hashable, Sendable, Codable {
     public static let count = 18
     public var values: [Double]
+
+    /// A zero vector: no evidence yet.
+    public init() {
+        self.init(values: [])
+    }
 
     public init(values: [Double]) {
         if values.count == Self.count {

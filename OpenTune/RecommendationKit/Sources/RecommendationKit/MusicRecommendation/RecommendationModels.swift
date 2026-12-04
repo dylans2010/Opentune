@@ -28,6 +28,10 @@ public struct MusicItem: Hashable, Codable, Sendable, Identifiable {
     public var durationSeconds: Double
     public var isDownloaded: Bool
     public var isLiked: Bool
+    /// The catalog's explicit-content flag. It is carried so a policy
+    /// can filter explicitly explicit material; a catalog that has no
+    /// flag reports false rather than guessing.
+    public var isExplicit: Bool
     public var releaseYear: Int?
 
     public init(
@@ -42,6 +46,7 @@ public struct MusicItem: Hashable, Codable, Sendable, Identifiable {
         durationSeconds: Double = 0,
         isDownloaded: Bool = false,
         isLiked: Bool = false,
+        isExplicit: Bool = false,
         releaseYear: Int? = nil
     ) {
         self.id = id
@@ -55,6 +60,7 @@ public struct MusicItem: Hashable, Codable, Sendable, Identifiable {
         self.durationSeconds = durationSeconds.isFinite ? max(0, durationSeconds) : 0
         self.isDownloaded = isDownloaded
         self.isLiked = isLiked
+        self.isExplicit = isExplicit
         self.releaseYear = releaseYear
     }
 
@@ -167,6 +173,8 @@ public struct RecommendationPolicy: Hashable, Codable, Sendable {
     public var requiresDownloaded: Bool
     public var allowUnfamiliar: Bool
     public var avoidRecentlyRecommended: Bool
+    /// Whether explicit-flagged catalog items may be recommended.
+    public var allowExplicit: Bool
 
     public init(
         objective: RecommendationObjective,
@@ -176,7 +184,8 @@ public struct RecommendationPolicy: Hashable, Codable, Sendable {
         minimumConfidence: Double = 0,
         requiresDownloaded: Bool = false,
         allowUnfamiliar: Bool = true,
-        avoidRecentlyRecommended: Bool = true
+        avoidRecentlyRecommended: Bool = true,
+        allowExplicit: Bool = true
     ) {
         self.objective = objective
         self.limit = max(0, limit)
@@ -186,6 +195,7 @@ public struct RecommendationPolicy: Hashable, Codable, Sendable {
         self.requiresDownloaded = requiresDownloaded
         self.allowUnfamiliar = allowUnfamiliar
         self.avoidRecentlyRecommended = avoidRecentlyRecommended
+        self.allowExplicit = allowExplicit
     }
 }
 
@@ -379,7 +389,7 @@ public struct RecommendationResultBundle: Sendable {
 /// The outcome of one recommendation, as observed by the application.
 /// Only outcomes the app can actually observe are represented, so learning
 /// never guesses what the user did.
-public struct RecommendationFeedback: Hashable, Sendable {
+public struct RecommendationFeedback: Hashable, Sendable, Codable {
     public enum Outcome: String, Codable, Hashable, Sendable, CaseIterable {
         case displayed
         case selected

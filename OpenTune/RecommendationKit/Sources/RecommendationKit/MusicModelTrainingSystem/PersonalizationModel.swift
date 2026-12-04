@@ -13,6 +13,7 @@ public struct PersonalizationModel: Hashable, Codable, Sendable {
     public var trainedExamples: Int
     public var updatedAt: Date
     public var featureVersion: String
+    public var pipelineVersion: Int
 
     public init(
         version: Int = 1,
@@ -21,7 +22,8 @@ public struct PersonalizationModel: Hashable, Codable, Sendable {
         bias: Double = 0,
         trainedExamples: Int = 0,
         updatedAt: Date = Date(),
-        featureVersion: String = "features-v1"
+        featureVersion: String = RecommendationPipeline.featureVersion,
+        pipelineVersion: Int = RecommendationPipeline.pipelineVersion
     ) {
         self.version = max(1, version)
         self.objective = objective
@@ -31,6 +33,7 @@ public struct PersonalizationModel: Hashable, Codable, Sendable {
         self.trainedExamples = max(0, trainedExamples)
         self.updatedAt = updatedAt
         self.featureVersion = featureVersion
+        self.pipelineVersion = pipelineVersion
     }
 
     public init(from decoder: Decoder) throws {
@@ -43,7 +46,10 @@ public struct PersonalizationModel: Hashable, Codable, Sendable {
         bias = decodedBias.isFinite ? decodedBias : 0
         trainedExamples = max(0, try container.decodeIfPresent(Int.self, forKey: .trainedExamples) ?? 0)
         updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? .distantPast
-        featureVersion = try container.decodeIfPresent(String.self, forKey: .featureVersion) ?? "features-v1"
+        featureVersion = try container.decodeIfPresent(String.self, forKey: .featureVersion)
+            ?? RecommendationPipeline.featureVersion
+        pipelineVersion = try container.decodeIfPresent(Int.self, forKey: .pipelineVersion)
+            ?? RecommendationPipeline.pipelineVersion
     }
 
     /// An untrained model using the documented objective defaults.
@@ -56,6 +62,14 @@ public struct PersonalizationModel: Hashable, Codable, Sendable {
         var bias = 0.0
         weights.withUnsafeMutableBufferPointer { buffer in
             rk_default_weights(objective.nativeIdentifier, buffer.baseAddress, &bias)
+        }
+        // `rk_default_weights` reports no status, so its output is
+        // validated instead: a malformed default set falls back to the
+        // documented zero weights rather than an undefined model.
+        if weights.count != RecommendationFeatureVector.count
+            || !weights.allSatisfy(\.isFinite) || !bias.isFinite {
+            weights = [Double](repeating: 0, count: RecommendationFeatureVector.count)
+            bias = 0
         }
         return PersonalizationModel(
             version: version,
@@ -74,11 +88,16 @@ public struct PersonalizationModel: Hashable, Codable, Sendable {
         return value.isFinite ? value : 0
     }
 
-    /// A trained model is only used once it has seen enough real
-    /// examples: fewer than `minimumExamples` returns the untrained
-    /// defaults instead of an under-fitted model.
-    public func usable(minimumExamples: Int = 20) -> PersonalizationModel {
-        trainedExamples >= minimumExamples ? self : .untrained(objective: objective, version: version, updatedAt: updatedAt)
+    /// A trained model is only used once it has seen the same number of
+    /// real examples the trainer requires before training at all, so no
+    /// model is ever trained, version-bumped and persisted while being
+    /// silently ignored at ranking time.
+    public func usable(
+        minimumExamples: Int = MusicModelTrainingSystem.minimumTrainingExamples
+    ) -> PersonalizationModel {
+        trainedExamples >= minimumExamples
+            ? self
+            : .untrained(objective: objective, version: version, updatedAt: updatedAt)
     }
 
     public var checksum: String {

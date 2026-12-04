@@ -26,12 +26,12 @@ public struct GenreIntelligence: Hashable, Sendable {
 }
 
 public enum GenreIntelligenceSystem {
-    /// The catalog's own genre path, split on "/", ">" or ",". A single
-    /// genre is a path of one element: no hierarchy is invented.
+    /// The catalog's own genre path, split on the hierarchy separators
+    /// "/" and ">" only. A comma is part of a genre name ("Rock, Pop"),
+    /// not a hierarchy separator, so it is never split. A single genre
+    /// is a path of one element: no hierarchy is invented.
     public static func path(from genreName: String) -> [String] {
-        let normalized = genreName
-            .replacingOccurrences(of: ">", with: "/")
-            .replacingOccurrences(of: ",", with: "/")
+        let normalized = genreName.replacingOccurrences(of: ">", with: "/")
         return normalized
             .split(separator: "/")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }

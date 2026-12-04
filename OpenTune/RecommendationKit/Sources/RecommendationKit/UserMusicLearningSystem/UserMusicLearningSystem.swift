@@ -24,6 +24,15 @@ public actor UserMusicLearningSystem {
 
     public func snapshot() -> UserMusicProfile { profile }
 
+    /// Records that these recommendations were served, so the
+    /// anti-repetition penalty fires on the next request.
+    public func noteRecommended(_ ids: [String], at date: Date = Date()) {
+        guard !ids.isEmpty else { return }
+        var updated = profile
+        for id in ids { updated.noteRecommended(id, at: date) }
+        profile = updated
+    }
+
     public func replace(_ newProfile: UserMusicProfile) {
         profile = newProfile
         learnedEvents = 0
@@ -45,33 +54,38 @@ public actor UserMusicLearningSystem {
         }
         learnedEventOrder.append(event.id)
         if learnedEventOrder.count > 40_000 {
-            let keep = Set(learnedEventOrder.suffix(20_000))
-            learnedEventIDs = keep
-            learnedEventOrder = Array(keep)
+            // Drop the oldest ids in order. Rebuilding the ring from a Set
+            // scrambled the recency order of every surviving event.
+            learnedEventOrder.removeFirst(learnedEventOrder.count - 20_000)
+            learnedEventIDs = Set(learnedEventOrder)
         }
 
-        // Only reliable evidence may teach; an accidental skip stays
-        // recorded as a skip without becoming a dislike.
+        // Only reliable evidence may teach. An accidental or app-driven
+        // skip is recorded as a skip without becoming a dislike.
         let signals = BehaviorSignalExtractor.signals(for: event).filter(\.reliable)
-        if event.kind == .skipped {
+        if event.kind == .skipped, !BehaviorSignalExtractor.isAccidentalSkip(event) {
             profile.noteSkipped(event.item)
         }
         guard !signals.isEmpty
-            || event.kind == .playbackStarted
             || event.kind == .playbackCompleted
+            || event.kind == .playbackAbandoned
         else {
             rejectedEvents += 1
             return []
         }
 
-        if event.kind == .playbackStarted || event.kind == .playbackCompleted {
+        // A play is counted once per session and track, and only when the
+        // track was actually listened to. A start alone is not a play, so
+        // start + completed cannot double count.
+        let countsPlay = event.kind == .playbackCompleted
+            || (event.kind == .playbackAbandoned && event.listenedSeconds > 0)
+        if countsPlay {
             let key = "\(event.sessionID.uuidString)|\(event.item.id)"
             if countedPlays.insert(key).inserted {
                 countedPlayOrder.append(key)
                 if countedPlayOrder.count > 20_000 {
-                    let keep = Set(countedPlayOrder.suffix(10_000))
-                    countedPlays = keep
-                    countedPlayOrder = Array(keep)
+                    countedPlayOrder.removeFirst(countedPlayOrder.count - 10_000)
+                    countedPlays = Set(countedPlayOrder)
                 }
                 profile.notePlayed(event.item, at: event.occurredAt)
             }

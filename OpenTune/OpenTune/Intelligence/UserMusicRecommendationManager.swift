@@ -9,6 +9,7 @@
 // launch for the local profile. No listening history or learned state is
 // sent anywhere; the package has no network client of its own.
 
+import Combine
 import Foundation
 import OpenTuneCore
 import RecommendationKit
@@ -24,8 +25,8 @@ import SwiftUI
 /// main-actor state it starts from is snapshotted once at launch.
 final class OpenTuneRecommendationCatalog: RecommendationCatalog, @unchecked Sendable {
     private let store: LibraryStore
-    private let downloadedIDs: Set<String>
-    private let likedIDs: Set<String>
+    private var downloadedIDs: Set<String>
+    private var likedIDs: Set<String>
     private var knownSongs: [String: Song] = [:]
     private let lock = NSLock()
     private var songsByItemID: [String: Song] = [:]
@@ -45,6 +46,15 @@ final class OpenTuneRecommendationCatalog: RecommendationCatalog, @unchecked Sen
 
     func song(forID id: String) -> Song? {
         lock.withLock { songsByItemID[id] ?? knownSongs[id] }
+    }
+
+    /// Re-reads the library's liked/downloaded flags so a card never
+    /// shows a flag that was snapshotted at launch.
+    func refreshFlags(downloaded: Set<String>, liked: Set<String>) {
+        lock.withLock {
+            downloadedIDs = downloaded
+            likedIDs = liked
+        }
     }
 
     private func item(for song: Song) -> MusicItem {
@@ -74,6 +84,7 @@ final class OpenTuneRecommendationCatalog: RecommendationCatalog, @unchecked Sen
             durationSeconds: seconds(from: song.durationText),
             isDownloaded: isDownloaded,
             isLiked: isLiked,
+            isExplicit: song.isExplicit == true,
             releaseYear: song.releaseYear
         )
     }
@@ -155,6 +166,24 @@ final class UserMusicRecommendationManager: ObservableObject {
     private var catalog: OpenTuneRecommendationCatalog?
     private var eventTask: Task<Void, Never>?
     private var started = false
+    private weak var library: Library?
+    private var cancellables: Set<AnyCancellable> = []
+    /// The recommendation served for each item, so the player's
+    /// completion or skip can be recorded as that recommendation's
+    /// outcome.
+    private var served: [String: (recommendationID: String, objective: RecommendationKit.RecommendationObjective)] = [:]
+
+    /// One recommendation resolved back to a catalog song, keeping the
+    /// package's identity so a consumer can report what happened to it.
+    struct Recommendation {
+        var song: Song
+        var objective: RecommendationKit.RecommendationObjective
+        var result: RecommendationKit.RecommendationResult
+    }
+
+    /// Whether the package is serving this launch. Consumers use it to
+    /// keep the legacy path while the package has no state.
+    var isEnabled: Bool { system != nil }
 
     private init() {}
 
@@ -166,6 +195,21 @@ final class UserMusicRecommendationManager: ObservableObject {
         started = true
         let adapter = OpenTuneRecommendationCatalog(library: library)
         catalog = adapter
+        self.library = library
+        // Library changes (like, download, import, history clear) are
+        // catalog changes: the result cache must not serve a bundle that
+        // was built against the old catalog.
+        library.objectWillChange
+            .debounce(for: .seconds(2), scheduler: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                adapter.refreshFlags(
+                    downloaded: library.downloadedIds,
+                    liked: library.likedIds
+                )
+                Task { await self.system?.catalogDidChange() }
+            }
+            .store(in: &cancellables)
         let created = RecommendationKit.MusicRecommendationsSystem.make(
             catalog: adapter,
             storage: OpenTuneRecommendationStorage(),
@@ -216,18 +260,51 @@ final class UserMusicRecommendationManager: ObservableObject {
         case .stopped, .replaced:
             kind = .playbackAbandoned
         }
+        // A shuffled/automatic play is not an explicit choice, so the
+        // generic completion signal must not teach as strongly as a chosen
+        // one. The session id is threaded through, so events of one
+        // playback session share one session and transitions are
+        // learnable.
+        let origin: RecommendationKit.ListeningEventOrigin = session.wasShuffled ? .automatic : .user
+        let servedEntry = served.removeValue(forKey: session.song.videoId)
         let event = RecommendationKit.ListeningEvent(
             kind: kind,
             item: item,
-            origin: .user,
+            origin: origin,
             occurredAt: session.endedAt,
             listenedSeconds: listenedSeconds,
-            playbackPositionSeconds: Double(session.startPositionMs) / 1000 + listenedSeconds,
+            playbackPositionSeconds: min(
+                Double(session.startPositionMs) / 1000 + listenedSeconds,
+                trackSeconds
+            ),
             completionRatio: completion,
+            sessionID: session.id,
             source: session.isOffline ? .offline : .library,
             isOffline: session.isOffline
         )
         await system.handle(event)
+
+        // A completed or skipped recommendation teaches through its own
+        // outcome, not only through the listening event.
+        if let servedEntry {
+            let outcome: RecommendationKit.RecommendationFeedback.Outcome
+            switch session.endReason {
+            case .finished: outcome = .completed
+            case .skippedNext, .skippedPrevious: outcome = .skipped
+            case .stopped, .replaced: outcome = .skippedEarly
+            }
+            let version = await system.activeModel(for: servedEntry.objective).version
+            await system.recordFeedback(
+                RecommendationKit.RecommendationFeedback(
+                    recommendationID: servedEntry.recommendationID,
+                    item: item,
+                    objective: servedEntry.objective,
+                    outcome: outcome,
+                    occurredAt: session.endedAt,
+                    modelVersion: version
+                )
+            )
+        }
     }
 
     /// Typed recommendations for one existing consumer. Every returned
@@ -239,6 +316,26 @@ final class UserMusicRecommendationManager: ObservableObject {
         limit: Int? = nil,
         excluding: Set<String> = []
     ) async -> [Song] {
+        await recommendationResults(
+            for: consumer,
+            seed: seed,
+            context: context,
+            limit: limit,
+            excluding: excluding
+        ).map(\.song)
+    }
+
+    /// Typed recommendations for one consumer: each entry keeps the
+    /// package's result (id, score, confidence, explanation, model
+    /// version) so the consumer can report the outcome and the learning
+    /// loop can be closed.
+    func recommendationResults(
+        for consumer: RecommendationKit.RecommendationConsumer,
+        seed: Song? = nil,
+        context: RecommendationKit.RecommendationContextSnapshot = RecommendationKit.RecommendationContextSnapshot(source: .library),
+        limit: Int? = nil,
+        excluding: Set<String> = []
+    ) async -> [Recommendation] {
         guard let system, let catalog else { return [] }
         let defaultPolicy = consumer.defaultPolicy
         let policy = limit.map {
@@ -264,7 +361,13 @@ final class UserMusicRecommendationManager: ObservableObject {
             excludedItemIDs: excluding
         )
         let bundle = await system.recommend(request)
-        return bundle.results.compactMap { catalog.song(forID: $0.item.id) }
+        for result in bundle.results {
+            served[result.item.id] = (result.recommendationID, bundle.objective)
+        }
+        return bundle.results.compactMap { result in
+            guard let song = catalog.song(forID: result.item.id) else { return nil }
+            return Recommendation(song: song, objective: bundle.objective, result: result)
+        }
     }
 
     /// Records an observed outcome (selected, completed, skipped,
@@ -276,15 +379,19 @@ final class UserMusicRecommendationManager: ObservableObject {
         outcome: RecommendationKit.RecommendationFeedback.Outcome
     ) async {
         guard let system else { return }
+        // The model version that actually ranked the recommendation, so
+        // stale feedback is detectable instead of being attributed to 0.
+        let modelVersion = await system.activeModel(for: objective).version
         let feedback = RecommendationKit.RecommendationFeedback(
             recommendationID: recommendationID,
             item: OpenTuneRecommendationCatalog.item(for: item),
             objective: objective,
             outcome: outcome,
-            modelVersion: 0
+            modelVersion: modelVersion
         )
+        // No per-outcome full-profile flush here: the profile is flushed
+        // in batch on background (see `OpenTuneApp`), not per interaction.
         await system.recordFeedback(feedback)
-        await system.flush()
     }
 
     func flush() async {

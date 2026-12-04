@@ -64,7 +64,10 @@ public actor RecommendationDiagnosticsSystem {
         snapshot.learnEvents += 1
     }
 
-    public func recordTrainingPass() {
+    /// Counts a training pass. A pass that found nothing to train (no
+    /// examples, no change) must not be counted as training.
+    public func recordTrainingPass(didTrain: Bool = true) {
+        guard didTrain else { return }
         snapshot.trainingPasses += 1
     }
 

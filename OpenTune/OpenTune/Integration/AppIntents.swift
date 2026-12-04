@@ -25,7 +25,6 @@ final class AppPlaybackBridge: PlaybackControlling {
         self.player = player
         self.library = library
         PlaybackControlRegistry.controller = self
-        WidgetSnapshotPublisher.shared.attach(player: player, library: library)
 
         cancellables.removeAll()
         library.$playlists
@@ -38,21 +37,19 @@ final class AppPlaybackBridge: PlaybackControlling {
             .store(in: &cancellables)
     }
 
-    func syncWidgetSnapshot() {
-        WidgetSnapshotPublisher.shared.scheduleUpdate()
-    }
+    /// The widget snapshot publisher was removed with the widget
+    /// extension; the protocol hook stays for the playback intents.
+    func syncWidgetSnapshot() {}
 
     func togglePlayback() -> Bool {
         guard let player, player.current != nil else { return false }
         player.toggle()
-        WidgetSnapshotPublisher.shared.publishNow()
         return true
     }
 
     func pausePlayback() -> Bool {
         guard let player else { return false }
         player.pause()
-        WidgetSnapshotPublisher.shared.publishNow()
         return true
     }
 
@@ -61,21 +58,18 @@ final class AppPlaybackBridge: PlaybackControlling {
         if !player.isPlaying {
             player.toggle()
         }
-        WidgetSnapshotPublisher.shared.publishNow()
         return true
     }
 
     func nextTrack() -> Bool {
         guard let player, player.current != nil else { return false }
         player.next()
-        WidgetSnapshotPublisher.shared.publishNow()
         return true
     }
 
     func previousTrack() -> Bool {
         guard let player, player.current != nil else { return false }
         player.previous()
-        WidgetSnapshotPublisher.shared.publishNow()
         return true
     }
 

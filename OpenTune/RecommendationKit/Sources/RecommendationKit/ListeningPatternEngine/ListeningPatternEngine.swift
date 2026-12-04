@@ -45,16 +45,23 @@ public actor ListeningPatternEngine {
         var lastAt: Date
     }
 
+    private struct SessionEntry {
+        var artist: String
+        var at: Date
+    }
+
     private var coOccurrences: [String: Counter] = [:]
     private var replays: [String: Counter] = [:]
     private var hourRoutines: [String: Counter] = [:]
-    private var lastSessionArtist: [UUID: String] = [:]
+    private var lastSessionArtist: [UUID: SessionEntry] = [:]
     private var processed: Set<UUID> = []
     private var processedOrder: [UUID] = []
     private let minimumObservations: Int
+    private let observationHalfLife: TimeInterval
 
-    public init(minimumObservations: Int = 3) {
+    public init(minimumObservations: Int = 3, observationHalfLife: TimeInterval = 60 * 86_400) {
         self.minimumObservations = max(2, minimumObservations)
+        self.observationHalfLife = observationHalfLife > 0 ? observationHalfLife : 60 * 86_400
     }
 
     /// Adds the event's evidence. Duplicate events are ignored.
@@ -71,13 +78,18 @@ public actor ListeningPatternEngine {
         let artist = event.item.artistKey
         guard !artist.isEmpty else { return }
 
-        if let previous = lastSessionArtist[event.sessionID], previous != artist {
-            increment(&coOccurrences, key: "\(previous)|\(artist)", at: event.occurredAt)
-            increment(&coOccurrences, key: "\(artist)|\(previous)", at: event.occurredAt)
+        if let previous = lastSessionArtist[event.sessionID], previous.artist != artist {
+            increment(&coOccurrences, key: "\(previous.artist)|\(artist)", at: event.occurredAt)
+            increment(&coOccurrences, key: "\(artist)|\(previous.artist)", at: event.occurredAt)
         }
-        lastSessionArtist[event.sessionID] = artist
+        lastSessionArtist[event.sessionID] = SessionEntry(artist: artist, at: event.occurredAt)
         if lastSessionArtist.count > 128 {
-            lastSessionArtist.removeAll(keepingCapacity: true)
+            // Evict the oldest quarter instead of every session: a long
+            // listen must not lose all of its session state.
+            let excess = lastSessionArtist.count - 128
+            for key in lastSessionArtist.sorted(by: { $0.value.at < $1.value.at }).prefix(excess).map({ $0.key }) {
+                lastSessionArtist.removeValue(forKey: key)
+            }
         }
 
         if event.completionRatio >= 0.9 || event.kind == .playbackCompleted {
@@ -105,12 +117,22 @@ public actor ListeningPatternEngine {
         }
     }
 
-    private func patterns(from map: [String: Counter], kind: ListeningPattern.Kind) -> [ListeningPattern] {
+    /// A true half-life decay on the evidence: a pattern observed months
+    /// ago is weaker than one observed yesterday, so a stale routine stops
+    /// passing the observation floor on its own.
+    private func decayed(_ counter: Counter, now: Date) -> Double {
+        let elapsed = now.timeIntervalSince(counter.lastAt)
+        guard elapsed > 0 else { return Double(counter.count) }
+        return Double(counter.count) * pow(0.5, elapsed / observationHalfLife)
+    }
+
+    private func patterns(from map: [String: Counter], kind: ListeningPattern.Kind, now: Date) -> [ListeningPattern] {
         map.compactMap { entry in
-            guard entry.value.count >= minimumObservations else { return nil }
+            let decayedCount = decayed(entry.value, now: now)
+            guard decayedCount >= Double(minimumObservations) else { return nil }
             let parts = entry.key.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
             guard parts.count == 2 else { return nil }
-            let confidence = AffinityMath.confidence(observations: Double(entry.value.count), mass: 4)
+            let confidence = AffinityMath.confidence(observations: decayedCount, mass: 4)
             return ListeningPattern(
                 kind: kind,
                 key: String(parts[0]),
@@ -122,10 +144,11 @@ public actor ListeningPatternEngine {
         }
     }
 
-    /// Every pattern with enough observations, most confident first.
-    public func patterns(limit: Int = 100) -> [ListeningPattern] {
-        var all = patterns(from: coOccurrences, kind: .artistCoOccurrence)
-        all += patterns(from: replays, kind: .trackReplay).map {
+    /// Every pattern with enough (decayed) observations, most confident
+    /// first.
+    public func patterns(limit: Int = 100, now: Date = Date()) -> [ListeningPattern] {
+        var all = patterns(from: coOccurrences, kind: .artistCoOccurrence, now: now)
+        all += patterns(from: replays, kind: .trackReplay, now: now).map {
             ListeningPattern(
                 kind: .trackReplay,
                 key: $0.key,
@@ -135,7 +158,7 @@ public actor ListeningPatternEngine {
                 lastObservedAt: $0.lastObservedAt
             )
         }
-        all += patterns(from: hourRoutines, kind: .hourRoutine)
+        all += patterns(from: hourRoutines, kind: .hourRoutine, now: now)
         return all
             .sorted {
                 if $0.confidence != $1.confidence { return $0.confidence > $1.confidence }
@@ -146,17 +169,18 @@ public actor ListeningPatternEngine {
     }
 
     /// Artists that this user tends to play right after `artist`.
-    public func successors(of artist: String, limit: Int = 10) -> [ListeningPattern] {
+    public func successors(of artist: String, limit: Int = 10, now: Date = Date()) -> [ListeningPattern] {
         coOccurrences.compactMap { entry -> ListeningPattern? in
             let parts = entry.key.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
             guard parts.count == 2, String(parts[0]) == artist else { return nil }
-            guard entry.value.count >= minimumObservations else { return nil }
+            let decayedCount = decayed(entry.value, now: now)
+            guard decayedCount >= Double(minimumObservations) else { return nil }
             return ListeningPattern(
                 kind: .artistCoOccurrence,
                 key: artist,
                 partner: String(parts[1]),
                 observations: entry.value.count,
-                confidence: AffinityMath.confidence(observations: Double(entry.value.count), mass: 4),
+                confidence: AffinityMath.confidence(observations: decayedCount, mass: 4),
                 lastObservedAt: entry.value.lastAt
             )
         }
@@ -165,10 +189,11 @@ public actor ListeningPatternEngine {
         .map { $0 }
     }
 
-    /// How strongly this user replays the track (0...1).
-    public func replayStrength(for trackID: String) -> Double {
+    /// How strongly this user replays the track (0...1), with the
+    /// evidence decayed by its half-life.
+    public func replayStrength(for trackID: String, now: Date = Date()) -> Double {
         guard let counter = replays[trackID] else { return 0 }
-        return AffinityMath.confidence(observations: Double(counter.count), mass: 3)
+        return AffinityMath.confidence(observations: decayed(counter, now: now), mass: 3)
     }
 
     public func reset() {

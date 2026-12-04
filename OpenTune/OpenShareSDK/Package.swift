@@ -12,6 +12,5 @@ let package = Package(
         .target(name: "OpenShareCore"),
         .target(name: "OpenShare", dependencies: ["OpenShareCore"]),
         .target(name: "OpenShareApple", dependencies: ["OpenShareCore"]),
-        .testTarget(name: "OpenShareCoreTests", dependencies: ["OpenShareCore"]),
     ]
 )

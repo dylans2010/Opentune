@@ -1,5 +1,14 @@
 import OpenTuneCore
+import RecommendationKit
 import SwiftUI
+
+/// One Quick Picks card that came from RecommendationKit, with the
+/// package identity needed to report what the user did with it.
+struct KitQuickPickOutcome {
+    var recommendationID: String
+    var song: Song
+    var objective: RecommendationKit.RecommendationObjective
+}
 
 struct HomeView: View {
     @PlayerHandle private var player
@@ -13,6 +22,8 @@ struct HomeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .subheadline) private var recentCardWidth: CGFloat = 150
 
+    @State private var kitQuickPicks: [FrequentHomeItem] = []
+    @State private var kitOutcomes: [String: KitQuickPickOutcome] = [:]
     @State private var shelves: [HomeShelf] = []
     @State private var continuation: String?
     @State private var loading = false
@@ -255,7 +266,8 @@ struct HomeView: View {
             userChoices.activate(library: library)
             if let cachedPredictions = await PredictiveHomeCache.load() {
                 predictions = cachedPredictions.suggestions
-                frequentItems = cachedPredictions.frequent
+                await loadKitQuickPicks()
+                frequentItems = kitQuickPicks + cachedPredictions.frequent
                 prominentSuggestionId = cachedPredictions.suggestions.first?.id
                 lastPredictionRefresh = cachedPredictions.generatedAt
                 recomputeLocalShelves()
@@ -454,9 +466,10 @@ struct HomeView: View {
         guard !Task.isCancelled, generation == predictionGeneration else { return }
         await PredictiveHomeCache.save(payload)
         lastPredictionRefresh = now
+        await loadKitQuickPicks()
         let apply = {
             self.predictions = payload.suggestions
-            self.frequentItems = payload.frequent
+            self.frequentItems = self.kitQuickPicks + payload.frequent
             if let prominent = self.prominentSuggestionId,
                !payload.suggestions.contains(where: { $0.id == prominent }) {
                 self.prominentSuggestionId = payload.suggestions.first?.id
@@ -483,7 +496,72 @@ struct HomeView: View {
         )
     }
 
+    /// Quick Picks served by RecommendationKit, behind the engine's own
+    /// cards: opening a Kit card reports the outcome that closes the
+    /// learning loop, and empty Kit results leave the grid unchanged.
+    private func loadKitQuickPicks() async {
+        guard UserMusicRecommendationManager.shared.isEnabled else {
+            kitQuickPicks = []
+            kitOutcomes = [:]
+            return
+        }
+        let results = await UserMusicRecommendationManager.shared.recommendationResults(
+            for: .quickPicks,
+            limit: 8
+        )
+        guard !results.isEmpty else {
+            kitQuickPicks = []
+            kitOutcomes = [:]
+            return
+        }
+        var cards: [FrequentHomeItem] = []
+        var outcomes: [String: KitQuickPickOutcome] = [:]
+        var seenAlbums = Set<String>()
+        var seenArtists = Set<String>()
+        for entry in results {
+            let song = entry.song
+            let albumKey = (song.albumId.flatMap { $0.isEmpty ? nil : $0 })
+                ?? (song.albumName.flatMap { $0.isEmpty ? nil : $0 })
+            guard let albumKey else { continue }
+            let artistKey = MusicMemorySnapshot.artistKey(for: song)
+            guard artistKey.isEmpty || seenArtists.insert(artistKey).inserted else { continue }
+            guard seenAlbums.insert(albumKey).inserted else { continue }
+            let songs = results.map(\.song).filter { candidate in
+                ((candidate.albumId.flatMap { $0.isEmpty ? nil : $0 })
+                    ?? (candidate.albumName.flatMap { $0.isEmpty ? nil : $0 })) == albumKey
+            }
+            let id = "kit:album:\(albumKey)"
+            cards.append(FrequentHomeItem(
+                id: id,
+                kind: .album,
+                title: (song.albumName.flatMap { $0.isEmpty ? nil : $0 }) ?? song.title,
+                subtitle: song.artist,
+                thumbnailUrl: song.thumbnailUrl,
+                browseId: song.albumId,
+                songs: songs,
+                score: entry.result.score
+            ))
+            outcomes[id] = KitQuickPickOutcome(
+                recommendationID: entry.result.recommendationID,
+                song: song,
+                objective: entry.objective
+            )
+        }
+        kitQuickPicks = cards
+        kitOutcomes = outcomes
+    }
+
     private func openCard(_ target: HomeCardTarget) {
+        if let picked = kitOutcomes[target.id] {
+            Task {
+                await UserMusicRecommendationManager.shared.recordOutcome(
+                    recommendationID: picked.recommendationID,
+                    item: picked.song,
+                    objective: picked.objective,
+                    outcome: .selected
+                )
+            }
+        }
         switch target.kind {
         case .song:
             if let song = target.songs.first { player.play([song]) }

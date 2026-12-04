@@ -15,15 +15,21 @@ public actor IndividualPersonalizationSystem {
     public private(set) var activeScope: Scope
     private let storage: any RecommendationStorageLocation
     private let logger: any RecommendationLogger
+    /// The durable store that must point at the active scope's file, so
+    /// switching scopes reloads that scope instead of keeping the previous
+    /// scope's learning live.
+    private let persistence: RecommendationPersistenceSystem?
 
     public init(
         scopeIdentifier: String = "default",
         storage: any RecommendationStorageLocation,
-        logger: any RecommendationLogger = NoRecommendationLogger()
+        logger: any RecommendationLogger = NoRecommendationLogger(),
+        persistence: RecommendationPersistenceSystem? = nil
     ) {
         activeScope = Scope(identifier: scopeIdentifier)
         self.storage = storage
         self.logger = logger
+        self.persistence = persistence
     }
 
     /// Scope identifiers become directory names: only lowercase letters,
@@ -45,11 +51,18 @@ public actor IndividualPersonalizationSystem {
         return result.isEmpty ? "default" : String(result.prefix(64))
     }
 
-    public func activate(_ scope: Scope) {
-        guard scope != activeScope else { return }
+    public func activate(_ scope: Scope) async {
+        guard scope != activeScope else {
+            await persistence?.selectScope(scope.identifier)
+            return
+        }
         activeScope = scope
-        logger.log("isolation", "activated a personalization scope")
+        await persistence?.selectScope(scope.identifier)
+        logger.log("isolation", "activated a personalization scope; its state is reloaded")
     }
+
+    /// The scope every unscoped persistence call should read and write.
+    public func currentScopeIdentifier() -> String { activeScope.identifier }
 
     public func persistentRoot(for scope: Scope) -> URL {
         storage.persistentRoot
@@ -62,6 +75,7 @@ public actor IndividualPersonalizationSystem {
 
     public func resetActiveScope() {
         try? FileManager.default.removeItem(at: activePersistentRoot)
+        logger.log("isolation", "reset the active personalization scope")
     }
 
     /// Every scope directory that currently holds data (used by the

@@ -2,8 +2,9 @@ import Foundation
 import RecommendationNative
 
 /// Numeric features derived only from metadata the catalog actually
-/// provides. `presence` records which values are real, so a missing
-/// genre or duration is never replaced by a fabricated value.
+/// provides. `has...` flags record which values are real, so a missing
+/// genre, duration, tempo or energy is never confused with a measured
+/// zero.
 public struct TrackFeatures: Hashable, Codable, Sendable {
     public var durationSeconds: Double
     public var tempoBucket: Double
@@ -16,6 +17,8 @@ public struct TrackFeatures: Hashable, Codable, Sendable {
     public var hasAlbum: Bool
     public var hasDuration: Bool
     public var hasReleaseYear: Bool
+    public var hasTempo: Bool
+    public var hasEnergy: Bool
 
     public init(
         durationSeconds: Double = 0,
@@ -28,7 +31,9 @@ public struct TrackFeatures: Hashable, Codable, Sendable {
         hasArtist: Bool = false,
         hasAlbum: Bool = false,
         hasDuration: Bool = false,
-        hasReleaseYear: Bool = false
+        hasReleaseYear: Bool = false,
+        hasTempo: Bool = false,
+        hasEnergy: Bool = false
     ) {
         self.durationSeconds = durationSeconds.isFinite ? max(0, durationSeconds) : 0
         self.tempoBucket = tempoBucket.isFinite ? min(max(tempoBucket, 0), 1) : 0
@@ -41,16 +46,19 @@ public struct TrackFeatures: Hashable, Codable, Sendable {
         self.hasAlbum = hasAlbum
         self.hasDuration = hasDuration
         self.hasReleaseYear = hasReleaseYear
+        self.hasTempo = hasTempo
+        self.hasEnergy = hasEnergy
     }
 
+    /// Content features only: library state (downloaded/liked) is kept as
+    /// its own flags and never mixed into a "content" vector, so library
+    /// state cannot masquerade as an acoustic similarity.
     public var vector: [Double] {
         [
             hasDuration ? min(1, durationSeconds / 600) : 0,
-            tempoBucket,
-            energyBucket,
+            hasTempo ? tempoBucket : 0,
+            hasEnergy ? energyBucket : 0,
             hasReleaseYear ? decade : 0,
-            isDownloaded ? 1 : 0,
-            isLiked ? 1 : 0,
             hasGenre ? 1 : 0,
             hasArtist ? 1 : 0,
             hasAlbum ? 1 : 0,
@@ -71,11 +79,22 @@ public enum MusicFeatureExtractionEngine {
         let decade = item.releaseYear.map { min(1, max(0, (Double($0) - 1950) / 80)) } ?? 0
         var tempo = 0.0
         var energy = 0.0
+        var hasTempo = false
+        var hasEnergy = false
         if let analysis, analysis.analyzed_frames > 0 {
             if analysis.tempo_bpm > 0 {
                 tempo = min(1, max(0, (analysis.tempo_bpm - 50) / 150))
+                hasTempo = true
             }
-            energy = min(1, max(0, analysis.rms * 3 + analysis.spectral_flux))
+            // Spectral flux is a frame-to-frame change, so it is unbounded
+            // in principle. It is mapped into [0, 1) before it is added to
+            // the RMS term; otherwise any non-silent track saturates the
+            // energy bucket at 1.0.
+            let flux = max(0, analysis.spectral_flux)
+            let normalizedFlux = flux / (1 + flux)
+            let rms = min(1, max(0, analysis.rms))
+            energy = min(1, max(0, rms + normalizedFlux * 0.5))
+            hasEnergy = true
         }
         return TrackFeatures(
             durationSeconds: item.durationSeconds,
@@ -88,7 +107,9 @@ public enum MusicFeatureExtractionEngine {
             hasArtist: item.artistKey.isEmpty == false,
             hasAlbum: item.albumKey.isEmpty == false,
             hasDuration: durationKnown,
-            hasReleaseYear: releaseKnown
+            hasReleaseYear: releaseKnown,
+            hasTempo: hasTempo,
+            hasEnergy: hasEnergy
         )
     }
 

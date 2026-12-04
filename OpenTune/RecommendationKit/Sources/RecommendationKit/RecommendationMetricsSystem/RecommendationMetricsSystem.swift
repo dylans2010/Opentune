@@ -5,11 +5,14 @@ import Foundation
 /// never extrapolate a metric from missing data.
 public enum RecommendationMetricsSystem {
     /// Precision@k for a ranked list of relevance labels (1 = relevant).
+    /// The standard denominator is `k`, so a list shorter than `k`
+    /// counts its missing slots as irrelevant instead of inflating the
+    /// metric.
     public static func precisionAtK(_ ranked: [Double], k: Int) -> Double {
         guard k > 0, !ranked.isEmpty else { return 0 }
         let slice = ranked.prefix(k)
         guard !slice.isEmpty else { return 0 }
-        return slice.reduce(0, +) / Double(max(1, min(k, ranked.count)))
+        return slice.reduce(0, +) / Double(k)
     }
 
     /// Recall@k: relevant items found in the top k over all relevant

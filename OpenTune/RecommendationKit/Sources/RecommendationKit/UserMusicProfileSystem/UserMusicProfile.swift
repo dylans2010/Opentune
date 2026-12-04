@@ -135,11 +135,25 @@ public struct UserMusicProfile: Codable, Hashable, Sendable {
         if lastPlayed.count > 5_000 {
             lastPlayed = lastPlayed.filter { date.timeIntervalSince($0.value) < 180 * 86_400 }
         }
+        if playCounts.count > 20_000 {
+            // Keep the most-played tracks; play counts are bounded like the
+            // affinity tables so one profile cannot grow without limit.
+            let kept = playCounts.sorted { $0.value > $1.value }.prefix(10_000)
+            playCounts = Dictionary(uniqueKeysWithValues: kept.map { ($0.key, $0.value) })
+        }
     }
 
     public mutating func noteSkipped(_ item: MusicItem) {
         skipCounts[item.id, default: 0] += 1
-        if skipCounts.count > 5_000 { skipCounts.removeAll(keepingCapacity: true) }
+        if skipCounts.count > 5_000 {
+            // Drop one-off skips first, then keep the most-skipped tracks.
+            // Never wipe the whole table: that erased the user's history.
+            skipCounts = skipCounts.filter { $0.value > 1 }
+            if skipCounts.count > 5_000 {
+                let kept = skipCounts.sorted { $0.value > $1.value }.prefix(4_000)
+                skipCounts = Dictionary(uniqueKeysWithValues: kept.map { ($0.key, $0.value) })
+            }
+        }
     }
 
     /// Bumps the revision and timestamp after any change.

@@ -19,6 +19,13 @@ public actor MusicModelTrainingSystem {
     private var trainingTask: Task<Void, Never>?
     public private(set) var lastReport: TrainingReport?
     public private(set) var isTraining = false
+    /// Optional quality gate: when set, a pass is registered only when it
+    /// returns true, so a worsening update is never deployed. Nil keeps
+    /// the documented behaviour (register on a meaningful change) until
+    /// the evaluation pipeline can supply a holdout comparison.
+    public var activationGate: (@Sendable (TrainingReport) -> Bool)?
+    private var isScheduled = false
+    private var scheduledAt: Date?
 
     public init(
         feedback: RecommendationFeedbackSystem,
@@ -55,7 +62,7 @@ public actor MusicModelTrainingSystem {
             if let best = ModelVersioningSystem.best(
                 in: models.filter { $0.objective == model.objective },
                 objective: model.objective,
-                featureVersion: model.featureVersion
+                featureVersion: RecommendationPipeline.featureVersion
             ) {
                 _ = await registry.register(best, activating: false)
                 active[model.objective] = best
@@ -64,9 +71,9 @@ public actor MusicModelTrainingSystem {
     }
 
     /// Schedules a training pass. Repeated calls coalesce into one
-    /// in-flight task instead of spawning parallel trainers.
+    /// in-flight pass instead of spawning parallel trainers.
     public func scheduleTraining(objectives: [RecommendationObjective]? = nil) {
-        guard trainingTask == nil else { return }
+        guard reserveSchedulingSlot() else { return }
         let slogger = logger
         trainingTask = Task(priority: .utility) { [weak self] in
             guard let self else { return }
@@ -77,8 +84,17 @@ public actor MusicModelTrainingSystem {
 
     /// Runs one bounded training pass immediately.
     public func trainNow(objectives: [RecommendationObjective]? = nil) async {
+        // Re-entry guard lives inside the actor, not only in the
+        // scheduling wrappers, so a second caller cannot start a
+        // concurrent pass over the same models.
+        guard !isTraining else { return }
         isTraining = true
-        defer { isTraining = false; trainingTask = nil }
+        defer {
+            isTraining = false
+            trainingTask = nil
+            isScheduled = false
+            scheduledAt = nil
+        }
         let records = await feedback.trainingRecords(limit: 5_000)
         let targets = objectives ?? Array(Set(records.map(\.feedback.objective)))
         guard !targets.isEmpty else { return }
@@ -102,6 +118,10 @@ public actor MusicModelTrainingSystem {
             )
             guard !report.cancelled, report.changeMagnitude > 1e-6 else { continue }
 
+            if let activationGate, !activationGate(report) {
+                logger.log("training", "pass rejected by the activation gate for \(objective.rawValue)")
+                continue
+            }
             let compatibility = await registry.register(model, activating: true)
             guard compatibility == .compatible else {
                 logger.log("training", "rejected incompatible model: \(compatibility.rawValue)")
@@ -115,17 +135,38 @@ public actor MusicModelTrainingSystem {
     }
 
     /// Runs training through the injected scheduler so it respects
-    /// playback and thermal/energy conditions.
+    /// playback and thermal/energy conditions. Exactly one pass is
+    /// scheduled per trigger: the scheduler is the only invocation path.
     public func scheduleTrainingRespectingResources(objectives: [RecommendationObjective]? = nil) {
-        guard trainingTask == nil else { return }
-        let slogger = logger
-        trainingTask = Task(priority: .utility) { [weak self] in
-            guard let self else { return }
-            await self.trainNow(objectives: objectives)
-            slogger.log("training", "scheduled pass finished")
-        }
+        guard reserveSchedulingSlot() else { return }
         scheduler.schedule { [weak self] in
             await self?.trainNow(objectives: objectives)
         }
+    }
+
+    /// Removes every in-memory model and pending pass. The delete path
+    /// calls this so a later flush cannot resurrect models a user asked
+    /// to delete.
+    public func purge() async {
+        trainingTask?.cancel()
+        trainingTask = nil
+        active.removeAll()
+        lastReport = nil
+        isTraining = false
+        isScheduled = false
+        scheduledAt = nil
+    }
+
+    /// Reserves the single scheduling slot, resetting a stale reservation
+    /// whose scheduler never ran the work.
+    private func reserveSchedulingSlot() -> Bool {
+        if isTraining { return false }
+        if isScheduled {
+            let age = scheduledAt.map { Date().timeIntervalSince($0) } ?? .infinity
+            guard age > 120 else { return false }
+        }
+        isScheduled = true
+        scheduledAt = Date()
+        return true
     }
 }

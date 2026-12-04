@@ -36,8 +36,6 @@ public actor RecommendationOrchestrator {
     private let explanationEngine: RecommendationExplanationEngine
     private let inference: OnDeviceInferenceEngine
 
-    private var featureVectors: [String: RecommendationFeatureVector] = [:]
-    private var featureOrder: [String] = []
     private var catalogGeneration = 0
     private var started = false
 
@@ -54,17 +52,18 @@ public actor RecommendationOrchestrator {
         self.storage = storage
         self.logger = logger
 
+        let persistence = RecommendationPersistenceSystem(storage: storage, logger: logger)
         let scope = IndividualPersonalizationSystem(
             scopeIdentifier: scopeIdentifier,
             storage: storage,
-            logger: logger
+            logger: logger,
+            persistence: persistence
         )
         let learning = UserMusicLearningSystem()
         let patterns = ListeningPatternEngine()
         let sequence = MusicSequencePredictionEngine()
         let feedback = RecommendationFeedbackSystem()
         let registry = RecommendationModelRegistry()
-        let persistence = RecommendationPersistenceSystem(storage: storage, logger: logger)
         let diagnostics = RecommendationDiagnosticsSystem()
         let training = MusicModelTrainingSystem(
             feedback: feedback,
@@ -113,11 +112,18 @@ public actor RecommendationOrchestrator {
     public func start() async {
         guard !started else { return }
         started = true
+        // The durable store points at the active scope before anything
+        // is read, so the first launch never targets the legacy,
+        // scope-less file.
+        await scope.activate(scope.activeScope)
         guard let snapshot = await persistence.load() else {
             logger.log("orchestrator", "no persisted learning state")
             return
         }
         await learning.replace(snapshot.profile)
+        if let persistedFeedback = snapshot.feedback {
+            await feedback.restore(persistedFeedback)
+        }
         await training.restore(from: snapshot.models)
         logger.log("orchestrator", "restored learning state v\(snapshot.schemaVersion)")
     }
@@ -157,6 +163,22 @@ public actor RecommendationOrchestrator {
             modelVersion: version,
             catalogGeneration: catalogGeneration
         ) {
+            // A cached bundle was displayed too: it must be registered
+            // as displayed (with its features) or no outcome can ever be
+            // recorded for it. The vectors are recomputed from the same
+            // deterministic feature path the first request used.
+            for result in cached.results {
+                let candidate = RecommendationCandidate(item: result.item, sources: [])
+                let candidateSignals = await signals(for: candidate, request: request, profile: profile)
+                let vector = scoring.features(
+                    for: result.item,
+                    request: request,
+                    profile: profile,
+                    signals: candidateSignals,
+                    now: request.context.date
+                )
+                await feedback.noteDisplayed(result, features: vector)
+            }
             await diagnostics.recordBundle(
                 candidateCount: cached.results.count,
                 resultCount: cached.results.count,
@@ -208,6 +230,7 @@ public actor RecommendationOrchestrator {
         let filtered = candidates.filter { candidate in
             guard ContextualIntelligenceSystem.allows(candidate.item, in: request.context) else { return false }
             if policy.requiresDownloaded && !candidate.item.isDownloaded { return false }
+            if !policy.allowExplicit && candidate.item.isExplicit { return false }
             return !negativeLearning.isExcluded(
                 candidate.item,
                 profile: profile,
@@ -246,22 +269,52 @@ public actor RecommendationOrchestrator {
             return bundle
         }
 
-        let scored = await withTaskGroup(of: (MusicItem, RecommendationFeatureVector, Double).self) { group in
-            for candidate in filtered {
-                let candidateSignals = await signals(for: candidate, request: request, profile: profile)
-                let vector = scoring.features(
-                    for: candidate.item,
-                    request: request,
-                    profile: profile,
-                    signals: candidateSignals,
-                    now: request.context.date
+        // Signals and features are computed sequentially. A task group
+        // around this work is not parallel: every candidate awaits the
+        // same actor-bound engines, so the honest form of the same
+        // computation is an explicit loop.
+        var prepared: [(item: MusicItem, vector: RecommendationFeatureVector, confidence: Double)] = []
+        prepared.reserveCapacity(filtered.count)
+        for candidate in filtered {
+            let candidateSignals = await signals(for: candidate, request: request, profile: profile)
+            let vector = scoring.features(
+                for: candidate.item,
+                request: request,
+                profile: profile,
+                signals: candidateSignals,
+                now: request.context.date
+            )
+            prepared.append(
+                (
+                    item: candidate.item,
+                    vector: vector,
+                    confidence: inference.confidence(for: vector, model: model)
                 )
-                let score = scoring.score(vector, model: model, policy: policy)
-                group.addTask { (candidate.item, vector, score) }
-            }
-            var collected: [(MusicItem, RecommendationFeatureVector, Double)] = []
-            for await entry in group { collected.append(entry) }
-            return collected
+            )
+        }
+
+        // The scoring engine applies the whole request policy: the
+        // minimum-confidence floor and the exploration quota.
+        let scoredCandidates = scoring.scored(prepared, model: model, policy: policy)
+
+        guard !scoredCandidates.isEmpty else {
+            let bundle = RecommendationResultBundle(
+                results: [],
+                objective: policy.objective,
+                modelVersion: version,
+                emptyReason: .allCandidatesExcluded,
+                generatedAt: Date(),
+                durationSeconds: Date().timeIntervalSince(startedAt),
+                isColdStart: isColdStart
+            )
+            await diagnostics.recordBundle(
+                candidateCount: candidates.count,
+                resultCount: 0,
+                durationSeconds: bundle.durationSeconds,
+                emptyReason: bundle.emptyReason,
+                cacheHit: false
+            )
+            return bundle
         }
 
         let recentlyRecommended = Set(
@@ -269,20 +322,36 @@ public actor RecommendationOrchestrator {
                 request.context.date.timeIntervalSince($0.value) < 5 * 86_400
             }.keys
         )
-        let rankable = scored.map {
-            (item: $0.0, score: $0.2, vector: $0.1)
+        let rankable = scoredCandidates.map {
+            (item: $0.item, score: $0.score, vector: $0.vector)
         }
-        let ranked = diversity.rerank(
-            ranking.rank(rankable, model: model, diversityWeight: policy.diversityWeight),
-            limit: policy.limit,
+        // Diversity is applied exactly once, in the Swift engine: the
+        // kernel stage leaves diversification to it, and the adjusted
+        // scores are the order-determining values.
+        let outcome = ranking.rankWithDiagnostics(
+            rankable,
+            model: model,
+            diversityWeight: policy.diversityWeight,
+            diversity: .swift,
             policy: policy,
             recentlyRecommended: policy.avoidRecentlyRecommended ? recentlyRecommended : []
         )
+        // The Swift ranking stage already ran the single diversity pass
+        // and returned order-determining scores, so the orchestrator only
+        // applies the request limit here.
+        let ranked = Array(outcome.ranked.prefix(policy.limit))
 
         var results: [RecommendationResult] = []
         results.reserveCapacity(ranked.count)
+        let confidenceByID = Dictionary(
+            scoredCandidates.map { ($0.item.id, $0.confidence) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let exploring = Set(
+            scoredCandidates.filter(RecommendationScoringEngine.isExploration).map { $0.item.id }
+        )
         for entry in ranked {
-            let confidence = inference.confidence(for: entry.vector, model: model)
+            let confidence = confidenceByID[entry.item.id] ?? 0
             let explanation = explanationEngine.explain(
                 candidate: entry.item,
                 features: entry.vector,
@@ -302,11 +371,14 @@ public actor RecommendationOrchestrator {
                 explanation: explanation,
                 recommendationID: id,
                 modelVersion: version,
-                isExploration: entry.vector[.novelty] >= 0.8
+                isExploration: exploring.contains(entry.item.id)
             )
             results.append(result)
-            rememberFeatures(entry.vector, for: id)
+            await feedback.noteDisplayed(result, features: entry.vector)
         }
+        // Served recommendations are recorded, so the next request's
+        // anti-repetition penalty actually fires.
+        await learning.noteRecommended(results.map(\.recommendationID), at: request.context.date)
 
         let bundle = RecommendationResultBundle(
             results: results,
@@ -360,63 +432,78 @@ public actor RecommendationOrchestrator {
         )
     }
 
-    private func rememberFeatures(_ vector: RecommendationFeatureVector, for id: String) {
-        featureVectors[id] = vector
-        featureOrder.append(id)
-        if featureOrder.count > 2_000 {
-            let overflow = featureOrder.count - 1_500
-            for removed in featureOrder.prefix(overflow) { featureVectors.removeValue(forKey: removed) }
-            featureOrder.removeFirst(overflow)
-        }
-    }
-
     /// Records an outcome for a generated recommendation. Returns false
-    /// when the recommendation is unknown or was never displayed.
+    /// when the recommendation is unknown or was never displayed. The
+    /// feature vector is owned by the feedback system alone.
     @discardableResult
     public func record(_ observed: RecommendationFeedback) async -> Bool {
-        guard let vector = featureVectors[observed.recommendationID] else { return false }
-        return await feedback.record(observed, features: vector)
+        await feedback.record(observed)
     }
 
     public func feedbackStatistics() async -> RecommendationFeedbackSystem.Statistics {
         await feedback.statistics()
     }
 
-    /// Chronological evaluation against the untrained baseline.
+    /// Chronological evaluation against a baseline that is never the live
+    /// model: the baseline is the training-split-only untrained model, so
+    /// the evaluation window never trains the model it is compared with.
+    /// The CPU work runs off the orchestrator actor, so a long evaluation
+    /// does not block recommendations or learning (head-of-line blocking).
     public func evaluate(_ objective: RecommendationObjective) async -> RecommendationExperimentSystem.Comparison? {
         let records = await feedback.trainingRecords(limit: 5_000)
-        let evaluation = RecommendationEvaluationSystem()
-        let split = evaluation.split(records, objective: objective)
-        guard !split.evaluation.isEmpty else { return nil }
-        var candidate = PersonalizationModel.untrained(objective: objective)
-        let examples = PersonalizationModelTrainer().examples(from: split.training, objective: objective)
-        guard examples.count >= 4 else { return nil }
-        _ = IncrementalModelTrainer().train(model: &candidate, examples: examples)
-        let current = await training.model(for: objective)
-        let baselineResult = evaluation.evaluate(dataset: split.evaluation) { current.score($0) }
-        let candidateResult = evaluation.evaluate(dataset: split.evaluation) { candidate.score($0) }
-        return RecommendationExperimentSystem().compare(
-            baseline: baselineResult,
-            candidate: candidateResult
-        )
+        let live = await training.model(for: objective)
+        return await Task.detached(priority: .utility) { () -> RecommendationExperimentSystem.Comparison? in
+            let evaluation = RecommendationEvaluationSystem()
+            let experiment = RecommendationExperimentSystem()
+            let split = evaluation.split(records, objective: objective)
+            guard !split.evaluation.examples.isEmpty else { return nil }
+            var candidate = PersonalizationModel.untrained(objective: objective)
+            let examples = PersonalizationModelTrainer().examples(
+                from: split.training,
+                objective: objective
+            )
+            guard examples.count >= MusicModelTrainingSystem.minimumTrainingExamples else { return nil }
+            _ = IncrementalModelTrainer().train(model: &candidate, examples: examples)
+            guard let baseline = evaluation.baselineResults(
+                dataset: split.evaluation,
+                model: live
+            )["untrained"] else { return nil }
+            let candidateResult = evaluation.evaluate(dataset: split.evaluation) {
+                candidate.score($0)
+            }
+            return experiment.compare(baseline: baseline, candidate: candidateResult)
+        }.value
     }
 
     public func flush() async {
         await continuous.flush()
+        // The profile flush also carries the feedback state, so displayed
+        // ids and recorded outcomes survive a relaunch.
+        _ = await persistence.save(
+            models: training.activeModels(),
+            safeUserScope: scope.activeScope.identifier,
+            feedback: feedback.exportState()
+        )
     }
 
-    /// Deletes all learned state for the active scope.
+    /// Deletes all learned state for the active scope, including the
+    /// trained models, so the next flush cannot resurrect them.
     public func deleteAllLearning() async {
         _ = await privacy.deleteAllLearning()
         await learning.reset()
         await patterns.reset()
         await sequence.reset()
         await registry.purge()
+        await training.purge()
         await feedback.clear()
         await cache.invalidateAll()
-        featureVectors.removeAll()
-        featureOrder.removeAll()
-        await training.restore(from: [])
+    }
+
+    /// The catalog changed shape (items added or removed): every cached
+    /// bundle is stale from this moment on.
+    public func catalogDidChange() {
+        catalogGeneration += 1
+        Task { await cache.invalidateAll() }
     }
 
     public func diagnosticsSnapshot() async -> RecommendationDiagnosticsSystem.Snapshot {

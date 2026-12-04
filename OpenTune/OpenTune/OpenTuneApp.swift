@@ -45,7 +45,6 @@ struct OpenTuneApp: App {
         AudioBootstrap.start(library: library, player: player)
         ListeningStatisticsManager.shared.start(library: library)
         IntelligentDownloadCoordinator.shared.start(library: library)
-        LiveActivityController.shared.attach(player: player)
         let defaults = UserDefaults.standard
         let lang = defaults.string(forKey: "general.language") ?? Locale.current.language.languageCode?.identifier ?? "en"
         let region = defaults.string(forKey: "general.region") ?? Locale.current.region?.identifier ?? "US"
@@ -112,6 +111,9 @@ struct OpenTuneApp: App {
                         library.flushPersistence()
                         IntelligenceBootstrap.handleAppBackground()
                         ListeningStatisticsManager.shared.flush()
+                        // Persist the learned RecommendationKit profile
+                        // and models in one batched write on background.
+                        Task { await UserMusicRecommendationManager.shared.flush() }
                         IntelligentDownloadCoordinator.shared.handleAppBackground()
                         openShare.scheduleBackgroundSync()
                         DownloadManager.scheduleBackgroundRefresh()

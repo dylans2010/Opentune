@@ -15,17 +15,24 @@ public struct PersonalizationModelTrainer: Sendable {
         objective: RecommendationObjective,
         maximumPairs: Int = 2_000
     ) -> [TrainingExample] {
-        let scoped = records.filter {
-            $0.feedback.objective == objective && ($0.isPositive || $0.isNegative)
-        }
+        let scoped = records.filter { $0.feedback.objective == objective }
         let positives = scoped.filter(\.isPositive)
-        let negatives = scoped.filter(\.isNegative)
+        // Explicit negatives (skipped/rejected) plus implicit negatives:
+        // recommendations that were displayed and left unchosen. An item
+        // that was never displayed is never a negative (exposure bias),
+        // and a positive-only listener can still train from the implicit
+        // negatives instead of falling back to zero examples.
+        let negatives = scoped.filter { $0.isNegative || Self.isImplicitNegative($0) }
         guard !positives.isEmpty, !negatives.isEmpty else { return [] }
 
         var examples: [TrainingExample] = []
         examples.reserveCapacity(min(maximumPairs, positives.count * 2))
-        for positive in positives.suffix(max(1, maximumPairs)) {
-            for negative in negatives.suffix(2) {
+        for (index, positive) in positives.suffix(max(1, maximumPairs)).enumerated() {
+            // Per-positive negative sampling spreads over the whole
+            // negative pool instead of reusing the same two most recent
+            // negatives for every positive.
+            for offset in 0..<2 where !negatives.isEmpty {
+                let negative = negatives[(index * 7 + offset * 3) % negatives.count]
                 let outcomeWeight: Double
                 switch positive.feedback.outcome {
                 case .favorited: outcomeWeight = 2
@@ -37,13 +44,31 @@ public struct PersonalizationModelTrainer: Sendable {
                     TrainingExample(
                         positive: positive.features,
                         negative: negative.features,
-                        weight: outcomeWeight
+                        weight: outcomeWeight * Self.negativeStrength(negative)
                     )
                 )
                 if examples.count >= maximumPairs { return examples }
             }
         }
         return examples
+    }
+
+    /// A displayed recommendation that was never chosen is weak
+    /// evidence; an explicit skip or rejection is strong evidence.
+    static func negativeStrength(_ record: RecommendationFeedbackRecord) -> Double {
+        switch record.feedback.outcome {
+        case .skippedEarly: return 1
+        case .skipped: return 0.7
+        case .rejected: return 1.2
+        case .displayed, .ignored: return 0.4
+        default: return 0
+        }
+    }
+
+    /// Only a displayed (or explicitly ignored) recommendation can be a
+    /// negative; an item that was never shown is unlabelled, not disliked.
+    static func isImplicitNegative(_ record: RecommendationFeedbackRecord) -> Bool {
+        record.feedback.outcome == .displayed || record.feedback.outcome == .ignored
     }
 
     /// Trains one objective's model incrementally.

@@ -29,13 +29,16 @@ public struct OnDeviceInferenceEngine: Sendable {
     }
 
     /// Confidence of a score: how much evidence the model has seen and
-    /// whether the input has a clear winner. Returns 0 for an untrained
-    /// model rather than a fabricated certainty.
+    /// whether the input has a clear winner. The gate is the same
+    /// `usable()` gate that `score` applies, so a model that falls back
+    /// to the untrained defaults never reports non-zero confidence.
     public func confidence(
         for features: RecommendationFeatureVector,
         model: PersonalizationModel
     ) -> Double {
-        guard model.trainedExamples > 0 else { return 0 }
+        guard model.trainedExamples >= MusicModelTrainingSystem.minimumTrainingExamples else {
+            return 0
+        }
         let evidence = AffinityMath.confidence(observations: Double(model.trainedExamples), mass: 60)
         let clarity = AffinityMath.clamp(
             abs(features[.artistAffinity]) * 0.35

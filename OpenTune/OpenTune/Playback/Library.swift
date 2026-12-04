@@ -991,7 +991,6 @@ final class Library: ObservableObject {
             await DiscoveryCache.shared.saveSnapshot(snapshotPayload)
         }
         if derivedRefreshTask != nil { scheduleDerivedRefresh(after: .zero) }
-        AppPlaybackBridge.shared.syncWidgetSnapshot()
     }
 
     private nonisolated static func mergeMixes(personalized: [IntelligentMix], freshCandidates: [Song], store: LibraryStore) -> [IntelligentMix] {

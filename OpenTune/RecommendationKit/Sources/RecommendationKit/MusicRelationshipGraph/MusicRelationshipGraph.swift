@@ -41,6 +41,7 @@ public struct MusicRelationshipEdge: Hashable, Sendable {
 /// graph cannot grow without limit.
 public actor MusicRelationshipGraph {
     private var edges: [String: MusicRelationshipEdge] = [:]
+    private var lastTrackBySession: [UUID: String] = [:]
     private let capacity: Int
 
     public init(capacity: Int = 50_000) {
@@ -106,12 +107,70 @@ public actor MusicRelationshipGraph {
 
     public func removeAll() {
         edges.removeAll()
+        lastTrackBySession.removeAll()
+    }
+
+    /// Builds real edges from one listening event: track→artist,
+    /// artist→album and track→genre relations, plus a co-occurrence
+    /// edge with the previous track of the same playback session.
+    /// Passive events add the same catalog relations but no
+    /// co-occurrence, so a queue playing alone does not manufacture
+    /// relationships between unrelated tracks.
+    public func observe(_ event: ListeningEvent) {
+        guard event.item.isTrack else { return }
+        let item = event.item
+        if !item.artistKey.isEmpty {
+            relate(item.id, to: item.artistKey, kind: .userRepeat, weight: 0.6, at: event.occurredAt)
+        }
+        if !item.albumKey.isEmpty, !item.artistKey.isEmpty {
+            relate(item.albumKey, to: item.artistKey, kind: .albumRelation, weight: 0.4, at: event.occurredAt)
+        }
+        if !item.genreKey.isEmpty {
+            relate(item.id, to: item.genreKey, kind: .genreRelation, weight: 0.3, at: event.occurredAt)
+        }
+        let previous = lastTrackBySession[event.sessionID]
+        lastTrackBySession[event.sessionID] = item.id
+        if lastTrackBySession.count > 128 {
+            let stale = lastTrackBySession
+                .sorted { $0.key.uuidString < $1.key.uuidString }
+                .prefix(lastTrackBySession.count - 128)
+                .map(\.key)
+            for key in stale { lastTrackBySession.removeValue(forKey: key) }
+        }
+        guard event.origin == .user, let previous, previous != item.id else { return }
+        relate(previous, to: item.id, kind: .userCoOccurrence, weight: 0.2, at: event.occurredAt)
+    }
+
+    /// Builds catalog edges from real catalog metadata: album→artist,
+    /// artist→genre and track→album. Items without a value contribute
+    /// nothing rather than a guessed relation.
+    public func observeCatalog(_ items: [MusicItem], at date: Date = Date()) {
+        for item in items {
+            if !item.albumKey.isEmpty, !item.artistKey.isEmpty {
+                relate(item.albumKey, to: item.artistKey, kind: .albumRelation, weight: 0.3, at: date)
+            }
+            if !item.artistKey.isEmpty, !item.genreKey.isEmpty {
+                relate(item.artistKey, to: item.genreKey, kind: .artistCatalogRelation, weight: 0.3, at: date)
+            }
+            if item.isTrack, !item.id.isEmpty, !item.albumKey.isEmpty {
+                relate(item.id, to: item.albumKey, kind: .albumRelation, weight: 0.2, at: date)
+            }
+        }
     }
 
     /// Removes edges that involve an entity (used when the user forgets an
-    /// artist, album or genre).
+    /// artist, album or genre). Entity keys are compared by exact
+    /// component, so forgetting `name:a` never removes `name:ac`.
     public func forget(_ entityKey: String) {
-        edges = edges.filter { !$0.value.source.contains(entityKey) && !$0.value.target.contains(entityKey) }
+        guard !entityKey.isEmpty else { return }
+        edges = edges.filter { edge in
+            !Self.components(of: edge.value.source).contains(entityKey)
+                && !Self.components(of: edge.value.target).contains(entityKey)
+        }
+    }
+
+    private static func components(of key: String) -> Set<String> {
+        Set(key.split(separator: "|").map(String.init))
     }
 
     private func prune() {

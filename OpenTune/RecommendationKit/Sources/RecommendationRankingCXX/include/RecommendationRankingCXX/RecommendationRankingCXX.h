@@ -32,12 +32,19 @@ extern "C" {
 
 #define RK_FEATURE_COUNT 18
 
+// Documented bounds, enforced at the ABI boundary so an unbounded caller
+// cannot turn a ranking / retrieval / clustering call into unbounded work.
+#define RK_RANK_MAX_CANDIDATES 16384
+#define RK_RANK_MAX_DIMS 65536
+#define RK_RANK_MAX_ITERATIONS 1000
+
 typedef enum {
     RK_RANK_OK = 0,
     RK_RANK_ERR_NULL = 1,
     RK_RANK_ERR_EMPTY = 2,
     RK_RANK_ERR_CAPACITY = 3,
-    RK_RANK_ERR_INVALID = 4
+    RK_RANK_ERR_INVALID = 4,
+    RK_RANK_ERR_TOO_LARGE = 5 // Input exceeded a RK_RANK_MAX_* bound.
 } RKRankStatus;
 
 // Objective identifiers shared with the Swift `RecommendationObjective`.
@@ -66,6 +73,11 @@ void rk_default_weights(int32_t objective, double *weights_out, double *bias_out
 //   diversity_weight — >= 0; 0 disables diversity.
 // Writes base scores (input order) into scores_out when non-null, and
 // `count` indices into ranked_out (ranked_capacity must be >= count).
+//
+// Without diversity this is a single O(count log count) sort. With
+// diversity the penalty depends on the artists already ranked, so it is a
+// sequential O(count^2) greedy pass over a hash map (never a linear scan
+// per candidate). `count` is capped to RK_RANK_MAX_CANDIDATES.
 RKRankStatus rk_rank_candidates(
     const double *feature_matrix,
     const uint64_t *artist_keys,
@@ -81,7 +93,12 @@ RKRankStatus rk_rank_candidates(
 // One pairwise logistic-regression step: `positive` should outrank
 // `negative`. Updates `weights` (RK_FEATURE_COUNT) and `bias` in place
 // with learning rate `learning_rate` and L2 strength `l2`. Returns the
-// loss, or NAN on invalid input (weights left untouched).
+// loss, or NAN on invalid input.
+//
+// The shared bias cancels out of the pairwise margin, so pairwise
+// training carries no bias gradient: the bias only decays by its L2 term
+// instead of ratcheting toward a clamp. On invalid input or a
+// non-finite update, neither `weights` nor `bias` is modified.
 double rk_train_step(
     double *weights,
     double *bias,
@@ -91,9 +108,13 @@ double rk_train_step(
     double l2);
 
 // Exact cosine top-k retrieval over `count` row-major vectors of
-// `dims` doubles. Both query and rows are expected to be normalized by
-// the caller. Writes up to min(k, count) indices and scores, best first.
-// Returns the number of entries written, or a negative RKRankStatus.
+// `dims` doubles. The similarities are true cosines in [-1, 1] (each
+// vector, including the query, is divided by its own norm); a zero-norm
+// vector contributes a similarity of 0, and a zero-norm query returns
+// 0 for every row. Writes up to min(k, count) indices and scores, best
+// first. Returns the number of entries written, or a negative
+// RKRankStatus. `count` is capped to RK_RANK_MAX_CANDIDATES and `dims`
+// to RK_RANK_MAX_DIMS.
 int32_t rk_topk_cosine(
     const double *query,
     const double *matrix,
@@ -107,6 +128,8 @@ int32_t rk_topk_cosine(
 // randomness (the first centroid is row 0, subsequent seeds maximise the
 // distance to the nearest centroid). Writes count assignments and
 // k * dims centroid coordinates. Returns RK_RANK_OK or an error code.
+// `iterations` is capped to RK_RANK_MAX_ITERATIONS; `count` to
+// RK_RANK_MAX_CANDIDATES and `dims` to RK_RANK_MAX_DIMS.
 RKRankStatus rk_kmeans(
     const double *points,
     size_t count,

@@ -48,11 +48,23 @@ public struct BehaviorSignal: Hashable, Sendable {
 /// - An automatic or queue selection teaches nothing by itself.
 /// - A skip under 8 seconds (or under 8% completion) is treated as
 ///   accidental / queue navigation and ignored.
+/// - A completed play only teaches at full strength when the user chose
+///   the track; passive (automatic/queue/system) completions teach
+///   nothing, and a recommendation-origin completion is discounted.
 /// - A rejected recommendation is reliable negative evidence for the
 ///   artist and genre, not for the track alone.
 public enum BehaviorSignalExtractor {
     public static let accidentalSkipSeconds = 8.0
     public static let accidentalSkipCompletion = 0.08
+
+    /// Whether a skip carries no taste evidence: too early to judge, or
+    /// navigation the app performed rather than the user.
+    public static func isAccidentalSkip(_ event: ListeningEvent) -> Bool {
+        guard event.kind == .skipped else { return false }
+        return event.listenedSeconds < accidentalSkipSeconds
+            || event.completionRatio < accidentalSkipCompletion
+            || event.origin != .user
+    }
 
     public static func signals(for event: ListeningEvent) -> [BehaviorSignal] {
         guard event.item.isTrack || event.kind == .artistSelected
@@ -97,23 +109,35 @@ public enum BehaviorSignalExtractor {
 
         switch event.kind {
         case .playbackCompleted:
-            addTrackAndContext(target: 1, weight: 1, reason: "completed")
+            // Only a completion the user chose teaches at full strength.
+            // Radio/shuffle/queue playback and app-driven playback are
+            // not the user's taste; a recommendation the user accepted
+            // is real but discounted against an explicit choice.
+            switch event.origin {
+            case .user:
+                addTrackAndContext(target: 1, weight: 1, reason: "completed")
+            case .recommendation:
+                addTrackAndContext(target: 0.5, weight: 0.4, reason: "completed-recommendation")
+            case .automatic, .queue, .system:
+                break
+            }
 
         case .playbackAbandoned:
-            if event.completionRatio >= 0.8 && event.listenedSeconds > 30 {
+            if event.origin == .user && event.completionRatio >= 0.8 && event.listenedSeconds > 30 {
                 addTrackAndContext(target: 0.8, weight: 0.7, reason: "listened-through")
+            } else if event.origin == .recommendation && event.completionRatio >= 0.8
+                        && event.listenedSeconds > 30 {
+                addTrackAndContext(target: 0.4, weight: 0.35, reason: "listened-through-recommendation")
             } else if event.completionRatio <= 0.2 && event.listenedSeconds > 10
                         && event.origin == .user {
                 addTrackAndContext(target: -0.6, weight: 0.5, reason: "abandoned-early")
             }
 
         case .skipped:
-            let accidental = event.listenedSeconds < accidentalSkipSeconds
-                || event.completionRatio < accidentalSkipCompletion
-                || event.origin == .queue || event.origin == .automatic
-            if !accidental && event.origin == .user {
+            let accidental = isAccidentalSkip(event)
+            if !accidental {
                 addTrackAndContext(target: -1, weight: 0.35, reason: "skipped")
-            } else if accidental && event.origin == .user && event.listenedSeconds > 2 {
+            } else if event.origin == .user && event.listenedSeconds > 2 {
                 add(.track, key: item.id, target: -0.2, weight: 0.1, reliable: false, reason: "early-skip")
             }
 

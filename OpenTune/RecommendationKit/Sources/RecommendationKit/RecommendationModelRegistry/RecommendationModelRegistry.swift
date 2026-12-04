@@ -25,10 +25,13 @@ public actor RecommendationModelRegistry {
         _ model: PersonalizationModel,
         activating activate: Bool = true
     ) -> ModelCompatibility {
+        // Validates against the pipeline's expected schema, not the
+        // model's own values, so a model built for a different feature
+        // order or pipeline is rejected instead of reinterpreted.
         let compatibility = ModelVersioningSystem.compatibility(
             of: model,
             expectedObjective: model.objective,
-            expectedFeatureVersion: model.featureVersion
+            expectedFeatureVersion: RecommendationPipeline.featureVersion
         )
         guard compatibility == .compatible else { return compatibility }
 
@@ -56,7 +59,18 @@ public actor RecommendationModelRegistry {
 
     public func activeModel(for objective: RecommendationObjective) -> PersonalizationModel? {
         guard let version = active[objective] else { return nil }
-        return models[objective]?.first { $0.model.version == version }?.model
+        guard let stored = models[objective]?.first(where: { $0.model.version == version }) else {
+            return nil
+        }
+        // The stored descriptor records the checksum at registration; a
+        // model whose weights no longer match it is treated as corrupt
+        // instead of served. The invalid version is dropped.
+        guard stored.descriptor.checksum == stored.model.checksum else {
+            models[objective]?.removeAll { $0.model.version == version }
+            active[objective] = nil
+            return nil
+        }
+        return stored.model
     }
 
     public func model(objective: RecommendationObjective, version: Int) -> PersonalizationModel? {
@@ -82,7 +96,7 @@ public actor RecommendationModelRegistry {
                 ModelVersioningSystem.compatibility(
                     of: $0.model,
                     expectedObjective: objective,
-                    expectedFeatureVersion: $0.model.featureVersion
+                    expectedFeatureVersion: RecommendationPipeline.featureVersion
                 ) == .compatible
             }.count
             return (objective, valid, versions.count - valid)
@@ -92,6 +106,13 @@ public actor RecommendationModelRegistry {
     public func purge() {
         models.removeAll()
         active.removeAll()
+    }
+
+    /// Removes every stored and active model of one objective, so the
+    /// delete path purges a target without touching other objectives.
+    public func purge(objective: RecommendationObjective) {
+        models.removeValue(forKey: objective)
+        active.removeValue(forKey: objective)
     }
 
     public var modelCount: Int {

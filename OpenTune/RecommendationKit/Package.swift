@@ -26,8 +26,7 @@ let package = Package(
         .target(
             name: "RecommendationRankingCXX",
             path: "Sources/RecommendationRankingCXX",
-            publicHeadersPath: "include",
-            cxxSettings: [.unsafeFlags(["-std=c++17", "-fno-exceptions"])]
+            publicHeadersPath: "include"
         ),
         .target(
             name: "RecommendationKit",

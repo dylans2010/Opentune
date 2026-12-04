@@ -14,12 +14,11 @@ strings must never name the model (Dylan's decision, 2026-12-03).
 > stated — verified live 2026-12-03. Nothing in §§1–4 is bundled yet;
 > see §0.
 
-**A second notices file already exists:** `OpenTune/DJVoice/THIRD-PARTY-NOTICES.md`
-(slice E, 2026-12-03). This file was written as an independent licensing slice
-at a different path and must be reconciled with it by the coordinator before
-shipping — keep exactly one canonical notices file. Where the two files
-disagree, this file's correction note in §5 (MLX Swift is MIT, not Apache-2.0)
-is the verified position; see §5.
+**Merge status (2026-12-03):** this merged file now *is*
+`OpenTune/DJVoice/THIRD-PARTY-NOTICES.md` — the slice-E copy at that path was
+replaced by this canonical file, so there is exactly one notices file. The
+repo-root duplicate (`DJVoice/THIRD_PARTY_NOTICES.md`) is deleted. The verified
+position on the one disagreement is MLX Swift **MIT**, not Apache-2.0 (§5).
 
 ---
 
@@ -500,14 +499,23 @@ https://www.apache.org/licenses/LICENSE-2.0.txt.
    (slice E) into one canonical file; correct the MLX Swift licence
    there (MIT, §5, not Apache-2.0).~~ DONE 2026-12-03 — this file *is*
    the merged canonical copy; the repo-root duplicate was deleted.
-2. Name the Core ML conversion actually shipped (source, commit, licence,
-   §1.3) and record the downloaded model artifact's exact source and
-   checksum (§1). The `KOKORO-RESEARCH.md` cited in code does not exist;
-   the route's research basis must be written down or the citation removed.
-3. Decide and record the multilingual G2P (§3) with its licence. Do not
-   let espeak-ng (§4) enter through a dependency.
-4. At packaging time, confirm which of §§2, 3, 5 are actually linked and
-   delete the sections for routes not used. If kokoro-ios is pinned,
-   inspect its tree for the eSpeak NG port (§2 warning) first.
-5. Re-confirm the kokoro-ios MIT text verbatim against the pinned
-   commit's LICENSE file (§0).
+2. **OPEN — Core ML conversion not chosen, nothing bundled.** No
+   conversion source, commit or licence is named anywhere in the repo, so
+   §1.3 lists candidates only; no converted artifact ships yet. The
+   model artifact's exact source and checksum (§1) must be recorded when
+   the download route actually lands. `KOKORO-RESEARCH.md`, cited in the
+   `DJVoiceTypes.swift` header, **is absent from the repository** — the
+   route's research basis is not written down there. Neither this file
+   nor the code may claim it exists until it is added.
+3. **OPEN — multilingual G2P undecided.** No G2P for the non-English
+   voices has been chosen or licensed (§3). espeak-ng (§4, GPL-3.0-or-
+   later) is NOT bundled and must not enter through a dependency.
+4. **OPEN — packaging confirmation pending.** Nothing in §§2, 3, 5 is
+   linked as of 2026-12-03 (`Package.swift` has no such dependency), so
+   none of those sections may be described as bundled. At packaging time,
+   confirm what is actually linked, delete the sections for routes not
+   used, and if kokoro-ios is ever pinned, inspect its tree for the
+   eSpeak NG port (§2 warning) first.
+5. **OPEN — MIT text re-confirmation pending.** The §6 kokoro-ios text
+   has not been re-read verbatim against the pinned commit's LICENSE
+   file; re-confirm it before that component ships.

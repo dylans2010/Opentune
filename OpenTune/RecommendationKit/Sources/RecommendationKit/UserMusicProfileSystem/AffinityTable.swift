@@ -61,8 +61,18 @@ public struct AffinityTable: Codable, Hashable, Sendable {
 
     public func confidence(for key: String, at now: Date = Date()) -> Double {
         guard let entry = entries[key] else { return 0 }
-        let decayed = abs(value(for: key, at: now))
-        return entry.confidence * AffinityMath.clamp(decayed * 2, 0, 1)
+        // Confidence is evidence, not magnitude: it fades with time and is
+        // never rescaled by the learned value itself.
+        return AffinityMath.clamp(
+            AffinityMath.decay(entry.confidence, from: entry.lastUpdated, to: now, halfLife: halfLife),
+            0, 1
+        )
+    }
+
+    /// The decayed magnitude of an affinity, independent of how confident
+    /// the profile is in it.
+    public func magnitude(for key: String, at now: Date = Date()) -> Double {
+        abs(value(for: key, at: now))
     }
 
     /// Records one observation. `target` is the evidence in [-1, 1] and
@@ -96,11 +106,14 @@ public struct AffinityTable: Codable, Hashable, Sendable {
         if entries.count > capacity { prune(capacity: capacity, now: date) }
     }
 
-    /// Drops the weakest (lowest decayed magnitude × confidence) entries.
+    /// Drops the weakest entries. Strength is the time-decayed magnitude
+    /// times the time-decayed confidence, so an old strong value that has
+    /// faded is pruned before a fresh one.
     private mutating func prune(capacity: Int, now: Date) {
         guard entries.count > capacity else { return }
         let ordered = entries
-            .map { (key: $0.key, strength: abs($0.value.value) * $0.value.confidence) }
+            .map { (key: $0.key, strength: abs(value(for: $0.key, at: now))
+                * confidence(for: $0.key, at: now)) }
             .sorted { $0.strength > $1.strength }
         let keep = Set(ordered.prefix(capacity).map(\.key))
         entries = entries.filter { keep.contains($0.key) }

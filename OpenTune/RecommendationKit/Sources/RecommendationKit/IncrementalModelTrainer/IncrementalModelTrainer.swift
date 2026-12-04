@@ -90,10 +90,15 @@ public struct IncrementalModelTrainer: Sendable {
         }
 
         let previous = model.weights
-        weights = weights.map { $0.isFinite ? AffinityMath.clamp($0, -4, 4) : 0 }
+        // A non-finite result means the step was invalid (e.g. overflow),
+        // so that weight and the bias keep their previous value instead
+        // of being silently reset to zero.
+        weights = zip(weights, previous).map { value, prior in
+            value.isFinite ? AffinityMath.clamp(value, -4, 4) : AffinityMath.clamp(prior, -4, 4)
+        }
         let change = zip(weights, previous).reduce(0.0) { $0 + abs($1.0 - $1.1) }
         model.weights = weights
-        model.bias = bias.isFinite ? AffinityMath.clamp(bias, -4, 4) : 0
+        model.bias = bias.isFinite ? AffinityMath.clamp(bias, -4, 4) : AffinityMath.clamp(model.bias, -4, 4)
         model.trainedExamples += bounded.count
         model.updatedAt = Date()
         model.version += 1

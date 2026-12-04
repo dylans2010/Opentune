@@ -2,14 +2,17 @@ import Foundation
 
 /// The unified recommendation system consumed by the application.
 ///
-/// Every recommendation surface (Home, Quick Picks, For You Right Now,
-/// DJ, Intelligent Shuffle, Discover, Rediscover, Mood Stations, Search,
-/// related artists/albums/tracks, playlist generation/completion,
-/// Intelligent Downloads, Offline Mix, the automatic queue, and the
-/// existing Library Intelligence / Music Memory / OCUserMusicChoices
-/// hooks) goes through this one system. Consumers differ only in policy
-/// (objective, limit, exploration, diversity); they never maintain a
-/// separate preference model.
+/// Quick Picks is the first migrated surface: Home merges its Quick Picks
+/// cards with the engine's own and reports what the user did with them.
+/// Every other surface (Home, For You Right Now, DJ, Intelligent
+/// Shuffle, Discover, Rediscover, Mood Stations, Search, related
+/// artists/albums/tracks, playlist generation/completion, Intelligent
+/// Downloads, Offline Mix, the automatic queue, and the Library
+/// Intelligence / Music Memory / OCUserMusicChoices hooks) still runs on
+/// the legacy stack and migrates one at a time, keeping the legacy path
+/// until its replacement is verified. Once migrated, consumers differ
+/// only in policy (objective, limit, exploration, diversity); they never
+/// maintain a separate preference model.
 public actor MusicRecommendationsSystem {
     public nonisolated let orchestrator: RecommendationOrchestrator
     private var updatedAt: Date = Date()
@@ -102,6 +105,12 @@ public actor MusicRecommendationsSystem {
 
     public func flush() async {
         await orchestrator.flush()
+    }
+
+    /// The catalog changed shape (items added or removed): cached
+    /// bundles are stale from this moment on.
+    public func catalogDidChange() async {
+        await orchestrator.catalogDidChange()
     }
 
     public func deleteAllLearning() async {

@@ -45,7 +45,9 @@ public struct MusicEmbedding: Hashable, Codable, Sendable {
 /// Builds embeddings from metadata plus optional acoustic features using
 /// the feature-hashing trick: every real feature contributes a signed
 /// unit at a stable bucket, so identical input always produces the same
-/// vector on every launch and device.
+/// vector on every launch and device. The track's own identifier is one
+/// of the hashed features, so two different tracks that share all
+/// metadata never collapse onto the same vector.
 public struct MusicEmbeddingEngine: Sendable {
     public static let currentModelVersion = 1
     public static let dimensions = 64
@@ -71,6 +73,7 @@ public struct MusicEmbeddingEngine: Sendable {
             vector[index] += sign * weight
         }
 
+        add("id:\(item.id)", weight: 1.0)
         for component in GenreIntelligenceSystem.path(from: item.genreKey) {
             add("genre:\(component.lowercased())", weight: 1)
         }
@@ -91,7 +94,8 @@ public struct MusicEmbeddingEngine: Sendable {
         }
         if let analysis, analysis.analyzed_frames > 0 {
             add("spectral:\(Int(min(3, analysis.spectral_centroid_hz / 1_500)))", weight: 0.4)
-            add("flux:\(Int(min(3, analysis.spectral_flux)))", weight: 0.3)
+            let normalizedFlux = analysis.spectral_flux / (1 + max(0, analysis.spectral_flux))
+            add("flux:\(Int(min(3, normalizedFlux * 4)))", weight: 0.3)
         }
 
         vector.withUnsafeMutableBufferPointer { buffer in

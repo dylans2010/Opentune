@@ -72,6 +72,13 @@ import Foundation
 //   RecommendationNative      C11 numerical + audio kernels
 //   RecommendationRankingCXX  C++17 ranking/similarity/training/clustering
 //
+// Migration status: Quick Picks is the surface served by this package
+// today; every other consumer still runs the legacy stack until its
+// replacement here is verified. Subsystems listed above that have no
+// production caller yet (track/album/temporal intelligence, embeddings,
+// relationship graph, prediction, the algorithm family) are compiled but
+// not on the production path; see Documentation/MigrationInventory.md.
+//
 // The package imports neither OpenTuneCore nor any application target.
 // The application integrates it through
 // `OpenTune/Intelligence/UserMusicRecommendationManager.swift`.

@@ -26,11 +26,21 @@ public struct EvaluationResult: Hashable, Sendable {
     public var metrics: [String: Double]
     public var exampleCount: Int
     public var evaluatedAt: Date
+    /// Per-example metric values, in the same order as the dataset. The
+    /// experiment system needs these to test whether a difference is
+    /// statistically meaningful; an aggregate alone cannot.
+    public var perExample: [String: [Double]]
 
-    public init(metrics: [String: Double], exampleCount: Int, evaluatedAt: Date = Date()) {
+    public init(
+        metrics: [String: Double],
+        exampleCount: Int,
+        evaluatedAt: Date = Date(),
+        perExample: [String: [Double]] = [:]
+    ) {
         self.metrics = metrics
         self.exampleCount = exampleCount
         self.evaluatedAt = evaluatedAt
+        self.perExample = perExample
     }
 }
 
@@ -71,7 +81,8 @@ public struct RecommendationEvaluationSystem: Sendable {
         return (training, EvaluationDataset(examples: examples))
     }
 
-    /// Ranks each example with `score` and computes ranking metrics.
+    /// Ranks each example with `score` and computes ranking metrics plus
+    /// the per-example values those aggregates came from.
     public func evaluate(
         dataset: EvaluationDataset,
         score: (RecommendationFeatureVector) -> Double
@@ -79,39 +90,52 @@ public struct RecommendationEvaluationSystem: Sendable {
         guard !dataset.examples.isEmpty else {
             return EvaluationResult(metrics: [:], exampleCount: 0)
         }
-        var precisionSum = 0.0
-        var ndcgSum = 0.0
-        var mrrSum = 0.0
+        var precision = [Double]()
+        var ndcg = [Double]()
+        var reciprocalRank = [Double]()
+        precision.reserveCapacity(dataset.examples.count)
+        ndcg.reserveCapacity(dataset.examples.count)
+        reciprocalRank.reserveCapacity(dataset.examples.count)
+
         for example in dataset.examples {
-            let candidateScores = ([example.positive] + example.negatives)
-                .map { (vector: $0, score: score($0)) }
-                .sorted {
-                    if $0.score != $1.score { return $0.score > $1.score }
-                    return $0.vector.values.lexicographicallyPrecedes($1.vector.values)
-                }
-            let labels = candidateScores.map {
-                $0.vector.values == example.positive.values ? 1.0 : 0.0
+            let scored = ([example.positive] + example.negatives).enumerated().map { offset, vector in
+                (vector: vector, score: score(vector), relevant: offset == 0 ? 1.0 : 0.0)
             }
-            precisionSum += RecommendationMetricsSystem.precisionAtK(labels, k: 1)
-            ndcgSum += RecommendationMetricsSystem.ndcgAtK(labels, k: min(5, labels.count))
-            mrrSum += RecommendationMetricsSystem.meanReciprocalRank(labels)
+            let ranked = scored.sorted {
+                if $0.score != $1.score { return $0.score > $1.score }
+                return $0.vector.values.lexicographicallyPrecedes($1.vector.values)
+            }
+            let labels = ranked.map(\.relevant)
+            precision.append(RecommendationMetricsSystem.precisionAtK(labels, k: 1))
+            ndcg.append(RecommendationMetricsSystem.ndcgAtK(labels, k: min(5, labels.count)))
+            reciprocalRank.append(RecommendationMetricsSystem.meanReciprocalRank(labels))
         }
-        let count = Double(dataset.examples.count)
+
+        func mean(_ values: [Double]) -> Double {
+            values.isEmpty ? 0 : values.reduce(0, +) / Double(values.count)
+        }
+
         return EvaluationResult(
             metrics: [
-                "precision@1": precisionSum / count,
-                "ndcg@5": ndcgSum / count,
-                "mrr": mrrSum / count,
+                "precision@1": mean(precision),
+                "ndcg@5": mean(ndcg),
+                "mrr": mean(reciprocalRank),
             ],
-            exampleCount: dataset.examples.count
+            exampleCount: dataset.examples.count,
+            perExample: [
+                "precision@1": precision,
+                "ndcg@5": ndcg,
+                "mrr": reciprocalRank,
+            ]
         )
     }
 
-    /// The simple baselines a learned model must beat: most played,
-    /// recently played, and the untrained defaults.
+    /// The simple baselines a learned model must beat: the untrained
+    /// objective defaults, play-count and recency. No baseline is scored
+    /// with the live model, so the evaluation holdout never trains the
+    /// model it is compared against.
     public func baselineResults(
         dataset: EvaluationDataset,
-        profile: UserMusicProfile,
         model: PersonalizationModel
     ) -> [String: EvaluationResult] {
         let untrained = PersonalizationModel.untrained(objective: model.objective)

@@ -13,6 +13,7 @@ public actor AudioIntelligenceEngine {
     }
 
     private var cache: [String: Entry] = [:]
+    private var failures: [String: Date] = [:]
     private var inFlight: [String: Task<RKAudioFeatures?, Never>] = [:]
     private let capacity: Int
 
@@ -29,8 +30,11 @@ public actor AudioIntelligenceEngine {
         samples: [Float],
         sampleRate: Double
     ) async -> RKAudioFeatures? {
-        let key = "\(trackID)#\(version)"
+        let key = "\(trackID)#\(version)#\(sampleRate)"
         if let entry = cache[key] { return entry.features }
+        // A failed analysis is remembered for this decode version, so the
+        // same unusable buffer is not re-analysed on every request.
+        if failures[key] != nil { return nil }
         if let task = inFlight[key] { return await task.value }
         guard !samples.isEmpty, sampleRate > 0 else { return nil }
         let task = Task.detached(priority: .utility) {
@@ -40,7 +44,10 @@ public actor AudioIntelligenceEngine {
         let result = await task.value
         inFlight.removeValue(forKey: key)
         if let result {
+            failures.removeValue(forKey: key)
             store(result, key: key, version: version)
+        } else {
+            storeFailure(key: key)
         }
         return result
     }
@@ -77,7 +84,18 @@ public actor AudioIntelligenceEngine {
 
     public func clear() {
         cache.removeAll()
+        failures.removeAll()
         inFlight.removeAll()
+    }
+
+    private func storeFailure(key: String) {
+        failures[key] = Date()
+        if failures.count > capacity {
+            let oldest = failures.sorted { $0.value < $1.value }
+                .prefix(failures.count - capacity)
+                .map(\.key)
+            for key in oldest { failures.removeValue(forKey: key) }
+        }
     }
 
     private func store(_ features: RKAudioFeatures, key: String, version: String) {
