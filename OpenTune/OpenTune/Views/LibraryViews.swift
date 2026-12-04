@@ -91,7 +91,7 @@ struct LibraryView: View {
         var id: String { rawValue }
 
         static var displayedTabs: [Tab] {
-            [.playlists, .songs, .albums, .artists, .favorites, .downloads, .recents, .statistics]
+            [.playlists, .songs, .albums, .artists, .downloads, .recents, .statistics]
         }
 
         var supportsSongSelection: Bool {
@@ -139,7 +139,10 @@ struct LibraryView: View {
         var id: String { rawValue }
     }
 
-    private var currentTab: Tab { Tab(rawValue: tabRaw) ?? .playlists }
+    private var currentTab: Tab {
+        let storedTab = Tab(rawValue: tabRaw) ?? .playlists
+        return storedTab == .favorites ? .playlists : storedTab
+    }
     private var sortField: SortField { SortField(rawValue: sortFieldRaw) ?? .title }
 
     private var sortAppliesToCurrentTab: Bool {
@@ -178,7 +181,9 @@ struct LibraryView: View {
         .onAppear {
             if !appliedInitialSection, let initialSection {
                 appliedInitialSection = true
-                if initialSection == .recentlyPlayed {
+                if initialSection == .favorites {
+                    openLibraryDestination?(.likedSongs)
+                } else if initialSection == .recentlyPlayed {
                     tabRaw = Tab.recents.rawValue
                 } else {
                     tabRaw = initialSection.rawValue
@@ -307,10 +312,6 @@ struct LibraryView: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItemGroup(placement: .navigationBarTrailing) {
-            if djSession.isActive || djSession.isGenerating {
-                djToolbarButton
-            }
-
             if currentTab.supportsSongSelection {
                 Button {
                     Haptics.selection()
@@ -344,70 +345,76 @@ struct LibraryView: View {
             }
 
             Menu {
-                Button {
-                    activeSheet = .createPlaylist
+                Menu {
+                    Button {
+                        activeSheet = .createPlaylist
+                    } label: {
+                        Label("New Playlist", systemImage: "music.note.list")
+                    }
+                    Button {
+                        activeSheet = .generatePlaylist
+                    } label: {
+                        Label("Generate Playlist", systemImage: "apple.intelligence")
+                    }
+                    Button {
+                        showNewFolderAlert = true
+                    } label: {
+                        Label("New Folder", systemImage: "folder.badge.plus")
+                    }
                 } label: {
-                    Label("New Playlist", systemImage: "music.note.list")
-                }
-                Button {
-                    openShare.present()
-                } label: {
-                    Label(OpenShareEntry.title, systemImage: OpenShareEntry.symbol)
-                }
-                Button {
-                    activeSheet = .generatePlaylist
-                } label: {
-                    Label("Generate Playlist", systemImage: "apple.intelligence")
-                }
-                Button {
-                    openLibraryDestination?(.collections)
-                } label: {
-                    Label("Collections", systemImage: "square.stack.3d.up.fill")
-                }
-                Button {
-                    openLibraryDestination?(.imported)
-                } label: {
-                    Label("Imported", systemImage: "square.and.arrow.down.fill")
-                }
-                Button {
-                    showNewFolderAlert = true
-                } label: {
-                    Label("New Folder", systemImage: "folder.badge.plus")
+                    Label("Create", systemImage: "plus.circle")
                 }
 
-                Divider()
-
-                Button {
-                    showAudioImporter = true
+                Menu {
+                    Button {
+                        openShare.present()
+                    } label: {
+                        Label(OpenShareEntry.title, systemImage: OpenShareEntry.symbol)
+                    }
+                    Button {
+                        openLibraryDestination?(.collections)
+                    } label: {
+                        Label("Collections", systemImage: "square.stack.3d.up.fill")
+                    }
+                    Button {
+                        openLibraryDestination?(.imported)
+                    } label: {
+                        Label("Imported", systemImage: "square.and.arrow.down.fill")
+                    }
+                    Button {
+                        showAudioImporter = true
+                    } label: {
+                        Label("Import Audio Files or ZIP", systemImage: "square.and.arrow.down")
+                    }
                 } label: {
-                    Label("Import Audio Files or ZIP", systemImage: "square.and.arrow.down")
+                    Label("Browse & Import", systemImage: "square.and.arrow.down")
                 }
 
-                Divider()
-
-                Button {
-                    backupDocument = LibraryBackupDocument(data: library.exportBackup())
-                    showBackupExporter = true
+                Menu {
+                    Button {
+                        backupDocument = LibraryBackupDocument(data: library.exportBackup())
+                        showBackupExporter = true
+                    } label: {
+                        Label("Export Backup", systemImage: "square.and.arrow.up")
+                    }
+                    Button {
+                        showBackupImporter = true
+                    } label: {
+                        Label("Import Backup", systemImage: "arrow.down.doc")
+                    }
+                    Button {
+                        activeSheet = .duplicates
+                    } label: {
+                        Label("Find Duplicates", systemImage: "square.on.square")
+                    }
+                    Button {
+                        activeSheet = .storage
+                    } label: {
+                        Label("Storage Usage", systemImage: "internaldrive")
+                    }
                 } label: {
-                    Label("Export Backup", systemImage: "square.and.arrow.up")
+                    Label("Manage Library", systemImage: "slider.horizontal.3")
                 }
-                Button {
-                    showBackupImporter = true
-                } label: {
-                    Label("Import Backup", systemImage: "arrow.down.doc")
-                }
-                Button {
-                    activeSheet = .duplicates
-                } label: {
-                    Label("Find Duplicates", systemImage: "square.on.square")
-                }
-                Button {
-                    activeSheet = .storage
-                } label: {
-                    Label("Storage Usage", systemImage: "internaldrive")
-                }
-
-                Divider()
 
                 Button {
                     openSettings?()
@@ -421,27 +428,6 @@ struct LibraryView: View {
         }
     }
 
-    private var djToolbarButton: some View {
-        let isOn = djSession.isActive
-        let isBusy = djSession.isGenerating
-
-        return Button {
-            Haptics.selection()
-            activeSheet = .djConfig
-        } label: {
-            if isBusy && !isOn {
-                ProgressView()
-                    .controlSize(.small)
-            } else {
-                Label("DJ", systemImage: "sparkles")
-                    .foregroundStyle(AppTheme.textAccent)
-            }
-        }
-        .accessibilityLabel("DJ")
-        .accessibilityValue(isBusy ? Text("Starting") : Text("On"))
-        .accessibilityHint("Opens the DJ controls")
-        .accessibilityIdentifier("library-dj")
-    }
 
     private var tabChips: some View {
         ScrollViewReader { proxy in
@@ -520,6 +506,9 @@ struct LibraryView: View {
                                 activeSheet = .djConfig
                             }
                             .padding(.horizontal, AppSpacing.md)
+
+                            likedSongsLibraryRow
+                                .padding(.horizontal, AppSpacing.md)
                         }
 
                         if !pinnedPlaylists.isEmpty {
@@ -584,6 +573,11 @@ struct LibraryView: View {
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets(top: AppSpacing.xxs, leading: 0, bottom: AppSpacing.sm, trailing: 0))
                             .listRowSeparator(.hidden)
+
+                            likedSongsLibraryRow
+                                .listRowBackground(Color.clear)
+                                .listRowInsets(EdgeInsets(top: 0, leading: AppSpacing.md, bottom: AppSpacing.sm, trailing: AppSpacing.md))
+                                .listRowSeparator(.hidden)
                         }
                     }
 
@@ -684,6 +678,43 @@ struct LibraryView: View {
                 .bottomScrollClearance()
             }
         }
+    }
+
+    private var likedSongsLibraryRow: some View {
+        Button {
+            Haptics.selection()
+            openLibraryDestination?(.likedSongs)
+        } label: {
+            HStack(spacing: AppSpacing.sm) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous)
+                        .fill(LinearGradient(colors: [AppTheme.accent, AppTheme.accent.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 23, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+                .frame(width: 48, height: 48)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Liked Songs")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(AppTheme.primaryText)
+                    Text(songCount(library.liked.count))
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.subtle)
+            }
+            .padding(AppSpacing.sm)
+            .contentShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+            .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Liked Songs")
+        .accessibilityValue(Text(songCount(library.liked.count)))
+        .accessibilityIdentifier("library-liked-songs")
     }
 
     private func librarySectionHeader(_ title: LocalizedStringKey, count: Int) -> some View {
@@ -838,7 +869,7 @@ struct LibraryView: View {
         if !library.folders.isEmpty {
             Menu("Move to Folder") {
                 if playlist.folderId != nil {
-                    Button("Remove from Folder") {
+                    Button("Remove from Folder", role: .destructive) {
                         library.movePlaylist(playlist.id, toFolder: nil)
                     }
                 }
@@ -1278,7 +1309,7 @@ struct LibraryView: View {
 
         return List {
             if !library.savedArtists.isEmpty {
-                Section("Followed Artists") {
+                Section("Artists in Library") {
                     ForEach(library.savedArtists) { artist in
                         NavigationLink(value: Route.artist(browseId: artist.browseId)) {
                             HStack(spacing: AppSpacing.sm) {
@@ -3620,14 +3651,16 @@ struct LibraryDuplicatesSheet: View {
             }
         }
         if library.isLiked(song) {
-            Button { library.toggleLike(song) } label: {
+            Button(role: .destructive) { library.toggleLike(song) } label: {
                 Label("Remove from Liked", systemImage: "heart.slash")
             }
+            .tint(AppTheme.destructive)
         }
         ForEach(library.playlists.filter { $0.songs.contains { $0.videoId == song.videoId } }) { playlist in
-            Button { library.remove(song.videoId, from: playlist.id) } label: {
+            Button(role: .destructive) { library.remove(song.videoId, from: playlist.id) } label: {
                 Label("Remove from \(playlist.name)", systemImage: "minus.circle")
             }
+            .tint(AppTheme.destructive)
         }
     }
 
@@ -3844,5 +3877,67 @@ private struct DJLibraryCard: View {
         } else {
             session.start()
         }
+    }
+}
+
+struct LikedSongsView: View {
+    @PlayerHandle private var player
+    @EnvironmentObject private var library: Library
+
+    private var songs: [Song] { library.liked }
+
+    var body: some View {
+        let songs = self.songs
+        List {
+            DetailHeader(
+                cover: {
+                    ZStack {
+                        LinearGradient(colors: [AppTheme.accent, AppTheme.accent.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 72, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                },
+                title: "Liked Songs",
+                subtitle: "Songs you have liked",
+                countText: songCount(songs.count),
+                durationText: Self.duration(of: songs),
+                showsDownload: false,
+                isEmpty: songs.isEmpty,
+                onPlay: { player.play(songs) },
+                onShuffle: { player.play(songs.shuffled()) }
+            )
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+
+            if songs.isEmpty {
+                EmptyState(
+                    systemImage: "heart",
+                    title: "No liked songs yet",
+                    message: "Choose Favorite in a song's menu to add it here."
+                )
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            } else {
+                ForEach(songs.indexed) { entry in
+                    SongRow(song: entry.song) {
+                        player.play(songs, from: entry.index)
+                    }
+                    .listRowBackground(Color.clear)
+                }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .bottomScrollClearance()
+        .artworkBackdrop(songs.first?.thumbnailUrl)
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private static func duration(of songs: [Song]) -> String {
+        let total = songs.reduce(Int64(0)) { $0 + $1.durationMs }
+        return total > 0 ? formatTime(Double(total) / 1_000) : ""
     }
 }

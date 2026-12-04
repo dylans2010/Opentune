@@ -1299,10 +1299,11 @@ struct SearchView: View {
                 HStack {
                     Text("Recent searches")
                     Spacer()
-                    Button("Clear") {
+                    Button("Clear", role: .destructive) {
                         recentSearches.clear()
                     }
                     .font(.caption)
+                    .tint(AppTheme.destructive)
                     .accessibilityLabel("Clear recent searches")
                 }
             }

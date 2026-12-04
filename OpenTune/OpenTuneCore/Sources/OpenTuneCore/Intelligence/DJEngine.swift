@@ -392,10 +392,15 @@ public enum DJModelPlanner {
 }
 
 public enum DJEngine {
-    public static let batchSize = 20
-    public static let refillThreshold = 5
+    public static let batchSize = 5
+    public static let refillThreshold = 1
+    public static let commentaryInterval = 5
     public static let maxPerArtist = 2
     public static let unheardAfter: TimeInterval = 30 * 86_400
+
+    public static func shouldAnnounce(afterCompletedSongs count: Int) -> Bool {
+        count > 0 && count.isMultiple(of: commentaryInterval)
+    }
 
     static let broadGenres = [
         "Jazz", "Latin", "Classical", "Afrobeats", "Country", "Reggae", "Electronic", "Folk", "Soul", "Rock",

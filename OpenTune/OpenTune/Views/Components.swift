@@ -259,6 +259,7 @@ struct SongRow: View {
             .accessibilityAddTraits(isSelected == true ? [.isSelected] : [])
 
             if isSelected == nil {
+                SongLibraryButton(song: song)
                 SongMenu(song: song, inPlaylist: inPlaylist)
                     .foregroundStyle(AppTheme.subtle)
             }
@@ -389,7 +390,18 @@ struct SongMenu: View {
             }
 
             Section("Library") {
-                Button {
+                Button(role: library.isSavedSong(song) ? .destructive : nil) {
+                    Haptics.impact(.light)
+                    library.toggleSavedSong(song)
+                } label: {
+                    Label(
+                        library.isSavedSong(song) ? "Remove from Library" : "Add to Library",
+                        systemImage: "music.pages"
+                    )
+                }
+                .tint(library.isSavedSong(song) ? AppTheme.destructive : AppTheme.accent)
+
+                Button(role: library.isLiked(song) ? .destructive : nil) {
                     Haptics.impact(.light)
                     library.toggleLike(song)
                 } label: {
@@ -397,6 +409,7 @@ struct SongMenu: View {
                         ? Label("Remove from Favorites", systemImage: "heart.slash")
                         : Label("Favorite", systemImage: "heart")
                 }
+                .tint(library.isLiked(song) ? AppTheme.destructive : AppTheme.accent)
 
                 Button { choosingPlaylist = true } label: {
                     Label("Add to playlist", systemImage: "text.badge.plus")
@@ -410,13 +423,15 @@ struct SongMenu: View {
                     }
                 }
 
-                if library.isLiked(song) || library.isDownloaded(song) {
+                if library.isSavedSong(song) || library.isLiked(song) || library.isDownloaded(song) {
                     Button(role: .destructive) {
+                        if library.isSavedSong(song) { library.toggleSavedSong(song) }
                         if library.isLiked(song) { library.toggleLike(song) }
                         if library.isDownloaded(song) { library.removeDownload(song.videoId) }
                     } label: {
                         Label("Remove from Library", systemImage: "trash")
                     }
+                    .tint(AppTheme.destructive)
                 }
             }
 
@@ -453,6 +468,29 @@ struct SongMenu: View {
         .accessibilityLabel(Text("More options for \(song.title)"))
         .sheet(isPresented: $choosingPlaylist) { PlaylistPicker(song: song) }
         .sheet(isPresented: $editingInfo) { TrackMetadataEditor(videoId: song.videoId) }
+    }
+}
+
+struct SongLibraryButton: View {
+    @EnvironmentObject private var library: Library
+    let song: Song
+
+    var body: some View {
+        let isSaved = library.isSavedSong(song)
+        Button(role: isSaved ? .destructive : nil) {
+            Haptics.selection()
+            library.toggleSavedSong(song)
+        } label: {
+            Image(systemName: "music.pages")
+                .font(.body.weight(.medium))
+                .foregroundStyle(isSaved ? AppTheme.destructive : AppTheme.subtle)
+                .frame(width: 40, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .tint(isSaved ? AppTheme.destructive : AppTheme.accent)
+        .accessibilityLabel(isSaved ? "Remove \(song.title) from Library" : "Add \(song.title) to Library")
+        .accessibilityIdentifier("save-song-\(song.videoId)")
     }
 }
 
@@ -518,38 +556,122 @@ struct PlaylistPicker: View {
     let song: Song
     @State private var naming = false
 
+    private var playlistsContainingSong: [LocalPlaylist] {
+        library.playlists.filter { playlist in
+            playlist.songs.contains { $0.videoId == song.videoId }
+        }
+    }
+
+    private var otherPlaylists: [LocalPlaylist] {
+        let containingIds = Set(playlistsContainingSong.map(\.id))
+        return library.playlists.filter { !containingIds.contains($0.id) }
+    }
+
     var body: some View {
         NavigationStack {
             List {
-                Button { naming = true } label: { Label("New playlist", systemImage: "plus") }
-                ForEach(library.playlists) { p in
-                    let there = p.songs.contains { $0.videoId == song.videoId }
-                    Button {
-                        Haptics.impact(.light)
-                        library.add(song, to: p.id)
-                        dismiss()
-                    } label: {
-                        HStack(spacing: AppSpacing.sm) {
-                            PlaylistCover(playlist: p).frame(width: 44, height: 44)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(p.name).foregroundStyle(AppTheme.primaryText)
-                                Text(songCount(p.songs.count)).font(.caption).foregroundStyle(AppTheme.subtle)
-                            }
-                            Spacer()
-                            if there { Image(systemName: "checkmark").foregroundStyle(AppTheme.textAccent) }
+                Section {
+                    HStack(spacing: AppSpacing.md) {
+                        Artwork(url: song.thumbnailUrl, size: Art.card)
+                            .frame(width: 68, height: 68)
+                        VStack(alignment: .leading, spacing: AppSpacing.xxs) {
+                            Text(song.title)
+                                .font(.headline.weight(.semibold))
+                                .foregroundStyle(AppTheme.primaryText)
+                                .lineLimit(2)
+                            Text(song.artist)
+                                .font(.subheadline)
+                                .foregroundStyle(AppTheme.subtle)
+                                .lineLimit(2)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(AppSpacing.sm)
+                    .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+                    .listRowInsets(EdgeInsets(top: AppSpacing.xs, leading: 0, bottom: AppSpacing.xs, trailing: 0))
+                    .listRowBackground(Color.clear)
+                } header: {
+                    Text("Add this Song to:")
+                        .font(.title3.weight(.bold))
+                        .textCase(nil)
+                }
+
+                if !playlistsContainingSong.isEmpty {
+                    Section("Currently in:") {
+                        ForEach(playlistsContainingSong) { playlist in
+                            playlistRow(playlist, alreadyContainsSong: true)
                         }
                     }
-                    .disabled(there)
+                }
+
+                Section(playlistsContainingSong.isEmpty ? "Playlists" : "Other Playlists") {
+                    if otherPlaylists.isEmpty {
+                        Text(playlistsContainingSong.isEmpty ? "Create a playlist to add this song." : "This song is already in every playlist.")
+                            .font(.subheadline)
+                            .foregroundStyle(AppTheme.subtle)
+                    } else {
+                        ForEach(otherPlaylists) { playlist in
+                            playlistRow(playlist, alreadyContainsSong: false)
+                        }
+                    }
                 }
             }
-            .navigationTitle("Add to playlist")
+            .listStyle(.insetGrouped)
+            .navigationTitle("Add to Playlist")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        naming = true
+                    } label: {
+                        Label("New Playlist", systemImage: "plus")
+                    }
+                    .accessibilityIdentifier("add-to-playlist-new")
+                }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
             .sheet(isPresented: $naming) {
                 CreatePlaylistView(initialSongs: [song]) { _ in dismiss() }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func playlistRow(_ playlist: LocalPlaylist, alreadyContainsSong: Bool) -> some View {
+        Button {
+            guard !alreadyContainsSong else { return }
+            Haptics.impact(.light)
+            if library.add(song, to: playlist.id) {
+                dismiss()
+            }
+        } label: {
+            HStack(spacing: AppSpacing.sm) {
+                PlaylistCover(playlist: playlist).frame(width: 52, height: 52)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(playlist.name)
+                        .foregroundStyle(AppTheme.primaryText)
+                    Text(songCount(playlist.songs.count))
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                }
+                Spacer()
+                if alreadyContainsSong {
+                    Label("Added", systemImage: "checkmark.circle.fill")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(AppTheme.textAccent)
+                } else {
+                    Image(systemName: "plus.circle")
+                        .foregroundStyle(AppTheme.textAccent)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(alreadyContainsSong)
+        .accessibilityValue(alreadyContainsSong ? Text("Already contains this song") : Text(""))
     }
 }
 
@@ -919,6 +1041,7 @@ extension EnvironmentValues {
 enum LibraryDestination: Hashable {
     case collections
     case imported
+    case likedSongs
     case automaticCollection(AutomaticCollection)
     case localCollection(title: String, subtitle: String, songs: [Song])
 }
@@ -951,6 +1074,7 @@ struct RoutedStack<Content: View>: View {
                     switch destination {
                     case .collections: LibraryView.CollectionsListView()
                     case .imported: LibraryView.ImportedListView()
+                    case .likedSongs: LikedSongsView()
                     case let .automaticCollection(collection): AutomaticCollectionDetailView(collection: collection)
                     case let .localCollection(title, subtitle, songs):
                         LocalCollectionDetailView(title: title, subtitle: subtitle, songs: songs)

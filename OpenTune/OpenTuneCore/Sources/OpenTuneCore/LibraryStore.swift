@@ -14,11 +14,12 @@ public struct SavedArtist: Codable, Hashable, Identifiable, Sendable {
 }
 
 public final class LibraryStore: @unchecked Sendable {
-    public static let currentSchemaVersion = 2
+    public static let currentSchemaVersion = 3
 
     struct Document: Codable {
         var schemaVersion: Int = LibraryStore.currentSchemaVersion
         var liked: [Song] = []
+        var savedSongs: [Song] = []
         var history: [PlayRecord] = []
         var playlists: [LocalPlaylist] = []
         var saved: [SavedCollection] = []
@@ -40,6 +41,7 @@ public final class LibraryStore: @unchecked Sendable {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             let decodedVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
             liked = try c.decodeIfPresent([Song].self, forKey: .liked) ?? []
+            savedSongs = try c.decodeIfPresent([Song].self, forKey: .savedSongs) ?? []
             history = try c.decodeIfPresent([PlayRecord].self, forKey: .history) ?? []
             playlists = try c.decodeIfPresent([LocalPlaylist].self, forKey: .playlists) ?? []
             saved = try c.decodeIfPresent([SavedCollection].self, forKey: .saved) ?? []
@@ -87,6 +89,7 @@ public final class LibraryStore: @unchecked Sendable {
 
     public struct Snapshot: Sendable {
         public var liked: [Song]
+        public var savedSongs: [Song]
         public var recent: [Song]
         public var history: [PlayRecord]
         public var playlists: [LocalPlaylist]
@@ -156,6 +159,7 @@ public final class LibraryStore: @unchecked Sendable {
             let recent = doc.history.map(\.song).filter { seenRecent.insert($0.videoId).inserted }.prefix(recentLimit).map { $0 }
             return Snapshot(
                 liked: doc.liked,
+                savedSongs: doc.savedSongs,
                 recent: recent,
                 history: doc.history,
                 playlists: doc.playlists,
@@ -176,13 +180,14 @@ public final class LibraryStore: @unchecked Sendable {
 
     public var libraryFingerprint: String {
         queue.sync {
-            let summary = "\(doc.liked.count)|\(doc.liked.first?.videoId ?? "")|\(doc.playlists.count)|\(doc.playlists.reduce(0) { $0 + $1.songs.count })|\(doc.downloads.count)|\(doc.importedTracks.count)|\(doc.history.first?.song.videoId ?? "")"
+            let summary = "\(doc.liked.count)|\(doc.liked.first?.videoId ?? "")|\(doc.savedSongs.count)|\(doc.savedSongs.first?.videoId ?? "")|\(doc.playlists.count)|\(doc.playlists.reduce(0) { $0 + $1.songs.count })|\(doc.downloads.count)|\(doc.importedTracks.count)|\(doc.history.first?.song.videoId ?? "")"
             return CacheStorage.fnv1a(summary)
         }
     }
 
     public var schemaVersion: Int { queue.sync { doc.schemaVersion } }
     public var liked: [Song] { queue.sync { doc.liked } }
+    public var savedSongs: [Song] { queue.sync { doc.savedSongs } }
     public var history: [PlayRecord] { queue.sync { doc.history } }
     public var playlists: [LocalPlaylist] { queue.sync { doc.playlists } }
     public var saved: [SavedCollection] { queue.sync { doc.saved } }
@@ -210,6 +215,36 @@ public final class LibraryStore: @unchecked Sendable {
             doc.liked.insert(song, at: 0)
             recordAddedIfNeeded(song.videoId)
             scheduleSaveLocked()
+            return true
+        }
+    }
+
+    public func isSavedSong(_ videoId: String) -> Bool {
+        queue.sync { doc.savedSongs.contains { $0.videoId == videoId } }
+    }
+
+    @discardableResult
+    public func addSavedSong(_ song: Song) -> Bool {
+        queue.sync {
+            guard !doc.savedSongs.contains(where: { $0.videoId == song.videoId }) else { return false }
+            doc.savedSongs.insert(song, at: 0)
+            recordAddedIfNeeded(song.videoId)
+            save()
+            return true
+        }
+    }
+
+    @discardableResult
+    public func toggleSavedSong(_ song: Song) -> Bool {
+        queue.sync {
+            if let index = doc.savedSongs.firstIndex(where: { $0.videoId == song.videoId }) {
+                doc.savedSongs.remove(at: index)
+                save()
+                return false
+            }
+            doc.savedSongs.insert(song, at: 0)
+            recordAddedIfNeeded(song.videoId)
+            save()
             return true
         }
     }
@@ -290,6 +325,7 @@ public final class LibraryStore: @unchecked Sendable {
             }
         }
         doc.liked.forEach(appendUnique)
+        doc.savedSongs.forEach(appendUnique)
         doc.importedTracks.forEach(appendUnique)
         doc.downloads.map(\.song).forEach(appendUnique)
         doc.playlists.flatMap(\.songs).forEach(appendUnique)

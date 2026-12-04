@@ -45,6 +45,7 @@ struct LyricsPane: View {
     @Binding var controlsVisible: Bool
     var onUserScrollUp: (() -> Void)? = nil
     var onDismissLyrics: (() -> Void)? = nil
+    var onAddToPlaylist: ((Song) -> Void)? = nil
     var artworkTint: Color = .white
 
     @AppStorage("lyrics.fontSize") private var fontSizeRaw: String = LyricsFontSize.medium.rawValue
@@ -347,7 +348,12 @@ struct LyricsPane: View {
                 .accessibilityLabel(Text("\(song.title) by \(song.artist)"))
                 .accessibilityHint("Returns to Now Playing")
 
-                PlayerLikeButton(song: song, tint: artworkTint)
+                HStack(spacing: AppSpacing.xxs) {
+                    PlayerAddToPlaylistButton(tint: artworkTint, identifier: "lyrics-add-to-playlist") {
+                        onAddToPlaylist?(song)
+                    }
+                    PlayerLibraryButton(song: song, tint: artworkTint)
+                }
             } else {
                 Spacer()
             }
@@ -891,6 +897,7 @@ struct LyricsPane: View {
                         }
                 }
                 .fixedSize()
+                .adaptiveAnimation(.linear(duration: 0.24), value: fill, reduceMotion: reduceMotion)
             }
         }
     }

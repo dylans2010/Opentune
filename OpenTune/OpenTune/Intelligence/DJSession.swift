@@ -36,6 +36,10 @@ final class DJSession: ObservableObject {
     private var picks: [String: DJPick] = [:]
     private var sessionIds: Set<String> = []
     private var played: [Song] = []
+    private var completedSessionIds: Set<UUID> = []
+    private var completedPickCount = 0
+    private var batchAnnouncementPending = false
+    private var batchEndingSong: Song?
     private var signals = SessionSignals()
     private var variation = 0
     private var generation = 0
@@ -118,6 +122,10 @@ final class DJSession: ObservableObject {
         restorableDirection = nil
         for pick in picks { self.picks[pick.id] = pick }
         sessionIds = Set(songs.map(\.videoId))
+        completedSessionIds.removeAll()
+        completedPickCount = 0
+        batchAnnouncementPending = false
+        batchEndingSong = nil
         preDJSnapshot = player.snapshotPlaybackState()
         player.play(songs)
         isActive = true
@@ -237,6 +245,10 @@ final class DJSession: ObservableObject {
         startedAt = nil
         sessionIds.removeAll()
         played.removeAll()
+        completedSessionIds.removeAll()
+        completedPickCount = 0
+        batchAnnouncementPending = false
+        batchEndingSong = nil
         picks.removeAll()
         signals = SessionSignals()
         upcoming = []
@@ -447,6 +459,10 @@ final class DJSession: ObservableObject {
         for pick in outcome.picks { picks[pick.id] = pick }
         sessionIds.formUnion(songs.map(\.videoId))
         if !isActive {
+            completedSessionIds.removeAll()
+            completedPickCount = 0
+            batchAnnouncementPending = false
+            batchEndingSong = nil
             preDJSnapshot = player.snapshotPlaybackState()
         }
         if player.current == nil {
@@ -496,6 +512,15 @@ final class DJSession: ObservableObject {
         if session.countsAsPlay, !played.contains(where: { $0.videoId == session.song.videoId }), sessionIds.contains(session.song.videoId) {
             played.append(session.song)
             if played.count > 200 { played.removeFirst(played.count - 200) }
+        }
+        if isSessionPick(session.song), session.isCompleted,
+           completedSessionIds.insert(session.id).inserted {
+            completedPickCount += 1
+            if DJEngine.shouldAnnounce(afterCompletedSongs: completedPickCount) {
+                batchAnnouncementPending = true
+                batchEndingSong = session.song
+                syncQueue()
+            }
         }
         guard session.isSkip else { return }
         DJVoicePlaybackCoordinator.shared.songSkipped()
@@ -552,10 +577,22 @@ final class DJSession: ObservableObject {
         let next = Array(player.upNext)
         if current != playing { current = playing }
         if upcoming != next { upcoming = next }
-        DJVoicePlaybackCoordinator.shared.upcomingSongsChanged(
-            current: playing, upcoming: next, picks: picks,
-            memory: MusicMemoryManager.shared.snapshot, mode: mode
-        )
+        if batchAnnouncementPending, let batchEndingSong {
+            let target = playing.videoId == batchEndingSong.videoId ? next.first : playing
+            if let target {
+                batchAnnouncementPending = false
+                self.batchEndingSong = nil
+                DJVoicePlaybackCoordinator.shared.announceBatchTransition(
+                    from: batchEndingSong, to: target, pick: picks[target.videoId],
+                    memory: MusicMemoryManager.shared.snapshot, mode: mode
+                )
+            }
+        } else {
+            DJVoicePlaybackCoordinator.shared.upcomingSongsChanged(
+                current: playing, upcoming: next, picks: picks,
+                memory: MusicMemoryManager.shared.snapshot, mode: mode
+            )
+        }
         if next.count <= DJEngine.refillThreshold, !isGenerating {
             variation += 1
             let refreshed = refreshedDirection(using: playing)

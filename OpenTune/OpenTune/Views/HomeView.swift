@@ -501,7 +501,8 @@ struct HomeView: View {
             playNext: playNextCard,
             addToLibrary: addToLibraryCard,
             download: downloadCard,
-            canAddToLibrary: canAddToLibraryCard
+            canAddToLibrary: canAddToLibraryCard,
+            isInLibrary: isInLibraryCard
         )
     }
 
@@ -646,15 +647,15 @@ struct HomeView: View {
     private func addToLibraryCard(_ target: HomeCardTarget) {
         switch target.kind {
         case .song:
-            if let song = target.songs.first, !library.isLiked(song) { library.toggleLike(song) }
-        case .album:
-            if let browseId = target.browseId, !library.isSaved(browseId) {
+            if let song = target.songs.first { library.toggleSavedSong(song) }
+        case .album, .playlist:
+            if let browseId = target.browseId {
                 library.toggleSaved(SavedCollection(
                     browseId: browseId, title: target.title, subtitle: target.subtitle, thumbnailUrl: target.thumbnailUrl
                 ))
             }
         case .artist:
-            if let browseId = target.browseId, !library.isSavedArtist(browseId) {
+            if let browseId = target.browseId {
                 library.toggleSavedArtist(SavedArtist(browseId: browseId, name: target.title, thumbnailUrl: target.thumbnailUrl))
             }
         default:
@@ -665,11 +666,24 @@ struct HomeView: View {
     private func canAddToLibraryCard(_ target: HomeCardTarget) -> Bool {
         switch target.kind {
         case .song:
-            return target.songs.first.map { !library.isLiked($0) } ?? false
-        case .album:
-            return target.browseId.map { !library.isSaved($0) } ?? false
+            return target.songs.first != nil
+        case .album, .playlist:
+            return target.browseId != nil
         case .artist:
-            return target.browseId.map { !library.isSavedArtist($0) } ?? false
+            return target.browseId != nil
+        default:
+            return false
+        }
+    }
+
+    private func isInLibraryCard(_ target: HomeCardTarget) -> Bool {
+        switch target.kind {
+        case .song:
+            return target.songs.first.map { library.isSavedSong($0) } ?? false
+        case .album, .playlist:
+            return target.browseId.map { library.isSaved($0) } ?? false
+        case .artist:
+            return target.browseId.map { library.isSavedArtist($0) } ?? false
         default:
             return false
         }

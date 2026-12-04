@@ -69,9 +69,9 @@ private func backupImportManifestData(
     return try! encoder.encode(manifest)
 }
 
-private func backupImportLibraryJSON(playlists: [[String: Any]] = []) -> Data {
+private func backupImportLibraryJSON(playlists: [[String: Any]] = [], savedSongs: [[String: Any]] = []) -> Data {
     let json: [String: Any] = [
-        "schemaVersion": 2, "liked": [], "history": [], "playlists": playlists,
+        "schemaVersion": 2, "liked": [], "savedSongs": savedSongs, "history": [], "playlists": playlists,
         "saved": [], "savedArtists": [], "downloads": [], "searches": [],
         "skips": [], "folders": [], "smartPlaylists": [], "equalizerPresets": [],
         "lyricOffsets": [:], "importedTracks": [], "songAddedDates": [:],
@@ -247,7 +247,9 @@ private func backupImportSong(_ videoId: String) -> BackupSong {
     let manifestURL = directory.appendingPathComponent("manifest.json")
     try manifestData.write(to: manifestURL)
     let libraryURL = directory.appendingPathComponent("library.json")
-    try backupImportLibraryJSON().write(to: libraryURL)
+    let savedSongData = try! JSONEncoder().encode(Song(videoId: "def", title: "Title def", artist: "Artist", durationText: "3:20"))
+    let savedSong = try! JSONSerialization.jsonObject(with: savedSongData) as! [String: Any]
+    try backupImportLibraryJSON(savedSongs: [savedSong]).write(to: libraryURL)
 
     let extracted = ExtractedBackup(
         directory: directory,
@@ -275,6 +277,7 @@ private func backupImportSong(_ videoId: String) -> BackupSong {
     #expect(report.playlistsMerged == 1)
     #expect(report.songsSkippedDuplicate == 1)
     #expect(report.localTracksIngested == 1)
+    #expect(report.savedSongsAdded == 1)
     #expect(report.playlistIdMapping["pl-source1"] == existingId)
 
     let merged = store.snapshot().playlists.first { $0.id == existingId }!
@@ -284,6 +287,7 @@ private func backupImportSong(_ videoId: String) -> BackupSong {
     #expect(ingested != nil)
     #expect(ingested?.localFileName?.hasPrefix("local-") == true)
     #expect(store.snapshot().importedTracks.contains { $0.videoId == ingested?.videoId })
+    #expect(store.savedSongs.map(\.videoId) == ["def"])
 
     // A second merge of the same backup adds nothing: same-name dedup plus
     // videoId dedup make the import idempotent.
@@ -291,6 +295,7 @@ private func backupImportSong(_ videoId: String) -> BackupSong {
     #expect(second.playlistsCreated == 0)
     #expect(second.songsAdded == 0)
     #expect(second.localTracksIngested == 0)
+    #expect(second.savedSongsAdded == 0)
     #expect(store.snapshot().playlists.count == 1)
     #expect(store.snapshot().playlists.first { $0.id == existingId }!.songs.count == 3)
 }

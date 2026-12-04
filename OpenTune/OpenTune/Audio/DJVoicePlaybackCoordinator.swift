@@ -77,6 +77,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
     private var lastQueueSignature = ""
     private var synthesisBackoffUntil: Date?
     private var lastPreview: ReadySpeech?
+    private var batchAnnouncementPending = false
     /// Session-only feedback adjustments, from `DJVoiceFeedback.overlay(for:)`.
     /// Never persisted; reset on session start. The effective profile is the
     /// stored profile with this overlay applied.
@@ -97,10 +98,11 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
     private var interruptionObserver: NSObjectProtocol?
     private var routeChangeObserver: NSObjectProtocol?
 
-    private enum SpeechKind {
+    private enum SpeechKind: Equatable {
         case greeting
         case summary
         case commentary
+        case batchTransition
         case preview
     }
 
@@ -152,9 +154,11 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
     func sessionStarted(mode: DJListeningMode) {
         lastMode = mode
         isSessionActive = true
+        batchAnnouncementPending = false
         sessionStartedAt = Date()
         spokenSongIds.removeAll()
         skippedSongIds.removeAll()
+        lastQueueSignature = ""
         lastSpokenAt = nil
         lastSkipAt = nil
         lastSpokenScript = nil
@@ -178,6 +182,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
     func sessionEnded() {
         let wasActive = isSessionActive
         isSessionActive = false
+        batchAnnouncementPending = false
         stopSpeechAndRestore()
         _ = nextGeneration()
         guard wasActive, !isMuted else { return }
@@ -209,6 +214,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         guard signature != lastQueueSignature else { return }
         lastQueueSignature = signature
         guard isSessionActive, !isMuted, let target = upcoming.first else { return }
+        guard !batchAnnouncementPending else { return }
         guard activeGenerationKind != .greeting, activeGenerationKind != .summary else { return }
         guard !spokenSongIds.contains(target.videoId), !skippedSongIds.contains(target.videoId) else { return }
         let pick = picks[target.videoId]
@@ -220,6 +226,27 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
             await self.generateSpeech(
                 context: context, target: target, pick: pick, current: current,
                 memory: memory, mode: mode, generation: token, kind: .commentary
+            )
+        }
+    }
+
+    func announceBatchTransition(
+        from current: Song,
+        to target: Song,
+        pick: DJPick?,
+        memory: MusicMemorySnapshot,
+        mode: DJListeningMode
+    ) {
+        guard isSessionActive, !isMuted else { return }
+        let token = nextGeneration()
+        batchAnnouncementPending = true
+        activeGenerationKind = .batchTransition
+        generationTask = Task { [weak self] in
+            guard let self else { return }
+            await self.generateSpeech(
+                context: .transition(from: current, to: target), target: target, pick: pick,
+                current: current, memory: memory, mode: mode,
+                generation: token, kind: .batchTransition, mandatoryHandoff: true
             )
         }
     }
@@ -388,22 +415,30 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         memory: MusicMemorySnapshot,
         mode: DJListeningMode,
         generation: Int,
-        kind: SpeechKind
+        kind: SpeechKind,
+        mandatoryHandoff: Bool = false
     ) async {
+        var placementScheduled = false
+        defer {
+            if kind == .batchTransition, !placementScheduled, generation == self.generation {
+                finishBatchAnnouncement()
+            }
+        }
         guard Self.isVoiceEnabled else { return }
-        if let backoff = synthesisBackoffUntil, Date() < backoff { return }
+        if !mandatoryHandoff, let backoff = synthesisBackoffUntil, Date() < backoff { return }
         guard generation == self.generation, !Task.isCancelled else { return }
         let profile = effectiveProfile
         if voiceState == .idle || voiceState == .failed || voiceState == .ready {
             voiceState = .preparing
         }
         guard let script = DJVoiceScriptGenerator.script(
-            for: pick, context: context, profile: profile, memory: memory, mode: mode, now: Date()
+            for: pick, context: context, profile: profile, memory: memory, mode: mode, now: Date(),
+            mandatoryHandoff: mandatoryHandoff
         ), !script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             if voiceState == .preparing { voiceState = .idle }
             return
         }
-        guard generation == self.generation, script != lastSpokenScript else {
+        guard generation == self.generation, mandatoryHandoff || script != lastSpokenScript else {
             if voiceState == .preparing { voiceState = .idle }
             return
         }
@@ -416,6 +451,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         guard generation == self.generation, !Task.isCancelled else { return }
         voiceState = .ready
         place(ready, target: target, generation: generation)
+        placementScheduled = true
     }
 
     /// Synthesizes text and processes the result. Returns nil (silently) when
@@ -496,6 +532,8 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
             switch ready.kind {
             case .greeting, .summary:
                 await self.placeSessionSpeech(ready, generation: generation)
+            case .batchTransition:
+                await self.placeBatchTransition(ready, generation: generation)
             case .commentary:
                 guard let target else { return }
                 await self.placeCommentary(ready, target: target, profile: profile, generation: generation)
@@ -512,6 +550,17 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
     private func placeSessionSpeech(_ ready: ReadySpeech, generation: Int) async {
         let profile = effectiveProfile
         await speak(ready, duckDuration: TimeInterval(profile.duckFadeIn), generation: generation)
+    }
+
+    private func placeBatchTransition(_ ready: ReadySpeech, generation: Int) async {
+        while voiceState == .speaking || voiceState == .paused {
+            try? await Task.sleep(for: .milliseconds(200))
+            guard generation == self.generation, !Task.isCancelled else { return }
+        }
+        await placeSessionSpeech(ready, generation: generation)
+        if generation == self.generation, activeKind != .batchTransition {
+            finishBatchAnnouncement()
+        }
     }
 
     /// Commentary placement. Preferred: fit entirely in the gap before the
@@ -652,9 +701,15 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         speakingLevel = 0
         if voiceState == .speaking { voiceState = .idle }
         if activeKind == .preview { currentPreviewText = nil }
+        if activeKind == .batchTransition { finishBatchAnnouncement() }
         activeKind = nil
         speechPlayer = nil
         restoreMusicVolume()
+    }
+
+    private func finishBatchAnnouncement() {
+        batchAnnouncementPending = false
+        if activeGenerationKind == .batchTransition { activeGenerationKind = nil }
     }
 
     /// Stops any speech in progress and restores full music volume. Every
@@ -805,6 +860,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
     }
 
     private func nextGeneration() -> Int {
+        if activeGenerationKind == .batchTransition { finishBatchAnnouncement() }
         generation += 1
         generationTask?.cancel()
         generationTask = nil

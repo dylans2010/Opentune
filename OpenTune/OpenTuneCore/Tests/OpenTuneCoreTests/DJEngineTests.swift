@@ -460,3 +460,9 @@ private actor DJFakeCatalog: RecommendationCatalogSource {
     )
     #expect(ordered.first?.videoId != "a1")
 }
+
+@Test func djAnnouncementCadenceIsEveryFiveCompletedSongs() {
+    for completedSongs in 0...15 {
+        #expect(DJEngine.shouldAnnounce(afterCompletedSongs: completedSongs) == (completedSongs > 0 && completedSongs.isMultiple(of: 5)))
+    }
+}

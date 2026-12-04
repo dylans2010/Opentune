@@ -63,12 +63,15 @@ public enum DJVoiceScriptGenerator {
         profile: DJVoiceProfile,
         memory: MusicMemorySnapshot,
         mode: DJListeningMode,
-        now: Date
+        now: Date,
+        mandatoryHandoff: Bool = false
     ) -> String? {
-        guard profile.commentaryFrequency != .off else { return nil }
         guard supportsCommentaryLanguage(profile.language) else { return nil }
-        guard categoryEnabled(for: context, profile: profile) else { return nil }
-        guard frequencyAllows(context, profile: profile) else { return nil }
+        if !mandatoryHandoff {
+            guard profile.commentaryFrequency != .off else { return nil }
+            guard categoryEnabled(for: context, profile: profile) else { return nil }
+            guard frequencyAllows(context, profile: profile) else { return nil }
+        }
 
         let hour = Calendar.current.component(.hour, from: now)
         let maxSentences = maxSentenceCount(for: pick, profile: profile, memory: memory)

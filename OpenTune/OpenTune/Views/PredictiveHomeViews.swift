@@ -39,6 +39,7 @@ struct HomeCardActions {
     var addToLibrary: (HomeCardTarget) -> Void
     var download: (HomeCardTarget) -> Void
     var canAddToLibrary: (HomeCardTarget) -> Bool
+    var isInLibrary: (HomeCardTarget) -> Bool
 }
 
 extension PredictiveHomeSuggestion {
@@ -96,9 +97,13 @@ extension View {
                 }
             }
             if actions.canAddToLibrary(target) {
-                Button { actions.addToLibrary(target) } label: {
-                    Label("Add to Library", systemImage: "plus")
+                let isSaved = actions.isInLibrary(target)
+                Button(role: isSaved ? .destructive : nil) {
+                    actions.addToLibrary(target)
+                } label: {
+                    Label(isSaved ? "Remove from Library" : "Add to Library", systemImage: "music.pages")
                 }
+                .tint(isSaved ? AppTheme.destructive : AppTheme.accent)
             }
             if target.kind != .dj {
                 Button { actions.download(target) } label: {
@@ -159,12 +164,12 @@ struct PredictiveSuggestionCard: View {
     }
 
     var body: some View {
-        Button {
-            Haptics.selection()
-            onSelect(target)
-        } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                ZStack(alignment: .bottomTrailing) {
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .bottomTrailing) {
+                Button {
+                    Haptics.selection()
+                    onSelect(target)
+                } label: {
                     Group {
                         if (target.kind == .mix || target.kind == .rediscover), target.songs.count >= 2 {
                             MixCover(songs: target.songs, corner: 0)
@@ -195,23 +200,36 @@ struct PredictiveSuggestionCard: View {
                                 .frame(width: cardWidth, height: cardWidth)
                         }
                     }
-
-                    Button {
-                        Haptics.selection()
-                        actions.play(target)
-                    } label: {
-                        Image(systemName: "play.fill")
-                            .font(.body.weight(.bold))
-                            .foregroundStyle(AppTheme.onAccentGlyph)
-                            .frame(width: 44, height: 44)
-                            .background(AppTheme.accent, in: Circle())
-                            .shadow(color: .black.opacity(0.3), radius: 6, y: 2)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(AppSpacing.sm)
-                    .accessibilityLabel("Play \(target.title)")
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open \(target.title)")
 
+                Button {
+                    Haptics.selection()
+                    actions.play(target)
+                } label: {
+                    Image(systemName: "play.fill")
+                        .font(.body.weight(.bold))
+                        .foregroundStyle(AppTheme.onAccentGlyph)
+                        .frame(width: 44, height: 44)
+                        .background(AppTheme.accent, in: Circle())
+                        .shadow(color: .black.opacity(0.3), radius: 6, y: 2)
+                }
+                .buttonStyle(.plain)
+                .padding(AppSpacing.sm)
+                .accessibilityLabel("Play \(target.title)")
+
+                if actions.canAddToLibrary(target) {
+                    HomeCardLibraryButton(target: target, actions: actions)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(AppSpacing.sm)
+                }
+            }
+
+            Button {
+                Haptics.selection()
+                onSelect(target)
+            } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(target.title)
                         .font(.headline)
@@ -227,17 +245,16 @@ struct PredictiveSuggestionCard: View {
                 .padding(.vertical, AppSpacing.sm)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(width: cardWidth, alignment: .leading)
-            .liquidGlass(
-                in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous),
-                tint: tint.map { AppTheme.adaptiveTint(from: $0).opacity(0.25) }
-            )
-            .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
+        .frame(width: cardWidth, alignment: .leading)
+        .liquidGlass(
+            in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous),
+            tint: tint.map { AppTheme.adaptiveTint(from: $0).opacity(0.25) }
+        )
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
         .homeCardContextMenu(target: target, actions: actions)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(target.title), \(target.subtitle)")
         .task(id: artworkURLForTint) {
             tint = await ArtworkColorExtractor.shared.dominantColor(forArtwork: artworkURLForTint)
         }
@@ -297,43 +314,76 @@ struct FrequentAccessCell: View {
     }
 
     var body: some View {
-        Button {
-            Haptics.selection()
-            onSelect(target)
-        } label: {
-            HStack(spacing: AppSpacing.sm) {
-                Artwork(url: artworkURL, size: Art.row, corner: 6)
-                    .frame(width: 38, height: 38)
+        HStack(spacing: AppSpacing.sm) {
+            Button {
+                Haptics.selection()
+                onSelect(target)
+            } label: {
+                HStack(spacing: AppSpacing.sm) {
+                    Artwork(url: artworkURL, size: Art.row, corner: 6)
+                        .frame(width: 38, height: 38)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(target.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AppTheme.primaryText)
-                        .lineLimit(1)
-                    Text(target.subtitle)
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.subtle)
-                        .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(target.title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppTheme.primaryText)
+                            .lineLimit(1)
+                        Text(target.subtitle)
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.subtle)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+                .padding(.vertical, 6)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.vertical, 6)
-            .padding(.horizontal, 8)
+            .buttonStyle(.plain)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                cardShape.fill((artworkTint ?? .gray).opacity(artworkTint == nil ? 0.12 : 0.36))
+
+            if actions.canAddToLibrary(target) {
+                HomeCardLibraryButton(target: target, actions: actions)
             }
-            .liquidGlass(in: cardShape, tint: artworkTint?.opacity(0.46))
         }
-        .buttonStyle(.plain)
+        .padding(.vertical, 6)
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            cardShape.fill((artworkTint ?? .gray).opacity(artworkTint == nil ? 0.12 : 0.36))
+        }
+        .liquidGlass(in: cardShape, tint: artworkTint?.opacity(0.46))
         .homeCardContextMenu(target: target, actions: actions)
-        .accessibilityLabel("\(target.title), \(target.subtitle)")
+        .accessibilityElement(children: .contain)
         .task(id: artworkURL) {
             guard let url = artworkURL,
                   let color = await ArtworkColorExtractor.shared.dominantColor(forArtwork: url),
                   !Task.isCancelled else { return }
             artworkPalette = (url, color)
         }
+    }
+}
+
+private struct HomeCardLibraryButton: View {
+    let target: HomeCardTarget
+    let actions: HomeCardActions
+
+    var body: some View {
+        let isSaved = actions.isInLibrary(target)
+        Button(role: isSaved ? .destructive : nil) {
+            Haptics.selection()
+            actions.addToLibrary(target)
+        } label: {
+            Image(systemName: "music.pages")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(isSaved ? AppTheme.destructive : AppTheme.primaryText)
+                .frame(width: 44, height: 44)
+                .background(AppTheme.card.opacity(0.85), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .tint(isSaved ? AppTheme.destructive : AppTheme.accent)
+        .accessibilityLabel(isSaved ? "Remove \(target.title) from Library" : "Add \(target.title) to Library")
     }
 }
 

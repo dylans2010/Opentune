@@ -1419,14 +1419,15 @@ struct ArtworkCustomizerView: View {
                                         .frame(width: 42, height: 42)
 
                                         if backgroundColors.count > 1 {
-                                            Button {
+                                            Button(role: .destructive) {
                                                 recordUndoSnapshot()
                                                 backgroundColors.remove(at: index)
                                             } label: {
                                                 Image(systemName: "xmark.circle.fill")
                                                     .font(.caption)
-                                                    .foregroundStyle(.white, .black.opacity(0.75))
+                                                    .foregroundStyle(AppTheme.destructive, .black.opacity(0.75))
                                             }
+                                            .tint(AppTheme.destructive)
                                             .offset(x: 4, y: -4)
                                             .accessibilityLabel("Remove color")
                                         }

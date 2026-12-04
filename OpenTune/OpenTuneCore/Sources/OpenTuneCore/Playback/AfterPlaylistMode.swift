@@ -18,6 +18,10 @@ public enum AfterPlaylistMode: String, Codable, CaseIterable, Sendable {
 
     public static let userDefaultsKey = "player.afterPlaylist"
 
+    public func automaticRepeatMode(from repeatMode: RepeatMode, atQueueEnd: Bool) -> RepeatMode {
+        self == .recommended && atQueueEnd ? .off : repeatMode
+    }
+
     public static var current: AfterPlaylistMode {
         get {
             guard let raw = UserDefaults.standard.string(forKey: userDefaultsKey) else { return defaultMode }

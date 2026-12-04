@@ -558,17 +558,18 @@ struct GeneratePlaylistView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Replace \(song.title) with a similar song")
                 }
-                Button {
+                Button(role: .destructive) {
                     Haptics.selection()
                     withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { remove(song) }
                 } label: {
                     Image(systemName: "minus.circle")
                         .font(.title3)
-                        .foregroundStyle(Color.white.opacity(0.65))
+                        .foregroundStyle(AppTheme.destructive)
                         .frame(width: 34, height: 34)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .tint(AppTheme.destructive)
                 .accessibilityLabel("Remove \(song.title)")
             }
             SongMenu(song: song, inPlaylist: nil)

@@ -321,6 +321,8 @@ private struct FloatingMiniPlayer: View {
             }
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: isVisible)
+        .frame(maxWidth: 480)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -399,7 +401,7 @@ struct MiniPlayer: View {
                                         .scaleEffect(0.7)
                                 } else {
                                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                        .font(.system(size: 15, weight: .bold))
+                                        .font(.system(size: 14, weight: .bold))
                                         .foregroundStyle(AppTheme.primaryText)
                                 }
                             }
@@ -418,7 +420,7 @@ struct MiniPlayer: View {
                             }
                         } label: {
                             Image(systemName: "forward.fill")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(AppTheme.primaryText)
                                 .frame(width: 44, height: 44)
                         }

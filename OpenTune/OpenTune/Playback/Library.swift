@@ -6,6 +6,7 @@ import os
 @MainActor
 final class Library: ObservableObject {
     @Published private(set) var liked: [Song] = []
+    @Published private(set) var savedSongs: [Song] = []
     @Published private(set) var recent: [Song] = []
     @Published private(set) var historyCount = 0
     @Published private(set) var playlists: [LocalPlaylist] = []
@@ -26,6 +27,7 @@ final class Library: ObservableObject {
     @Published private(set) var downloading: [String: Double] = [:]
 
     private(set) var likedIds: Set<String> = []
+    private(set) var savedSongIds: Set<String> = []
     private(set) var downloadedIds: Set<String> = []
     private(set) var playCounts: [String: Int] = [:]
     private(set) var lastPlayedDates: [String: Date] = [:]
@@ -102,6 +104,13 @@ final class Library: ObservableObject {
     func toggleLike(_ song: Song) {
         let liked = store.toggleLike(song)
         ListeningEventBus.shared.publish(.likeChanged(song: song, liked: liked, at: Date()))
+        refresh()
+    }
+
+    func isSavedSong(_ song: Song) -> Bool { savedSongIds.contains(song.videoId) }
+
+    func toggleSavedSong(_ song: Song) {
+        store.toggleSavedSong(song)
         refresh()
     }
 
@@ -1046,6 +1055,7 @@ final class Library: ObservableObject {
         let downloadsFolder = store.downloadsFolder
 
         likedIds = Set(snap.liked.map(\.videoId))
+        savedSongIds = Set(snap.savedSongs.map(\.videoId))
         downloadedIds = Set(snap.downloads.map(\.song.videoId))
         playlistsById = Dictionary(snap.playlists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         addedDates = snap.songAddedDates
@@ -1074,6 +1084,7 @@ final class Library: ObservableObject {
         revision &+= 1
 
         if liked != snap.liked { liked = snap.liked }
+        if savedSongs != snap.savedSongs { savedSongs = snap.savedSongs }
         if recent != snap.recent { recent = snap.recent }
         if historyCount != snap.history.count { historyCount = snap.history.count }
         if playlists != snap.playlists { playlists = snap.playlists }

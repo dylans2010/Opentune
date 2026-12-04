@@ -7,12 +7,13 @@ import Foundation
 /// `LibraryStore.importBackup`.
 struct BackupLibraryPayload {
     var liked: [Song] = []
+    var savedSongs: [Song] = []
     var playlists: [LocalPlaylist] = []
     var folders: [PlaylistFolder] = []
     var importedTracks: [Song] = []
     var downloads: [DownloadedSong] = []
     var playbackSession: PlaybackSessionState?
-    /// Songs decoded across liked / playlists / imported tracks.
+    /// Songs decoded across saved songs, liked songs, playlists and imported tracks.
     var songCount = 0
     /// Song entries that failed per-track decoding and will be skipped.
     var skippedTracks = 0
@@ -30,6 +31,8 @@ struct BackupLibraryPayload {
         }
         let (liked, likedSkipped) = decodeArray(Song.self, from: root["liked"])
         payload.liked = liked
+        let (savedSongs, savedSongsSkipped) = decodeArray(Song.self, from: root["savedSongs"])
+        payload.savedSongs = savedSongs
         let (playlists, playlistsSkipped, salvagedSkippedSongs) = decodePlaylists(from: root["playlists"])
         payload.playlists = playlists
         payload.playlistsSkipped = playlistsSkipped
@@ -40,8 +43,8 @@ struct BackupLibraryPayload {
         payload.importedTracks = imported
         let (downloads, _) = decodeArray(DownloadedSong.self, from: root["downloads"])
         payload.downloads = downloads
-        payload.skippedTracks = likedSkipped + importedSkipped + salvagedSkippedSongs
-        payload.songCount = liked.count + imported.count + playlists.reduce(0) { $0 + $1.songs.count }
+        payload.skippedTracks = savedSongsSkipped + likedSkipped + importedSkipped + salvagedSkippedSongs
+        payload.songCount = savedSongs.count + liked.count + imported.count + playlists.reduce(0) { $0 + $1.songs.count }
         if let sessionValue = root["playbackSession"] as? [String: Any],
            let sessionData = try? JSONSerialization.data(withJSONObject: sessionValue),
            let session = try? JSONDecoder().decode(PlaybackSessionState.self, from: sessionData) {
@@ -49,6 +52,9 @@ struct BackupLibraryPayload {
         }
         if likedSkipped > 0 {
             payload.warnings.append("\(likedSkipped) liked song\(likedSkipped == 1 ? "" : "s") couldn't be read and will be skipped.")
+        }
+        if savedSongsSkipped > 0 {
+            payload.warnings.append("\(savedSongsSkipped) saved song\(savedSongsSkipped == 1 ? "" : "s") couldn't be read and will be skipped.")
         }
         if importedSkipped > 0 {
             payload.warnings.append("\(importedSkipped) imported track\(importedSkipped == 1 ? "" : "s") couldn't be read and will be skipped.")
@@ -259,6 +265,7 @@ public enum BackupImporter {
         /// match on the target) plus any other unrestorable track.
         public var songsSkippedUnrestorable = 0
         public var likedAdded = 0
+        public var savedSongsAdded = 0
         public var localTracksMatched = 0
         public var localTracksIngested = 0
         /// Source playlist id → target playlist id. In Replace mode this is
@@ -434,7 +441,7 @@ public enum BackupImporter {
         // Resolves one track to the song the target library should hold, or
         // nil when it can't be restored (local track with no bundled audio
         // and no match on this device).
-        func resolve(_ track: ResolvableTrack) -> Song? {
+        func resolve(_ track: ResolvableTrack, countDuplicate: Bool = true) -> Song? {
             if track.isLocal {
                 let identity = track.importedIdentity
                     ?? BackupImportedIdentity.make(for: track.song, byteSize: track.bundledAudio?.byteCount ?? -1)
@@ -475,7 +482,7 @@ public enum BackupImporter {
                 return ingested
             }
             if knownVideoIds.contains(track.song.videoId) {
-                report.songsSkippedDuplicate += 1
+                if countDuplicate { report.songsSkippedDuplicate += 1 }
                 // Keep the target's copy of the metadata, not the backup's.
                 return snapshot.allLibrarySongs.first { $0.videoId == track.song.videoId } ?? track.song
             }
@@ -564,6 +571,18 @@ public enum BackupImporter {
             if store.setLiked(true, song: target) {
                 likedIds.insert(target.videoId)
                 report.likedAdded += 1
+            }
+        }
+
+        for song in payload.savedSongs {
+            if shouldCancel() { report.cancelled = true; return report }
+            let track = ResolvableTrack(
+                song: song, importedIdentity: nil,
+                bundledAudio: audioByVideoId[song.videoId]
+            )
+            guard let target = resolve(track, countDuplicate: false) else { continue }
+            if store.addSavedSong(target) {
+                report.savedSongsAdded += 1
             }
         }
 

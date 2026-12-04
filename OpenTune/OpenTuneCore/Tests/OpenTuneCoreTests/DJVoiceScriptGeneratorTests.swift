@@ -259,3 +259,20 @@ private func djVoiceSession(_ song: Song, at date: Date) -> ListeningSession {
     #expect(first == second)
     #expect(first != nil)
 }
+
+@Test func djVoiceMandatoryHandoffIgnoresCommentaryFrequencyAndCategories() throws {
+    let from = djVoiceSong("from", title: "First Track", artist: "First Artist")
+    let to = djVoiceSong("to", title: "Next Track", artist: "Next Artist")
+    let profile = DJVoiceProfile(name: "Silent", commentaryFrequency: .off, enabledCategories: [])
+    let script = try #require(DJVoiceScriptGenerator.script(
+        for: nil,
+        context: .transition(from: from, to: to),
+        profile: profile,
+        memory: .empty,
+        mode: .forYou,
+        now: djVoiceMidday,
+        mandatoryHandoff: true
+    ))
+    #expect(script.contains("First Track"))
+    #expect(script.contains("Next Track"))
+}

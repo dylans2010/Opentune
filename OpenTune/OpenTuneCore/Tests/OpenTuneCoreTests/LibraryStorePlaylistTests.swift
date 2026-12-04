@@ -86,3 +86,24 @@ private func playlistTestSongs(_ store: LibraryStore, _ id: String) -> [Song] {
     let decoded = try JSONDecoder().decode(LocalPlaylist.self, from: legacy)
     #expect(decoded.isPinned == false)
 }
+
+@Test func savedSongsPersistIndependentlyAndAppearInTheLibrary() {
+    let directory = playlistTestDirectory()
+    let store = LibraryStore(directory: directory)
+    let song = playlistTestSong("saved-song")
+
+    #expect(store.toggleSavedSong(song))
+    #expect(store.savedSongs.map(\.videoId) == [song.videoId])
+    #expect(store.liked.isEmpty)
+    #expect(store.allLibrarySongs().map(\.videoId) == [song.videoId])
+    store.flushSync()
+
+    let restored = LibraryStore(directory: directory)
+    #expect(restored.savedSongs.map(\.videoId) == [song.videoId])
+    #expect(restored.liked.isEmpty)
+    #expect(restored.allLibrarySongs().map(\.videoId) == [song.videoId])
+
+    #expect(!restored.toggleSavedSong(song))
+    #expect(restored.savedSongs.isEmpty)
+    #expect(restored.allLibrarySongs().isEmpty)
+}

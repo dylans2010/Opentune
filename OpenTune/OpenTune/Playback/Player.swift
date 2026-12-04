@@ -3125,7 +3125,7 @@ final class Player: ObservableObject {
             } else {
                 seek(to: 0)
             }
-        } else if repeatMode == .one {
+        } else if afterPlaylistMode.automaticRepeatMode(from: repeatMode, atQueueEnd: index == queue.count - 1) == .one {
             ensureAudioSessionActive()
             seek(to: 0)
             if isUsingAudioEngine {
@@ -3148,7 +3148,7 @@ final class Player: ObservableObject {
     /// (Repeat All used to swallow the handover). A manual Next still honours
     /// the repeat setting — this only governs what happens on its own.
     private var autoAdvanceRepeatMode: RepeatMode {
-        afterPlaylistMode == .recommended ? .off : repeatMode
+        afterPlaylistMode.automaticRepeatMode(from: repeatMode, atQueueEnd: true)
     }
 
     /// Natural track-end advancement. Finishes the outgoing session as a

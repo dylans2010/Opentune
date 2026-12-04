@@ -138,7 +138,7 @@ struct CollectionView: View {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
                 if let page {
                     let saved = library.isSaved(browseId)
-                    Button {
+                    Button(role: saved ? .destructive : nil) {
                         Haptics.impact(.light)
                         library.toggleSaved(
                             SavedCollection(
@@ -149,9 +149,10 @@ struct CollectionView: View {
                             )
                         )
                     } label: {
-                        Image(systemName: saved ? "heart.fill" : "heart")
-                            .foregroundStyle(saved ? AppTheme.textAccent : AppTheme.primaryText)
+                        Image(systemName: "music.pages")
+                            .foregroundStyle(saved ? AppTheme.destructive : AppTheme.primaryText)
                     }
+                    .tint(saved ? AppTheme.destructive : AppTheme.accent)
                     .accessibilityLabel(saved ? "Remove from library" : "Save to library")
 
                     Menu {
@@ -364,14 +365,15 @@ struct ArtistView: View {
             ShareLink(item: shareURL) {
                 Label("Share", systemImage: "square.and.arrow.up")
             }
-            Button {
+            Button(role: isFollowed ? .destructive : nil) {
                 toggleFollow(page: page)
             } label: {
                 Label(
-                    isFollowed ? "Unfollow" : "Follow",
-                    systemImage: isFollowed ? "person.fill.checkmark" : "person.badge.plus"
+                    isFollowed ? "Remove from Library" : "Add to Library",
+                    systemImage: "music.pages"
                 )
             }
+            .tint(isFollowed ? AppTheme.destructive : AppTheme.accent)
             Button {
                 openRoute?(.concerts(artistName: page.name ?? "", artistId: browseId))
             } label: {
@@ -541,13 +543,15 @@ struct ArtistView: View {
             .disabled(page.songs.isEmpty)
             .accessibilityLabel(isArtistPlaying ? "Pause" : "Play")
 
-            IconActionButton(
-                title: isFollowed ? "Following" : "Follow",
-                systemImage: isFollowed ? "person.fill.checkmark" : "person.badge.plus",
-                compact: true
-            ) {
+            Button(role: isFollowed ? .destructive : nil) {
                 toggleFollow(page: page)
+            } label: {
+                Label(isFollowed ? "Remove from Library" : "Add to Library", systemImage: "music.pages")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(minWidth: 80, minHeight: 44)
             }
+            .buttonStyle(.plain)
+            .tint(isFollowed ? AppTheme.destructive : AppTheme.accent)
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 16)

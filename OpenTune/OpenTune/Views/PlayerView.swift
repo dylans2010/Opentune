@@ -29,7 +29,6 @@ struct PlayerView: View {
     @State private var activeSheet: PlayerSheet?
     @State private var playerControlsVisible = true
     @State private var controlsActivityID = UUID()
-    @State private var isCarAudioConnected = false
 
     private enum PlayerSheet: Identifiable {
         case audioSettings
@@ -92,7 +91,7 @@ struct PlayerView: View {
 
     private var activeTint: Color { currentPalette?.control ?? .white }
     private var playerChromeVisible: Bool { pane != .lyrics || playerControlsVisible }
-    private var carNowPlayingActive: Bool { carNowPlayingViewEnabled && isCarAudioConnected }
+    private var carNowPlayingActive: Bool { carNowPlayingViewEnabled }
 
     var body: some View {
         Group {
@@ -159,13 +158,7 @@ struct PlayerView: View {
         .onReceive(NotificationCenter.default.publisher(for: .openTuneShowLyrics)) { _ in
             pane = .lyrics
         }
-        .onAppear {
-            updateCarAudioConnection()
-            scheduleControlsAutoHide()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
-            updateCarAudioConnection()
-        }
+        .onAppear { scheduleControlsAutoHide() }
         .onChange(of: pane) { _, _ in revealPlayerControls() }
         .onChange(of: player.current?.videoId) { _, _ in revealPlayerControls() }
         .simultaneousGesture(TapGesture().onEnded { revealPlayerControls() })
@@ -185,6 +178,7 @@ struct PlayerView: View {
                     controlsVisible: $playerControlsVisible,
                     onUserScrollUp: revealPlayerControls,
                     onDismissLyrics: { pane = .cover },
+                    onAddToPlaylist: { song in activeSheet = .addToPlaylist(song) },
                     artworkTint: activeTint
                 )
             case .queue:
@@ -394,14 +388,6 @@ struct PlayerView: View {
             withAnimation(reduceMotion ? nil : .snappy(duration: 0.32)) {
                 playerControlsVisible = false
             }
-        }
-    }
-
-    private func updateCarAudioConnection() {
-        let connected = AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
-        guard connected != isCarAudioConnected else { return }
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-            isCarAudioConnected = connected
         }
     }
 
@@ -688,7 +674,12 @@ struct PlayerView: View {
                     }
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
 
-                    PlayerLikeButton(song: song, tint: activeTint)
+                    HStack(spacing: AppSpacing.xxs) {
+                        PlayerAddToPlaylistButton(tint: activeTint) {
+                            activeSheet = .addToPlaylist(song)
+                        }
+                        PlayerLibraryButton(song: song, tint: activeTint)
+                    }
                 }
 
                 if djSession.isActive, djSession.isSessionPick(song) {
@@ -746,13 +737,13 @@ struct PlayerView: View {
 
     private var controls: some View {
         HStack(spacing: 0) {
-            transportButton("shuffle", size: 22, label: "Shuffle", id: "now-playing-shuffle",
+            transportButton("shuffle", size: 19, label: "Shuffle", id: "now-playing-shuffle",
                             tint: player.shuffled ? activeTint : .white,
                             value: player.shuffled ? player.shuffleMode.title : String(localized: "Off")) {
                 player.toggleShuffle()
             }
             .frame(maxWidth: .infinity)
-            transportButton("backward.fill", size: 37, label: "Previous track", id: "now-playing-previous-track") {
+            transportButton("backward.fill", size: 31, label: "Previous track", id: "now-playing-previous-track") {
                 player.previous()
             }
             .frame(maxWidth: .infinity)
@@ -765,12 +756,12 @@ struct PlayerView: View {
                         ProgressView().tint(.white)
                     } else {
                         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 42, weight: .bold))
+                            .font(.system(size: 36, weight: .bold))
                             .contentTransition(.symbolEffect(.replace))
                     }
                 }
                 .foregroundStyle(.white)
-                .frame(width: 59, height: 59)
+                .frame(width: 52, height: 52)
                 .contentShape(Rectangle())
             }
             .buttonStyle(PlayerPressButtonStyle())
@@ -778,11 +769,11 @@ struct PlayerView: View {
             .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
             .accessibilityValue(player.isBuffering && !player.isPlaying ? Text("Loading") : Text(""))
             .accessibilityIdentifier("now-playing-play-pause")
-            transportButton("forward.fill", size: 37, label: "Next track", id: "now-playing-next-track") {
+            transportButton("forward.fill", size: 31, label: "Next track", id: "now-playing-next-track") {
                 player.next()
             }
             .frame(maxWidth: .infinity)
-            transportButton(player.repeatMode == .one ? "repeat.1" : "repeat", size: 22,
+            transportButton(player.repeatMode == .one ? "repeat.1" : "repeat", size: 19,
                             label: "Repeat", id: "now-playing-repeat",
                             tint: player.repeatMode == .off ? .white : activeTint,
                             value: player.repeatMode.rawValue) {
@@ -790,7 +781,7 @@ struct PlayerView: View {
             }
             .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: 380)
+        .frame(maxWidth: 340)
         .frame(maxWidth: .infinity)
     }
 
@@ -822,7 +813,7 @@ struct PlayerView: View {
             haptics.isEnabled.toggle()
         } label: {
             Image(systemName: enabled ? "apple.haptics.and.music.note" : "apple.haptics.and.music.note.slash")
-                .font(.system(size: 20, weight: .semibold))
+                .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(enabled ? Color.white : Color.white.opacity(supported ? 0.62 : 0.30))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
@@ -851,7 +842,7 @@ struct PlayerView: View {
                         ProgressView().controlSize(.small).tint(.white)
                     } else {
                         Image(systemName: "waveform")
-                            .font(.system(size: 20, weight: .semibold))
+                            .font(.system(size: 18, weight: .semibold))
                             .foregroundStyle(.white)
                     }
                 }
@@ -880,7 +871,7 @@ struct PlayerView: View {
                 pane = pane == .lyrics ? .cover : .lyrics
             } label: {
                 Image(systemName: "text.quote")
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
@@ -895,14 +886,14 @@ struct PlayerView: View {
         }
         .padding(.horizontal, AppSpacing.md)
         .padding(.vertical, AppSpacing.xxs)
-        .frame(maxWidth: 300)
+        .frame(maxWidth: 260)
         .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
         .frame(maxWidth: .infinity)
     }
 
     private var airPlayControl: some View {
         Image(systemName: "headphones")
-            .font(.system(size: 20, weight: .medium))
+            .font(.system(size: 18, weight: .medium))
             .foregroundStyle(activeTint)
             .frame(width: 44, height: 44)
             .accessibilityHidden(true)
@@ -930,16 +921,58 @@ struct PlayerLikeButton: View {
             Haptics.selection()
             library.toggleLike(song)
         } label: {
-            Image(systemName: liked ? "checkmark.circle.fill" : "plus.circle")
-                .font(.system(size: 29, weight: .medium))
-                .symbolRenderingMode(.palette)
-                .foregroundStyle(liked ? Color.black : tint, tint)
+            Image(systemName: liked ? "heart.fill" : "heart")
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(liked ? tint : Color.white.opacity(0.72))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PlayerPressButtonStyle())
         .accessibilityLabel(liked ? "Remove from Liked Songs" : "Like Song")
         .accessibilityIdentifier("now-playing-like")
+    }
+}
+
+struct PlayerLibraryButton: View {
+    @EnvironmentObject private var library: Library
+    let song: Song
+    let tint: Color
+
+    var body: some View {
+        let isSaved = library.isSavedSong(song)
+        Button(role: isSaved ? .destructive : nil) {
+            Haptics.selection()
+            library.toggleSavedSong(song)
+        } label: {
+            Image(systemName: "music.pages")
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(isSaved ? AppTheme.destructive : Color.white.opacity(0.72))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PlayerPressButtonStyle())
+        .tint(isSaved ? AppTheme.destructive : tint)
+        .accessibilityLabel(isSaved ? "Remove from Library" : "Add to Library")
+        .accessibilityIdentifier("now-playing-library")
+    }
+}
+
+struct PlayerAddToPlaylistButton: View {
+    let tint: Color
+    var identifier = "now-playing-add-to-playlist"
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "plus")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PlayerPressButtonStyle())
+        .accessibilityLabel("Add to Playlist")
+        .accessibilityIdentifier(identifier)
     }
 }
 

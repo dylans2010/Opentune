@@ -81,7 +81,8 @@ struct MusicMemorySettingsView: View {
             if manager.isLoaded { myMusicTasteSection }
 
             Section {
-                Button("Reset Learned Taste") { confirmingReset = true }
+                Button("Reset Learned Taste", role: .destructive) { confirmingReset = true }
+                    .tint(AppTheme.destructive)
                 Button("Delete Music Memory", role: .destructive) { confirmingDelete = true }
             } footer: {
                 Text("Reset clears Music Memory and RecommendationKit learning while keeping Music Memory on. Delete also turns Music Memory off. Downloads, recent searches, and listening history are preserved.")
