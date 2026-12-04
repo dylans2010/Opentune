@@ -9,6 +9,7 @@
 // launch for the local profile. No listening history or learned state is
 // sent anywhere; the package has no network client of its own.
 
+import AVFoundation
 import Combine
 import Foundation
 import OpenTuneCore
@@ -31,12 +32,14 @@ final class OpenTuneRecommendationCatalog: RecommendationCatalog, @unchecked Sen
     private let lock = NSLock()
     private var songsByItemID: [String: Song] = [:]
     private var itemsByItemID: [String: MusicItem] = [:]
+    private weak var libraryRef: Library?
 
     @MainActor
     init(library: Library) {
         store = library.intelligenceStore
         downloadedIDs = library.downloadedIds
         likedIDs = library.likedIds
+        libraryRef = library
         var songs: [String: Song] = [:]
         for song in store.allLibrarySongs() where !song.videoId.isEmpty {
             songs[song.videoId] = song
@@ -142,6 +145,58 @@ final class OpenTuneRecommendationCatalog: RecommendationCatalog, @unchecked Sen
             .prefix(limit)
             .map { item(for: $0) }
     }
+
+    /// Authorized local audio for on-device acoustic analysis: only
+    /// files the user already downloaded or imported, never a stream
+    /// fetch. Only a bounded head window is decoded (analysis samples
+    /// that window), and DRM-protected content cannot be decoded and
+    /// simply reports "unavailable".
+    func audioSamples(for id: String) async -> RecommendationKit.RecommendationAudioSamples? {
+        let url: URL? = await MainActor.run { [weak libraryRef] in
+            libraryRef?.offline(id)?.url
+        }
+        guard let url else { return nil }
+        return await Task.detached(priority: .background, operation: {
+            Self.decodeHeadWindow(of: url)
+        }).value
+    }
+
+    private static func decodeHeadWindow(
+        of url: URL,
+        seconds: Double = 30
+    ) -> RecommendationKit.RecommendationAudioSamples? {
+        guard let file = try? AVAudioFile(forReading: url) else { return nil }
+        let format = file.processingFormat
+        guard format.commonFormat == .pcmFormatFloat32, format.sampleRate > 0, file.length > 0
+        else { return nil }
+        let rate = format.sampleRate
+        let wanted = min(AVAudioFrameCount(max(1, Int(seconds * rate))), AVAudioFrameCount(file.length))
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: wanted) else { return nil }
+        do {
+            try file.read(into: buffer, frameCount: wanted)
+        } catch {
+            return nil
+        }
+        let frames = Int(buffer.frameLength)
+        guard frames > 0, let channels = buffer.floatChannelData else { return nil }
+        let channelCount = max(1, Int(format.channelCount))
+        var samples = [Float](repeating: 0, count: frames)
+        for frame in 0..<frames {
+            var accumulator: Float = 0
+            for channel in 0..<channelCount {
+                accumulator += channels[channel][frame]
+            }
+            samples[frame] = accumulator / Float(channelCount)
+        }
+        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+        let size = (attributes?[.size] as? Int) ?? 0
+        let modified = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        return RecommendationKit.RecommendationAudioSamples(
+            samples: samples,
+            sampleRate: rate,
+            version: "file-\(size)-\(Int(modified))"
+        )
+    }
 }
 
 struct OpenTuneRecommendationStorage: RecommendationStorageLocation {
@@ -172,6 +227,27 @@ final class UserMusicRecommendationManager: ObservableObject {
     /// completion or skip can be recorded as that recommendation's
     /// outcome.
     private var served: [String: (recommendationID: String, objective: RecommendationKit.RecommendationObjective)] = [:]
+    /// Continuation stitching for the package's session attribution: the
+    /// Core bus emits exactly one `ListeningSession` per track, while the
+    /// package's session tracker and relationship graph need the tracks
+    /// of one listening stretch to share a session id. Tracks that start
+    /// within `groupGapSeconds` of the previous one join its group;
+    /// anything later begins a fresh session.
+    private var listeningGroup = UUID()
+    private var lastListenEnd: Date?
+    private static let groupGapSeconds: TimeInterval = 5 * 60
+
+    private func stitchGroup(for session: OpenTuneCore.ListeningSession) -> UUID {
+        if let last = lastListenEnd {
+            if session.startedAt.timeIntervalSince(last) > Self.groupGapSeconds {
+                listeningGroup = UUID()
+            }
+        } else {
+            listeningGroup = UUID()
+        }
+        lastListenEnd = session.endedAt
+        return listeningGroup
+    }
 
     /// One recommendation resolved back to a catalog song, keeping the
     /// package's identity so a consumer can report what happened to it.
@@ -237,7 +313,8 @@ final class UserMusicRecommendationManager: ObservableObject {
                 kind: liked ? .favorited : .unfavorited,
                 item: item,
                 origin: .user,
-                occurredAt: at
+                occurredAt: at,
+                sessionID: listeningGroup
             )
             await system.handle(event)
         case .historyCleared:
@@ -278,7 +355,7 @@ final class UserMusicRecommendationManager: ObservableObject {
                 trackSeconds
             ),
             completionRatio: completion,
-            sessionID: session.id,
+            sessionID: stitchGroup(for: session),
             source: session.isOffline ? .offline : .library,
             isOffline: session.isOffline
         )

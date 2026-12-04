@@ -99,7 +99,7 @@ public struct OpenShareExportBundle: Hashable, Sendable {
 
 public enum OpenShareExporter {
     public static func document(for playlist: OpenSharePlaylist, exportedAt: Date = Date()) -> OpenShareDocument {
-        OpenShareDocument(playlist: playlist.renumbered(), exportedAt: exportedAt)
+        OpenShareDocument(playlist: playlist.preferringAlbumReleases().renumbered(), exportedAt: exportedAt)
     }
 
     public static func export(

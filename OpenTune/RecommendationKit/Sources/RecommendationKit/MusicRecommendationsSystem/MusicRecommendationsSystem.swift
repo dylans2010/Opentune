@@ -15,10 +15,17 @@ import Foundation
 /// maintain a separate preference model.
 public actor MusicRecommendationsSystem {
     public nonisolated let orchestrator: RecommendationOrchestrator
+    private let predictions: PredictiveRecommendationSystem
     private var updatedAt: Date = Date()
 
     public init(orchestrator: RecommendationOrchestrator) {
         self.orchestrator = orchestrator
+        // Prepared predictions address the package through the public
+        // surface, so the first request after a prepare is a cache hit
+        // rather than a second generation.
+        self.predictions = PredictiveRecommendationSystem(loader: { [orchestrator] request in
+            await orchestrator.recommend(request)
+        })
     }
 
     /// Convenience factory: builds the full stack for one user scope.
@@ -45,7 +52,9 @@ public actor MusicRecommendationsSystem {
     }
 
     /// Generates recommendations for a consumer using its default
-    /// policy (or the supplied override).
+    /// policy (or the supplied override). A previously prepared,
+    /// still-valid prediction for the same consumer, model and context
+    /// is served when one exists.
     public func recommend(
         consumer: RecommendationConsumer,
         context: RecommendationContextSnapshot = RecommendationContextSnapshot(),
@@ -61,12 +70,52 @@ public actor MusicRecommendationsSystem {
             excludedItemIDs: excluding
         )
         updatedAt = Date()
+        // A prepared prediction may only answer a request that matches
+        // what was prepared: the consumer's default policy and the exact
+        // exclusion set. Anything else regenerates.
+        if policy == nil, let prepared = await predictions.bundle(
+            for: consumer,
+            context: request.context,
+            profileRevision: await orchestrator.profileRevision,
+            modelVersion: (await orchestrator.model(for: request.policy.objective)).version,
+            exclusions: excluding
+        ) {
+            await orchestrator.noteServed(prepared, for: request)
+            return prepared
+        }
         return await orchestrator.recommend(request)
     }
 
     public func recommend(_ request: RecommendationRequest) async -> RecommendationResultBundle {
         updatedAt = Date()
         return await orchestrator.recommend(request)
+    }
+
+    /// Prepares predictions for the given consumers ahead of a request
+    /// (launch, context change). Expensive generation then happens once,
+    /// off the UI path, and a later matching request is served from the
+    /// prepared bundle. Each consumer is keyed with the version of the
+    /// model its own objective uses.
+    public func prepare(
+        consumers: [RecommendationConsumer],
+        context: RecommendationContextSnapshot = RecommendationContextSnapshot(),
+        excluding: Set<String> = []
+    ) async {
+        for consumer in consumers {
+            let model = await orchestrator.model(for: consumer.defaultPolicy.objective)
+            await predictions.prepare(
+                consumers: [consumer],
+                context: context,
+                profileRevision: await orchestrator.profileRevision,
+                modelVersion: model.version,
+                excluded: excluding
+            )
+        }
+    }
+
+    /// Drops prepared predictions (all, or for one consumer).
+    public func invalidatePredictions(for consumer: RecommendationConsumer? = nil) async {
+        await predictions.invalidate(consumer: consumer)
     }
 
     /// Forwards a real listening event into continuous learning.
@@ -111,10 +160,12 @@ public actor MusicRecommendationsSystem {
     /// bundles are stale from this moment on.
     public func catalogDidChange() async {
         await orchestrator.catalogDidChange()
+        await predictions.invalidate()
     }
 
     public func deleteAllLearning() async {
         await orchestrator.deleteAllLearning()
+        await predictions.invalidate()
     }
 
     public func diagnostics() async -> RecommendationDiagnosticsSystem.Snapshot {

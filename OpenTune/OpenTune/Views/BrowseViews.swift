@@ -290,27 +290,7 @@ struct ArtistView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if let page {
-                    ArtistHeaderView(
-                        page: page,
-                        browseId: browseId,
-                        headerHeight: headerHeight,
-                        artworkColors: artworkColors,
-                        headerTint: headerTint
-                    )
-
-                    artistActionBar(page)
-
-                    if !page.songs.isEmpty {
-                        topSongsSection(page)
-                    }
-
-                    ForEach(page.shelves) { shelf in
-                        artistShelfSection(shelf)
-                    }
-
-                    if let description = page.description, !description.isEmpty {
-                        aboutSection(description)
-                    }
+                    artistContent(page)
                 } else if let structuredError {
                     if structuredError == .offline {
                         OfflineState { Task { await load() } }
@@ -339,51 +319,7 @@ struct ArtistView: View {
         .navigationBarBackButtonHidden(true)
         .toolbarBackgroundVisibility(headerCollapsed ? .visible : .hidden, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button {
-                    Haptics.selection()
-                    dismiss()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(AppTheme.primaryText)
-                        .frame(width: 36, height: 36)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .liquidGlass(in: Circle(), interactive: true)
-                .accessibilityLabel("Back")
-            }
-            if let page {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Menu {
-                        ShareLink(item: shareURL) {
-                            Label("Share", systemImage: "square.and.arrow.up")
-                        }
-                        Button {
-                            toggleFollow(page: page)
-                        } label: {
-                            Label(
-                                isFollowed ? "Unfollow" : "Follow",
-                                systemImage: isFollowed ? "person.fill.checkmark" : "person.badge.plus"
-                            )
-                        }
-                        Button {
-                            Task { await load(forceRefresh: true) }
-                        } label: {
-                            Label("Refresh", systemImage: "arrow.clockwise")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(AppTheme.primaryText)
-                            .frame(width: 36, height: 36)
-                            .contentShape(Circle())
-                    }
-                    .liquidGlass(in: Circle(), interactive: true)
-                    .accessibilityLabel("Artist options")
-                }
-            }
+            artistToolbar
         }
         .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y > headerHeight * 0.45 }) { _, newValue in
             if headerCollapsed != newValue { headerCollapsed = newValue }
@@ -397,6 +333,89 @@ struct ArtistView: View {
             await extractHeaderPalette(from: page?.thumbnailUrl)
         }
         .bottomScrollClearance()
+    }
+
+    @ToolbarContentBuilder
+    private var artistToolbar: some ToolbarContent {
+        ToolbarItem(placement: .navigationBarLeading) {
+            Button {
+                Haptics.selection()
+                dismiss()
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(AppTheme.primaryText)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .liquidGlass(in: Circle(), interactive: true)
+            .accessibilityLabel("Back")
+        }
+        if let page {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                artistOptionsMenu(page)
+            }
+        }
+    }
+
+    private func artistOptionsMenu(_ page: ArtistPage) -> some View {
+        Menu {
+            ShareLink(item: shareURL) {
+                Label("Share", systemImage: "square.and.arrow.up")
+            }
+            Button {
+                toggleFollow(page: page)
+            } label: {
+                Label(
+                    isFollowed ? "Unfollow" : "Follow",
+                    systemImage: isFollowed ? "person.fill.checkmark" : "person.badge.plus"
+                )
+            }
+            Button {
+                openRoute?(.concerts(artistName: page.name ?? "", artistId: browseId))
+            } label: {
+                Label("Concerts", systemImage: "calendar")
+            }
+            Button {
+                Task { await load(forceRefresh: true) }
+            } label: {
+                Label("Refresh", systemImage: "arrow.clockwise")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(AppTheme.primaryText)
+                .frame(width: 36, height: 36)
+                .contentShape(Circle())
+        }
+        .liquidGlass(in: Circle(), interactive: true)
+        .accessibilityLabel("Artist options")
+    }
+
+    @ViewBuilder
+    private func artistContent(_ page: ArtistPage) -> some View {
+        ArtistHeaderView(
+            page: page,
+            browseId: browseId,
+            headerHeight: headerHeight,
+            artworkColors: artworkColors,
+            headerTint: headerTint
+        )
+
+        artistActionBar(page)
+
+        if !page.songs.isEmpty {
+            topSongsSection(page)
+        }
+
+        ForEach(page.shelves) { shelf in
+            artistShelfSection(shelf)
+        }
+
+        if let description = page.description, !description.isEmpty {
+            aboutSection(description)
+        }
     }
 
     private func topSongsSection(_ page: ArtistPage) -> some View {

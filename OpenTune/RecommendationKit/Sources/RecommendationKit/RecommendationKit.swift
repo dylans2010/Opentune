@@ -72,12 +72,21 @@ import Foundation
 //   RecommendationNative      C11 numerical + audio kernels
 //   RecommendationRankingCXX  C++17 ranking/similarity/training/clustering
 //
-// Migration status: Quick Picks is the surface served by this package
-// today; every other consumer still runs the legacy stack until its
-// replacement here is verified. Subsystems listed above that have no
-// production caller yet (track/album/temporal intelligence, embeddings,
-// relationship graph, prediction, the algorithm family) are compiled but
-// not on the production path; see Documentation/MigrationInventory.md.
+// Migration status: Quick Picks is the app surface served by this
+// package today; every other consumer still runs the legacy stack until
+// its replacement here is verified (Documentation/MigrationInventory.md).
+// The former compiled-but-unwired subsystems are now on the production
+// path: the duplicate guard and session tracker run inside every ingest,
+// the relationship graph feeds retrieval and the similarity signal, the
+// embedding engine backs that fallback (optionally enriched from
+// authorized local audio), the intent engine shapes exploration for the
+// open-ended consumers, track intelligence powers rediscovery, the
+// algorithm family provides the content evaluation baseline, and the
+// prediction layer backs `MusicRecommendationsSystem.prepare`.
+// Remaining seams without a production caller: the k-means and
+// epsilon-greedy helpers (evaluation infrastructure), the album
+// continuation helpers and the raw event-query APIs. See the audit
+// register in RecommendationKit/Audit/.
 //
 // The package imports neither OpenTuneCore nor any application target.
 // The application integrates it through

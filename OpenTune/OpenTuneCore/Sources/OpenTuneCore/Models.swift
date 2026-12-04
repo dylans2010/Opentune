@@ -16,6 +16,8 @@ public struct Song: Codable, Hashable, Identifiable, Sendable {
     public var releaseYear: Int?
     public var trackNumber: Int? = nil
     public var discNumber: Int? = nil
+    public var recordLabel: String?
+    public var copyright: String?
 
     public var id: String { videoId }
     public var isLocalTrack: Bool { localFileName != nil }
@@ -24,7 +26,8 @@ public struct Song: Codable, Hashable, Identifiable, Sendable {
         videoId: String, title: String, artist: String, thumbnailUrl: String? = nil, durationText: String? = nil,
         artistId: String? = nil, albumId: String? = nil, albumName: String? = nil, isVideo: Bool = false, isExplicit: Bool? = nil,
         localFileName: String? = nil, genre: String? = nil, releaseYear: Int? = nil,
-        trackNumber: Int? = nil, discNumber: Int? = nil
+        trackNumber: Int? = nil, discNumber: Int? = nil,
+        recordLabel: String? = nil, copyright: String? = nil
     ) {
         self.videoId = videoId
         self.title = title
@@ -41,6 +44,8 @@ public struct Song: Codable, Hashable, Identifiable, Sendable {
         self.releaseYear = releaseYear
         self.trackNumber = trackNumber
         self.discNumber = discNumber
+        self.recordLabel = recordLabel
+        self.copyright = copyright
     }
 
     public var durationMs: Int64 {

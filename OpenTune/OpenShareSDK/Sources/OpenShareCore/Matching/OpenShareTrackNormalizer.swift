@@ -73,10 +73,6 @@ public enum OpenShareTrackNormalizer {
         return version
     }
 
-    package static func featuredArtists(in title: String) -> [String] {
-        parseTitle(title).featured
-    }
-
     public static func normalizedISRC(_ isrc: String?) -> String? {
         guard let isrc else { return nil }
         var out = ""
@@ -245,6 +241,13 @@ public enum OpenShareTrackNormalizer {
         let parsed = ParsedTitle(core: core, displayCore: displayCore, version: version, featured: dedupeNames(featured))
         if cacheable { parseTitleCache.insert(parsed, for: title) }
         return parsed
+    }
+
+    /// Featured artists named in a title and in its version tags, e.g. the
+    /// guests in `Song (feat. A & B)`. Used so exports and credits keep every
+    /// artist, not only the primary one.
+    public static func featuredArtists(in title: String) -> [String] {
+        parseTitle(title).featured
     }
 
     public static func splitArtists(_ credit: String) -> [String] {

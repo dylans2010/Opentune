@@ -22,6 +22,8 @@ public actor RecommendationOrchestrator {
     public nonisolated let cache: RecommendationCacheSystem
     public nonisolated let diagnostics: RecommendationDiagnosticsSystem
     public nonisolated let privacy: RecommendationPrivacySystem
+    public nonisolated let graph: MusicRelationshipGraph
+    public nonisolated let audio: AudioIntelligenceEngine
 
     private let logger: any RecommendationLogger
     private let retrieval: CandidateRetrievalEngine
@@ -37,6 +39,7 @@ public actor RecommendationOrchestrator {
     private let inference: OnDeviceInferenceEngine
 
     private var catalogGeneration = 0
+    private var lastAnalysisKick = Date.distantPast
     private var started = false
 
     /// Builds the full stack for one user scope. Everything is local and
@@ -65,6 +68,7 @@ public actor RecommendationOrchestrator {
         let feedback = RecommendationFeedbackSystem()
         let registry = RecommendationModelRegistry()
         let diagnostics = RecommendationDiagnosticsSystem()
+        let graph = MusicRelationshipGraph()
         let training = MusicModelTrainingSystem(
             feedback: feedback,
             registry: registry,
@@ -76,6 +80,7 @@ public actor RecommendationOrchestrator {
             learning: learning,
             patterns: patterns,
             sequence: sequence,
+            graph: graph,
             training: training,
             persistence: persistence,
             diagnostics: diagnostics,
@@ -93,6 +98,7 @@ public actor RecommendationOrchestrator {
         self.training = training
         self.continuous = continuous
         self.cache = RecommendationCacheSystem()
+        self.graph = graph
         self.privacy = RecommendationPrivacySystem(persistence: persistence, scope: scope, logger: logger)
 
         retrieval = CandidateRetrievalEngine()
@@ -100,6 +106,7 @@ public actor RecommendationOrchestrator {
         rediscovery = MusicRediscoveryEngine()
         coldStart = ColdStartLearningSystem()
         offline = OfflineRecommendationEngine()
+        audio = AudioIntelligenceEngine()
         scoring = RecommendationScoringEngine()
         ranking = RecommendationRankingEngine()
         diversity = RecommendationDiversityEngine()
@@ -121,6 +128,9 @@ public actor RecommendationOrchestrator {
             return
         }
         await learning.replace(snapshot.profile)
+        // Restore the replay window: the duplicate guard and the intent
+        // recency survive the restart without re-learning anything.
+        await continuous.restoreEvents(snapshot.recentEvents ?? [])
         if let persistedFeedback = snapshot.feedback {
             await feedback.restore(persistedFeedback)
         }
@@ -152,8 +162,10 @@ public actor RecommendationOrchestrator {
     /// Generates a recommendation bundle for one request.
     public func recommend(_ request: RecommendationRequest) async -> RecommendationResultBundle {
         let startedAt = Date()
-        let policy = request.policy
+        var request = request
         let profile = await learning.snapshot()
+        request.policy = await intentShaped(request.policy, request: request, profile: profile)
+        let policy = request.policy
         let model = await training.model(for: policy.objective)
         let version = model.version
 
@@ -165,20 +177,8 @@ public actor RecommendationOrchestrator {
         ) {
             // A cached bundle was displayed too: it must be registered
             // as displayed (with its features) or no outcome can ever be
-            // recorded for it. The vectors are recomputed from the same
-            // deterministic feature path the first request used.
-            for result in cached.results {
-                let candidate = RecommendationCandidate(item: result.item, sources: [])
-                let candidateSignals = await signals(for: candidate, request: request, profile: profile)
-                let vector = scoring.features(
-                    for: result.item,
-                    request: request,
-                    profile: profile,
-                    signals: candidateSignals,
-                    now: request.context.date
-                )
-                await feedback.noteDisplayed(result, features: vector)
-            }
+            // recorded for it.
+            await noteServed(cached, for: request)
             await diagnostics.recordBundle(
                 candidateCount: cached.results.count,
                 resultCount: cached.results.count,
@@ -213,7 +213,13 @@ public actor RecommendationOrchestrator {
                 limit: max(policy.limit * 3, 30)
             )
         default:
-            candidates = await retrieval.candidates(for: request, profile: profile, catalog: catalog)
+            candidates = await retrieval.candidates(
+                for: request,
+                profile: profile,
+                catalog: catalog,
+                sequencer: sequence,
+                graph: graph
+            )
         }
 
         var isColdStart = false
@@ -325,6 +331,20 @@ public actor RecommendationOrchestrator {
         let rankable = scoredCandidates.map {
             (item: $0.item, score: $0.score, vector: $0.vector)
         }
+        // Album continuation: albums the user demonstrably plays in
+        // order keep their tracks adjacent through the diversity pass
+        // instead of being interleaved (§30 session continuity).
+        let observed = await continuous.recentEvents(limit: 24).map(\.item)
+        var continuationAlbums: Set<String> = []
+        for item in ([request.seedItem] + observed.suffix(8)).compactMap({ $0 }) {
+            let key = item.albumKey
+            guard !key.isEmpty,
+                  AlbumIntelligenceSystem.sequentialStrength(
+                      albumKey: key, observed: observed, profile: profile
+                  ) >= 0.6
+            else { continue }
+            continuationAlbums.insert(key)
+        }
         // Diversity is applied exactly once, in the Swift engine: the
         // kernel stage leaves diversification to it, and the adjusted
         // scores are the order-determining values.
@@ -334,7 +354,8 @@ public actor RecommendationOrchestrator {
             diversityWeight: policy.diversityWeight,
             diversity: .swift,
             policy: policy,
-            recentlyRecommended: policy.avoidRecentlyRecommended ? recentlyRecommended : []
+            recentlyRecommended: policy.avoidRecentlyRecommended ? recentlyRecommended : [],
+            sequentialAlbumKeys: continuationAlbums
         )
         // The Swift ranking stage already ran the single diversity pass
         // and returned order-determining scores, so the orchestrator only
@@ -404,7 +425,105 @@ public actor RecommendationOrchestrator {
             emptyReason: bundle.emptyReason,
             cacheHit: false
         )
+        scheduleAudioAnalysis(for: results.map(\.item))
         return bundle
+    }
+
+    /// Reports a bundle's results as displayed for this request, so an
+    /// outcome can be attributed to them (the feature vectors come from
+    /// the same deterministic path the first generation used). The
+    /// served-bundle paths (cache hit and prepared prediction) call this.
+    public func noteServed(
+        _ bundle: RecommendationResultBundle,
+        for request: RecommendationRequest
+    ) async {
+        let profile = await learning.snapshot()
+        for result in bundle.results {
+            let candidate = RecommendationCandidate(item: result.item, sources: [])
+            let candidateSignals = await signals(for: candidate, request: request, profile: profile)
+            let vector = scoring.features(
+                for: result.item,
+                request: request,
+                profile: profile,
+                signals: candidateSignals,
+                now: request.context.date
+            )
+            await feedback.noteDisplayed(result, features: vector)
+        }
+    }
+
+    /// When the catalog can legally expose already-local PCM, analyse a
+    /// bounded number of shown tracks after the response, off the
+    /// request path. The engine deduplicates concurrent work and caches
+    /// by audio version; a catalog that returns nil keeps acoustic
+    /// features explicitly unavailable.
+    private func scheduleAudioAnalysis(for items: [MusicItem]) {
+        guard !items.isEmpty else { return }
+        let last = lastAnalysisKick
+        let now = Date()
+        guard now.timeIntervalSince(last) > 60 else { return }
+        lastAnalysisKick = now
+        let engine = audio
+        let provider = catalog
+        Task.detached(priority: .background) {
+            for item in items.prefix(8) {
+                guard item.isTrack else { continue }
+                guard await engine.anyCachedFeatures(for: item.id) == nil else { continue }
+                guard let decoded = await provider.audioSamples(for: item.id) else { continue }
+                _ = await engine.features(
+                    for: item.id,
+                    version: decoded.version,
+                    samples: decoded.samples,
+                    sampleRate: decoded.sampleRate
+                )
+            }
+        }
+    }
+
+    /// Session-intent shaping for the open-ended consumers (Home, Quick
+    /// Picks, For You Right Now, predictive Home): a session that has
+    /// turned into discovery raises the exploration floor; a
+    /// familiar-repeat session lowers it. Purpose-fixed consumers
+    /// (discovery, rediscovery, offline, DJ…) keep their declared
+    /// policy, and shaping never touches exclusions, confidence floors or
+    /// explicit-content rules. With too little session evidence the
+    /// estimate is low-confidence and the policy is returned unchanged.
+    func intentShaped(
+        _ original: RecommendationPolicy,
+        request: RecommendationRequest,
+        profile: UserMusicProfile
+    ) async -> RecommendationPolicy {
+        var policy = original
+        switch request.consumer {
+        case .home, .predictiveHome, .forYouRightNow, .quickPicks:
+            break
+        default:
+            return policy
+        }
+        let estimate = ListeningIntentEngine.infer(
+            events: await continuous.recentEvents(limit: 30),
+            profile: profile,
+            context: request.context
+        )
+        // The learned discovery tolerance sets the base exploration rate
+        // for open-ended consumers (§39): the profile, not a constant,
+        // decides how much unfamiliar material these surfaces carry.
+        policy.explorationRate = PersonalizationAlgorithmEngine().explorationRate(
+            policy: policy,
+            profile: profile
+        )
+        guard estimate.confidence >= 0.5 else { return policy }
+        switch estimate.intent {
+        case .discovery:
+            policy.explorationRate = max(policy.explorationRate, 0.35)
+        case .repeatedFavorite, .familiar, .artistFocus, .albumFocus, .genreFocus:
+            // Anything that says "the user is settled on known music"
+            // tightens exploration; concentration, not novelty.
+            policy.explorationRate = min(policy.explorationRate, 0.05)
+        default:
+            break
+        }
+        return policy
     }
 
     private func signals(
@@ -412,9 +531,27 @@ public actor RecommendationOrchestrator {
         request: RecommendationRequest,
         profile: UserMusicProfile
     ) async -> CandidateSignals {
-        let similarity: Double = {
+        let similarity: Double = await {
             guard let seed = request.seedItem, seed.id != candidate.item.id else { return 0 }
-            return MusicSimilarityEngine.metadataSimilarity(seed, candidate.item)
+            let metadata = MusicSimilarityEngine.metadataSimilarity(seed, candidate.item)
+            let behavioral = await graph.weight(
+                from: seed.id,
+                to: candidate.item.id,
+                kind: .userCoOccurrence
+            )
+            if metadata > 0 || behavioral > 0 {
+                return max(metadata, behavioral)
+            }
+            // No shared metadata and no learned co-occurrence: fall back
+            // to the deterministic feature-hashed embedding, enriched
+            // with cached acoustic analysis where the app legitimately
+            // decoded the file.
+            let embeddings = MusicEmbeddingEngine()
+            let cosine = MusicSimilarityEngine.similarity(
+                embeddings.embed(item: seed, analysis: await audio.anyCachedFeatures(for: seed.id)),
+                embeddings.embed(item: candidate.item, analysis: await audio.anyCachedFeatures(for: candidate.item.id))
+            )
+            return AffinityMath.clamp(max(0, cosine) * 0.6, 0, 1)
         }()
         let sequence = await self.sequence.likelihood(of: candidate.item, after: request.seedItem)
         let negative = negativeLearning.penalty(
@@ -493,6 +630,9 @@ public actor RecommendationOrchestrator {
         await learning.reset()
         await patterns.reset()
         await sequence.reset()
+        await continuous.clearReplayWindow()
+        await graph.removeAll()
+        await audio.clear()
         await registry.purge()
         await training.purge()
         await feedback.clear()

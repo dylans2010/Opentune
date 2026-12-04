@@ -49,6 +49,13 @@ public actor Innertube {
             userAgent: "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
             osName: "Android", osVersion: "14", androidSdkVersion: 34
         )
+        /// Web client used only to read published video details (description),
+        /// which carry label, copyright and contributor credits. It is never
+        /// used for stream resolution.
+        static let web = PlayerClient(
+            name: "WEB", version: "2.20260701.00.00", id: "1",
+            userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        )
     }
 
     public struct Stream: Sendable {
@@ -145,6 +152,9 @@ public actor Innertube {
     private var restrictedClients: [String: Date] = [:]
     private var streamCache: [String: Stream] = [:]
     private var streamOrder: [String] = []
+    private var descriptionCache: [String: String] = [:]
+    private var descriptionOrder: [String] = []
+    private static let maxCachedDescriptions = 24
     private static let maxCachedStreams = 48
     public var language = "en"
     public var region = "US"
@@ -235,6 +245,22 @@ public actor Innertube {
 
     public func next(_ videoId: String) async throws -> JSON {
         try await postMusic("next", ["videoId": videoId, "playlistId": "RDAMVM\(videoId)", "isAudioOnly": true])
+    }
+
+    /// Reads the published description for a video. Song Credits uses it for the
+    /// label, copyright and contributor lines YouTube publishes on art tracks.
+    /// Best effort: returns nil when the description is unavailable or empty.
+    public func videoDescription(_ videoId: String) async -> String? {
+        if let cached = descriptionCache[videoId] { return cached.isEmpty ? nil : cached }
+        let text = try? await postPlayer(videoId, Self.PlayerClient.web)
+        let raw = text?.o("videoDetails").s("shortDescription")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        descriptionCache[videoId] = raw
+        descriptionOrder.removeAll { $0 == videoId }
+        descriptionOrder.append(videoId)
+        while descriptionOrder.count > Self.maxCachedDescriptions {
+            descriptionCache.removeValue(forKey: descriptionOrder.removeFirst())
+        }
+        return raw.isEmpty ? nil : raw
     }
 
     public func stream(_ videoId: String, forceRefresh: Bool = false, preferDirectFile: Bool = false) async throws -> Stream {

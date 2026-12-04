@@ -386,7 +386,7 @@ struct CreatePlaylistView: View {
     }
 }
 
-private struct CameraImagePicker: UIViewControllerRepresentable {
+struct CameraImagePicker: UIViewControllerRepresentable {
     let onImage: @MainActor (UIImage) -> Void
     @Environment(\.dismiss) private var dismiss
 

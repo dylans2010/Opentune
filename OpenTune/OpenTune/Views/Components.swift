@@ -37,6 +37,7 @@ enum Route: Hashable {
     case playlist(id: String)
     case radio
     case radioStation(RadioStation)
+    case concerts(artistName: String, artistId: String?)
 
     static func of(browseId: String, title: String? = nil) -> Route {
         BrowseType.of(browseId) == .artist ? .artist(browseId: browseId) : .collection(browseId: browseId, title: title)
@@ -936,6 +937,7 @@ struct RoutedStack<Content: View>: View {
                     case let .playlist(id): LocalPlaylistView(id: id)
                     case .radio: RadioBrowseView()
                     case let .radioStation(station): RadioNowPlayingView(station: station)
+                    case let .concerts(artistName, artistId): ConcertsView(artistName: artistName, artistId: artistId)
                     }
                 }
                 .navigationDestination(for: SettingsDestination.self) { destination in

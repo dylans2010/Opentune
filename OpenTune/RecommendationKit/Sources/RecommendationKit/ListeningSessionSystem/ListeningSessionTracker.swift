@@ -61,14 +61,17 @@ public actor ListeningSessionTracker {
         self.completedLimit = max(10, completedLimit)
     }
 
-    /// Records the event and returns a summary when it closes a session.
+    /// Records the event and returns a summary when it closes a session
+    /// (this event's own, or a previous session closed by a gap or by a
+    /// session-identifier change).
     public func record(_ event: ListeningEvent) -> ListeningSessionSummary? {
+        var closed: ListeningSessionSummary?
         if let lastEventAt, let lastSessionID,
            event.occurredAt.timeIntervalSince(lastEventAt) > Self.maximumGap {
-            _ = close(lastSessionID)
+            closed = close(lastSessionID)
         }
         if let lastSessionID, lastSessionID != event.sessionID {
-            _ = close(lastSessionID)
+            closed = close(lastSessionID) ?? closed
         }
 
         var session = open[event.sessionID] ?? OpenSession()
@@ -78,9 +81,9 @@ public actor ListeningSessionTracker {
         lastSessionID = event.sessionID
 
         if event.kind == .sessionEnded {
-            return close(event.sessionID)
+            return close(event.sessionID) ?? closed
         }
-        return nil
+        return closed
     }
 
     /// Flushes every open session (used at app termination).

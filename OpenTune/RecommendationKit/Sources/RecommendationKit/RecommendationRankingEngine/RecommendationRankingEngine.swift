@@ -69,7 +69,8 @@ public struct RecommendationRankingEngine: Sendable {
         diversityWeight: Double,
         diversity: RankingDiversityStage = .kernel,
         policy: RecommendationPolicy? = nil,
-        recentlyRecommended: Set<String> = []
+        recentlyRecommended: Set<String> = [],
+        sequentialAlbumKeys: Set<String> = []
     ) -> RankingOutcome {
         guard !candidates.isEmpty else {
             return RankingOutcome(ranked: [], usedFallback: false, diversityStage: diversity)
@@ -81,7 +82,8 @@ public struct RecommendationRankingEngine: Sendable {
                     model: model,
                     diversityWeight: diversityWeight,
                     policy: policy,
-                    recentlyRecommended: recentlyRecommended
+                    recentlyRecommended: recentlyRecommended,
+                    sequentialAlbumKeys: sequentialAlbumKeys
                 ),
                 usedFallback: false,
                 diversityStage: .swift
@@ -133,7 +135,8 @@ public struct RecommendationRankingEngine: Sendable {
                     model: model,
                     diversityWeight: diversityWeight,
                     policy: policy,
-                    recentlyRecommended: recentlyRecommended
+                    recentlyRecommended: recentlyRecommended,
+                    sequentialAlbumKeys: sequentialAlbumKeys
                 ),
                 usedFallback: true,
                 diversityStage: .swift
@@ -160,7 +163,8 @@ public struct RecommendationRankingEngine: Sendable {
         model: PersonalizationModel,
         diversityWeight: Double,
         policy: RecommendationPolicy?,
-        recentlyRecommended: Set<String>
+        recentlyRecommended: Set<String>,
+        sequentialAlbumKeys: Set<String> = []
     ) -> [Ranked] {
         let usable = model.usable()
         let scored = candidates.map { candidate -> Ranked in
@@ -182,7 +186,8 @@ public struct RecommendationRankingEngine: Sendable {
             limit: scored.count,
             policy: effective,
             weights: narrow ? .narrow : .init(),
-            recentlyRecommended: recentlyRecommended
+            recentlyRecommended: recentlyRecommended,
+            sequentialAlbumKeys: sequentialAlbumKeys
         )
         return ranked.sorted { lhs, rhs in
             if lhs.score != rhs.score { return lhs.score > rhs.score }

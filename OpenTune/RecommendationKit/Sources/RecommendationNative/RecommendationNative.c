@@ -8,7 +8,6 @@
 #define RK_BINS 128
 #define RK_MAX_WINDOWS 16
 #define RK_HANN_SCALE (RK_WINDOW - 1)
-#define RK_SOFTMAX_MAX_COUNT 65536
 
 // Tempo analysis: the onset envelope is built with at most this many
 // frames, so the hop follows the buffer length and the 0.3 ... 1.5 s lag
@@ -23,12 +22,6 @@ static int rk_finite(double value) {
     return isfinite(value) != 0;
 }
 
-double rk_dot_product(const double *a, const double *b, size_t count) {
-    if (a == NULL || b == NULL || count == 0) return 0.0;
-    double sum = 0.0;
-    for (size_t i = 0; i < count; i++) sum += a[i] * b[i];
-    return sum;
-}
 
 double rk_cosine_similarity(const double *a, const double *b, size_t count) {
     if (a == NULL || b == NULL || count == 0) return 0.0;
@@ -68,26 +61,6 @@ int32_t rk_l2_normalize(double *values, size_t count) {
     return RK_OK;
 }
 
-int32_t rk_softmax(const double *scores, size_t count, double temperature, double *out) {
-    if (scores == NULL || out == NULL) return RK_ERR_NULL;
-    if (count == 0) return RK_ERR_EMPTY;
-    if (count > RK_SOFTMAX_MAX_COUNT) return RK_ERR_TOO_LARGE;
-    if (!rk_finite(temperature) || temperature <= 0.0) return RK_ERR_INVALID;
-    double max = scores[0];
-    for (size_t i = 0; i < count; i++) {
-        if (!rk_finite(scores[i])) return RK_ERR_INVALID;
-        if (scores[i] > max) max = scores[i];
-    }
-    double sum = 0.0;
-    for (size_t i = 0; i < count; i++) {
-        double value = exp((scores[i] - max) / temperature);
-        out[i] = value;
-        sum += value;
-    }
-    if (!(sum > 0.0) || !rk_finite(sum)) return RK_ERR_INVALID;
-    for (size_t i = 0; i < count; i++) out[i] /= sum;
-    return RK_OK;
-}
 
 // Hann window for one RK_WINDOW frame, filled once per analysis call so
 // the window is not recomputed for every DFT bin.

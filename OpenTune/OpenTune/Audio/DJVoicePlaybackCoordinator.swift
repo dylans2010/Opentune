@@ -595,7 +595,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         guard generation == self.generation, !Task.isCancelled, !isMuted else { return }
         guard voiceState == .idle || voiceState == .ready || voiceState == .failed else { return }
         guard let player else { return }
-        if let current = player.current, !player.isPlaying {
+        if player.current != nil, !player.isPlaying {
             // Music is paused on purpose; do not talk over the pause.
             voiceState = .idle
             return

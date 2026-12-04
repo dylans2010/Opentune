@@ -20,6 +20,10 @@ public struct RecommendationLearningSnapshot: Codable, Sendable {
     /// for them, so a pre-restart recommendation can still be scored
     /// and training sees them after a relaunch.
     public var feedback: RecommendationFeedbackSystem.State?
+    /// The most recent events, bounded, kept so the duplicate guard and
+    /// the replay window survive a restart. Encoding an absent window
+    /// produces no key, so checksums of existing files are unchanged.
+    public var recentEvents: [ListeningEvent]?
     public var savedAt: Date
     /// FNV-1a checksum of the encoded schema version, scope, profile and
     /// models. Absent on schema-v1 files, which are accepted once and
@@ -32,6 +36,7 @@ public struct RecommendationLearningSnapshot: Codable, Sendable {
         profile: UserMusicProfile,
         models: [PersonalizationModel],
         feedback: RecommendationFeedbackSystem.State? = nil,
+        recentEvents: [ListeningEvent]? = nil,
         savedAt: Date = Date(),
         checksum: UInt64? = nil
     ) {
@@ -40,6 +45,7 @@ public struct RecommendationLearningSnapshot: Codable, Sendable {
         self.profile = profile
         self.models = models
         self.feedback = feedback
+        self.recentEvents = recentEvents
         self.savedAt = savedAt
         self.checksum = checksum
     }
@@ -55,6 +61,11 @@ public struct RecommendationLearningSnapshot: Codable, Sendable {
             forKey: .feedback
         )
         savedAt = try container.decodeIfPresent(Date.self, forKey: .savedAt) ?? .distantPast
+        if let raw = try container.decodeIfPresent([ListeningEvent].self, forKey: .recentEvents) {
+            recentEvents = raw
+        } else {
+            recentEvents = nil
+        }
         checksum = try container.decodeIfPresent(UInt64.self, forKey: .checksum)
     }
 }
@@ -155,14 +166,16 @@ public actor RecommendationPersistenceSystem {
         profile: UserMusicProfile,
         models: [PersonalizationModel],
         safeUserScope: String,
-        feedback: RecommendationFeedbackSystem.State? = nil
+        feedback: RecommendationFeedbackSystem.State? = nil,
+        events: [ListeningEvent]? = nil
     ) -> Bool {
         activeScope = safeUserScope
         let snapshot = RecommendationLearningSnapshot(
             safeUserScope: safeUserScope,
             profile: profile,
             models: models,
-            feedback: feedback ?? latest?.feedback
+            feedback: feedback ?? latest?.feedback,
+            recentEvents: events ?? latest?.recentEvents
         )
         latest = snapshot
         return write(snapshot, for: safeUserScope)
@@ -187,7 +200,8 @@ public actor RecommendationPersistenceSystem {
             safeUserScope: resolvedScope,
             profile: base?.profile ?? UserMusicProfile(),
             models: models,
-            feedback: feedback ?? base?.feedback
+            feedback: feedback ?? base?.feedback,
+            recentEvents: base?.recentEvents
         )
         latest = snapshot
         return write(snapshot, for: resolvedScope)
@@ -346,6 +360,7 @@ public actor RecommendationPersistenceSystem {
         var safeUserScope: String
         var profile: UserMusicProfile
         var models: [PersonalizationModel]
+        var recentEvents: [ListeningEvent]?
     }
 
     static func checksum(for snapshot: RecommendationLearningSnapshot) -> UInt64? {
@@ -353,7 +368,8 @@ public actor RecommendationPersistenceSystem {
             schemaVersion: snapshot.schemaVersion,
             safeUserScope: snapshot.safeUserScope,
             profile: snapshot.profile,
-            models: snapshot.models
+            models: snapshot.models,
+            recentEvents: snapshot.recentEvents
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]

@@ -131,7 +131,10 @@ public struct RecommendationEvaluationSystem: Sendable {
     }
 
     /// The simple baselines a learned model must beat: the untrained
-    /// objective defaults, play-count and recency. No baseline is scored
+    /// objective defaults, play-count, recency, and a content-based
+    /// ranker (embedding similarity plus learned affinity, no trained
+    /// parameters — the strongest model that ignores outcomes).
+    /// No baseline is scored
     /// with the live model, so the evaluation holdout never trains the
     /// model it is compared against.
     public func baselineResults(
@@ -139,10 +142,22 @@ public struct RecommendationEvaluationSystem: Sendable {
         model: PersonalizationModel
     ) -> [String: EvaluationResult] {
         let untrained = PersonalizationModel.untrained(objective: model.objective)
+        let algorithm = PersonalizationAlgorithmEngine()
         return [
             "untrained": evaluate(dataset: dataset) { untrained.score($0) },
             "play-count": evaluate(dataset: dataset) { $0[.play] },
             "recency": evaluate(dataset: dataset) { $0[.recency] },
+            "content": evaluate(dataset: dataset) { vector in
+                algorithm.contentBasedScore(
+                    similarity: vector[.similarity],
+                    profileAffinity: max(
+                        vector[.trackAffinity],
+                        vector[.artistAffinity],
+                        vector[.genreAffinity]
+                    ),
+                    exploration: vector[.novelty]
+                )
+            },
         ]
     }
 }

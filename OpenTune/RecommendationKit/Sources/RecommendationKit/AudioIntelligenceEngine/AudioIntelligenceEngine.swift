@@ -7,6 +7,7 @@ import RecommendationNative
 /// so a re-decoded file is analysed again instead of reusing stale data.
 public actor AudioIntelligenceEngine {
     private struct Entry {
+        var trackID: String
         var features: RKAudioFeatures
         var analyzedAt: Date
         var version: String
@@ -45,7 +46,7 @@ public actor AudioIntelligenceEngine {
         inFlight.removeValue(forKey: key)
         if let result {
             failures.removeValue(forKey: key)
-            store(result, key: key, version: version)
+            store(result, trackID: trackID, key: key, version: version)
         } else {
             storeFailure(key: key)
         }
@@ -53,7 +54,23 @@ public actor AudioIntelligenceEngine {
     }
 
     public func cachedFeatures(for trackID: String, version: String) -> RKAudioFeatures? {
-        cache["\(trackID)#\(version)"]?.features
+        // Entries are keyed "trackID#version#sampleRate"; an exact key
+        // without the rate could never match, silently turning every
+        // cache read into a miss.
+        cache.values
+            .filter { $0.trackID == trackID && $0.version == version }
+            .max { $0.analyzedAt < $1.analyzedAt }?
+            .features
+    }
+
+    /// The cached analysis for a track under any decode version, newest
+    /// first. Used by request-time paths that only read; analysis itself
+    /// is scheduled off the request path.
+    public func anyCachedFeatures(for trackID: String) -> RKAudioFeatures? {
+        cache.values
+            .filter { $0.trackID == trackID }
+            .max { $0.analyzedAt < $1.analyzedAt }?
+            .features
     }
 
     /// Extracts a stable subset of the samples to bound analysis cost:
@@ -98,9 +115,16 @@ public actor AudioIntelligenceEngine {
         }
     }
 
-    private func store(_ features: RKAudioFeatures, key: String, version: String) {
+    private func store(
+        _ features: RKAudioFeatures,
+        trackID: String,
+        key: String,
+        version: String
+    ) {
         analyzedCount += 1
-        cache[key] = Entry(features: features, analyzedAt: Date(), version: version)
+        cache[key] = Entry(
+            trackID: trackID, features: features, analyzedAt: Date(), version: version
+        )
         if cache.count > capacity {
             let oldest = cache.sorted { $0.value.analyzedAt < $1.value.analyzedAt }
                 .prefix(cache.count - capacity)

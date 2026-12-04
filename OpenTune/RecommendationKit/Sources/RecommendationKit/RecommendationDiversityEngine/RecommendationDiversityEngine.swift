@@ -74,6 +74,7 @@ public struct RecommendationDiversityEngine: Sendable {
         policy: RecommendationPolicy,
         weights: Weights = Weights(),
         recentlyRecommended: Set<String> = [],
+        sequentialAlbumKeys: Set<String> = [],
         relevanceFloor: Double = RecommendationDiversityEngine.defaultRelevanceFloor
     ) -> [RecommendationRankingEngine.Ranked] {
         selection(
@@ -82,6 +83,7 @@ public struct RecommendationDiversityEngine: Sendable {
             policy: policy,
             weights: weights,
             recentlyRecommended: recentlyRecommended,
+            sequentialAlbumKeys: sequentialAlbumKeys,
             relevanceFloor: relevanceFloor
         ).map { picked in
             RecommendationRankingEngine.Ranked(
@@ -98,6 +100,7 @@ public struct RecommendationDiversityEngine: Sendable {
         policy: RecommendationPolicy,
         weights: Weights,
         recentlyRecommended: Set<String>,
+        sequentialAlbumKeys: Set<String> = [],
         relevanceFloor: Double
     ) -> [Picked] {
         guard limit > 0, !ranked.isEmpty else { return [] }
@@ -130,7 +133,10 @@ public struct RecommendationDiversityEngine: Sendable {
                 if !candidate.item.artistKey.isEmpty {
                     penalty += Double(artistCounts[candidate.item.artistKey, default: 0]) * weights.artist
                 }
-                if !candidate.item.albumKey.isEmpty {
+                if !candidate.item.albumKey.isEmpty,
+                   !sequentialAlbumKeys.contains(candidate.item.albumKey) {
+                    // A learned album run keeps its tracks adjacent (the
+                    // user demonstrably plays that album in order).
                     penalty += Double(albumCounts[candidate.item.albumKey, default: 0]) * weights.album
                 }
                 if !candidate.item.genreKey.isEmpty {

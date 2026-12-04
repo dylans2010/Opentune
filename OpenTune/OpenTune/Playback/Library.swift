@@ -757,6 +757,8 @@ final class Library: ObservableObject {
         var artist = "Unknown Artist"
         var albumName: String?
         var thumbnailUrl: String?
+        var recordLabel: String?
+        var copyright: String?
 
         for item in metadata {
             guard let key = item.commonKey else { continue }
@@ -775,6 +777,16 @@ final class Library: ObservableObject {
                 if let value = try? await item.load(.stringValue) {
                     let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !clean.isEmpty { albumName = clean }
+                }
+            case .commonKeyPublisher:
+                if let value = try? await item.load(.stringValue) {
+                    let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !clean.isEmpty { recordLabel = clean }
+                }
+            case .commonKeyCopyrights:
+                if let value = try? await item.load(.stringValue) {
+                    let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !clean.isEmpty { copyright = clean }
                 }
             case .commonKeyArtwork:
                 if let data = try? await item.load(.dataValue), !data.isEmpty {
@@ -796,7 +808,9 @@ final class Library: ObservableObject {
             thumbnailUrl: thumbnailUrl,
             durationText: durationText,
             albumName: albumName,
-            localFileName: fileName
+            localFileName: fileName,
+            recordLabel: recordLabel,
+            copyright: copyright
         )
         return IngestedLocalAudio(song: song, durationSeconds: seconds, byteCount: byteCount)
     }

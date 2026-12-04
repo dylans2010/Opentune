@@ -51,9 +51,6 @@ typedef struct {
     int32_t analyzed_frames;     // Number of samples actually analysed.
 } RKAudioFeatures;
 
-// Dot product of two equal-length vectors. Returns 0 for NULL/empty.
-double rk_dot_product(const double *a, const double *b, size_t count);
-
 // Cosine similarity in [-1, 1]. Returns 0 when either vector has zero
 // norm (an undefined similarity is never reported as 1).
 double rk_cosine_similarity(const double *a, const double *b, size_t count);
@@ -62,11 +59,6 @@ double rk_cosine_similarity(const double *a, const double *b, size_t count);
 // zero (RK_OK). Rejects non-finite values with RK_ERR_INVALID; an
 // overflowed squared magnitude is caught before the scale is applied.
 int32_t rk_l2_normalize(double *values, size_t count);
-
-// Numerically stable softmax with a positive temperature. `out` may not
-// alias `scores`. Probabilities sum to 1. Rejects more than
-// RK_SOFTMAX_MAX_COUNT inputs with RK_ERR_TOO_LARGE.
-int32_t rk_softmax(const double *scores, size_t count, double temperature, double *out);
 
 // Analyses mono float PCM in [-1, 1]. Uses up to RK_MAX_WINDOWS windows
 // of RK_WINDOW samples (Hann-windowed DFT, 128 bins) for the spectral

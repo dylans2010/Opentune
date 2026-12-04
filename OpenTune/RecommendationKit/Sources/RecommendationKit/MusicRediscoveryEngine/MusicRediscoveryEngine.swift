@@ -56,21 +56,25 @@ public struct MusicRediscoveryEngine: Sendable {
         for item in library where item.isTrack {
             guard !request.excludedItemIDs.contains(item.id) else { continue }
             guard ContextualIntelligenceSystem.allows(item, in: request.context) else { continue }
-            let plays = profile.playCounts[item.id, default: 0]
-            guard plays >= 1 else { continue }
-            let affinity = profile.tracks.value(for: item.id, at: now)
-            guard affinity > 0 else { continue }
+            // One knowledge source: the learned track facts come from
+            // `TrackIntelligenceSystem`, not a re-derivation here.
+            let intelligence = TrackIntelligenceSystem.describe(item, profile: profile, now: now)
+            guard intelligence.playCount >= 1, intelligence.affinity > 0 else { continue }
             let recency = AffinityMath.recency(
-                lastPlayed: profile.lastPlayed[item.id],
+                lastPlayed: intelligence.lastPlayed,
                 now: now,
                 halfLife: quietHalfLife
             )
             guard recency < configuration.quietThreshold else { continue }
-            let skips = profile.skipCounts[item.id, default: 0]
-            let skipRate = AffinityMath.skipRate(plays: plays, skips: skips, minimumSamples: 2)
+            let skipRate = AffinityMath.skipRate(
+                plays: intelligence.playCount,
+                skips: intelligence.skipCount,
+                minimumSamples: 2
+            )
             guard skipRate < configuration.rejectionSkipRate else { continue }
-            let confidence = profile.tracks.confidence(for: item.id, at: now)
-            let strength = affinity * (1 - recency) * (0.5 + 0.5 * confidence)
+            let strength = intelligence.affinity
+                * (1 - recency)
+                * (0.5 + 0.5 * intelligence.confidence)
             scored.append((item, strength))
         }
 

@@ -55,7 +55,7 @@ final class OpenTuneDestinationAdapter: OpenShareDestination, OpenSharePagedCata
         return OpenShareCatalogTrack(
             id: song.videoId,
             title: song.title,
-            artists: OpenShareTrackNormalizer.splitArtists(song.artist),
+            artists: Self.creditedArtists(song),
             album: song.albumName,
             durationMs: duration > 0 ? duration : nil,
             isExplicit: song.isExplicit,
@@ -291,6 +291,21 @@ extension OpenTuneDestinationAdapter: OpenSharePlaylistLibrary {
         return OpenShareArtwork(url: parsed)
     }
 
+    /// Every artist credited on a song: the names in the artist credit plus
+    /// any featured guests named in the title. Deduplicated case-insensitively
+    /// so "A feat. B" and "A, B" both export as A and B.
+    private static func creditedArtists(_ song: Song) -> [String] {
+        var names: [String] = []
+        var seen = Set<String>()
+        for name in OpenShareTrackNormalizer.splitArtists(song.artist)
+            + OpenShareTrackNormalizer.featuredArtists(in: song.title) {
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, seen.insert(trimmed.lowercased()).inserted else { continue }
+            names.append(trimmed)
+        }
+        return names
+    }
+
     private static func exportTrack(_ song: Song, position: Int) -> OpenShareTrack {
         let duration = song.durationMs
         var metadata: OpenShareMetadata = [:]
@@ -304,7 +319,7 @@ extension OpenTuneDestinationAdapter: OpenSharePlaylistLibrary {
         return OpenShareTrack(
             id: "\(position)-\(song.videoId)",
             title: song.title,
-            artists: OpenShareTrackNormalizer.splitArtists(song.artist).map { OpenShareArtist(name: $0) },
+            artists: Self.creditedArtists(song).map { OpenShareArtist(name: $0) },
             album: song.albumName.flatMap { name in
                 name.isEmpty ? nil : OpenShareAlbum(
                     title: name,

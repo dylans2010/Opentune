@@ -1,4 +1,6 @@
+import ImagePlayground
 import OpenTuneCore
+import Photos
 import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
@@ -2749,6 +2751,11 @@ struct LocalPlaylistView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
 
+                    // TEMPORARY — Match Songs; delete this block with PlaylistAlbumMatcher.swift.
+                    MatchSongsButton(playlistId: id)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+
                     if !duplicates.isEmpty {
                         Button {
                             activeSheet = .duplicates
@@ -3253,11 +3260,15 @@ struct TrackMetadataEditor: View {
 
 struct PlaylistArtworkMenu: View {
     @EnvironmentObject private var library: Library
+    @Environment(\.supportsImagePlayground) private var supportsImagePlayground
     let playlist: LocalPlaylist
 
     @State private var photoItem: PhotosPickerItem?
     @State private var showPhotos = false
     @State private var importingImage = false
+    @State private var showCamera = false
+    @State private var showArtworkCustomizer = false
+    @State private var showImagePlayground = false
     @State private var errorMessage: String?
 
     var body: some View {
@@ -3266,6 +3277,27 @@ struct PlaylistArtworkMenu: View {
                 showPhotos = true
             } label: {
                 Label("Choose from Photos", systemImage: "photo.on.rectangle")
+            }
+            Button {
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    showCamera = true
+                } else {
+                    errorMessage = String(localized: "Camera is not available on this device.")
+                }
+            } label: {
+                Label("Take Photo", systemImage: "camera")
+            }
+            Button {
+                showArtworkCustomizer = true
+            } label: {
+                Label("Customize Artwork", systemImage: "paintbrush.pointed")
+            }
+            if supportsImagePlayground {
+                Button {
+                    showImagePlayground = true
+                } label: {
+                    Label("Create with Image Playground", systemImage: "apple.intelligence")
+                }
             }
             Button {
                 importingImage = true
@@ -3283,6 +3315,20 @@ struct PlaylistArtworkMenu: View {
             Label("Change Cover", systemImage: "photo")
         }
         .photosPicker(isPresented: $showPhotos, selection: $photoItem, matching: .images)
+        .sheet(isPresented: $showCamera) {
+            CameraImagePicker { image in
+                if let data = image.jpegData(compressionQuality: 0.9) { apply(data) }
+            }
+            .ignoresSafeArea()
+        }
+        .sheet(isPresented: $showArtworkCustomizer) {
+            ArtworkCustomizerView { image in
+                if let data = image.jpegData(compressionQuality: 0.9) { apply(data) }
+            }
+        }
+        .imagePlaygroundSheet(isPresented: $showImagePlayground) { url in
+            if let data = try? Data(contentsOf: url) { apply(data) }
+        }
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
             Task {

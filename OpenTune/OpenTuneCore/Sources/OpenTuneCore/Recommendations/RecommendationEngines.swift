@@ -23,7 +23,7 @@ public enum RecommendationEngines {
         memory: MusicMemorySnapshot? = nil,
         now: Date? = nil
     ) -> [any MusicRecommendationEngine] {
-        var engines: [any MusicRecommendationEngine] = [
+        let engines: [any MusicRecommendationEngine] = [
             SimilarityRecommendationEngine(catalog: catalog, libraryStore: libraryStore),
             HistoryTasteRecommendationEngine(catalog: catalog, libraryStore: libraryStore, memory: memory, now: now),
             MoodGenreRecommendationEngine(catalog: catalog, libraryStore: libraryStore, memory: memory, now: now),

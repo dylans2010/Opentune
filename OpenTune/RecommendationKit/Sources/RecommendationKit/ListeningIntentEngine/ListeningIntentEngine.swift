@@ -58,7 +58,6 @@ public enum ListeningIntentEngine {
         guard !tracks.isEmpty else { return estimate(.familiar, 0.2, "no tracks in session") }
         let total = Double(tracks.count)
         var known = 0.0
-        var repeats = 0.0
         var completed = 0.0
         var skipped = 0.0
         var artists = Set<String>()
@@ -70,8 +69,11 @@ public enum ListeningIntentEngine {
 
         for event in tracks {
             let id = event.item.id
+            // A repeat is a *replay*: observed more than once. Mere
+            // membership in the recent list is exposure, not repetition,
+            // and counting it as a repeat made every fresh session look
+            // like a repeated favourite and buried the discovery signal.
             if profile.playCounts[id, default: 0] > 1 { known += 1 }
-            if profile.recentTrackIDs.prefix(20).contains(id) { repeats += 1 }
             if event.kind == .playbackCompleted { completed += 1 }
             if event.kind == .skipped && event.origin == .user { skipped += 1 }
             if !event.item.artistKey.isEmpty { artists.insert(event.item.artistKey) }
@@ -87,7 +89,7 @@ public enum ListeningIntentEngine {
         }
 
         let discoveryShare = 1 - known / total
-        let repeatShare = repeats / total
+        let repeatShare = known / total
         let completionShare = completed / total
         let skipShare = skipped / total
         let artistBreadth = Double(artists.count) / total

@@ -52,9 +52,14 @@ public actor RecommendationFeedbackSystem {
     }
 
     /// A recommendation is recorded as displayed, with the exact
-    /// features it was ranked with, before any outcome.
+    /// features it was ranked with, before any outcome. A re-serve (cache
+    /// hit or prepared prediction) must not overwrite the vector the item
+    /// was originally ranked with — retraining would otherwise learn from
+    /// features that never produced that ordering decision.
     public func noteDisplayed(_ result: RecommendationResult, features: RecommendationFeatureVector) {
-        displayedVectors[result.recommendationID] = features
+        if !displayedIDs.contains(result.recommendationID) {
+            displayedVectors[result.recommendationID] = features
+        }
         noteDisplayed(result)
     }
 

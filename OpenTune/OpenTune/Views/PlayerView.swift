@@ -36,6 +36,7 @@ struct PlayerView: View {
         case route(Route)
         case addToPlaylist(Song)
         case editInfo(String)
+        case credits(Song)
 
         var id: String {
             switch self {
@@ -49,6 +50,7 @@ struct PlayerView: View {
             case .route(let route): return "route-\(String(describing: route))"
             case .addToPlaylist(let song): return "addToPlaylist-\(song.videoId)"
             case .editInfo(let videoId): return "editInfo-\(videoId)"
+            case .credits(let song): return "credits-\(song.videoId)"
             }
         }
     }
@@ -124,6 +126,8 @@ struct PlayerView: View {
                 PlaylistPicker(song: song)
             case .editInfo(let videoId):
                 TrackMetadataEditor(videoId: videoId)
+            case .credits(let song):
+                SongCreditsView(song: song)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .openTuneShowNowPlaying)) { _ in
@@ -361,130 +365,184 @@ struct PlayerView: View {
             }
 
             Section {
-                Button {
-                    Haptics.selection()
-                    player.toggleShuffle()
-                } label: {
-                    Label(
-                        player.shuffled ? "Shuffle · \(player.shuffleMode.title)" : "Shuffle",
-                        systemImage: "shuffle"
-                    )
-                }
-
-                Button {
-                    Haptics.selection()
-                    player.repeatMode = player.repeatMode.next
-                } label: {
-                    Label(
-                        player.repeatMode == .off
-                            ? "Repeat · Off"
-                            : player.repeatMode == .all ? "Repeat · All" : "Repeat · One",
-                        systemImage: player.repeatMode == .one ? "repeat.1" : "repeat"
-                    )
-                }
-            }
-
-            Section {
                 Menu {
-                    ForEach([15, 30, 45, 60], id: \.self) { minutes in
-                        Button(String(localized: "\(minutes) minutes")) {
-                            Haptics.selection()
-                            player.sleep(inMinutes: minutes)
-                        }
-                    }
-                    Button("End of Song") {
-                        Haptics.selection()
-                        player.sleepAtEndOfSong()
-                    }
-                    if sleepIsOn {
-                        Divider()
-                        Button("Turn Off", role: .destructive) {
-                            Haptics.selection()
-                            player.sleep(inMinutes: nil)
-                        }
-                    }
-                } label: {
-                    Label(sleepMenuTitle, systemImage: sleepIsOn ? "moon.zzz.fill" : "moon.zzz")
-                }
-
-                Menu {
-                    Picker("Speed", selection: Binding(get: { player.speed }, set: { player.speed = $0 })) {
-                        ForEach(PlaybackSpeed.options, id: \.self) { value in
-                            Text(PlaybackSpeed.label(value)).tag(value)
-                        }
-                    }
-                    Toggle("Keep the pitch", isOn: Binding(get: { player.keepPitch }, set: { player.keepPitch = $0 }))
-                } label: {
-                    Label(String(localized: "Speed · \(PlaybackSpeed.label(player.speed))"), systemImage: "gauge.with.needle")
-                }
-            }
-
-            if let song = player.current {
-                Section {
                     Button {
-                        activeSheet = .addToPlaylist(song)
+                        Haptics.selection()
+                        player.toggleShuffle()
                     } label: {
-                        Label("Add to Playlist", systemImage: "text.badge.plus")
+                        Label(player.shuffled ? "Shuffle · \(player.shuffleMode.title)" : "Shuffle", systemImage: "shuffle")
                     }
-                    SongOfflineMenuItems(song: song) {
-                        activeSheet = .editInfo(song.videoId)
+
+                    Button {
+                        Haptics.selection()
+                        player.repeatMode = player.repeatMode.next
+                    } label: {
+                        Label(
+                            player.repeatMode == .off
+                                ? "Repeat · Off"
+                                : player.repeatMode == .all ? "Repeat · All" : "Repeat · One",
+                            systemImage: player.repeatMode == .one ? "repeat.1" : "repeat"
+                        )
                     }
+
+                    Menu {
+                        ForEach([15, 30, 45, 60], id: \.self) { minutes in
+                            Button(String(localized: "\(minutes) minutes")) {
+                                Haptics.selection()
+                                player.sleep(inMinutes: minutes)
+                            }
+                        }
+                        Button("End of Song") {
+                            Haptics.selection()
+                            player.sleepAtEndOfSong()
+                        }
+                        if sleepIsOn {
+                            Divider()
+                            Button("Turn Off", role: .destructive) {
+                                Haptics.selection()
+                                player.sleep(inMinutes: nil)
+                            }
+                        }
+                    } label: {
+                        Label(sleepMenuTitle, systemImage: sleepIsOn ? "moon.zzz.fill" : "moon.zzz")
+                    }
+
+                    Menu {
+                        Picker("Speed", selection: Binding(get: { player.speed }, set: { player.speed = $0 })) {
+                            ForEach(PlaybackSpeed.options, id: \.self) { value in
+                                Text(PlaybackSpeed.label(value)).tag(value)
+                            }
+                        }
+                        Toggle("Keep the pitch", isOn: Binding(get: { player.keepPitch }, set: { player.keepPitch = $0 }))
+                    } label: {
+                        Label(String(localized: "Speed · \(PlaybackSpeed.label(player.speed))"), systemImage: "gauge.with.needle")
+                    }
+                } label: {
+                    Label("Playback", systemImage: "play.circle")
                 }
 
-                Section {
-                    if let albumId = song.albumId {
+                Menu {
+                    if let song = player.current {
                         Button {
-                            activeSheet = .route(.collection(browseId: albumId, title: song.albumName))
+                            activeSheet = .addToPlaylist(song)
                         } label: {
-                            Label("View Album", systemImage: "square.stack")
+                            Label("Add to Playlist", systemImage: "text.badge.plus")
                         }
-                    }
-                    if let artistId = song.artistId {
+                        SongOfflineMenuItems(song: song) {
+                            activeSheet = .editInfo(song.videoId)
+                        }
+                        Divider()
+                        if let albumId = song.albumId {
+                            Button {
+                                activeSheet = .route(.collection(browseId: albumId, title: song.albumName))
+                            } label: {
+                                Label("View Album", systemImage: "square.stack")
+                            }
+                        }
+                        if let artistId = song.artistId {
+                            Button {
+                                activeSheet = .route(.artist(browseId: artistId))
+                            } label: {
+                                Label("View Artist", systemImage: "person")
+                            }
+                        }
                         Button {
-                            activeSheet = .route(.artist(browseId: artistId))
+                            activeSheet = .credits(song)
                         } label: {
-                            Label("View Artist", systemImage: "person")
+                            Label("View Credits", systemImage: "text.quote")
+                        }
+                        if let shareURL = shareURL(for: song) {
+                            ShareLink(item: shareURL, subject: Text(song.title), message: Text(verbatim: "\(song.title) — \(song.artist)")) {
+                                Label("Share Track", systemImage: "square.and.arrow.up")
+                            }
                         }
                     }
-                    if let shareURL = shareURL(for: song) {
-                        ShareLink(item: shareURL, subject: Text(song.title), message: Text(verbatim: "\(song.title) — \(song.artist)")) {
-                            Label("Share Track", systemImage: "square.and.arrow.up")
+                } label: {
+                    Label("Song", systemImage: "music.note")
+                }
+
+                Menu {
+                    Button {
+                        activeSheet = .audioSettings
+                    } label: {
+                        Label("Equalizer & Effects", systemImage: "slider.horizontal.3")
+                    }
+                    Button {
+                        activeSheet = .transitionStudio
+                    } label: {
+                        Label("Transition Studio", systemImage: "arrow.triangle.merge")
+                    }
+                    if player.current != nil {
+                        Section("Section Repeat") {
+                            Button {
+                                Haptics.selection()
+                                player.setRepeatSectionStart(at: player.precisePosition)
+                            } label: {
+                                Label("Set Start Here", systemImage: "arrow.right.to.line")
+                            }
+                            Button {
+                                Haptics.selection()
+                                player.setRepeatSectionEnd(at: player.precisePosition)
+                            } label: {
+                                Label("Set End Here", systemImage: "arrow.left.to.line")
+                            }
+                            if player.repeatSection != nil {
+                                Toggle(isOn: Binding(get: { player.repeatSectionEnabled }, set: { player.setRepeatSectionEnabled($0) })) {
+                                    Label("Repeat Section", systemImage: "repeat.1")
+                                }
+                            }
+                            Button {
+                                activeSheet = .sectionRepeat
+                            } label: {
+                                Label("Edit Section…", systemImage: "slider.horizontal.below.rectangle")
+                            }
+                            if player.repeatSection != nil {
+                                Button {
+                                    player.saveRepeatSection(named: "")
+                                    Haptics.notification(.success)
+                                } label: {
+                                    Label("Save Section", systemImage: "bookmark")
+                                }
+                                Button(role: .destructive) {
+                                    player.clearRepeatSection()
+                                } label: {
+                                    Label("Reset Section", systemImage: "arrow.counterclockwise")
+                                }
+                            }
                         }
                     }
-                }
-            }
-
-            Section {
-                Button {
-                    activeSheet = .djConfig
-                } label: {
-                    Label(djSession.isActive ? "Configure DJ · Active" : "Configure DJ", systemImage: "sparkles")
-                }
-
-                Button {
-                    activeSheet = .trackInfo
-                } label: {
-                    Label("Track Info & Quality", systemImage: "waveform.path.ecg")
-                }
-
-                audioMenu
-
-                Button {
-                    activeSheet = .volume
-                } label: {
-                    Label("Volume", systemImage: "speaker.wave.2")
-                }
-
-                if haptics.isSupported {
-                    Toggle(isOn: Binding(get: { haptics.isEnabled }, set: { haptics.isEnabled = $0 })) {
-                        Label("Music Haptics", systemImage: "apple.haptics.and.music.note")
+                    Button {
+                        activeSheet = .volume
+                    } label: {
+                        Label("Volume", systemImage: "speaker.wave.2")
                     }
+                    if haptics.isSupported {
+                        Toggle(isOn: Binding(get: { haptics.isEnabled }, set: { haptics.isEnabled = $0 })) {
+                            Label("Music Haptics", systemImage: "apple.haptics.and.music.note")
+                        }
+                    }
+                    if background != "amoled" {
+                        Toggle(isOn: $animatedBackground) {
+                            Label("Animated Backdrop", systemImage: "sparkles.tv")
+                        }
+                    }
+                } label: {
+                    Label("Audio & Device", systemImage: "waveform")
                 }
 
-                if background != "amoled" {
-                    Toggle(isOn: $animatedBackground) {
-                        Label("Animated Backdrop", systemImage: "sparkles.tv")
+                Menu {
+                    Button {
+                        activeSheet = .djConfig
+                    } label: {
+                        Label(djSession.isActive ? "Configure DJ · Active" : "Configure DJ", systemImage: "sparkles")
                     }
+                    Button {
+                        activeSheet = .trackInfo
+                    } label: {
+                        Label("Track Info & Quality", systemImage: "waveform.path.ecg")
+                    }
+                } label: {
+                    Label("More", systemImage: "ellipsis.circle")
                 }
             }
         } label: {
@@ -497,62 +555,6 @@ struct PlayerView: View {
         .accessibilityLabel("Player options")
         .accessibilityValue(sleepIsOn ? Text("Sleep timer on") : Text("Sleep timer off"))
         .accessibilityIdentifier("now-playing-options")
-    }
-
-    private var audioMenu: some View {
-        Menu {
-            Button {
-                activeSheet = .audioSettings
-            } label: {
-                Label("Equalizer & Effects", systemImage: "slider.horizontal.3")
-            }
-            Button {
-                activeSheet = .transitionStudio
-            } label: {
-                Label("Transition Studio", systemImage: "arrow.triangle.merge")
-            }
-            if player.current != nil {
-                Section("Section Repeat") {
-                    Button {
-                        Haptics.selection()
-                        player.setRepeatSectionStart(at: player.precisePosition)
-                    } label: {
-                        Label("Set Start Here", systemImage: "arrow.right.to.line")
-                    }
-                    Button {
-                        Haptics.selection()
-                        player.setRepeatSectionEnd(at: player.precisePosition)
-                    } label: {
-                        Label("Set End Here", systemImage: "arrow.left.to.line")
-                    }
-                    if player.repeatSection != nil {
-                        Toggle(isOn: Binding(get: { player.repeatSectionEnabled }, set: { player.setRepeatSectionEnabled($0) })) {
-                            Label("Repeat Section", systemImage: "repeat.1")
-                        }
-                    }
-                    Button {
-                        activeSheet = .sectionRepeat
-                    } label: {
-                        Label("Edit Section…", systemImage: "slider.horizontal.below.rectangle")
-                    }
-                    if player.repeatSection != nil {
-                        Button {
-                            player.saveRepeatSection(named: "")
-                            Haptics.notification(.success)
-                        } label: {
-                            Label("Save Section", systemImage: "bookmark")
-                        }
-                        Button(role: .destructive) {
-                            player.clearRepeatSection()
-                        } label: {
-                            Label("Reset Section", systemImage: "arrow.counterclockwise")
-                        }
-                    }
-                }
-            }
-        } label: {
-            Label("Audio", systemImage: "waveform")
-        }
     }
 
     private var coverPane: some View {
@@ -1594,6 +1596,7 @@ private struct PlayerRouteSheet: View {
                 case let .playlist(id): LocalPlaylistView(id: id)
                 case .radio: RadioBrowseView()
                 case let .radioStation(station): RadioNowPlayingView(station: station)
+                case let .concerts(artistName, artistId): ConcertsView(artistName: artistName, artistId: artistId)
                 }
             }
             .toolbar {

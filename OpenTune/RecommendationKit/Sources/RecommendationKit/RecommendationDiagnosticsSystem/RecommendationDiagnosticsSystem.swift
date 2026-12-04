@@ -11,6 +11,7 @@ public actor RecommendationDiagnosticsSystem {
         public var cacheMisses: Int
         public var candidateCount: Int
         public var learnEvents: Int
+        public var duplicateEvents: Int
         public var trainingPasses: Int
         public var lastDurationSeconds: Double
         public var averageDurationSeconds: Double
@@ -23,6 +24,7 @@ public actor RecommendationDiagnosticsSystem {
             cacheMisses = 0
             candidateCount = 0
             learnEvents = 0
+            duplicateEvents = 0
             trainingPasses = 0
             lastDurationSeconds = 0
             averageDurationSeconds = 0
@@ -62,6 +64,12 @@ public actor RecommendationDiagnosticsSystem {
 
     public func recordLearnedEvent() {
         snapshot.learnEvents += 1
+    }
+
+    /// Counts an event rejected by the duplicate guard. A rising count
+    /// means the app is replaying interactions; it must stay near zero.
+    public func recordDuplicateEvent() {
+        snapshot.duplicateEvents += 1
     }
 
     /// Counts a training pass. A pass that found nothing to train (no

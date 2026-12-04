@@ -18,6 +18,27 @@ public protocol RecommendationCatalog: Sendable {
     /// Non-personalized popular items, used only as a cold-start /
     /// evaluation baseline. May return `[]`.
     func popularItems(limit: Int) async -> [MusicItem]
+    /// Authorized, already-local PCM for one track (never downloaded per
+    /// request). `nil` when the catalog holds no decodable local audio,
+    /// which is the normal case and keeps acoustic features explicitly
+    /// unavailable rather than guessed.
+    func audioSamples(for id: String) async -> RecommendationAudioSamples?
+}
+
+/// Mono PCM the catalog may legally expose for on-device acoustic
+/// analysis, plus the audio identity it was decoded from.
+public struct RecommendationAudioSamples: Sendable, Hashable {
+    public var samples: [Float]
+    public var sampleRate: Double
+    /// A stable identity for these exact samples (file revision). A new
+    /// version forces re-analysis instead of reusing stale data.
+    public var version: String
+
+    public init(samples: [Float], sampleRate: Double, version: String) {
+        self.samples = samples
+        self.sampleRate = sampleRate
+        self.version = version
+    }
 }
 
 public extension RecommendationCatalog {
@@ -25,6 +46,7 @@ public extension RecommendationCatalog {
     func relatedItems(to item: MusicItem, limit: Int) async -> [MusicItem] { [] }
     func searchItems(matching query: String, limit: Int) async -> [MusicItem] { [] }
     func popularItems(limit: Int) async -> [MusicItem] { [] }
+    func audioSamples(for id: String) async -> RecommendationAudioSamples? { nil }
 }
 
 /// Storage locations injected by the application. Persistent learning

@@ -12,6 +12,7 @@ public enum CandidateSource: String, Hashable, Sendable, CaseIterable {
     case popular
     case rediscovery
     case sequence
+    case coOccurrence
 }
 
 public struct RecommendationCandidate: Hashable, Sendable {
@@ -39,6 +40,7 @@ public struct CandidateRetrievalEngine: Sendable {
         public var artistSeedLimit: Int
         public var genreSeedLimit: Int
         public var sequenceLimit: Int
+        public var coOccurrenceLimit: Int
 
         public init(
             maximumCandidates: Int = 400,
@@ -47,7 +49,8 @@ public struct CandidateRetrievalEngine: Sendable {
             searchLimit: Int = 30,
             artistSeedLimit: Int = 3,
             genreSeedLimit: Int = 2,
-            sequenceLimit: Int = 20
+            sequenceLimit: Int = 20,
+            coOccurrenceLimit: Int = 20
         ) {
             self.maximumCandidates = max(1, maximumCandidates)
             self.libraryLimit = max(1, libraryLimit)
@@ -56,6 +59,7 @@ public struct CandidateRetrievalEngine: Sendable {
             self.artistSeedLimit = max(0, artistSeedLimit)
             self.genreSeedLimit = max(0, genreSeedLimit)
             self.sequenceLimit = max(0, sequenceLimit)
+            self.coOccurrenceLimit = max(0, coOccurrenceLimit)
         }
 
         public static let standard = Configuration()
@@ -81,6 +85,7 @@ public struct CandidateRetrievalEngine: Sendable {
             profile: profile,
             catalog: catalog,
             sequencer: nil,
+            graph: nil,
             now: now
         )
     }
@@ -94,6 +99,7 @@ public struct CandidateRetrievalEngine: Sendable {
         profile: UserMusicProfile,
         catalog: any RecommendationCatalog,
         sequencer: MusicSequencePredictionEngine,
+        graph: MusicRelationshipGraph? = nil,
         now: Date = Date()
     ) async -> [RecommendationCandidate] {
         await retrieve(
@@ -101,6 +107,7 @@ public struct CandidateRetrievalEngine: Sendable {
             profile: profile,
             catalog: catalog,
             sequencer: sequencer,
+            graph: graph,
             now: now
         )
     }
@@ -124,6 +131,7 @@ public struct CandidateRetrievalEngine: Sendable {
         case related(to: MusicItem, limit: Int)
         case search(source: CandidateSource, query: String, limit: Int)
         case sequence(ids: [String])
+        case coOccurrence(ids: [String])
 
         var source: CandidateSource {
             switch self {
@@ -132,6 +140,7 @@ public struct CandidateRetrievalEngine: Sendable {
             case .related: return .relatedToSeed
             case let .search(source, _, _): return source
             case .sequence: return .sequence
+            case .coOccurrence: return .coOccurrence
             }
         }
     }
@@ -141,6 +150,7 @@ public struct CandidateRetrievalEngine: Sendable {
         profile: UserMusicProfile,
         catalog: any RecommendationCatalog,
         sequencer: MusicSequencePredictionEngine?,
+        graph: MusicRelationshipGraph?,
         now: Date
     ) async -> [RecommendationCandidate] {
         let objective = request.policy.objective
@@ -195,6 +205,29 @@ public struct CandidateRetrievalEngine: Sendable {
                 jobs.append(.sequence(ids: successors.map(\.trackID)))
             }
         }
+        // Relationship-graph source: tracks the user really continued
+        // playing after the seed (or a freshly played track). Ids only
+        // propose; every item is resolved through the catalog below, so
+        // a pruned or deleted track contributes nothing rather than an
+        // invented candidate.
+        if let graph, configuration.coOccurrenceLimit > 0 {
+            var keys: [String] = []
+            if let seed { keys.append(seed.id) }
+            keys.append(contentsOf: profile.recentTrackIDs.prefix(3))
+            var ids: [String] = []
+            for key in Set(keys) {
+                for edge in await graph.edges(
+                    from: key,
+                    kind: .userCoOccurrence,
+                    limit: configuration.coOccurrenceLimit
+                ) {
+                    ids.append(edge.target)
+                }
+            }
+            if !ids.isEmpty {
+                jobs.append(.coOccurrence(ids: ids))
+            }
+        }
 
         var slots = [(source: CandidateSource, items: [MusicItem])?](
             repeating: nil,
@@ -237,6 +270,12 @@ public struct CandidateRetrievalEngine: Sendable {
         case let .search(_, query, limit):
             return await catalog.searchItems(matching: query, limit: limit)
         case let .sequence(ids):
+            var items: [MusicItem] = []
+            for id in ids {
+                if let item = await catalog.item(id: id) { items.append(item) }
+            }
+            return items
+        case let .coOccurrence(ids):
             var items: [MusicItem] = []
             for id in ids {
                 if let item = await catalog.item(id: id) { items.append(item) }

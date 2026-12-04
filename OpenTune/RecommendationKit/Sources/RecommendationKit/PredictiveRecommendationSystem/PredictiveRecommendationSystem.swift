@@ -12,6 +12,7 @@ public actor PredictiveRecommendationSystem {
         var profileRevision: Int
         var modelVersion: Int
         var contextKey: String
+        var exclusions: Set<String>
         var preparedAt: Date
     }
 
@@ -53,24 +54,28 @@ public actor PredictiveRecommendationSystem {
                 profileRevision: profileRevision,
                 modelVersion: modelVersion,
                 contextKey: contextKey(context),
+                exclusions: excluded,
                 preparedAt: Date()
             )
         }
     }
 
     /// A prepared bundle, only when it is still valid for the current
-    /// profile, model and context.
+    /// profile, model, context and exclusion set. It is then reported as
+    /// displayed by the caller, exactly like a served cached bundle.
     public func bundle(
         for consumer: RecommendationConsumer,
         context: RecommendationContextSnapshot,
         profileRevision: Int,
         modelVersion: Int,
+        exclusions: Set<String> = [],
         now: Date = Date()
     ) -> RecommendationResultBundle? {
         guard let entry = entries[consumer] else { return nil }
         guard entry.profileRevision == profileRevision,
               entry.modelVersion == modelVersion,
               entry.contextKey == contextKey(context),
+              entry.exclusions == exclusions,
               now.timeIntervalSince(entry.preparedAt) < 30 * 60
         else {
             entries.removeValue(forKey: consumer)

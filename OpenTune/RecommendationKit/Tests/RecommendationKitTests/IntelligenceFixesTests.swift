@@ -31,7 +31,7 @@ struct IntelligenceFixesTests {
         let system = RecommendationEvaluationSystem()
         let model = PersonalizationModel.untrained(objective: .forYou)
         let baselines = system.baselineResults(dataset: dataset, model: model)
-        #expect(Set(baselines.keys) == ["untrained", "play-count", "recency"])
+        #expect(Set(baselines.keys) == ["untrained", "play-count", "recency", "content"])
         let untrainedScore = system.evaluate(dataset: dataset) { model.score($0) }
         #expect(baselines["untrained"]?.metrics == untrainedScore.metrics)
     }

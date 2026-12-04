@@ -1258,7 +1258,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
               Self.supportedProviders.contains(entry.provider),
               !entry.lines.isEmpty else {
             if indexedFile != nil {
-                lock.withLock { diskIndex.removeValue(forKey: key) }
+                _ = lock.withLock { diskIndex.removeValue(forKey: key) }
                 persistIndex()
             }
             lock.withLock { misses += 1 }
@@ -1270,7 +1270,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             // next translation overwrites it.
             if Self.isBeyondStaleHorizon(entry) {
                 try? FileManager.default.removeItem(at: url)
-                lock.withLock { diskIndex.removeValue(forKey: key) }
+                _ = lock.withLock { diskIndex.removeValue(forKey: key) }
                 persistIndex()
             }
             lock.withLock { misses += 1 }
