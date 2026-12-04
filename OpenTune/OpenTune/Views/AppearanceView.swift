@@ -185,6 +185,7 @@ struct AppReadability: ViewModifier {
 struct AppearanceCustomizationView: View {
     @AppStorage("appearance.artworkColors") private var artworkColors = true
     @AppStorage("player.animatedBackground") private var animatedBackgrounds = true
+    @AppStorage("appearance.carNowPlayingView") private var carNowPlayingViewEnabled = false
     @AppStorage(Haptics.enabledKey) private var hapticsEnabled = true
     @AppStorage(MotionArtworkPreference.storageKey) private var motionArtwork = MotionArtworkPreference.standard.rawValue
 
@@ -382,11 +383,12 @@ struct AppearanceCustomizationView: View {
                     get: { appearance.compactMiniPlayer },
                     set: { appearance.setCompactMiniPlayer($0) }
                 ))
+                Toggle("Car Now Playing View", isOn: $carNowPlayingViewEnabled)
                 Toggle("Tap & selection feedback", isOn: $hapticsEnabled)
             } header: {
                 Text("Now Playing & Mini Player")
             } footer: {
-                Text("Motion artwork loops pause automatically with Reduce Motion, Low Power Mode, or thermal pressure.")
+                Text("Car Now Playing View automatically replaces the player while a car audio route is connected. Motion artwork pauses with Reduce Motion, Low Power Mode, or thermal pressure.")
             }
 
             Section {

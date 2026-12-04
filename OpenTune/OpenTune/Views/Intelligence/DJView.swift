@@ -16,12 +16,8 @@ struct DJView: View {
     @State private var instruction = ""
     @State private var savedPlaylistID: String?
     @State private var showPersonalization = false
-    @State private var showingCustomizeVoice = false
     @State private var draftPreferences = DJPreferences.default
     @State private var explanation: String?
-    /// Mirrors SongRow's artwork width so the reason/thumbs row under each upcoming
-    /// song stays aligned with the song text at every Dynamic Type size.
-    @ScaledMetric(relativeTo: .body) private var upcomingIndent: CGFloat = 50
 
     private static let suggestions = [
         "Play something energetic",
@@ -44,11 +40,10 @@ struct DJView: View {
                 if let message = session.message {
                     messageBanner(message)
                 }
-                sessionControls
+                if session.isActive { sessionControls }
                 personalizationCard
                 instructionCard
                 if session.isActive {
-                    upcomingSection
                     currentFeedbackCard
                     sessionActions
                 } else if !session.isGenerating {
@@ -64,48 +59,16 @@ struct DJView: View {
         .bottomScrollClearance()
         .navigationTitle("DJ")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button("Regenerate Upcoming", systemImage: "arrow.triangle.2.circlepath") { session.regenerate() }
-                        .disabled(!session.isActive || session.isGenerating)
-                    Button("Back to For You", systemImage: "person.crop.circle") { session.resetDirection() }
-                        .disabled(session.direction.intent.isOpen || session.isGenerating)
-                    Button("Save Session as Playlist", systemImage: "text.badge.plus") { save() }
-                        .disabled(!session.canSave)
-                    Toggle("Explain Picks", systemImage: "text.bubble", isOn: $session.showsExplanations)
-                    if session.isActive {
-                        Divider()
-                        Button("Stop DJ", systemImage: "stop.circle", role: .destructive) { session.stop() }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                }
-                .accessibilityLabel("DJ options")
-            }
-        }
         .task {
             session.restoreIfNeeded()
             draftPreferences = session.preferences
-        }
-        .sheet(isPresented: $showingCustomizeVoice) {
-            NavigationStack {
-                DJCustomizeVoiceView()
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Done") { showingCustomizeVoice = false }
-                        }
-                    }
-            }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: session.isActive)
     }
 
     // MARK: - DJ Voice
 
-    /// Compact voice strip: active profile, voice and personality, the live
-    /// speaking indicator, and the controls that belong in the DJ view.
-    /// Everything else lives in Customize Voice.
+    /// Compact voice strip with the live speaking indicator and mute control.
     private var voiceCard: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
             HStack(spacing: AppSpacing.sm) {
@@ -135,53 +98,6 @@ struct DJView: View {
                 .accessibilityLabel(voiceCoordinator.isMuted ? "Unmute DJ voice" : "Mute DJ voice")
             }
 
-            HStack(spacing: AppSpacing.xs) {
-                Button {
-                    showingCustomizeVoice = true
-                } label: {
-                    Label("Customize Voice", systemImage: "waveform")
-                        .font(.caption.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-
-                if voiceCoordinator.voiceState == .speaking
-                    || voiceCoordinator.voiceState == .generating
-                    || voiceCoordinator.voiceState == .preparing {
-                    Button {
-                        voiceCoordinator.stopPreview()
-                    } label: {
-                        Label("Stop Preview", systemImage: "stop.fill")
-                            .font(.caption.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 40)
-                    }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
-                } else {
-                    Button {
-                        Task { await voiceCoordinator.preview(text: DJVoiceScriptGenerator.defaultPreviewScript(language: voiceProfileManager.activeProfile.language)) }
-                    } label: {
-                        Label("Quick Preview", systemImage: "play.fill")
-                            .font(.caption.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 40)
-                    }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
-                }
-
-                Button {
-                    voiceCoordinator.skipCommentary()
-                } label: {
-                    Label("Skip", systemImage: "forward.end.fill")
-                        .font(.caption.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .disabled(voiceCoordinator.voiceState != .speaking)
-                .accessibilityLabel("Skip commentary")
-            }
         }
         .padding(AppSpacing.md)
         .intelligenceCard()
@@ -371,44 +287,77 @@ struct DJView: View {
     // MARK: - Instruction composer
 
     private var instructionCard: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            HStack(spacing: AppSpacing.xs) {
-                IntelligenceSymbol(size: 18)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.66, green: 0.79, blue: 1.0))
                 TextField("Tell the DJ where to go next", text: $instruction)
                     .textFieldStyle(.plain)
+                    .font(.subheadline)
+                    .lineLimit(1)
                     .submitLabel(.send)
                     .focused($instructionFocused)
                     .onSubmit(send)
+                    .frame(minWidth: 0, maxWidth: .infinity)
                 if !instruction.isEmpty {
                     Button(action: send) {
-                        Image(systemName: "arrow.up.circle.fill")
-                            .font(.title2)
-                            .foregroundStyle(AppTheme.textAccent)
-                            .frame(width: 44, height: 44)
+                        Image(systemName: "arrow.up")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(Color(red: 0.82, green: 0.89, blue: 1.0))
+                            .frame(width: 32, height: 32)
+                            .background(Color.blue.opacity(0.30), in: Circle())
                     }
                     .buttonStyle(.plain)
                     .disabled(instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .accessibilityLabel("Send instruction")
                 }
             }
-            .padding(.horizontal, AppSpacing.md)
-            .frame(minHeight: 46)
-            .background(Color.primary.opacity(0.06), in: Capsule())
+            .padding(.leading, 12)
+            .padding(.trailing, 5)
+            .frame(minHeight: 42)
+            .background(Color(red: 0.08, green: 0.14, blue: 0.24), in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.blue.opacity(0.24), lineWidth: 0.8))
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: AppSpacing.xs) {
+                HStack(spacing: 6) {
                     ForEach(Self.suggestions, id: \.self) { suggestion in
-                        FilterChip(title: suggestion, isSelected: false) {
+                        Button {
                             instructionFocused = false
                             session.instruct(suggestion)
+                        } label: {
+                            Text(suggestion)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(Color(red: 0.78, green: 0.86, blue: 1.0))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .background(Color.blue.opacity(0.16), in: Capsule())
+                                .overlay(Capsule().strokeBorder(Color.blue.opacity(0.16), lineWidth: 0.7))
                         }
+                        .buttonStyle(.plain)
                     }
                 }
             }
             .scrollClipDisabled()
         }
-        .padding(AppSpacing.md)
-        .intelligenceCard()
+        .padding(10)
+        .background {
+            RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
+                .fill(LinearGradient(
+                    colors: [
+                        Color(red: 0.08, green: 0.13, blue: 0.22),
+                        Color(red: 0.10, green: 0.17, blue: 0.29)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
+                .strokeBorder(Color.blue.opacity(0.22), lineWidth: 0.8)
+        }
     }
 
     // MARK: - Feedback on the current song
@@ -462,22 +411,6 @@ struct DJView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Less like this")
-                    Menu {
-                        Button("Not This Song", systemImage: "xmark.circle") { session.notThisSong(song) }
-                        Button("Avoid This Artist", systemImage: "person.slash") { session.avoidArtist(song) }
-                        Divider()
-                        Menu("Change Mood", systemImage: "face.smiling") {
-                            ForEach(MoodStationKind.allCases) { mood in
-                                Button(mood.title) { session.changeMood(mood) }
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .font(.body)
-                            .frame(width: 38, height: 38)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("More feedback options")
                 }
             }
             if let explanation {
@@ -672,51 +605,17 @@ struct DJView: View {
         HStack(spacing: AppSpacing.sm) {
             Button {
                 Haptics.impact(.light)
-                if session.isActive { session.regenerate() } else { session.start() }
+                session.regenerate()
             } label: {
-                HStack(spacing: AppSpacing.xs) {
-                    if session.isGenerating {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Image(systemName: session.isActive ? "arrow.triangle.2.circlepath" : "play.fill")
-                    }
-                    Text(session.isActive ? "Regenerate" : "Start DJ")
-                }
-                .font(.body.weight(.semibold))
-                .frame(maxWidth: .infinity, minHeight: 28)
+                Label(session.isGenerating ? "Finding Music…" : "Change It Up", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
             .controlSize(.large)
             .disabled(session.isGenerating)
 
-            if session.isActive {
-                Button(role: .destructive) {
-                    Haptics.impact(.light)
-                    session.stop()
-                } label: {
-                    Image(systemName: "stop.fill")
-                        .font(.body.weight(.semibold))
-                        .frame(minWidth: 28, minHeight: 28)
-                }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.circle)
-                .controlSize(.large)
-                .accessibilityLabel("Stop DJ")
-            }
-
-            Button {
-                save()
-            } label: {
-                Image(systemName: savedPlaylistID == nil ? "text.badge.plus" : "checkmark")
-                    .font(.body.weight(.semibold))
-                    .frame(minWidth: 28, minHeight: 28)
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.circle)
-            .controlSize(.large)
-            .disabled(!session.canSave)
-            .accessibilityLabel(savedPlaylistID == nil ? "Save session as playlist" : "Saved to playlists")
         }
         .frame(maxWidth: 420)
         .frame(maxWidth: .infinity)
@@ -739,86 +638,6 @@ struct DJView: View {
         .intelligenceCard()
     }
 
-    // MARK: - Up Next
-
-    private var upcomingSection: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            HStack {
-                Text("Up Next")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(AppTheme.primaryText)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                Text(songCount(session.upcoming.count))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppTheme.subtle)
-            }
-            .padding(.horizontal, AppSpacing.xs)
-
-            if session.upcoming.isEmpty {
-                Text(session.isGenerating ? "Finding what's next…" : "Nothing queued yet.")
-                    .font(.subheadline)
-                    .foregroundStyle(AppTheme.subtle)
-                    .padding(AppSpacing.md)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .intelligenceCard()
-            } else {
-                VStack(spacing: 2) {
-                    ForEach(session.upcoming.indexed) { entry in
-                        VStack(alignment: .leading, spacing: 2) {
-                            SongRow(song: entry.song) {
-                                player.jump(to: player.index + 1 + entry.index)
-                            }
-                            HStack(spacing: AppSpacing.xs) {
-                                if session.isNew(entry.song) {
-                                    Text("New")
-                                        .font(.caption2.weight(.bold))
-                                        .foregroundStyle(AppTheme.textAccent)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(AppTheme.accent.opacity(0.12), in: Capsule())
-                                }
-                                if session.showsExplanations, let reason = session.reason(for: entry.song) {
-                                    Text(reason.text)
-                                        .font(.caption)
-                                        .foregroundStyle(AppTheme.subtle)
-                                        .lineLimit(2)
-                                        .accessibilityLabel("Why: \(reason.text)")
-                                }
-                                Spacer(minLength: AppSpacing.xs)
-                                Button {
-                                    session.more(like: entry.song)
-                                } label: {
-                                    Image(systemName: "hand.thumbsup")
-                                        .font(.caption)
-                                        .foregroundStyle(AppTheme.subtle)
-                                        .frame(width: 44, height: 44)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("More like \(entry.song.title)")
-                                Button {
-                                    session.less(like: entry.song)
-                                } label: {
-                                    Image(systemName: "hand.thumbsdown")
-                                        .font(.caption)
-                                        .foregroundStyle(AppTheme.subtle)
-                                        .frame(width: 44, height: 44)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Less like \(entry.song.title)")
-                            }
-                            .padding(.leading, upcomingIndent + AppSpacing.sm)
-                        }
-                        .padding(.horizontal, AppSpacing.xs)
-                    }
-                }
-                .padding(.vertical, AppSpacing.xs)
-                .intelligenceCard()
-            }
-        }
-    }
 
     private func send() {
         let text = instruction.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -29,7 +29,7 @@ final class AppleSpeechVoiceEngine: DJVoiceEngine, @unchecked Sendable {
         if isCancelled() || Task.isCancelled { throw DJVoiceError.cancelled }
         let trimmed = request.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw DJVoiceError.generationFailed("The DJ line is empty.") }
-        guard let voice = Self.voice(forLanguage: request.language) else {
+        guard let voice = Self.voice(forLanguage: request.language, preferredVoiceId: request.voiceId) else {
             throw DJVoiceError.voiceUnavailable(request.language)
         }
         let utterance = AVSpeechUtterance(string: trimmed)
@@ -75,13 +75,24 @@ final class AppleSpeechVoiceEngine: DJVoiceEngine, @unchecked Sendable {
     /// Best system voice for a BCP 47 tag, preferring premium/enhanced
     /// quality. Returns `nil` when no voice covers the language — the
     /// caller reports that honestly instead of speaking the wrong language.
-    static func voice(forLanguage language: String) -> AVSpeechSynthesisVoice? {
+    static func voice(forLanguage language: String, preferredVoiceId: String? = nil) -> AVSpeechSynthesisVoice? {
+        if let preferredVoiceId,
+           let exactVoice = AVSpeechSynthesisVoice(identifier: preferredVoiceId),
+           exactVoice.language == language {
+            return exactVoice
+        }
         let voices = AVSpeechSynthesisVoice.speechVoices()
         let exact = voices.filter { $0.language == language }
-        if !exact.isEmpty { return best(of: exact) }
         let prefix = String(language.prefix(2))
         let matching = voices.filter { $0.language.hasPrefix(prefix) }
-        return best(of: matching)
+        let languageVoices = exact.isEmpty ? matching : exact
+
+        if let catalogVoice = preferredVoiceId.flatMap(DJVoiceCatalog.entry(for:)) {
+            let targetGender: AVSpeechSynthesisVoiceGender = catalogVoice.gender == .female ? .female : .male
+            let matchingGender = languageVoices.filter { $0.gender == targetGender }
+            if !matchingGender.isEmpty { return best(of: matchingGender) }
+        }
+        return best(of: languageVoices)
     }
 
     private static func best(of voices: [AVSpeechSynthesisVoice]) -> AVSpeechSynthesisVoice? {

@@ -37,6 +37,16 @@ struct DJCustomizeVoiceView: View {
         return false
     }
 
+    private var isModelDownloading: Bool {
+        if case .downloading = voiceManager.modelStatus { return true }
+        return false
+    }
+
+    private var isModelUnavailable: Bool {
+        if case .unavailable = voiceManager.modelStatus { return true }
+        return false
+    }
+
     private var availableEngines: [DJVoiceEngineKind] {
         // Never offer an engine that does not exist: when the manager
         // reports none yet, only the system voice is offered (it is
@@ -502,6 +512,16 @@ struct DJCustomizeVoiceView: View {
                 }
 
             LabeledContent("Voice Model", value: modelStatusText)
+
+            if !isModelInstalled && !isModelDownloading && !isModelUnavailable {
+                Button {
+                    useVoiceModel = true
+                    voiceManager.ensureModelInstalled()
+                } label: {
+                    Label("Install Model", systemImage: "arrow.down.circle")
+                }
+                .accessibilityIdentifier("dj-voice-install-model")
+            }
 
             if case let .downloading(progress) = voiceManager.modelStatus {
                 VStack(alignment: .leading, spacing: AppSpacing.xs) {

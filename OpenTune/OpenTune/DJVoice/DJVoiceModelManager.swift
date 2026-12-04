@@ -132,7 +132,7 @@ actor DJVoiceModelManager {
 
     private func performDownload(progress: @escaping (Double) -> Void) async throws {
         let manifest = try await fetchManifest()
-        let wanted = manifest.files.filter { Self.isWanted(path: $0.path) && $0.size != nil }
+        let wanted = manifest.files.filter { $0.type == "file" && Self.isWanted(path: $0.path) && $0.size != nil }
         guard !wanted.isEmpty else {
             throw DJVoiceError.generationFailed("The voice model listing came back empty.")
         }
@@ -155,7 +155,7 @@ actor DJVoiceModelManager {
             if fileSize(at: finalURL) == size {
                 downloadedBytes += size
             } else {
-                let fileURL = URL(string: "https://huggingface.co/\(Self.modelIdentifier)/resolve/main/\(percentEncodedPath(entry.path))")!
+                let fileURL = URL(string: "https://huggingface.co/\(Self.modelIdentifier)/resolve/\(manifest.revision)/\(percentEncodedPath(entry.path))")!
                 downloadedBytes += try await downloadFile(
                     from: fileURL, to: finalURL, expectedSize: size,
                     alreadyDownloaded: downloadedBytes, totalBytes: totalBytes,
@@ -184,6 +184,10 @@ actor DJVoiceModelManager {
         progress: @escaping (Double) -> Void
     ) async throws -> Int64 {
         let partialURL = finalURL.appendingPathExtension("part")
+        if expectedSize == 0 {
+            try Data().write(to: finalURL, options: .atomic)
+            return 0
+        }
         var offset = fileSize(at: partialURL) ?? 0
         if offset > expectedSize {
             try? FileManager.default.removeItem(at: partialURL)
@@ -277,9 +281,14 @@ actor DJVoiceModelManager {
 
     private func fetchManifest() async throws -> Manifest {
         let infoURL = URL(string: "https://huggingface.co/api/models/\(Self.modelIdentifier)")!
-        let (infoData, _) = try await session.data(from: infoURL)
-        let revision = (try? JSONDecoder().decode(HFModelInfo.self, from: infoData).sha) ?? "main"
-        let treeURL = URL(string: "https://huggingface.co/api/models/\(Self.modelIdentifier)/tree/main?recursive=true")!
+        let (infoData, infoResponse) = try await session.data(from: infoURL)
+        guard let infoHTTP = infoResponse as? HTTPURLResponse,
+              (200...299).contains(infoHTTP.statusCode) else {
+            throw DJVoiceError.generationFailed("The voice model listing couldn't be reached.")
+        }
+        let revision = (try? JSONDecoder().decode(HFModelInfo.self, from: infoData).sha)
+            .flatMap { $0.isEmpty ? nil : $0 } ?? "main"
+        let treeURL = URL(string: "https://huggingface.co/api/models/\(Self.modelIdentifier)/tree/\(revision)?recursive=true")!
         let (treeData, treeResponse) = try await session.data(from: treeURL)
         guard let http = treeResponse as? HTTPURLResponse,
               (200...299).contains(http.statusCode) else {

@@ -125,6 +125,7 @@ struct PlaylistExpansionSection: View {
         guard library.add(song, to: playlistId) else { return }
         addedIds.insert(song.videoId)
         Task {
+            await UserMusicRecommendationManager.shared.recordPreference(for: song, event: .addedToPlaylist)
             await UserMusicRecommendationManager.shared.recordOutcome(for: song, outcome: .selected)
         }
         Haptics.notification(.success)

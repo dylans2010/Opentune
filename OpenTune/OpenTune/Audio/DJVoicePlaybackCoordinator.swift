@@ -235,9 +235,13 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
 
     func preview(text: String) async {
         guard Self.isVoiceEnabled else { return }
-        guard canBeginSpeech else { return }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isMuted else { return }
+        if voiceState == .speaking || voiceState == .paused {
+            stopSpeechAndRestore()
+            _ = nextGeneration()
+        }
+        guard canBeginSpeech else { return }
         // An explicit preview is the listener asking to hear the voice, so it
         // clears the backoff a previous failure left behind instead of
         // staying silent for the next minute.
@@ -745,6 +749,8 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
     private func handleProfileChanged() {
         stopSpeechAndRestore()
         _ = nextGeneration()
+        lastPreview = nil
+        currentPreviewText = nil
     }
 
     private func handleInterruption(

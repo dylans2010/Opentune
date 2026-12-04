@@ -24,6 +24,8 @@ struct HomeView: View {
 
     @State private var kitQuickPicks: [FrequentHomeItem] = []
     @State private var kitOutcomes: [String: KitQuickPickOutcome] = [:]
+    @State private var kitHomeRecommendations: [Song] = []
+    @State private var kitHomeOutcomes: [String: KitQuickPickOutcome] = [:]
     @State private var shelves: [HomeShelf] = []
     @State private var continuation: String?
     @State private var loading = false
@@ -71,12 +73,18 @@ struct HomeView: View {
         return predictions.first { $0.id == id }?.thumbnailUrl ?? predictions.first?.thumbnailUrl
     }
 
+    private var homeRecommendations: [Song] {
+        let kitSongs = kitHomeRecommendations.filter { !shownPredictiveVideoIds.contains($0.videoId) }
+        if !kitSongs.isEmpty { return kitSongs }
+        return library.recommendedSongs.filter { !shownPredictiveVideoIds.contains($0.videoId) }
+    }
+
     private func recomputeLocalShelves() {
         recentlyPlayedEntries = RecentlyPlayedEntry.group(library.recent)
         heavyRotationSongs = Self.topTracks(from: library.history)
             .filter { !shownPredictiveVideoIds.contains($0.videoId) }
         topTrackItems = items(for: heavyRotationSongs)
-        recommendedItems = items(for: library.recommendedSongs.filter { !shownPredictiveVideoIds.contains($0.videoId) })
+        recommendedItems = items(for: homeRecommendations)
     }
 
     private static func topTracks(from history: [PlayRecord]) -> [Song] {
@@ -138,9 +146,9 @@ struct HomeView: View {
 
                 if !recommendedItems.isEmpty {
                     ShelfItemSection(title: "Recommended For You", items: recommendedItems, seeAll: {
-                        selectedShelf = ShelfSelection(title: "Recommended For You", items: recommendedItems, songs: library.recommendedSongs)
+                        selectedShelf = ShelfSelection(title: "Recommended For You", items: recommendedItems, songs: homeRecommendations)
                     }) { item in
-                        open(item, in: recommendedItems, songs: library.recommendedSongs)
+                        open(item, in: recommendedItems, songs: homeRecommendations)
                     }
                 }
 
@@ -375,6 +383,7 @@ struct HomeView: View {
         if let browseId = item.browseId {
             openRoute?(.of(browseId: browseId, title: item.title))
         } else if let songs, let i = songs.firstIndex(where: { $0.videoId == item.videoId }) {
+            recordKitHomeSelection(songs[i])
             player.play(songs, from: i)
         } else if let song = item.song {
             player.play([song])
@@ -503,17 +512,26 @@ struct HomeView: View {
         guard UserMusicRecommendationManager.shared.isEnabled else {
             kitQuickPicks = []
             kitOutcomes = [:]
+            kitHomeRecommendations = []
+            kitHomeOutcomes = [:]
+            recomputeLocalShelves()
             return
         }
+        let homeResults = await UserMusicRecommendationManager.shared.recommendationResults(for: .home, limit: 30)
+        kitHomeRecommendations = homeResults.map(\.song)
+        var homeOutcomes: [String: KitQuickPickOutcome] = [:]
+        for entry in homeResults {
+            homeOutcomes[entry.song.videoId] = KitQuickPickOutcome(
+                recommendationID: entry.result.recommendationID,
+                song: entry.song,
+                objective: entry.objective
+            )
+        }
+        kitHomeOutcomes = homeOutcomes
         let results = await UserMusicRecommendationManager.shared.recommendationResults(
             for: .quickPicks,
             limit: 8
         )
-        guard !results.isEmpty else {
-            kitQuickPicks = []
-            kitOutcomes = [:]
-            return
-        }
         var cards: [FrequentHomeItem] = []
         var outcomes: [String: KitQuickPickOutcome] = [:]
         var seenAlbums = Set<String>()
@@ -549,6 +567,7 @@ struct HomeView: View {
         }
         kitQuickPicks = cards
         kitOutcomes = outcomes
+        recomputeLocalShelves()
     }
 
     private func openCard(_ target: HomeCardTarget) {
@@ -561,6 +580,8 @@ struct HomeView: View {
                     outcome: .selected
                 )
             }
+        } else if let song = target.songs.first {
+            recordKitHomeSelection(song)
         }
         switch target.kind {
         case .song:
@@ -590,10 +611,23 @@ struct HomeView: View {
         switch target.kind {
         default:
             if let song = target.songs.first, target.kind == .song {
+                recordKitHomeSelection(song)
                 player.play([song])
             } else if !target.songs.isEmpty {
                 player.play(target.songs)
             }
+        }
+    }
+
+    private func recordKitHomeSelection(_ song: Song) {
+        guard let picked = kitHomeOutcomes[song.videoId] else { return }
+        Task {
+            await UserMusicRecommendationManager.shared.recordOutcome(
+                recommendationID: picked.recommendationID,
+                item: picked.song,
+                objective: picked.objective,
+                outcome: .selected
+            )
         }
     }
 

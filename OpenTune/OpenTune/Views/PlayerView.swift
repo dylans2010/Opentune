@@ -1,3 +1,4 @@
+import AVFAudio
 import AVKit
 import MediaPlayer
 import OpenTuneCore
@@ -18,6 +19,7 @@ struct PlayerView: View {
 
     @AppStorage("player.background") private var background = "artwork"
     @AppStorage("player.animatedBackground") private var animatedBackground = true
+    @AppStorage("appearance.carNowPlayingView") private var carNowPlayingViewEnabled = false
 
     @State private var pane: Pane
     @State private var scrub: Double?
@@ -27,6 +29,7 @@ struct PlayerView: View {
     @State private var activeSheet: PlayerSheet?
     @State private var playerControlsVisible = true
     @State private var controlsActivityID = UUID()
+    @State private var isCarAudioConnected = false
 
     private enum PlayerSheet: Identifiable {
         case audioSettings
@@ -88,10 +91,14 @@ struct PlayerView: View {
     }
 
     private var activeTint: Color { currentPalette?.control ?? .white }
+    private var playerChromeVisible: Bool { pane != .lyrics || playerControlsVisible }
+    private var carNowPlayingActive: Bool { carNowPlayingViewEnabled && isCarAudioConnected }
 
     var body: some View {
         Group {
-            if verticalSizeClass == .compact {
+            if carNowPlayingActive {
+                NowPlayingCarView()
+            } else if verticalSizeClass == .compact {
                 compactBody
             } else {
                 portraitBody
@@ -99,13 +106,16 @@ struct PlayerView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
-            PlayerBackdrop(
-                artworkURL: artworkURL,
-                primary: currentPalette?.primary,
-                highlight: currentPalette?.highlight,
-                style: background,
-                animated: animatedBackground
-            )
+            if carNowPlayingActive {
+                Color.black
+            } else {
+                PlayerBackdrop(
+                    artworkURL: artworkURL,
+                    primary: currentPalette?.primary,
+                    style: background,
+                    animated: animatedBackground
+                )
+            }
         }
         .offset(y: reduceMotion ? 0 : dismissalDrag)
         .adaptiveAnimation(.spring(response: 0.38, dampingFraction: 0.92), value: pane, reduceMotion: reduceMotion)
@@ -149,7 +159,13 @@ struct PlayerView: View {
         .onReceive(NotificationCenter.default.publisher(for: .openTuneShowLyrics)) { _ in
             pane = .lyrics
         }
-        .onAppear { scheduleControlsAutoHide() }
+        .onAppear {
+            updateCarAudioConnection()
+            scheduleControlsAutoHide()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
+            updateCarAudioConnection()
+        }
         .onChange(of: pane) { _, _ in revealPlayerControls() }
         .onChange(of: player.current?.videoId) { _, _ in revealPlayerControls() }
         .simultaneousGesture(TapGesture().onEnded { revealPlayerControls() })
@@ -192,7 +208,7 @@ struct PlayerView: View {
             .accessibilityLabel("Close player")
             .accessibilityIdentifier("now-playing-close")
 
-            panePicker
+            Spacer(minLength: 0)
 
             optionsMenu
         }
@@ -215,26 +231,11 @@ struct PlayerView: View {
         )
     }
 
-    /// The view switcher at the top of the player. Queue and Lyrics used to be
-    /// toggles buried in the bottom bar; here they are segments, so the bottom
-    /// row belongs to playback and the DJ.
-    private var panePicker: some View {
-        Picker("Player view", selection: $pane) {
-            ForEach(Pane.allCases) { value in
-                Text(value.title).tag(value)
-            }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .frame(maxWidth: 320)
-        .accessibilityIdentifier("now-playing-pane")
-    }
-
     private var portraitBody: some View {
         GeometryReader { geometry in
             let tight = geometry.size.height < 680
             VStack(spacing: 0) {
-                if playerControlsVisible {
+                if playerChromeVisible {
                     playerHeader
                         .padding(.bottom, tight ? 4 : 8)
                         .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
@@ -249,7 +250,7 @@ struct PlayerView: View {
                         ScrollView {
                             VStack(spacing: 16) {
                                 coverPane.aspectRatio(1, contentMode: .fit)
-                                if playerControlsVisible {
+                                if playerChromeVisible {
                                     lyricPreview
                                     titleRow
                                     playbackDock(tight: true)
@@ -259,7 +260,7 @@ struct PlayerView: View {
                     } else {
                         coverPane
                             .layoutPriority(1)
-                        if playerControlsVisible {
+                        if playerChromeVisible {
                             lyricPreview
                                 .frame(height: tight ? 40 : 76, alignment: .leading)
                                 .padding(.top, tight ? 5 : 10)
@@ -273,7 +274,7 @@ struct PlayerView: View {
                     paneContent
                         .clipped()
                         .layoutPriority(1)
-                    if playerControlsVisible {
+                    if playerChromeVisible {
                         playbackDock(tight: tight)
                             .padding(.top, tight ? 4 : 8)
                             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
@@ -289,7 +290,7 @@ struct PlayerView: View {
 
     private var compactBody: some View {
         VStack(spacing: 4) {
-            if playerControlsVisible {
+            if playerChromeVisible {
                 playerHeader
                     .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
@@ -303,11 +304,11 @@ struct PlayerView: View {
                 if player.current != nil {
                     ScrollView {
                         VStack(spacing: 8) {
-                            if pane == .cover && playerControlsVisible {
+                            if pane == .cover && playerChromeVisible {
                                 titleRow
                                 lyricPreview
                             }
-                            if playerControlsVisible {
+                            if playerChromeVisible {
                                 playbackDock(tight: true)
                             }
                         }
@@ -341,6 +342,12 @@ struct PlayerView: View {
                             .foregroundStyle(.white)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, AppSpacing.md)
+                            .padding(.vertical, AppSpacing.sm)
+                            .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+                            .id(lines[index].text)
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                            .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86), value: lines[index].text)
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Opens full lyrics")
@@ -362,6 +369,9 @@ struct PlayerView: View {
             .padding(.bottom, AppSpacing.xxs)
             .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
             controls
+                .padding(.horizontal, AppSpacing.sm)
+                .padding(.vertical, AppSpacing.xxs)
+                .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
             bottomBar
         }
     }
@@ -375,14 +385,23 @@ struct PlayerView: View {
     }
 
     private func scheduleControlsAutoHide() {
+        guard pane == .lyrics, !carNowPlayingActive else { return }
         let activityID = UUID()
         controlsActivityID = activityID
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(5))
-            guard controlsActivityID == activityID, player.current != nil else { return }
+            guard controlsActivityID == activityID, player.current != nil, pane == .lyrics, !carNowPlayingActive else { return }
             withAnimation(reduceMotion ? nil : .snappy(duration: 0.32)) {
                 playerControlsVisible = false
             }
+        }
+    }
+
+    private func updateCarAudioConnection() {
+        let connected = AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
+        guard connected != isCarAudioConnected else { return }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+            isCarAudioConnected = connected
         }
     }
 
@@ -420,6 +439,14 @@ struct PlayerView: View {
 
     private var optionsMenu: some View {
         Menu {
+            Section("Player View") {
+                Button {
+                    pane = .queue
+                } label: {
+                    Label("Queue", systemImage: "text.line.first.and.arrowtriangle.forward")
+                }
+            }
+
             if let song = player.current {
                 Section {
                     Button {
@@ -602,11 +629,6 @@ struct PlayerView: View {
 
                 Menu {
                     Button {
-                        activeSheet = .djConfig
-                    } label: {
-                        Label(djSession.isActive ? "Configure DJ · Active" : "Configure DJ", systemImage: "sparkles")
-                    }
-                    Button {
                         activeSheet = .trackInfo
                     } label: {
                         Label("Track Info & Quality", systemImage: "waveform.path.ecg")
@@ -669,7 +691,7 @@ struct PlayerView: View {
                     PlayerLikeButton(song: song, tint: activeTint)
                 }
 
-                if djSession.isActive || djSession.isGenerating {
+                if djSession.isActive, djSession.isSessionPick(song) {
                     djStatusChip
                 }
 
@@ -729,11 +751,11 @@ struct PlayerView: View {
                             value: player.shuffled ? player.shuffleMode.title : String(localized: "Off")) {
                 player.toggleShuffle()
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity)
             transportButton("backward.fill", size: 37, label: "Previous track", id: "now-playing-previous-track") {
                 player.previous()
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity)
             Button {
                 Haptics.impact(.medium)
                 player.toggle()
@@ -752,21 +774,24 @@ struct PlayerView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(PlayerPressButtonStyle())
+            .frame(maxWidth: .infinity)
             .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
             .accessibilityValue(player.isBuffering && !player.isPlaying ? Text("Loading") : Text(""))
             .accessibilityIdentifier("now-playing-play-pause")
-            Spacer(minLength: 0)
             transportButton("forward.fill", size: 37, label: "Next track", id: "now-playing-next-track") {
                 player.next()
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity)
             transportButton(player.repeatMode == .one ? "repeat.1" : "repeat", size: 22,
                             label: "Repeat", id: "now-playing-repeat",
                             tint: player.repeatMode == .off ? .white : activeTint,
                             value: player.repeatMode.rawValue) {
                 player.repeatMode = player.repeatMode.next
             }
+            .frame(maxWidth: .infinity)
         }
+        .frame(maxWidth: 380)
+        .frame(maxWidth: .infinity)
     }
 
     private func transportButton(
@@ -810,86 +835,69 @@ struct PlayerView: View {
         .accessibilityIdentifier("now-playing-haptics")
     }
 
-    /// The DJ, front and centre in the bottom row. Off: one tap starts a
-    /// session. On: it shows the real voice state and opens the DJ controls,
-    /// where the session can be changed up or ended.
+    /// DJ controls are available here only for a session started from Library.
+    @ViewBuilder
     private var djButton: some View {
-        let active = djSession.isActive || djSession.isGenerating
-        let speaking = voiceCoordinator.voiceState == .speaking
-        return Button {
-            Haptics.impact(.medium)
-            if active {
+        if djSession.isActive || djSession.isGenerating {
+            Button {
+                Haptics.impact(.medium)
                 activeSheet = .djConfig
-            } else {
-                djSession.start()
-            }
-        } label: {
-            ZStack {
-                Circle()
-                    .fill(active ? AnyShapeStyle(AppTheme.intelligenceGradient) : AnyShapeStyle(Color.white.opacity(0.16)))
-                    .frame(width: 52, height: 52)
-                    .overlay {
-                        Circle()
-                            .strokeBorder(Color.white.opacity(active ? 0.28 : 0.10), lineWidth: 0.8)
-                    }
-                    .shadow(color: active ? AppTheme.accent.opacity(0.45) : .clear, radius: 12, y: 3)
-
+            } label: {
                 Group {
-                    if speaking {
+                    if voiceCoordinator.voiceState == .speaking {
                         DJVoiceSpeakingIndicator()
-                            .scaleEffect(1.15)
-                    } else if djSession.isGenerating && !djSession.isActive {
+                            .frame(width: 22, height: 22)
+                    } else if djSession.isGenerating {
                         ProgressView().controlSize(.small).tint(.white)
                     } else {
-                        Image(systemName: active ? "waveform" : "sparkles")
-                            .font(.system(size: 21, weight: .semibold))
+                        Image(systemName: "waveform")
+                            .font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(.white)
                     }
                 }
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
             }
-            .frame(width: 58, height: 58)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PlayerPressButtonStyle())
-        .accessibilityLabel("DJ")
-        .accessibilityValue(djSession.isActive ? Text(String(localized: "On")) : Text(String(localized: "Off")))
-        .accessibilityHint(djSession.isActive ? Text("Opens the DJ controls") : Text("Starts a DJ session"))
-        .accessibilityIdentifier("now-playing-dj")
-    }
-
-    private var volumeButton: some View {
-        transportButton("speaker.wave.2", size: 20, label: "Volume", id: "now-playing-volume") {
-            activeSheet = .volume
-        }
-    }
-
-    private var trackInfoButton: some View {
-        transportButton("waveform.path.ecg", size: 20, label: "Track Info", id: "now-playing-info") {
-            activeSheet = .trackInfo
+            .buttonStyle(PlayerPressButtonStyle())
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.45)
+                    .onEnded { _ in activeSheet = .djConfig }
+            )
+            .accessibilityLabel("DJ")
+            .accessibilityValue(djSession.isActive ? Text(String(localized: "On")) : Text(String(localized: "Starting")))
+            .accessibilityHint("Opens the DJ controls. Touch and hold to open the DJ menu.")
+            .accessibilityIdentifier("now-playing-dj")
         }
     }
 
     private var bottomBar: some View {
-        LiquidGlassContainer(spacing: 0) {
-            HStack(spacing: 0) {
-                airPlayControl
-                    .frame(maxWidth: .infinity)
+        HStack(spacing: AppSpacing.xs) {
+            airPlayControl
 
-                hapticsButton
-                    .frame(maxWidth: .infinity)
+            hapticsButton
 
-                djButton
-
-                volumeButton
-                    .frame(maxWidth: .infinity)
-
-                trackInfoButton
-                    .frame(maxWidth: .infinity)
+            Button {
+                pane = pane == .lyrics ? .cover : .lyrics
+            } label: {
+                Image(systemName: "text.quote")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
-            .padding(.horizontal, AppSpacing.xs)
-            .padding(.vertical, 4)
-            .liquidGlass(in: Capsule())
+            .buttonStyle(PlayerPressButtonStyle())
+            .accessibilityLabel("Lyrics")
+            .accessibilityValue(pane == .lyrics ? Text("On") : Text("Off"))
+            .accessibilityHint("Shows or hides lyrics")
+            .accessibilityIdentifier("now-playing-lyrics")
+
+            djButton
         }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, AppSpacing.xxs)
+        .frame(maxWidth: 300)
+        .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+        .frame(maxWidth: .infinity)
     }
 
     private var airPlayControl: some View {
@@ -1038,14 +1046,16 @@ private struct PlayerSeekBar: View {
                 player.seek(to: target)
             }
 
-            HStack {
-                Text(formatTime(activePosition))
-                Spacer()
-                Text("-" + formatTime(max(0, duration - activePosition)))
+            if isScrubbing {
+                HStack {
+                    Text(formatTime(activePosition))
+                    Spacer()
+                    Text("-" + formatTime(max(0, duration - activePosition)))
+                }
+                .font(.caption.monospacedDigit())
+                .accessibilityHidden(true)
+                .foregroundStyle(Color.white)
             }
-            .font(.caption.monospacedDigit())
-            .accessibilityHidden(true)
-            .foregroundStyle(Color.white.opacity(isScrubbing ? 1 : 0.70))
         }
     }
 
@@ -1069,7 +1079,6 @@ enum PlaybackSpeed {
 private struct PlayerBackdrop: View {
     let artworkURL: String?
     let primary: Color?
-    let highlight: Color?
     let style: String
     let animated: Bool
 
@@ -1092,68 +1101,29 @@ private struct PlayerBackdrop: View {
         return min(1.25, max(0.35, 0.35 + (intensity / 0.6) * 0.65))
     }
 
-    private func boostedColor(
-        _ color: Color?,
-        fallback: Color,
-        saturationScale: CGFloat = 1.4,
-        minSaturation: CGFloat = 0.55,
-        brightnessRange: ClosedRange<CGFloat> = 0.42...0.78
-    ) -> Color {
+    private func scaledArtworkColor(_ color: Color?, brightness: CGFloat, fallback: Color) -> Color {
         guard let color else { return fallback }
-        var hue: CGFloat = 0
-        var saturation: CGFloat = 0
-        var brightness: CGFloat = 0
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
         var alpha: CGFloat = 0
-        guard UIColor(color).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) else {
-            return color
-        }
-        guard saturation > 0.08 else {
-            let clampedBrightness = min(max(brightness, brightnessRange.lowerBound * 0.6), brightnessRange.upperBound * 0.65)
-            return Color(hue: Double(hue), saturation: Double(saturation), brightness: Double(clampedBrightness))
-        }
-        let boostedSaturation = min(1.0, max(saturation * saturationScale, minSaturation))
-        let clampedBrightness = min(max(brightness, brightnessRange.lowerBound), brightnessRange.upperBound)
-        return Color(hue: Double(hue), saturation: Double(boostedSaturation), brightness: Double(clampedBrightness))
+        guard UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return fallback }
+        return Color(
+            .sRGB,
+            red: min(1, red * brightness),
+            green: min(1, green * brightness),
+            blue: min(1, blue * brightness),
+            opacity: alpha
+        )
     }
 
     var body: some View {
         let strength = tintStrength
-        let baseColor = highlight ?? primary
-        let baseTop = boostedColor(
-            baseColor,
-            fallback: Color(white: 0.16),
-            saturationScale: 1.45,
-            minSaturation: 0.62,
-            brightnessRange: 0.46...0.76
-        )
-        let baseMid = boostedColor(
-            baseColor,
-            fallback: Color(white: 0.11),
-            saturationScale: 1.4,
-            minSaturation: 0.55,
-            brightnessRange: 0.30...0.52
-        )
-        let baseBottom = boostedColor(
-            baseColor,
-            fallback: Color(white: 0.06),
-            saturationScale: 1.35,
-            minSaturation: 0.50,
-            brightnessRange: 0.14...0.28
-        )
-        let glowPrimary = boostedColor(
-            baseColor,
-            fallback: baseTop,
-            saturationScale: 1.55,
-            minSaturation: 0.72,
-            brightnessRange: 0.55...0.88
-        )
-        let glowSecondary = boostedColor(
-            baseColor,
-            fallback: baseMid,
-            saturationScale: 1.45,
-            minSaturation: 0.60,
-            brightnessRange: 0.24...0.42
-        )
+        let baseTop = scaledArtworkColor(primary, brightness: 1.0, fallback: Color(white: 0.16))
+        let baseMid = scaledArtworkColor(primary, brightness: 0.62, fallback: Color(white: 0.10))
+        let baseBottom = scaledArtworkColor(primary, brightness: 0.30, fallback: Color(white: 0.04))
+        let glowPrimary = scaledArtworkColor(primary, brightness: 1.18, fallback: baseTop)
+        let glowSecondary = scaledArtworkColor(primary, brightness: 0.58, fallback: baseMid)
 
         ZStack {
             if style == "amoled" || reduceTransparency {
@@ -1183,8 +1153,8 @@ private struct PlayerBackdrop: View {
                         .init(color: baseMid.opacity(min(1.0, 0.78 * strength)), location: 0.48),
                         .init(color: baseBottom.opacity(min(1.0, 0.90 * strength)), location: 1.0)
                     ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
+                    startPoint: .top,
+                    endPoint: .bottom
                 )
 
                 RadialGradient(

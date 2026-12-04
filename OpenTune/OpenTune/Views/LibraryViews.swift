@@ -26,6 +26,7 @@ struct LibraryView: View {
     @State private var searchText = ""
     @State private var isSelecting = false
     @State private var selectedIds: Set<String> = []
+    @State private var pendingPlaylistDeletion: LocalPlaylist?
     @State private var appliedInitialSection = false
 
     @State private var showNewFolderAlert = false
@@ -199,6 +200,26 @@ struct LibraryView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(errorMessage ?? "")
+        }
+        .confirmationDialog(
+            "Delete Playlist?",
+            isPresented: Binding(
+                get: { pendingPlaylistDeletion != nil },
+                set: { if !$0 { pendingPlaylistDeletion = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete Playlist", role: .destructive) {
+                if let playlist = pendingPlaylistDeletion {
+                    library.deletePlaylist(playlist.id)
+                }
+                pendingPlaylistDeletion = nil
+            }
+            Button("Cancel", role: .cancel) { pendingPlaylistDeletion = nil }
+        } message: {
+            if let playlist = pendingPlaylistDeletion {
+                Text("Delete \(playlist.name)? Its songs will remain in your library.")
+            }
         }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
@@ -784,7 +805,7 @@ struct LibraryView: View {
         .contextMenu { playlistContextMenu(playlist) }
         .swipeActions {
             Button {
-                togglePlaylistPin(playlist)
+                requestPlaylistDeletion(playlist)
             } label: {
                 Label(playlist.isPinned ? "Unpin" : "Pin", systemImage: playlist.isPinned ? "pin.slash" : "pin.fill")
             }
@@ -829,7 +850,7 @@ struct LibraryView: View {
             }
         }
         Button(role: .destructive) {
-            library.deletePlaylist(playlist.id)
+            requestPlaylistDeletion(playlist)
         } label: {
             Label("Delete", systemImage: "trash")
         }
@@ -838,6 +859,10 @@ struct LibraryView: View {
     private func togglePlaylistPin(_ playlist: LocalPlaylist) {
         library.setPlaylistPinned(playlist.id, isPinned: !playlist.isPinned)
         Haptics.selection()
+    }
+
+    private func requestPlaylistDeletion(_ playlist: LocalPlaylist) {
+        pendingPlaylistDeletion = playlist
     }
 
     @ViewBuilder
@@ -3697,11 +3722,8 @@ struct LibraryStorageSheet: View {
 
 /// The DJ as a first-class library entry, sitting above the playlists.
 ///
-/// Off, it reads like a playlist card and one tap turns the session on. On, it
-/// shows the direction the DJ is playing toward and keeps a "Change It Up"
-/// control that rebuilds the queue with different music; tapping the card
-/// opens the full DJ controls. Everything shown here comes from `DJSession`
-/// and the voice coordinator — no state is invented.
+/// A compact Library entry: one tap starts the DJ, and an active session
+/// exposes only its direction, regenerate and end actions.
 private struct DJLibraryCard: View {
     @ObservedObject var session: DJSession
     @ObservedObject private var voice = DJVoicePlaybackCoordinator.shared
@@ -3711,32 +3733,24 @@ private struct DJLibraryCard: View {
     private var isStarting: Bool { session.isGenerating && !session.isActive }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+        VStack(spacing: AppSpacing.sm) {
             Button(action: primaryAction) {
                 HStack(spacing: AppSpacing.sm) {
                     cover
 
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
                             Text("DJ")
                                 .font(.body.weight(.semibold))
                                 .foregroundStyle(AppTheme.primaryText)
-                            if isActive {
-                                Text("On")
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(AppTheme.textAccent)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(AppTheme.accent.opacity(0.16), in: Capsule())
-                                if voice.voiceState == .speaking {
-                                    DJVoiceSpeakingIndicator()
-                                }
+                            if isActive, voice.voiceState == .speaking {
+                                DJVoiceSpeakingIndicator()
                             }
                         }
-                        Text(subtitle)
-                            .font(.subheadline)
+                        Text(isStarting ? "Getting your session ready…" : isActive ? session.direction.title : "Start a personalized radio session")
+                            .font(.caption)
                             .foregroundStyle(AppTheme.subtle)
-                            .lineLimit(2)
+                            .lineLimit(1)
                     }
 
                     Spacer(minLength: 0)
@@ -3758,26 +3772,6 @@ private struct DJLibraryCard: View {
         }
         .padding(AppSpacing.sm)
         .intelligenceCard(cornerRadius: AppRadius.lg)
-        .contextMenu {
-            Button {
-                onOpenControls()
-            } label: {
-                Label("DJ Controls", systemImage: "slider.horizontal.3")
-            }
-            if isActive {
-                Button {
-                    session.regenerate()
-                } label: {
-                    Label("Change It Up", systemImage: "arrow.triangle.2.circlepath")
-                }
-                Divider()
-                Button(role: .destructive) {
-                    session.stop()
-                } label: {
-                    Label("End DJ", systemImage: "stop.fill")
-                }
-            }
-        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("library-dj-card")
     }
@@ -3790,7 +3784,7 @@ private struct DJLibraryCard: View {
                 .font(.system(size: 23, weight: .bold))
                 .foregroundStyle(.white)
         }
-        .frame(width: 56, height: 56)
+        .frame(width: 48, height: 48)
         .overlay {
             RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.6)
@@ -3798,16 +3792,6 @@ private struct DJLibraryCard: View {
         .accessibilityHidden(true)
     }
 
-    private var subtitle: String {
-        if isStarting { return String(localized: "Finding what's next…") }
-        if isActive {
-            let upNext = session.upcoming.count
-            return upNext == 0
-                ? "\(session.direction.title) · \(session.mode.title)"
-                : "\(session.direction.title) · \(upNext) up next"
-        }
-        return String(localized: "Nonstop music picked for you")
-    }
 
     @ViewBuilder
     private var trailingControl: some View {

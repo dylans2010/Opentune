@@ -541,6 +541,8 @@ final class Player: ObservableObject {
     private var radioTask: Task<Void, Never>?
     private var lyricsTask: Task<Void, Never>?
     private var prefetchTask: Task<Void, Never>?
+    private var prefetchingVideoId: String?
+    private var prefetchAttemptedVideoId: String?
     private var prefetchedVideoId: String?
     private var memoryPressureObserver: NSObjectProtocol?
     private var singStemsObserver: NSObjectProtocol?
@@ -776,8 +778,8 @@ final class Player: ObservableObject {
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.prefetchTask?.cancel()
-                self?.prefetchTask = nil
+                self?.cancelStreamPrefetch()
+                self?.prefetchAttemptedVideoId = nil
                 self?.replayGainCache.removeAll()
                 self?.albumGainByURL.removeAll()
             }
@@ -825,7 +827,7 @@ final class Player: ObservableObject {
             if status == .playing {
                 self.player.currentItem?.preferredForwardBufferDuration = 20
                 Task { await BackgroundWorkCoordinator.shared.setPlaybackState(active: true, starting: false) }
-                self.scheduleNextStreamPrefetch(afterDelay: .milliseconds(2500))
+                self.scheduleNextStreamPrefetch()
             } else if status == .paused {
                 Task { await BackgroundWorkCoordinator.shared.setPlaybackState(active: false, starting: false) }
             }
@@ -1536,7 +1538,8 @@ final class Player: ObservableObject {
 
         guard let snapshot, !snapshot.queueState.isEmpty, snapshot.queueState.current != nil else {
             loadTask?.cancel()
-            prefetchTask?.cancel()
+            cancelStreamPrefetch()
+            prefetchAttemptedVideoId = nil
             stallRecoveryTask?.cancel()
             stallRecoveryTask = nil
             endLoadBackgroundTask()
@@ -1618,6 +1621,7 @@ final class Player: ObservableObject {
 
     private func queueChanged() {
         refreshGapless()
+        scheduleNextStreamPrefetch()
         saveSession()
     }
 
@@ -1789,23 +1793,41 @@ final class Player: ObservableObject {
     }
 
     private func scheduleNextStreamPrefetch(afterDelay delay: Duration = .zero) {
-        guard let nextSong = upNext.first,
-              !nextSong.isLocalTrack,
-              !nextSong.videoId.isEmpty,
-              prefetchedVideoId != nextSong.videoId,
-              library.offline(nextSong.videoId) == nil else {
+        guard let nextSong = upNext.first else {
+            cancelStreamPrefetch()
+            prefetchAttemptedVideoId = nil
             return
         }
-        prefetchTask?.cancel()
+        guard !nextSong.isLocalTrack, !nextSong.videoId.isEmpty, library.offline(nextSong.videoId) == nil else {
+            cancelStreamPrefetch()
+            prefetchAttemptedVideoId = nil
+            return
+        }
+        guard prefetchedVideoId != nextSong.videoId,
+              prefetchingVideoId != nextSong.videoId,
+              prefetchAttemptedVideoId != nextSong.videoId else { return }
+        cancelStreamPrefetch()
+        prefetchingVideoId = nextSong.videoId
+        prefetchAttemptedVideoId = nextSong.videoId
+        let videoId = nextSong.videoId
         prefetchTask = Task(priority: .utility) { [weak self] in
             if delay > .zero {
                 try? await Task.sleep(for: delay)
             }
             guard !Task.isCancelled else { return }
-            await MusicRepository.prefetchStream(for: nextSong)
-            guard !Task.isCancelled else { return }
-            self?.prefetchedVideoId = nextSong.videoId
+            let ready = await MusicRepository.prefetchStream(for: nextSong)
+            guard let self, self.prefetchingVideoId == videoId else { return }
+            self.prefetchTask = nil
+            self.prefetchingVideoId = nil
+            guard !Task.isCancelled, ready, self.upNext.first?.videoId == videoId else { return }
+            self.prefetchedVideoId = videoId
         }
+    }
+
+    private func cancelStreamPrefetch() {
+        prefetchTask?.cancel()
+        prefetchTask = nil
+        prefetchingVideoId = nil
     }
 
     private func load(autoplay play: Bool = true, seekTo initialPosition: Double? = nil, resetRecovery: Bool = true) {
@@ -1814,6 +1836,8 @@ final class Player: ObservableObject {
         RadioPlaybackManager.shared.stop()
         radioSuspended = false
         guard let song = current else { return }
+        prefetchedVideoId = nil
+        prefetchAttemptedVideoId = nil
         if listenTracker?.song.videoId != song.videoId || initialPosition == nil { finishListening(.replaced) }
         // After Playlist: tell the recommendations system a track started
         // and warm its ready list for the next handover. Detached and
@@ -1840,7 +1864,9 @@ final class Player: ObservableObject {
         }
         cancelCrossfade()
         loadTask?.cancel()
-        prefetchTask?.cancel()
+        if prefetchingVideoId != song.videoId {
+            cancelStreamPrefetch()
+        }
         stallRecoveryTask?.cancel()
         stallRecoveryTask = nil
         endLoadBackgroundTask()
@@ -3290,6 +3316,10 @@ final class Player: ObservableObject {
                 return
             }
             guard !Task.isCancelled else { return }
+            if thenAdvance, let first = more.first {
+                _ = await MusicRepository.prefetchStream(for: first)
+                guard !Task.isCancelled else { return }
+            }
             let added = self.queueState.appendAutoplay(more)
             guard added > 0 else {
                 self.recordPlaybackEvent(.radioEmpty, song: seed, message: "Radio returned no new songs", detail: nil)

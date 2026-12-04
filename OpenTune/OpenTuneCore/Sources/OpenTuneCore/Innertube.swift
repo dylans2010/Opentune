@@ -675,11 +675,19 @@ public enum MusicRepository {
         }
     }
 
-    public static func prefetchStream(for song: Song) async {
-        guard !song.isLocalTrack, !song.videoId.isEmpty else { return }
-        guard await BackgroundWorkCoordinator.shared.shouldAllowAutomaticPrefetch() else { return }
-        _ = await BackgroundWorkCoordinator.shared.run(lane: .playback, priority: .upcomingPlayback) {
-            try? await Innertube.shared.stream(song.videoId)
+    @discardableResult
+    public static func prefetchStream(for song: Song) async -> Bool {
+        guard !song.videoId.isEmpty else { return false }
+        guard !song.isLocalTrack else { return true }
+        if await Innertube.shared.cachedStream(song.videoId) != nil { return true }
+        guard await BackgroundWorkCoordinator.shared.shouldAllowAutomaticPrefetch() else { return false }
+        do {
+            _ = try await BackgroundWorkCoordinator.shared.run(lane: .playback, priority: .upcomingPlayback) {
+                try await Innertube.shared.stream(song.videoId)
+            }
+            return true
+        } catch {
+            return false
         }
     }
 }

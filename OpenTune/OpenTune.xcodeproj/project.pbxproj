@@ -19,6 +19,7 @@
 		0992C60783F14024A44C3480 /* Player.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BA517D896DB34F32368E15D /* Player.swift */; };
 		0DD2A9D0839A4DDEF85CFEB2 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B522D46280C403713ADC7FB1 /* Assets.xcassets */; };
 		0DF1210E646F6BA201CF99A7 /* AudioSettingsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 381547902DC2CE4EC2D1C200 /* AudioSettingsSheet.swift */; };
+		0DFED89CFF1F52C4FA4DBA63 /* NowPlayingCarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33D26D730359F40D6B9B48CD /* NowPlayingCarView.swift */; };
 		0E69551B98CFBFFD822CD304 /* RadioViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7701E6B6A76DBAC2983177FA /* RadioViews.swift */; };
 		0E93665C611021D5B04F730C /* LiquidGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE621DE5982DFD4E1777F59A /* LiquidGlass.swift */; };
 		106C8EF21FC2346BBB8170F9 /* StreamEffectsTap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63AFF9AF577149BD50D578C8 /* StreamEffectsTap.swift */; };
@@ -235,6 +236,7 @@
 		2EA1548FDD4C90D2AB425904 /* PlaybackControlIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackControlIntents.swift; sourceTree = "<group>"; };
 		2EA5B5B44D1372E4E2E38515 /* CheckForUpdatesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckForUpdatesView.swift; sourceTree = "<group>"; };
 		2ED182831C55BFEA141FE682 /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
+		33D26D730359F40D6B9B48CD /* NowPlayingCarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingCarView.swift; sourceTree = "<group>"; };
 		3442D8DD997830AD5488E330 /* MotionArtworkEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionArtworkEditor.swift; sourceTree = "<group>"; };
 		36CD5D487A2C7E873E5024B8 /* MacLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacLibrary.swift; sourceTree = "<group>"; };
 		379ED41F9FD1AB531CC0E039 /* AudioAnalysisCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioAnalysisCoordinator.swift; sourceTree = "<group>"; };
@@ -653,6 +655,7 @@
 				DD9C0B82C5457EDFE4B51061 /* LibraryViews.swift */,
 				99EA60748A2B20731D7AB9EB /* LyricsPane.swift */,
 				EB6BFB6486A6EC13192851C7 /* MixViews.swift */,
+				33D26D730359F40D6B9B48CD /* NowPlayingCarView.swift */,
 				B2512C0798105BD610B3E881 /* PlayerView.swift */,
 				489CEB2B943306A0B20B2856 /* PlaylistExpansionSection.swift */,
 				E9AD7818E5DA7532F555BF12 /* PredictiveHomeViews.swift */,
@@ -1070,6 +1073,7 @@
 				3CBA89225590AFC3C85116F7 /* MusicHapticsManager.swift in Sources */,
 				573D0CE45531F8121AC79135 /* MusicMemoryManager.swift in Sources */,
 				5DD7DEE38AC49937A598AD91 /* MusicMemorySettingsView.swift in Sources */,
+				0DFED89CFF1F52C4FA4DBA63 /* NowPlayingCarView.swift in Sources */,
 				8ECDD04EDAFED58D4946ECAD /* OfflineMixStore.swift in Sources */,
 				376A2562B68C896A3D935E7D /* OfflineMixViews.swift in Sources */,
 				514B5983C3BCF0FA979876C1 /* OfflineRoutes.swift in Sources */,

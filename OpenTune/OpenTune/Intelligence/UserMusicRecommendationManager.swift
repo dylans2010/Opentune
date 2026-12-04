@@ -238,6 +238,9 @@ final class UserMusicRecommendationManager: ObservableObject {
     private static let groupGapSeconds: TimeInterval = 5 * 60
     static let discoveryTuningKey = "recommendations.taste.discovery"
     static let varietyTuningKey = "recommendations.taste.variety"
+    static let confidenceTuningKey = "recommendations.taste.minimumConfidence"
+    static let avoidRecentTuningKey = "recommendations.taste.avoidRecent"
+    static let explicitTuningKey = "recommendations.taste.allowExplicit"
 
     private func stitchGroup(for session: OpenTuneCore.ListeningSession) -> UUID {
         if let last = lastListenEnd {
@@ -420,16 +423,19 @@ final class UserMusicRecommendationManager: ObservableObject {
         let discovery = min(1, max(0, defaults.object(forKey: Self.discoveryTuningKey) as? Double ?? 0.5))
         let variety = min(1, max(0, defaults.object(forKey: Self.varietyTuningKey) as? Double ?? 0.5))
         let defaultPolicy = consumer.defaultPolicy
+        let confidence = min(1, max(0, defaults.object(forKey: Self.confidenceTuningKey) as? Double ?? defaultPolicy.minimumConfidence))
+        let avoidRecentlyRecommended = defaults.object(forKey: Self.avoidRecentTuningKey) as? Bool ?? defaultPolicy.avoidRecentlyRecommended
+        let allowExplicit = defaults.object(forKey: Self.explicitTuningKey) as? Bool ?? defaultPolicy.allowExplicit
         let policy = RecommendationKit.RecommendationPolicy(
             objective: defaultPolicy.objective,
             limit: limit ?? defaultPolicy.limit,
             explorationRate: defaultPolicy.explorationRate + (discovery - 0.5) * 0.5,
             diversityWeight: defaultPolicy.diversityWeight + (variety - 0.5) * 0.5,
-            minimumConfidence: defaultPolicy.minimumConfidence,
+            minimumConfidence: max(defaultPolicy.minimumConfidence, confidence),
             requiresDownloaded: defaultPolicy.requiresDownloaded,
             allowUnfamiliar: defaultPolicy.allowUnfamiliar,
-            avoidRecentlyRecommended: defaultPolicy.avoidRecentlyRecommended,
-            allowExplicit: defaultPolicy.allowExplicit
+            avoidRecentlyRecommended: avoidRecentlyRecommended,
+            allowExplicit: allowExplicit
         )
         let seedItem = seed.map { OpenTuneRecommendationCatalog.item(for: $0) }
         var requestContext = context
@@ -509,6 +515,22 @@ final class UserMusicRecommendationManager: ObservableObject {
             limit: limit,
             excluding: excluding
         )
+    }
+
+    func recordPreference(for song: Song, event kind: RecommendationKit.ListeningEventKind) async {
+        guard let system, let catalog, let item = await catalog.item(id: song.videoId) else { return }
+        await system.handle(RecommendationKit.ListeningEvent(
+            kind: kind,
+            item: item,
+            origin: .user,
+            occurredAt: Date(),
+            sessionID: listeningGroup
+        ))
+    }
+
+    func recordDJFeedback(for song: Song, liked: Bool) async {
+        await recordPreference(for: song, event: liked ? .recommendationAccepted : .recommendationRejected)
+        await recordOutcome(for: song, outcome: liked ? .favorited : .rejected)
     }
 
     /// Records an observed outcome (selected, completed, skipped,

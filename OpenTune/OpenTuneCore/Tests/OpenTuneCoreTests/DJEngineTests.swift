@@ -71,6 +71,25 @@ private actor DJFakeCatalog: RecommendationCatalogSource {
     #expect(different.genres.isEmpty && different.terms.isEmpty)
 }
 
+@Test func djFeedbackBlocksSimilarSongsAndDecodesOlderPreferences() throws {
+    let disliked = djSong("disliked", artist: "Artist", genre: "Rock")
+    var feedback = DJFeedback()
+    feedback.lessLike(disliked, now: djNow)
+
+    #expect(feedback.isDisliked(disliked))
+    #expect(feedback.isDisliked(djSong("same-artist", artist: "Artist", genre: "Pop")))
+    #expect(feedback.isDisliked(djSong("same-genre", artist: "Another Artist", genre: "Rock")))
+    #expect(!feedback.isDisliked(djSong("different", artist: "Another Artist", genre: "Pop")))
+
+    feedback.moreLike(disliked, now: djNow.addingTimeInterval(1))
+    #expect(!feedback.isDisliked(disliked))
+
+    let legacyData = Data(#"{"likedSongIds":[],"dislikedSongIds":[],"rejectedSongIds":[],"avoidedArtistKeys":[],"updatedAt":0}"#.utf8)
+    let legacyFeedback = try JSONDecoder().decode(DJFeedback.self, from: legacyData)
+    #expect(legacyFeedback.dislikedArtistKeys.isEmpty)
+    #expect(legacyFeedback.dislikedGenreKeys.isEmpty)
+}
+
 @Test func djParsesGenresDecadesArtistsAndLeavesUnknownTermsForSearch() throws {
     let rock = DJIntentParser.parse("some 80s rock for the gym")
     #expect(rock.genres == ["Rock"])

@@ -238,16 +238,21 @@ public struct DJFeedback: Codable, Equatable, Sendable {
     public var dislikedSongIds: Set<String>
     public var rejectedSongIds: Set<String>
     public var avoidedArtistKeys: Set<String>
+    public var dislikedArtistKeys: Set<String>
+    public var dislikedGenreKeys: Set<String>
     public var updatedAt: Date
 
     public init(
         likedSongIds: Set<String> = [], dislikedSongIds: Set<String> = [], rejectedSongIds: Set<String> = [],
-        avoidedArtistKeys: Set<String> = [], updatedAt: Date = .distantPast
+        avoidedArtistKeys: Set<String> = [], dislikedArtistKeys: Set<String> = [], dislikedGenreKeys: Set<String> = [],
+        updatedAt: Date = .distantPast
     ) {
         self.likedSongIds = likedSongIds
         self.dislikedSongIds = dislikedSongIds
         self.rejectedSongIds = rejectedSongIds
         self.avoidedArtistKeys = avoidedArtistKeys
+        self.dislikedArtistKeys = dislikedArtistKeys
+        self.dislikedGenreKeys = dislikedGenreKeys
         self.updatedAt = updatedAt
     }
 
@@ -257,23 +262,30 @@ public struct DJFeedback: Codable, Equatable, Sendable {
         dislikedSongIds = try c.decodeIfPresent(Set<String>.self, forKey: .dislikedSongIds) ?? []
         rejectedSongIds = try c.decodeIfPresent(Set<String>.self, forKey: .rejectedSongIds) ?? []
         avoidedArtistKeys = try c.decodeIfPresent(Set<String>.self, forKey: .avoidedArtistKeys) ?? []
+        dislikedArtistKeys = try c.decodeIfPresent(Set<String>.self, forKey: .dislikedArtistKeys) ?? []
+        dislikedGenreKeys = try c.decodeIfPresent(Set<String>.self, forKey: .dislikedGenreKeys) ?? []
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? .distantPast
     }
 
     public var isEmpty: Bool {
         likedSongIds.isEmpty && dislikedSongIds.isEmpty && rejectedSongIds.isEmpty && avoidedArtistKeys.isEmpty
+            && dislikedArtistKeys.isEmpty && dislikedGenreKeys.isEmpty
     }
 
     public mutating func moreLike(_ song: Song, now: Date = Date()) {
         likedSongIds.insert(song.videoId)
         dislikedSongIds.remove(song.videoId)
         rejectedSongIds.remove(song.videoId)
+        dislikedArtistKeys.remove(MusicMemorySnapshot.artistKey(for: song))
+        if let genre = song.genre { dislikedGenreKeys.remove(MusicMemorySnapshot.key(genre)) }
         updatedAt = now
     }
 
     public mutating func lessLike(_ song: Song, now: Date = Date()) {
         dislikedSongIds.insert(song.videoId)
         likedSongIds.remove(song.videoId)
+        dislikedArtistKeys.insert(MusicMemorySnapshot.artistKey(for: song))
+        if let genre = song.genre { dislikedGenreKeys.insert(MusicMemorySnapshot.key(genre)) }
         updatedAt = now
     }
 
@@ -290,6 +302,12 @@ public struct DJFeedback: Codable, Equatable, Sendable {
 
     public func isAvoided(_ song: Song) -> Bool {
         avoidedArtistKeys.contains(MusicMemorySnapshot.artistKey(for: song))
+    }
+
+    public func isDisliked(_ song: Song) -> Bool {
+        dislikedSongIds.contains(song.videoId)
+            || dislikedArtistKeys.contains(MusicMemorySnapshot.artistKey(for: song))
+            || song.genre.map { dislikedGenreKeys.contains(MusicMemorySnapshot.key($0)) } == true
     }
 
     public func score(_ song: Song) -> Double {

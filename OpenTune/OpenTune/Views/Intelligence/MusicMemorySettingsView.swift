@@ -14,6 +14,9 @@ struct MusicMemorySettingsView: View {
     @State private var tasteSummaryError: String?
     @AppStorage("recommendations.taste.discovery") private var discoveryPreference = 0.5
     @AppStorage("recommendations.taste.variety") private var varietyPreference = 0.5
+    @AppStorage("recommendations.taste.minimumConfidence") private var minimumConfidence = 0.0
+    @AppStorage("recommendations.taste.avoidRecent") private var avoidRecentlyRecommended = true
+    @AppStorage("recommendations.taste.allowExplicit") private var allowExplicit = true
 
     private struct Derived {
         var artists: [(key: String, name: String, affinity: Double)] = []
@@ -162,10 +165,18 @@ struct MusicMemorySettingsView: View {
             }
             .font(.caption)
             .foregroundStyle(AppTheme.subtle)
+
+            LabeledContent("Minimum match", value: "\(Int(minimumConfidence * 100))%")
+            Slider(value: $minimumConfidence, in: 0...0.8, step: 0.05)
+                .tint(AppTheme.accent)
+                .accessibilityLabel("Minimum recommendation match")
+
+            Toggle("Avoid recently suggested songs", isOn: $avoidRecentlyRecommended)
+            Toggle("Include explicit music", isOn: $allowExplicit)
         } header: {
             Text("My Music Taste")
         } footer: {
-            Text("The summary uses your on-device listening memory and Apple’s on-device language model. These controls tune discovery and diversity across recommendation surfaces.")
+            Text("The summary uses your on-device listening memory and Apple’s on-device language model. Discovery, variety, match strength, repeats and explicit content tune RecommendationKit across its recommendation surfaces.")
         }
     }
 
@@ -241,6 +252,9 @@ struct MusicMemorySettingsView: View {
             await UserMusicRecommendationManager.shared.deleteAllLearning()
             discoveryPreference = 0.5
             varietyPreference = 0.5
+            minimumConfidence = 0
+            avoidRecentlyRecommended = true
+            allowExplicit = true
             tasteSummary = nil
             tasteSummaryError = nil
         }

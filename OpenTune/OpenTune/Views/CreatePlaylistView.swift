@@ -327,6 +327,10 @@ struct CreatePlaylistView: View {
                 } else {
                     selected.append(song)
                     Haptics.selection()
+                    Task {
+                        await UserMusicRecommendationManager.shared.recordPreference(for: song, event: .addedToPlaylist)
+                        await UserMusicRecommendationManager.shared.recordOutcome(for: song, outcome: .selected)
+                    }
                 }
             } label: {
                 Image(systemName: added ? "checkmark.circle.fill" : "plus.circle.fill")
@@ -344,11 +348,16 @@ struct CreatePlaylistView: View {
     private func loadRecommendations() async {
         loadingRecommendations = true
         defer { loadingRecommendations = false }
-        let mixes = await LibraryIntelligence.generateActivityPlaylists(for: library.intelligenceStore, limitPerPlaylist: 20)
         let selectedIds = Set(selected.map(\.videoId))
-        var seen = Set<String>()
-        let songs = mixes.flatMap(\.songs).filter { song in
-            !selectedIds.contains(song.videoId) && seen.insert(song.videoId).inserted
+        let kitRecommendations = await UserMusicRecommendationManager.shared.playlistGenerationRecommendations(
+            seed: selected.last,
+            excluding: selectedIds,
+            limit: 25
+        )
+        let mixes = await LibraryIntelligence.generateActivityPlaylists(for: library.intelligenceStore, limitPerPlaylist: 20)
+        var seen = selectedIds
+        let songs = (kitRecommendations.map(\.song) + mixes.flatMap(\.songs)).filter { song in
+            seen.insert(song.videoId).inserted
         }
         recommendations = Array(songs.prefix(25))
     }

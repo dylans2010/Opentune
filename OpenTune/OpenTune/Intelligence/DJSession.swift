@@ -255,6 +255,19 @@ final class DJSession: ObservableObject {
         feedback.moreLike(song)
         Self.saveFeedback(feedback)
         MusicMemoryManager.shared.setFeedback(1, for: song)
+        Task {
+            await UserMusicRecommendationManager.shared.recordDJFeedback(for: song, liked: true)
+        }
+        if isActive {
+            var intent = direction.intent
+            intent.action = .moreLikeThis
+            variation += 1
+            let moreLikeDirection = DJEngine.direction(
+                for: intent, current: song, memory: MusicMemoryManager.shared.snapshot,
+                variation: variation, mode: mode, preferences: preferences
+            )
+            run(.direction(moreLikeDirection), mode: .replaceUpcoming)
+        }
         persistState()
     }
 
@@ -263,8 +276,19 @@ final class DJSession: ObservableObject {
         feedback.lessLike(song)
         Self.saveFeedback(feedback)
         MusicMemoryManager.shared.setFeedback(-1, for: song)
+        Task {
+            await UserMusicRecommendationManager.shared.recordDJFeedback(for: song, liked: false)
+        }
         pruneBlocked()
+        if isActive {
+            variation += 1
+            run(.direction(refreshedDirection(using: player?.current)), mode: .replaceUpcoming)
+        }
         persistState()
+    }
+
+    func isSessionPick(_ song: Song) -> Bool {
+        picks[song.videoId] != nil && player?.isManuallyQueued(song) == false
     }
 
     func notThisSong(_ song: Song) {
@@ -388,6 +412,9 @@ final class DJSession: ObservableObject {
                 librarySongs: librarySongs, store: store, signals: signals, exclude: excluded, variation: variation,
                 mode: listeningMode, preferences: preferences, feedback: feedback
             )
+            if outcome.online, let first = outcome.picks.first {
+                _ = await MusicRepository.prefetchStream(for: first.song)
+            }
             guard let self, token == self.generation, !Task.isCancelled else { return }
             self.isGenerating = false
             self.task = nil
@@ -501,7 +528,8 @@ final class DJSession: ObservableObject {
     private func pruneBlocked() {
         guard isActive, let player else { return }
         let offsets = IndexSet(player.upNext.enumerated().compactMap { offset, song in
-            sessionIds.contains(song.videoId) && !player.isManuallyQueued(song) && signals.isBlocked(song) ? offset : nil
+            sessionIds.contains(song.videoId) && !player.isManuallyQueued(song)
+                && (signals.isBlocked(song) || feedback.isDisliked(song)) ? offset : nil
         })
         if !offsets.isEmpty { player.remove(at: offsets) }
     }
@@ -599,7 +627,7 @@ final class DJSession: ObservableObject {
                 candidates += await catalogCandidates(for: plan)
             }
             let kitRecommendations = await UserMusicRecommendationManager.shared.djRecommendations(
-                seed: after ?? current,
+                seed: direction.seed ?? after ?? current,
                 excluding: exclude,
                 limit: DJEngine.batchSize * 2
             )
