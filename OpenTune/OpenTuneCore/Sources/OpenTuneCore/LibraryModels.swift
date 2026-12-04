@@ -43,6 +43,7 @@ public struct LocalPlaylist: Codable, Hashable, Identifiable, Sendable {
     public var folderId: String?
     public var customArtworkPath: String?
     public var transferID: String?
+    public var isPinned: Bool
 
     public init(
         id: String,
@@ -53,7 +54,8 @@ public struct LocalPlaylist: Codable, Hashable, Identifiable, Sendable {
         description: String? = nil,
         folderId: String? = nil,
         customArtworkPath: String? = nil,
-        transferID: String? = nil
+        transferID: String? = nil,
+        isPinned: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -64,10 +66,11 @@ public struct LocalPlaylist: Codable, Hashable, Identifiable, Sendable {
         self.folderId = folderId
         self.customArtworkPath = customArtworkPath
         self.transferID = transferID
+        self.isPinned = isPinned
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, songs, createdAt, updatedAt, description, folderId, customArtworkPath, transferID
+        case id, name, songs, createdAt, updatedAt, description, folderId, customArtworkPath, transferID, isPinned
     }
 
     public init(from decoder: Decoder) throws {
@@ -81,6 +84,7 @@ public struct LocalPlaylist: Codable, Hashable, Identifiable, Sendable {
         folderId = try c.decodeIfPresent(String.self, forKey: .folderId)
         customArtworkPath = try c.decodeIfPresent(String.self, forKey: .customArtworkPath)
         transferID = try c.decodeIfPresent(String.self, forKey: .transferID)
+        isPinned = try c.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -94,6 +98,7 @@ public struct LocalPlaylist: Codable, Hashable, Identifiable, Sendable {
         try c.encodeIfPresent(folderId, forKey: .folderId)
         try c.encodeIfPresent(customArtworkPath, forKey: .customArtworkPath)
         try c.encodeIfPresent(transferID, forKey: .transferID)
+        try c.encode(isPinned, forKey: .isPinned)
     }
 
     public var covers: [String] {

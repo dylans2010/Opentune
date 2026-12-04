@@ -73,6 +73,7 @@ struct GeneratePlaylistView: View {
     @State private var showAddSongsSheet = false
     @State private var replacingIds: Set<String> = []
     @State private var replaceError: String?
+    @State private var kitGeneratedSongIds: Set<String> = []
 
     init(onUse: ((GeneratedPlaylist) -> Void)? = nil) {
         self.onUse = onUse
@@ -853,11 +854,64 @@ struct GeneratePlaylistView: View {
 
     // MARK: - Actions
 
+    private func applyRecommendationKit(
+        to generated: GeneratedPlaylist,
+        request: PlaylistGenerationRequest
+    ) async -> (playlist: GeneratedPlaylist, recommendationIds: Set<String>) {
+        let librarySongs = library.allLibrarySongs
+        let libraryIds = Set(librarySongs.map(\.videoId))
+        var excluded = Set(generated.songs.map(\.videoId))
+        if request.scope == .newMusic { excluded.formUnion(libraryIds) }
+        let targetCount = request.length.targetCount ?? max(25, generated.songs.count)
+        let remaining = max(0, targetCount - generated.songs.count)
+        guard remaining > 0 else { return (generated, []) }
+
+        let recommendations = await UserMusicRecommendationManager.shared.playlistGenerationRecommendations(
+            seed: generated.songs.first,
+            excluding: excluded,
+            limit: min(50, max(remaining * 2, remaining))
+        )
+        var seen = Set(generated.songs.map(\.videoId))
+        let eligible = recommendations.filter { recommendation in
+            let song = recommendation.song
+            guard !song.videoId.isEmpty, seen.insert(song.videoId).inserted else { return false }
+            if request.scope == .library, !libraryIds.contains(song.videoId) { return false }
+            if request.scope == .newMusic, libraryIds.contains(song.videoId) { return false }
+            if !request.allowExplicit, song.isExplicit == true { return false }
+            if let year = song.releaseYear {
+                let ranges = request.eras.compactMap { era -> ClosedRange<Int>? in
+                    let digits = era.filter(\.isNumber)
+                    guard digits.count == 4, let start = Int(digits) else { return nil }
+                    return start...(start + 9)
+                }
+                if !ranges.isEmpty, !ranges.contains(where: { $0.contains(year) }) { return false }
+            }
+            let duration = song.durationMs
+            if duration > 0 {
+                switch request.trackLength {
+                case .any: break
+                case .short where duration >= 180_000: return false
+                case .standard where duration < 150_000 || duration > 300_000: return false
+                case .long where duration <= 300_000: return false
+                default: break
+                }
+            }
+            return true
+        }.prefix(remaining)
+
+        guard !eligible.isEmpty else { return (generated, []) }
+        var enhanced = generated
+        enhanced.songs.append(contentsOf: eligible.map(\.song))
+        if generated.songs.isEmpty { enhanced.note = nil }
+        return (enhanced, Set(eligible.map { $0.song.videoId }))
+    }
+
     private func generate() {
         guard request.hasContent, !generating else { return }
         promptFocused = false
         generationID += 1
         let id = generationID
+        kitGeneratedSongIds.removeAll()
         generating = true
         replaceError = nil
         progressReporter.reset()
@@ -873,13 +927,19 @@ struct GeneratePlaylistView: View {
                 if id == generationID { generating = false }
                 return
             }
+            let enhanced = await applyRecommendationKit(to: generated, request: request)
+            guard !Task.isCancelled, id == generationID else {
+                if id == generationID { generating = false }
+                return
+            }
+            kitGeneratedSongIds = enhanced.recommendationIds
             generating = false
             if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                title = generated.title
+                title = enhanced.playlist.title
             }
             customArtworkData = nil
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { result = generated }
-            Haptics.notification(generated.songs.isEmpty ? .warning : .success)
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { result = enhanced.playlist }
+            Haptics.notification(enhanced.playlist.songs.isEmpty ? .warning : .success)
         }
     }
 
@@ -893,6 +953,9 @@ struct GeneratePlaylistView: View {
 
     private func replace(_ song: Song) {
         guard let current = result, !replacingIds.contains(song.videoId), !generating else { return }
+        if kitGeneratedSongIds.remove(song.videoId) != nil {
+            Task { await UserMusicRecommendationManager.shared.recordOutcome(for: song, outcome: .rejected) }
+        }
         guard let index = current.songs.firstIndex(where: { $0.videoId == song.videoId }) else { return }
         replacingIds.insert(song.videoId)
         replaceError = nil
@@ -918,6 +981,9 @@ struct GeneratePlaylistView: View {
     }
 
     private func remove(_ song: Song) {
+        if kitGeneratedSongIds.remove(song.videoId) != nil {
+            Task { await UserMusicRecommendationManager.shared.recordOutcome(for: song, outcome: .rejected) }
+        }
         manualSongs.removeAll { $0.videoId == song.videoId }
         if var current = result {
             current.songs.removeAll { $0.videoId == song.videoId }
@@ -940,6 +1006,7 @@ struct GeneratePlaylistView: View {
         trackLength = .any
         allowExplicit = true
         result = nil
+        kitGeneratedSongIds.removeAll()
         manualSongs = []
         title = ""
         customArtworkData = nil
@@ -959,6 +1026,14 @@ struct GeneratePlaylistView: View {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let fallbackTitle = result?.title.isEmpty == false ? (result?.title ?? "Generated Playlist") : "Generated Playlist"
         let finalTitle = trimmed.isEmpty ? fallbackTitle : trimmed
+        let selectedRecommendations = songs.filter { kitGeneratedSongIds.contains($0.videoId) }
+        if !selectedRecommendations.isEmpty {
+            Task {
+                for song in selectedRecommendations {
+                    await UserMusicRecommendationManager.shared.recordOutcome(for: song, outcome: .selected)
+                }
+            }
+        }
 
         if let onUse {
             var final = result ?? GeneratedPlaylist(

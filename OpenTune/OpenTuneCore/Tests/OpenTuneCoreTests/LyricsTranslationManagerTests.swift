@@ -183,3 +183,171 @@ private struct FixedLanguageDetector: LyricsLanguageDetector {
     #expect(translationDir.standardizedFileURL.path.hasPrefix(cachesRoot))
     #expect(translationDir.standardizedFileURL.path.contains("/OpenTune/"))
 }
+
+
+
+private actor BlockingTranslatorState {
+    private var calls = 0
+    private var entered: CheckedContinuation<Void, Never>?
+
+    func markEntered() {
+        calls += 1
+        entered?.resume()
+        entered = nil
+    }
+
+    func waitUntilEntered() async {
+        if calls > 0 { return }
+        await withCheckedContinuation { entered = $0 }
+    }
+
+    func callCount() -> Int { calls }
+}
+
+private struct BlockingLyricsTranslator: LyricsTranslator {
+    let state: BlockingTranslatorState
+
+    func translate(lines: [String], from source: Locale.Language?, to target: Locale.Language) async throws -> [String] {
+        await state.markEntered()
+        try await Task.sleep(for: .seconds(30))
+        return lines
+    }
+
+    func availability(sample: String, from source: Locale.Language?, to target: Locale.Language) async -> LyricsTranslationAvailability {
+        .supported
+    }
+}
+
+@Test func downloadedPreparationTranslatesEvenWhenAutomaticTranslationIsDisabled() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("LyricsDownloadedPreparation-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let suite = "test.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let cache = LyricsCache(directory: dir)
+    let song = Song(videoId: "downloaded-prep-song", title: "Downloaded Song", artist: "Artist")
+    await cache.set(.plain("Bonjour le monde", source: "Test"), for: song.videoId)
+    let translator = MockLyricsTranslator()
+    let manager = LyricsTranslationManager(
+        baseDirectory: dir,
+        translator: translator,
+        languageDetector: FixedLanguageDetector(language: Locale.Language(identifier: "fr")),
+        lyricsCache: cache,
+        userDefaults: defaults
+    )
+    manager.isAutomaticTranslationEnabled = false
+
+    await manager.enqueueDownloadedPreparation(for: song, target: Locale.Language(identifier: "en"))
+    await manager.waitUntilIdle()
+
+    let translated = await manager.cachedTranslation(for: song, target: Locale.Language(identifier: "en"))
+    #expect(translated?.lines.first?.translated == "[en] Bonjour le monde")
+    #expect((await translator.state.calls()).count == 1)
+    #expect(manager.preparationSnapshot().pending == 0)
+}
+
+@Test func legacyPersistedPreparationJobsWithoutStateResumeAndComplete() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("LyricsLegacyBacklog-\(UUID().uuidString)", isDirectory: true)
+    let cacheDirectory = dir.appendingPathComponent("TranslationCache", isDirectory: true)
+    try FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let suite = "test.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let song = Song(videoId: "legacy-backlog-song", title: "Legacy Song", artist: "Artist")
+    let lyricsCache = LyricsCache(directory: dir)
+    await lyricsCache.set(.plain("Hola mundo", source: "Test"), for: song.videoId)
+    let backlog = """
+    [{"videoId":"legacy-backlog-song","title":"Legacy Song","artist":"Artist","target":"en","priority":6,"sequence":1}]
+    """
+    try Data(backlog.utf8).write(to: cacheDirectory.appendingPathComponent("translation-preparation-jobs.json"))
+
+    let translator = MockLyricsTranslator()
+    let manager = LyricsTranslationManager(
+        baseDirectory: dir,
+        translator: translator,
+        languageDetector: FixedLanguageDetector(language: Locale.Language(identifier: "es")),
+        lyricsCache: lyricsCache,
+        userDefaults: defaults
+    )
+    #expect(manager.preparationSnapshot().pending == 1)
+
+    await manager.resumePersistedJobs()
+    await manager.waitUntilIdle()
+
+    #expect(await manager.cachedTranslation(for: song, target: Locale.Language(identifier: "en"))?.lines.first?.translated == "[en] Hola mundo")
+    #expect(manager.preparationSnapshot().pending == 0)
+    #expect((await translator.state.calls()).count == 1)
+}
+
+@Test func cancelAllTranslationsKeepsInFlightPreparationQueuedWithoutRestartingIt() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("LyricsCancelBacklog-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let suite = "test.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let song = Song(videoId: "cancel-backlog-song", title: "Cancel Song", artist: "Artist")
+    let cache = LyricsCache(directory: dir)
+    await cache.set(.plain("Bonjour", source: "Test"), for: song.videoId)
+    let translatorState = BlockingTranslatorState()
+    let manager = LyricsTranslationManager(
+        baseDirectory: dir,
+        translator: BlockingLyricsTranslator(state: translatorState),
+        languageDetector: FixedLanguageDetector(language: Locale.Language(identifier: "fr")),
+        lyricsCache: cache,
+        userDefaults: defaults
+    )
+
+    await manager.enqueuePreparation(for: [song], priority: .other, target: Locale.Language(identifier: "en"))
+    await translatorState.waitUntilEntered()
+    manager.cancelAllTranslations()
+    await manager.waitUntilIdle()
+
+    #expect(manager.preparationSnapshot().pending == 1)
+    #expect(manager.preparationSnapshot().active == 0)
+    #expect(await translatorState.callCount() == 1)
+    let backlogURL = dir
+        .appendingPathComponent("TranslationCache", isDirectory: true)
+        .appendingPathComponent("translation-preparation-jobs.json")
+    let data = try Data(contentsOf: backlogURL)
+    let persisted = try #require(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+    #expect(persisted.first?["state"] as? String == "queued")
+}
+
+@Test func downloadedPreparationReusesACompletedTranslation() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("LyricsDownloadedCacheReuse-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let suite = "test.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let song = Song(videoId: "downloaded-cache-reuse", title: "Cached Song", artist: "Artist")
+    let cache = LyricsCache(directory: dir)
+    await cache.set(.plain("Hola otra vez", source: "Test"), for: song.videoId)
+    let translator = MockLyricsTranslator()
+    let manager = LyricsTranslationManager(
+        baseDirectory: dir,
+        translator: translator,
+        languageDetector: FixedLanguageDetector(language: Locale.Language(identifier: "es")),
+        lyricsCache: cache,
+        userDefaults: defaults
+    )
+    let target = Locale.Language(identifier: "en")
+    #expect(await manager.translatedLyrics(for: song, target: target) != nil)
+
+    await manager.enqueueDownloadedPreparation(for: song, target: target)
+    await manager.waitUntilIdle()
+
+    #expect((await translator.state.calls()).count == 1)
+    #expect(manager.preparationSnapshot().pending == 0)
+}

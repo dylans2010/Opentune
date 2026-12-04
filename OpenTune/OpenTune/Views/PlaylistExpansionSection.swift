@@ -124,6 +124,9 @@ struct PlaylistExpansionSection: View {
     private func add(_ song: Song) {
         guard library.add(song, to: playlistId) else { return }
         addedIds.insert(song.videoId)
+        Task {
+            await UserMusicRecommendationManager.shared.recordOutcome(for: song, outcome: .selected)
+        }
         Haptics.notification(.success)
     }
 
@@ -131,6 +134,11 @@ struct PlaylistExpansionSection: View {
         Haptics.selection()
         dismissedIds.formUnion(visible.map(\.videoId))
         addedIds.subtract(visible.map(\.videoId))
+        Task {
+            for song in visible {
+                await UserMusicRecommendationManager.shared.recordOutcome(for: song, outcome: .rejected)
+            }
+        }
         guard let playlist else { return }
         let remaining = suggestions.candidates(for: playlist, excluding: dismissedIds).count
         if remaining < PlaylistSuggestionStore.pageSize {

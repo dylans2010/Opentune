@@ -211,6 +211,13 @@ public final class MusicHapticsManager: ObservableObject {
         currentTrackHasISRC = false
         systemHapticTrackAvailable = nil
         isSystemHapticTrackPlaying = false
+        if !usesSystemHaptics {
+            // The system plays a haptic track for whatever the Now Playing
+            // session says is playing, matched by its ISRC. With Music Haptics
+            // turned off the app must stop publishing that code, or the system
+            // haptic track keeps running and the toggle looks broken.
+            player.clearPublishedISRC()
+        }
         if timelineVideoId != song?.videoId {
             timelineTask?.cancel()
             timelineTask = nil

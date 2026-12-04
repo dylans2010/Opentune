@@ -268,6 +268,111 @@ struct ArtworkCustomizerView: View {
         }
     }
 
+    private enum ArtworkFilter: String, CaseIterable, Identifiable {
+        case original = "Original"
+        case vibrant = "Vibrant"
+        case soft = "Soft"
+        case monochrome = "Monochrome"
+        case warm = "Warm"
+        case cool = "Cool"
+        case noir = "Noir"
+
+        var id: String { rawValue }
+
+        var saturation: Double {
+            switch self {
+            case .original: 1
+            case .vibrant: 1.42
+            case .soft: 0.72
+            case .monochrome, .noir: 0
+            case .warm: 1.08
+            case .cool: 1.05
+            }
+        }
+
+        var contrast: Double {
+            switch self {
+            case .original, .warm: 1.0
+            case .vibrant: 1.12
+            case .soft: 0.88
+            case .monochrome: 1.08
+            case .cool: 1.06
+            case .noir: 1.45
+            }
+        }
+
+        var brightness: Double {
+            switch self {
+            case .original, .vibrant, .monochrome, .cool: 0
+            case .soft: 0.06
+            case .warm: 0.02
+            case .noir: -0.035
+            }
+        }
+
+        var tintColor: Color? {
+            switch self {
+            case .warm: Color(red: 1, green: 0.78, blue: 0.54)
+            case .cool: Color(red: 0.60, green: 0.78, blue: 1)
+            default: nil
+            }
+        }
+    }
+
+    private struct ArtworkLook: Identifiable {
+        let name: String
+        let colors: [Color]
+        let style: BackgroundStyle
+        let pattern: BackgroundPattern
+        let patternOpacity: Double
+        let frame: FrameStyle
+        let frameColor: Color
+        let filter: ArtworkFilter
+        let grain: Double
+        let vignette: Double
+
+        var id: String { name }
+
+        static let all: [ArtworkLook] = [
+            ArtworkLook(
+                name: "Studio",
+                colors: [Color(red: 0.36, green: 0.17, blue: 0.45), Color(red: 0.78, green: 0.28, blue: 0.38), Color(red: 0.95, green: 0.56, blue: 0.32)],
+                style: .corners, pattern: .none, patternOpacity: 0.22,
+                frame: .none, frameColor: .white, filter: .original, grain: 0, vignette: 0
+            ),
+            ArtworkLook(
+                name: "After Hours",
+                colors: [Color(red: 0.06, green: 0.08, blue: 0.22), Color(red: 0.28, green: 0.12, blue: 0.46), Color(red: 0.04, green: 0.42, blue: 0.58)],
+                style: .radial, pattern: .meshWave, patternOpacity: 0.2,
+                frame: .cleanBorder, frameColor: Color(red: 0.35, green: 0.86, blue: 1), filter: .cool, grain: 0.12, vignette: 0.32
+            ),
+            ArtworkLook(
+                name: "Sunset Print",
+                colors: [Color(red: 0.98, green: 0.72, blue: 0.40), Color(red: 0.91, green: 0.31, blue: 0.34), Color(red: 0.43, green: 0.15, blue: 0.34)],
+                style: .vertical, pattern: .dots, patternOpacity: 0.16,
+                frame: .polaroid, frameColor: Color(red: 0.97, green: 0.91, blue: 0.76), filter: .warm, grain: 0.2, vignette: 0.08
+            ),
+            ArtworkLook(
+                name: "Vinyl Press",
+                colors: [Color(red: 0.12, green: 0.10, blue: 0.10), Color(red: 0.52, green: 0.20, blue: 0.16), Color(red: 0.82, green: 0.54, blue: 0.30)],
+                style: .corners, pattern: .vinylGrooves, patternOpacity: 0.24,
+                frame: .vinylSleeve, frameColor: Color(red: 0.93, green: 0.84, blue: 0.67), filter: .soft, grain: 0.26, vignette: 0.3
+            ),
+            ArtworkLook(
+                name: "Neon Static",
+                colors: [Color(red: 0.08, green: 0.04, blue: 0.2), Color(red: 0.63, green: 0.06, blue: 0.52), Color(red: 0.04, green: 0.49, blue: 0.64)],
+                style: .radial, pattern: .grid, patternOpacity: 0.2,
+                frame: .neonGlow, frameColor: Color(red: 0.32, green: 0.95, blue: 1), filter: .vibrant, grain: 0.08, vignette: 0.24
+            ),
+            ArtworkLook(
+                name: "Silver Screen",
+                colors: [Color(white: 0.08), Color(white: 0.34), Color(white: 0.68)],
+                style: .horizontal, pattern: .none, patternOpacity: 0.22,
+                frame: .cleanBorder, frameColor: .white, filter: .noir, grain: 0.18, vignette: 0.26
+            ),
+        ]
+    }
+
     private struct CanvasSnapshot: Equatable {
         var backgroundColors: [Color]
         var backgroundStyle: BackgroundStyle
@@ -278,6 +383,8 @@ struct ArtworkCustomizerView: View {
         var frameWidth: CGFloat
         var filmGrainIntensity: Double
         var vignetteIntensity: Double
+        var artworkFilter: ArtworkFilter
+        var filterStrength: Double
         var textLayers: [TextLayer]
         var stickerLayers: [StickerLayer]
         var imageLayers: [ImageLayer]
@@ -310,6 +417,8 @@ struct ArtworkCustomizerView: View {
 
     @State private var filmGrainIntensity: Double = 0
     @State private var vignetteIntensity: Double = 0
+    @State private var artworkFilter: ArtworkFilter = .original
+    @State private var filterStrength: Double = 0.85
 
     @State private var textLayers: [TextLayer] = []
     @State private var stickerLayers: [StickerLayer] = []
@@ -325,6 +434,8 @@ struct ArtworkCustomizerView: View {
     // MARK: - Sheets & Drafts
 
     @State private var showBackgroundSheet = false
+    @State private var showLooksSheet = false
+    @State private var showFiltersSheet = false
     @State private var newColor: Color = .purple
 
     @State private var showEffectsSheet = false
@@ -444,6 +555,16 @@ struct ArtworkCustomizerView: View {
                     .presentationDetents([.medium, .fraction(0.45)])
                     .presentationDragIndicator(.visible)
             }
+            .sheet(isPresented: $showLooksSheet) {
+                looksSheet
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $showFiltersSheet) {
+                filtersSheet
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
             .sheet(isPresented: $showEffectsSheet) {
                 effectsSheet
                     .presentationDetents([.medium, .large])
@@ -485,12 +606,24 @@ struct ArtworkCustomizerView: View {
     @ViewBuilder
     private func canvasContent(interactive: Bool) -> some View {
         ZStack {
-            backgroundFillView
+            ZStack {
+                backgroundFillView
+                backgroundPatternView
 
-            backgroundPatternView
-
-            ForEach(imageLayers) { layer in
-                imageLayerView(layer, interactive: interactive)
+                ForEach(imageLayers) { layer in
+                    imageLayerView(layer, interactive: interactive)
+                }
+            }
+            .saturation(1 + (artworkFilter.saturation - 1) * filterStrength)
+            .contrast(1 + (artworkFilter.contrast - 1) * filterStrength)
+            .brightness(artworkFilter.brightness * filterStrength)
+            .overlay {
+                if let tint = artworkFilter.tintColor {
+                    Rectangle()
+                        .fill(tint.opacity(0.22 * filterStrength))
+                        .blendMode(.multiply)
+                        .allowsHitTesting(false)
+                }
             }
 
             ForEach(stickerLayers) { layer in
@@ -1068,27 +1201,38 @@ struct ArtworkCustomizerView: View {
     // MARK: - Bottom Toolbar
 
     private var toolbarRow: some View {
-        HStack(spacing: AppSpacing.xs) {
-            toolButton(title: "Labels", systemImage: "textformat") {
-                prepareNewTextDraft()
-                showTextEditorSheet = true
-            }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: AppSpacing.xs) {
+                toolButton(title: "Looks", systemImage: "sparkles.rectangle.stack") {
+                    showLooksSheet = true
+                }
 
-            toolButton(title: "Image", systemImage: "photo.on.rectangle") {
-                showPhotoPicker = true
-            }
+                toolButton(title: "Labels", systemImage: "textformat") {
+                    prepareNewTextDraft()
+                    showTextEditorSheet = true
+                }
 
-            toolButton(title: "Stickers", systemImage: "face.smiling") {
-                showStickerSheet = true
-            }
+                toolButton(title: "Image", systemImage: "photo.on.rectangle") {
+                    showPhotoPicker = true
+                }
 
-            toolButton(title: "Effects", systemImage: "sparkles") {
-                showEffectsSheet = true
-            }
+                toolButton(title: "Stickers", systemImage: "face.smiling") {
+                    showStickerSheet = true
+                }
 
-            toolButton(title: "Background", systemImage: "paintpalette") {
-                showBackgroundSheet = true
+                toolButton(title: "Filters", systemImage: "camera.filters") {
+                    showFiltersSheet = true
+                }
+
+                toolButton(title: "Effects", systemImage: "sparkles") {
+                    showEffectsSheet = true
+                }
+
+                toolButton(title: "Background", systemImage: "paintpalette") {
+                    showBackgroundSheet = true
+                }
             }
+            .padding(.horizontal, AppSpacing.xs)
         }
     }
 
@@ -1107,10 +1251,140 @@ struct ArtworkCustomizerView: View {
                     .foregroundStyle(AppTheme.primaryText)
                     .lineLimit(1)
             }
-            .frame(maxWidth: .infinity)
+            .frame(width: 64)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: - Looks & Filters
+
+    private var looksSheet: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 138), spacing: AppSpacing.sm)], spacing: AppSpacing.sm) {
+                    ForEach(ArtworkLook.all) { look in
+                        Button {
+                            applyLook(look)
+                            showLooksSheet = false
+                        } label: {
+                            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                                RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
+                                    .fill(LinearGradient(colors: look.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    .frame(height: 86)
+                                    .overlay(alignment: .bottomTrailing) {
+                                        Image(systemName: look.pattern.systemImage)
+                                            .font(.title3.weight(.semibold))
+                                            .foregroundStyle(.white.opacity(0.9))
+                                            .padding(10)
+                                    }
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
+                                            .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
+                                    }
+                                Text(look.name)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(AppTheme.primaryText)
+                                    .lineLimit(1)
+                                Text("Background, frame and color treatment")
+                                    .font(.caption2)
+                                    .foregroundStyle(AppTheme.subtle)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(AppSpacing.xs)
+                            .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(AppSpacing.md)
+            }
+            .navigationTitle("Artwork Looks")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showLooksSheet = false }
+                }
+            }
+        }
+    }
+
+    private var filtersSheet: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: AppSpacing.md) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: AppSpacing.xs)], spacing: AppSpacing.xs) {
+                        ForEach(ArtworkFilter.allCases) { filter in
+                            let selected = artworkFilter == filter
+                            Button {
+                                recordUndoSnapshot()
+                                artworkFilter = filter
+                                Haptics.selection()
+                            } label: {
+                                VStack(spacing: AppSpacing.xs) {
+                                    RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous)
+                                        .fill(filter.tintColor ?? Color(white: 0.42))
+                                        .saturation(filter.saturation)
+                                        .contrast(filter.contrast)
+                                        .frame(height: 48)
+                                        .overlay {
+                                            Image(systemName: filter == .monochrome || filter == .noir ? "circle.lefthalf.filled" : "camera.filters")
+                                                .font(.title3.weight(.semibold))
+                                                .foregroundStyle(.white)
+                                        }
+                                    Text(filter.rawValue)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(AppTheme.primaryText)
+                                        .lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(AppSpacing.xs)
+                                .background(
+                                    selected ? AppTheme.accent.opacity(0.2) : AppTheme.card,
+                                    in: RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
+                                )
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
+                                        .strokeBorder(selected ? AppTheme.accent : .clear, lineWidth: 1.5)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    if artworkFilter != .original {
+                        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                            HStack {
+                                Text("Filter Strength")
+                                    .font(.subheadline.weight(.medium))
+                                Spacer()
+                                Text("\(Int(filterStrength * 100))%")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(AppTheme.subtle)
+                            }
+                            Slider(value: $filterStrength, in: 0...1) { editing in
+                                if editing { recordUndoSnapshot() }
+                            }
+                            .tint(AppTheme.accent)
+                            Text("Filters change the background and image layers while keeping labels and stickers in their original colors.")
+                                .font(.caption)
+                                .foregroundStyle(AppTheme.subtle)
+                        }
+                    }
+                }
+                .padding(AppSpacing.md)
+            }
+            .navigationTitle("Color Filters")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showFiltersSheet = false }
+                }
+            }
+        }
     }
 
     // MARK: - Background Studio Sheet
@@ -1628,7 +1902,24 @@ struct ArtworkCustomizerView: View {
             || frameStyle != .none
             || filmGrainIntensity > 0
             || vignetteIntensity > 0
+            || artworkFilter != .original
+            || filterStrength != 0.85
             || backgroundColors != Self.defaultColors
+    }
+
+    private func applyLook(_ look: ArtworkLook) {
+        recordUndoSnapshot()
+        backgroundColors = look.colors
+        backgroundStyle = look.style
+        backgroundPattern = look.pattern
+        patternOpacity = look.patternOpacity
+        frameStyle = look.frame
+        frameColor = look.frameColor
+        filmGrainIntensity = look.grain
+        vignetteIntensity = look.vignette
+        artworkFilter = look.filter
+        filterStrength = 0.85
+        Haptics.selection()
     }
 
     private func currentSnapshot() -> CanvasSnapshot {
@@ -1642,6 +1933,8 @@ struct ArtworkCustomizerView: View {
             frameWidth: frameWidth,
             filmGrainIntensity: filmGrainIntensity,
             vignetteIntensity: vignetteIntensity,
+            artworkFilter: artworkFilter,
+            filterStrength: filterStrength,
             textLayers: textLayers,
             stickerLayers: stickerLayers,
             imageLayers: imageLayers
@@ -1682,6 +1975,8 @@ struct ArtworkCustomizerView: View {
         frameWidth = previous.frameWidth
         filmGrainIntensity = previous.filmGrainIntensity
         vignetteIntensity = previous.vignetteIntensity
+        artworkFilter = previous.artworkFilter
+        filterStrength = previous.filterStrength
         textLayers = previous.textLayers
         stickerLayers = previous.stickerLayers
         imageLayers = previous.imageLayers
@@ -1700,6 +1995,8 @@ struct ArtworkCustomizerView: View {
         frameWidth = 6
         filmGrainIntensity = 0
         vignetteIntensity = 0
+        artworkFilter = .original
+        filterStrength = 0.85
         textLayers = []
         stickerLayers = []
         imageLayers = []

@@ -186,14 +186,16 @@ final class AppleSpeechVoiceEngine: DJVoiceEngine, @unchecked Sendable {
 
 // MARK: - Main-actor render bridge
 //
-// `AVSpeechSynthesizer` delivers buffers and delegate callbacks on the
-// main queue, so the synthesizer and its delegate live on a small
-// `@MainActor` helper. The engine itself never runs on the main actor.
-
-private struct UncheckedSendableBuffer: @unchecked Sendable {
-    let buffer: AVAudioBuffer
-    init(_ buffer: AVAudioBuffer) { self.buffer = buffer }
-}
+// `AVSpeechSynthesizer.write(_:toBufferCallback:)` delivers the rendered
+// buffers and the `didFinish` delegate call, and its completion is driven by
+// `didFinish` (a zero-length buffer arrives at the end of every stretch, so
+// the buffer stream cannot signal the end).
+//
+// The buffers must therefore be stored synchronously from the callback: this
+// bridge used to hop every buffer onto the main actor with a `Task`, which
+// let `didFinish` resume the render before a single buffer had landed — the
+// engine then failed with "the system voice produced no audio" and the DJ
+// stayed silent for every line.
 
 /// `AVAudioPCMBuffer` is thread-safe once rendered, so the rendered
 /// buffers can cross from the main-actor render bridge back to the
@@ -202,45 +204,121 @@ private struct RenderedSpeechBuffers: @unchecked Sendable {
     let buffers: [AVAudioPCMBuffer]
 }
 
+/// Thread-safe collection of the buffers the synthesizer hands back. The
+/// callback may run on a queue other than the main one, so appends are
+/// guarded instead of isolated.
+private final class SpeechBufferSink: @unchecked Sendable {
+    private let lock = NSLock()
+    private var buffers: [AVAudioPCMBuffer] = []
+
+    func append(_ buffer: AVAudioPCMBuffer) {
+        lock.lock()
+        buffers.append(buffer)
+        lock.unlock()
+    }
+
+    var count: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return buffers.count
+    }
+
+    var snapshot: [AVAudioPCMBuffer] {
+        lock.lock()
+        defer { lock.unlock() }
+        return buffers
+    }
+}
+
 @MainActor
 private final class AppleSpeechRenderer: NSObject, @preconcurrency AVSpeechSynthesizerDelegate {
     private let synthesizer = AVSpeechSynthesizer()
-    private var buffers: [AVAudioPCMBuffer] = []
+    private let sink = SpeechBufferSink()
     private var continuation: CheckedContinuation<RenderedSpeechBuffers, Error>?
+    private var settleTask: Task<Void, Never>?
+    private var watchdogTask: Task<Void, Never>?
 
     func render(utterance: AVSpeechUtterance) async throws -> RenderedSpeechBuffers {
-        buffers = []
+        // Music owns the shared audio session; an offline render must not
+        // reconfigure or duck it.
+        synthesizer.usesApplicationAudioSession = false
+        // A render whose `didFinish` never arrives (no usable voice, an
+        // interrupted synthesizer) must fail instead of leaving the DJ
+        // "generating" for the rest of the session.
+        watchdogTask?.cancel()
+        watchdogTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(20))
+            guard let self, self.continuation != nil, !Task.isCancelled else { return }
+            self.synthesizer.stopSpeaking(at: .immediate)
+            self.complete(with: .generationFailed("The system voice did not respond."))
+        }
         return try await withCheckedThrowingContinuation { continuation in
             self.continuation = continuation
             synthesizer.delegate = self
-            synthesizer.write(utterance) { [weak self] buffer in
-                let box = UncheckedSendableBuffer(buffer)
-                Task { @MainActor [weak self] in self?.append(box.buffer) }
+            let sink = self.sink
+            synthesizer.write(utterance) { buffer in
+                guard let pcm = buffer as? AVAudioPCMBuffer, pcm.frameLength > 0 else { return }
+                sink.append(pcm)
             }
         }
     }
 
+    /// Stops the render and always resumes the awaiting task: a cancelled
+    /// request that never resumed left the DJ stuck in "generating".
     func cancel() {
         synthesizer.stopSpeaking(at: .immediate)
+        finish(.cancelled)
     }
 
-    private func append(_ buffer: AVAudioBuffer) {
-        guard let pcm = buffer as? AVAudioPCMBuffer, pcm.frameLength > 0 else { return }
-        buffers.append(pcm)
+    private func finish(_ error: DJVoiceError?) {
+        guard continuation != nil else { return }
+        if let error {
+            complete(with: error)
+            return
+        }
+        // Some systems deliver the last buffer just after `didFinish`. Wait
+        // for the sink to stop growing (never more than half a second) so the
+        // tail of the line is never lost.
+        settleTask?.cancel()
+        settleTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            var lastCount = -1
+            for _ in 0..<10 {
+                let count = self.sink.count
+                if count > 0, count == lastCount { break }
+                lastCount = count
+                try? await Task.sleep(for: .milliseconds(50))
+                guard self.continuation != nil else { return }
+            }
+            self.complete(with: nil)
+        }
+    }
+
+    private func complete(with error: DJVoiceError?) {
+        settleTask?.cancel()
+        settleTask = nil
+        watchdogTask?.cancel()
+        watchdogTask = nil
+        guard let continuation else { return }
+        self.continuation = nil
+        synthesizer.delegate = nil
+        if let error {
+            continuation.resume(throwing: error)
+        } else {
+            continuation.resume(returning: RenderedSpeechBuffers(buffers: sink.snapshot))
+        }
     }
 
     func speechSynthesizer(
         _ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance
     ) {
-        continuation?.resume(returning: RenderedSpeechBuffers(buffers: buffers))
-        continuation = nil
+        finish(nil)
     }
 
     func speechSynthesizer(
         _ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance
     ) {
-        continuation?.resume(throwing: DJVoiceError.cancelled)
-        continuation = nil
+        finish(.cancelled)
     }
 }
 

@@ -366,11 +366,12 @@ struct DJVoiceAudioProcessor: Sendable {
 /// The result of processing one generated speech file. `appliedStages` names
 /// only the stages that really ran; `skippedStages` names the stages that
 /// were bypassed or unavailable, so nothing is ever reported as processed
-/// when it was not.
+/// when it was not. `peakDb` is `nil` when the audio was not measured — for
+/// example a line played unprocessed after the chain failed.
 struct DJVoiceProcessedAudio: Sendable {
     var fileURL: URL
     var duration: TimeInterval
-    var peakDb: Float
+    var peakDb: Float?
     var appliedStages: [String]
     var skippedStages: [String] = []
 }

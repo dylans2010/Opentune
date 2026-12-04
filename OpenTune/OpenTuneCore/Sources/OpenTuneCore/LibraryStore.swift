@@ -331,6 +331,10 @@ public final class LibraryStore: @unchecked Sendable {
         editPlaylist(playlistId) { $0.folderId = folderId }
     }
 
+    public func setPlaylistPinned(_ id: String, isPinned: Bool) {
+        editPlaylist(id) { $0.isPinned = isPinned }
+    }
+
     @discardableResult
     public func duplicatePlaylist(_ id: String, newName: String? = nil, at date: Date = Date()) -> String? {
         queue.sync {

@@ -506,6 +506,20 @@ final class Player: ObservableObject {
         currentISRC = isrc
         updateNowPlaying()
     }
+
+    /// Stops publishing the recording code for the current track.
+    ///
+    /// Music Haptics are played by the system from the Now Playing session:
+    /// iOS matches a haptic track by the ISRC in the Now Playing info, and
+    /// there is no API to switch that off. Removing the code and re-publishing
+    /// the info is therefore the only way to stop the system haptic track when
+    /// the listener turns Music Haptics off — leaving it in place let haptics
+    /// keep playing after the app's toggle said they were off.
+    func clearPublishedISRC() {
+        guard currentISRC != nil else { return }
+        currentISRC = nil
+        updateNowPlaying()
+    }
     var upNext: ArraySlice<Song> { queueState.upNext }
 
     private var player = AVPlayer()
@@ -2790,7 +2804,7 @@ final class Player: ObservableObject {
         guard let entryId = gaplessEntryId,
               let newIndex = queueState.entries.firstIndex(where: { $0.id == entryId }) else {
             gaplessEntryId = nil
-            if queueState.advance(repeatMode: repeatMode) {
+            if queueState.advance(repeatMode: autoAdvanceRepeatMode) {
                 if let outgoing { recordQueueHistory(outgoing) }
                 load()
             } else {
@@ -3096,7 +3110,39 @@ final class Player: ObservableObject {
                 player.play()
             }
         } else {
-            next()
+            advanceAfterTrackEnd()
+        }
+    }
+
+    /// Repeat mode used by *automatic* advancement at the end of a track.
+    ///
+    /// After Playlist -> Recommended means the playlist is over at its last
+    /// song: the queue must not wrap silently back to song one, or the
+    /// recommendations never get a turn and the setting looks broken
+    /// (Repeat All used to swallow the handover). A manual Next still honours
+    /// the repeat setting — this only governs what happens on its own.
+    private var autoAdvanceRepeatMode: RepeatMode {
+        afterPlaylistMode == .recommended ? .off : repeatMode
+    }
+
+    /// Natural track-end advancement. Finishes the outgoing session as a
+    /// natural end, then either moves to the next queued song or runs the
+    /// shared queue-end continuation (recommendations, or a playlist restart
+    /// when After Playlist is Repeat).
+    private func advanceAfterTrackEnd() {
+        cancelCrossfade()
+        let outgoing = current
+        if queueState.advance(repeatMode: autoAdvanceRepeatMode) {
+            if let outgoing { recordQueueHistory(outgoing) }
+            recordPlaybackEvent(
+                .queueTransition, song: outgoing,
+                message: "Advanced to next track on its own",
+                detail: current.map { "now playing: \($0.title)" }
+            )
+            load()
+            saveSession()
+        } else if continuePastQueueEnd() {
+            saveSession()
         }
     }
 
@@ -3144,7 +3190,7 @@ final class Player: ObservableObject {
                 updateDiagnostics()
             }
         }
-        if autoplay, repeatMode != .all, index == queue.count - 1, duration > 0, duration - seconds < 25, radioTask == nil {
+        if autoplay, autoAdvanceRepeatMode != .all, index == queue.count - 1, duration > 0, duration - seconds < 25, radioTask == nil {
             extendWithRadio()
         }
         startCrossfadeIfNeeded(at: seconds)
@@ -3211,10 +3257,19 @@ final class Player: ObservableObject {
             // fallback when recommendations come back empty, so autoplay
             // never stalls on an empty ready list. Recommendations are
             // computed locally, so they are tried before the network gate.
-            let recommended = await MusicRecommendationsSystem.shared.nextSongs(
-                count: 10,
-                excluding: Set(self.queueState.songs.map(\.videoId))
+            let excluding = Set(self.queueState.songs.map(\.videoId))
+            let kitRecommendations = await UserMusicRecommendationManager.shared.automaticQueueRecommendations(
+                seed: self.current,
+                excluding: excluding,
+                limit: 10
             )
+            guard !Task.isCancelled else { return }
+            let recommended: [Song]
+            if kitRecommendations.isEmpty {
+                recommended = await MusicRecommendationsSystem.shared.nextSongs(count: 10, excluding: excluding)
+            } else {
+                recommended = kitRecommendations.map(\.song)
+            }
             guard !Task.isCancelled else { return }
             let more: [Song]
             let fromRecommendations = !recommended.isEmpty

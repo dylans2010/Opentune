@@ -70,3 +70,19 @@ private func playlistTestSongs(_ store: LibraryStore, _ id: String) -> [Song] {
 
     #expect(playlistTestSongs(store, id).map(\.videoId) == ["b"])
 }
+
+
+
+@Test func playlistPinStatePersistsAndLegacyPlaylistsDefaultToUnpinned() throws {
+    let directory = playlistTestDirectory()
+    let store = LibraryStore(directory: directory)
+    let id = store.createPlaylist("Pinned", at: Date(timeIntervalSince1970: 1_700_000_000))
+
+    #expect(store.playlists.first(where: { $0.id == id })?.isPinned == false)
+    store.setPlaylistPinned(id, isPinned: true)
+    #expect(store.playlists.first(where: { $0.id == id })?.isPinned == true)
+
+    let legacy = Data(#"{"id":"old","name":"Old","songs":[],"createdAt":0}"#.utf8)
+    let decoded = try JSONDecoder().decode(LocalPlaylist.self, from: legacy)
+    #expect(decoded.isPinned == false)
+}

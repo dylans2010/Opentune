@@ -1,4 +1,5 @@
 import Charts
+import FoundationModels
 import OpenTuneCore
 import SwiftUI
 
@@ -8,6 +9,11 @@ struct MusicMemorySettingsView: View {
     @State private var confirmingReset = false
     @State private var confirmingDelete = false
     @State private var derived = Derived()
+    @State private var generatingTasteSummary = false
+    @State private var tasteSummary: String?
+    @State private var tasteSummaryError: String?
+    @AppStorage("recommendations.taste.discovery") private var discoveryPreference = 0.5
+    @AppStorage("recommendations.taste.variety") private var varietyPreference = 0.5
 
     private struct Derived {
         var artists: [(key: String, name: String, affinity: Double)] = []
@@ -69,27 +75,174 @@ struct MusicMemorySettingsView: View {
                 playlistsSection
             }
 
+            if manager.isLoaded { myMusicTasteSection }
+
             Section {
-                Button("Reset Music Memory") { confirmingReset = true }
-                    .disabled(memory.isEmpty)
+                Button("Reset Learned Taste") { confirmingReset = true }
                 Button("Delete Music Memory", role: .destructive) { confirmingDelete = true }
             } footer: {
-                Text("Reset erases everything learned so far and keeps learning from now on. Delete erases everything and turns Music Memory off.")
+                Text("Reset clears Music Memory and RecommendationKit learning while keeping Music Memory on. Delete also turns Music Memory off. Downloads, recent searches, and listening history are preserved.")
             }
         }
         .navigationTitle("Music Memory")
         .navigationBarTitleDisplayMode(.inline)
         .onReceive(manager.$snapshot) { derive(from: $0) }
         .onChange(of: library.playlists.count) { derived.playlists = playlistPlays(in: memory) }
-        .confirmationDialog("Reset Music Memory?", isPresented: $confirmingReset, titleVisibility: .visible) {
-            Button("Reset", role: .destructive) { manager.reset() }
+        .confirmationDialog("Reset Learned Taste?", isPresented: $confirmingReset, titleVisibility: .visible) {
+            Button("Reset", role: .destructive) { resetLearnedTaste(disablingMemory: false) }
         } message: {
-            Text("Everything OpenTune learned from your listening is erased from this device. Your library and history are not changed.")
+            Text("This erases Music Memory and RecommendationKit learning. Downloads, recent searches, and listening history are not changed.")
         }
         .confirmationDialog("Delete Music Memory?", isPresented: $confirmingDelete, titleVisibility: .visible) {
-            Button("Delete and Turn Off", role: .destructive) { manager.deleteAll() }
+            Button("Delete and Turn Off", role: .destructive) { resetLearnedTaste(disablingMemory: true) }
         } message: {
-            Text("Everything OpenTune learned is erased and Music Memory is turned off. Your library and history are not changed.")
+            Text("This erases taste learning and turns Music Memory off. Downloads, recent searches, and listening history are not changed.")
+        }
+    }
+
+    private var myMusicTasteSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                if let tasteSummary {
+                    Text(tasteSummary)
+                        .font(.subheadline)
+                        .foregroundStyle(AppTheme.primaryText)
+                        .lineSpacing(4)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if memory.isEmpty || !memory.isEnabled {
+                    Text("Play some music with Music Memory enabled to create a personal summary.")
+                        .font(.subheadline)
+                        .foregroundStyle(AppTheme.subtle)
+                }
+
+                if let tasteSummaryError {
+                    Text(tasteSummaryError)
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                }
+
+                Button {
+                    Task { await generateTasteSummary() }
+                } label: {
+                    if generatingTasteSummary {
+                        ProgressView("Writing your summary…")
+                    } else {
+                        Label(tasteSummary == nil ? "Create Five-Paragraph Summary" : "Refresh Summary", systemImage: "apple.intelligence")
+                    }
+                }
+                .disabled(generatingTasteSummary || !canGenerateTasteSummary)
+
+                if !foundationModelsAvailable {
+                    Text("Apple Intelligence is unavailable on this device.")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                }
+            }
+
+            LabeledContent("Discovery", value: discoveryPreference < 0.35 ? "More familiar" : discoveryPreference > 0.65 ? "More exploratory" : "Balanced")
+            Slider(value: $discoveryPreference, in: 0...1, step: 0.05)
+                .tint(AppTheme.accent)
+                .accessibilityLabel("Discovery preference")
+            HStack {
+                Text("Familiar")
+                Spacer()
+                Text("New discoveries")
+            }
+            .font(.caption)
+            .foregroundStyle(AppTheme.subtle)
+
+            LabeledContent("Variety", value: varietyPreference < 0.35 ? "More similar" : varietyPreference > 0.65 ? "More varied" : "Balanced")
+            Slider(value: $varietyPreference, in: 0...1, step: 0.05)
+                .tint(AppTheme.accent)
+                .accessibilityLabel("Recommendation variety")
+            HStack {
+                Text("Similar sounds")
+                Spacer()
+                Text("Broader mix")
+            }
+            .font(.caption)
+            .foregroundStyle(AppTheme.subtle)
+        } header: {
+            Text("My Music Taste")
+        } footer: {
+            Text("The summary uses your on-device listening memory and Apple’s on-device language model. These controls tune discovery and diversity across recommendation surfaces.")
+        }
+    }
+
+    private var foundationModelsAvailable: Bool {
+        if case .available = SystemLanguageModel.default.availability { return true }
+        return false
+    }
+
+    private var canGenerateTasteSummary: Bool {
+        memory.isEnabled && !memory.isEmpty && foundationModelsAvailable
+    }
+
+    private func generateTasteSummary() async {
+        guard canGenerateTasteSummary else { return }
+        generatingTasteSummary = true
+        tasteSummaryError = nil
+        defer { generatingTasteSummary = false }
+
+        let artists = memory.rankedArtists(limit: 5).map(\.name).joined(separator: ", ")
+        let genres = memory.rankedGenres(limit: 5).map(\.name).joined(separator: ", ")
+        let completed = memory.mostCompleted(limit: 3).map { $0.song.title }.joined(separator: ", ")
+        let skipped = memory.mostSkipped(limit: 3).map { $0.song.title }.joined(separator: ", ")
+        let peakHour = memory.peakHour.map(Self.hourLabel) ?? "not enough data yet"
+        let prompt = """
+        Write a personal music-taste summary using only the listening snapshot below. Do not infer identity, demographics, or facts that are not present. Explain preferences as observations, not certainty. Produce exactly five concise paragraphs separated by blank lines, with no heading, list, or numbering.
+
+        Listening snapshot:
+        Total plays: \(memory.totalPlays)
+        Completions: \(memory.totalCompletions)
+        Skips: \(memory.totalSkips)
+        Top artists: \(artists.isEmpty ? "not enough data" : artists)
+        Top genres: \(genres.isEmpty ? "not enough data" : genres)
+        Most completed songs: \(completed.isEmpty ? "not enough data" : completed)
+        Most skipped songs: \(skipped.isEmpty ? "not enough data" : skipped)
+        Most active listening hour: \(peakHour)
+        Discovery rate: \(memory.discoveryRate.formatted(.percent.precision(.fractionLength(0))))
+        """
+
+        do {
+            let session = LanguageModelSession(instructions: "You are a careful music-listening analyst. Keep the writing warm, specific, and grounded in the provided facts.")
+            let response = try await session.respond(to: prompt)
+            var paragraphs: [String] = []
+            var currentLines: [String] = []
+            for line in response.content.components(separatedBy: CharacterSet.newlines) {
+                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmed.isEmpty {
+                    if !currentLines.isEmpty {
+                        paragraphs.append(currentLines.joined(separator: " "))
+                        currentLines.removeAll()
+                    }
+                } else {
+                    currentLines.append(trimmed)
+                }
+            }
+            if !currentLines.isEmpty { paragraphs.append(currentLines.joined(separator: " ")) }
+            guard paragraphs.count == 5 else {
+                tasteSummaryError = "The model didn't return exactly five paragraphs. Try again."
+                return
+            }
+            tasteSummary = paragraphs.joined(separator: "\n\n")
+        } catch {
+            tasteSummaryError = "Couldn't create the summary. Try again when Apple Intelligence is available."
+        }
+    }
+
+    private func resetLearnedTaste(disablingMemory: Bool) {
+        Task {
+            if disablingMemory {
+                manager.deleteAll()
+            } else {
+                manager.reset()
+            }
+            await UserMusicRecommendationManager.shared.deleteAllLearning()
+            discoveryPreference = 0.5
+            varietyPreference = 0.5
+            tasteSummary = nil
+            tasteSummaryError = nil
         }
     }
 

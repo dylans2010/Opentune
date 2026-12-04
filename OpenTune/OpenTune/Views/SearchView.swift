@@ -240,6 +240,7 @@ struct SearchView: View {
     @State private var showAskForMusic = false
     @State private var results: [SearchResult] = []
     @State private var suggestions: [String] = []
+    @State private var kitSearchSuggestions: [Song] = []
     @State private var searching = false
     @State private var structuredError: StructuredNetworkError?
     @State private var searched = ""
@@ -259,6 +260,7 @@ struct SearchView: View {
     @State private var intelligenceQuery = ""
     @State private var selectedPresetID: String?
     @State private var intelligenceResult: LibraryQueryResult?
+    @State private var kitAskSongIds: Set<String> = []
     @State private var runningIntelligence = false
     @State private var savedPlaylistBanner: String?
     @State private var pulseIntelligence = false
@@ -455,6 +457,18 @@ struct SearchView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                 } else {
+                    if !kitSearchSuggestions.isEmpty {
+                        Section("Because You Searched for \(searched)") {
+                            ForEach(kitSearchSuggestions, id: \.videoId) { song in
+                                SongRow(song: song) {
+                                    recentSearches.record(.song(song))
+                                    Task { await UserMusicRecommendationManager.shared.recordOutcome(for: song, outcome: .selected) }
+                                    player.play([song])
+                                }
+                                .listRowBackground(Color.clear)
+                            }
+                        }
+                    }
                     ForEach(filteredOnlineResults) { r in
                         row(r)
                             .listRowBackground(Color.clear)
@@ -608,6 +622,7 @@ struct SearchView: View {
                 continuation = nil
                 resultsKey = ""
                 suggestions = []
+                kitSearchSuggestions = []
                 structuredError = nil
             }
         }
@@ -619,6 +634,7 @@ struct SearchView: View {
                 continuation = nil
                 resultsKey = ""
                 suggestions = []
+                kitSearchSuggestions = []
                 structuredError = nil
             }
         }
@@ -996,6 +1012,7 @@ struct SearchView: View {
                     intelligenceQuery = ""
                     selectedPresetID = nil
                     intelligenceResult = nil
+                    kitAskSongIds = []
                     savedPlaylistBanner = nil
                 } label: {
                     Image(systemName: "xmark.circle.fill")
@@ -1062,6 +1079,7 @@ struct SearchView: View {
 
                         Button {
                             Haptics.impact(.light)
+                            recordAskSelections(in: primarySongs)
                             player.play(primarySongs)
                         } label: {
                             Image(systemName: "play.fill")
@@ -1083,6 +1101,7 @@ struct SearchView: View {
                 VStack(spacing: AppSpacing.xs) {
                     ForEach(Array(primarySongs.prefix(5)).indexed) { entry in
                         SongRow(song: entry.song) {
+                            recordAskSelection(entry.song)
                             player.play(primarySongs, from: entry.index)
                         }
                     }
@@ -1208,13 +1227,36 @@ struct SearchView: View {
             }
         }
 
-        let result = await LibraryIntelligence.searchWithIntelligence(prompt, in: library.intelligenceStore)
+        var result = await LibraryIntelligence.searchWithIntelligence(prompt, in: library.intelligenceStore)
+        let seed = result.recommendedSongs.first ?? result.matchedSongs.first
+        let existingIds = Set((result.recommendedSongs + result.matchedSongs).map(\.videoId))
+        let kitResults = await UserMusicRecommendationManager.shared.askForMusicRecommendations(
+            seed: seed,
+            excluding: existingIds,
+            limit: 12
+        )
+        kitAskSongIds = Set(kitResults.map { $0.song.videoId })
+        if !kitResults.isEmpty {
+            var seen = Set<String>()
+            let primary = (result.recommendedSongs.isEmpty ? result.matchedSongs : result.recommendedSongs)
+            result.recommendedSongs = (primary + kitResults.map(\.song)).filter { seen.insert($0.videoId).inserted }
+        }
         withAnimation(.easeInOut(duration: 0.25)) { intelligenceResult = result }
+    }
+
+    private func recordAskSelection(_ song: Song) {
+        guard kitAskSongIds.remove(song.videoId) != nil else { return }
+        Task { await UserMusicRecommendationManager.shared.recordOutcome(for: song, outcome: .selected) }
+    }
+
+    private func recordAskSelections(in songs: [Song]) {
+        for song in songs { recordAskSelection(song) }
     }
 
     private func saveResultAsPlaylist(_ result: LibraryQueryResult) {
         let songsToSave = result.recommendedSongs.isEmpty ? result.matchedSongs : result.recommendedSongs
         guard !songsToSave.isEmpty else { return }
+        recordAskSelections(in: songsToSave)
         let selectedPresetTitle = selectedPresetID.flatMap { id in askPresets.first(where: { $0.id == id })?.title }
         let trimmed = intelligenceQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = result.generatedPlaylists.first?.title ?? selectedPresetTitle ?? (trimmed.isEmpty ? "New Playlist" : trimmed.capitalized)
@@ -1513,6 +1555,7 @@ struct SearchView: View {
         searchTask?.cancel()
         searchTask = nil
         requestToken += 1
+        kitSearchSuggestions = []
         searching = false
     }
 
@@ -1522,6 +1565,7 @@ struct SearchView: View {
         let token = requestToken
         let requestScope = scope
         let key = Self.key(q, requestScope)
+        kitSearchSuggestions = []
         searching = true
         structuredError = nil
         continuation = nil
@@ -1547,6 +1591,9 @@ struct SearchView: View {
                 resultsKey = key
                 searched = q
                 structuredError = nil
+                Task {
+                    await loadKitSearchSuggestions(for: q, results: fetched.results, token: token, scope: requestScope)
+                }
             } catch {
                 guard !Task.isCancelled, token == requestToken else { return }
                 if (error as? CancellationError) == nil {
@@ -1556,6 +1603,23 @@ struct SearchView: View {
             }
             if token == requestToken { searching = false }
         }
+    }
+
+    private func loadKitSearchSuggestions(for q: String, results: [SearchResult], token: Int, scope: SearchScope) async {
+        guard scope != .inLibrary, UserMusicRecommendationManager.shared.isEnabled,
+              await NetworkMonitor.shared.isOnline else { return }
+        let searchSongs = MusicCatalogSearch.songs(from: results)
+        let seed = searchSongs.first ?? resolvedLibraryMatches(for: q).songs.first
+        guard let seed else { return }
+        var excluded = Set(searchSongs.map(\.videoId))
+        excluded.insert(seed.videoId)
+        let recommendations = await UserMusicRecommendationManager.shared.searchSuggestions(
+            seed: seed,
+            excluding: excluded,
+            limit: 6
+        )
+        guard token == requestToken, resultsKey == Self.key(q, scope) else { return }
+        kitSearchSuggestions = recommendations.map(\.song)
     }
 
     private static func fetch(_ q: String, scope: SearchScope) async throws -> (results: [SearchResult], continuation: String?) {

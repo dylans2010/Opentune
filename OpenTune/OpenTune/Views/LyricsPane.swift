@@ -42,6 +42,8 @@ struct LyricsPane: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
 
+    @Binding var controlsVisible: Bool
+    var onUserScrollUp: (() -> Void)? = nil
     var onDismissLyrics: (() -> Void)? = nil
     var artworkTint: Color = .white
 
@@ -49,6 +51,7 @@ struct LyricsPane: View {
     @ScaledMetric(relativeTo: .title2) private var dynamicScale: CGFloat = 1.0
 
     @State private var isUserScrolling = false
+    @State private var didRevealControlsForDrag = false
     @State private var isSearching = false
     @State private var searchQuery = ""
     @State private var cachedMatchingIndices: Set<Int> = []
@@ -191,23 +194,24 @@ struct LyricsPane: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if player.current != nil || player.lyrics != nil {
+            if controlsVisible, player.current != nil || player.lyrics != nil {
                 compactHeader
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
 
-            if isSearching, player.lyrics != nil {
+            if controlsVisible, isSearching, player.lyrics != nil {
                 searchBar
                     .padding(.bottom, AppSpacing.xs)
                     .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
 
-            if showOffsetControls, case .synced = player.lyrics {
+            if controlsVisible, showOffsetControls, case .synced = player.lyrics {
                 offsetAdjustmentBar
                     .padding(.bottom, AppSpacing.xs)
                     .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
 
-            if sectionPick != nil, case .synced = player.lyrics {
+            if controlsVisible, sectionPick != nil, case .synced = player.lyrics {
                 sectionPickBar
                     .padding(.bottom, AppSpacing.xs)
                     .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
@@ -221,7 +225,7 @@ struct LyricsPane: View {
                             SingVocalLevelControl(onOpenSingSettings: { showSingSheet = true })
                                 .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
                         }
-                        lyricsOptions
+                        if controlsVisible { lyricsOptions }
                     }
                 }
         }
@@ -724,11 +728,16 @@ struct LyricsPane: View {
                 }
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 8)
-                        .onChanged { _ in
+                        .onChanged { value in
                             if !isUserScrolling {
                                 isUserScrolling = true
                             }
+                            if value.translation.height < -8, !didRevealControlsForDrag {
+                                didRevealControlsForDrag = true
+                                onUserScrollUp?()
+                            }
                         }
+                        .onEnded { _ in didRevealControlsForDrag = false }
                 )
                 .onChange(of: active) { _, newActive in
                     guard !isUserScrolling, !hasActiveFilter else { return }
@@ -745,7 +754,7 @@ struct LyricsPane: View {
                     }
                 }
                 .overlay(alignment: .bottomLeading) {
-                    if isUserScrolling && active >= 0 {
+                    if controlsVisible, isUserScrolling && active >= 0 {
                         Button {
                             Haptics.selection()
                             isUserScrolling = false
@@ -943,6 +952,16 @@ struct LyricsPane: View {
             .padding(.vertical, AppSpacing.md)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 8)
+                .onChanged { value in
+                    if value.translation.height < -8, !didRevealControlsForDrag {
+                        didRevealControlsForDrag = true
+                        onUserScrollUp?()
+                    }
+                }
+                .onEnded { _ in didRevealControlsForDrag = false }
+        )
     }
 
     private var loadingView: some View {

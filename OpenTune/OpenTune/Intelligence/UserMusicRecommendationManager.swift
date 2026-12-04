@@ -236,6 +236,8 @@ final class UserMusicRecommendationManager: ObservableObject {
     private var listeningGroup = UUID()
     private var lastListenEnd: Date?
     private static let groupGapSeconds: TimeInterval = 5 * 60
+    static let discoveryTuningKey = "recommendations.taste.discovery"
+    static let varietyTuningKey = "recommendations.taste.variety"
 
     private func stitchGroup(for session: OpenTuneCore.ListeningSession) -> UUID {
         if let last = lastListenEnd {
@@ -251,7 +253,7 @@ final class UserMusicRecommendationManager: ObservableObject {
 
     /// One recommendation resolved back to a catalog song, keeping the
     /// package's identity so a consumer can report what happened to it.
-    struct Recommendation {
+    struct Recommendation: Sendable {
         var song: Song
         var objective: RecommendationKit.RecommendationObjective
         var result: RecommendationKit.RecommendationResult
@@ -414,25 +416,27 @@ final class UserMusicRecommendationManager: ObservableObject {
         excluding: Set<String> = []
     ) async -> [Recommendation] {
         guard let system, let catalog else { return [] }
+        let defaults = UserDefaults.standard
+        let discovery = min(1, max(0, defaults.object(forKey: Self.discoveryTuningKey) as? Double ?? 0.5))
+        let variety = min(1, max(0, defaults.object(forKey: Self.varietyTuningKey) as? Double ?? 0.5))
         let defaultPolicy = consumer.defaultPolicy
-        let policy = limit.map {
-            RecommendationKit.RecommendationPolicy(
-                objective: defaultPolicy.objective,
-                limit: $0,
-                explorationRate: defaultPolicy.explorationRate,
-                diversityWeight: defaultPolicy.diversityWeight,
-                minimumConfidence: defaultPolicy.minimumConfidence,
-                requiresDownloaded: defaultPolicy.requiresDownloaded,
-                allowUnfamiliar: defaultPolicy.allowUnfamiliar,
-                avoidRecentlyRecommended: defaultPolicy.avoidRecentlyRecommended
-            )
-        }
+        let policy = RecommendationKit.RecommendationPolicy(
+            objective: defaultPolicy.objective,
+            limit: limit ?? defaultPolicy.limit,
+            explorationRate: defaultPolicy.explorationRate + (discovery - 0.5) * 0.5,
+            diversityWeight: defaultPolicy.diversityWeight + (variety - 0.5) * 0.5,
+            minimumConfidence: defaultPolicy.minimumConfidence,
+            requiresDownloaded: defaultPolicy.requiresDownloaded,
+            allowUnfamiliar: defaultPolicy.allowUnfamiliar,
+            avoidRecentlyRecommended: defaultPolicy.avoidRecentlyRecommended,
+            allowExplicit: defaultPolicy.allowExplicit
+        )
         let seedItem = seed.map { OpenTuneRecommendationCatalog.item(for: $0) }
         var requestContext = context
         requestContext.seedItemID = seedItem?.id
         let request = RecommendationKit.RecommendationRequest(
             consumer: consumer,
-            policy: policy ?? defaultPolicy,
+            policy: policy,
             context: requestContext,
             seedItem: seedItem,
             excludedItemIDs: excluding
@@ -445,6 +449,85 @@ final class UserMusicRecommendationManager: ObservableObject {
             guard let song = catalog.song(forID: result.item.id) else { return nil }
             return Recommendation(song: song, objective: bundle.objective, result: result)
         }
+    }
+
+    func searchSuggestions(seed: Song?, excluding: Set<String>, limit: Int = 12) async -> [Recommendation] {
+        await recommendationResults(
+            for: .search,
+            seed: seed,
+            context: RecommendationKit.RecommendationContextSnapshot(source: .search),
+            limit: limit,
+            excluding: excluding
+        )
+    }
+
+    func djRecommendations(seed: Song?, excluding: Set<String>, limit: Int = 12) async -> [Recommendation] {
+        await recommendationResults(
+            for: .dj,
+            seed: seed,
+            context: RecommendationKit.RecommendationContextSnapshot(source: .recommendation),
+            limit: limit,
+            excluding: excluding
+        )
+    }
+
+    func playlistGenerationRecommendations(seed: Song?, excluding: Set<String>, limit: Int = 25) async -> [Recommendation] {
+        await recommendationResults(
+            for: .playlistGeneration,
+            seed: seed,
+            context: RecommendationKit.RecommendationContextSnapshot(source: .playlist),
+            limit: limit,
+            excluding: excluding
+        )
+    }
+
+    func playlistCompletionRecommendations(seed: Song?, excluding: Set<String>, limit: Int = 10) async -> [Recommendation] {
+        await recommendationResults(
+            for: .playlistCompletion,
+            seed: seed,
+            context: RecommendationKit.RecommendationContextSnapshot(source: .playlist),
+            limit: limit,
+            excluding: excluding
+        )
+    }
+
+    func askForMusicRecommendations(seed: Song?, excluding: Set<String>, limit: Int = 12) async -> [Recommendation] {
+        await recommendationResults(
+            for: .discover,
+            seed: seed,
+            context: RecommendationKit.RecommendationContextSnapshot(source: .search),
+            limit: limit,
+            excluding: excluding
+        )
+    }
+
+    func automaticQueueRecommendations(seed: Song?, excluding: Set<String>, limit: Int = 10) async -> [Recommendation] {
+        await recommendationResults(
+            for: .automaticQueue,
+            seed: seed,
+            context: RecommendationKit.RecommendationContextSnapshot(source: .recommendation),
+            limit: limit,
+            excluding: excluding
+        )
+    }
+
+    /// Records an observed outcome (selected, completed, skipped,
+    /// rejected) for a recommendation the UI showed.
+    func recordOutcome(for item: Song, outcome: RecommendationKit.RecommendationFeedback.Outcome) async {
+        guard let servedEntry = served.removeValue(forKey: item.videoId) else { return }
+        await recordOutcome(
+            recommendationID: servedEntry.recommendationID,
+            item: item,
+            objective: servedEntry.objective,
+            outcome: outcome
+        )
+    }
+
+    /// Removes all RecommendationKit learning for the local scope. The
+    /// package also clears its replay window, models, feedback and caches.
+    func deleteAllLearning() async {
+        served.removeAll()
+        await system?.deleteAllLearning()
     }
 
     /// Records an observed outcome (selected, completed, skipped,

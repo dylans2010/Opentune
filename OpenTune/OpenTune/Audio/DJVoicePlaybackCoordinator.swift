@@ -235,26 +235,31 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
 
     func preview(text: String) async {
         guard Self.isVoiceEnabled else { return }
-        guard voiceState == .idle || voiceState == .ready || voiceState == .failed else { return }
+        guard canBeginSpeech else { return }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isMuted else { return }
+        // An explicit preview is the listener asking to hear the voice, so it
+        // clears the backoff a previous failure left behind instead of
+        // staying silent for the next minute.
+        synthesisBackoffUntil = nil
         let token = nextGeneration()
         voiceState = .preparing
         currentPreviewText = trimmed
         guard let ready = await synthesizeAndProcess(
             text: trimmed, targetSongId: nil, generation: token, kind: .preview
         ) else {
-            if voiceState == .preparing || voiceState == .generating { voiceState = .idle }
+            if voiceState == .preparing || voiceState == .generating { voiceState = .failed }
             currentPreviewText = nil
             return
         }
+        guard token == generation, !Task.isCancelled else { return }
         lastPreview = ready
         await speak(ready, duckDuration: 0.3, generation: token)
     }
 
     func playPreviewScenario(_ context: DJVoiceScriptGenerator.Context) async {
         guard Self.isVoiceEnabled else { return }
-        guard voiceState == .idle || voiceState == .ready || voiceState == .failed else { return }
+        guard canBeginSpeech else { return }
         let script = DJVoiceScriptGenerator.previewScript(
             for: context, profile: effectiveProfile, mode: lastMode
         )
@@ -290,11 +295,24 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
 
     func replayPreview() async {
         guard Self.isVoiceEnabled else { return }
-        guard voiceState == .idle || voiceState == .ready || voiceState == .failed else { return }
+        guard canBeginSpeech else { return }
         guard let ready = lastPreview, !isMuted else { return }
         let token = nextGeneration()
         currentPreviewText = ready.text
+        voiceState = .ready
         await speak(ready, duckDuration: 0.3, generation: token)
+    }
+
+    /// True when no speech is in flight or playing, so a new line can start.
+    /// Every entry point checks this instead of comparing the state itself:
+    /// the old comparisons listed `.idle`/`.ready`/`.failed` but the
+    /// synthesis step leaves the state at `.generating`, which made every
+    /// preview return before a single sample was played.
+    private var canBeginSpeech: Bool {
+        switch voiceState {
+        case .idle, .ready, .failed, .cancelled: return true
+        case .preparing, .generating, .speaking, .paused: return false
+        }
     }
 
     func skipCommentary() {
@@ -431,7 +449,9 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
             audio = try await DJVoiceManager.shared.synthesize(request)
         } catch {
             OpenTuneLog.intelligence.error("DJ voice synthesis unavailable; continuing without voice: \(error.localizedDescription, privacy: .public)")
-            synthesisBackoffUntil = Date().addingTimeInterval(60)
+            // Only proactive commentary backs off. A preview the listener
+            // asked for reports the failure and can be tried again at once.
+            if kind != .preview { synthesisBackoffUntil = Date().addingTimeInterval(60) }
             voiceState = .failed
             return nil
         }
@@ -446,10 +466,19 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         } catch DJVoiceProcessingError.cancelled {
             return nil
         } catch {
-            OpenTuneLog.intelligence.error("DJ voice processing failed; continuing without voice: \(error.localizedDescription, privacy: .public)")
-            voiceState = .failed
-            return nil
+            // The effects chain is cosmetic: losing it must not lose the line,
+            // so the DJ speaks the unprocessed render and nothing is reported
+            // as applied.
+            OpenTuneLog.intelligence.error("DJ voice processing failed; speaking the line unprocessed: \(error.localizedDescription, privacy: .public)")
+            processed = DJVoiceProcessedAudio(
+                fileURL: audio.fileURL, duration: audio.duration, peakDb: nil,
+                appliedStages: [], skippedStages: ["processing (failed)"]
+            )
         }
+        // Synthesis succeeded: the line is ready to be placed. Callers that
+        // speak straight away (previews) rely on this, and `speak` refuses to
+        // start from a state that still says "generating".
+        voiceState = .ready
         return ReadySpeech(audio: audio, processed: processed, text: text, targetSongId: targetSongId, kind: kind)
     }
 
@@ -472,44 +501,22 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         }
     }
 
-    /// Session greeting/summary: speak now when nothing is playing or when
-    /// speaking over intros is allowed. Otherwise fit the speech into the
-    /// tail of the current song, finishing before its transition window —
-    /// the closest this player gets to "between songs" — and drop it if it
-    /// no longer fits or the song changes first.
+    /// Session greeting/summary: spoken as soon as it is ready. A greeting is
+    /// only worth hearing at the moment the session starts, so it is not held
+    /// back to the tail of the current song — it ducks the music and speaks
+    /// over it, the way a radio host talks into the first record.
     private func placeSessionSpeech(_ ready: ReadySpeech, generation: Int) async {
         let profile = effectiveProfile
-        guard let player else {
-            await speak(ready, duckDuration: 0.3, generation: generation)
-            return
-        }
-        if player.current == nil || !player.isPlaying || profile.speakOverIntros {
-            await speak(ready, duckDuration: TimeInterval(profile.duckFadeIn), generation: generation)
-            return
-        }
-        let outgoingId = player.current?.videoId
-        let speechDuration = ready.processed.duration
-        while true {
-            guard generation == self.generation, !Task.isCancelled else { return }
-            guard player.isPlaying, player.current?.videoId == outgoingId, player.duration > 0 else { return }
-            let remaining = player.duration - player.precisePosition
-            let available = remaining - crossfadeLead(for: player)
-            if available < speechDuration { return }
-            let startIn = available - speechDuration
-            if startIn <= 0.15 {
-                await speak(ready, duckDuration: TimeInterval(profile.duckFadeIn), generation: generation)
-                return
-            }
-            try? await Task.sleep(for: .seconds(min(startIn, 5)))
-        }
+        await speak(ready, duckDuration: TimeInterval(profile.duckFadeIn), generation: generation)
     }
 
     /// Commentary placement. Preferred: fit entirely in the gap before the
     /// next track's crossfade starts, so speech never overlaps a transition.
-    /// Fallback: speak over the next track's intro, but only when the profile
-    /// allows it AND the next track is local (engine path, where ducking is
-    /// reliable). Otherwise the commentary is dropped — never delayed, never
-    /// spoken over a crossfade or a streamed track's intro.
+    /// When the line no longer fits before the boundary it is spoken now,
+    /// ducked over the current song, instead of being thrown away — a line
+    /// that never plays is the same as no DJ voice at all. The only lines
+    /// still dropped are ones whose song changed under them, and ones that
+    /// would talk over an intro the profile forbids.
     private func placeCommentary(
         _ ready: ReadySpeech,
         target: Song,
@@ -521,9 +528,15 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         let outgoingId = player.current?.videoId
         while true {
             guard generation == self.generation, !Task.isCancelled else { return }
-            guard player.current?.videoId != target.videoId else {
-                // Already on the target: only speak over its intro if allowed.
-                if profile.speakOverIntros, player.localURL(for: target) != nil {
+            guard player.current != nil, player.isPlaying else {
+                // Nothing is playing: there is no boundary to wait for.
+                await speak(ready, duckDuration: TimeInterval(profile.duckFadeIn), generation: generation)
+                return
+            }
+            if player.current?.videoId == target.videoId {
+                // Already on the target: only speak over its intro when the
+                // profile allows it.
+                if profile.speakOverIntros {
                     await speak(ready, duckDuration: TimeInterval(profile.duckFadeIn), generation: generation)
                 }
                 return
@@ -531,31 +544,16 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
             // The song changed to something else: this commentary belongs to
             // the old boundary. Drop it rather than chasing the new song.
             guard player.current?.videoId == outgoingId else { return }
-            guard player.isPlaying else { return }
             let remaining = player.duration - player.precisePosition
-            guard remaining > 0, player.duration > 0 else {
-                // Unknown remaining time: only the over-intro path is safe.
-                if profile.speakOverIntros, player.localURL(for: target) != nil {
-                    let arrived = await waitUntil(
-                        { [weak self] in self?.player?.current?.videoId == target.videoId },
-                        timeout: 600, generation: generation
-                    )
-                    guard arrived, generation == self.generation else { return }
-                    await speak(ready, duckDuration: TimeInterval(profile.duckFadeIn), generation: generation)
-                }
+            guard player.duration > 0, remaining > 0 else {
+                await speak(ready, duckDuration: TimeInterval(profile.duckFadeIn), generation: generation)
                 return
             }
-            let lead = crossfadeLead(for: player)
-            let available = remaining - lead
+            let available = remaining - crossfadeLead(for: player)
             if available < speechDuration {
-                if profile.speakOverIntros, player.localURL(for: target) != nil {
-                    let arrived = await waitUntil(
-                        { [weak self] in self?.player?.current?.videoId == target.videoId },
-                        timeout: max(30, remaining + 60), generation: generation
-                    )
-                    guard arrived, generation == self.generation else { return }
-                    await speak(ready, duckDuration: TimeInterval(profile.duckFadeIn), generation: generation)
-                }
+                // It does not fit before the transition any more: speak now
+                // over the current song rather than losing the line.
+                await speak(ready, duckDuration: TimeInterval(profile.duckFadeIn), generation: generation)
                 return
             }
             let startIn = available - speechDuration
@@ -575,27 +573,14 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         return crossfade + 1.0
     }
 
-    private func waitUntil(
-        _ condition: @escaping () -> Bool,
-        timeout: TimeInterval,
-        generation: Int
-    ) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            guard generation == self.generation, !Task.isCancelled else { return false }
-            if condition() { return true }
-            try? await Task.sleep(for: .seconds(0.25))
-        }
-        return condition() && generation == self.generation
-    }
-
     // MARK: - Speech playback
 
     private func speak(_ ready: ReadySpeech, duckDuration: TimeInterval, generation: Int) async {
         guard generation == self.generation, !Task.isCancelled, !isMuted else { return }
-        guard voiceState == .idle || voiceState == .ready || voiceState == .failed else { return }
+        // Never talk over speech that is already running.
+        guard voiceState != .speaking, voiceState != .paused else { return }
         guard let player else { return }
-        if player.current != nil, !player.isPlaying {
+        if ready.kind != .preview, player.current != nil, !player.isPlaying {
             // Music is paused on purpose; do not talk over the pause.
             voiceState = .idle
             return

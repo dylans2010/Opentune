@@ -304,6 +304,11 @@ final class Library: ObservableObject {
         refresh()
     }
 
+    func setPlaylistPinned(_ playlistId: String, isPinned: Bool) {
+        store.setPlaylistPinned(playlistId, isPinned: isPinned)
+        refresh()
+    }
+
     func isSaved(_ browseId: String) -> Bool { saved.contains { $0.browseId == browseId } }
 
     func toggleSaved(_ item: SavedCollection) {

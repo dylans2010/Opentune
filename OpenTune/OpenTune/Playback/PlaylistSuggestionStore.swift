@@ -139,10 +139,21 @@ final class PlaylistSuggestionStore: ObservableObject {
 
         loading.insert(playlistId)
         let task = Task { [weak self] in
-            let result = await Task.detached(priority: backgroundPrewarm ? .utility : .userInitiated) {
-                await LibraryIntelligence.searchWithIntelligence(prompt, in: store, priority: priority)
-            }.value
-            let fresh = result.recommendedSongs.isEmpty ? result.matchedSongs : result.recommendedSongs
+            let excluded = Set(playlist.songs.map(\.videoId))
+            let kitResults = await UserMusicRecommendationManager.shared.playlistCompletionRecommendations(
+                seed: playlist.songs.last,
+                excluding: excluded,
+                limit: Self.poolLimit
+            )
+            let fresh: [Song]
+            if !kitResults.isEmpty {
+                fresh = kitResults.map(\.song)
+            } else {
+                let result = await Task.detached(priority: backgroundPrewarm ? .utility : .userInitiated) {
+                    await LibraryIntelligence.searchWithIntelligence(prompt, in: store, priority: priority)
+                }.value
+                fresh = result.recommendedSongs.isEmpty ? result.matchedSongs : result.recommendedSongs
+            }
             guard !Task.isCancelled, let self else { return }
             self.loading.remove(playlistId)
             self.inFlight[playlistId] = nil

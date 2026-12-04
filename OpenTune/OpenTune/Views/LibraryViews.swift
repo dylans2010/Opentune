@@ -286,7 +286,9 @@ struct LibraryView: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItemGroup(placement: .navigationBarTrailing) {
-            djToolbarButton
+            if djSession.isActive || djSession.isGenerating {
+                djToolbarButton
+            }
 
             if currentTab.supportsSongSelection {
                 Button {
@@ -299,22 +301,25 @@ struct LibraryView: View {
                 }
             }
 
-            if sortAppliesToCurrentTab {
-            Menu {
-                SortBySection(sortFieldRaw: $sortFieldRaw, sortAscending: $sortAscending)
-
-                Section("Layout") {
-                    Button {
-                        Haptics.selection()
-                        isGrid.toggle()
-                    } label: {
-                        Label(isGrid ? "List View" : "Grid View", systemImage: isGrid ? "list.bullet" : "square.grid.2x2")
+            if sortAppliesToCurrentTab || currentTab == .playlists {
+                Menu {
+                    if sortAppliesToCurrentTab {
+                        SortBySection(sortFieldRaw: $sortFieldRaw, sortAscending: $sortAscending)
                     }
+
+                    Section("Layout") {
+                        Button {
+                            Haptics.selection()
+                            isGrid.toggle()
+                        } label: {
+                            Label(isGrid ? "List View" : "Grid View", systemImage: isGrid ? "list.bullet" : "square.grid.2x2")
+                        }
+                        .accessibilityIdentifier("library-layout-toggle")
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down.circle")
+                        .accessibilityLabel(sortAppliesToCurrentTab ? "Sort and layout" : "Playlist layout")
                 }
-            } label: {
-                Image(systemName: "arrow.up.arrow.down.circle")
-                    .accessibilityLabel("Sort and layout")
-            }
             }
 
             Menu {
@@ -401,30 +406,19 @@ struct LibraryView: View {
 
         return Button {
             Haptics.selection()
-            if isOn || isBusy {
-                djSession.stop()
-            } else {
-                djSession.start()
-            }
+            activeSheet = .djConfig
         } label: {
             if isBusy && !isOn {
                 ProgressView()
                     .controlSize(.small)
             } else {
                 Label("DJ", systemImage: "sparkles")
-                    .foregroundStyle(isOn ? AppTheme.textAccent : AppTheme.primaryText)
-            }
-        }
-        .contextMenu {
-            Button {
-                activeSheet = .djConfig
-            } label: {
-                Label("Configure DJ", systemImage: "slider.horizontal.3")
+                    .foregroundStyle(AppTheme.textAccent)
             }
         }
         .accessibilityLabel("DJ")
-        .accessibilityValue(isBusy ? Text("Starting") : isOn ? Text("On") : Text("Off"))
-        .accessibilityHint("Double tap to turn DJ on or off. Long press to configure DJ.")
+        .accessibilityValue(isBusy ? Text("Starting") : Text("On"))
+        .accessibilityHint("Opens the DJ controls")
         .accessibilityIdentifier("library-dj")
     }
 
@@ -485,115 +479,190 @@ struct LibraryView: View {
 
     private var playlistsView: some View {
         let filteredPlaylists = self.filteredPlaylists
-        // Folders follow the same search as playlists: a folder shows when its
-        // name matches or it still holds a matching playlist.
+        // Pinned playlists surface at the top regardless of their folder.
+        let pinnedPlaylists = filteredPlaylists.filter(\.isPinned)
+        let rootPlaylists = filteredPlaylists.filter { playlist in
+            !playlist.isPinned && (playlist.folderId == nil || !library.folders.contains(where: { $0.id == playlist.folderId }))
+        }
         let visibleFolders = library.folders.filter { folder in
             searchText.isEmpty
                 || FuzzyMatcher.matches(query: searchText, in: [folder.name])
                 || filteredPlaylists.contains { $0.folderId == folder.id }
         }
-        return List {
-            if !visibleFolders.isEmpty {
-                Section {
-                    ForEach(visibleFolders) { folder in
-                        let folderPlaylists = filteredPlaylists.filter { $0.folderId == folder.id }
-                        DisclosureGroup {
-                            if folderPlaylists.isEmpty {
-                                Text("No playlists in this folder")
-                                    .font(.caption)
-                                    .foregroundStyle(AppTheme.subtle)
-                            } else {
-                                ForEach(folderPlaylists) { playlist in
-                                    playlistRow(playlist)
-                                }
+
+        return Group {
+            if isGrid {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: AppSpacing.md) {
+                        if searchText.isEmpty {
+                            DJLibraryCard(session: djSession) {
+                                activeSheet = .djConfig
                             }
-                        } label: {
-                            HStack(spacing: AppSpacing.sm) {
-                                Image(systemName: "folder.fill")
-                                    .font(.title3)
-                                    .foregroundStyle(AppTheme.textAccent)
-                                    .frame(width: 56, height: 56)
-                                    .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(folder.name)
-                                        .font(.body.weight(.medium))
-                                        .foregroundStyle(AppTheme.primaryText)
-                                        .lineLimit(1)
-                                    Text(String(localized: "\(folderPlaylists.count) playlists"))
-                                        .font(.subheadline)
+                            .padding(.horizontal, AppSpacing.md)
+                        }
+
+                        if !pinnedPlaylists.isEmpty {
+                            playlistGridSection("Pinned", playlists: pinnedPlaylists)
+                        }
+
+                        ForEach(visibleFolders) { folder in
+                            let folderPlaylists = filteredPlaylists.filter { $0.folderId == folder.id && !$0.isPinned }
+                            DisclosureGroup {
+                                if folderPlaylists.isEmpty {
+                                    Text("No unpinned playlists in this folder")
+                                        .font(.caption)
                                         .foregroundStyle(AppTheme.subtle)
+                                        .padding(.vertical, AppSpacing.xs)
+                                } else {
+                                    playlistGrid(folderPlaylists)
+                                        .padding(.top, AppSpacing.xs)
+                                }
+                            } label: {
+                                folderLabel(folder, playlistCount: folderPlaylists.count)
+                            }
+                            .padding(AppSpacing.sm)
+                            .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+                            .padding(.horizontal, AppSpacing.md)
+                        }
+
+                        if !rootPlaylists.isEmpty {
+                            playlistGridSection("Playlists", playlists: rootPlaylists)
+                        }
+
+                        if !searchText.isEmpty && filteredPlaylists.isEmpty && visibleFolders.isEmpty {
+                            EmptyState(
+                                systemImage: "magnifyingglass",
+                                title: "No matching playlists",
+                                message: "Try a different playlist or folder name."
+                            )
+                            .padding(.horizontal, AppSpacing.md)
+                        }
+
+                        if library.playlists.isEmpty && library.folders.isEmpty {
+                            EmptyState(
+                                systemImage: "music.note.list",
+                                title: "No playlists yet",
+                                message: "Create a playlist here or add songs from any track's menu.",
+                                actionTitle: "New Playlist"
+                            ) {
+                                activeSheet = .createPlaylist
+                            }
+                            .padding(.horizontal, AppSpacing.md)
+                        }
+                    }
+                    .padding(.vertical, AppSpacing.sm)
+                }
+                .bottomScrollClearance()
+            } else {
+                List {
+                    if searchText.isEmpty {
+                        Section {
+                            DJLibraryCard(session: djSession) {
+                                activeSheet = .djConfig
+                            }
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: AppSpacing.xxs, leading: 0, bottom: AppSpacing.sm, trailing: 0))
+                            .listRowSeparator(.hidden)
+                        }
+                    }
+
+                    if !pinnedPlaylists.isEmpty {
+                        Section {
+                            ForEach(pinnedPlaylists) { playlist in
+                                playlistRow(playlist)
+                            }
+                        } header: {
+                            librarySectionHeader("Pinned", count: pinnedPlaylists.count)
+                        }
+                    }
+
+                    if !visibleFolders.isEmpty {
+                        Section {
+                            ForEach(visibleFolders) { folder in
+                                let folderPlaylists = filteredPlaylists.filter { $0.folderId == folder.id && !$0.isPinned }
+                                DisclosureGroup {
+                                    if folderPlaylists.isEmpty {
+                                        Text("No unpinned playlists in this folder")
+                                            .font(.caption)
+                                            .foregroundStyle(AppTheme.subtle)
+                                    } else {
+                                        ForEach(folderPlaylists) { playlist in
+                                            playlistRow(playlist)
+                                        }
+                                    }
+                                } label: {
+                                    folderLabel(folder, playlistCount: folderPlaylists.count)
+                                }
+                                .listRowBackground(Color.clear)
+                                .swipeActions {
+                                    Button(role: .destructive) {
+                                        library.deleteFolder(folder.id)
+                                    } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
+                                    Button {
+                                        folderName = folder.name
+                                        renamingFolder = folder
+                                    } label: {
+                                        Label("Rename", systemImage: "pencil")
+                                    }
+                                    .tint(.blue)
+                                }
+                                .contextMenu {
+                                    Button {
+                                        folderName = folder.name
+                                        renamingFolder = folder
+                                    } label: {
+                                        Label("Rename Folder", systemImage: "pencil")
+                                    }
+                                    Button(role: .destructive) {
+                                        library.deleteFolder(folder.id)
+                                    } label: {
+                                        Label("Delete Folder", systemImage: "trash")
+                                    }
                                 }
                             }
+                        } header: {
+                            librarySectionHeader("Folders", count: visibleFolders.count)
+                        }
+                    }
+
+                    if !rootPlaylists.isEmpty {
+                        Section {
+                            ForEach(rootPlaylists) { playlist in
+                                playlistRow(playlist)
+                            }
+                        }
+                    }
+
+                    if !searchText.isEmpty && filteredPlaylists.isEmpty && visibleFolders.isEmpty {
+                        EmptyState(
+                            systemImage: "magnifyingglass",
+                            title: "No matching playlists",
+                            message: "Try a different playlist or folder name."
+                        )
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                    }
+
+                    if library.playlists.isEmpty && library.folders.isEmpty {
+                        EmptyState(
+                            systemImage: "music.note.list",
+                            title: "No playlists yet",
+                            message: "Create a playlist here or add songs from any track's menu.",
+                            actionTitle: "New Playlist"
+                        ) {
+                            activeSheet = .createPlaylist
                         }
                         .listRowBackground(Color.clear)
-                        .swipeActions {
-                            Button(role: .destructive) {
-                                library.deleteFolder(folder.id)
-                            } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
-                            Button {
-                                folderName = folder.name
-                                renamingFolder = folder
-                            } label: {
-                                Label("Rename", systemImage: "pencil")
-                            }
-                            .tint(.blue)
-                        }
-                        .contextMenu {
-                            Button {
-                                folderName = folder.name
-                                renamingFolder = folder
-                            } label: {
-                                Label("Rename Folder", systemImage: "pencil")
-                            }
-                            Button(role: .destructive) {
-                                library.deleteFolder(folder.id)
-                            } label: {
-                                Label("Delete Folder", systemImage: "trash")
-                            }
-                        }
-                    }
-                } header: {
-                    librarySectionHeader("Folders", count: visibleFolders.count)
-                }
-            }
-
-            let rootPlaylists = filteredPlaylists.filter { playlist in playlist.folderId == nil || !library.folders.contains(where: { f in f.id == playlist.folderId }) }
-            if !rootPlaylists.isEmpty {
-                Section {
-                    ForEach(rootPlaylists) { playlist in
-                        playlistRow(playlist)
+                        .listRowSeparator(.hidden)
                     }
                 }
-            }
-
-            if !searchText.isEmpty && filteredPlaylists.isEmpty && visibleFolders.isEmpty {
-                EmptyState(
-                    systemImage: "magnifyingglass",
-                    title: "No matching playlists",
-                    message: "Try a different playlist or folder name."
-                )
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-            }
-
-            if library.playlists.isEmpty && library.folders.isEmpty {
-                EmptyState(
-                    systemImage: "music.note.list",
-                    title: "No playlists yet",
-                    message: "Create a playlist here or add songs from any track's menu.",
-                    actionTitle: "New Playlist"
-                ) {
-                    activeSheet = .createPlaylist
-                }
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .bottomScrollClearance()
             }
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .bottomScrollClearance()
     }
 
     private func librarySectionHeader(_ title: LocalizedStringKey, count: Int) -> some View {
@@ -608,6 +677,77 @@ struct LibraryView: View {
         }
         .textCase(nil)
         .padding(.vertical, AppSpacing.xxs)
+    }
+
+    private func playlistGridSection(_ title: LocalizedStringKey, playlists: [LocalPlaylist]) -> some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            librarySectionHeader(title, count: playlists.count)
+                .padding(.horizontal, AppSpacing.md)
+            playlistGrid(playlists)
+                .padding(.horizontal, AppSpacing.md)
+        }
+    }
+
+    private func playlistGrid(_ playlists: [LocalPlaylist]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: AppSpacing.md)], spacing: AppSpacing.md) {
+            ForEach(playlists) { playlist in
+                playlistGridCard(playlist)
+            }
+        }
+    }
+
+    private func playlistGridCard(_ playlist: LocalPlaylist) -> some View {
+        Button {
+            openRoute?(.playlist(id: playlist.id))
+        } label: {
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                PlaylistCover(playlist: playlist, corner: AppRadius.md)
+                    .frame(maxWidth: .infinity)
+                    .overlay(alignment: .topTrailing) {
+                        if playlist.isPinned {
+                            Image(systemName: "pin.fill")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.white)
+                                .padding(7)
+                                .background(.black.opacity(0.55), in: Circle())
+                                .padding(7)
+                        }
+                    }
+                Text(playlist.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppTheme.primaryText)
+                    .lineLimit(1)
+                Text(songCount(playlist.songs.count))
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.subtle)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu { playlistContextMenu(playlist) }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(playlist.name), \(songCount(playlist.songs.count))\(playlist.isPinned ? ", pinned" : "")")
+    }
+
+    private func folderLabel(_ folder: PlaylistFolder, playlistCount: Int) -> some View {
+        HStack(spacing: AppSpacing.sm) {
+            Image(systemName: "folder.fill")
+                .font(.title3)
+                .foregroundStyle(AppTheme.textAccent)
+                .frame(width: 56, height: 56)
+                .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(folder.name)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(AppTheme.primaryText)
+                    .lineLimit(1)
+                Text(String(localized: "\(playlistCount) playlists"))
+                    .font(.subheadline)
+                    .foregroundStyle(AppTheme.subtle)
+            }
+        }
     }
 
     private func playlistRow(_ playlist: LocalPlaylist) -> some View {
@@ -627,6 +767,12 @@ struct LibraryView: View {
                         .foregroundStyle(AppTheme.subtle)
                 }
                 Spacer()
+                if playlist.isPinned {
+                    Image(systemName: "pin.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppTheme.textAccent)
+                        .accessibilityLabel("Pinned")
+                }
                 Image(systemName: "chevron.forward")
                     .font(.caption)
                     .foregroundStyle(AppTheme.subtle)
@@ -635,44 +781,63 @@ struct LibraryView: View {
         }
         .buttonStyle(.plain)
         .listRowBackground(Color.clear)
-        .contextMenu {
+        .contextMenu { playlistContextMenu(playlist) }
+        .swipeActions {
             Button {
-                library.duplicatePlaylist(playlist.id)
+                togglePlaylistPin(playlist)
             } label: {
-                Label("Duplicate", systemImage: "doc.on.doc")
+                Label(playlist.isPinned ? "Unpin" : "Pin", systemImage: playlist.isPinned ? "pin.slash" : "pin.fill")
             }
-            Button {
-                activeSheet = .exportingPlaylist(ExportingPlaylist(id: playlist.id))
+            .tint(AppTheme.accent)
+            Button(role: .destructive) {
+                library.deletePlaylist(playlist.id)
             } label: {
-                Label("Export…", systemImage: "square.and.arrow.up")
+                Label("Delete", systemImage: "trash")
             }
-            if !library.folders.isEmpty {
-                Menu("Move to Folder") {
-                    if playlist.folderId != nil {
-                        Button("Remove from Folder") {
-                            library.movePlaylist(playlist.id, toFolder: nil)
-                        }
+        }
+    }
+
+    @ViewBuilder
+    private func playlistContextMenu(_ playlist: LocalPlaylist) -> some View {
+        Button {
+            togglePlaylistPin(playlist)
+        } label: {
+            Label(playlist.isPinned ? "Unpin Playlist" : "Pin Playlist", systemImage: playlist.isPinned ? "pin.slash" : "pin.fill")
+        }
+        Button {
+            library.duplicatePlaylist(playlist.id)
+        } label: {
+            Label("Duplicate", systemImage: "doc.on.doc")
+        }
+        Button {
+            activeSheet = .exportingPlaylist(ExportingPlaylist(id: playlist.id))
+        } label: {
+            Label("Export…", systemImage: "square.and.arrow.up")
+        }
+        if !library.folders.isEmpty {
+            Menu("Move to Folder") {
+                if playlist.folderId != nil {
+                    Button("Remove from Folder") {
+                        library.movePlaylist(playlist.id, toFolder: nil)
                     }
-                    ForEach(library.folders) { folder in
-                        Button(folder.name) {
-                            library.movePlaylist(playlist.id, toFolder: folder.id)
-                        }
+                }
+                ForEach(library.folders) { folder in
+                    Button(folder.name) {
+                        library.movePlaylist(playlist.id, toFolder: folder.id)
                     }
                 }
             }
-            Button(role: .destructive) {
-                library.deletePlaylist(playlist.id)
-            } label: {
-                Label("Delete", systemImage: "trash")
-            }
         }
-        .swipeActions {
-            Button(role: .destructive) {
-                library.deletePlaylist(playlist.id)
-            } label: {
-                Label("Delete", systemImage: "trash")
-            }
+        Button(role: .destructive) {
+            library.deletePlaylist(playlist.id)
+        } label: {
+            Label("Delete", systemImage: "trash")
         }
+    }
+
+    private func togglePlaylistPin(_ playlist: LocalPlaylist) {
+        library.setPlaylistPinned(playlist.id, isPinned: !playlist.isPinned)
+        Haptics.selection()
     }
 
     @ViewBuilder
@@ -2751,11 +2916,6 @@ struct LocalPlaylistView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
 
-                    // TEMPORARY — Match Songs; delete this block with PlaylistAlbumMatcher.swift.
-                    MatchSongsButton(playlistId: id)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-
                     if !duplicates.isEmpty {
                         Button {
                             activeSheet = .duplicates
@@ -3529,5 +3689,176 @@ struct LibraryStorageSheet: View {
                 .foregroundStyle(AppTheme.subtle)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+
+// MARK: - DJ card
+
+/// The DJ as a first-class library entry, sitting above the playlists.
+///
+/// Off, it reads like a playlist card and one tap turns the session on. On, it
+/// shows the direction the DJ is playing toward and keeps a "Change It Up"
+/// control that rebuilds the queue with different music; tapping the card
+/// opens the full DJ controls. Everything shown here comes from `DJSession`
+/// and the voice coordinator — no state is invented.
+private struct DJLibraryCard: View {
+    @ObservedObject var session: DJSession
+    @ObservedObject private var voice = DJVoicePlaybackCoordinator.shared
+    var onOpenControls: () -> Void
+
+    private var isActive: Bool { session.isActive }
+    private var isStarting: Bool { session.isGenerating && !session.isActive }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            Button(action: primaryAction) {
+                HStack(spacing: AppSpacing.sm) {
+                    cover
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text("DJ")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(AppTheme.primaryText)
+                            if isActive {
+                                Text("On")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(AppTheme.textAccent)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(AppTheme.accent.opacity(0.16), in: Capsule())
+                                if voice.voiceState == .speaking {
+                                    DJVoiceSpeakingIndicator()
+                                }
+                            }
+                        }
+                        Text(subtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(AppTheme.subtle)
+                            .lineLimit(2)
+                    }
+
+                    Spacer(minLength: 0)
+
+                    trailingControl
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if isActive {
+                activeControls
+            } else if let message = session.message {
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.subtle)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(AppSpacing.sm)
+        .intelligenceCard(cornerRadius: AppRadius.lg)
+        .contextMenu {
+            Button {
+                onOpenControls()
+            } label: {
+                Label("DJ Controls", systemImage: "slider.horizontal.3")
+            }
+            if isActive {
+                Button {
+                    session.regenerate()
+                } label: {
+                    Label("Change It Up", systemImage: "arrow.triangle.2.circlepath")
+                }
+                Divider()
+                Button(role: .destructive) {
+                    session.stop()
+                } label: {
+                    Label("End DJ", systemImage: "stop.fill")
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("library-dj-card")
+    }
+
+    private var cover: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous)
+                .fill(AppTheme.intelligenceGradient)
+            Image(systemName: "sparkles")
+                .font(.system(size: 23, weight: .bold))
+                .foregroundStyle(.white)
+        }
+        .frame(width: 56, height: 56)
+        .overlay {
+            RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.6)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var subtitle: String {
+        if isStarting { return String(localized: "Finding what's next…") }
+        if isActive {
+            let upNext = session.upcoming.count
+            return upNext == 0
+                ? "\(session.direction.title) · \(session.mode.title)"
+                : "\(session.direction.title) · \(upNext) up next"
+        }
+        return String(localized: "Nonstop music picked for you")
+    }
+
+    @ViewBuilder
+    private var trailingControl: some View {
+        if isStarting {
+            ProgressView()
+                .controlSize(.small)
+        } else if isActive {
+            Image(systemName: "chevron.forward")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AppTheme.subtle)
+        } else {
+            Image(systemName: "play.circle.fill")
+                .font(.system(size: 30))
+                .foregroundStyle(AppTheme.textAccent)
+        }
+    }
+
+    private var activeControls: some View {
+        HStack(spacing: AppSpacing.xs) {
+            Button {
+                Haptics.impact(.light)
+                session.regenerate()
+            } label: {
+                Label("Change It Up", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.caption.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 40)
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .disabled(session.isGenerating)
+
+            Button(role: .destructive) {
+                Haptics.impact(.light)
+                session.stop()
+            } label: {
+                Label("End", systemImage: "stop.fill")
+                    .font(.caption.weight(.semibold))
+                    .frame(minWidth: 44, minHeight: 40)
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .accessibilityLabel("End DJ session")
+        }
+    }
+
+    private func primaryAction() {
+        Haptics.selection()
+        if isActive {
+            onOpenControls()
+        } else {
+            session.start()
+        }
     }
 }

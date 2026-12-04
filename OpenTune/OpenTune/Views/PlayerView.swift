@@ -9,6 +9,7 @@ struct PlayerView: View {
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var haptics: MusicHapticsManager
     @ObservedObject private var djSession = DJSession.shared
+    @ObservedObject private var voiceCoordinator = DJVoicePlaybackCoordinator.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -24,6 +25,8 @@ struct PlayerView: View {
     @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.30, dampingFraction: 0.88)))
     private var dismissalDrag: CGFloat = 0
     @State private var activeSheet: PlayerSheet?
+    @State private var playerControlsVisible = true
+    @State private var controlsActivityID = UUID()
 
     private enum PlayerSheet: Identifiable {
         case audioSettings
@@ -59,12 +62,22 @@ struct PlayerView: View {
         _pane = State(initialValue: initialPane)
     }
 
-    enum Pane: String, Identifiable {
+    enum Pane: String, Identifiable, CaseIterable {
         case cover = "Cover"
         case lyrics = "Lyrics"
         case queue = "Queue"
 
         var id: String { rawValue }
+
+        /// Segment title for the top picker. The stored raw values stay as
+        /// they were; only what the listener reads changes.
+        var title: String {
+            switch self {
+            case .cover: return String(localized: "Now Playing")
+            case .lyrics: return String(localized: "Lyrics")
+            case .queue: return String(localized: "Queue")
+            }
+        }
     }
 
     private var artworkURL: String? { player.current?.thumbnailUrl }
@@ -136,6 +149,10 @@ struct PlayerView: View {
         .onReceive(NotificationCenter.default.publisher(for: .openTuneShowLyrics)) { _ in
             pane = .lyrics
         }
+        .onAppear { scheduleControlsAutoHide() }
+        .onChange(of: pane) { _, _ in revealPlayerControls() }
+        .onChange(of: player.current?.videoId) { _, _ in revealPlayerControls() }
+        .simultaneousGesture(TapGesture().onEnded { revealPlayerControls() })
         .environment(\.openRoute) { route in
             activeSheet = .route(route)
         }
@@ -148,7 +165,12 @@ struct PlayerView: View {
             case .cover:
                 coverPane
             case .lyrics:
-                LyricsPane(onDismissLyrics: { pane = .cover }, artworkTint: activeTint)
+                LyricsPane(
+                    controlsVisible: $playerControlsVisible,
+                    onUserScrollUp: revealPlayerControls,
+                    onDismissLyrics: { pane = .cover },
+                    artworkTint: activeTint
+                )
             case .queue:
                 QueuePane(onShowHistory: { activeSheet = .history })
             }
@@ -158,26 +180,21 @@ struct PlayerView: View {
     }
 
     private var playerHeader: some View {
-        ZStack {
-            Text(pane == .queue ? "Up Next" : "Main")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .accessibilityAddTraits(.isHeader)
-
-            HStack {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 20, weight: .medium))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PlayerPressButtonStyle())
-                .accessibilityLabel("Close player")
-                .accessibilityIdentifier("now-playing-close")
-                Spacer()
-                optionsMenu
+        HStack(spacing: AppSpacing.xs) {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(PlayerPressButtonStyle())
+            .accessibilityLabel("Close player")
+            .accessibilityIdentifier("now-playing-close")
+
+            panePicker
+
+            optionsMenu
         }
         .frame(height: 46)
         .contentShape(Rectangle())
@@ -198,13 +215,30 @@ struct PlayerView: View {
         )
     }
 
+    /// The view switcher at the top of the player. Queue and Lyrics used to be
+    /// toggles buried in the bottom bar; here they are segments, so the bottom
+    /// row belongs to playback and the DJ.
+    private var panePicker: some View {
+        Picker("Player view", selection: $pane) {
+            ForEach(Pane.allCases) { value in
+                Text(value.title).tag(value)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .frame(maxWidth: 320)
+        .accessibilityIdentifier("now-playing-pane")
+    }
+
     private var portraitBody: some View {
         GeometryReader { geometry in
             let tight = geometry.size.height < 680
             VStack(spacing: 0) {
-                playerHeader
-                    .padding(.horizontal, -10)
-                    .padding(.bottom, tight ? 4 : 8)
+                if playerControlsVisible {
+                    playerHeader
+                        .padding(.bottom, tight ? 4 : 8)
+                        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                }
 
                 if player.current == nil && pane == .cover {
                     emptyPlayer
@@ -215,28 +249,35 @@ struct PlayerView: View {
                         ScrollView {
                             VStack(spacing: 16) {
                                 coverPane.aspectRatio(1, contentMode: .fit)
-                                lyricPreview
-                                titleRow
-                                playbackDock(tight: true)
+                                if playerControlsVisible {
+                                    lyricPreview
+                                    titleRow
+                                    playbackDock(tight: true)
+                                }
                             }
                         }
                     } else {
                         coverPane
                             .layoutPriority(1)
-                        lyricPreview
-                            .frame(height: tight ? 40 : 76, alignment: .leading)
-                            .padding(.top, tight ? 5 : 10)
-                        titleRow
-                            .padding(.top, tight ? 4 : 9)
-                        playbackDock(tight: tight)
-                            .padding(.top, tight ? 5 : 12)
+                        if playerControlsVisible {
+                            lyricPreview
+                                .frame(height: tight ? 40 : 76, alignment: .leading)
+                                .padding(.top, tight ? 5 : 10)
+                            titleRow
+                                .padding(.top, tight ? 4 : 9)
+                            playbackDock(tight: tight)
+                                .padding(.top, tight ? 5 : 12)
+                        }
                     }
                 } else {
                     paneContent
                         .clipped()
                         .layoutPriority(1)
-                    playbackDock(tight: tight)
-                        .padding(.top, tight ? 4 : 8)
+                    if playerControlsVisible {
+                        playbackDock(tight: tight)
+                            .padding(.top, tight ? 4 : 8)
+                            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    }
                 }
             }
             .frame(maxWidth: horizontalSizeClass == .regular ? 520 : 440)
@@ -248,7 +289,10 @@ struct PlayerView: View {
 
     private var compactBody: some View {
         VStack(spacing: 4) {
-            playerHeader
+            if playerControlsVisible {
+                playerHeader
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+            }
             HStack(alignment: .center, spacing: AppSpacing.lg) {
                 if player.current == nil && pane == .cover {
                     emptyPlayer
@@ -259,11 +303,13 @@ struct PlayerView: View {
                 if player.current != nil {
                     ScrollView {
                         VStack(spacing: 8) {
-                            if pane == .cover {
+                            if pane == .cover && playerControlsVisible {
                                 titleRow
                                 lyricPreview
                             }
-                            playbackDock(tight: true)
+                            if playerControlsVisible {
+                                playbackDock(tight: true)
+                            }
                         }
                     }
                     .scrollIndicators(.hidden)
@@ -304,15 +350,39 @@ struct PlayerView: View {
     }
 
     private func playbackDock(tight: Bool) -> some View {
-        VStack(spacing: tight ? 8 : 21) {
+        VStack(spacing: tight ? 8 : 18) {
             PlayerSeekBar(
                 scrub: $scrub,
                 tint: activeTint,
                 repeatSection: player.repeatSection,
                 repeatSectionEnabled: player.repeatSectionEnabled
             )
+            .padding(.horizontal, AppSpacing.sm)
+            .padding(.top, AppSpacing.xs)
+            .padding(.bottom, AppSpacing.xxs)
+            .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
             controls
             bottomBar
+        }
+    }
+
+    private func revealPlayerControls() {
+        controlsActivityID = UUID()
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.28)) {
+            playerControlsVisible = true
+        }
+        scheduleControlsAutoHide()
+    }
+
+    private func scheduleControlsAutoHide() {
+        let activityID = UUID()
+        controlsActivityID = activityID
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(5))
+            guard controlsActivityID == activityID, player.current != nil else { return }
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.32)) {
+                playerControlsVisible = false
+            }
         }
     }
 
@@ -560,13 +630,15 @@ struct PlayerView: View {
     private var coverPane: some View {
         GeometryReader { geo in
             let side = max(0, min(geo.size.width, geo.size.height))
-            MotionArtworkView(song: player.current, staticURL: player.current?.thumbnailUrl, size: Art.player, corner: 12)
+            MotionArtworkView(song: player.current, staticURL: player.current?.thumbnailUrl, size: Art.player, corner: 16)
                 .frame(width: side, height: side)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.06), lineWidth: 0.5)
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
                 )
-                .shadow(color: .black.opacity(0.24), radius: 12, y: 5)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .shadow(color: activeTint.opacity(0.28), radius: 24, y: 10)
+                .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) {
@@ -597,6 +669,10 @@ struct PlayerView: View {
                     PlayerLikeButton(song: song, tint: activeTint)
                 }
 
+                if djSession.isActive || djSession.isGenerating {
+                    djStatusChip
+                }
+
                 if let error = player.error {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption.weight(.medium))
@@ -609,6 +685,41 @@ struct PlayerView: View {
                 }
             }
         }
+    }
+
+    /// Live DJ state under the title: what the session is playing toward, the
+    /// real speaking indicator, and a tap target for the full DJ controls.
+    private var djStatusChip: some View {
+        Button {
+            Haptics.selection()
+            activeSheet = .djConfig
+        } label: {
+            HStack(spacing: 6) {
+                if voiceCoordinator.voiceState == .speaking {
+                    DJVoiceSpeakingIndicator()
+                        .frame(width: 12)
+                } else if djSession.isGenerating {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .tint(.white)
+                } else {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 10, weight: .bold))
+                }
+                Text(djSession.isActive ? djSession.direction.title : String(localized: "DJ is starting"))
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Color.white.opacity(0.14), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(djSession.isActive ? "DJ session: \(djSession.direction.title)" : "DJ is starting")
+        .accessibilityHint("Opens the DJ controls")
+        .accessibilityIdentifier("now-playing-dj-status")
     }
 
     private var controls: some View {
@@ -686,11 +797,10 @@ struct PlayerView: View {
             haptics.isEnabled.toggle()
         } label: {
             Image(systemName: enabled ? "apple.haptics.and.music.note" : "apple.haptics.and.music.note.slash")
-                .font(.system(size: 21, weight: .semibold))
-                .foregroundStyle(enabled ? Color.white : Color.white.opacity(supported ? 0.67 : 0.35))
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(enabled ? Color.white : Color.white.opacity(supported ? 0.62 : 0.30))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
-                .liquidGlass(in: Circle(), tint: enabled ? activeTint : nil, interactive: true)
         }
         .buttonStyle(PlayerPressButtonStyle())
         .disabled(!supported)
@@ -700,43 +810,104 @@ struct PlayerView: View {
         .accessibilityIdentifier("now-playing-haptics")
     }
 
-    private var bottomBar: some View {
-        HStack(spacing: 0) {
-            transportButton(pane == .lyrics ? "quote.bubble.fill" : "quote.bubble", size: 21,
-                            label: "Lyrics", id: "now-playing-lyrics",
-                            tint: pane == .lyrics ? .white : .white.opacity(0.67),
-                            value: pane == .lyrics ? String(localized: "Selected") : "") {
-                pane = pane == .lyrics ? .cover : .lyrics
+    /// The DJ, front and centre in the bottom row. Off: one tap starts a
+    /// session. On: it shows the real voice state and opens the DJ controls,
+    /// where the session can be changed up or ended.
+    private var djButton: some View {
+        let active = djSession.isActive || djSession.isGenerating
+        let speaking = voiceCoordinator.voiceState == .speaking
+        return Button {
+            Haptics.impact(.medium)
+            if active {
+                activeSheet = .djConfig
+            } else {
+                djSession.start()
             }
-            .frame(maxWidth: .infinity)
+        } label: {
+            ZStack {
+                Circle()
+                    .fill(active ? AnyShapeStyle(AppTheme.intelligenceGradient) : AnyShapeStyle(Color.white.opacity(0.16)))
+                    .frame(width: 52, height: 52)
+                    .overlay {
+                        Circle()
+                            .strokeBorder(Color.white.opacity(active ? 0.28 : 0.10), lineWidth: 0.8)
+                    }
+                    .shadow(color: active ? AppTheme.accent.opacity(0.45) : .clear, radius: 12, y: 3)
 
-            Image(systemName: "headphones")
-                .font(.system(size: 21, weight: .medium))
-                .foregroundStyle(activeTint)
-                .frame(width: 44, height: 44)
-                .accessibilityHidden(true)
-                .overlay {
-                    AirPlayButton(activeTint: UIColor(activeTint))
-                        .frame(width: 44, height: 44)
-                        .opacity(0.02)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("AirPlay")
-                        .accessibilityHint("Choose speakers, headphones, or AirPlay devices")
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityIdentifier("now-playing-airplay")
+                Group {
+                    if speaking {
+                        DJVoiceSpeakingIndicator()
+                            .scaleEffect(1.15)
+                    } else if djSession.isGenerating && !djSession.isActive {
+                        ProgressView().controlSize(.small).tint(.white)
+                    } else {
+                        Image(systemName: active ? "waveform" : "sparkles")
+                            .font(.system(size: 21, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
                 }
-                .frame(maxWidth: .infinity)
-
-            hapticsButton
-                .frame(maxWidth: .infinity)
-
-            transportButton(pane == .queue ? "list.bullet.rectangle.fill" : "list.bullet", size: 21,
-                            label: pane == .queue ? "Now Playing" : "Queue",
-                            id: "now-playing-queue", tint: pane == .queue ? activeTint : .white) {
-                pane = pane == .queue ? .cover : .queue
             }
-            .frame(maxWidth: .infinity)
+            .frame(width: 58, height: 58)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(PlayerPressButtonStyle())
+        .accessibilityLabel("DJ")
+        .accessibilityValue(djSession.isActive ? Text(String(localized: "On")) : Text(String(localized: "Off")))
+        .accessibilityHint(djSession.isActive ? Text("Opens the DJ controls") : Text("Starts a DJ session"))
+        .accessibilityIdentifier("now-playing-dj")
+    }
+
+    private var volumeButton: some View {
+        transportButton("speaker.wave.2", size: 20, label: "Volume", id: "now-playing-volume") {
+            activeSheet = .volume
+        }
+    }
+
+    private var trackInfoButton: some View {
+        transportButton("waveform.path.ecg", size: 20, label: "Track Info", id: "now-playing-info") {
+            activeSheet = .trackInfo
+        }
+    }
+
+    private var bottomBar: some View {
+        LiquidGlassContainer(spacing: 0) {
+            HStack(spacing: 0) {
+                airPlayControl
+                    .frame(maxWidth: .infinity)
+
+                hapticsButton
+                    .frame(maxWidth: .infinity)
+
+                djButton
+
+                volumeButton
+                    .frame(maxWidth: .infinity)
+
+                trackInfoButton
+                    .frame(maxWidth: .infinity)
+            }
+            .padding(.horizontal, AppSpacing.xs)
+            .padding(.vertical, 4)
+            .liquidGlass(in: Capsule())
+        }
+    }
+
+    private var airPlayControl: some View {
+        Image(systemName: "headphones")
+            .font(.system(size: 20, weight: .medium))
+            .foregroundStyle(activeTint)
+            .frame(width: 44, height: 44)
+            .accessibilityHidden(true)
+            .overlay {
+                AirPlayButton(activeTint: UIColor(activeTint))
+                    .frame(width: 44, height: 44)
+                    .opacity(0.02)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("AirPlay")
+                    .accessibilityHint("Choose speakers, headphones, or AirPlay devices")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityIdentifier("now-playing-airplay")
+            }
     }
 }
 

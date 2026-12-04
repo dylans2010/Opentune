@@ -598,6 +598,19 @@ final class DJSession: ObservableObject {
             if plan.usesCatalog {
                 candidates += await catalogCandidates(for: plan)
             }
+            let kitRecommendations = await UserMusicRecommendationManager.shared.djRecommendations(
+                seed: after ?? current,
+                excluding: exclude,
+                limit: DJEngine.batchSize * 2
+            )
+            candidates += kitRecommendations.enumerated().map { index, recommendation in
+                CatalogCandidate(
+                    song: recommendation.song,
+                    source: .search(query: direction.title),
+                    rank: index,
+                    poolSize: kitRecommendations.count
+                )
+            }
         } else {
             candidates = candidates.filter { $0.song.isLocalTrack || downloaded.contains($0.song.videoId) }
         }

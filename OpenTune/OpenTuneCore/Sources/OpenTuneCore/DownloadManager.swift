@@ -1273,7 +1273,7 @@ public actor DownloadManager {
     /// (foreground fetcher and background session).
     private func enqueueLyricsPreparation(for song: Song) {
         Task {
-            await LyricsTranslationManager.shared.enqueuePreparation(for: [song], priority: .downloaded)
+            await LyricsTranslationManager.shared.enqueueDownloadedPreparation(for: song)
         }
     }
 
