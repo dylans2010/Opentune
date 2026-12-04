@@ -2,8 +2,9 @@
 
 - iOS app (SwiftUI) in `OpenTune/OpenTune`, widget extension in `OpenTune/OpenTuneWidgets`,
   code shared by both in `OpenTune/Shared`, Foundation-only core package in `OpenTune/OpenTuneCore`.
-- The Xcode project is generated, never committed: `cd OpenTune && xcodegen generate`
-  (re-run after adding or removing files).
+- XcodeGen source of truth is `OpenTune/project.yml`; the generated `OpenTune/OpenTune.xcodeproj`
+  is tracked for device-signing builds. Run `cd OpenTune && xcodegen generate` after adding or
+  removing files, review the generated project metadata, and keep `xcuserdata` out of commits.
 - Swift 6 language mode everywhere; keep the build free of warnings.
 
 ## Verify
