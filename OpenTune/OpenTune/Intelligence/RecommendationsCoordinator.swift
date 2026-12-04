@@ -44,8 +44,14 @@ public final class RecommendationsCoordinator: ObservableObject {
     /// registers the default engine set (five Swift engines plus the
     /// native C taste engine) with the system. The built-in catalog
     /// engine is registered by `MusicRecommendationsSystem` itself.
-    public func start(library: Library) {
+    func start(library: Library) {
         start()
+        // RecommendationKit's application integration boundary. The
+        // package learns from the same listening event bus and serves
+        // recommendations through `UserMusicRecommendationManager`.
+        Task { @MainActor in
+            UserMusicRecommendationManager.shared.start(library: library)
+        }
         let store = library.intelligenceStore
         Task {
             await MusicRecommendationsSystem.shared.attach(store: store)

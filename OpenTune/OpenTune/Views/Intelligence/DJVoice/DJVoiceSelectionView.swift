@@ -56,13 +56,13 @@ struct DJVoiceSelectionView: View {
 
     var body: some View {
         List {
-            if !favorites.isEmpty && query.isEmpty && languageFilter.isEmpty && accentFilter.isEmpty {
+            if !favorites.isEmpty && query.isEmpty && languageFilter.isEmpty && accentFilter == nil {
                 Section("Favorites") {
                     ForEach(favorites) { entry in voiceRow(entry) }
                 }
             }
 
-            if !recentlyUsed.isEmpty && query.isEmpty && languageFilter.isEmpty && accentFilter.isEmpty {
+            if !recentlyUsed.isEmpty && query.isEmpty && languageFilter.isEmpty && accentFilter == nil {
                 Section("Recently Used") {
                     ForEach(recentlyUsed) { entry in voiceRow(entry) }
                 }
@@ -113,7 +113,7 @@ struct DJVoiceSelectionView: View {
         let isSelected = profileManager.activeProfile.voiceId == entry.id
         let isFavorite = profileManager.favoriteVoiceIds.contains(entry.id)
         let isPreviewing = coordinator.voiceState == .speaking && isSelected
-        HStack(spacing: AppSpacing.sm) {
+        return HStack(spacing: AppSpacing.sm) {
             Button {
                 select(entry)
             } label: {
@@ -154,7 +154,7 @@ struct DJVoiceSelectionView: View {
 
             Button {
                 select(entry)
-                Task { await coordinator.preview(DJVoiceScriptGenerator.defaultPreviewScript(language: entry.language)) }
+                Task { await coordinator.preview(text: DJVoiceScriptGenerator.defaultPreviewScript(language: entry.language)) }
             } label: {
                 Image(systemName: isPreviewing ? "stop.fill" : "play.fill")
                     .frame(width: 44, height: 44)

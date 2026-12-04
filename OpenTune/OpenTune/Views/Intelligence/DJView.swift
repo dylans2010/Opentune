@@ -160,7 +160,7 @@ struct DJView: View {
                     .buttonBorderShape(.capsule)
                 } else {
                     Button {
-                        Task { await voiceCoordinator.preview(DJVoiceScriptGenerator.defaultPreviewScript(language: voiceProfileManager.activeProfile.language)) }
+                        Task { await voiceCoordinator.preview(text: DJVoiceScriptGenerator.defaultPreviewScript(language: voiceProfileManager.activeProfile.language)) }
                     } label: {
                         Label("Quick Preview", systemImage: "play.fill")
                             .font(.caption.weight(.semibold))

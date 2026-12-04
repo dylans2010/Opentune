@@ -53,7 +53,7 @@ private let djVoiceAll54: [(id: String, language: String, gender: DJVoiceGender)
     ("zm_yunxia", "zh-CN", .male), ("zm_yunyang", "zh-CN", .male),
 ]
 
-@Test func djVoiceCatalogHasAll54VoicesWithUniqueIds() {
+@Test func djVoiceCatalogHasAll54VoicesWithUniqueIds() throws {
     #expect(djVoiceAll54.count == 54)
     #expect(Set(djVoiceAll54.map(\.id)).count == 54)
     #expect(DJVoiceCatalog.expectedVoiceCount == 54)
@@ -64,7 +64,7 @@ private let djVoiceAll54: [(id: String, language: String, gender: DJVoiceGender)
     #expect(DJVoiceCatalog.all.map(\.id) == DJVoiceCatalog.voiceIds)
 }
 
-@Test func djVoiceCatalogCoversEveryLanguageGroup() {
+@Test func djVoiceCatalogCoversEveryLanguageGroup() throws {
     let counts = Dictionary(grouping: DJVoiceCatalog.all, by: \.language).mapValues(\.count)
     #expect(counts == [
         "en-US": 20, "en-GB": 8, "es-ES": 3, "fr-FR": 1, "hi-IN": 4,
@@ -77,16 +77,16 @@ private let djVoiceAll54: [(id: String, language: String, gender: DJVoiceGender)
     #expect(DJVoiceCatalog.voices(forLanguage: "xx-YY").isEmpty)
 }
 
-@Test func djVoiceEveryVoiceIsSynthesizableInV1() {
+@Test func djVoiceEveryVoiceIsSynthesizableInV1() throws {
     // Full multilingual catalog from day one (Dylan, 2026-12-03): no language
     // is gated behind a later release, so every entry must be synthesizable.
-    #expect(DJVoiceCatalog.all.allSatisfy(\.isSynthesizableInV1))
+    #expect(DJVoiceCatalog.all.allSatisfy { $0.isSynthesizableInV1 })
     for expected in djVoiceAll54 {
         #expect(DJVoiceCatalog.entry(for: expected.id)?.isSynthesizableInV1 == true)
     }
 }
 
-@Test func djVoiceLanguageAndGenderDeriveFromIdPrefix() {
+@Test func djVoiceLanguageAndGenderDeriveFromIdPrefix() throws {
     for expected in djVoiceAll54 {
         let entry = try #require(DJVoiceCatalog.entry(for: expected.id))
         #expect(entry.language == expected.language, "Voice \(expected.id) should be \(expected.language)")
@@ -94,7 +94,7 @@ private let djVoiceAll54: [(id: String, language: String, gender: DJVoiceGender)
     }
 }
 
-@Test func djVoiceAccentDerivesFromIdPrefixForEnglishOnly() {
+@Test func djVoiceAccentDerivesFromIdPrefixForEnglishOnly() throws {
     for expected in djVoiceAll54 {
         let entry = try #require(DJVoiceCatalog.entry(for: expected.id))
         switch expected.language {
@@ -109,14 +109,14 @@ private let djVoiceAll54: [(id: String, language: String, gender: DJVoiceGender)
     #expect(!DJVoiceCatalog.contains(id: "xx_nope"))
 }
 
-@Test func djVoiceGenderBalanceMatchesTheVoicePack() {
+@Test func djVoiceGenderBalanceMatchesTheVoicePack() throws {
     #expect(DJVoiceCatalog.voices(forGender: .female).count == 29)
     #expect(DJVoiceCatalog.voices(forGender: .male).count == 25)
     #expect(DJVoiceCatalog.voices(forLanguage: "en-US", gender: .female).count == 11)
     #expect(DJVoiceCatalog.voices(forLanguage: "en-US", gender: .male).count == 9)
 }
 
-@Test func djVoiceDefaultVoiceIsAfHeartAndSynthesizable() {
+@Test func djVoiceDefaultVoiceIsAfHeartAndSynthesizable() throws {
     #expect(DJVoiceCatalog.defaultVoiceId == "af_heart")
     let entry = try #require(DJVoiceCatalog.entry(for: DJVoiceCatalog.defaultVoiceId))
     #expect(entry.id == "af_heart")
@@ -127,7 +127,7 @@ private let djVoiceAll54: [(id: String, language: String, gender: DJVoiceGender)
     #expect(entry.isSynthesizableInV1)
 }
 
-@Test func djVoiceCatalogLookupReturnsNilForUnknownIds() {
+@Test func djVoiceCatalogLookupReturnsNilForUnknownIds() throws {
     #expect(DJVoiceCatalog.entry(for: "xx_unknown") == nil)
     #expect(DJVoiceCatalog.entry(for: "") == nil)
     #expect(DJVoiceCatalog.entry(for: "af_heart2") == nil)
@@ -137,7 +137,7 @@ private let djVoiceAll54: [(id: String, language: String, gender: DJVoiceGender)
     #expect(DJVoiceCatalog.entry(for: "zm_yunyang") != nil)
 }
 
-@Test func djVoiceCatalogEntryInitDerivesFieldsAndRejectsMalformedIds() {
+@Test func djVoiceCatalogEntryInitDerivesFieldsAndRejectsMalformedIds() throws {
     let entry = try #require(DJVoiceCatalogEntry(id: "jf_nezumi"))
     #expect(entry.displayName == "Nezumi")
     #expect(entry.language == "ja-JP")
@@ -154,7 +154,7 @@ private let djVoiceAll54: [(id: String, language: String, gender: DJVoiceGender)
     #expect(DJVoiceCatalogEntry(id: "zz_unknown") == nil)
 }
 
-@Test func djVoiceCatalogAvailabilityReflectsModelDownloadState() {
+@Test func djVoiceCatalogAvailabilityReflectsModelDownloadState() throws {
     // The model is an optional on-demand download, so catalog entries start
     // out requiring it; availability is install state, never language.
     for entry in DJVoiceCatalog.all {
@@ -164,7 +164,7 @@ private let djVoiceAll54: [(id: String, language: String, gender: DJVoiceGender)
     }
 }
 
-@Test func djVoiceCatalogDisplayNamesNeverNameTheModel() {
+@Test func djVoiceCatalogDisplayNamesNeverNameTheModel() throws {
     // Dylan's decision (2026-12-03): no user-facing string may contain the
     // model name. Catalog display names are UI strings, so none may contain
     // "Kokoro" (or any other model name) in any casing.
@@ -173,18 +173,18 @@ private let djVoiceAll54: [(id: String, language: String, gender: DJVoiceGender)
         #expect(!entry.displayName.localizedCaseInsensitiveContains("kokoro"), "Display name for \(entry.id) must not name the model")
     }
     for language in DJVoiceCatalog.languages {
-        let name = DJVoiceCatalog.languageDisplayName(for: language)
+        let name = DJVoiceCatalogEntry.languageDisplayName(for: language)
         #expect(!name.isEmpty)
         #expect(!name.localizedCaseInsensitiveContains("kokoro"))
     }
-    #expect(DJVoiceCatalog.languageDisplayName(for: "en-US") == "English (US)")
-    #expect(DJVoiceCatalog.languageDisplayName(for: "en-GB") == "English (UK)")
-    #expect(DJVoiceCatalog.languageDisplayName(for: "es-ES") == "Spanish")
-    #expect(DJVoiceCatalog.languageDisplayName(for: "pt-BR") == "Portuguese (Brazil)")
-    #expect(DJVoiceCatalog.languageDisplayName(for: "zh-CN") == "Mandarin")
+    #expect(DJVoiceCatalogEntry.languageDisplayName(for: "en-US") == "English (US)")
+    #expect(DJVoiceCatalogEntry.languageDisplayName(for: "en-GB") == "English (UK)")
+    #expect(DJVoiceCatalogEntry.languageDisplayName(for: "es-ES") == "Spanish")
+    #expect(DJVoiceCatalogEntry.languageDisplayName(for: "pt-BR") == "Portuguese (Brazil)")
+    #expect(DJVoiceCatalogEntry.languageDisplayName(for: "zh-CN") == "Mandarin")
 }
 
-@Test func djVoiceCatalogSearchMatchesNameAndId() {
+@Test func djVoiceCatalogSearchMatchesNameAndId() throws {
     #expect(DJVoiceCatalog.search("") == DJVoiceCatalog.all)
     #expect(DJVoiceCatalog.search("   ") == DJVoiceCatalog.all)
     #expect(DJVoiceCatalog.search("heart").map(\.id) == ["af_heart"])

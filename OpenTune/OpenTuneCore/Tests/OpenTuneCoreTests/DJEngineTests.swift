@@ -41,7 +41,7 @@ private actor DJFakeCatalog: RecommendationCatalogSource {
     }
 }
 
-@Test func djParsesTheExampleInstructions() {
+@Test func djParsesTheExampleInstructions() throws {
     let energetic = DJIntentParser.parse("Play something energetic")
     #expect(energetic.action == .steer)
     #expect(energetic.mood == .energy)
@@ -71,7 +71,7 @@ private actor DJFakeCatalog: RecommendationCatalogSource {
     #expect(different.genres.isEmpty && different.terms.isEmpty)
 }
 
-@Test func djParsesGenresDecadesArtistsAndLeavesUnknownTermsForSearch() {
+@Test func djParsesGenresDecadesArtistsAndLeavesUnknownTermsForSearch() throws {
     let rock = DJIntentParser.parse("some 80s rock for the gym")
     #expect(rock.genres == ["Rock"])
     #expect(rock.decade == 1980)
@@ -101,7 +101,7 @@ private actor DJFakeCatalog: RecommendationCatalogSource {
     #expect(DJIntentParser.decade(from: "cats") == nil)
 }
 
-@Test func djDirectionsDescribeWhatWillActuallyHappen() {
+@Test func djDirectionsDescribeWhatWillActuallyHappen() throws {
     var memory = MusicMemorySnapshot()
     let usual = djSong("u", artist: "Usual Artist", genre: "Pop")
     for index in 0..<5 { memory.record(djSession(usual, at: djNow.addingTimeInterval(-Double(index + 1) * 86_400))) }
@@ -149,7 +149,7 @@ private actor DJFakeCatalog: RecommendationCatalogSource {
     #expect(modelled.usedModel)
 }
 
-@Test func djModelPlanIsOnlyEverASearchPlan() {
+@Test func djModelPlanIsOnlyEverASearchPlan() throws {
     let plan = DJModelPlan.parse("""
     TITLE: Rainy Jazz
     QUERY: rainy day jazz
@@ -164,7 +164,7 @@ private actor DJFakeCatalog: RecommendationCatalogSource {
     #expect(DJModelPlan.parse("TITLE: Only A Title") == nil)
 }
 
-@Test func djLibraryCandidatesHonourTheDirection() {
+@Test func djLibraryCandidatesHonourTheDirection() throws {
     var memory = MusicMemorySnapshot()
     let old = djSong("old", artist: "Old", genre: "Latin")
     let recent = djSong("recent", artist: "Recent", genre: "Latin")
@@ -189,7 +189,7 @@ private actor DJFakeCatalog: RecommendationCatalogSource {
     #expect(DJEngine.libraryCandidates(for: discover, library: library, memory: memory, now: djNow).isEmpty)
 }
 
-@Test func djSelectionIsDiverseExcludesAndExplainsTruthfully() {
+@Test func djSelectionIsDiverseExcludesAndExplainsTruthfully() throws {
     var memory = MusicMemorySnapshot()
     let seed = djSong("seed", artist: "Seed Artist")
     let liked = djSong("liked", artist: "Liked Artist")
@@ -250,7 +250,7 @@ private actor DJFakeCatalog: RecommendationCatalogSource {
     #expect(unheardPicks.first?.reason.text == "Not played in 7 weeks")
 }
 
-@Test func djSelectionAvoidsArtistsAndAdaptsToSessionSignals() {
+@Test func djSelectionAvoidsArtistsAndAdaptsToSessionSignals() throws {
     let current = djSong("now", artist: "Current Artist", genre: "Rock")
     let direction = DJEngine.direction(for: DJIntentParser.parse("something completely different"), current: current, memory: .empty)
     var candidates = (0..<6).map { CatalogCandidate(song: djSong("jazz\($0)", artist: "Jazz \($0)", genre: "Jazz"), source: .search(query: "Jazz essentials"), rank: $0, poolSize: 8) }
@@ -267,7 +267,7 @@ private actor DJFakeCatalog: RecommendationCatalogSource {
     #expect(Set(picks.map(\.id)) == ["jazz2", "jazz3", "jazz4", "jazz5"])
 }
 
-@Test func djSequencingPrefersTempoCompatibleNeighbours() {
+@Test func djSequencingPrefersTempoCompatibleNeighbours() throws {
     let current = djSong("current", artist: "Current")
     let close = djSong("close", artist: "Close")
     let jump = djSong("jump", artist: "Jump")
@@ -302,7 +302,7 @@ private actor DJFakeCatalog: RecommendationCatalogSource {
     #expect(decoded.confidence == 0.5)
 }
 
-@Test func djEveryListeningModeProducesAGroundedDirection() {
+@Test func djEveryListeningModeProducesAGroundedDirection() throws {
     #expect(DJListeningMode.allCases.count == 13)
     let current = djSong("current", artist: "Current", genre: "Rock", year: 1999)
     let intent = DJIntentParser.parse("something energetic")
@@ -336,7 +336,7 @@ private actor DJFakeCatalog: RecommendationCatalogSource {
     #expect(nothing.isEmpty)
 }
 
-@Test func djDiscoverRotatesQueriesAndSteerFindsLibrarySeeds() {
+@Test func djDiscoverRotatesQueriesAndSteerFindsLibrarySeeds() throws {
     var memory = MusicMemorySnapshot()
     for (idx, artist) in ["Artist A", "Artist B", "Artist C", "Artist D"].enumerated() {
         let song = djSong("s\(idx)", artist: artist, genre: idx < 2 ? "Indie" : "Jazz")
@@ -356,7 +356,7 @@ private actor DJFakeCatalog: RecommendationCatalogSource {
     #expect(plan.radioSeeds == [rockSong])
 }
 
-@Test func djSelectScoresRelevanceSkipsVariantsAndDedupesCanonical() {
+@Test func djSelectScoresRelevanceSkipsVariantsAndDedupesCanonical() throws {
     var memory = MusicMemorySnapshot()
     let loyal = djSong("loyal", artist: "Loyal Artist", genre: "Indie")
     let skipped = djSong("skipped", artist: "Skipped Artist", genre: "Indie")
@@ -404,7 +404,7 @@ private actor DJFakeCatalog: RecommendationCatalogSource {
     }
 }
 
-@Test func djSelectAndSequencerRespectContinuityAndArtistSpacing() {
+@Test func djSelectAndSequencerRespectContinuityAndArtistSpacing() throws {
     let anchor = djSong("anchor", artist: "Anchor")
     let matching = djSong("match", artist: "Match Artist")
     let mismatch = djSong("mismatch", artist: "Mismatch Artist")

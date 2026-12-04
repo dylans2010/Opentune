@@ -40,7 +40,7 @@ private struct StubCatalogSource: RecommendationCatalogSource {
 }
 
 private func testSong(_ id: String, artist: String = "Artist", genre: String? = nil, title: String? = nil) -> Song {
-    Song(videoId: id, title: title ?? "Title \(id)", artist: artist, genre: genre, durationText: "3:00")
+    Song(videoId: id, title: title ?? "Title \(id)", artist: artist, durationText: "3:00", genre: genre)
 }
 
 private func testContext(seed: Song, playlist: [Song] = [], excluded: Set<String> = []) -> RecommendationContext {

@@ -64,8 +64,8 @@ struct DJVoiceImportExportTests {
     @Test func djVoiceImportRoundTripsAProfile() throws {
         let manager = DJVoiceProfileManager()
         let profile = DJVoiceProfile(
-            name: "Round Trip", voiceId: "am_fenrir", speechRate: 1.25,
-            customInstructions: "Keep it warm."
+            name: "Round Trip", voiceId: "am_fenrir",
+            customInstructions: "Keep it warm.", speechRate: 1.25
         )
         let stored = manager.createProfile(named: "Round Trip", basedOn: profile)
         let imported = try manager.importProfile(manager.exportProfile(stored.id))

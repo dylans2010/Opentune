@@ -111,7 +111,7 @@ private func nativeTasteMemory(now: Date) -> MusicMemorySnapshot {
 
 @Test func cNativeRankingOrdersLikedAboveSkipped() {
     let features = [
-        nativeCandidate(artistAffinity: 0.8, liked: 1, artistId: 1, seedArtistMatch: 1),
+        nativeCandidate(artistAffinity: 0.8, liked: 1, seedArtistMatch: 1, artistId: 1),
         nativeCandidate(artistAffinity: 0.8, skip: 1.0, artistId: 2),
         nativeCandidate(artistAffinity: 0.7, artistId: 1),
         nativeCandidate(artistAffinity: 0.6, artistId: 3),

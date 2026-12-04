@@ -55,6 +55,145 @@ struct DJVoiceProfilesView: View {
 
             Section("Profiles") {
                 ForEach(profileManager.profiles) { profile in
+                    profileRow(profile)
+                }
+            }
+
+            Section("Import & Export") {
+                Button {
+                    do {
+                        exportDocument = DJVoiceProfileDocument(data: try profileManager.exportProfile(profileManager.activeProfile.id))
+                        exportName = "\(profileManager.activeProfile.name)-dj-voice"
+                        showExporter = true
+                    } catch {
+                        exportError = error.localizedDescription
+                    }
+                } label: {
+                    Label("Export Active Profile", systemImage: "square.and.arrow.up")
+                }
+                Button {
+                    showImporter = true
+                } label: {
+                    Label("Import Profile", systemImage: "square.and.arrow.down")
+                }
+            } footer: {
+                Text("Profiles are versioned JSON. Importing a profile whose voice is not available offers a replacement voice.")
+            }
+
+            Section {
+                Button("Reset Active Profile to Defaults", role: .destructive) {
+                    confirmingReset = true
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("Voice Profiles")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Done") { dismiss() }
+            }
+        }
+        .alert("Rename Profile", isPresented: renamePresented) {
+            TextField("Profile name", text: $renameText)
+            Button("Rename") {
+                if let profile = renaming {
+                    let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !name.isEmpty { profileManager.renameProfile(profile.id, to: name) }
+                }
+                renaming = nil
+            }
+            Button("Cancel", role: .cancel) { renaming = nil }
+        }
+        .confirmationDialog(
+            "Delete \(pendingDelete?.name ?? "this profile")?",
+            isPresented: deletePresented,
+            presenting: pendingDelete
+        ) { profile in
+            Button("Delete Profile", role: .destructive) {
+                profileManager.deleteProfile(profile.id)
+                pendingDelete = nil
+            }
+            Button("Cancel", role: .cancel) { pendingDelete = nil }
+        } message: { _ in
+            Text("This profile is deleted. The DJ falls back to the default profile.")
+        }
+        .confirmationDialog(
+            "Reset Active Profile?",
+            isPresented: $confirmingReset,
+            titleVisibility: .visible
+        ) {
+            Button("Reset to Defaults", role: .destructive) {
+                profileManager.resetToDefaults()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The active profile's voice, personality, speech, commentary and audio settings return to their defaults.")
+        }
+        .fileImporter(
+            isPresented: $showImporter,
+            allowedContentTypes: [.json],
+            allowsMultipleSelection: false
+        ) { result in
+            guard case .success(let urls) = result, let url = urls.first else { return }
+            importProfile(from: url)
+        }
+        .fileExporter(
+            isPresented: $showExporter,
+            document: exportDocument,
+            contentType: .json,
+            defaultFilename: sanitizedFilename(exportName)
+        ) { result in
+            if case .success = result { Haptics.notification(.success) }
+        }
+        .alert("Couldn't Export Profile", isPresented: exportFailed) {
+            Button("OK", role: .cancel) { exportError = nil }
+        } message: {
+            Text(exportError ?? "The profile could not be exported.")
+        }
+        .alert("Couldn't Import Profile", isPresented: importFailed) {
+            Button("OK", role: .cancel) { importError = nil }
+        } message: {
+            Text(importError ?? "The file could not be read as a DJ voice profile.")
+        }
+        .alert("Voice Not Available", isPresented: unknownVoicePresented) {
+            if let fallbackVoice {
+                Button("Use \(fallbackVoice.displayName)") {
+                    applyFallbackVoice()
+                }
+            }
+            Button("Cancel", role: .cancel) { unknownVoiceImport = nil }
+        } message: {
+            Text("The imported profile uses a voice that is not available in this version of OpenTune. Import it with a replacement voice instead, or cancel.")
+        }
+    }
+
+
+    // The alert/dialog presentation bindings live here so the body's
+    // modifier chain stays small enough to type-check quickly.
+    private var renamePresented: Binding<Bool> {
+        Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })
+    }
+
+    private var deletePresented: Binding<Bool> {
+        Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })
+    }
+
+    private var exportFailed: Binding<Bool> {
+        Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })
+    }
+
+    private var importFailed: Binding<Bool> {
+        Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })
+    }
+
+    private var unknownVoicePresented: Binding<Bool> {
+        Binding(get: { unknownVoiceImport != nil }, set: { if !$0 { unknownVoiceImport = nil } })
+    }
+
+    // Extracted from the Sections body: keeping this row in its own
+    // ViewBuilder function keeps the list body type-checkable.
+    private func profileRow(_ profile: DJVoiceProfile) -> some View {
                     HStack(spacing: AppSpacing.sm) {
                         Button {
                             profileManager.selectProfile(profile.id)
@@ -105,131 +244,6 @@ struct DJVoiceProfilesView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("Options for \(profile.name)")
                     }
-                }
-            }
-
-            Section("Import & Export") {
-                Button {
-                    do {
-                        exportDocument = DJVoiceProfileDocument(data: try profileManager.exportProfile(profileManager.activeProfile.id))
-                        exportName = "\(profileManager.activeProfile.name)-dj-voice"
-                        showExporter = true
-                    } catch {
-                        exportError = error.localizedDescription
-                    }
-                } label: {
-                    Label("Export Active Profile", systemImage: "square.and.arrow.up")
-                }
-                Button {
-                    showImporter = true
-                } label: {
-                    Label("Import Profile", systemImage: "square.and.arrow.down")
-                }
-            } footer: {
-                Text("Profiles are versioned JSON. Importing a profile whose voice is not available offers a replacement voice.")
-            }
-
-            Section {
-                Button("Reset Active Profile to Defaults", role: .destructive) {
-                    confirmingReset = true
-                }
-            }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle("Voice Profiles")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Done") { dismiss() }
-            }
-        }
-        .alert("Rename Profile", isPresented: Binding(
-            get: { renaming != nil },
-            set: { if !$0 { renaming = nil } }
-        )) {
-            TextField("Profile name", text: $renameText)
-            Button("Rename") {
-                if let profile = renaming {
-                    let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !name.isEmpty { profileManager.renameProfile(profile.id, to: name) }
-                }
-                renaming = nil
-            }
-            Button("Cancel", role: .cancel) { renaming = nil }
-        }
-        .confirmationDialog(
-            "Delete \(pendingDelete?.name ?? "this profile")?",
-            isPresented: Binding(
-                get: { pendingDelete != nil },
-                set: { if !$0 { pendingDelete = nil } }
-            ),
-            presenting: pendingDelete
-        ) { profile in
-            Button("Delete Profile", role: .destructive) {
-                profileManager.deleteProfile(profile.id)
-                pendingDelete = nil
-            }
-            Button("Cancel", role: .cancel) { pendingDelete = nil }
-        } message: {
-            Text("This profile is deleted. The DJ falls back to the default profile.")
-        }
-        .confirmationDialog(
-            "Reset Active Profile?",
-            isPresented: $confirmingReset,
-            titleVisibility: .visible
-        ) {
-            Button("Reset to Defaults", role: .destructive) {
-                profileManager.resetToDefaults()
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The active profile's voice, personality, speech, commentary and audio settings return to their defaults.")
-        }
-        .fileImporter(
-            isPresented: $showImporter,
-            allowedContentTypes: [.json],
-            allowsMultipleSelection: false
-        ) { result in
-            guard case .success(let urls) = result, let url = urls.first else { return }
-            importProfile(from: url)
-        }
-        .fileExporter(
-            isPresented: $showExporter,
-            document: exportDocument,
-            contentType: .json,
-            defaultFilename: sanitizedFilename(exportName)
-        ) { result in
-            if case .success = result { Haptics.notification(.success) }
-        }
-        .alert("Couldn't Export Profile", isPresented: Binding(
-            get: { exportError != nil },
-            set: { if !$0 { exportError = nil } }
-        )) {
-            Button("OK", role: .cancel) { exportError = nil }
-        } message: {
-            Text(exportError ?? "The profile could not be exported.")
-        }
-        .alert("Couldn't Import Profile", isPresented: Binding(
-            get: { importError != nil },
-            set: { if !$0 { importError = nil } }
-        )) {
-            Button("OK", role: .cancel) { importError = nil }
-        } message: {
-            Text(importError ?? "The file could not be read as a DJ voice profile.")
-        }
-        .alert("Voice Not Available", isPresented: Binding(
-            get: { unknownVoiceImport != nil },
-            set: { if !$0 { unknownVoiceImport = nil } }
-        )) {
-            if let fallbackVoice {
-                Button("Use \(fallbackVoice.displayName)") {
-                    applyFallbackVoice()
-                }
-            }
-            Button("Cancel", role: .cancel) { unknownVoiceImport = nil }
-        } message: {
-            Text("The imported profile uses a voice that is not available in this version of OpenTune. Import it with a replacement voice instead, or cancel.")
-        }
     }
 
     private func profileSummary(_ profile: DJVoiceProfile) -> String {

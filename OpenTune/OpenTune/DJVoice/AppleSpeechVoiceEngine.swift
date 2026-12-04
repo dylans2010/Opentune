@@ -35,13 +35,13 @@ final class AppleSpeechVoiceEngine: DJVoiceEngine, @unchecked Sendable {
         let utterance = AVSpeechUtterance(string: trimmed)
         utterance.voice = voice
         utterance.rate = Float(min(max(0.5 * request.speechRate, 0.0), 1.0))
-        let renderer = AppleSpeechRenderer()
+        let renderer = await MainActor.run { AppleSpeechRenderer() }
         setCurrentRenderer(renderer)
         do {
-            let buffers = try await renderer.render(utterance: utterance)
+            let rendered = try await renderer.render(utterance: utterance)
             clearCurrentRenderer(renderer)
             if isCancelled() || Task.isCancelled { throw DJVoiceError.cancelled }
-            let (samples, sampleRate) = try Self.floatSamples(from: buffers)
+            let (samples, sampleRate) = try Self.floatSamples(from: rendered.buffers)
             guard !samples.isEmpty else {
                 throw DJVoiceError.generationFailed("The system voice produced no audio.")
             }
@@ -88,7 +88,7 @@ final class AppleSpeechVoiceEngine: DJVoiceEngine, @unchecked Sendable {
         voices.max(by: { qualityRank($0.quality) < qualityRank($1.quality) })
     }
 
-    private static func qualityRank(_ quality: AVSpeechSynthesisVoice.Quality) -> Int {
+    private static func qualityRank(_ quality: AVSpeechSynthesisVoiceQuality) -> Int {
         switch quality {
         case .premium: return 3
         case .enhanced: return 2
@@ -190,19 +190,32 @@ final class AppleSpeechVoiceEngine: DJVoiceEngine, @unchecked Sendable {
 // main queue, so the synthesizer and its delegate live on a small
 // `@MainActor` helper. The engine itself never runs on the main actor.
 
+private struct UncheckedSendableBuffer: @unchecked Sendable {
+    let buffer: AVAudioBuffer
+    init(_ buffer: AVAudioBuffer) { self.buffer = buffer }
+}
+
+/// `AVAudioPCMBuffer` is thread-safe once rendered, so the rendered
+/// buffers can cross from the main-actor render bridge back to the
+/// engine's background task.
+private struct RenderedSpeechBuffers: @unchecked Sendable {
+    let buffers: [AVAudioPCMBuffer]
+}
+
 @MainActor
-private final class AppleSpeechRenderer: NSObject, AVSpeechSynthesizerDelegate {
+private final class AppleSpeechRenderer: NSObject, @preconcurrency AVSpeechSynthesizerDelegate {
     private let synthesizer = AVSpeechSynthesizer()
     private var buffers: [AVAudioPCMBuffer] = []
-    private var continuation: CheckedContinuation<[AVAudioPCMBuffer], Error>?
+    private var continuation: CheckedContinuation<RenderedSpeechBuffers, Error>?
 
-    func render(utterance: AVSpeechUtterance) async throws -> [AVAudioPCMBuffer] {
+    func render(utterance: AVSpeechUtterance) async throws -> RenderedSpeechBuffers {
         buffers = []
         return try await withCheckedThrowingContinuation { continuation in
             self.continuation = continuation
             synthesizer.delegate = self
             synthesizer.write(utterance) { [weak self] buffer in
-                Task { @MainActor [weak self] in self?.append(buffer) }
+                let box = UncheckedSendableBuffer(buffer)
+                Task { @MainActor [weak self] in self?.append(box.buffer) }
             }
         }
     }
@@ -219,7 +232,7 @@ private final class AppleSpeechRenderer: NSObject, AVSpeechSynthesizerDelegate {
     func speechSynthesizer(
         _ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance
     ) {
-        continuation?.resume(returning: buffers)
+        continuation?.resume(returning: RenderedSpeechBuffers(buffers: buffers))
         continuation = nil
     }
 

@@ -31,7 +31,7 @@ import Testing
 // below asserts the brief's three cases (kokoroMLX/kokoroCoreML/appleSpeech)
 // and must be revisited if slice A lands different cases.
 
-@Test func djVoiceProfileDefaultsAreInRangeAndSane() {
+@Test func djVoiceProfileDefaultsAreInRangeAndSane() throws {
     let profile = DJVoiceProfile.default
     #expect(profile.name == "OpenTune Default")
     #expect(profile.voiceId == "af_heart")
@@ -61,7 +61,7 @@ import Testing
     #expect(DJVoiceCatalog.entry(for: profile.voiceId) != nil)
 }
 
-@Test func djVoiceProfileSpeechRateAndMixClamp() {
+@Test func djVoiceProfileSpeechRateAndMixClamp() throws {
     #expect(DJVoiceProfile(name: "T", speechRate: 9).speechRate == 2.0)
     #expect(DJVoiceProfile(name: "T", speechRate: 0.1).speechRate == 0.5)
     #expect(DJVoiceProfile(name: "T", speechRate: 1.25).speechRate == 1.25)
@@ -75,7 +75,7 @@ import Testing
     #expect(DJVoiceProfile(name: "T", restoreDuration: 0).restoreDuration == 0.5)
 }
 
-@Test func djVoiceProcessingConfigClampsEveryField() {
+@Test func djVoiceProcessingConfigClampsEveryField() throws {
     let wild = DJVoiceProcessingConfig(
         pitchSemitones: 24, gainDb: -40, eqLowDb: 99, eqMidDb: -99, eqHighDb: 13,
         compressionRatio: 100, reverbMix: 2
@@ -93,7 +93,7 @@ import Testing
     #expect(DJVoiceProcessingConfig.default.compressionRatio == 2)
 }
 
-@Test func djVoiceProfileUnknownVoiceFallsBackToDefaultAndLanguageFollowsVoice() {
+@Test func djVoiceProfileUnknownVoiceFallsBackToDefaultAndLanguageFollowsVoice() throws {
     let fallback = DJVoiceProfile(name: "Bad Voice", voiceId: "xx_nope")
     #expect(fallback.voiceId == "af_heart")
     #expect(fallback.language == "en-US")
@@ -104,7 +104,7 @@ import Testing
     #expect(DJVoiceProfile(name: "  Padded  ", voiceId: "af_heart").name == "Padded")
 }
 
-@Test func djVoiceProfileCustomInstructionsTruncateAt1000Chars() {
+@Test func djVoiceProfileCustomInstructionsTruncateAt1000Chars() throws {
     let long = String(repeating: "a", count: 1_500)
     let profile = DJVoiceProfile(name: "T", customInstructions: long)
     #expect(profile.customInstructions.count == 1_000)
@@ -161,7 +161,7 @@ import Testing
     // direct unit test — it is a Mac-gate/manual check.
 }
 
-@Test func djVoiceBuiltInPresetsAreDistinctAndValid() {
+@Test func djVoiceBuiltInPresetsAreDistinctAndValid() throws {
     let presets = DJVoiceProfile.builtInPresets
     #expect(presets.count == 8)
     #expect(Set(presets.map(\.id)).count == presets.count)
@@ -224,7 +224,7 @@ import Testing
     #expect(Set(DJVoiceEngineKind.allCases) == [.kokoroMLX, .kokoroCoreML, .appleSpeech])
 }
 
-@Test func djVoiceFeedbackAppliesActionsDurablyWithoutMutatingTheOriginal() {
+@Test func djVoiceFeedbackAppliesActionsDurablyWithoutMutatingTheOriginal() throws {
     let base = DJVoiceProfile(name: "Base")
     #expect(base.commentaryFrequency == .balanced)
     #expect(base.commentaryLength == .standard)
@@ -262,7 +262,7 @@ import Testing
     #expect(!muted.speakBeforeSongs && !muted.speakBetweenSongs && !muted.speakOverIntros)
 }
 
-@Test func djVoiceFeedbackOverlayIsSessionOnlyAndLeavesTheProfileUntouched() {
+@Test func djVoiceFeedbackOverlayIsSessionOnlyAndLeavesTheProfileUntouched() throws {
     let base = DJVoiceProfile(name: "Base")
     let overlay = DJVoiceFeedback.overlay(for: .talkLess)
     #expect(overlay.frequencyStep == -1)
@@ -292,7 +292,7 @@ import Testing
     #expect(applied.enabledCategories.contains(.songIntro))
 }
 
-@Test func djVoiceFeedbackActionTitlesAreDistinctAndNeverNameTheModel() {
+@Test func djVoiceFeedbackActionTitlesAreDistinctAndNeverNameTheModel() throws {
     #expect(DJVoiceFeedbackAction.allCases.count == 8)
     #expect(Set(DJVoiceFeedbackAction.allCases.map(\.title)).count == 8)
     for action in DJVoiceFeedbackAction.allCases {
@@ -308,7 +308,7 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct DJVoiceManagerTests {
-    @Test func djVoiceManagerDuplicateCreatesADistinctCopy() {
+    @Test func djVoiceManagerDuplicateCreatesADistinctCopy() throws {
         let manager = DJVoiceProfileManager()
         let original = manager.createProfile(named: "Original", basedOn: DJVoiceProfile(name: "Base", voiceId: "bf_emma"))
         let copy = try #require(manager.duplicateProfile(original.id))
@@ -321,7 +321,7 @@ struct DJVoiceManagerTests {
         #expect(manager.duplicateProfile(UUID()) == nil)
     }
 
-    @Test func djVoiceManagerRenameKeepsIdentityAndSettings() {
+    @Test func djVoiceManagerRenameKeepsIdentityAndSettings() throws {
         let manager = DJVoiceProfileManager()
         let profile = manager.createProfile(named: "Before", basedOn: nil)
         manager.renameProfile(profile.id, to: "After")
@@ -333,7 +333,7 @@ struct DJVoiceManagerTests {
         #expect(manager.profiles.first { $0.id == profile.id }?.name == "After", "An empty rename is a no-op")
     }
 
-    @Test func djVoiceManagerDeleteRemovesProfileAndFallsBackFromActive() {
+    @Test func djVoiceManagerDeleteRemovesProfileAndFallsBackFromActive() throws {
         let manager = DJVoiceProfileManager()
         let profile = manager.createProfile(named: "Doomed", basedOn: nil)
         manager.selectProfile(profile.id)
@@ -344,7 +344,7 @@ struct DJVoiceManagerTests {
         #expect(manager.profiles.contains { $0.id == manager.activeProfile.id })
     }
 
-    @Test func djVoiceManagerSelectSetsTheActiveProfile() {
+    @Test func djVoiceManagerSelectSetsTheActiveProfile() throws {
         let manager = DJVoiceProfileManager()
         let first = manager.createProfile(named: "First", basedOn: DJVoiceProfile(name: "A", voiceId: "af_heart"))
         let second = manager.createProfile(named: "Second", basedOn: DJVoiceProfile(name: "B", voiceId: "bm_george"))
@@ -357,7 +357,7 @@ struct DJVoiceManagerTests {
         #expect(manager.activeProfile.id == second.id, "Selecting an unknown id is a no-op")
     }
 
-    @Test func djVoiceManagerUpdateRevalidatesVoiceAndLanguage() {
+    @Test func djVoiceManagerUpdateRevalidatesVoiceAndLanguage() throws {
         let manager = DJVoiceProfileManager()
         let profile = manager.createProfile(named: "Updatable", basedOn: DJVoiceProfile(name: "A", voiceId: "af_heart"))
         manager.selectProfile(profile.id)
@@ -369,7 +369,7 @@ struct DJVoiceManagerTests {
         #expect(manager.activeProfile.language == "en-US")
     }
 
-    @Test func djVoiceManagerResetRestoresFactoryStateButKeepsVoiceChoices() {
+    @Test func djVoiceManagerResetRestoresFactoryStateButKeepsVoiceChoices() throws {
         let manager = DJVoiceProfileManager()
         let custom = manager.createProfile(named: "Custom", basedOn: DJVoiceProfile(name: "A", voiceId: "jf_nezumi"))
         manager.selectProfile(custom.id)
@@ -386,7 +386,7 @@ struct DJVoiceManagerTests {
         manager.toggleFavoriteVoice("jf_nezumi")
     }
 
-    @Test func djVoiceManagerFavoritesAreVoiceIdsAndToggle() {
+    @Test func djVoiceManagerFavoritesAreVoiceIdsAndToggle() throws {
         let manager = DJVoiceProfileManager()
         if manager.favoriteVoiceIds.contains("af_sarah") { manager.toggleFavoriteVoice("af_sarah") }
         manager.toggleFavoriteVoice("af_sarah")
@@ -397,7 +397,7 @@ struct DJVoiceManagerTests {
         #expect(!manager.favoriteVoiceIds.contains("xx_nope"), "Unknown voices cannot be favorited")
     }
 
-    @Test func djVoiceManagerRecentlyUsedIsCappedAtEightMostRecentFirstDeduped() {
+    @Test func djVoiceManagerRecentlyUsedIsCappedAtEightMostRecentFirstDeduped() throws {
         let manager = DJVoiceProfileManager()
         let voices = ["af_heart", "af_bella", "bf_emma", "bm_george", "am_adam", "am_onyx", "jf_nezumi", "zf_xiaobei", "pf_dora", "im_nicola"]
         for voiceId in voices { manager.recordVoiceUse(voiceId) }
@@ -413,7 +413,7 @@ struct DJVoiceManagerTests {
         #expect(!manager.recentlyUsedVoiceIds.contains("xx_nope"), "Unknown voices are never recorded")
     }
 
-    @Test func djVoiceModelToggleDefaultsOff() {
+    @Test func djVoiceModelToggleDefaultsOff() throws {
         // The toggle is @AppStorage("djvoice.useVoiceModel") in the DJ
         // settings views (default `= false`); there is no Core-level
         // toggle constant. This pins the OFF default through the key the
@@ -439,6 +439,6 @@ struct DJVoiceManagerTests {
             for: nil, context: .sessionIntro, profile: profile,
             memory: .empty, mode: .forYou, now: Date(timeIntervalSince1970: 1_780_318_800)
         )
-        #expect(script == nil || !script.isEmpty)
+        #expect(script == nil || !(script ?? "").isEmpty)
     }
 }

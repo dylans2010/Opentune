@@ -59,7 +59,12 @@ public struct NativeTasteEngine: MusicRecommendationEngine {
         try Task.checkCancellation()
         guard limit > 0 else { return [] }
         let now = fixedNow ?? Date()
-        let memory = memoryOverride ?? await MusicMemoryStore.shared.snapshot()
+        let memory: MusicMemorySnapshot
+        if let memoryOverride {
+            memory = memoryOverride
+        } else {
+            memory = await MusicMemoryStore.shared.snapshot()
+        }
 
         let profile = libraryStore.map { RecommendationEngine.buildTasteProfile(from: $0, now: now) }
         let candidates = await gatherCandidates(context: context, profile: profile, memory: memory)

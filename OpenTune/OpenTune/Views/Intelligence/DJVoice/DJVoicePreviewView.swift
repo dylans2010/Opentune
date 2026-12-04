@@ -231,7 +231,7 @@ struct DJVoicePreviewView: View {
         if useScenario {
             Task { await coordinator.playPreviewScenario(scenario.context) }
         } else {
-            Task { await coordinator.preview(text) }
+            Task { await coordinator.preview(text: text) }
         }
     }
 }

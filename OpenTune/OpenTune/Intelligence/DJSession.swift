@@ -440,7 +440,7 @@ final class DJSession: ObservableObject {
             isActive = true
             startedAt = Date()
             observeSession()
-            DJVoicePlaybackCoordinator.shared.sessionStarted(mode: mode)
+            DJVoicePlaybackCoordinator.shared.sessionStarted(mode: self.mode)
         }
         syncQueue()
         persistState()

@@ -143,9 +143,7 @@ final class KokoroVoiceEngine: DJVoiceEngine, @unchecked Sendable {
     // MARK: - Loading
 
     private func load(snapshot: URL) async throws -> LoadedModel {
-        lock.lock()
-        if let existing = _loadTask {
-            lock.unlock()
+        if let existing = lock.withLock({ _loadTask }) {
             return try await existing.value
         }
         // Tasks are values, so identity is tracked with a token: the
@@ -161,9 +159,18 @@ final class KokoroVoiceEngine: DJVoiceEngine, @unchecked Sendable {
                 throw error
             }
         }
-        _loadTask = task
-        _loadToken = token
-        lock.unlock()
+        let installed = lock.withLock { () -> Bool in
+            guard _loadTask == nil else { return false }
+            _loadTask = task
+            _loadToken = token
+            return true
+        }
+        if !installed {
+            task.cancel()
+            if let existing = lock.withLock({ _loadTask }) {
+                return try await existing.value
+            }
+        }
         return try await task.value
     }
 

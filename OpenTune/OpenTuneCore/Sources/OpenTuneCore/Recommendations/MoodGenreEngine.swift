@@ -35,7 +35,12 @@ public struct MoodGenreRecommendationEngine: MusicRecommendationEngine, Sendable
         try Task.checkCancellation()
         guard limit > 0 else { return [] }
         let now = fixedNow ?? Date()
-        let memory = memoryOverride ?? await MusicMemoryStore.shared.snapshot()
+        let memory: MusicMemorySnapshot
+        if let memoryOverride {
+            memory = memoryOverride
+        } else {
+            memory = await MusicMemoryStore.shared.snapshot()
+        }
 
         let hour = Calendar.current.component(.hour, from: now)
         let kind = MoodStationKind.suggested(forHour: hour)

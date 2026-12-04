@@ -214,7 +214,7 @@ struct DJCustomizeVoiceView: View {
     private var personalitySection: some View {
         Section("Personality") {
             Picker("Personality", selection: binding(\.personality)) {
-                ForEach(DJPersonality.allCases) { personality in
+                ForEach(DJPersonality.allCases, id: \.self) { personality in
                     Text(personality.title).tag(personality)
                 }
             }
@@ -298,20 +298,20 @@ struct DJCustomizeVoiceView: View {
     private var commentarySection: some View {
         Section("Commentary") {
             Picker("How Often", selection: binding(\.commentaryFrequency)) {
-                ForEach(DJCommentaryFrequency.allCases) { frequency in
+                ForEach(DJCommentaryFrequency.allCases, id: \.self) { frequency in
                     Text(frequency.title).tag(frequency)
                 }
             }
             .pickerStyle(.menu)
 
             Picker("Commentary Length", selection: binding(\.commentaryLength)) {
-                ForEach(DJCommentaryLength.allCases) { length in
+                ForEach(DJCommentaryLength.allCases, id: \.self) { length in
                     Text(length.title).tag(length)
                 }
             }
             .pickerStyle(.menu)
 
-            ForEach(DJCommentaryCategory.allCases) { category in
+            ForEach(DJCommentaryCategory.allCases, id: \.self) { category in
                 Toggle(category.title, isOn: categoryBinding(category))
             }
 
@@ -405,7 +405,7 @@ struct DJCustomizeVoiceView: View {
             }
 
             Picker("Processing Preset", selection: presetBinding) {
-                ForEach(DJVoiceProcessingPreset.allCases) { preset in
+                ForEach(DJVoiceProcessingPreset.allCases, id: \.self) { preset in
                     Text(preset.title).tag(preset)
                 }
             }
@@ -429,11 +429,11 @@ struct DJCustomizeVoiceView: View {
     /// Editing any value here keeps the preset Custom.
     private var processingEditors: some View {
         Group {
-            processingSliderRow("Gain", value: processingBinding(\.gainDb), range: -12...12, text: "\(profile.processing.gainDb, format: .number.precision(.fractionLength(1))) dB")
-            processingSliderRow("Low EQ", value: processingBinding(\.eqLowDb), range: -12...12, text: "\(profile.processing.eqLowDb, format: .number.precision(.fractionLength(1))) dB")
-            processingSliderRow("Mid EQ", value: processingBinding(\.eqMidDb), range: -12...12, text: "\(profile.processing.eqMidDb, format: .number.precision(.fractionLength(1))) dB")
-            processingSliderRow("High EQ", value: processingBinding(\.eqHighDb), range: -12...12, text: "\(profile.processing.eqHighDb, format: .number.precision(.fractionLength(1))) dB")
-            processingSliderRow("Compression", value: processingBinding(\.compressionRatio), range: 1...20, step: 0.5, text: "\(profile.processing.compressionRatio, format: .number.precision(.fractionLength(1))):1")
+            processingSliderRow("Gain", value: processingBinding(\.gainDb), range: -12...12, text: "\(profile.processing.gainDb.formatted(.number.precision(.fractionLength(1)))) dB")
+            processingSliderRow("Low EQ", value: processingBinding(\.eqLowDb), range: -12...12, text: "\(profile.processing.eqLowDb.formatted(.number.precision(.fractionLength(1)))) dB")
+            processingSliderRow("Mid EQ", value: processingBinding(\.eqMidDb), range: -12...12, text: "\(profile.processing.eqMidDb.formatted(.number.precision(.fractionLength(1)))) dB")
+            processingSliderRow("High EQ", value: processingBinding(\.eqHighDb), range: -12...12, text: "\(profile.processing.eqHighDb.formatted(.number.precision(.fractionLength(1)))) dB")
+            processingSliderRow("Compression", value: processingBinding(\.compressionRatio), range: 1...20, step: 0.5, text: "\(profile.processing.compressionRatio.formatted(.number.precision(.fractionLength(1)))):1")
             processingSliderRow("Reverb", value: processingBinding(\.reverbMix), range: 0...1, text: "\(Int(profile.processing.reverbMix * 100))%")
             Toggle("Radio Style", isOn: processingBinding(\.radioStyle))
         }

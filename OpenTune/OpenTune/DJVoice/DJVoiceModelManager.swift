@@ -259,7 +259,7 @@ actor DJVoiceModelManager {
             options: [.skipsHiddenFiles]
         ) else { return 0 }
         var total: Int64 = 0
-        for case let url as URL in enumerator {
+        while let url = enumerator.nextObject() as? URL {
             guard let values = try? url.resourceValues(
                 forKeys: [.fileSizeKey, .isRegularFileKey]),
                 values.isRegularFile == true else { continue }

@@ -554,14 +554,14 @@ public enum DJVoiceScriptGenerator {
         ]
         if let album = song.albumName, !album.isEmpty {
             if song.releaseYear != nil {
-                return DJVoiceLocalizedTemplates.formatted(templates.songLineAlbumYear, values)
+                return DJVoiceLanguageTemplates.formatted(templates.songLineAlbumYear, values)
             }
-            return DJVoiceLocalizedTemplates.formatted(templates.songLineAlbum, values)
+            return DJVoiceLanguageTemplates.formatted(templates.songLineAlbum, values)
         }
         if song.releaseYear != nil {
-            return DJVoiceLocalizedTemplates.formatted(templates.songLineYear, values)
+            return DJVoiceLanguageTemplates.formatted(templates.songLineYear, values)
         }
-        return DJVoiceLocalizedTemplates.formatted(templates.songLineBase, values)
+        return DJVoiceLanguageTemplates.formatted(templates.songLineBase, values)
     }
 
     /// Localized elapsed duration from raw dates, using the same day
@@ -582,13 +582,13 @@ public enum DJVoiceScriptGenerator {
             return templates.memoryLiked
         }
         if track.completions >= 3 {
-            return DJVoiceLocalizedTemplates.formatted(templates.memoryCompletions, ["count": "\(track.completions)"])
+            return DJVoiceLanguageTemplates.formatted(templates.memoryCompletions, ["count": "\(track.completions)"])
         }
         if track.plays == 1 {
             let elapsed = localizedElapsedText(since: track.lastPlayedAt, now: now, templates: templates)
-            return DJVoiceLocalizedTemplates.formatted(templates.memoryLastPlayed, ["elapsed": elapsed])
+            return DJVoiceLanguageTemplates.formatted(templates.memoryLastPlayed, ["elapsed": elapsed])
         }
-        return DJVoiceLocalizedTemplates.formatted(templates.memoryPlays, ["count": "\(track.plays)"])
+        return DJVoiceLanguageTemplates.formatted(templates.memoryPlays, ["count": "\(track.plays)"])
     }
 
     private static func localizedSessionIntroSentences(
@@ -599,26 +599,26 @@ public enum DJVoiceScriptGenerator {
         let greeting = templates.greeting(forHour: hour)
         switch profile.personality {
         case .energetic, .enthusiastic:
-            sentences.append(DJVoiceLocalizedTemplates.formatted(templates.sessionIntroEnergetic, ["greeting": greeting]))
+            sentences.append(DJVoiceLanguageTemplates.formatted(templates.sessionIntroEnergetic, ["greeting": greeting]))
         case .relaxed, .lateNight:
-            sentences.append(DJVoiceLocalizedTemplates.formatted(templates.sessionIntroRelaxed, ["greeting": greeting]))
+            sentences.append(DJVoiceLanguageTemplates.formatted(templates.sessionIntroRelaxed, ["greeting": greeting]))
         case .radioHost:
-            sentences.append(DJVoiceLocalizedTemplates.formatted(templates.sessionIntroRadio, ["greeting": greeting]))
+            sentences.append(DJVoiceLanguageTemplates.formatted(templates.sessionIntroRadio, ["greeting": greeting]))
         case .minimal:
             break
         case .humorous:
-            sentences.append(DJVoiceLocalizedTemplates.formatted(templates.sessionIntroHumorous, ["greeting": greeting]))
+            sentences.append(DJVoiceLanguageTemplates.formatted(templates.sessionIntroHumorous, ["greeting": greeting]))
         default:
-            sentences.append(DJVoiceLocalizedTemplates.formatted(templates.sessionIntroDefault, ["greeting": greeting]))
+            sentences.append(DJVoiceLanguageTemplates.formatted(templates.sessionIntroDefault, ["greeting": greeting]))
         }
-        sentences.append(DJVoiceLocalizedTemplates.formatted(
+        sentences.append(DJVoiceLanguageTemplates.formatted(
             templates.sessionMode, ["mode": templates.modeTitle(for: mode)]))
         let artists = memory.topArtists(limit: 2)
         if artists.count == 2 {
-            sentences.append(DJVoiceLocalizedTemplates.formatted(
+            sentences.append(DJVoiceLanguageTemplates.formatted(
                 templates.sessionArtistsTwo, ["artist1": artists[0], "artist2": artists[1]]))
         } else if artists.count == 1 {
-            sentences.append(DJVoiceLocalizedTemplates.formatted(
+            sentences.append(DJVoiceLanguageTemplates.formatted(
                 templates.sessionArtistsOne, ["artist1": artists[0]]))
         }
         return sentences
@@ -633,21 +633,21 @@ public enum DJVoiceScriptGenerator {
         let lead: String
         switch profile.personality {
         case .energetic, .enthusiastic:
-            lead = DJVoiceLocalizedTemplates.formatted(templates.songIntroEnergetic, ["song": song])
+            lead = DJVoiceLanguageTemplates.formatted(templates.songIntroEnergetic, ["song": song])
         case .relaxed, .lateNight:
-            lead = DJVoiceLocalizedTemplates.formatted(templates.songIntroRelaxed, ["song": song])
+            lead = DJVoiceLanguageTemplates.formatted(templates.songIntroRelaxed, ["song": song])
         case .radioHost:
-            lead = DJVoiceLocalizedTemplates.formatted(templates.songIntroRadio, ["song": song])
+            lead = DJVoiceLanguageTemplates.formatted(templates.songIntroRadio, ["song": song])
         case .minimal:
-            lead = DJVoiceLocalizedTemplates.formatted(templates.songIntroMinimal, ["song": song])
+            lead = DJVoiceLanguageTemplates.formatted(templates.songIntroMinimal, ["song": song])
         case .humorous:
-            lead = DJVoiceLocalizedTemplates.formatted(templates.songIntroHumorous, ["song": song])
+            lead = DJVoiceLanguageTemplates.formatted(templates.songIntroHumorous, ["song": song])
         case .discovery:
             lead = pick.isNew
-                ? DJVoiceLocalizedTemplates.formatted(templates.songIntroDiscoveryNew, ["song": song])
-                : DJVoiceLocalizedTemplates.formatted(templates.songIntroDiscovery, ["song": song])
+                ? DJVoiceLanguageTemplates.formatted(templates.songIntroDiscoveryNew, ["song": song])
+                : DJVoiceLanguageTemplates.formatted(templates.songIntroDiscovery, ["song": song])
         default:
-            lead = DJVoiceLocalizedTemplates.formatted(templates.songIntroDefault, ["song": song])
+            lead = DJVoiceLanguageTemplates.formatted(templates.songIntroDefault, ["song": song])
         }
         sentences.append(lead)
         if let memory = localizedMemorySentence(pick, memory: memory, now: now, templates: templates) {
@@ -664,16 +664,16 @@ public enum DJVoiceScriptGenerator {
         if pick.isNew {
             switch profile.personality {
             case .energetic, .enthusiastic:
-                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.discoveryNewEnergetic, ["song": song]))
+                sentences.append(DJVoiceLanguageTemplates.formatted(templates.discoveryNewEnergetic, ["song": song]))
             case .discovery:
-                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.discoveryNewDiscovery, ["song": song]))
+                sentences.append(DJVoiceLanguageTemplates.formatted(templates.discoveryNewDiscovery, ["song": song]))
             case .minimal:
-                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.discoveryNewMinimal, ["song": song]))
+                sentences.append(DJVoiceLanguageTemplates.formatted(templates.discoveryNewMinimal, ["song": song]))
             default:
-                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.discoveryNewDefault, ["song": song]))
+                sentences.append(DJVoiceLanguageTemplates.formatted(templates.discoveryNewDefault, ["song": song]))
             }
         } else {
-            sentences.append(DJVoiceLocalizedTemplates.formatted(templates.discoveryKnown, ["song": song]))
+            sentences.append(DJVoiceLanguageTemplates.formatted(templates.discoveryKnown, ["song": song]))
         }
         return sentences
     }
@@ -689,17 +689,17 @@ public enum DJVoiceScriptGenerator {
             let elapsed = localizedElapsedText(since: track.lastPlayedAt, now: now, templates: templates)
             switch profile.personality {
             case .energetic, .enthusiastic:
-                sentences.append(DJVoiceLocalizedTemplates.formatted(
+                sentences.append(DJVoiceLanguageTemplates.formatted(
                     templates.favoriteElapsedEnergetic, ["song": song, "elapsed": elapsed]))
             case .minimal:
-                sentences.append(DJVoiceLocalizedTemplates.formatted(
+                sentences.append(DJVoiceLanguageTemplates.formatted(
                     templates.favoriteElapsedMinimal, ["song": song, "elapsed": elapsed]))
             default:
-                sentences.append(DJVoiceLocalizedTemplates.formatted(
+                sentences.append(DJVoiceLanguageTemplates.formatted(
                     templates.favoriteElapsedDefault, ["song": song, "elapsed": elapsed]))
             }
         } else {
-            sentences.append(DJVoiceLocalizedTemplates.formatted(templates.favoriteNoHistory, ["song": song]))
+            sentences.append(DJVoiceLanguageTemplates.formatted(templates.favoriteNoHistory, ["song": song]))
         }
         if let memory = localizedMemorySentence(pick, memory: memory, now: now, templates: templates) {
             sentences.append(memory)
@@ -718,7 +718,7 @@ public enum DJVoiceScriptGenerator {
         if isLateNight(hour: hour) {
             sentences.append(templates.lateNightLate)
         } else {
-            sentences.append(DJVoiceLocalizedTemplates.formatted(
+            sentences.append(DJVoiceLanguageTemplates.formatted(
                 templates.lateNightDay, ["song": localizedSongLine(pick.song, templates: templates)]))
             return sentences
         }
@@ -737,20 +737,20 @@ public enum DJVoiceScriptGenerator {
         if energetic {
             switch profile.personality {
             case .minimal:
-                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.transitionEnergeticMinimal, ["song": song]))
+                sentences.append(DJVoiceLanguageTemplates.formatted(templates.transitionEnergeticMinimal, ["song": song]))
             case .radioHost:
-                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.transitionEnergeticRadio, ["song": song]))
+                sentences.append(DJVoiceLanguageTemplates.formatted(templates.transitionEnergeticRadio, ["song": song]))
             default:
-                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.transitionEnergeticDefault, ["song": song]))
+                sentences.append(DJVoiceLanguageTemplates.formatted(templates.transitionEnergeticDefault, ["song": song]))
             }
         } else {
             switch profile.personality {
             case .minimal:
-                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.transitionRelaxedMinimal, ["song": song]))
+                sentences.append(DJVoiceLanguageTemplates.formatted(templates.transitionRelaxedMinimal, ["song": song]))
             case .radioHost:
-                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.transitionRelaxedRadio, ["song": song]))
+                sentences.append(DJVoiceLanguageTemplates.formatted(templates.transitionRelaxedRadio, ["song": song]))
             default:
-                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.transitionRelaxedDefault, ["song": song]))
+                sentences.append(DJVoiceLanguageTemplates.formatted(templates.transitionRelaxedDefault, ["song": song]))
             }
         }
         return sentences
@@ -761,19 +761,19 @@ public enum DJVoiceScriptGenerator {
     ) -> [String] {
         var sentences: [String] = []
         if let from {
-            sentences.append(DJVoiceLocalizedTemplates.formatted(templates.songTransitionFromTo, [
+            sentences.append(DJVoiceLanguageTemplates.formatted(templates.songTransitionFromTo, [
                 "fromSong": localizedSongLine(from, templates: templates),
                 "toSong": localizedSongLine(to, templates: templates),
             ]))
             if let fromGenre = from.genre, let toGenre = to.genre,
                !fromGenre.isEmpty, !toGenre.isEmpty,
                MusicMemorySnapshot.key(fromGenre) != MusicMemorySnapshot.key(toGenre) {
-                sentences.append(DJVoiceLocalizedTemplates.formatted(templates.songTransitionGenre, [
+                sentences.append(DJVoiceLanguageTemplates.formatted(templates.songTransitionGenre, [
                     "fromGenre": fromGenre, "toGenre": toGenre,
                 ]))
             }
         } else {
-            sentences.append(DJVoiceLocalizedTemplates.formatted(
+            sentences.append(DJVoiceLanguageTemplates.formatted(
                 templates.songTransitionNext, ["toSong": localizedSongLine(to, templates: templates)]))
         }
         return sentences
@@ -783,18 +783,18 @@ public enum DJVoiceScriptGenerator {
         profile: DJVoiceProfile, memory: MusicMemorySnapshot, mode: DJListeningMode,
         templates: DJVoiceLanguageTemplates
     ) -> [String] {
-        var sentences: [String] = [DJVoiceLocalizedTemplates.formatted(
+        var sentences: [String] = [DJVoiceLanguageTemplates.formatted(
             templates.summaryWrap, ["mode": templates.modeTitle(for: mode)])]
         let artists = memory.topArtists(limit: 2)
         if artists.count == 2 {
-            sentences.append(DJVoiceLocalizedTemplates.formatted(
+            sentences.append(DJVoiceLanguageTemplates.formatted(
                 templates.sessionArtistsTwo, ["artist1": artists[0], "artist2": artists[1]]))
         } else if artists.count == 1 {
-            sentences.append(DJVoiceLocalizedTemplates.formatted(
+            sentences.append(DJVoiceLanguageTemplates.formatted(
                 templates.sessionArtistsOne, ["artist1": artists[0]]))
         }
         if memory.totalPlays > 0 {
-            sentences.append(DJVoiceLocalizedTemplates.formatted(
+            sentences.append(DJVoiceLanguageTemplates.formatted(
                 templates.summaryPlays, ["count": "\(memory.totalPlays)"]))
         }
         switch profile.personality {

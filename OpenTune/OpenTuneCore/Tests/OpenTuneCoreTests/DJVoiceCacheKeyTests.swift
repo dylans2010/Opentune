@@ -22,7 +22,7 @@ import Testing
 // lands, and do not present the fingerprint tests below as verification of
 // request caching.
 
-@Test func djVoiceProcessingFingerprintIsDeterministic() {
+@Test func djVoiceProcessingFingerprintIsDeterministic() throws {
     let first = DJVoiceProcessingConfig.default
     let second = DJVoiceProcessingConfig.default
     #expect(first.fingerprint() == second.fingerprint())
@@ -31,7 +31,7 @@ import Testing
         == DJVoiceProcessingConfig(pitchSemitones: -2, gainDb: 1).fingerprint())
 }
 
-@Test func djVoiceProcessingFingerprintChangesWhenAnyProcessingValueChanges() {
+@Test func djVoiceProcessingFingerprintChangesWhenAnyProcessingValueChanges() throws {
     let base = DJVoiceProcessingConfig.default
     #expect(DJVoiceProcessingConfig(pitchSemitones: 1).fingerprint() != base.fingerprint())
     #expect(DJVoiceProcessingConfig(gainDb: 1).fingerprint() != base.fingerprint())
@@ -44,7 +44,7 @@ import Testing
     #expect(DJVoiceProcessingConfig(radioStyle: true).fingerprint() != base.fingerprint())
 }
 
-@Test func djVoiceProcessingFingerprintIsStableText() {
+@Test func djVoiceProcessingFingerprintIsStableText() throws {
     // The fingerprint travels inside cache keys, so it must be plain,
     // bounded, slash-free text.
     let fingerprint = DJVoiceProcessingConfig(
@@ -58,7 +58,7 @@ import Testing
     #expect(fingerprint.count <= 128)
 }
 
-@Test func djVoiceProcessingFingerprintIgnoresNonProcessingChanges() {
+@Test func djVoiceProcessingFingerprintIgnoresNonProcessingChanges() throws {
     // A profile rename, a different voice, or different custom
     // instructions must not invalidate cached audio that was processed
     // identically; only processing settings matter.
@@ -70,7 +70,7 @@ import Testing
              "Speech rate is a synthesis input, not a processing value, so it does not enter this fingerprint")
 }
 
-@Test func djVoiceProcessingFingerprintFollowsThePreset() {
+@Test func djVoiceProcessingFingerprintFollowsThePreset() throws {
     let natural = DJVoiceProcessingPreset.natural.config()?.fingerprint()
     #expect(natural == DJVoiceProcessingConfig.default.fingerprint())
     let warm = try #require(DJVoiceProcessingPreset.warm.config())
@@ -82,7 +82,7 @@ import Testing
     #expect(warmProfile.processing.fingerprint() == warm.fingerprint())
 }
 
-@Test func djVoiceProcessingFingerprintSeesClampedValuesNotRawOnes() {
+@Test func djVoiceProcessingFingerprintSeesClampedValuesNotRawOnes() throws {
     // Out-of-range values clamp on construction, so a wild config and the
     // clamped config it becomes must fingerprint identically.
     #expect(DJVoiceProcessingConfig(pitchSemitones: 24).fingerprint() == DJVoiceProcessingConfig(pitchSemitones: 12).fingerprint())
@@ -90,7 +90,7 @@ import Testing
     #expect(DJVoiceProcessingConfig(compressionRatio: 0).fingerprint() == DJVoiceProcessingConfig(compressionRatio: 1).fingerprint())
 }
 
-@Test func djVoiceProcessingFingerprintIsLocaleIndependent() {
+@Test func djVoiceProcessingFingerprintIsLocaleIndependent() throws {
     // Two-decimal formatting uses en_US_POSIX, so the fingerprint must not
     // change with the device locale (no comma decimals, no grouping).
     let fingerprint = DJVoiceProcessingConfig(pitchSemitones: 1.5, gainDb: -0.5, reverbMix: 0.25).fingerprint()

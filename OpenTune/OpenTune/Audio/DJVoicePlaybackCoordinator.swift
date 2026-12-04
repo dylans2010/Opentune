@@ -123,15 +123,22 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         interruptionObserver = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
         ) { [weak self] note in
+            let userInfo = note.userInfo
+            let type = (userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
+                .flatMap(AVAudioSession.InterruptionType.init(rawValue:))
+            let options = AVAudioSession.InterruptionOptions(
+                rawValue: userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
             Task { @MainActor [weak self] in
-                self?.handleInterruption(note)
+                self?.handleInterruption(type: type, options: options)
             }
         }
         routeChangeObserver = NotificationCenter.default.addObserver(
             forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
         ) { [weak self] note in
+            let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt)
+                .flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
             Task { @MainActor [weak self] in
-                self?.handleRouteChange(note)
+                self?.handleRouteChange(reason: reason)
             }
         }
     }
@@ -755,10 +762,11 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         _ = nextGeneration()
     }
 
-    private func handleInterruption(_ note: Notification) {
-        guard let userInfo = note.userInfo,
-              let rawType = userInfo[AVAudioSessionInterruptionTypeKey] as? UInt,
-              let type = AVAudioSession.InterruptionType(rawValue: rawType) else { return }
+    private func handleInterruption(
+        type: AVAudioSession.InterruptionType?,
+        options: AVAudioSession.InterruptionOptions
+    ) {
+        guard let type else { return }
         switch type {
         case .began:
             guard voiceState == .speaking, let player = speechPlayer else { return }
@@ -774,8 +782,6 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
                 return
             }
             interruptedSpeech = false
-            let optionsRaw = userInfo[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
-            let options = AVAudioSession.InterruptionOptions(rawValue: optionsRaw)
             if options.contains(.shouldResume), let player = speechPlayer {
                 speechPaused = false
                 player.play()
@@ -793,10 +799,8 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         }
     }
 
-    private func handleRouteChange(_ note: Notification) {
-        guard let userInfo = note.userInfo,
-              let rawReason = userInfo[AVAudioSessionRouteChangeReasonKey] as? UInt,
-              let reason = AVAudioSession.RouteChangeReason(rawValue: rawReason) else { return }
+    private func handleRouteChange(reason: AVAudioSession.RouteChangeReason?) {
+        guard let reason else { return }
         switch reason {
         case .oldDeviceUnavailable:
             // Headphones/speaker pulled: stop talking and restore the music.

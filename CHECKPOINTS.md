@@ -186,3 +186,48 @@ Library chips, native TabView + Mini Player, symbol Lyrics/AirPlay controls.
 - App: cd OpenTune && xcodegen generate && xcodebuild -project OpenTune.xcodeproj -scheme OpenTune
   -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO
   ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO
+
+## RecommendationKit (2026-12-03)
+
+- New independent local package `OpenTune/RecommendationKit` (Swift 6): Swift public API,
+  C11 kernels (`RecommendationNative`), C++17 kernels (`RecommendationRankingCXX`), Swift package
+  tests. It imports neither `OpenTuneCore` nor any app target; `project.yml` adds the package and one
+  app dependency.
+- Subsystems implemented with real logic: listening events (duplicate-safe), sessions, behaviour
+  signals, user learning, profile with decayed affinities, preference/patterns, intent, context/temporal,
+  track/artist/album/genre intelligence, feature extraction, audio analysis, deterministic embeddings,
+  similarity, relationship graph, candidate retrieval, discovery/rediscovery/cold start/offline,
+  sequence prediction, negative learning, scoring/ranking/diversity, explanations, feedback,
+  trainers, model registry/versioning, persistence, cache, privacy, diagnostics, algorithms,
+  on-device inference, predictions, evaluation/metrics/experiments, per-consumer facade,
+  orchestrator.
+- Integration: `OpenTune/Intelligence/UserMusicRecommendationManager.swift` is the only boundary
+  (catalog provider adapter + storage location + event forwarding + typed result resolution).
+  `RecommendationsCoordinator.start(library:)` starts it; the legacy stack still runs until each
+  consumer is verified on the package (documented in `RecommendationKit/Documentation/MigrationInventory.md`).
+- Verification: package `swift build` PASS; `swift test` PASS 24 tests / 0 failures (after fixing
+  three real learning bugs: completed plays not counted, unreliable signals applied, duplicate events
+  not rejected).
+- App build (2026-12-03, follow-up): **BUILD SUCCEEDED**, 0 warnings, arm64 simulator, no signing.
+  The pre-existing compile failures were repaired (they blocked every build):
+  `x ?? await y` hoisted in `DJContextEngine`, `HistoryTasteEngine`, `MoodGenreEngine`,
+  `NativeTasteEngine`; `DJVoiceScriptGenerator` now calls `DJVoiceLanguageTemplates.formatted`;
+  `DJVoiceProfile`/`DJVoiceProcessingConfig` are `Hashable`; `AppleSpeechVoiceEngine` uses
+  `AVSpeechSynthesisVoiceQuality`, a `@preconcurrency` delegate, a main-actor renderer with a
+  Sendable result box; `KokoroVoiceEngine` no longer holds `NSLock` across awaits;
+  `DJVoiceAudioProcessor` uses Apple's Dynamics Processor component (`AudioToolbox` params,
+  headroom derived from the compression ratio) and ends on `insufficientDataFromInputNode`;
+  DJ voice views use the SDK 27 `Section`/`preview(text:)` APIs (a small `SectionCompat`
+  shim restores title+footer `Section`), `ForEach` ids, formatted interpolations, and the
+  profiles list body is split into `profileRow` + presentation bindings; `DJVoicePlaybackCoordinator`
+  parses notification values before hopping to the main actor. The coordinator now starts
+  `UserMusicRecommendationManager.shared.start(library:)`.
+- Verification after the repair: app **BUILD SUCCEEDED** zero warnings; OpenTuneCore
+  `swift build` + `swift test` PASS (363 tests / 15 suites); RecommendationKit
+  `swift build` + `swift test` PASS (24 tests). Test-only compile breakage was repaired
+  too (`throws` on throwing `@Test` functions, `try #require` optional unwraps, argument order).
+  One real planner bug surfaced by a test: phrase alignment was abandoned entirely whenever the
+  aligned shift would end past the track; `nearestPhraseBeat` is now shift-range-aware so it picks
+  the nearest phrase beat that fits. No UI redesign or playback behavior change beyond that fix.
+- Legacy wiring for the package still needs persisted-state migration; no legacy recommendation
+  data is rewritten yet.

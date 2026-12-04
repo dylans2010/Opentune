@@ -675,7 +675,17 @@ public enum TransitionPlanner {
         if profile.automatic, let analysis = outgoing.analysis, let bpm = analysis.tempoBPM, bpm > 0 {
             let period = 60 / bpm
             let entry = end - overlap
-            let phraseBeat = profile.phraseAlign ? nearestPhraseBeat(in: analysis.beatTimes, to: entry, within: min(period * 2, 1.5)) : nil
+            // A shift may not push the outgoing fade past the end of the
+            // track or before its start; the nearest phrase beat outside
+            // that window is skipped instead of silently abandoning the
+            // alignment entirely.
+            let shiftRange = (-fadeStart + 1e-9)...(outgoing.duration - end)
+            let phraseBeat = profile.phraseAlign
+                ? nearestPhraseBeat(
+                    in: analysis.beatTimes, to: entry,
+                    within: min(period * 3, 1.5), shiftRange: shiftRange
+                  )
+                : nil
             if let beat = phraseBeat ?? analysis.nearestBeat(to: entry, within: period / 2) {
                 let shift = beat - entry
                 if fadeStart + shift > 0, end + shift <= outgoing.duration {
@@ -719,16 +729,22 @@ public enum TransitionPlanner {
         )
     }
 
-    private static func nearestPhraseBeat(in beats: [Double], to target: Double, within tolerance: Double) -> Double? {
+    private static func nearestPhraseBeat(
+        in beats: [Double],
+        to target: Double,
+        within tolerance: Double,
+        shiftRange: ClosedRange<Double>
+    ) -> Double? {
         guard beats.count >= 8 else { return nil }
         var best: Double?
         var bestDistance = tolerance
         var index = 0
         while index < beats.count {
-            let distance = abs(beats[index] - target)
-            if distance <= bestDistance {
+            let candidate = beats[index]
+            let distance = abs(candidate - target)
+            if distance <= bestDistance, shiftRange.contains(candidate - target) {
                 bestDistance = distance
-                best = beats[index]
+                best = candidate
             }
             index += 4
         }

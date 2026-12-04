@@ -1,4 +1,5 @@
 import AVFoundation
+import AudioToolbox
 import Foundation
 import OpenTuneCore
 
@@ -79,7 +80,7 @@ struct DJVoiceAudioProcessor: Sendable {
         let playerNode = AVAudioPlayerNode()
         let timePitch = AVAudioUnitTimePitch()
         let eq = AVAudioUnitEQ(numberOfBands: 3)
-        let dynamics = AVAudioUnitDynamicsProcessor()
+        let dynamics = Self.dynamicsUnit()
         let reverb = AVAudioUnitReverb()
         engine.attach(playerNode)
         engine.attach(timePitch)
@@ -108,15 +109,13 @@ struct DJVoiceAudioProcessor: Sendable {
         }
 
         let compressionActive = config.compressionRatio > 1.01
-        if compressionActive {
-            dynamics.threshold = -18
-            dynamics.ratio = Float(config.compressionRatio)
-            dynamics.attackTime = 0.003
-            dynamics.releaseTime = 0.25
-            dynamics.masterGain = 0
-            appliedStages.append("compression(\(formatRatio(config.compressionRatio)):1)")
+        if compressionActive && Self.configureDynamics(dynamics, ratio: config.compressionRatio) {
+            appliedStages.append("compression(\u{2248}\(formatRatio(config.compressionRatio)):1)")
         } else {
             dynamics.bypass = true
+            if compressionActive {
+                skippedStages.append("compression (unit unavailable)")
+            }
         }
 
         let reverbActive = config.reverbMix > 0.001
@@ -224,6 +223,7 @@ struct DJVoiceAudioProcessor: Sendable {
             if Task.isCancelled { throw DJVoiceProcessingError.cancelled }
             let status = try engine.renderOffline(4096, to: buffer)
             let frames = buffer.frameLength
+            if frames == 0 { break }
             if frames > 0, let channels = buffer.floatChannelData {
                 let channelCount = Int(format.channelCount)
                 for frame in 0..<Int(frames) {
@@ -236,10 +236,43 @@ struct DJVoiceAudioProcessor: Sendable {
                 }
                 totalFrames += frames
             }
-            if status == .endOfStream { break }
+            if status == .insufficientDataFromInputNode { break }
             if status == .error { throw DJVoiceProcessingError.renderFailed }
         }
         return RenderedAudio(samples: samples, frameCount: totalFrames, peak: peak)
+    }
+
+    /// Apple's Dynamics Processor effect unit, built from its component
+    /// description because AVFoundation's typed wrapper is macOS-only.
+    private nonisolated static func dynamicsUnit() -> AVAudioUnitEffect {
+        let description = AudioComponentDescription(
+            componentType: kAudioUnitType_Effect,
+            componentSubType: kAudioUnitSubType_DynamicsProcessor,
+            componentManufacturer: kAudioUnitManufacturer_Apple,
+            componentFlags: 0,
+            componentFlagsMask: 0
+        )
+        return AVAudioUnitEffect(audioComponentDescription: description)
+    }
+
+    /// Sets the Dynamics Processor's real parameters. The unit has no direct
+    /// ratio parameter, so the ratio target is expressed as the headroom
+    /// below the -18 dB threshold: a lower headroom compresses harder.
+    @discardableResult
+    private nonisolated static func configureDynamics(
+        _ unit: AVAudioUnitEffect, ratio: Double
+    ) -> Bool {
+        guard let tree = unit.auAudioUnit.parameterTree else { return false }
+        func set(_ address: AUParameterAddress, _ value: AUValue) {
+            tree.parameter(withAddress: address)?.value = value
+        }
+        let headroom = min(40, max(0.1, 20 / max(ratio - 1, 0.05)))
+        set(AUParameterAddress(kDynamicsProcessorParam_Threshold), -18)
+        set(AUParameterAddress(kDynamicsProcessorParam_HeadRoom), AUValue(headroom))
+        set(AUParameterAddress(kDynamicsProcessorParam_AttackTime), 0.003)
+        set(AUParameterAddress(kDynamicsProcessorParam_ReleaseTime), 0.25)
+        set(AUParameterAddress(kDynamicsProcessorParam_OverallGain), 0)
+        return tree.parameter(withAddress: AUParameterAddress(kDynamicsProcessorParam_Threshold)) != nil
     }
 
     private nonisolated static func configureEQ(_ eq: AVAudioUnitEQ, config: DJVoiceProcessingConfig) {

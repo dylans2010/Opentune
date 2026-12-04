@@ -90,7 +90,7 @@ private func djVoiceMultiHasEnglishTemplateText(_ script: String) -> Bool {
     return djVoiceMultiEnglishFragments.contains { lowered.contains($0) }
 }
 
-@Test func djVoiceMultilingualSupportsExactlyTheCatalogLanguages() {
+@Test func djVoiceMultilingualSupportsExactlyTheCatalogLanguages() throws {
     for language in DJVoiceCatalog.languages {
         #expect(DJVoiceScriptGenerator.supportsCommentaryLanguage(language), "\(language) is a catalog language")
     }
@@ -99,7 +99,7 @@ private func djVoiceMultiHasEnglishTemplateText(_ script: String) -> Bool {
     }
 }
 
-@Test func djVoiceMultilingualTemplatesExistForEveryCatalogLanguage() {
+@Test func djVoiceMultilingualTemplatesExistForEveryCatalogLanguage() throws {
     #expect(DJVoiceCatalog.languages.count == 9)
     for language in DJVoiceCatalog.languages {
         let templates = try #require(DJVoiceLocalizedTemplates.templates(for: language), "Missing table for \(language)")
@@ -114,7 +114,7 @@ private func djVoiceMultiHasEnglishTemplateText(_ script: String) -> Bool {
     #expect(DJVoiceLocalizedTemplates.templates(for: "") == nil)
 }
 
-@Test func djVoiceMultilingualScriptExistsInEveryContextForEveryLanguage() {
+@Test func djVoiceMultilingualScriptExistsInEveryContextForEveryLanguage() throws {
     let pick = djVoiceMultiPick()
     let other = djVoiceMultiSong("song-2", title: "Second Light", artist: "Night Drive")
     let contexts: [DJVoiceContext] = [
@@ -132,7 +132,7 @@ private func djVoiceMultiHasEnglishTemplateText(_ script: String) -> Bool {
     }
 }
 
-@Test func djVoiceMultilingualScriptsContainNoEnglishTemplateText() {
+@Test func djVoiceMultilingualScriptsContainNoEnglishTemplateText() throws {
     let pick = djVoiceMultiPick()
     let other = djVoiceMultiSong("song-2", title: "Second Light", artist: "Night Drive")
     let contexts: [DJVoiceContext] = [
@@ -150,7 +150,7 @@ private func djVoiceMultiHasEnglishTemplateText(_ script: String) -> Bool {
     }
 }
 
-@Test func djVoiceMultilingualSongIntroKeepsTheRealSongAndOmitsTheEnglishReason() {
+@Test func djVoiceMultilingualSongIntroKeepsTheRealSongAndOmitsTheEnglishReason() throws {
     for language in djVoiceMultiNonEnglishLanguages {
         let script = try #require(djVoiceMultiScript(
             for: djVoiceMultiPick(), context: .songIntro, language: language))
@@ -161,7 +161,7 @@ private func djVoiceMultiHasEnglishTemplateText(_ script: String) -> Bool {
     }
 }
 
-@Test func djVoiceMultilingualMemoryCountsAreLocalized() {
+@Test func djVoiceMultilingualMemoryCountsAreLocalized() throws {
     var memory = MusicMemorySnapshot()
     let song = djVoiceMultiSong("song-1", title: "Midnight Static", artist: "The Analogues")
     for day in 1...3 {
@@ -181,7 +181,7 @@ private func djVoiceMultiHasEnglishTemplateText(_ script: String) -> Bool {
     #expect(!japanese.lowercased().contains("times"))
 }
 
-@Test func djVoiceMultilingualGreetingFollowsTheHour() {
+@Test func djVoiceMultilingualGreetingFollowsTheHour() throws {
     func spanishGreeting(for date: Date) -> String {
         switch Calendar.current.component(.hour, from: date) {
         case 5..<12: return "Buenos días"
@@ -204,7 +204,7 @@ private func djVoiceMultiHasEnglishTemplateText(_ script: String) -> Bool {
     #expect(japaneseMorning.contains(expectedJapaneseGreeting))
 }
 
-@Test func djVoiceMultilingualElapsedTimeIsLocalized() {
+@Test func djVoiceMultilingualElapsedTimeIsLocalized() throws {
     var memory = MusicMemorySnapshot()
     let song = djVoiceMultiSong("song-1", title: "Midnight Static", artist: "The Analogues")
     memory.record(djVoiceMultiSession(song, at: djVoiceMultiMidday.addingTimeInterval(-3 * 86_400)))
@@ -217,7 +217,7 @@ private func djVoiceMultiHasEnglishTemplateText(_ script: String) -> Bool {
     #expect(!spanish.lowercased().contains("ago"))
 }
 
-@Test func djVoiceMultilingualDefaultPreviewIsLocalized() {
+@Test func djVoiceMultilingualDefaultPreviewIsLocalized() throws {
     #expect(DJVoiceScriptGenerator.defaultPreviewScript()
         == "Hey, welcome back to OpenTune. I've put together some music I think you're going to enjoy. Let's get into it.")
     #expect(DJVoiceScriptGenerator.defaultPreviewScript(language: "en-US")
@@ -233,7 +233,7 @@ private func djVoiceMultiHasEnglishTemplateText(_ script: String) -> Bool {
     #expect(DJVoiceScriptGenerator.defaultPreviewScript(language: "de-DE") == english, "Unknown language falls back to the generic English preview line")
 }
 
-@Test func djVoiceMultilingualPreviewScriptsAreLocalized() {
+@Test func djVoiceMultilingualPreviewScriptsAreLocalized() throws {
     let contexts: [DJVoiceContext] = [
         .sessionIntro, .songIntro, .artistDiscovery, .favoriteSong, .lateNight,
         .energeticTransition, .relaxedTransition, .sessionSummary,
@@ -252,14 +252,14 @@ private func djVoiceMultiHasEnglishTemplateText(_ script: String) -> Bool {
     #expect(frenchSummary.contains("Merci"))
 }
 
-@Test func djVoiceMultilingualUnknownLanguageHasNoCommentary() {
+@Test func djVoiceMultilingualUnknownLanguageHasNoCommentary() throws {
     #expect(!DJVoiceScriptGenerator.supportsCommentaryLanguage("de-DE"))
     #expect(!DJVoiceScriptGenerator.supportsCommentaryLanguage("xx-YY"))
     #expect(DJVoiceLocalizedTemplates.templates(for: "de-DE") == nil)
     #expect(DJVoiceLocalizedTemplates.templates(for: "xx-YY") == nil)
 }
 
-@Test func djVoiceMultilingualEnglishBehaviorIsUnchanged() {
+@Test func djVoiceMultilingualEnglishBehaviorIsUnchanged() throws {
     let script = try #require(djVoiceMultiScript(for: djVoiceMultiPick(), context: .songIntro, language: "en-US"))
     #expect(script.contains("Up next"))
     #expect(script.contains("Midnight Static"))

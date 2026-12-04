@@ -135,7 +135,8 @@ actor DJVoiceCacheManager: FeatureCacheParticipant {
 
     #if os(iOS)
     /// Registers with the app-wide cache manager. Call once, from
-    /// `DJVoiceManager` init.
+    /// `DJVoiceManager` init, which runs on the main actor.
+    @MainActor
     func registerWithGlobalCache() {
         GlobalCacheManager.shared.register(self)
     }

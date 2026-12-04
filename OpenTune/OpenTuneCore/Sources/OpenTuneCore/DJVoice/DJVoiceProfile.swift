@@ -75,7 +75,7 @@ public enum DJVoiceProcessingPreset: String, Codable, CaseIterable, Sendable {
     }
 }
 
-public struct DJVoiceProcessingConfig: Codable, Equatable, Sendable {
+public struct DJVoiceProcessingConfig: Codable, Hashable, Sendable {
     public var pitchSemitones: Double
     public var gainDb: Double
     public var eqLowDb: Double
@@ -243,7 +243,7 @@ public enum DJCommentaryCategory: String, Codable, CaseIterable, Sendable {
 
 // MARK: - Profile
 
-public struct DJVoiceProfile: Codable, Equatable, Sendable, Identifiable {
+public struct DJVoiceProfile: Codable, Hashable, Sendable, Identifiable {
     public static let maxCustomInstructionsLength = 1_000
     public static let defaultVoiceId = DJVoiceCatalog.defaultVoiceId
 

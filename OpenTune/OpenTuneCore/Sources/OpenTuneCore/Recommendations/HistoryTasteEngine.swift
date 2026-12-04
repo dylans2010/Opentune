@@ -35,7 +35,12 @@ public struct HistoryTasteRecommendationEngine: MusicRecommendationEngine, Senda
         try Task.checkCancellation()
         guard limit > 0 else { return [] }
         let now = fixedNow ?? Date()
-        let memory = memoryOverride ?? await MusicMemoryStore.shared.snapshot()
+        let memory: MusicMemorySnapshot
+        if let memoryOverride {
+            memory = memoryOverride
+        } else {
+            memory = await MusicMemoryStore.shared.snapshot()
+        }
 
         if let store = libraryStore {
             let profile = RecommendationEngine.buildTasteProfile(from: store, now: now)

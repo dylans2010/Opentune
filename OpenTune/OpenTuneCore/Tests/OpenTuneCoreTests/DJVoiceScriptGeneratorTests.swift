@@ -70,7 +70,7 @@ private func djVoiceSession(_ song: Song, at date: Date) -> ListeningSession {
     ListeningSession(song: song, startedAt: date, endedAt: date.addingTimeInterval(210), listenedMs: 210_000, trackDurationMs: 210_000, endReason: .finished)
 }
 
-@Test func djVoiceScriptMentionsTheRealSongArtistAndReason() {
+@Test func djVoiceScriptMentionsTheRealSongArtistAndReason() throws {
     let pick = djVoicePick()
     let script = try #require(djVoiceScript(for: pick, context: .songIntro))
     #expect(script.contains("Midnight Static"))
@@ -79,7 +79,7 @@ private func djVoiceSession(_ song: Song, at date: Date) -> ListeningSession {
     #expect(script.contains("1994"), "The song line honestly carries the real release year")
 }
 
-@Test func djVoiceScriptNeverInventsListeningStats() {
+@Test func djVoiceScriptNeverInventsListeningStats() throws {
     // Empty memory: zero plays, zero history. Any claim of prior listening
     // is fabrication, so none of these phrases may appear.
     let script = try #require(djVoiceScript(for: djVoicePick(), context: .songIntro, memory: .empty))
@@ -94,21 +94,21 @@ private func djVoiceSession(_ song: Song, at date: Date) -> ListeningSession {
     #expect(!lowered.contains("you keep coming back"))
 }
 
-@Test func djVoiceScriptReportsRealPlayCountsAndNothingElse() {
+@Test func djVoiceScriptReportsRealPlayCountsAndNothingElse() throws {
     var memory = MusicMemorySnapshot()
     let song = djVoiceSong("song-1", title: "Midnight Static", artist: "The Analogues")
     for day in 1...3 {
         memory.record(djVoiceSession(song, at: djVoiceMidday.addingTimeInterval(-Double(day) * 86_400)))
     }
     let script = try #require(djVoiceScript(
-        for: djVoicePick(), context: .songIntro, memory: memory,
-        profile: DJVoiceProfile(name: "Detailed", commentaryLength: .detailed)))
+        for: djVoicePick(), context: .songIntro,
+        profile: DJVoiceProfile(name: "Detailed", commentaryLength: .detailed), memory: memory))
     #expect(script.contains("3 times"), "Three real completions may be reported as three")
     #expect(!script.contains("4 times"))
     #expect(!script.contains("most played"))
 }
 
-@Test func djVoiceScriptSessionIntroNamesRealTopArtists() {
+@Test func djVoiceScriptSessionIntroNamesRealTopArtists() throws {
     var memory = MusicMemorySnapshot()
     let first = djVoiceSong("a-1", title: "First Song", artist: "The Analogues")
     let second = djVoiceSong("b-1", title: "Second Song", artist: "Night Drive")
@@ -117,20 +117,20 @@ private func djVoiceSession(_ song: Song, at date: Date) -> ListeningSession {
     memory.record(djVoiceSession(second, at: djVoiceMidday.addingTimeInterval(-3 * 86_400)))
     #expect(memory.topArtists(limit: 2) == ["The Analogues", "Night Drive"])
     let script = try #require(djVoiceScript(
-        context: .sessionIntro, memory: memory,
-        profile: DJVoiceProfile(name: "Detailed", commentaryLength: .detailed)))
+        context: .sessionIntro,
+        profile: DJVoiceProfile(name: "Detailed", commentaryLength: .detailed), memory: memory))
     #expect(script.contains("The Analogues"))
     #expect(script.contains("Night Drive"))
 }
 
-@Test func djVoiceScriptFrequencyOffReturnsNil() {
+@Test func djVoiceScriptFrequencyOffReturnsNil() throws {
     let off = DJVoiceProfile(name: "Off", commentaryFrequency: .off)
     #expect(djVoiceScript(for: djVoicePick(), context: .songIntro, profile: off) == nil)
     #expect(djVoiceScript(context: .sessionIntro, profile: off) == nil)
     #expect(djVoiceScript(for: djVoicePick(), context: .lateNight, profile: off, now: djVoiceLateNight) == nil)
 }
 
-@Test func djVoiceScriptMinimalFrequencySkipsSongIntrosButKeepsGreetings() {
+@Test func djVoiceScriptMinimalFrequencySkipsSongIntrosButKeepsGreetings() throws {
     let minimal = DJVoiceProfile(name: "Minimal", commentaryFrequency: .minimal)
     #expect(djVoiceScript(for: djVoicePick(), context: .songIntro, profile: minimal) == nil)
     #expect(djVoiceScript(for: djVoicePick(), context: .lateNight, profile: minimal) == nil)
@@ -138,7 +138,7 @@ private func djVoiceSession(_ song: Song, at date: Date) -> ListeningSession {
     #expect(djVoiceScript(context: .sessionSummary, profile: minimal) != nil)
 }
 
-@Test func djVoiceScriptDisabledCategoryReturnsNilButOthersStillSpeak() {
+@Test func djVoiceScriptDisabledCategoryReturnsNilButOthersStillSpeak() throws {
     let noneEnabled = DJVoiceProfile(name: "Silent", enabledCategories: [])
     #expect(djVoiceScript(for: djVoicePick(), context: .songIntro, profile: noneEnabled) == nil)
     #expect(djVoiceScript(context: .sessionIntro, profile: noneEnabled) == nil)
@@ -152,7 +152,7 @@ private func djVoiceSession(_ song: Song, at date: Date) -> ListeningSession {
     #expect(djVoiceScript(context: .sessionSummary) != nil)
 }
 
-@Test func djVoiceScriptBriefIsShorterThanDetailed() {
+@Test func djVoiceScriptBriefIsShorterThanDetailed() throws {
     let brief = try #require(djVoiceScript(
         for: djVoicePick(), context: .songIntro,
         profile: DJVoiceProfile(name: "Brief", commentaryLength: .brief)))
@@ -166,26 +166,26 @@ private func djVoiceSession(_ song: Song, at date: Date) -> ListeningSession {
     #expect(detailed.contains("Midnight Static"))
 }
 
-@Test func djVoiceScriptCustomInstructionsCapLengthWithoutInventedFacts() {
+@Test func djVoiceScriptCustomInstructionsCapLengthWithoutInventedFacts() throws {
     // Instructions steer style only: a "brief"/"short" request caps a
     // detailed profile at one sentence. They never inject names or facts.
     let capped = try #require(djVoiceScript(
         for: djVoicePick(), context: .songIntro,
-        profile: DJVoiceProfile(name: "Capped", commentaryLength: .detailed, customInstructions: "Keep it brief and short.")))
+        profile: DJVoiceProfile(name: "Capped", customInstructions: "Keep it brief and short.", commentaryLength: .detailed)))
     #expect(capped.filter { $0 == "." }.count == 1)
     #expect(capped.contains("Midnight Static"))
     #expect(!capped.lowercased().contains("most played"))
-    let plain = DJVoiceProfile(name: "Plain", commentaryLength: .detailed, customInstructions: "Address me as Captain.")
+    let plain = DJVoiceProfile(name: "Plain", customInstructions: "Address me as Captain.", commentaryLength: .detailed)
     let script = try #require(djVoiceScript(for: djVoicePick(), context: .songIntro, profile: plain))
     #expect(!script.contains("Captain"), "The generator never speaks text the inputs do not contain")
     #expect(script.contains("Midnight Static"))
 }
 
-@Test func djVoiceDefaultPreviewScriptHasTheExactText() {
+@Test func djVoiceDefaultPreviewScriptHasTheExactText() throws {
     #expect(DJVoiceScriptGenerator.defaultPreviewScript() == "Hey, welcome back to OpenTune. I've put together some music I think you're going to enjoy. Let's get into it.")
 }
 
-@Test func djVoicePreviewScriptFallsBackToGenericCopyWithoutFakeFacts() {
+@Test func djVoicePreviewScriptFallsBackToGenericCopyWithoutFakeFacts() throws {
     #expect(DJVoiceScriptGenerator.previewScript(for: .songIntro, profile: .default, pick: nil) == "Up next is a song picked for you.")
     let session = DJVoiceScriptGenerator.previewScript(for: .sessionIntro, profile: .default, now: djVoiceMidday)
     #expect(!session.isEmpty)
@@ -199,7 +199,7 @@ private func djVoiceSession(_ song: Song, at date: Date) -> ListeningSession {
     }
 }
 
-@Test func djVoiceSessionIntroReferencesTimeOfDay() {
+@Test func djVoiceSessionIntroReferencesTimeOfDay() throws {
     let morning = try #require(djVoiceScript(context: .sessionIntro, now: djVoiceMorning))
     #expect(morning.contains(djVoiceExpectedGreeting(for: djVoiceMorning)))
     let evening = try #require(djVoiceScript(context: .sessionIntro, now: djVoiceEvening))
@@ -207,7 +207,7 @@ private func djVoiceSession(_ song: Song, at date: Date) -> ListeningSession {
     #expect(morning != evening, "Twelve hours apart, the greeting must change")
 }
 
-@Test func djVoiceLateNightScriptFollowsTheActualHourNotTheContextName() {
+@Test func djVoiceLateNightScriptFollowsTheActualHourNotTheContextName() throws {
     let pick = djVoicePick()
     let hour = Calendar.current.component(.hour, from: djVoiceLateNight)
     let script = try #require(djVoiceScript(for: pick, context: .lateNight, now: djVoiceLateNight))
@@ -222,7 +222,7 @@ private func djVoiceSession(_ song: Song, at date: Date) -> ListeningSession {
     #expect(djVoiceScript(for: nil, context: .lateNight, now: djVoiceLateNight) == nil, "Late-night commentary needs a pick")
 }
 
-@Test func djVoiceNonEnglishProfilesGetLocalizedCommentary() {
+@Test func djVoiceNonEnglishProfilesGetLocalizedCommentary() throws {
     for language in DJVoiceCatalog.languages {
         #expect(DJVoiceScriptGenerator.supportsCommentaryLanguage(language))
     }
@@ -240,7 +240,7 @@ private func djVoiceSession(_ song: Song, at date: Date) -> ListeningSession {
     #expect(!songScript.contains("Up next is"))
 }
 
-@Test func djVoiceEmptyMemoryStillProducesASafeScriptOrNil() {
+@Test func djVoiceEmptyMemoryStillProducesASafeScriptOrNil() throws {
     for context in [DJVoiceContext.sessionIntro, .songIntro, .lateNight] {
         let script = djVoiceScript(for: djVoicePick(), context: context, memory: .empty, now: djVoiceLateNight)
         if let script {
@@ -250,10 +250,10 @@ private func djVoiceSession(_ song: Song, at date: Date) -> ListeningSession {
     }
     #expect(djVoiceScript(for: nil, context: .songIntro, memory: .empty) == nil, "A song intro with no pick is nil, not invented")
     let noPick = djVoiceScript(for: nil, context: .sessionIntro, memory: .empty)
-    #expect(noPick == nil || !noPick.isEmpty)
+    #expect(noPick == nil || !(noPick ?? "").isEmpty)
 }
 
-@Test func djVoiceScriptIsDeterministicForTheSameInputs() {
+@Test func djVoiceScriptIsDeterministicForTheSameInputs() throws {
     let first = djVoiceScript(for: djVoicePick(), context: .songIntro)
     let second = djVoiceScript(for: djVoicePick(), context: .songIntro)
     #expect(first == second)

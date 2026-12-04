@@ -9,6 +9,8 @@ packages:
     path: OpenTuneCore
   OpenShareSDK:
     path: OpenShareSDK
+  RecommendationKit:
+    path: RecommendationKit
 settings:
   base:
     MARKETING_VERSION: "1.1.0"
@@ -31,6 +33,7 @@ targets:
       - path: Shared
     dependencies:
       - package: OpenTuneCore
+      - package: RecommendationKit
       - package: OpenShareSDK
         product: OpenShare
       - package: OpenShareSDK
