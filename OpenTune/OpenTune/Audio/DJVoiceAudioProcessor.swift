@@ -148,9 +148,14 @@ struct DJVoiceAudioProcessor: Sendable {
         defer { engine.stop() }
         playerNode.play()
 
+        let reverbTailFrames: AVAudioFrameCount = reverbActive
+            ? AVAudioFrameCount(renderFormat.sampleRate * 0.35)
+            : 0
+        let targetFrames = AVAudioFrameCount(source.length) + reverbTailFrames
+
         let rendered: RenderedAudio
         do {
-            rendered = try renderLoop(engine: engine, format: renderFormat)
+            rendered = try renderLoop(engine: engine, format: renderFormat, targetFrames: targetFrames)
         } catch let error as DJVoiceProcessingError {
             throw error
         } catch {
@@ -210,22 +215,25 @@ struct DJVoiceAudioProcessor: Sendable {
 
     private nonisolated static func renderLoop(
         engine: AVAudioEngine,
-        format: AVAudioFormat
+        format: AVAudioFormat,
+        targetFrames: AVAudioFrameCount
     ) throws -> RenderedAudio {
+        let channelCount = Int(format.channelCount)
         var samples: [Float] = []
-        samples.reserveCapacity(1024 * 1024)
+        samples.reserveCapacity(Int(targetFrames) * channelCount)
         var peak: Float = 0
         var totalFrames: AVAudioFrameCount = 0
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4096) else {
             throw DJVoiceProcessingError.renderFailed
         }
-        while true {
+        while totalFrames < targetFrames {
             if Task.isCancelled { throw DJVoiceProcessingError.cancelled }
-            let status = try engine.renderOffline(4096, to: buffer)
+            let remaining = targetFrames - totalFrames
+            let requestFrames = min(4096, remaining)
+            let status = try engine.renderOffline(requestFrames, to: buffer)
             let frames = buffer.frameLength
             if frames == 0 { break }
             if frames > 0, let channels = buffer.floatChannelData {
-                let channelCount = Int(format.channelCount)
                 for frame in 0..<Int(frames) {
                     for channel in 0..<channelCount {
                         let value = channels[channel][frame]

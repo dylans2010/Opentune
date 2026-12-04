@@ -474,7 +474,7 @@ struct ConcertsView: View {
     private func load() async {
         phase = .loading
         do {
-            let result = try await BandsintownConcertProvider.shared.upcomingConcerts(for: artistName)
+            let result = try await MusicBrainzConcertProvider.shared.upcomingConcerts(for: artistName)
             concerts = result
             phase = result.isEmpty ? .empty : .loaded
         } catch is CancellationError {

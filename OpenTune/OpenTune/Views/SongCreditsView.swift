@@ -127,29 +127,6 @@ struct SongCreditsView: View {
                         }
                     }
                 }
-
-                Section("Source") {
-                    LabeledContent("Source", value: creditsValue.sourceName)
-                    if let url = creditsValue.sourceURL {
-                        Link(destination: url) {
-                            LabeledContent("Open in YouTube Music", value: "music.youtube.com")
-                        }
-                    }
-                }
-
-                Section {
-                    LabeledContent("Video ID", value: creditsValue.videoId)
-                    if let albumId = creditsValue.albumId, !albumId.isEmpty {
-                        LabeledContent("Album ID", value: albumId)
-                    }
-                    if let artistId = creditsValue.artistId, !artistId.isEmpty {
-                        LabeledContent("Artist ID", value: artistId)
-                    }
-                } header: {
-                    Text("Identifiers")
-                } footer: {
-                    Text("Credits come from the song's saved metadata and the description published with the track. Anything the source doesn't publish is left out.")
-                }
             }
             .navigationTitle("Credits")
             .navigationBarTitleDisplayMode(.inline)

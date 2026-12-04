@@ -30,22 +30,22 @@ protocol ConcertProviding: Sendable {
     func upcomingConcerts(for artistName: String) async throws -> [Concert]
 }
 
-/// Bandsintown's public artist events API. It accepts any app id, so the
-/// artist page needs no account or key; when the service is unavailable the
-/// view reports the failure instead of inventing dates.
-actor BandsintownConcertProvider: ConcertProviding {
-    static let shared = BandsintownConcertProvider()
+/// MusicBrainz's open event search API. Requires no API key (only a descriptive
+/// User-Agent); when the service is unavailable the view reports the failure
+/// instead of inventing dates.
+actor MusicBrainzConcertProvider: ConcertProviding {
+    static let shared = MusicBrainzConcertProvider()
 
     private let session: URLSession
-    private let appID: String
     private var cache: [String: ConcertListing] = [:]
     private var order: [String] = []
+    private var placeCache: [String: MusicBrainzPlace] = [:]
     private let cacheLifetime: TimeInterval = 30 * 60
     private let cacheCapacity = 32
+    private let userAgent = "OpenTune/1.0 (https://github.com/dylans2010/Opentune)"
 
-    init(session: URLSession = .shared, appID: String = "opentune-ios") {
+    init(session: URLSession = .shared) {
         self.session = session
-        self.appID = appID
     }
 
     func upcomingConcerts(for artistName: String) async throws -> [Concert] {
@@ -56,45 +56,102 @@ actor BandsintownConcertProvider: ConcertProviding {
             return cached.concerts
         }
 
-        guard var components = URLComponents(string: "https://rest.bandsintown.com/artists/\(Self.escape(artist))/events") else {
+        let today = Self.dayString(from: Date())
+        let escapedArtist = artist.replacingOccurrences(of: "\"", with: "\\\"")
+        let query = "artist:\"\(escapedArtist)\" AND begin:[\(today) TO *]"
+
+        guard var components = URLComponents(string: "https://musicbrainz.org/ws/2/event/") else {
             throw ConcertError.requestFailed
         }
         components.queryItems = [
-            URLQueryItem(name: "app_id", value: appID),
-            URLQueryItem(name: "date", value: "upcoming"),
+            URLQueryItem(name: "query", value: query),
+            URLQueryItem(name: "fmt", value: "json"),
+            URLQueryItem(name: "limit", value: "25"),
         ]
         guard let url = components.url else { throw ConcertError.requestFailed }
 
-        var request = URLRequest(url: url, timeoutInterval: 18)
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("OpenTune/1.0 (iOS)", forHTTPHeaderField: "User-Agent")
+        let data = try await fetchWithRetry(url: url)
 
-        let data: Data
-        let response: URLResponse
+        let payload: MusicBrainzEventSearchResponse
         do {
-            (data, response) = try await session.data(for: request)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch let error as URLError where error.code == .notConnectedToInternet || error.code == .networkConnectionLost {
-            throw ConcertError.offline
-        } catch {
-            throw ConcertError.requestFailed
-        }
-        guard let http = response as? HTTPURLResponse else { throw ConcertError.malformedResponse }
-        if http.statusCode == 404 { throw ConcertError.artistUnavailable }
-        guard (200..<300).contains(http.statusCode) else { throw ConcertError.requestFailed }
-
-        let events: [BandsintownEvent]
-        do {
-            events = try JSONDecoder().decode([BandsintownEvent].self, from: data)
+            payload = try JSONDecoder().decode(MusicBrainzEventSearchResponse.self, from: data)
         } catch {
             throw ConcertError.malformedResponse
         }
 
-        let concerts = events.compactMap { $0.concert(artistName: artist) }
-            .sorted { $0.startDate < $1.startDate }
+        let maxDate = Calendar.current.date(byAdding: .year, value: 5, to: Date()) ?? Date.distantFuture
+        let now = Calendar.current.startOfDay(for: Date())
+
+        var concerts: [Concert] = []
+        var placesFetched = 0
+        for event in payload.events {
+            guard let startDate = event.startDate, startDate >= now, startDate <= maxDate else { continue }
+            var venue = event.initialVenue
+            if let placeId = event.placeId {
+                if let cachedPlace = placeCache[placeId] {
+                    venue = cachedPlace.venue(fallbackName: venue.name)
+                } else if placesFetched < 5 {
+                    if placesFetched > 0 {
+                        try? await Task.sleep(nanoseconds: 1_050_000_000)
+                    }
+                    placesFetched += 1
+                    if let place = await fetchPlace(id: placeId) {
+                        placeCache[placeId] = place
+                        venue = place.venue(fallbackName: venue.name)
+                    }
+                }
+            }
+            if let concert = event.concert(artistName: artist, venue: venue) {
+                concerts.append(concert)
+            }
+        }
+
+        concerts.sort { $0.startDate < $1.startDate }
         store(ConcertListing(artistName: artist, concerts: concerts, fetchedAt: Date()), for: key)
         return concerts
+    }
+
+    private func fetchWithRetry(url: URL) async throws -> Data {
+        for attempt in 0..<2 {
+            var request = URLRequest(url: url, timeoutInterval: 18)
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+
+            let data: Data
+            let response: URLResponse
+            do {
+                (data, response) = try await session.data(for: request)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch let error as URLError where error.code == .notConnectedToInternet || error.code == .networkConnectionLost {
+                throw ConcertError.offline
+            } catch {
+                throw ConcertError.requestFailed
+            }
+
+            guard let http = response as? HTTPURLResponse else { throw ConcertError.malformedResponse }
+            if http.statusCode == 503, attempt == 0 {
+                try await Task.sleep(nanoseconds: 1_100_000_000)
+                continue
+            }
+            if http.statusCode == 404 { throw ConcertError.artistUnavailable }
+            guard (200..<300).contains(http.statusCode) else { throw ConcertError.requestFailed }
+            return data
+        }
+        throw ConcertError.requestFailed
+    }
+
+    private func fetchPlace(id: String) async -> MusicBrainzPlace? {
+        guard let url = URL(string: "https://musicbrainz.org/ws/2/place/\(id)?fmt=json") else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 10)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await session.data(for: request),
+              let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode) else {
+            return nil
+        }
+        return try? JSONDecoder().decode(MusicBrainzPlace.self, from: data)
     }
 
     private func store(_ listing: ConcertListing, for key: String) {
@@ -106,54 +163,125 @@ actor BandsintownConcertProvider: ConcertProviding {
         }
     }
 
-    private static func escape(_ artist: String) -> String {
-        var allowed = CharacterSet.urlPathAllowed
-        allowed.remove(charactersIn: "/?#%")
-        return artist.addingPercentEncoding(withAllowedCharacters: allowed) ?? artist
+    private static func dayString(from date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
     }
 }
 
-private struct BandsintownEvent: Decodable {
-    struct Venue: Decodable {
-        var name: String?
-        var city: String?
-        var region: String?
-        var country: String?
-        var latitude: String?
-        var longitude: String?
+private struct MusicBrainzEventSearchResponse: Decodable {
+    var events: [MusicBrainzEvent]
+}
+
+private struct MusicBrainzEvent: Decodable {
+    struct LifeSpan: Decodable {
+        var begin: String?
     }
 
-    var id: String?
-    var datetime: String?
-    var url: String?
-    var venue: Venue?
-    var lineup: [String]?
+    struct Relation: Decodable {
+        struct Artist: Decodable {
+            var name: String?
+        }
+        struct Place: Decodable {
+            var id: String?
+            var name: String?
+        }
+        struct Area: Decodable {
+            var name: String?
+        }
+        var type: String?
+        var artist: Artist?
+        var place: Place?
+        var area: Area?
+    }
 
-    func concert(artistName: String) -> Concert? {
-        guard let id, let startDate = Self.date(from: datetime) else { return nil }
+    var id: String
+    var name: String?
+    var time: String?
+    var lifeSpan: LifeSpan?
+    var relations: [Relation]?
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, time, relations
+        case lifeSpan = "life-span"
+    }
+
+    var startDate: Date? {
+        Self.date(begin: lifeSpan?.begin, time: time)
+    }
+
+    var placeId: String? {
+        relations?.first(where: { $0.type == "held at" })?.place?.id
+    }
+
+    var initialVenue: Concert.Venue {
+        let heldAt = relations?.first(where: { $0.type == "held at" })?.place?.name
+        let heldIn = relations?.first(where: { $0.type == "held in" })?.area?.name
+        return Concert.Venue(
+            name: heldAt ?? name,
+            city: heldIn,
+            region: nil,
+            country: nil,
+            latitude: nil,
+            longitude: nil
+        )
+    }
+
+    func concert(artistName: String, venue: Concert.Venue) -> Concert? {
+        guard let startDate else { return nil }
+        let lineup = (relations ?? [])
+            .compactMap { $0.artist?.name }
+        let ticketURL = URL(string: "https://musicbrainz.org/event/\(id)")
         return Concert(
             id: id,
             artistName: artistName,
             startDate: startDate,
-            venue: Concert.Venue(
-                name: venue?.name,
-                city: venue?.city,
-                region: venue?.region,
-                country: venue?.country,
-                latitude: venue?.latitude.flatMap(Double.init),
-                longitude: venue?.longitude.flatMap(Double.init)
-            ),
-            ticketURL: url.flatMap(URL.init(string:)),
-            lineup: lineup ?? []
+            venue: venue,
+            ticketURL: ticketURL,
+            lineup: lineup
         )
     }
 
-    private static func date(from text: String?) -> Date? {
-        guard let text, !text.isEmpty else { return nil }
-        if let offset = ISO8601DateFormatter().date(from: text) { return offset }
+    private static func date(begin: String?, time: String?) -> Date? {
+        guard let begin, !begin.isEmpty else { return nil }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-        return formatter.date(from: text)
+        if let time, !time.isEmpty {
+            let combined = "\(begin) \(time)"
+            for format in ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm"] {
+                formatter.dateFormat = format
+                if let parsed = formatter.date(from: combined) { return parsed }
+            }
+        }
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.date(from: begin)
+    }
+}
+
+private struct MusicBrainzPlace: Decodable {
+    struct Coordinates: Decodable {
+        var latitude: Double?
+        var longitude: Double?
+    }
+    struct Area: Decodable {
+        var name: String?
+    }
+
+    var name: String?
+    var address: String?
+    var area: Area?
+    var coordinates: Coordinates?
+
+    func venue(fallbackName: String?) -> Concert.Venue {
+        Concert.Venue(
+            name: name ?? fallbackName,
+            city: area?.name,
+            region: nil,
+            country: nil,
+            latitude: coordinates?.latitude,
+            longitude: coordinates?.longitude
+        )
     }
 }
