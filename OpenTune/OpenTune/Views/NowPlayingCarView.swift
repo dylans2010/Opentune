@@ -109,7 +109,7 @@ struct NowPlayingCarView: View {
     // MARK: - Header
 
     private var header: some View {
-        HStack(spacing: AppSpacing.sm) {
+        ZStack {
             HStack(spacing: 8) {
                 Image(systemName: "car.fill")
                     .font(.system(size: 14, weight: .semibold))
@@ -122,27 +122,24 @@ struct NowPlayingCarView: View {
             .liquidGlass(in: Capsule())
             .accessibilityElement(children: .combine)
 
-            Spacer(minLength: 0)
-
-            Button {
-                Haptics.selection()
-                dismiss()
-            } label: {
-                HStack(spacing: 8) {
+            HStack {
+                Button {
+                    Haptics.selection()
+                    dismiss()
+                } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 16, weight: .bold))
-                    Text("Close")
-                        .font(.headline.weight(.semibold))
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 52, height: 52)
+                        .contentShape(Circle())
+                        .liquidGlass(in: Circle(), interactive: true)
                 }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 20)
-                .frame(minWidth: 52, minHeight: 52)
-                .contentShape(Capsule())
-                .liquidGlass(in: Capsule(), interactive: true)
+                .buttonStyle(CarPressButtonStyle(reduceMotion: reduceMotion))
+                .accessibilityLabel("Close Car Now Playing")
+                .accessibilityIdentifier("car-now-playing-close")
+
+                Spacer(minLength: 0)
             }
-            .buttonStyle(CarPressButtonStyle(reduceMotion: reduceMotion))
-            .accessibilityLabel("Close Car Now Playing")
-            .accessibilityIdentifier("car-now-playing-close")
         }
     }
 
