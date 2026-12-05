@@ -14,37 +14,25 @@ struct NowPlayingCarView: View {
 
     @State private var blurredArtwork: UIImage?
     @State private var dominantTint: Color?
-    @State private var scrubPosition: Double?
 
     private var artworkURL: String? { player.current?.thumbnailUrl }
-    private var activeTint: Color {
-        if artworkColors, let dominantTint {
-            return dominantTint
-        }
-        return AppTheme.accent
-    }
 
     var body: some View {
         VStack(spacing: 0) {
             header
-                .padding(.horizontal, AppSpacing.lg)
+                .padding(.horizontal, AppSpacing.md)
                 .padding(.top, AppSpacing.sm)
-                .padding(.bottom, verticalSizeClass == .compact ? AppSpacing.sm : AppSpacing.md)
 
             if verticalSizeClass == .compact {
-                landscapeContent
+                landscapeBody
             } else {
-                portraitContent
+                portraitBody
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-            backdrop
-        }
+        .background { backdrop }
         .preferredColorScheme(.dark)
-        .task(id: artworkURL) {
-            await loadBackdrop(for: artworkURL)
-        }
+        .task(id: artworkURL) { await loadBackdrop(for: artworkURL) }
         .accessibilityAction(.escape) { dismiss() }
         .accessibilityIdentifier("car-now-playing-view")
     }
@@ -54,42 +42,27 @@ struct NowPlayingCarView: View {
     private var backdrop: some View {
         ZStack {
             Color.black
-
             if !reduceTransparency {
                 if let blurredArtwork {
                     Image(uiImage: blurredArtwork)
                         .resizable()
                         .scaledToFill()
-                        .opacity(0.42)
+                        .opacity(0.36)
                         .transition(.opacity)
                 }
-
                 if artworkColors, let dominantTint {
                     LinearGradient(
-                        stops: [
-                            .init(color: dominantTint.opacity(0.32), location: 0),
-                            .init(color: dominantTint.opacity(0.14), location: 0.45),
-                            .init(color: Color.black.opacity(0.88), location: 1)
-                        ],
+                        colors: [dominantTint.opacity(0.28), .black.opacity(0.88)],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                     .transition(.opacity)
                 }
-
-                LinearGradient(
-                    stops: [
-                        .init(color: Color.black.opacity(0.45), location: 0),
-                        .init(color: Color.black.opacity(0.62), location: 0.5),
-                        .init(color: Color.black.opacity(0.86), location: 1)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
+                Color.black.opacity(0.55)
             }
         }
         .ignoresSafeArea()
-        .adaptiveAnimation(.easeInOut(duration: 0.45), value: artworkURL, reduceMotion: reduceMotion)
+        .adaptiveAnimation(.easeInOut(duration: 0.4), value: artworkURL, reduceMotion: reduceMotion)
     }
 
     private func loadBackdrop(for urlString: String?) async {
@@ -100,27 +73,26 @@ struct NowPlayingCarView: View {
         }
         async let blurred = BlurredArtworkCache.shared.image(for: urlString)
         async let tint = ArtworkColorExtractor.shared.dominantColor(forArtwork: urlString)
-        let (resolvedImage, resolvedTint) = await (blurred, tint)
+        let (image, tintColor) = await (blurred, tint)
         guard !Task.isCancelled else { return }
-        blurredArtwork = resolvedImage
-        dominantTint = resolvedTint
+        blurredArtwork = image
+        dominantTint = tintColor
     }
 
     // MARK: - Header
 
     private var header: some View {
         ZStack {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Image(systemName: "car.fill")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.caption.weight(.semibold))
                 Text("Car Mode")
                     .font(.subheadline.weight(.semibold))
             }
-            .foregroundStyle(.white.opacity(0.86))
+            .foregroundStyle(.white.opacity(0.85))
             .padding(.horizontal, 12)
             .frame(height: 36)
             .liquidGlass(in: Capsule())
-            .accessibilityElement(children: .combine)
 
             HStack {
                 Button {
@@ -134,7 +106,6 @@ struct NowPlayingCarView: View {
                         .contentShape(Circle())
                         .liquidGlass(in: Circle(), interactive: true)
                 }
-                .buttonStyle(CarPressButtonStyle(reduceMotion: reduceMotion))
                 .accessibilityLabel("Close Car Now Playing")
                 .accessibilityIdentifier("car-now-playing-close")
 
@@ -145,103 +116,69 @@ struct NowPlayingCarView: View {
 
     // MARK: - Layouts
 
-    private var portraitContent: some View {
-        GeometryReader { geo in
-            let maxArtwork = min(max(geo.size.height * 0.34, 156), min(geo.size.width - 64, 280))
+    private var portraitBody: some View {
+        VStack(spacing: AppSpacing.lg) {
+            Spacer(minLength: AppSpacing.xs)
 
-            VStack(spacing: 0) {
-                Spacer(minLength: AppSpacing.xs)
+            artwork(side: 230)
 
-                artworkCard(side: maxArtwork)
+            metadata(alignment: .center)
 
-                Spacer(minLength: AppSpacing.md)
+            Spacer(minLength: AppSpacing.xs)
 
-                trackMetadata(alignment: .center)
-                    .padding(.horizontal, AppSpacing.lg)
-
-                Spacer(minLength: AppSpacing.md)
-
-                CarProgressBar(scrub: $scrubPosition)
-                    .padding(.horizontal, AppSpacing.lg)
-
-                Spacer(minLength: AppSpacing.lg)
-
-                primaryTransportControls
-
-                Spacer(minLength: AppSpacing.md)
-
-                secondaryControls
-                    .padding(.horizontal, AppSpacing.lg)
-
-                Spacer(minLength: AppSpacing.md)
-            }
-            .frame(maxWidth: 520)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            controlsDock
         }
+        .padding(.horizontal, AppSpacing.lg)
+        .padding(.bottom, AppSpacing.lg)
+        .frame(maxWidth: 480, maxHeight: .infinity)
     }
 
-    private var landscapeContent: some View {
-        GeometryReader { geo in
-            let artSide = min(max(geo.size.height - 32, 140), min(geo.size.width * 0.36, 260))
+    private var landscapeBody: some View {
+        HStack(spacing: AppSpacing.xl) {
+            artwork(side: 210)
 
-            HStack(spacing: AppSpacing.xl) {
-                artworkCard(side: artSide)
-
-                VStack(spacing: AppSpacing.md) {
-                    trackMetadata(alignment: .leading)
-
-                    CarProgressBar(scrub: $scrubPosition)
-
-                    primaryTransportControls
-
-                    secondaryControls
-                }
-                .frame(maxWidth: 460)
+            VStack(spacing: AppSpacing.md) {
+                metadata(alignment: .leading)
+                controlsDock
             }
-            .padding(.horizontal, AppSpacing.xl)
-            .padding(.bottom, AppSpacing.md)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: 420)
         }
+        .padding(.horizontal, AppSpacing.xl)
+        .padding(.vertical, AppSpacing.md)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: - Artwork & Metadata
 
-    private func artworkCard(side: CGFloat) -> some View {
+    private func artwork(side: CGFloat) -> some View {
         Artwork(url: artworkURL, size: Art.player, corner: AppRadius.xl)
             .frame(width: side, height: side)
-            .overlay(
-                RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
-            )
-            .shadow(color: activeTint.opacity(0.28), radius: 24, y: 10)
-            .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
+            .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
             .accessibilityLabel(
                 player.current.map { Text("Album artwork for \($0.title) by \($0.artist)") }
                     ?? Text("Album artwork")
             )
     }
 
-    private func trackMetadata(alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 6) {
+    private func metadata(alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 4) {
             Text(player.current?.title ?? String(localized: "Nothing Playing"))
-                .font(.title.weight(.bold))
-                .tracking(-0.3)
+                .font(.title2.weight(.bold))
                 .foregroundStyle(.white)
                 .multilineTextAlignment(alignment == .center ? .center : .leading)
                 .lineLimit(2)
-                .minimumScaleFactor(0.75)
 
             if let song = player.current, !song.artist.isEmpty {
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     if song.isExplicit == true {
                         Image(systemName: "e.square.fill")
-                            .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.72))
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.7))
                             .accessibilityLabel("Explicit")
                     }
                     Text(song.artist)
-                        .font(.title3.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.76))
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.75))
                         .lineLimit(1)
                 }
             }
@@ -249,11 +186,13 @@ struct NowPlayingCarView: View {
         .frame(maxWidth: .infinity, alignment: alignment == .center ? .center : .leading)
     }
 
-    // MARK: - Transport Controls
+    // MARK: - Unified Controls Dock
 
-    private var primaryTransportControls: some View {
-        LiquidGlassContainer(spacing: 20) {
-            HStack(spacing: 20) {
+    private var controlsDock: some View {
+        VStack(spacing: AppSpacing.md) {
+            CarProgressBar()
+
+            HStack(spacing: 24) {
                 Button {
                     Haptics.selection()
                     player.previous()
@@ -261,11 +200,9 @@ struct NowPlayingCarView: View {
                     Image(systemName: "backward.fill")
                         .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(.white)
-                        .frame(width: 60, height: 60)
+                        .frame(width: 56, height: 56)
                         .contentShape(Circle())
-                        .liquidGlass(in: Circle(), interactive: true)
                 }
-                .buttonStyle(CarPressButtonStyle(reduceMotion: reduceMotion))
                 .accessibilityLabel("Previous track")
                 .accessibilityIdentifier("car-now-playing-previous")
 
@@ -275,24 +212,19 @@ struct NowPlayingCarView: View {
                 } label: {
                     Group {
                         if player.isBuffering && !player.isPlaying {
-                            ProgressView()
-                                .controlSize(.regular)
-                                .tint(.black)
+                            ProgressView().tint(.black)
                         } else {
                             Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.system(size: 30, weight: .bold))
+                                .font(.system(size: 28, weight: .bold))
                                 .contentTransition(.symbolEffect(.replace))
                         }
                     }
                     .foregroundStyle(.black)
-                    .frame(width: 76, height: 76)
+                    .frame(width: 72, height: 72)
                     .background(.white, in: Circle())
-                    .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
                     .contentShape(Circle())
                 }
-                .buttonStyle(CarPressButtonStyle(scale: 0.92, reduceMotion: reduceMotion))
                 .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-                .accessibilityValue(player.isBuffering && !player.isPlaying ? Text("Loading") : Text(""))
                 .accessibilityIdentifier("car-now-playing-play-pause")
 
                 Button {
@@ -302,91 +234,77 @@ struct NowPlayingCarView: View {
                     Image(systemName: "forward.fill")
                         .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(.white)
-                        .frame(width: 60, height: 60)
+                        .frame(width: 56, height: 56)
                         .contentShape(Circle())
-                        .liquidGlass(in: Circle(), interactive: true)
                 }
-                .buttonStyle(CarPressButtonStyle(reduceMotion: reduceMotion))
                 .accessibilityLabel("Next track")
                 .accessibilityIdentifier("car-now-playing-next")
             }
+
+            secondaryRow
         }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, AppSpacing.md)
+        .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
     }
 
-    private var secondaryControls: some View {
+    private var secondaryRow: some View {
         let currentSong = player.current
         let isLiked = currentSong.map { library.isLiked($0) } ?? false
         let repeatActive = player.repeatMode != .off
 
-        return LiquidGlassContainer(spacing: 14) {
-            HStack(spacing: 14) {
-                carSecondaryButton(
-                    systemImage: "shuffle",
-                    isActive: player.shuffled,
-                    label: "Shuffle",
-                    value: player.shuffled ? player.shuffleMode.title : String(localized: "Off"),
-                    id: "car-now-playing-shuffle"
-                ) {
-                    player.toggleShuffle()
-                }
+        return HStack {
+            secondaryButton("shuffle", active: player.shuffled, label: "Shuffle", id: "car-now-playing-shuffle") {
+                player.toggleShuffle()
+            }
 
-                carSecondaryButton(
-                    systemImage: isLiked ? "heart.fill" : "heart",
-                    isActive: isLiked,
-                    activeColor: AppTheme.accent,
-                    label: isLiked ? "Unlike" : "Like",
-                    value: isLiked ? String(localized: "Liked") : String(localized: "Not liked"),
-                    id: "car-now-playing-like"
-                ) {
-                    if let song = currentSong {
-                        library.toggleLike(song)
-                    }
-                }
-                .disabled(currentSong == nil)
-                .opacity(currentSong == nil ? 0.45 : 1)
+            Spacer()
 
-                carSecondaryButton(
-                    systemImage: player.repeatMode == .one ? "repeat.1" : "repeat",
-                    isActive: repeatActive,
-                    label: "Repeat",
-                    value: player.repeatMode.rawValue,
-                    id: "car-now-playing-repeat"
-                ) {
-                    player.repeatMode = player.repeatMode.next
-                }
+            secondaryButton(
+                isLiked ? "heart.fill" : "heart",
+                active: isLiked,
+                tint: AppTheme.accent,
+                label: isLiked ? "Unlike" : "Like",
+                id: "car-now-playing-like"
+            ) {
+                if let song = currentSong { library.toggleLike(song) }
+            }
+            .disabled(currentSong == nil)
+            .opacity(currentSong == nil ? 0.45 : 1)
+
+            Spacer()
+
+            secondaryButton(
+                player.repeatMode == .one ? "repeat.1" : "repeat",
+                active: repeatActive,
+                label: "Repeat",
+                id: "car-now-playing-repeat"
+            ) {
+                player.repeatMode = player.repeatMode.next
             }
         }
+        .padding(.horizontal, AppSpacing.sm)
     }
 
-    private func carSecondaryButton(
-        systemImage: String,
-        isActive: Bool,
-        activeColor: Color? = nil,
+    private func secondaryButton(
+        _ systemImage: String,
+        active: Bool,
+        tint: Color = AppTheme.accent,
         label: LocalizedStringKey,
-        value: String,
         id: String,
         action: @escaping () -> Void
     ) -> some View {
-        let tintColor = activeColor ?? activeTint
-        return Button {
+        Button {
             Haptics.selection()
             action()
         } label: {
             Image(systemName: systemImage)
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(isActive ? tintColor : .white.opacity(0.88))
-                .frame(maxWidth: .infinity)
-                .frame(height: 46)
+                .foregroundStyle(active ? tint : .white.opacity(0.72))
+                .frame(width: 48, height: 40)
                 .contentShape(Capsule())
-                .liquidGlass(
-                    in: Capsule(),
-                    tint: isActive ? tintColor.opacity(0.24) : nil,
-                    interactive: true
-                )
         }
-        .buttonStyle(CarPressButtonStyle(reduceMotion: reduceMotion))
         .accessibilityLabel(label)
-        .accessibilityValue(Text(value))
         .accessibilityIdentifier(id)
     }
 }
@@ -395,91 +313,52 @@ struct NowPlayingCarView: View {
 
 private struct CarProgressBar: View {
     @PlayerHandle private var player
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    @Binding var scrub: Double?
+    @State private var scrub: Double?
 
     var body: some View {
         ProgressReader { progress in
-            track(position: progress.position, duration: progress.duration)
-        }
-    }
+            let active = scrub ?? progress.position
+            let duration = max(progress.duration, 1)
+            let fraction = min(max(active / duration, 0), 1)
 
-    private func track(position: Double, duration: Double) -> some View {
-        let activePosition = scrub ?? position
-        let safeDuration = max(duration, 1)
-        let fraction = min(max(activePosition / safeDuration, 0), 1)
-        let isScrubbing = scrub != nil
-        let barHeight: CGFloat = isScrubbing ? 10 : 6
-
-        return VStack(spacing: 4) {
-            GeometryReader { geo in
-                let width = max(geo.size.width, 1)
-                ZStack(alignment: .leading) {
-                    Capsule(style: .continuous)
-                        .fill(Color.white.opacity(0.22))
-                        .frame(height: barHeight)
-
-                    Rectangle()
-                        .fill(.white)
-                        .frame(width: width * fraction, height: barHeight)
+            VStack(spacing: 4) {
+                GeometryReader { geo in
+                    let width = max(geo.size.width, 1)
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(Color.white.opacity(0.22))
+                        Rectangle()
+                            .fill(.white)
+                            .frame(width: width * fraction)
+                    }
+                    .frame(height: scrub == nil ? 6 : 9)
+                    .clipShape(Capsule())
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                if scrub == nil { Haptics.selection() }
+                                scrub = min(max(value.location.x / width, 0), 1) * duration
+                            }
+                            .onEnded { value in
+                                let target = min(max(value.location.x / width, 0), 1) * duration
+                                Haptics.selection()
+                                player.seek(to: target)
+                                scrub = nil
+                            }
+                    )
                 }
-                .frame(height: barHeight)
-                .clipShape(Capsule())
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            if scrub == nil { Haptics.selection() }
-                            let clamped = min(max(value.location.x / width, 0), 1)
-                            scrub = clamped * safeDuration
-                        }
-                        .onEnded { value in
-                            let clamped = min(max(value.location.x / width, 0), 1)
-                            let target = clamped * safeDuration
-                            Haptics.selection()
-                            player.seek(to: target)
-                            scrub = nil
-                        }
-                )
-            }
-            .frame(height: 24)
-            .adaptiveAnimation(.spring(response: 0.25, dampingFraction: 0.82), value: isScrubbing, reduceMotion: reduceMotion)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Playback position")
-            .accessibilityValue(Text(String(localized: "\(formatTime(activePosition)) of \(formatTime(duration))")))
-            .accessibilityAdjustableAction { direction in
-                let delta: Double = direction == .increment ? 10 : -10
-                let target = min(max(position + delta, 0), safeDuration)
-                player.seek(to: target)
-            }
+                .frame(height: 22)
 
-            HStack {
-                Text(formatTime(activePosition))
-                Spacer()
-                Text("-" + formatTime(max(0, duration - activePosition)))
+                HStack {
+                    Text(formatTime(active))
+                    Spacer()
+                    Text("-" + formatTime(max(0, progress.duration - active)))
+                }
+                .font(.caption.weight(.medium).monospacedDigit())
+                .foregroundStyle(.white.opacity(scrub == nil ? 0.7 : 1))
             }
-            .font(.caption.weight(.medium).monospacedDigit())
-            .foregroundStyle(.white.opacity(isScrubbing ? 1.0 : 0.72))
-            .accessibilityHidden(true)
         }
-        .padding(.horizontal, AppSpacing.sm)
-        .padding(.vertical, AppSpacing.xs)
-        .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
-    }
-}
-
-// MARK: - Press Feedback
-
-private struct CarPressButtonStyle: ButtonStyle {
-    var scale: CGFloat = 0.94
-    var reduceMotion: Bool = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
-            .opacity(configuration.isPressed ? 0.82 : 1)
-            .animation(reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.78), value: configuration.isPressed)
     }
 }
