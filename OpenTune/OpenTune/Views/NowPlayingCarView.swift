@@ -25,22 +25,21 @@ struct NowPlayingCarView: View {
     }
 
     var body: some View {
-        ZStack {
-            backdrop
+        VStack(spacing: 0) {
+            header
+                .padding(.horizontal, AppSpacing.lg)
+                .padding(.top, AppSpacing.sm)
+                .padding(.bottom, verticalSizeClass == .compact ? AppSpacing.sm : AppSpacing.md)
 
-            VStack(spacing: 0) {
-                header
-                    .padding(.horizontal, AppSpacing.lg)
-                    .padding(.top, AppSpacing.sm)
-                    .padding(.bottom, verticalSizeClass == .compact ? AppSpacing.sm : AppSpacing.md)
-
-                if verticalSizeClass == .compact {
-                    landscapeContent
-                } else {
-                    portraitContent
-                }
+            if verticalSizeClass == .compact {
+                landscapeContent
+            } else {
+                portraitContent
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            backdrop
         }
         .preferredColorScheme(.dark)
         .task(id: artworkURL) {
