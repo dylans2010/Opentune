@@ -25,168 +25,14 @@ struct DiagnosticsSettingsView: View {
 
     var body: some View {
         List {
-            Section {
-                LabeledContent("Status", value: networkStatus.isConnected ? "Online" : "Offline")
-                LabeledContent("Interface", value: interfaceName(networkStatus.connectionType))
-                LabeledContent("Expensive", value: networkStatus.isExpensive ? "Yes" : "No")
-                LabeledContent("Constrained", value: networkStatus.isConstrained ? "Yes" : "No")
-            } header: {
-                Text("Network")
-            } footer: {
-                Text("Expensive means a metered connection — Wi-Fi-only downloads wait for Wi-Fi. Constrained means Low Data Mode is on, so background work is limited.")
-            }
-
-            Section("Library") {
-                LabeledContent("Downloads") {
-                    Text("\(library.downloads.count)").foregroundStyle(AppTheme.subtle).monospacedDigit()
-                }
-                LabeledContent("History entries") {
-                    Text("\(library.historyCount)").foregroundStyle(AppTheme.subtle).monospacedDigit()
-                }
-                LabeledContent("Storage used") {
-                    Text(ByteCountFormatter.string(fromByteCount: storageBytes, countStyle: .file))
-                        .foregroundStyle(AppTheme.subtle)
-                        .monospacedDigit()
-                }
-            }
-
-            Section("Audio") {
-                LabeledContent("Output", value: player.diagnostics.outputRoute)
-                LabeledContent("Codec", value: player.diagnostics.codec ?? String(localized: "Unknown"))
-                LabeledContent("Bitrate") {
-                    Text(player.diagnostics.bitrateKbps.map { "\($0) kbps" } ?? String(localized: "Unknown"))
-                        .monospacedDigit()
-                }
-                LabeledContent("Source", value: player.diagnostics.isOffline ? String(localized: "Local file") : (player.diagnostics.isHLS ? "HLS stream" : String(localized: "Progressive stream")))
-                LabeledContent("Pipeline", value: player.diagnostics.isOffline ? "AVAudioEngine" : "AVPlayer")
-                LabeledContent("Equalizer processing", value: player.diagnostics.isEqualizerActive ? String(localized: "Active") : String(localized: "Inactive"))
-                LabeledContent("Crossfade", value: player.diagnostics.isCrossfadeActive ? String(localized: "Active") : String(localized: "Inactive"))
-                LabeledContent("Gapless queued", value: player.diagnostics.isGaplessQueued ? String(localized: "Yes") : String(localized: "No"))
-                LabeledContent("Loudness") {
-                    Text(player.diagnostics.loudnessDb.map { String(format: "%+.1f dB", $0) } ?? String(localized: "Not reported"))
-                        .monospacedDigit()
-                }
-                if let gain = player.diagnostics.replayGainDb {
-                    LabeledContent("ReplayGain") {
-                        Text(String(format: "%+.1f dB", gain)).monospacedDigit()
-                    }
-                    if let source = player.diagnostics.replayGainSource {
-                        LabeledContent("Gain source", value: source)
-                    }
-                }
-            }
-
-            Section("Playback") {
-                LabeledContent("Queue length") {
-                    Text("\(player.queue.count)").foregroundStyle(AppTheme.subtle).monospacedDigit()
-                }
-                LabeledContent("Speed") {
-                    Text(String(format: "%.2gx", player.speed)).monospacedDigit()
-                }
-                LabeledContent("Keep pitch", value: player.keepPitch ? "On" : "Off")
-                LabeledContent("Autoplay", value: player.autoplay ? "On" : "Off")
-            }
-
-            Section {
-                if displayedEvents.isEmpty {
-                    Text("No playback events this session yet. Stalls, stream failures, recoveries and interruptions are recorded here as they happen.")
-                        .font(.footnote)
-                        .foregroundStyle(AppTheme.subtle)
-                } else {
-                    ForEach(displayedEvents) { event in
-                        eventRow(event)
-                    }
-                }
-
-                if persistedEvents == nil, !sessionEvents.isEmpty {
-                    Button("Load full history") {
-                        persistedEvents = PlaybackDiagnosticsLog.shared.recentEvents(limit: 100).reversed()
-                    }
-                }
-
-                if persistedEvents != nil || !sessionEvents.isEmpty {
-                    Button(role: .destructive) {
-                        confirmClearLog = true
-                    } label: {
-                        Label("Clear playback log", systemImage: "trash")
-                    }
-                }
-            } header: {
-                Text("Playback events")
-            } footer: {
-                Text("Events are stored on this device only, newest first. The log is what a \"the music stopped by itself\" report is diagnosed from — it never contains credentials, and track identifiers are not shown here.")
-            }
-
-            Section("Cache & Background Engine") {
-                LabeledContent("Overall Cache Hit Rate") {
-                    Text(String(format: "%.0f%%", cacheMetrics.overallHitRate * 100))
-                        .foregroundStyle(AppTheme.subtle)
-                        .monospacedDigit()
-                }
-                LabeledContent("Disposable Disk Cache") {
-                    Text(ByteCountFormatter.string(fromByteCount: cacheMetrics.totalDiskBytes, countStyle: .file))
-                        .foregroundStyle(AppTheme.subtle)
-                        .monospacedDigit()
-                }
-                LabeledContent("Cache Working Set") {
-                    Text(ByteCountFormatter.string(fromByteCount: cacheMetrics.totalMemoryBytes, countStyle: .memory))
-                        .foregroundStyle(AppTheme.subtle)
-                        .monospacedDigit()
-                }
-                ForEach(cacheMetrics.categories) { cat in
-                    LabeledContent(cat.category.displayName) {
-                        Text("\(cat.hits)h/\(cat.misses)m • \(cat.evictions) evict")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(AppTheme.subtle)
-                    }
-                }
-                if let workDiagnostics {
-                    LabeledContent("Active Background Tasks") {
-                        Text("\(workDiagnostics.totalActiveCount) active • \(workDiagnostics.queuedCount) queued")
-                            .foregroundStyle(AppTheme.subtle)
-                            .monospacedDigit()
-                    }
-                    LabeledContent("Throttle State") {
-                        Text(workDiagnostics.conditions.shouldThrottleBackgroundWork ? "Throttled (Power/Thermal)" : "Nominal")
-                            .foregroundStyle(AppTheme.subtle)
-                    }
-                }
-            }
-
-            Section("Runtime & MetricKit") {
-                LabeledContent("Resident Memory") {
-                    Text(ByteCountFormatter.string(fromByteCount: residentMemoryBytes, countStyle: .memory))
-                        .foregroundStyle(AppTheme.subtle)
-                        .monospacedDigit()
-                }
-                LabeledContent("Memory Warnings") {
-                    Text("\(GlobalCacheManager.shared.memoryWarningCount)")
-                        .foregroundStyle(AppTheme.subtle)
-                        .monospacedDigit()
-                }
-                LabeledContent("Recorded Crashes / Hangs") {
-                    Text("\(telemetry.crashCount) / \(telemetry.hangCount)")
-                        .foregroundStyle(AppTheme.subtle)
-                        .monospacedDigit()
-                }
-                if telemetry.peakMemoryBytes > 0 {
-                    LabeledContent("MetricKit Peak Memory") {
-                        Text(ByteCountFormatter.string(fromByteCount: telemetry.peakMemoryBytes, countStyle: .memory))
-                            .foregroundStyle(AppTheme.subtle)
-                            .monospacedDigit()
-                    }
-                }
-            }
-
-            Section("System") {
-                LabeledContent("OS", value: "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)")
-                LabeledContent("Build") {
-                    Text("\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))")
-                        .foregroundStyle(AppTheme.subtle)
-                        .monospacedDigit()
-                }
-                LabeledContent("Device", value: UIDevice.current.model)
-            }
+            networkSection
+            librarySection
+            audioSection
+            playbackSection
+            playbackEventsSection
+            cacheAndBackgroundSection
+            runtimeAndMetricKitSection
+            systemSection
         }
         .navigationTitle("Diagnostics")
         .navigationBarTitleDisplayMode(.inline)
@@ -203,6 +49,193 @@ struct DiagnosticsSettingsView: View {
                 PlaybackDiagnosticsLog.shared.clear()
                 persistedEvents = []
             }
+        }
+    }
+
+    @ViewBuilder
+    private var networkSection: some View {
+        Section {
+            LabeledContent("Status", value: networkStatus.isConnected ? "Online" : "Offline")
+            LabeledContent("Interface", value: interfaceName(networkStatus.connectionType))
+            LabeledContent("Expensive", value: networkStatus.isExpensive ? "Yes" : "No")
+            LabeledContent("Constrained", value: networkStatus.isConstrained ? "Yes" : "No")
+        } header: {
+            Text("Network")
+        } footer: {
+            Text("Expensive means a metered connection — Wi-Fi-only downloads wait for Wi-Fi. Constrained means Low Data Mode is on, so background work is limited.")
+        }
+    }
+
+    @ViewBuilder
+    private var librarySection: some View {
+        Section("Library") {
+            LabeledContent("Downloads") {
+                Text("\(library.downloads.count)").foregroundStyle(AppTheme.subtle).monospacedDigit()
+            }
+            LabeledContent("History entries") {
+                Text("\(library.historyCount)").foregroundStyle(AppTheme.subtle).monospacedDigit()
+            }
+            LabeledContent("Storage used") {
+                Text(ByteCountFormatter.string(fromByteCount: storageBytes, countStyle: .file))
+                    .foregroundStyle(AppTheme.subtle)
+                    .monospacedDigit()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var audioSection: some View {
+        Section("Audio") {
+            LabeledContent("Output", value: player.diagnostics.outputRoute)
+            LabeledContent("Codec", value: player.diagnostics.codec ?? String(localized: "Unknown"))
+            LabeledContent("Bitrate") {
+                Text(player.diagnostics.bitrateKbps.map { "\($0) kbps" } ?? String(localized: "Unknown"))
+                    .monospacedDigit()
+            }
+            LabeledContent("Source", value: player.diagnostics.isOffline ? String(localized: "Local file") : (player.diagnostics.isHLS ? "HLS stream" : String(localized: "Progressive stream")))
+            LabeledContent("Pipeline", value: player.diagnostics.isOffline ? "AVAudioEngine" : "AVPlayer")
+            LabeledContent("Equalizer processing", value: player.diagnostics.isEqualizerActive ? String(localized: "Active") : String(localized: "Inactive"))
+            LabeledContent("Crossfade", value: player.diagnostics.isCrossfadeActive ? String(localized: "Active") : String(localized: "Inactive"))
+            LabeledContent("Gapless queued", value: player.diagnostics.isGaplessQueued ? String(localized: "Yes") : String(localized: "No"))
+            LabeledContent("Loudness") {
+                Text(player.diagnostics.loudnessDb.map { String(format: "%+.1f dB", $0) } ?? String(localized: "Not reported"))
+                    .monospacedDigit()
+            }
+            if let gain = player.diagnostics.replayGainDb {
+                LabeledContent("ReplayGain") {
+                    Text(String(format: "%+.1f dB", gain)).monospacedDigit()
+                }
+                if let source = player.diagnostics.replayGainSource {
+                    LabeledContent("Gain source", value: source)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var playbackSection: some View {
+        Section("Playback") {
+            LabeledContent("Queue length") {
+                Text("\(player.queue.count)").foregroundStyle(AppTheme.subtle).monospacedDigit()
+            }
+            LabeledContent("Speed") {
+                Text(String(format: "%.2gx", player.speed)).monospacedDigit()
+            }
+            LabeledContent("Keep pitch", value: player.keepPitch ? "On" : "Off")
+            LabeledContent("Autoplay", value: player.autoplay ? "On" : "Off")
+        }
+    }
+
+    @ViewBuilder
+    private var playbackEventsSection: some View {
+        Section {
+            if displayedEvents.isEmpty {
+                Text("No playback events this session yet. Stalls, stream failures, recoveries and interruptions are recorded here as they happen.")
+                    .font(.footnote)
+                    .foregroundStyle(AppTheme.subtle)
+            } else {
+                ForEach(displayedEvents) { event in
+                    eventRow(event)
+                }
+            }
+
+            if persistedEvents == nil, !sessionEvents.isEmpty {
+                Button("Load full history") {
+                    persistedEvents = PlaybackDiagnosticsLog.shared.recentEvents(limit: 100).reversed()
+                }
+            }
+
+            if persistedEvents != nil || !sessionEvents.isEmpty {
+                Button(role: .destructive) {
+                    confirmClearLog = true
+                } label: {
+                    Label("Clear playback log", systemImage: "trash")
+                }
+            }
+        } header: {
+            Text("Playback events")
+        } footer: {
+            Text("Events are stored on this device only, newest first. The log is what a \"the music stopped by itself\" report is diagnosed from — it never contains credentials, and track identifiers are not shown here.")
+        }
+    }
+
+    @ViewBuilder
+    private var cacheAndBackgroundSection: some View {
+        Section("Cache & Background Engine") {
+            LabeledContent("Overall Cache Hit Rate") {
+                Text(String(format: "%.0f%%", cacheMetrics.overallHitRate * 100))
+                    .foregroundStyle(AppTheme.subtle)
+                    .monospacedDigit()
+            }
+            LabeledContent("Disposable Disk Cache") {
+                Text(ByteCountFormatter.string(fromByteCount: cacheMetrics.totalDiskBytes, countStyle: .file))
+                    .foregroundStyle(AppTheme.subtle)
+                    .monospacedDigit()
+            }
+            LabeledContent("Cache Working Set") {
+                Text(ByteCountFormatter.string(fromByteCount: cacheMetrics.totalMemoryBytes, countStyle: .memory))
+                    .foregroundStyle(AppTheme.subtle)
+                    .monospacedDigit()
+            }
+            ForEach(cacheMetrics.categories) { cat in
+                LabeledContent(cat.category.displayName) {
+                    Text("\(cat.hits)h/\(cat.misses)m • \(cat.evictions) evict")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(AppTheme.subtle)
+                }
+            }
+            if let workDiagnostics {
+                LabeledContent("Active Background Tasks") {
+                    Text("\(workDiagnostics.totalActiveCount) active • \(workDiagnostics.queuedCount) queued")
+                        .foregroundStyle(AppTheme.subtle)
+                        .monospacedDigit()
+                }
+                LabeledContent("Throttle State") {
+                    Text(workDiagnostics.conditions.shouldThrottleBackgroundWork ? "Throttled (Power/Thermal)" : "Nominal")
+                        .foregroundStyle(AppTheme.subtle)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var runtimeAndMetricKitSection: some View {
+        Section("Runtime & MetricKit") {
+            LabeledContent("Resident Memory") {
+                Text(ByteCountFormatter.string(fromByteCount: residentMemoryBytes, countStyle: .memory))
+                    .foregroundStyle(AppTheme.subtle)
+                    .monospacedDigit()
+            }
+            LabeledContent("Memory Warnings") {
+                Text("\(GlobalCacheManager.shared.memoryWarningCount)")
+                    .foregroundStyle(AppTheme.subtle)
+                    .monospacedDigit()
+            }
+            LabeledContent("Recorded Crashes / Hangs") {
+                Text("\(telemetry.crashCount) / \(telemetry.hangCount)")
+                    .foregroundStyle(AppTheme.subtle)
+                    .monospacedDigit()
+            }
+            if telemetry.peakMemoryBytes > 0 {
+                LabeledContent("MetricKit Peak Memory") {
+                    Text(ByteCountFormatter.string(fromByteCount: telemetry.peakMemoryBytes, countStyle: .memory))
+                        .foregroundStyle(AppTheme.subtle)
+                        .monospacedDigit()
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var systemSection: some View {
+        Section("System") {
+            LabeledContent("OS", value: "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)")
+            LabeledContent("Build") {
+                Text("\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))")
+                    .foregroundStyle(AppTheme.subtle)
+                    .monospacedDigit()
+            }
+            LabeledContent("Device", value: UIDevice.current.model)
         }
     }
 

@@ -351,23 +351,20 @@ struct PlayerView: View {
     }
 
     private func playbackDock(tight: Bool) -> some View {
-        VStack(spacing: tight ? 8 : 18) {
+        VStack(spacing: tight ? AppSpacing.xs : AppSpacing.sm) {
             PlayerSeekBar(
                 scrub: $scrub,
                 tint: activeTint,
                 repeatSection: player.repeatSection,
                 repeatSectionEnabled: player.repeatSectionEnabled
             )
-            .padding(.horizontal, AppSpacing.sm)
-            .padding(.top, AppSpacing.xs)
-            .padding(.bottom, AppSpacing.xxs)
-            .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
             controls
-                .padding(.horizontal, AppSpacing.sm)
-                .padding(.vertical, AppSpacing.xxs)
-                .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
             bottomBar
         }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, tight ? AppSpacing.xs : AppSpacing.sm)
+        .frame(maxWidth: .infinity)
+        .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
     }
 
     private func revealPlayerControls() {
@@ -862,7 +859,7 @@ struct PlayerView: View {
     }
 
     private var bottomBar: some View {
-        HStack(spacing: AppSpacing.xs) {
+        HStack(spacing: AppSpacing.md) {
             airPlayControl
 
             hapticsButton
@@ -884,10 +881,6 @@ struct PlayerView: View {
 
             djButton
         }
-        .padding(.horizontal, AppSpacing.md)
-        .padding(.vertical, AppSpacing.xxs)
-        .frame(maxWidth: 260)
-        .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
         .frame(maxWidth: .infinity)
     }
 

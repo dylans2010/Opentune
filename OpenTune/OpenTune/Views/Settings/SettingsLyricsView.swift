@@ -53,155 +53,10 @@ struct LyricsSettingsView: View {
 
     var body: some View {
         Form {
-            Section("Display") {
-                Picker("Lyrics text size", selection: $lyricsSize) {
-                    ForEach(LyricsFontSize.allCases) { size in
-                        Text(size.displayName).tag(size.rawValue)
-                    }
-                }
-
-                Toggle("Lyrics preview", isOn: $lyricsPreview)
-            }
-
-            Section {
-                Toggle("Translate lyrics automatically", isOn: $automaticTranslation)
-
-                Picker("Show translation", selection: translationMode) {
-                    Text("Original only").tag(LyricsTranslationMode.original)
-                    Text("Original + translation").tag(LyricsTranslationMode.originalAndTranslated)
-                    Text("Translation only").tag(LyricsTranslationMode.translatedOnly)
-                }
-                .disabled(!automaticTranslation)
-
-                Picker("Translate With", selection: $translationEngineRaw) {
-                    Text("Apple Translation").tag(LyricsTranslationEngine.appleTranslation.rawValue)
-                    Text("On Device Models").tag(LyricsTranslationEngine.onDeviceModels.rawValue)
-                    Text("Fastest").tag(LyricsTranslationEngine.fastest.rawValue)
-                }
-                .disabled(!automaticTranslation)
-                .onChange(of: translationEngineRaw) {
-                    Task { await refreshAvailability() }
-                }
-                .accessibilityIdentifier("lyrics-translate-with")
-
-                if translationEngineRaw != LyricsTranslationEngine.appleTranslation.rawValue, !LyricsTranslationManager.isOnDeviceModelAvailable {
-                    Label("Apple Intelligence models aren't available on this device right now.", systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(AppTheme.subtle)
-                }
-
-                Picker("Translate to", selection: $targetLanguageId) {
-                    ForEach(languages, id: \.code) { item in
-                        Text(item.name).tag(item.code)
-                    }
-                }
-                .disabled(!automaticTranslation)
-                .onChange(of: targetLanguageId) {
-                    Task { await refreshAvailability() }
-                }
-
-                if let availability {
-                    LabeledContent("Language support") {
-                        Text(availabilityText(availability))
-                            .foregroundStyle(AppTheme.subtle)
-                    }
-                }
-            } header: {
-                Text("Translation")
-            } footer: {
-                Text(availabilityFooter(availability))
-            }
-
-            Section {
-                LabeledContent("Stored translations") {
-                    Text("\(cacheEntries)").foregroundStyle(AppTheme.subtle).monospacedDigit()
-                }
-                LabeledContent("Cache size") {
-                    Text(ByteCountFormatter.string(fromByteCount: cacheBytes, countStyle: .file))
-                        .foregroundStyle(AppTheme.subtle)
-                        .monospacedDigit()
-                }
-
-                Button(role: .destructive) {
-                    confirmClearCache = true
-                } label: {
-                    Label("Clear translation cache", systemImage: "trash")
-                }
-                .disabled(cacheEntries == 0)
-            } header: {
-                Text("Translation cache")
-            } footer: {
-                Text("Translations are stored only on this device, next to the lyrics cache. Clearing them re-translates lyrics the next time they play.")
-            }
-
-            Section {
-                LabeledContent("Waiting to translate") {
-                    Text("\(preparation?.pending ?? 0)").foregroundStyle(AppTheme.subtle).monospacedDigit()
-                }
-                LabeledContent("Translating now") {
-                    Text("\(preparation?.active ?? 0)").foregroundStyle(AppTheme.subtle).monospacedDigit()
-                }
-                LabeledContent("Translated") {
-                    Text("\(preparation?.completedThisSession ?? 0)").foregroundStyle(AppTheme.subtle).monospacedDigit()
-                }
-                if let unavailable = preparation?.assetsUnavailable, unavailable > 0 {
-                    Label(
-                        "\(unavailable) song\(unavailable == 1 ? "" : "s") skipped — the translation language isn't installed on this device.",
-                        systemImage: "exclamationmark.triangle"
-                    )
-                    .font(.footnote)
-                    .foregroundStyle(AppTheme.subtle)
-                }
-
-                if isTranslatingLibrary {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text("Translating library lyrics…")
-                            .foregroundStyle(AppTheme.subtle)
-                    }
-                    .accessibilityIdentifier("lyrics-translating-status")
-                }
-
-                Button {
-                    isPreparingAll = true
-                    let tiers = GlobalCacheManager.translationTiers(
-                        library: library,
-                        player: player,
-                        includeAllLibrarySongs: true
-                    )
-                    LyricsTranslationManager.shared.scheduleLibraryTranslationBackgroundTask()
-                    Task {
-                        await LyricsTranslationManager.shared.translateAllLibraryLyrics(tiers)
-                        isPreparingAll = false
-                        await refreshPreparation()
-                        await refreshCacheStats()
-                    }
-                } label: {
-                    if isTranslatingLibrary {
-                        Label("Translating library lyrics…", systemImage: "hourglass")
-                    } else {
-                        Label("Resume pending translations", systemImage: "play.circle")
-                    }
-                }
-                .disabled(isTranslatingLibrary || (library.allLibrarySongs.isEmpty && (preparation?.pending ?? 0) == 0))
-                .accessibilityIdentifier("lyrics-resume-translations")
-
-                if isTranslatingLibrary {
-                    Button(role: .destructive) {
-                        LyricsTranslationManager.shared.cancelAllTranslations()
-                        isPreparingAll = false
-                        Task { await refreshPreparation() }
-                    } label: {
-                        Label("Cancel translations", systemImage: "stop.circle")
-                    }
-                    .accessibilityIdentifier("lyrics-cancel-translations")
-                }
-            } header: {
-                Text("Library preparation")
-            } footer: {
-                Text("OpenTune prepares translations for your library in the background — current song first, then the queue, frequently played, Liked, recent, downloaded and recently added songs. Unfinished work resumes after a restart. Translations are stored on this device and work offline; songs whose lyrics are already in your language are never translated.")
-            }
+            displaySection
+            translationSection
+            translationCacheSection
+            libraryPreparationSection
         }
         .navigationTitle("Lyrics")
         .navigationBarTitleDisplayMode(.inline)
@@ -223,6 +78,168 @@ struct LyricsSettingsView: View {
                     await refreshCacheStats()
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var displaySection: some View {
+        Section("Display") {
+            Picker("Lyrics text size", selection: $lyricsSize) {
+                ForEach(LyricsFontSize.allCases) { size in
+                    Text(size.displayName).tag(size.rawValue)
+                }
+            }
+
+            Toggle("Lyrics preview", isOn: $lyricsPreview)
+        }
+    }
+
+    @ViewBuilder
+    private var translationSection: some View {
+        Section {
+            Toggle("Translate lyrics automatically", isOn: $automaticTranslation)
+
+            Picker("Show translation", selection: translationMode) {
+                Text("Original only").tag(LyricsTranslationMode.original)
+                Text("Original + translation").tag(LyricsTranslationMode.originalAndTranslated)
+                Text("Translation only").tag(LyricsTranslationMode.translatedOnly)
+            }
+            .disabled(!automaticTranslation)
+
+            Picker("Translate With", selection: $translationEngineRaw) {
+                Text("Apple Translation").tag(LyricsTranslationEngine.appleTranslation.rawValue)
+                Text("On Device Models").tag(LyricsTranslationEngine.onDeviceModels.rawValue)
+                Text("Fastest").tag(LyricsTranslationEngine.fastest.rawValue)
+            }
+            .disabled(!automaticTranslation)
+            .onChange(of: translationEngineRaw) {
+                Task { await refreshAvailability() }
+            }
+            .accessibilityIdentifier("lyrics-translate-with")
+
+            if translationEngineRaw != LyricsTranslationEngine.appleTranslation.rawValue, !LyricsTranslationManager.isOnDeviceModelAvailable {
+                Label("Apple Intelligence models aren't available on this device right now.", systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+                    .foregroundStyle(AppTheme.subtle)
+            }
+
+            Picker("Translate to", selection: $targetLanguageId) {
+                ForEach(languages, id: \.code) { item in
+                    Text(item.name).tag(item.code)
+                }
+            }
+            .disabled(!automaticTranslation)
+            .onChange(of: targetLanguageId) {
+                Task { await refreshAvailability() }
+            }
+
+            if let availability {
+                LabeledContent("Language support") {
+                    Text(availabilityText(availability))
+                        .foregroundStyle(AppTheme.subtle)
+                }
+            }
+        } header: {
+            Text("Translation")
+        } footer: {
+            Text(availabilityFooter(availability))
+        }
+    }
+
+    @ViewBuilder
+    private var translationCacheSection: some View {
+        Section {
+            LabeledContent("Stored translations") {
+                Text("\(cacheEntries)").foregroundStyle(AppTheme.subtle).monospacedDigit()
+            }
+            LabeledContent("Cache size") {
+                Text(ByteCountFormatter.string(fromByteCount: cacheBytes, countStyle: .file))
+                    .foregroundStyle(AppTheme.subtle)
+                    .monospacedDigit()
+            }
+
+            Button(role: .destructive) {
+                confirmClearCache = true
+            } label: {
+                Label("Clear translation cache", systemImage: "trash")
+            }
+            .disabled(cacheEntries == 0)
+        } header: {
+            Text("Translation cache")
+        } footer: {
+            Text("Translations are stored only on this device, next to the lyrics cache. Clearing them re-translates lyrics the next time they play.")
+        }
+    }
+
+    @ViewBuilder
+    private var libraryPreparationSection: some View {
+        Section {
+            LabeledContent("Waiting to translate") {
+                Text("\(preparation?.pending ?? 0)").foregroundStyle(AppTheme.subtle).monospacedDigit()
+            }
+            LabeledContent("Translating now") {
+                Text("\(preparation?.active ?? 0)").foregroundStyle(AppTheme.subtle).monospacedDigit()
+            }
+            LabeledContent("Translated") {
+                Text("\(preparation?.completedThisSession ?? 0)").foregroundStyle(AppTheme.subtle).monospacedDigit()
+            }
+            if let unavailable = preparation?.assetsUnavailable, unavailable > 0 {
+                Label(
+                    "\(unavailable) song\(unavailable == 1 ? "" : "s") skipped — the translation language isn't installed on this device.",
+                    systemImage: "exclamationmark.triangle"
+                )
+                .font(.footnote)
+                .foregroundStyle(AppTheme.subtle)
+            }
+
+            if isTranslatingLibrary {
+                HStack(spacing: 10) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Translating library lyrics…")
+                        .foregroundStyle(AppTheme.subtle)
+                }
+                .accessibilityIdentifier("lyrics-translating-status")
+            }
+
+            Button {
+                isPreparingAll = true
+                let tiers = GlobalCacheManager.translationTiers(
+                    library: library,
+                    player: player,
+                    includeAllLibrarySongs: true
+                )
+                LyricsTranslationManager.shared.scheduleLibraryTranslationBackgroundTask()
+                Task {
+                    await LyricsTranslationManager.shared.translateAllLibraryLyrics(tiers)
+                    isPreparingAll = false
+                    await refreshPreparation()
+                    await refreshCacheStats()
+                }
+            } label: {
+                if isTranslatingLibrary {
+                    Label("Translating library lyrics…", systemImage: "hourglass")
+                } else {
+                    Label("Resume pending translations", systemImage: "play.circle")
+                }
+            }
+            .disabled(isTranslatingLibrary || (library.allLibrarySongs.isEmpty && (preparation?.pending ?? 0) == 0))
+            .accessibilityIdentifier("lyrics-resume-translations")
+
+            if isTranslatingLibrary {
+                Button(role: .destructive) {
+                    LyricsTranslationManager.shared.cancelAllTranslations()
+                    isPreparingAll = false
+                    Task { await refreshPreparation() }
+                } label: {
+                    Label("Cancel translations", systemImage: "stop.circle")
+                }
+                .accessibilityIdentifier("lyrics-cancel-translations")
+            }
+        } header: {
+            Text("Library preparation")
+        } footer: {
+            Text("OpenTune prepares translations for your library in the background — current song first, then the queue, frequently played, Liked, recent, downloaded and recently added songs. Unfinished work resumes after a restart. Translations are stored on this device and work offline; songs whose lyrics are already in your language are never translated.")
         }
     }
 

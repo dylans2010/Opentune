@@ -1,6 +1,15 @@
 {
-  "originHash" : "c8c3eb1d03230e03018b197a405603b9f0ab2b20b89a41ec9cc07b1d33bf3866",
+  "originHash" : "bdda9f818ba2712e2768854563cd60fc2cbfea41f02bce61913346b981aedd47",
   "pins" : [
+    {
+      "identity" : "glassintrokit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Jiaxu-Li/GlassIntroKit",
+      "state" : {
+        "revision" : "c09e0682601b7adc68af217d4e12fb7a8702b344",
+        "version" : "0.2.0"
+      }
+    },
     {
       "identity" : "zipfoundation",
       "kind" : "remoteSourceControl",

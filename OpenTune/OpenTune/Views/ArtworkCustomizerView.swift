@@ -1030,165 +1030,15 @@ struct ArtworkCustomizerView: View {
         switch selection {
         case .text(let id):
             if let idx = textLayers.firstIndex(where: { $0.id == id }) {
-                VStack(spacing: AppSpacing.xs) {
-                    HStack(spacing: AppSpacing.sm) {
-                        Button {
-                            openTextEditor(for: textLayers[idx])
-                        } label: {
-                            Label("Edit", systemImage: "pencil")
-                                .font(.caption.weight(.semibold))
-                        }
-                        .buttonStyle(.bordered)
-
-                        Button {
-                            duplicateTextLayer(at: idx)
-                        } label: {
-                            Image(systemName: "plus.square.on.square")
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityLabel("Duplicate label")
-
-                        Spacer()
-
-                        Button(role: .destructive) {
-                            recordUndoSnapshot()
-                            textLayers.remove(at: idx)
-                            selection = nil
-                        } label: {
-                            Image(systemName: "trash")
-                        }
-                        .buttonStyle(.bordered)
-                    }
-
-                    HStack(spacing: AppSpacing.md) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "arrow.up.left.and.arrow.down.right")
-                                .font(.caption2)
-                                .foregroundStyle(AppTheme.subtle)
-                            Slider(value: $textLayers[idx].scale, in: 0.5...2.2)
-                                .tint(AppTheme.accent)
-                        }
-                        HStack(spacing: 6) {
-                            Image(systemName: "rotate.right")
-                                .font(.caption2)
-                                .foregroundStyle(AppTheme.subtle)
-                            Slider(value: $textLayers[idx].rotationDegrees, in: -180...180)
-                                .tint(AppTheme.accent)
-                        }
-                    }
-                }
-                .padding(.horizontal, AppSpacing.sm)
+                textLayerControls(at: idx)
             }
         case .sticker(let id):
             if let idx = stickerLayers.firstIndex(where: { $0.id == id }) {
-                VStack(spacing: AppSpacing.xs) {
-                    HStack(spacing: AppSpacing.sm) {
-                        if stickerLayers[idx].isSymbol {
-                            ColorPicker("", selection: $stickerLayers[idx].color, supportsOpacity: false)
-                                .labelsHidden()
-                        }
-
-                        HStack(spacing: 4) {
-                            Image(systemName: "circle.lefthalf.filled")
-                                .font(.caption2)
-                                .foregroundStyle(AppTheme.subtle)
-                            Slider(value: $stickerLayers[idx].opacity, in: 0.15...1.0)
-                                .tint(AppTheme.accent)
-                        }
-
-                        Button {
-                            duplicateStickerLayer(at: idx)
-                        } label: {
-                            Image(systemName: "plus.square.on.square")
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityLabel("Duplicate sticker")
-
-                        Button(role: .destructive) {
-                            recordUndoSnapshot()
-                            stickerLayers.remove(at: idx)
-                            selection = nil
-                        } label: {
-                            Image(systemName: "trash")
-                        }
-                        .buttonStyle(.bordered)
-                    }
-
-                    HStack(spacing: AppSpacing.md) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "arrow.up.left.and.arrow.down.right")
-                                .font(.caption2)
-                                .foregroundStyle(AppTheme.subtle)
-                            Slider(value: $stickerLayers[idx].scale, in: 0.4...2.4)
-                                .tint(AppTheme.accent)
-                        }
-                        HStack(spacing: 6) {
-                            Image(systemName: "rotate.right")
-                                .font(.caption2)
-                                .foregroundStyle(AppTheme.subtle)
-                            Slider(value: $stickerLayers[idx].rotationDegrees, in: -180...180)
-                                .tint(AppTheme.accent)
-                        }
-                    }
-                }
-                .padding(.horizontal, AppSpacing.sm)
+                stickerLayerControls(at: idx)
             }
         case .image(let id):
             if let idx = imageLayers.firstIndex(where: { $0.id == id }) {
-                VStack(spacing: AppSpacing.xs) {
-                    HStack(spacing: AppSpacing.sm) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "circle.lefthalf.filled")
-                                .font(.caption2)
-                                .foregroundStyle(AppTheme.subtle)
-                            Slider(value: $imageLayers[idx].opacity, in: 0.15...1.0)
-                                .tint(AppTheme.accent)
-                        }
-
-                        HStack(spacing: 4) {
-                            Image(systemName: "drop.halffull")
-                                .font(.caption2)
-                                .foregroundStyle(AppTheme.subtle)
-                            Slider(value: $imageLayers[idx].blurRadius, in: 0...18)
-                                .tint(AppTheme.accent)
-                        }
-
-                        Button {
-                            duplicateImageLayer(at: idx)
-                        } label: {
-                            Image(systemName: "plus.square.on.square")
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityLabel("Duplicate image")
-
-                        Button(role: .destructive) {
-                            recordUndoSnapshot()
-                            imageLayers.remove(at: idx)
-                            selection = nil
-                        } label: {
-                            Image(systemName: "trash")
-                        }
-                        .buttonStyle(.bordered)
-                    }
-
-                    HStack(spacing: AppSpacing.md) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "arrow.up.left.and.arrow.down.right")
-                                .font(.caption2)
-                                .foregroundStyle(AppTheme.subtle)
-                            Slider(value: $imageLayers[idx].scale, in: 0.25...1.8)
-                                .tint(AppTheme.accent)
-                        }
-                        HStack(spacing: 6) {
-                            Image(systemName: "rotate.right")
-                                .font(.caption2)
-                                .foregroundStyle(AppTheme.subtle)
-                            Slider(value: $imageLayers[idx].rotationDegrees, in: -180...180)
-                                .tint(AppTheme.accent)
-                        }
-                    }
-                }
-                .padding(.horizontal, AppSpacing.sm)
+                imageLayerControls(at: idx)
             }
         case nil:
             Text("Tap a tool below to customize your cover. Drag layers to position.")
@@ -1196,6 +1046,168 @@ struct ArtworkCustomizerView: View {
                 .foregroundStyle(AppTheme.subtle)
                 .multilineTextAlignment(.center)
         }
+    }
+
+    private func textLayerControls(at idx: Int) -> some View {
+        VStack(spacing: AppSpacing.xs) {
+            HStack(spacing: AppSpacing.sm) {
+                Button {
+                    openTextEditor(for: textLayers[idx])
+                } label: {
+                    Label("Edit", systemImage: "pencil")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.bordered)
+
+                Button {
+                    duplicateTextLayer(at: idx)
+                } label: {
+                    Image(systemName: "plus.square.on.square")
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Duplicate label")
+
+                Spacer()
+
+                Button(role: .destructive) {
+                    recordUndoSnapshot()
+                    textLayers.remove(at: idx)
+                    selection = nil
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(.bordered)
+            }
+
+            HStack(spacing: AppSpacing.md) {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.subtle)
+                    Slider(value: $textLayers[idx].scale, in: 0.5...2.2)
+                        .tint(AppTheme.accent)
+                }
+                HStack(spacing: 6) {
+                    Image(systemName: "rotate.right")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.subtle)
+                    Slider(value: $textLayers[idx].rotationDegrees, in: -180...180)
+                        .tint(AppTheme.accent)
+                }
+            }
+        }
+        .padding(.horizontal, AppSpacing.sm)
+    }
+
+    private func stickerLayerControls(at idx: Int) -> some View {
+        VStack(spacing: AppSpacing.xs) {
+            HStack(spacing: AppSpacing.sm) {
+                if stickerLayers[idx].isSymbol {
+                    ColorPicker("", selection: $stickerLayers[idx].color, supportsOpacity: false)
+                        .labelsHidden()
+                }
+
+                HStack(spacing: 4) {
+                    Image(systemName: "circle.lefthalf.filled")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.subtle)
+                    Slider(value: $stickerLayers[idx].opacity, in: 0.15...1.0)
+                        .tint(AppTheme.accent)
+                }
+
+                Button {
+                    duplicateStickerLayer(at: idx)
+                } label: {
+                    Image(systemName: "plus.square.on.square")
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Duplicate sticker")
+
+                Button(role: .destructive) {
+                    recordUndoSnapshot()
+                    stickerLayers.remove(at: idx)
+                    selection = nil
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(.bordered)
+            }
+
+            HStack(spacing: AppSpacing.md) {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.subtle)
+                    Slider(value: $stickerLayers[idx].scale, in: 0.4...2.4)
+                        .tint(AppTheme.accent)
+                }
+                HStack(spacing: 6) {
+                    Image(systemName: "rotate.right")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.subtle)
+                    Slider(value: $stickerLayers[idx].rotationDegrees, in: -180...180)
+                        .tint(AppTheme.accent)
+                }
+            }
+        }
+        .padding(.horizontal, AppSpacing.sm)
+    }
+
+    private func imageLayerControls(at idx: Int) -> some View {
+        VStack(spacing: AppSpacing.xs) {
+            HStack(spacing: AppSpacing.sm) {
+                HStack(spacing: 4) {
+                    Image(systemName: "circle.lefthalf.filled")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.subtle)
+                    Slider(value: $imageLayers[idx].opacity, in: 0.15...1.0)
+                        .tint(AppTheme.accent)
+                }
+
+                HStack(spacing: 4) {
+                    Image(systemName: "drop.halffull")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.subtle)
+                    Slider(value: $imageLayers[idx].blurRadius, in: 0...18)
+                        .tint(AppTheme.accent)
+                }
+
+                Button {
+                    duplicateImageLayer(at: idx)
+                } label: {
+                    Image(systemName: "plus.square.on.square")
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Duplicate image")
+
+                Button(role: .destructive) {
+                    recordUndoSnapshot()
+                    imageLayers.remove(at: idx)
+                    selection = nil
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(.bordered)
+            }
+
+            HStack(spacing: AppSpacing.md) {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.subtle)
+                    Slider(value: $imageLayers[idx].scale, in: 0.25...1.8)
+                        .tint(AppTheme.accent)
+                }
+                HStack(spacing: 6) {
+                    Image(systemName: "rotate.right")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.subtle)
+                    Slider(value: $imageLayers[idx].rotationDegrees, in: -180...180)
+                        .tint(AppTheme.accent)
+                }
+            }
+        }
+        .padding(.horizontal, AppSpacing.sm)
     }
 
     // MARK: - Bottom Toolbar

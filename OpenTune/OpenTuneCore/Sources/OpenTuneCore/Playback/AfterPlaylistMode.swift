@@ -18,8 +18,36 @@ public enum AfterPlaylistMode: String, Codable, CaseIterable, Sendable {
 
     public static let userDefaultsKey = "player.afterPlaylist"
 
+    /// The effective repeat mode for automatic transitions (gapless, crossfade,
+    /// and natural end-of-track advancement).
+    ///
+    /// When `recommended` is selected and playback is at the end of the queue,
+    /// `RepeatMode.all` is suppressed to `.off` so the player never silently
+    /// wraps back to track 0 instead of playing recommended songs. `RepeatMode.one`
+    /// is always honoured because the listener explicitly asked to loop the
+    /// current song.
     public func automaticRepeatMode(from repeatMode: RepeatMode, atQueueEnd: Bool) -> RepeatMode {
-        self == .recommended && atQueueEnd ? .off : repeatMode
+        if self == .recommended, atQueueEnd, repeatMode == .all {
+            return .off
+        }
+        return repeatMode
+    }
+
+    /// Whether automatic playback should prefetch / extend the queue with
+    /// recommendations when the current track is the last item in the queue.
+    public func shouldExtendWithRecommendations(
+        autoplay: Bool,
+        repeatMode: RepeatMode,
+        atQueueEnd: Bool,
+        hasLivePlaylistRun: Bool
+    ) -> Bool {
+        guard autoplay, atQueueEnd else { return false }
+        let effectiveRepeat = automaticRepeatMode(from: repeatMode, atQueueEnd: atQueueEnd)
+        guard effectiveRepeat == .off else { return false }
+        if self == .repeatPlaylist, hasLivePlaylistRun {
+            return false
+        }
+        return true
     }
 
     public static var current: AfterPlaylistMode {

@@ -413,124 +413,11 @@ struct SearchView: View {
                 scopeBar
             }
 
-            List {
-                suggestionsSection
-
-                if isSearchPresented && trimmedQuery.isEmpty {
-                    activeSearchRecentSearchesSection
-                } else if query.isEmpty, searched.isEmpty {
-                    userMusicChoicesSections
-                    discoverBrowseSections
-                    recentSearchesSection
-                    browseCategoriesSection
-                } else if scope == .inLibrary {
-                    librarySearchResultsSection
-                } else if !isOnline && !trimmedQuery.isEmpty {
-                    Label("You're offline — showing matches from your library.", systemImage: "wifi.slash")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(AppTheme.subtle)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                    librarySearchResultsSection
-                } else if searching && filteredOnlineResults.isEmpty {
-                    ContentUnavailableView {
-                        ProgressView("Searching…")
-                    }
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                } else if let structuredError, structuredError != .offline {
-                    ContentUnavailableView {
-                        Label("Couldn't search", systemImage: "wifi.exclamationmark")
-                    } description: {
-                        Text(structuredError.userMessage)
-                    } actions: {
-                        Button("Try again") { submit() }
-                    }
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                } else if !searched.isEmpty && filteredOnlineResults.isEmpty {
-                    ContentUnavailableView(
-                        "Nothing found for “\(searched)”",
-                        systemImage: "magnifyingglass",
-                        description: Text(scope == .all ? "Try a different spelling or search In Library." : "Try switching the filter to All.")
-                    )
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                } else {
-                    if !kitSearchSuggestions.isEmpty {
-                        Section("Because You Searched for \(searched)") {
-                            ForEach(kitSearchSuggestions, id: \.videoId) { song in
-                                SongRow(song: song) {
-                                    recentSearches.record(.song(song))
-                                    Task { await UserMusicRecommendationManager.shared.recordOutcome(for: song, outcome: .selected) }
-                                    player.play([song])
-                                }
-                                .listRowBackground(Color.clear)
-                            }
-                        }
-                    }
-                    ForEach(filteredOnlineResults) { r in
-                        row(r)
-                            .listRowBackground(Color.clear)
-                    }
-                    if continuation != nil {
-                        HStack {
-                            Spacer()
-                            if loadingMore {
-                                ProgressView("Loading more…")
-                            } else if loadMoreError {
-                                Button("Couldn't load more — Try again") {
-                                    loadMoreError = false
-                                    loadMore()
-                                }
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(AppTheme.textAccent)
-                            } else {
-                                ProgressView("Loading more…")
-                            }
-                            Spacer()
-                        }
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .onAppear { if !loadMoreError { loadMore() } }
-                    }
-                }
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .scrollDismissesKeyboard(.immediately)
-            .bottomScrollClearance()
-            .refreshable {
-                await library.refreshPersonalizedDiscovery(force: true)
-                await rediscover.refreshAndWait(force: true)
-                await userChoices.refresh(library: library, force: true)
-            }
+            searchResultsList(trimmedQuery: trimmedQuery)
         }
         .background(AppTheme.background)
         .sheet(isPresented: $showAskForMusic) {
-            NavigationStack {
-                ZStack {
-                    askSheetAmbientGlow
-                    ScrollView {
-                        askSection
-                            .padding(.vertical, AppSpacing.md)
-                    }
-                    .scrollDismissesKeyboard(.interactively)
-                }
-                .background(AppTheme.background)
-                .navigationTitle("Ask for Music")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Done") {
-                            showAskForMusic = false
-                        }
-                        .liquidGlassButton()
-                    }
-                }
-            }
-            .presentationDetents([.medium])
-            .presentationBackground(.ultraThinMaterial)
+            askForMusicSheet
         }
         .sheet(item: $selectedBrowseShelf) { shelf in
             ShelfFullListView(title: shelf.title, items: shelf.items) { item in
@@ -562,29 +449,7 @@ struct SearchView: View {
             submit()
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    Haptics.selection()
-                    showAskForMusic = true
-                } label: {
-                    IntelligenceSymbol(size: 18)
-                }
-                .accessibilityLabel("Ask for Music")
-                .accessibilityIdentifier("search-ask-for-music")
-            }
-
-            ToolbarSpacer(.fixed, placement: .topBarTrailing)
-
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    Haptics.selection()
-                    openRoute?(.radio)
-                } label: {
-                    Label("Radio", systemImage: "dot.radiowaves.left.and.right")
-                }
-                .accessibilityLabel("Radio")
-                .accessibilityIdentifier("search-radio")
-            }
+            searchToolbar
         }
         .onReceive(NotificationCenter.default.publisher(for: .openTuneFocusSearch)) { _ in
             DispatchQueue.main.async { consumePendingQuery() }
@@ -681,6 +546,161 @@ struct SearchView: View {
         }
         .onChange(of: library.revision) { _, _ in
             Task { await userChoices.refresh(library: library) }
+        }
+    }
+
+    @ViewBuilder
+    private func searchResultsList(trimmedQuery: String) -> some View {
+        List {
+            suggestionsSection
+
+            if isSearchPresented && trimmedQuery.isEmpty {
+                activeSearchRecentSearchesSection
+            } else if query.isEmpty, searched.isEmpty {
+                userMusicChoicesSections
+                discoverBrowseSections
+                recentSearchesSection
+                browseCategoriesSection
+            } else if scope == .inLibrary {
+                librarySearchResultsSection
+            } else if !isOnline && !trimmedQuery.isEmpty {
+                Label("You're offline — showing matches from your library.", systemImage: "wifi.slash")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(AppTheme.subtle)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                librarySearchResultsSection
+            } else if searching && filteredOnlineResults.isEmpty {
+                ContentUnavailableView {
+                    ProgressView("Searching…")
+                }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            } else if let structuredError, structuredError != .offline {
+                ContentUnavailableView {
+                    Label("Couldn't search", systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(structuredError.userMessage)
+                } actions: {
+                    Button("Try again") { submit() }
+                }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            } else if !searched.isEmpty && filteredOnlineResults.isEmpty {
+                ContentUnavailableView(
+                    "Nothing found for “\(searched)”",
+                    systemImage: "magnifyingglass",
+                    description: Text(scope == .all ? "Try a different spelling or search In Library." : "Try switching the filter to All.")
+                )
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            } else {
+                onlineSearchResultsSection
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.immediately)
+        .bottomScrollClearance()
+        .refreshable {
+            await library.refreshPersonalizedDiscovery(force: true)
+            await rediscover.refreshAndWait(force: true)
+            await userChoices.refresh(library: library, force: true)
+        }
+    }
+
+    @ViewBuilder
+    private var onlineSearchResultsSection: some View {
+        if !kitSearchSuggestions.isEmpty {
+            Section("Because You Searched for \(searched)") {
+                ForEach(kitSearchSuggestions, id: \.videoId) { song in
+                    SongRow(song: song) {
+                        recentSearches.record(.song(song))
+                        Task { await UserMusicRecommendationManager.shared.recordOutcome(for: song, outcome: .selected) }
+                        player.play([song])
+                    }
+                    .listRowBackground(Color.clear)
+                }
+            }
+        }
+        ForEach(filteredOnlineResults) { r in
+            row(r)
+                .listRowBackground(Color.clear)
+        }
+        if continuation != nil {
+            HStack {
+                Spacer()
+                if loadingMore {
+                    ProgressView("Loading more…")
+                } else if loadMoreError {
+                    Button("Couldn't load more — Try again") {
+                        loadMoreError = false
+                        loadMore()
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(AppTheme.textAccent)
+                } else {
+                    ProgressView("Loading more…")
+                }
+                Spacer()
+            }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .onAppear { if !loadMoreError { loadMore() } }
+        }
+    }
+
+    @ViewBuilder
+    private var askForMusicSheet: some View {
+        NavigationStack {
+            ZStack {
+                askSheetAmbientGlow
+                ScrollView {
+                    askSection
+                        .padding(.vertical, AppSpacing.md)
+                }
+                .scrollDismissesKeyboard(.interactively)
+            }
+            .background(AppTheme.background)
+            .navigationTitle("Ask for Music")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") {
+                        showAskForMusic = false
+                    }
+                    .liquidGlassButton()
+                }
+            }
+        }
+        .presentationDetents([.medium])
+        .presentationBackground(.ultraThinMaterial)
+    }
+
+    @ToolbarContentBuilder
+    private var searchToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                Haptics.selection()
+                showAskForMusic = true
+            } label: {
+                IntelligenceSymbol(size: 18)
+            }
+            .accessibilityLabel("Ask for Music")
+            .accessibilityIdentifier("search-ask-for-music")
+        }
+
+        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                Haptics.selection()
+                openRoute?(.radio)
+            } label: {
+                Label("Radio", systemImage: "dot.radiowaves.left.and.right")
+            }
+            .accessibilityLabel("Radio")
+            .accessibilityIdentifier("search-radio")
         }
     }
 

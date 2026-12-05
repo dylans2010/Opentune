@@ -176,6 +176,7 @@ final class Player: ObservableObject {
     @Published var repeatMode: RepeatMode = RepeatMode(rawValue: UserDefaults.standard.string(forKey: "player.repeat") ?? "") ?? .off {
         didSet {
             UserDefaults.standard.set(repeatMode.rawValue, forKey: "player.repeat")
+            cancelCrossfadeIfTargetChanged()
             refreshGapless()
         }
     }
@@ -203,13 +204,20 @@ final class Player: ObservableObject {
     @Published private(set) var sleepAt: Date?
     @Published private(set) var sleepAtSongEnd = false
     @Published var autoplay: Bool = UserDefaults.standard.object(forKey: "player.autoplay") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(autoplay, forKey: "player.autoplay") }
+        didSet {
+            UserDefaults.standard.set(autoplay, forKey: "player.autoplay")
+            if !autoplay { clearPendingRadioAdvance() }
+        }
     }
     /// After Playlist mode: what happens when a playlist finishes and
     /// autoplay continues. The autoplay toggle above stays the master
     /// on/off; this only chooses what autoplay continues *with*.
     @Published var afterPlaylistMode: AfterPlaylistMode = AfterPlaylistMode.current {
-        didSet { AfterPlaylistMode.current = afterPlaylistMode }
+        didSet {
+            AfterPlaylistMode.current = afterPlaylistMode
+            cancelCrossfadeIfTargetChanged()
+            refreshGapless()
+        }
     }
     @Published var sleepFadeSeconds: Int = SleepFade.normalized(UserDefaults.standard.object(forKey: "player.sleepFadeSeconds") as? Int) {
         didSet {
@@ -539,6 +547,7 @@ final class Player: ObservableObject {
     private var stalledObserver: NSObjectProtocol?
     private var loadTask: Task<Void, Never>?
     private var radioTask: Task<Void, Never>?
+    private var radioTaskId: UUID?
     private var lyricsTask: Task<Void, Never>?
     private var prefetchTask: Task<Void, Never>?
     private var prefetchingVideoId: String?
@@ -570,8 +579,9 @@ final class Player: ObservableObject {
     private var loadBackgroundTaskID: UIBackgroundTaskIdentifier = .invalid
     private var playbackIntent = false
     private var radioAdvancePending = false
+    private var pendingRadioSeedEntryId: Int?
     private var pendingRadioSeedVideoId: String?
-    private var pendingRadioSeedPosition: Double = 0
+    private var radioPrefetchAttemptedEntryId: Int?
 
     /// The playlist whose end the After Playlist mode acts on: the songs of
     /// the list most recently started with `play()`, plus the generation
@@ -622,6 +632,7 @@ final class Player: ObservableObject {
     private var crossfadePlayer: AVPlayer?
     private var crossfadeResourceLoader: StreamResourceLoader?
     private var crossfadeTask: Task<Void, Never>?
+    private var crossfadeTargetEntryId: Int?
     private var isCrossfading = false
     private var activeCrossfade: ActiveCrossfade?
     private var crossfadeRejectedEntryId: Int?
@@ -970,7 +981,7 @@ final class Player: ObservableObject {
 
     private var nextTransitionIndex: Int? {
         if index + 1 < queueState.entries.count { return index + 1 }
-        return repeatMode == .all && queueState.entries.count > 1 ? 0 : nil
+        return autoAdvanceRepeatMode == .all && queueState.entries.count > 1 ? 0 : nil
     }
 
     private var effectiveTransitionProfile: TransitionProfile {
@@ -1278,11 +1289,8 @@ final class Player: ObservableObject {
     func play(_ songs: [Song], from start: Int = 0) {
         guard songs.indices.contains(start) else { return }
         cancelCrossfade()
-        radioTask?.cancel()
-        radioTask = nil
-        radioAdvancePending = false
-        pendingRadioSeedVideoId = nil
-        pendingRadioSeedPosition = 0
+        cancelRadioTask()
+        radioPrefetchAttemptedEntryId = nil
         // Manual selection replaces the queue, so it ends any After Playlist
         // repeat run: the new list is the playlist from here on. A single
         // song is not a playlist, so there is nothing to repeat.
@@ -1333,6 +1341,7 @@ final class Player: ObservableObject {
     func jump(to i: Int) {
         guard queue.indices.contains(i) else { return }
         cancelCrossfade()
+        clearPendingRadioAdvance()
         recordSkipIfEarly()
         if let cur = current { recordQueueHistory(cur) }
         recordPlaybackEvent(.queueTransition, song: current, message: "Jumped to track \(i + 1) of \(queue.count)", detail: queue[i].title)
@@ -1373,11 +1382,8 @@ final class Player: ObservableObject {
     @discardableResult
     func replaceUpcomingWithRadio(_ songs: [Song]) -> Int {
         guard current != nil else { return 0 }
-        radioTask?.cancel()
-        radioTask = nil
-        radioAdvancePending = false
-        pendingRadioSeedVideoId = nil
-        pendingRadioSeedPosition = 0
+        cancelRadioTask()
+        radioPrefetchAttemptedEntryId = nil
         saveUndoSnapshot()
         queueState.clearUpcoming()
         let added = queueState.appendAutoplay(songs)
@@ -1530,11 +1536,8 @@ final class Player: ObservableObject {
 
     func restorePlaybackState(_ snapshot: PlaybackSnapshot?) {
         cancelCrossfade()
-        radioTask?.cancel()
-        radioTask = nil
-        radioAdvancePending = false
-        pendingRadioSeedVideoId = nil
-        pendingRadioSeedPosition = 0
+        cancelRadioTask()
+        radioPrefetchAttemptedEntryId = nil
 
         guard let snapshot, !snapshot.queueState.isEmpty, snapshot.queueState.current != nil else {
             loadTask?.cancel()
@@ -1620,6 +1623,8 @@ final class Player: ObservableObject {
     }
 
     private func queueChanged() {
+        if !isAtQueueEnd { radioPrefetchAttemptedEntryId = nil }
+        cancelCrossfadeIfTargetChanged()
         refreshGapless()
         scheduleNextStreamPrefetch()
         saveSession()
@@ -1701,6 +1706,7 @@ final class Player: ObservableObject {
 
     private func pausePlayers() {
         cancelCrossfade()
+        clearPendingRadioAdvance()
         Task { await BackgroundWorkCoordinator.shared.setPlaybackState(active: false, starting: false) }
         if isUsingAudioEngine {
             audioEnginePlayer.pause()
@@ -1721,32 +1727,38 @@ final class Player: ObservableObject {
 
     func next() {
         cancelCrossfade()
+        clearPendingRadioAdvance()
         recordSkipIfEarly()
         let outgoing = current
-        if queueState.advance(repeatMode: repeatMode) {
+        if queueState.nextIndex(repeatMode: repeatMode) != nil {
+            finishListening(.skippedNext)
+            _ = queueState.advance(repeatMode: repeatMode)
             if let outgoing { recordQueueHistory(outgoing) }
             recordPlaybackEvent(.queueTransition, song: outgoing, message: "Advanced to next track", detail: current.map { "now playing: \($0.title)" })
-            finishListening(.skippedNext)
             load()
             // Persist the new track immediately (load() also saves, but the
             // outgoing track's position must not survive as the new track's).
             saveSession()
-        } else if continuePastQueueEnd() {
-            // Queue exhausted: the shared continuation restarted the
-            // playlist (After Playlist -> Repeat) or kicked off a
-            // recommendations/radio extension when autoplay is on.
-            saveSession()
+        } else {
+            radioPrefetchAttemptedEntryId = nil
+            if continuePastQueueEnd() {
+                // Queue exhausted: the shared continuation restarted the
+                // playlist (After Playlist -> Repeat) or kicked off a
+                // recommendations/radio extension when autoplay is on.
+                saveSession()
+            }
         }
     }
 
     func previous() {
         cancelCrossfade()
+        clearPendingRadioAdvance()
         if position > 3 || index == 0 {
             seek(to: 0)
         } else {
             let outgoing = current
-            guard queueState.retreat() else { return seek(to: 0) }
             finishListening(.skippedPrevious)
+            guard queueState.retreat() else { return seek(to: 0) }
             if let outgoing { recordQueueHistory(outgoing) }
             recordPlaybackEvent(.queueTransition, song: outgoing, message: "Went to previous track", detail: current.map { "now playing: \($0.title)" })
             load()
@@ -1757,6 +1769,7 @@ final class Player: ObservableObject {
     func seek(to seconds: Double) {
         guard seconds.isFinite else { return }
         cancelCrossfade()
+        clearPendingRadioAdvance()
         var target = duration > 0 ? min(duration, max(0, seconds)) : max(0, seconds)
         if isSectionLooping, let range = repeatSection, target >= range.upperBound {
             target = range.lowerBound
@@ -1838,6 +1851,7 @@ final class Player: ObservableObject {
         guard let song = current else { return }
         prefetchedVideoId = nil
         prefetchAttemptedVideoId = nil
+        radioPrefetchAttemptedEntryId = nil
         if listenTracker?.song.videoId != song.videoId || initialPosition == nil { finishListening(.replaced) }
         // After Playlist: tell the recommendations system a track started
         // and warm its ready list for the next handover. Detached and
@@ -2341,7 +2355,7 @@ final class Player: ObservableObject {
         let input = CrossfadePlanner.Input(
             crossfadeDuration: min(lead, max(0, duration - 2)),
             pipelineSupportsCrossfade: !outgoingOnEngine || !incomingIsLocal || gaplessRejectedEntryId == incomingEntryId,
-            repeatMode: repeatMode,
+            repeatMode: autoAdvanceRepeatMode,
             sleepAtSongEnd: sleepAtSongEnd,
             sleepTimerRemaining: sleepAt?.timeIntervalSinceNow,
             alreadyCrossfading: false,
@@ -2354,6 +2368,7 @@ final class Player: ObservableObject {
         guard let trigger = CrossfadePlanner.plan(input), trigger.targetIndex == targetIndex else { return }
 
         crossfadeHandedOver = false
+        crossfadeTargetEntryId = incomingEntryId
         crossfadeTask = Task { [weak self] in
             guard let self else { return }
             do {
@@ -2503,6 +2518,7 @@ final class Player: ObservableObject {
                 self.handoverFade = 1
                 self.crossfadeHandedOver = false
                 self.crossfadeTask = nil
+                self.crossfadeTargetEntryId = nil
                 self.activeTransitionPlan = nil
                 self.applyVolume()
             } catch is CancellationError {
@@ -2523,7 +2539,8 @@ final class Player: ObservableObject {
         guard let active = activeCrossfade, active.started,
               active.prepared.item.status != .failed,
               current?.videoId == active.outgoingSong.videoId,
-              let targetIndex = queueState.entries.firstIndex(where: { $0.id == active.incomingEntryId }) else { return false }
+              let targetIndex = queueState.entries.firstIndex(where: { $0.id == active.incomingEntryId }),
+              !(afterPlaylistMode == .recommended && targetIndex == 0 && isAtQueueEnd && queueState.entries.count > 1) else { return false }
         let prepared = active.prepared
         let incomingPlayer = active.incomingPlayer
         let incomingSong = active.incomingSong
@@ -2669,6 +2686,7 @@ final class Player: ObservableObject {
     private func cancelCrossfade() {
         crossfadeTask?.cancel()
         crossfadeTask = nil
+        crossfadeTargetEntryId = nil
         crossfadePlayer?.pause()
         crossfadePlayer?.replaceCurrentItem(with: nil)
         crossfadePlayer = nil
@@ -2682,6 +2700,17 @@ final class Player: ObservableObject {
         if wasFading {
             applyVolume()
             updateDiagnostics()
+        }
+    }
+
+    private func cancelCrossfadeIfTargetChanged() {
+        guard !crossfadeHandedOver, crossfadeTask != nil || activeCrossfade != nil else { return }
+        guard autoAdvanceRepeatMode != .one,
+              let targetIndex = nextTransitionIndex,
+              queueState.entries.indices.contains(targetIndex),
+              queueState.entries[targetIndex].id == crossfadeTargetEntryId else {
+            cancelCrossfade()
+            return
         }
     }
 
@@ -2707,7 +2736,7 @@ final class Player: ObservableObject {
         let target = GaplessPlanner.targetIndex(
             enabled: profile.gapless || profile.crossfades,
             crossfadeDuration: 0,
-            repeatMode: repeatMode,
+            repeatMode: autoAdvanceRepeatMode,
             sleepAtSongEnd: sleepAtSongEnd,
             currentIsLocal: true,
             nextIsLocal: { [library] i in
@@ -2830,17 +2859,22 @@ final class Player: ObservableObject {
         guard let entryId = gaplessEntryId,
               let newIndex = queueState.entries.firstIndex(where: { $0.id == entryId }) else {
             gaplessEntryId = nil
+            finishListening(.finished)
             if queueState.advance(repeatMode: autoAdvanceRepeatMode) {
                 if let outgoing { recordQueueHistory(outgoing) }
                 load()
+                saveSession()
             } else {
                 // No next track was queued into the engine: this is a
                 // queue-end, not just a gapless miss. Finish the session
                 // as a natural end, then run the same continuation as
                 // next(): playlist restart or recommendations/radio
                 // extension when autoplay is on, otherwise stop.
-                finishListening(.finished)
-                if !continuePastQueueEnd() { pause() }
+                if continuePastQueueEnd() {
+                    saveSession()
+                } else {
+                    pause()
+                }
             }
             return
         }
@@ -3125,7 +3159,7 @@ final class Player: ObservableObject {
             } else {
                 seek(to: 0)
             }
-        } else if afterPlaylistMode.automaticRepeatMode(from: repeatMode, atQueueEnd: index == queue.count - 1) == .one {
+        } else if autoAdvanceRepeatMode == .one {
             ensureAudioSessionActive()
             seek(to: 0)
             if isUsingAudioEngine {
@@ -3140,15 +3174,20 @@ final class Player: ObservableObject {
         }
     }
 
-    /// Repeat mode used by *automatic* advancement at the end of a track.
+    private var isAtQueueEnd: Bool {
+        !queueState.isEmpty && index >= queueState.entries.count - 1
+    }
+
+    /// Repeat mode used by *automatic* advancement (gapless, crossfade, and
+    /// natural track end).
     ///
     /// After Playlist -> Recommended means the playlist is over at its last
-    /// song: the queue must not wrap silently back to song one, or the
-    /// recommendations never get a turn and the setting looks broken
-    /// (Repeat All used to swallow the handover). A manual Next still honours
-    /// the repeat setting — this only governs what happens on its own.
+    /// song: `RepeatMode.all` is suppressed to `.off` so the queue never wraps
+    /// silently back to song one instead of playing recommended songs.
+    /// `RepeatMode.one` is still honoured. A manual Next still honours the
+    /// repeat setting — this only governs what happens on its own.
     private var autoAdvanceRepeatMode: RepeatMode {
-        afterPlaylistMode.automaticRepeatMode(from: repeatMode, atQueueEnd: true)
+        afterPlaylistMode.automaticRepeatMode(from: repeatMode, atQueueEnd: isAtQueueEnd)
     }
 
     /// Natural track-end advancement. Finishes the outgoing session as a
@@ -3168,6 +3207,11 @@ final class Player: ObservableObject {
             load()
             saveSession()
         } else if continuePastQueueEnd() {
+            saveSession()
+        } else {
+            isBuffering = false
+            isPlaying = false
+            syncNowPlayingState()
             saveSession()
         }
     }
@@ -3216,7 +3260,16 @@ final class Player: ObservableObject {
                 updateDiagnostics()
             }
         }
-        if autoplay, autoAdvanceRepeatMode != .all, index == queue.count - 1, duration > 0, duration - seconds < 25, radioTask == nil {
+        let shouldPrefetchRecommendations = afterPlaylistMode.shouldExtendWithRecommendations(
+            autoplay: autoplay,
+            repeatMode: repeatMode,
+            atQueueEnd: isAtQueueEnd,
+            hasLivePlaylistRun: afterPlaylistRun != nil
+        )
+        let inPrefetchWindow = duration > 0 && ((duration - seconds) < 40 || (duration <= 40 && seconds >= 3))
+        if shouldPrefetchRecommendations, inPrefetchWindow, radioTask == nil,
+           radioPrefetchAttemptedEntryId != queueState.currentEntry?.id {
+            radioPrefetchAttemptedEntryId = queueState.currentEntry?.id
             extendWithRadio()
         }
         startCrossfadeIfNeeded(at: seconds)
@@ -3261,6 +3314,19 @@ final class Player: ObservableObject {
         return true
     }
 
+    private func clearPendingRadioAdvance() {
+        radioAdvancePending = false
+        pendingRadioSeedEntryId = nil
+        pendingRadioSeedVideoId = nil
+    }
+
+    private func cancelRadioTask() {
+        radioTask?.cancel()
+        radioTask = nil
+        radioTaskId = nil
+        clearPendingRadioAdvance()
+    }
+
     private func extendWithRadio(thenAdvance: Bool = false) {
         guard let seed = queue.last else { return }
         // Repeat mode with a live playlist run needs no fetch: the restart
@@ -3269,13 +3335,28 @@ final class Player: ObservableObject {
         // no pending advance can strand here.)
         if afterPlaylistMode == .repeatPlaylist, afterPlaylistRun != nil { return }
         if thenAdvance {
+            if isUsingAudioEngine {
+                audioEnginePlayer.pause()
+            } else {
+                player.pause()
+            }
             radioAdvancePending = true
+            pendingRadioSeedEntryId = queueState.currentEntry?.id
             pendingRadioSeedVideoId = current?.videoId
-            pendingRadioSeedPosition = position
+            isBuffering = true
+            isPlaying = false
+            syncNowPlayingState()
         }
         guard radioTask == nil else { return }
+        let taskId = UUID()
+        radioTaskId = taskId
         radioTask = Task { [weak self] in
-            defer { Task { @MainActor in self?.radioTask = nil } }
+            defer {
+                if let self, self.radioTaskId == taskId {
+                    self.radioTask = nil
+                    self.radioTaskId = nil
+                }
+            }
             guard let self else { return }
             // After Playlist -> Recommended feeds the queue from the
             // recommendations system, via the existing appendAutoplay /
@@ -3290,11 +3371,13 @@ final class Player: ObservableObject {
                 limit: 10
             )
             guard !Task.isCancelled else { return }
+            let kitSongs = kitRecommendations.map(\.song).filter { !excluding.contains($0.videoId) }
             let recommended: [Song]
-            if kitRecommendations.isEmpty {
-                recommended = await MusicRecommendationsSystem.shared.nextSongs(count: 10, excluding: excluding)
+            if kitSongs.isEmpty {
+                let fallback = await MusicRecommendationsSystem.shared.nextSongs(count: 10, excluding: excluding)
+                recommended = fallback.filter { !excluding.contains($0.videoId) }
             } else {
-                recommended = kitRecommendations.map(\.song)
+                recommended = kitSongs
             }
             guard !Task.isCancelled else { return }
             let more: [Song]
@@ -3303,7 +3386,8 @@ final class Player: ObservableObject {
                 more = recommended
             } else if await NetworkMonitor.shared.status.isConnected {
                 do {
-                    more = try await MusicRepository.radio(after: seed)
+                    let fetched = try await MusicRepository.radio(after: seed)
+                    more = fetched.filter { !excluding.contains($0.videoId) }
                 } catch {
                     guard !Task.isCancelled else { return }
                     self.recordPlaybackEvent(.radioFailed, song: seed, message: "Radio fetch failed", detail: "\(error)")
@@ -3316,7 +3400,7 @@ final class Player: ObservableObject {
                 return
             }
             guard !Task.isCancelled else { return }
-            if thenAdvance, let first = more.first {
+            if self.radioAdvancePending, let first = more.first {
                 _ = await MusicRepository.prefetchStream(for: first)
                 guard !Task.isCancelled else { return }
             }
@@ -3341,52 +3425,58 @@ final class Player: ObservableObject {
 
     private func firePendingRadioAdvanceIfNeeded() {
         guard radioAdvancePending else { return }
-        radioAdvancePending = false
+        let seedEntryId = pendingRadioSeedEntryId
         let seedVideoId = pendingRadioSeedVideoId
-        pendingRadioSeedVideoId = nil
-        let seedPosition = pendingRadioSeedPosition
-        pendingRadioSeedPosition = 0
-        guard let seedVideoId, current?.videoId == seedVideoId, index == queue.count - 1,
-              position >= seedPosition - 1 else {
+        clearPendingRadioAdvance()
+        // appendAutoplay just grew the queue after the finished track, so
+        // `index + 1 < queue.count` (never `index == queue.count - 1`) confirms
+        // the new recommended songs are waiting right ahead of the same track.
+        guard let seedVideoId,
+              current?.videoId == seedVideoId,
+              (seedEntryId == nil || queueState.currentEntry?.id == seedEntryId),
+              index + 1 < queue.count else {
+            isBuffering = false
+            syncNowPlayingState()
             recordPlaybackEvent(.radioAdvanceSkipped, song: current, message: "Pending radio advance dropped: listener moved on", detail: seedVideoId)
             return
         }
         cancelCrossfade()
         recordSkipIfEarly()
         let outgoing = current
-        if queueState.advance(repeatMode: repeatMode) {
+        finishListening(.skippedNext)
+        if queueState.advance(repeatMode: .off) {
             if let outgoing { recordQueueHistory(outgoing) }
             recordPlaybackEvent(.queueTransition, song: outgoing, message: "Radio landed; advanced to the next song", detail: current.map { "now playing: \($0.title)" })
-            load(autoplay: isPlaying || position >= max(0, duration - 1))
+            load(autoplay: true)
+            saveSession()
         } else {
             recordPlaybackEvent(.unexpectedStop, song: current, message: "Radio landed but the queue is still empty", detail: nil)
             error = "Couldn't load more songs"
             isBuffering = false
             isPlaying = false
-            updateNowPlaying()
+            syncNowPlayingState()
+            saveSession()
         }
     }
 
     private func endPendingRadioAdvanceOffline() {
         guard radioAdvancePending else { return }
-        radioAdvancePending = false
-        pendingRadioSeedVideoId = nil
-        pendingRadioSeedPosition = 0
+        clearPendingRadioAdvance()
         isBuffering = false
         isPlaying = false
-        updateNowPlaying()
+        syncNowPlayingState()
+        saveSession()
     }
 
     private func failPendingRadioAdvance(reason: String) {
         guard radioAdvancePending else { return }
-        radioAdvancePending = false
-        pendingRadioSeedVideoId = nil
-        pendingRadioSeedPosition = 0
+        clearPendingRadioAdvance()
         recordPlaybackEvent(.unexpectedStop, song: current, message: "Playback stopped: radio could not extend the queue", detail: reason)
         error = reason
         isBuffering = false
         isPlaying = false
-        updateNowPlaying()
+        syncNowPlayingState()
+        saveSession()
     }
 
     func setLyricOffset(_ ms: Int64) {

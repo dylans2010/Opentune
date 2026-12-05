@@ -66,6 +66,7 @@
 		573D0CE45531F8121AC79135 /* MusicMemoryManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F316BDC8F7FE5AB9CA55028 /* MusicMemoryManager.swift */; };
 		5DD7DEE38AC49937A598AD91 /* MusicMemorySettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6991D1ED9109F1AC11B6161A /* MusicMemorySettingsView.swift */; };
 		60657B471DFF9FAF78864418 /* SingVocalLevelControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61BD63E67CA897B0D0A5F125 /* SingVocalLevelControl.swift */; };
+		61B9CD25249291B5ACFB495F /* OpenShareApple in Frameworks */ = {isa = PBXBuildFile; productRef = 6AB004EA043F8F54A575221D /* OpenShareApple */; };
 		6272636ED5ABA791901EC62D /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = F230E9047699E80AA2CEA3D9 /* Components.swift */; };
 		652C27A0756ECD67F943BBD6 /* AudioEnginePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 071883B113721403066A65F4 /* AudioEnginePlayer.swift */; };
 		657C01B25D04B3AF0CFBD4EB /* MacQueueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4B96426BF3977B4F303769 /* MacQueueView.swift */; };
@@ -78,7 +79,7 @@
 		698E063D30019BCD59BCF8F2 /* PredictiveHomeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9AD7818E5DA7532F555BF12 /* PredictiveHomeViews.swift */; };
 		6A852A807D7F682042F9D344 /* DJSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58CD1CBC40FCC266B5BECDCC /* DJSession.swift */; };
 		6B2A4F25EDA0CA43728F450F /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 41476962DCABC4B571503801 /* Localizable.xcstrings */; };
-		6B5A92777797C6D28218FC61 /* OpenShareApple in Frameworks */ = {isa = PBXBuildFile; productRef = 6AB004EA043F8F54A575221D /* OpenShareApple */; };
+		6B5A92777797C6D28218FC61 /* OpenShare in Frameworks */ = {isa = PBXBuildFile; productRef = 283CF2B272A4C5107E996C86 /* OpenShare */; };
 		6CAEDA2B51C38BDAA483837C /* MacHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CFBD1436E49AF4D4DF2254E /* MacHomeView.swift */; };
 		6FF8664C9E6053E11A8D9A1C /* GitHubReleaseService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E44D1D7B49F6EEEECE0FA144 /* GitHubReleaseService.swift */; };
 		708761DA0C13D9CDAAEB9EC1 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DBB42DB5C8E168C36519583 /* HomeView.swift */; };
@@ -99,6 +100,7 @@
 		8A348A6135102D7E25545E46 /* GlobalCacheManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E290DADF33B51F221C22FA2A /* GlobalCacheManager.swift */; };
 		8CAE74970AB9EAD34F3F68AB /* TransitionMixBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9252C3E8087E6042B9CA1CD7 /* TransitionMixBuilder.swift */; };
 		8CC6D7210D3DA8AF56ED686F /* MacRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0EA63E19D9EFC07349845DE /* MacRootView.swift */; };
+		8DA8BFA3FAC68E9EE9CF5336 /* OnLaunchBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B205F26A70491B6FBDA4065E /* OnLaunchBoard.swift */; };
 		8ECDD04EDAFED58D4946ECAD /* OfflineMixStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2D57B7884DAD21F2EF1642F /* OfflineMixStore.swift */; };
 		8F681C1F3654BCD1B15E4F6B /* ArtworkCustomizerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BD8154720E48CCAF280CAD8 /* ArtworkCustomizerView.swift */; };
 		8FF1EAE4D245FBF93EBB2CED /* AudioStores.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0C02CB48CE3DD83B1E472A /* AudioStores.swift */; };
@@ -166,7 +168,7 @@
 		F0A02F4A7DB2541F7CF726C5 /* MacDJVoiceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C80FF7D020BFFECD2C44D72 /* MacDJVoiceSettingsView.swift */; };
 		F4CF1F9CB810F49297AB8EF0 /* HapticTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BF3F1973023D57AB072CFD6 /* HapticTimeline.swift */; };
 		F5FA1CAA3D8D9C4578D9F916 /* MotionArtworkManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BB3A7173A7612CFAD1E489F /* MotionArtworkManager.swift */; };
-		F73706811380003647C03E31 /* OpenShare in Frameworks */ = {isa = PBXBuildFile; productRef = 283CF2B272A4C5107E996C86 /* OpenShare */; };
+		F73706811380003647C03E31 /* GlassIntroKit in Frameworks */ = {isa = PBXBuildFile; productRef = 518141AAB27F224C6568BA78 /* GlassIntroKit */; };
 		F7C5D020E628AB70EEB406DA /* EngineEffectsChain.swift in Sources */ = {isa = PBXBuildFile; fileRef = A115C9A5019319816D39F90F /* EngineEffectsChain.swift */; };
 		F80F246308E1FADE6632243A /* LibraryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD9C0B82C5457EDFE4B51061 /* LibraryViews.swift */; };
 		F9A09D10ABD35CBDED4258AA /* MotionArtworkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5692CD71D4F0C933CF703422 /* MotionArtworkView.swift */; };
@@ -320,6 +322,7 @@
 		AB16DBDDB6CC3D7E4D9F061E /* RecommendationKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = RecommendationKit; path = RecommendationKit; sourceTree = SOURCE_ROOT; };
 		ABA49EA28643249CC71197A0 /* MacLyricsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacLyricsView.swift; sourceTree = "<group>"; };
 		B01F9B39AEDEAFAF87C82817 /* GeneratePlaylistView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneratePlaylistView.swift; sourceTree = "<group>"; };
+		B205F26A70491B6FBDA4065E /* OnLaunchBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnLaunchBoard.swift; sourceTree = "<group>"; };
 		B2512C0798105BD610B3E881 /* PlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerView.swift; sourceTree = "<group>"; };
 		B2D57B7884DAD21F2EF1642F /* OfflineMixStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineMixStore.swift; sourceTree = "<group>"; };
 		B362B3A7C2048A0CA8E6A6DF /* OpenTuneDestinationAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenTuneDestinationAdapter.swift; sourceTree = "<group>"; };
@@ -389,8 +392,9 @@
 			files = (
 				B8B9A7A5223E7D8FF77050E3 /* OpenTuneCore in Frameworks */,
 				E63C5C572CA98C9854186744 /* RecommendationKit in Frameworks */,
-				F73706811380003647C03E31 /* OpenShare in Frameworks */,
-				6B5A92777797C6D28218FC61 /* OpenShareApple in Frameworks */,
+				F73706811380003647C03E31 /* GlassIntroKit in Frameworks */,
+				6B5A92777797C6D28218FC61 /* OpenShare in Frameworks */,
+				61B9CD25249291B5ACFB495F /* OpenShareApple in Frameworks */,
 				851CF3BD28A465D4C01A0BC5 /* AppIntents.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -656,6 +660,7 @@
 				99EA60748A2B20731D7AB9EB /* LyricsPane.swift */,
 				EB6BFB6486A6EC13192851C7 /* MixViews.swift */,
 				33D26D730359F40D6B9B48CD /* NowPlayingCarView.swift */,
+				B205F26A70491B6FBDA4065E /* OnLaunchBoard.swift */,
 				B2512C0798105BD610B3E881 /* PlayerView.swift */,
 				489CEB2B943306A0B20B2856 /* PlaylistExpansionSection.swift */,
 				E9AD7818E5DA7532F555BF12 /* PredictiveHomeViews.swift */,
@@ -877,6 +882,7 @@
 			packageProductDependencies = (
 				8D660D27C445366D0340543C /* OpenTuneCore */,
 				F010C68536A7D5138815C546 /* RecommendationKit */,
+				518141AAB27F224C6568BA78 /* GlassIntroKit */,
 				283CF2B272A4C5107E996C86 /* OpenShare */,
 				6AB004EA043F8F54A575221D /* OpenShareApple */,
 			);
@@ -934,6 +940,7 @@
 			mainGroup = 50BB3984666025E2E3A6AD9F;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				F199E2ED9E94CACB117240E9 /* XCRemoteSwiftPackageReference "GlassIntroKit" */,
 				DB46EE72BF3679BEACFABC17 /* XCLocalSwiftPackageReference "OpenShareSDK" */,
 				ECF06F59DA36CCAB5C401182 /* XCLocalSwiftPackageReference "OpenTuneCore" */,
 				F1EEC24E216CC84D5B800105 /* XCLocalSwiftPackageReference "RecommendationKit" */,
@@ -1077,6 +1084,7 @@
 				8ECDD04EDAFED58D4946ECAD /* OfflineMixStore.swift in Sources */,
 				376A2562B68C896A3D935E7D /* OfflineMixViews.swift in Sources */,
 				514B5983C3BCF0FA979876C1 /* OfflineRoutes.swift in Sources */,
+				8DA8BFA3FAC68E9EE9CF5336 /* OnLaunchBoard.swift in Sources */,
 				EF29E3F7936D2AB3BBD89B66 /* OpenShareCenter.swift in Sources */,
 				A08748AFA26F99B2E08F1813 /* OpenTuneApp.swift in Sources */,
 				46824ABA482E20F59DF73AB5 /* OpenTuneBackupEngine.swift in Sources */,
@@ -1157,10 +1165,12 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_OPTIMIZATION = time;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
 				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_EXPLICIT_MODULES = YES;
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_ENABLE_OBJC_WEAK = YES;
@@ -1187,12 +1197,15 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
+				COMPILATION_CACHE_ENABLE_CACHING = YES;
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1.1.0;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 3Z586KMX37;
+				EAGER_LINKING = YES;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				ENABLE_TESTABILITY = YES;
+				ENABLE_TESTABILITY = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_DYNAMIC_NO_PIC = NO;
 				GCC_NO_COMMON_BLOCKS = YES;
@@ -1210,12 +1223,14 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MARKETING_VERSION = 1.1.0;
-				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
-				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_COMPILATION_MODE = singlefile;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_ENABLE_EXPLICIT_MODULES = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 6.0;
@@ -1243,10 +1258,12 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_OPTIMIZATION = space;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
 				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_EXPLICIT_MODULES = YES;
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_ENABLE_OBJC_WEAK = YES;
@@ -1273,12 +1290,16 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
+				COMPILATION_CACHE_ENABLE_CACHING = YES;
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1.1.0;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 3Z586KMX37;
+				EAGER_LINKING = YES;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
@@ -1295,6 +1316,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_ENABLE_EXPLICIT_MODULES = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 6.0;
@@ -1462,6 +1484,17 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		F199E2ED9E94CACB117240E9 /* XCRemoteSwiftPackageReference "GlassIntroKit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/Jiaxu-Li/GlassIntroKit";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.2.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		216E5AAC1EB29FEBE3408C31 /* OpenShareApple */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -1470,6 +1503,11 @@
 		283CF2B272A4C5107E996C86 /* OpenShare */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = OpenShare;
+		};
+		518141AAB27F224C6568BA78 /* GlassIntroKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F199E2ED9E94CACB117240E9 /* XCRemoteSwiftPackageReference "GlassIntroKit" */;
+			productName = GlassIntroKit;
 		};
 		6AB004EA043F8F54A575221D /* OpenShareApple */ = {
 			isa = XCSwiftPackageProductDependency;

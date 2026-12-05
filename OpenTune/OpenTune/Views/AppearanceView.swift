@@ -96,6 +96,12 @@ struct AppearanceView: View {
             }
 
             Section("App") {
+                Button {
+                    Haptics.selection()
+                    NotificationCenter.default.post(name: .openTuneOpenOnboarding, object: nil)
+                } label: {
+                    Label("Open Onboarding", systemImage: "sparkles")
+                }
                 NavigationLink(value: SettingsDestination.about) {
                     Label("About", systemImage: "info.circle")
                 }
@@ -204,201 +210,15 @@ struct AppearanceCustomizationView: View {
 
     var body: some View {
         Form {
-            Section {
-                AppearancePreviewCard(
-                    themeMode: appearance.themeMode,
-                    cornerStyle: appearance.artworkCornerStyle,
-                    cardStyle: appearance.cardStyle,
-                    fontDesign: appearance.fontDesign,
-                    weightOption: appearance.textWeight,
-                    artworkShadow: appearance.artworkShadow,
-                    accent: accentStore.activeColor
-                )
-                .listRowInsets(EdgeInsets(top: AppSpacing.sm, leading: AppSpacing.md, bottom: AppSpacing.sm, trailing: AppSpacing.md))
-                .listRowBackground(Color.clear)
-            }
-
-            Section("Theme") {
-                Picker("Color Scheme", selection: Binding(
-                    get: { appearance.themeMode },
-                    set: { appearance.setThemeMode($0) }
-                )) {
-                    ForEach(AppearanceStore.ThemeMode.allCases) { mode in
-                        Text(mode.displayName).tag(mode)
-                    }
-                }
-            }
-
-            Section {
-                ExpandedAccentSwatchGrid(customColor: $customColor)
-                    .listRowInsets(EdgeInsets(top: AppSpacing.sm, leading: AppSpacing.md, bottom: AppSpacing.sm, trailing: AppSpacing.md))
-
-                ColorPicker("Custom Accent Color", selection: $customColor, supportsOpacity: false)
-                    .onChange(of: customColor) { _, newColor in
-                        accentStore.selectCustomColor(newColor)
-                    }
-            } header: {
-                HStack {
-                    Text("Accent Color")
-                    Spacer()
-                    Text(accentStore.useCustomColor ? accentStore.customHex : accentStore.activeDisplayName)
-                        .foregroundStyle(AppTheme.textAccent)
-                        .monospacedDigit()
-                }
-            } footer: {
-                Text("Applies across the app, widgets, and Live Activities immediately.")
-            }
-
-            Section {
-                AppIconSelectorGrid()
-                    .listRowInsets(EdgeInsets(top: AppSpacing.sm, leading: AppSpacing.md, bottom: AppSpacing.sm, trailing: AppSpacing.md))
-            } header: {
-                HStack {
-                    Text("App Icon")
-                    Spacer()
-                    Text(appearance.selectedAppIcon.displayName)
-                        .foregroundStyle(AppTheme.textAccent)
-                }
-            } footer: {
-                Text("Choose from 25 custom app icons. Changes take effect immediately on supported devices.")
-            }
-
-            Section("Artwork & Surfaces") {
-                Picker("Artwork Corners", selection: Binding(
-                    get: { appearance.artworkCornerStyle },
-                    set: { appearance.setArtworkCornerStyle($0) }
-                )) {
-                    ForEach(AppearanceStore.ArtworkCornerStyle.allCases) { style in
-                        Text(style.displayName).tag(style)
-                    }
-                }
-
-                Picker("Card Style", selection: Binding(
-                    get: { appearance.cardStyle },
-                    set: { appearance.setCardStyle($0) }
-                )) {
-                    ForEach(AppearanceStore.CardStyle.allCases) { style in
-                        Text(style.displayName).tag(style)
-                    }
-                }
-            }
-
-            Section {
-                VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                    HStack {
-                        Text("Backdrop Blur")
-                        Spacer()
-                        Text("\(Int(round(appearance.backdropBlurIntensity * 100)))%")
-                            .foregroundStyle(AppTheme.subtle)
-                            .monospacedDigit()
-                    }
-                    Slider(
-                        value: Binding(
-                            get: { appearance.backdropBlurIntensity },
-                            set: { appearance.setBackdropBlurIntensity($0) }
-                        ),
-                        in: 0...1,
-                        step: 0.05
-                    )
-                    .tint(AppTheme.accent)
-                }
-
-                VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                    HStack {
-                        Text("Tint Intensity")
-                        Spacer()
-                        Text("\(Int(round(appearance.backdropTintIntensity * 100)))%")
-                            .foregroundStyle(AppTheme.subtle)
-                            .monospacedDigit()
-                    }
-                    Slider(
-                        value: Binding(
-                            get: { appearance.backdropTintIntensity },
-                            set: { appearance.setBackdropTintIntensity($0) }
-                        ),
-                        in: 0...1,
-                        step: 0.05
-                    )
-                    .tint(AppTheme.accent)
-                }
-
-                HStack(spacing: AppSpacing.xs) {
-                    Text("Presets")
-                        .foregroundStyle(AppTheme.subtle)
-                    Spacer()
-                    BackdropPresetButton(title: "Subtle", blur: 0.35, tint: 0.3)
-                    BackdropPresetButton(title: "Balanced", blur: 0.7, tint: 0.6)
-                    BackdropPresetButton(title: "Vivid", blur: 1.0, tint: 0.95)
-                }
-                .font(.caption.weight(.medium))
-            } header: {
-                Text("Backdrop & Tint")
-            }
-
-            Section("Typography & Layout") {
-                Picker("Font Design", selection: Binding(
-                    get: { appearance.fontDesign },
-                    set: { appearance.setFontDesign($0) }
-                )) {
-                    ForEach(AppearanceStore.FontDesignOption.allCases) { option in
-                        Text(option.displayName).tag(option)
-                    }
-                }
-
-                Picker("Text Weight", selection: Binding(
-                    get: { appearance.textWeight },
-                    set: { appearance.setTextWeight($0) }
-                )) {
-                    ForEach(AppearanceStore.TextWeightOption.allCases) { option in
-                        Text(option.displayName).tag(option)
-                    }
-                }
-
-                Picker("UI Density", selection: Binding(
-                    get: { appearance.uiDensity },
-                    set: { appearance.setUIDensity($0) }
-                )) {
-                    ForEach(AppearanceStore.UIDensity.allCases) { density in
-                        Text(density.displayName).tag(density)
-                    }
-                }
-            }
-
-            Section {
-                Toggle("Artwork-based colors", isOn: $artworkColors)
-                Toggle("Animated backgrounds", isOn: $animatedBackgrounds)
-                Toggle("Motion artwork", isOn: motionArtworkEnabled)
-                    .onChange(of: motionArtwork) {
-                        MotionArtworkManager.shared.preferenceChanged()
-                    }
-                Toggle("Artwork shadow", isOn: Binding(
-                    get: { appearance.artworkShadow },
-                    set: { appearance.setArtworkShadow($0) }
-                ))
-                Toggle("High-contrast lyrics", isOn: Binding(
-                    get: { appearance.highContrastLyrics },
-                    set: { appearance.setHighContrastLyrics($0) }
-                ))
-                Toggle("Compact Mini Player", isOn: Binding(
-                    get: { appearance.compactMiniPlayer },
-                    set: { appearance.setCompactMiniPlayer($0) }
-                ))
-                Toggle("Car Now Playing View", isOn: $carNowPlayingViewEnabled)
-                Toggle("Tap & selection feedback", isOn: $hapticsEnabled)
-            } header: {
-                Text("Now Playing & Mini Player")
-            } footer: {
-                Text("Car Now Playing View automatically replaces the player while a car audio route is connected. Motion artwork pauses with Reduce Motion, Low Power Mode, or thermal pressure.")
-            }
-
-            Section {
-                Button(role: .destructive) {
-                    showResetConfirm = true
-                } label: {
-                    Label("Reset Appearance to Defaults", systemImage: "arrow.counterclockwise")
-                        .frame(maxWidth: .infinity, alignment: .center)
-                }
-            }
+            previewSection
+            themeSection
+            accentColorSection
+            appIconSection
+            artworkAndSurfacesSection
+            backdropAndTintSection
+            typographyAndLayoutSection
+            nowPlayingTogglesSection
+            resetSection
         }
         .navigationTitle("Appearance")
         .navigationBarTitleDisplayMode(.inline)
@@ -417,6 +237,229 @@ struct AppearanceCustomizationView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Restores the default theme, Crimson accent, Classic app icon, typography, and visual toggles.")
+        }
+    }
+
+    @ViewBuilder
+    private var previewSection: some View {
+        Section {
+            AppearancePreviewCard(
+                themeMode: appearance.themeMode,
+                cornerStyle: appearance.artworkCornerStyle,
+                cardStyle: appearance.cardStyle,
+                fontDesign: appearance.fontDesign,
+                weightOption: appearance.textWeight,
+                artworkShadow: appearance.artworkShadow,
+                accent: accentStore.activeColor
+            )
+            .listRowInsets(EdgeInsets(top: AppSpacing.sm, leading: AppSpacing.md, bottom: AppSpacing.sm, trailing: AppSpacing.md))
+            .listRowBackground(Color.clear)
+        }
+    }
+
+    @ViewBuilder
+    private var themeSection: some View {
+        Section("Theme") {
+            Picker("Color Scheme", selection: Binding(
+                get: { appearance.themeMode },
+                set: { appearance.setThemeMode($0) }
+            )) {
+                ForEach(AppearanceStore.ThemeMode.allCases) { mode in
+                    Text(mode.displayName).tag(mode)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var accentColorSection: some View {
+        Section {
+            ExpandedAccentSwatchGrid(customColor: $customColor)
+                .listRowInsets(EdgeInsets(top: AppSpacing.sm, leading: AppSpacing.md, bottom: AppSpacing.sm, trailing: AppSpacing.md))
+
+            ColorPicker("Custom Accent Color", selection: $customColor, supportsOpacity: false)
+                .onChange(of: customColor) { _, newColor in
+                    accentStore.selectCustomColor(newColor)
+                }
+        } header: {
+            HStack {
+                Text("Accent Color")
+                Spacer()
+                Text(accentStore.useCustomColor ? accentStore.customHex : accentStore.activeDisplayName)
+                    .foregroundStyle(AppTheme.textAccent)
+                    .monospacedDigit()
+            }
+        } footer: {
+            Text("Applies across the app, widgets, and Live Activities immediately.")
+        }
+    }
+
+    @ViewBuilder
+    private var appIconSection: some View {
+        Section {
+            AppIconSelectorGrid()
+                .listRowInsets(EdgeInsets(top: AppSpacing.sm, leading: AppSpacing.md, bottom: AppSpacing.sm, trailing: AppSpacing.md))
+        } header: {
+            HStack {
+                Text("App Icon")
+                Spacer()
+                Text(appearance.selectedAppIcon.displayName)
+                    .foregroundStyle(AppTheme.textAccent)
+            }
+        } footer: {
+            Text("Choose from 25 custom app icons. Changes take effect immediately on supported devices.")
+        }
+    }
+
+    @ViewBuilder
+    private var artworkAndSurfacesSection: some View {
+        Section("Artwork & Surfaces") {
+            Picker("Artwork Corners", selection: Binding(
+                get: { appearance.artworkCornerStyle },
+                set: { appearance.setArtworkCornerStyle($0) }
+            )) {
+                ForEach(AppearanceStore.ArtworkCornerStyle.allCases) { style in
+                    Text(style.displayName).tag(style)
+                }
+            }
+
+            Picker("Card Style", selection: Binding(
+                get: { appearance.cardStyle },
+                set: { appearance.setCardStyle($0) }
+            )) {
+                ForEach(AppearanceStore.CardStyle.allCases) { style in
+                    Text(style.displayName).tag(style)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var backdropAndTintSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                HStack {
+                    Text("Backdrop Blur")
+                    Spacer()
+                    Text("\(Int(round(appearance.backdropBlurIntensity * 100)))%")
+                        .foregroundStyle(AppTheme.subtle)
+                        .monospacedDigit()
+                }
+                Slider(
+                    value: Binding(
+                        get: { appearance.backdropBlurIntensity },
+                        set: { appearance.setBackdropBlurIntensity($0) }
+                    ),
+                    in: 0...1,
+                    step: 0.05
+                )
+                .tint(AppTheme.accent)
+            }
+
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                HStack {
+                    Text("Tint Intensity")
+                    Spacer()
+                    Text("\(Int(round(appearance.backdropTintIntensity * 100)))%")
+                        .foregroundStyle(AppTheme.subtle)
+                        .monospacedDigit()
+                }
+                Slider(
+                    value: Binding(
+                        get: { appearance.backdropTintIntensity },
+                        set: { appearance.setBackdropTintIntensity($0) }
+                    ),
+                    in: 0...1,
+                    step: 0.05
+                )
+                .tint(AppTheme.accent)
+            }
+
+            HStack(spacing: AppSpacing.xs) {
+                Text("Presets")
+                    .foregroundStyle(AppTheme.subtle)
+                Spacer()
+                BackdropPresetButton(title: "Subtle", blur: 0.35, tint: 0.3)
+                BackdropPresetButton(title: "Balanced", blur: 0.7, tint: 0.6)
+                BackdropPresetButton(title: "Vivid", blur: 1.0, tint: 0.95)
+            }
+            .font(.caption.weight(.medium))
+        } header: {
+            Text("Backdrop & Tint")
+        }
+    }
+
+    @ViewBuilder
+    private var typographyAndLayoutSection: some View {
+        Section("Typography & Layout") {
+            Picker("Font Design", selection: Binding(
+                get: { appearance.fontDesign },
+                set: { appearance.setFontDesign($0) }
+            )) {
+                ForEach(AppearanceStore.FontDesignOption.allCases) { option in
+                    Text(option.displayName).tag(option)
+                }
+            }
+
+            Picker("Text Weight", selection: Binding(
+                get: { appearance.textWeight },
+                set: { appearance.setTextWeight($0) }
+            )) {
+                ForEach(AppearanceStore.TextWeightOption.allCases) { option in
+                    Text(option.displayName).tag(option)
+                }
+            }
+
+            Picker("UI Density", selection: Binding(
+                get: { appearance.uiDensity },
+                set: { appearance.setUIDensity($0) }
+            )) {
+                ForEach(AppearanceStore.UIDensity.allCases) { density in
+                    Text(density.displayName).tag(density)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var nowPlayingTogglesSection: some View {
+        Section {
+            Toggle("Artwork-based colors", isOn: $artworkColors)
+            Toggle("Animated backgrounds", isOn: $animatedBackgrounds)
+            Toggle("Motion artwork", isOn: motionArtworkEnabled)
+                .onChange(of: motionArtwork) {
+                    MotionArtworkManager.shared.preferenceChanged()
+                }
+            Toggle("Artwork shadow", isOn: Binding(
+                get: { appearance.artworkShadow },
+                set: { appearance.setArtworkShadow($0) }
+            ))
+            Toggle("High-contrast lyrics", isOn: Binding(
+                get: { appearance.highContrastLyrics },
+                set: { appearance.setHighContrastLyrics($0) }
+            ))
+            Toggle("Compact Mini Player", isOn: Binding(
+                get: { appearance.compactMiniPlayer },
+                set: { appearance.setCompactMiniPlayer($0) }
+            ))
+            Toggle("Car Now Playing View", isOn: $carNowPlayingViewEnabled)
+            Toggle("Tap & selection feedback", isOn: $hapticsEnabled)
+        } header: {
+            Text("Now Playing & Mini Player")
+        } footer: {
+            Text("Car Now Playing View automatically replaces the player while a car audio route is connected. Motion artwork pauses with Reduce Motion, Low Power Mode, or thermal pressure.")
+        }
+    }
+
+    @ViewBuilder
+    private var resetSection: some View {
+        Section {
+            Button(role: .destructive) {
+                showResetConfirm = true
+            } label: {
+                Label("Reset Appearance to Defaults", systemImage: "arrow.counterclockwise")
+                    .frame(maxWidth: .infinity, alignment: .center)
+            }
         }
     }
 }

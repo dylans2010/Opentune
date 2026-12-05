@@ -118,22 +118,28 @@ struct LyricsPane: View {
             return
         }
         guard translationDisplayMode != .original else {
-            translated = nil
-            translationStatus = .idle
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
+                translated = nil
+                translationStatus = .idle
+            }
             return
         }
         let target = manager.effectiveTargetLanguage()
         if let cached = await manager.cachedTranslation(for: song, target: target) {
             guard !Task.isCancelled, player.current?.videoId == song.videoId else { return }
-            translated = cached
-            translationStatus = .done
+            withAnimation(reduceMotion ? nil : .spring(response: 0.44, dampingFraction: 0.88)) {
+                translated = cached
+                translationStatus = .done
+            }
             return
         }
         translationStatus = .translating
         if let result = await manager.translatedLyrics(for: song, target: target) {
             guard !Task.isCancelled, player.current?.videoId == song.videoId else { return }
-            translated = result
-            translationStatus = .done
+            withAnimation(reduceMotion ? nil : .spring(response: 0.44, dampingFraction: 0.88)) {
+                translated = result
+                translationStatus = .done
+            }
             return
         }
         guard !Task.isCancelled, player.current?.videoId == song.videoId else { return }
@@ -177,12 +183,12 @@ struct LyricsPane: View {
         LyricsFontSize(rawValue: fontSizeRaw) ?? .medium
     }
 
-    private var syncedFont: Font {
-        .system(size: fontSize.syncedBaseSize * dynamicScale, weight: .bold, design: .default)
+    private func syncedFont(weight: Font.Weight) -> Font {
+        .system(size: fontSize.syncedBaseSize * dynamicScale, weight: weight, design: .default)
     }
 
-    private var translationFont: Font {
-        .system(size: max(14, (fontSize.syncedBaseSize - 9) * dynamicScale), weight: .medium, design: .default)
+    private func translationFont(weight: Font.Weight = .medium) -> Font {
+        .system(size: max(14, (fontSize.syncedBaseSize - 9) * dynamicScale), weight: weight, design: .default)
     }
 
     private var plainFont: Font {
@@ -817,38 +823,61 @@ struct LyricsPane: View {
         isSearchMatch: Bool,
         hasActiveFilter: Bool
     ) -> some View {
+        let lineWeight: Font.Weight = {
+            if hasActiveFilter && isSearchMatch { return .bold }
+            if isActive { return .bold }
+            return isPast ? .regular : .semibold
+        }()
+
         let baseOpacity: Double = {
             if hasActiveFilter {
                 return isSearchMatch ? 1.0 : 0.22
             }
             if isActive { return 1.0 }
-            if accessibilityContrast == .increased || isUserScrolling { return 0.72 }
-            if distanceFromActive == 1 { return isPast ? 0.42 : 0.46 }
-            if distanceFromActive == 2 { return isPast ? 0.26 : 0.32 }
-            return isPast ? 0.15 : 0.21
+            if accessibilityContrast == .increased || isUserScrolling {
+                return isPast ? 0.62 : 0.78
+            }
+            if distanceFromActive == 1 { return isPast ? 0.38 : 0.50 }
+            if distanceFromActive == 2 { return isPast ? 0.25 : 0.36 }
+            return isPast ? 0.16 : 0.24
         }()
 
         let blurRadius: CGFloat = {
-            if reduceMotion || accessibilityContrast == .increased || isUserScrolling || hasActiveFilter || isActive { return 0 }
-            if distanceFromActive == 1 { return 1.35 }
-            if distanceFromActive == 2 { return 2.1 }
-            return 3
+            if reduceMotion || accessibilityContrast == .increased || isUserScrolling || hasActiveFilter || !isPast {
+                return 0
+            }
+            if distanceFromActive == 1 { return 0.7 }
+            if distanceFromActive == 2 { return 0.95 }
+            return 1.2
         }()
 
-        let mainText = translationDisplayMode == .translatedOnly ? (translationText(at: index) ?? line.text) : line.text
+        let lineScale: CGFloat = {
+            if reduceMotion || isUserScrolling || hasActiveFilter || isActive { return 1.0 }
+            return isPast ? 0.965 : 0.985
+        }()
+
+        let lineTranslation = translationActive ? translationText(at: index) : nil
+        let mainText = translationDisplayMode == .translatedOnly ? (lineTranslation ?? line.text) : line.text
         let showWordSync = isActive && mainText == line.text
+        let translationDelay: Double = reduceMotion ? 0 : min(Double(distanceFromActive), 5) * 0.035
+        let focusState = SyncedLineFocusState(
+            isActive: isActive,
+            isPast: isPast,
+            distanceBucket: min(distanceFromActive, 3)
+        )
 
         Group {
             if hasActiveFilter && isSearchMatch {
                 highlightedText(mainText, query: searchQuery)
-                    .font(syncedFont)
+                    .font(syncedFont(weight: lineWeight))
             } else if showWordSync, let words = line.words, !words.isEmpty {
                 wordMaskedText(words: words, positionMs: positionMs)
-                    .font(syncedFont)
+                    .font(syncedFont(weight: lineWeight))
             } else {
                 Text(mainText)
-                    .font(syncedFont)
+                    .font(syncedFont(weight: lineWeight))
                     .foregroundStyle(Color.white)
+                    .contentTransition(.opacity)
             }
         }
         .tracking(-0.2)
@@ -856,20 +885,22 @@ struct LyricsPane: View {
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(TranslatedLineModifier(
-            translation: translationDisplayMode == .originalAndTranslated && translationActive ? translationText(at: index) : nil,
-            font: translationFont,
-            isActive: isActive
+            translation: translationDisplayMode == .originalAndTranslated ? lineTranslation : nil,
+            font: translationFont(weight: isPast ? .regular : .medium),
+            isActive: isActive,
+            isPast: isPast,
+            reduceMotion: reduceMotion,
+            staggerDelay: translationDelay
         ))
         .contentShape(Rectangle())
         .opacity(baseOpacity)
+        .scaleEffect(lineScale, anchor: .leading)
         .blur(radius: blurRadius)
-        .adaptiveAnimation(.spring(response: 0.42, dampingFraction: 0.92), value: isActive, reduceMotion: reduceMotion)
-        // Animate the size change when a translation appears or disappears
-        // for this line instead of jumping the layout; the original and its
-        // translation stay paired, the translation visually subordinate.
-        .adaptiveAnimation(.easeInOut(duration: 0.25), value: translationText(at: index) != nil, reduceMotion: reduceMotion)
+        .adaptiveAnimation(.spring(response: 0.42, dampingFraction: 0.90), value: focusState, reduceMotion: reduceMotion)
+        // Animate layout and text updates smoothly as translations arrive or change.
+        .adaptiveAnimation(.spring(response: 0.44, dampingFraction: 0.88).delay(translationDelay), value: lineTranslation, reduceMotion: reduceMotion)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: [mainText, translationDisplayMode == .originalAndTranslated ? translationText(at: index) : nil].compactMap { $0 }.joined(separator: ". ")))
+        .accessibilityLabel(Text(verbatim: [mainText, translationDisplayMode == .originalAndTranslated ? lineTranslation : nil].compactMap { $0 }.joined(separator: ". ")))
         .accessibilityHint("Double-tap to jump to this line")
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
     }
@@ -924,23 +955,37 @@ struct LyricsPane: View {
                             .lineSpacing(5)
                             .opacity(line.localizedCaseInsensitiveContains(trimmedQuery) || line.isEmpty ? 1.0 : 0.3)
                     }
-                } else if translationDisplayMode == .translatedOnly && translationActive && translated != nil {
+                } else if translationDisplayMode == .translatedOnly && translationActive {
                     plainLyricsRows(lines) { line, index in
-                        Text(translationText(at: index) ?? line)
+                        let lineTranslation = translationText(at: index)
+                        let delay = reduceMotion ? 0 : min(Double(index), 10) * 0.02
+                        return Text(lineTranslation ?? line)
                             .font(plainFont)
                             .tracking(-0.2)
                             .lineSpacing(5)
                             .foregroundStyle(AppTheme.primaryText)
+                            .contentTransition(.opacity)
+                            .adaptiveAnimation(
+                                .easeOut(duration: 0.32).delay(delay),
+                                value: lineTranslation,
+                                reduceMotion: reduceMotion
+                            )
                     }
                     .textSelection(.enabled)
-                } else if translationActive && translated != nil {
+                } else if translationActive {
                     plainLyricsRows(lines) { line, index in
-                        Text(line)
+                        let delay = reduceMotion ? 0 : min(Double(index), 10) * 0.02
+                        return Text(line)
                             .font(plainFont)
                             .tracking(-0.2)
                             .lineSpacing(5)
                             .foregroundStyle(AppTheme.primaryText)
-                            .modifier(TranslatedLineModifier(translation: translationText(at: index), font: plainTranslationFont))
+                            .modifier(TranslatedLineModifier(
+                                translation: translationText(at: index),
+                                font: plainTranslationFont,
+                                reduceMotion: reduceMotion,
+                                staggerDelay: delay
+                            ))
                     }
                     .textSelection(.enabled)
                 } else {
@@ -1397,23 +1442,55 @@ private struct LyricWordsLayout: Layout {
     }
 }
 
+private struct SyncedLineFocusState: Equatable {
+    let isActive: Bool
+    let isPast: Bool
+    let distanceBucket: Int
+}
+
 private struct TranslatedLineModifier: ViewModifier {
     let translation: String?
     let font: Font
     var isActive: Bool = true
+    var isPast: Bool = false
+    var reduceMotion: Bool = false
+    var staggerDelay: Double = 0
+
+    private var translationOpacity: Double {
+        if isActive { return 0.78 }
+        return isPast ? 0.48 : 0.60
+    }
+
+    private var translationTransition: AnyTransition {
+        if reduceMotion {
+            return .opacity
+        }
+        return .asymmetric(
+            insertion: .opacity
+                .combined(with: .offset(y: 6))
+                .combined(with: .scale(scale: 0.97, anchor: .topLeading)),
+            removal: .opacity
+        )
+    }
 
     func body(content: Content) -> some View {
-        if let translation, !translation.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                content
+        VStack(alignment: .leading, spacing: 4) {
+            content
+            if let translation, !translation.isEmpty {
                 Text(translation)
                     .font(font)
-                    .foregroundStyle(AppTheme.primaryText.opacity(isActive ? 0.72 : 0.58))
+                    .foregroundStyle(AppTheme.primaryText.opacity(translationOpacity))
                     .fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.opacity)
+                    .transition(translationTransition)
+                    .id(translation)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            content
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .adaptiveAnimation(
+            .spring(response: 0.44, dampingFraction: 0.88).delay(staggerDelay),
+            value: translation,
+            reduceMotion: reduceMotion
+        )
     }
 }

@@ -314,47 +314,38 @@ struct FrequentAccessCell: View {
     }
 
     var body: some View {
-        HStack(spacing: AppSpacing.sm) {
-            Button {
-                Haptics.selection()
-                onSelect(target)
-            } label: {
-                HStack(spacing: AppSpacing.sm) {
-                    Artwork(url: artworkURL, size: Art.row, corner: 6)
-                        .frame(width: 38, height: 38)
+        Button {
+            Haptics.selection()
+            onSelect(target)
+        } label: {
+            HStack(spacing: AppSpacing.sm) {
+                Artwork(url: artworkURL, size: Art.row, corner: 6)
+                    .frame(width: 38, height: 38)
 
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(target.title)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(AppTheme.primaryText)
-                            .lineLimit(1)
-                        Text(target.subtitle)
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.subtle)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(target.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppTheme.primaryText)
+                        .lineLimit(1)
+                    Text(target.subtitle)
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                        .lineLimit(1)
                 }
-                .padding(.vertical, 6)
-                .padding(.horizontal, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
+            .padding(.vertical, 6)
+            .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-
-            if actions.canAddToLibrary(target) {
-                HomeCardLibraryButton(target: target, actions: actions)
+            .background {
+                cardShape.fill((artworkTint ?? .gray).opacity(artworkTint == nil ? 0.12 : 0.36))
             }
+            .liquidGlass(in: cardShape, tint: artworkTint?.opacity(0.46))
+            .contentShape(cardShape)
         }
-        .padding(.vertical, 6)
-        .padding(.horizontal, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            cardShape.fill((artworkTint ?? .gray).opacity(artworkTint == nil ? 0.12 : 0.36))
-        }
-        .liquidGlass(in: cardShape, tint: artworkTint?.opacity(0.46))
+        .buttonStyle(.plain)
         .homeCardContextMenu(target: target, actions: actions)
-        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(target.title), \(target.subtitle)")
         .task(id: artworkURL) {
             guard let url = artworkURL,
                   let color = await ArtworkColorExtractor.shared.dominantColor(forArtwork: url),

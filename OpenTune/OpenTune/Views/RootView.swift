@@ -42,6 +42,7 @@ struct RootView: View {
     @State private var didRestoreSession = false
     @State private var activeSheet: RootSheet?
     @State private var playerCover: PlayerCover?
+    @State private var showsOnboarding = !OnLaunchBoardState.hasSeenOnboarding
 
     private enum PlayerCover: String, Identifiable {
         case nowPlaying, lyrics
@@ -95,35 +96,7 @@ struct RootView: View {
     }
 
     var body: some View {
-        tabContent
-            .motionArtworkCovered(activeSheet != nil || playerCover != nil)
-            .sheet(item: rootSheetPresentation) { sheet in rootSheet(sheet) }
-            .fullScreenCover(item: $playerCover) { presentation in
-                PlayerView(initialPane: presentation == .lyrics ? .lyrics : .cover)
-                    .sheet(item: playerPairingPresentation) { sheet in rootSheet(sheet) }
-            }
-            .onChange(of: openShare.presentation?.id) { _, newID in
-                if newID != nil, let presentation = openShare.presentation {
-                    guard activeSheet == nil || isPairingSheet(activeSheet) == false else { return }
-                    activeSheet = .transfer(presentation)
-                }
-            }
-            // Pairing is a window-level concern, not a Device Sync screen
-            // concern. Observe the session list at the app root so a request
-            // presents over Home, Search, Library, the player, or any other
-            // sheet, and so one that arrived before RootView appeared is not
-            // lost. Incoming requests outrank outgoing ones.
-            .onReceive(localSync.$pairingSessions) { sessions in
-                presentActivePairingRequest(in: sessions)
-            }
-            .onChange(of: activeSheetID) { oldID, _ in
-                if oldID?.hasPrefix("transfer-") == true {
-                    openShare.presentation = nil
-                }
-            }
-            .onChange(of: selectedTab) { _, _ in
-                Haptics.selection()
-            }
+        rootPresentedContent
             .background(AppTheme.background.ignoresSafeArea())
             .background {
                 HardwareKeyboardBridge(
@@ -151,12 +124,51 @@ struct RootView: View {
             .onReceive(NotificationCenter.default.publisher(for: .openTuneOpenTransfer)) { _ in
                 openShare.present()
             }
+            .onReceive(NotificationCenter.default.publisher(for: .openTuneOpenOnboarding)) { _ in
+                activeSheet = nil
+                playerCover = nil
+                showsOnboarding = true
+            }
             .onReceive(NotificationCenter.default.publisher(for: .openTuneFocusSearch)) { note in
                 focusSearch(query: note.userInfo?["query"] as? String)
             }
             .task {
                 await performInitialSetup()
             }
+    }
+
+    private var rootPresentedContent: some View {
+        OnLaunchBoard(isPresented: $showsOnboarding) {
+            tabContent
+        }
+        .motionArtworkCovered(showsOnboarding || activeSheet != nil || playerCover != nil)
+        .sheet(item: rootSheetPresentation) { sheet in rootSheet(sheet) }
+        .fullScreenCover(item: $playerCover) { presentation in
+            PlayerView(initialPane: presentation == .lyrics ? .lyrics : .cover)
+                .sheet(item: playerPairingPresentation) { sheet in rootSheet(sheet) }
+        }
+        .onChange(of: openShare.presentation?.id) { _, newID in
+            if newID != nil, let presentation = openShare.presentation {
+                guard activeSheet == nil || isPairingSheet(activeSheet) == false else { return }
+                activeSheet = .transfer(presentation)
+            }
+        }
+        // Pairing is a window-level concern, not a Device Sync screen
+        // concern. Observe the session list at the app root so a request
+        // presents over Home, Search, Library, the player, or any other
+        // sheet, and so one that arrived before RootView appeared is not
+        // lost. Incoming requests outrank outgoing ones.
+        .onReceive(localSync.$pairingSessions) { sessions in
+            presentActivePairingRequest(in: sessions)
+        }
+        .onChange(of: activeSheetID) { oldID, _ in
+            if oldID?.hasPrefix("transfer-") == true {
+                openShare.presentation = nil
+            }
+        }
+        .onChange(of: selectedTab) { _, _ in
+            Haptics.selection()
+        }
     }
 
     private var tabContent: some View {
@@ -194,7 +206,7 @@ struct RootView: View {
         await NetworkMonitor.shared.start()
         if !transferOnboardingShown {
             transferOnboardingShown = true
-            if library.playlists.isEmpty && library.liked.isEmpty && openShare.presentation == nil {
+            if !showsOnboarding && library.playlists.isEmpty && library.liked.isEmpty && openShare.presentation == nil {
                 activeSheet = .onboarding
             }
         }

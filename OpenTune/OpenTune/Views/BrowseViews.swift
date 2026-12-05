@@ -38,95 +38,7 @@ struct CollectionView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                if let page {
-                    DetailHeader(
-                        cover: {
-                            if let motionTarget {
-                                MotionArtworkView(
-                                    albumKeys: motionTarget.keys,
-                                    albumTitle: page.title.isEmpty ? initialTitle : page.title,
-                                    artist: page.songs.first?.artist,
-                                    staticURL: page.thumbnailUrl,
-                                    size: Art.header,
-                                    corner: 14
-                                )
-                            } else {
-                                Artwork(url: page.thumbnailUrl, size: Art.header, corner: 14)
-                            }
-                        },
-                        title: page.title.isEmpty ? initialTitle : page.title,
-                        subtitle: page.subtitle,
-                        countText: songCount(page.songs.count),
-                        durationText: cachedDurationText,
-                        isExplicit: BrowseType.of(browseId) == .album && page.songs.contains { $0.isExplicit == true },
-                        showsDownload: true,
-                        allDownloaded: !page.songs.isEmpty && page.songs.allSatisfy { library.isDownloaded($0) },
-                        isEmpty: page.songs.isEmpty,
-                        playTint: artworkColors ? AppTheme.adaptiveTint(from: headerTint) : AppTheme.accent,
-                        onPlay: { player.play(page.songs) },
-                        onShuffle: { player.play(page.songs.shuffled()) },
-                        onDownload: {
-                            library.downloadAll(page.songs, batchTitle: page.title.isEmpty ? initialTitle : page.title)
-                            downloadedAllBanner = true
-                        }
-                    )
-
-                    if downloadedAllBanner {
-                        Label("Download queued", systemImage: "arrow.down.circle.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(AppTheme.textAccent)
-                            .padding(.bottom, AppSpacing.sm)
-                    }
-
-                    if displayedSongs.isEmpty {
-                        EmptyState(
-                            systemImage: searchText.isEmpty ? "music.note.list" : "magnifyingglass",
-                            title: searchText.isEmpty ? "No tracks available" : "No matching songs",
-                            message: searchText.isEmpty ? "This collection doesn't have any playable tracks." : "Try a different title or artist."
-                        )
-                    } else {
-                        let isAlbum = BrowseType.of(browseId) == .album
-                        let sections = Self.discSections(displayedSongs)
-                        VStack(alignment: .leading, spacing: AppSpacing.md) {
-                            ForEach(sections, id: \.disc) { section in
-                                if sections.count > 1 {
-                                    Text("Disc \(section.disc)")
-                                        .font(.headline)
-                                        .foregroundStyle(AppTheme.primaryText)
-                                        .padding(.horizontal)
-                                }
-                                LazyVStack(spacing: 10) {
-                                    ForEach(section.songs.indexed) { entry in
-                                        let i = entry.index
-                                        let song = entry.song
-                                        SongRow(song: song, number: isAlbum ? (song.trackNumber ?? i + 1) : nil) {
-                                            player.play(displayedSongs, from: displayedSongs.firstIndex(where: { $0.videoId == song.videoId }) ?? i)
-                                        }
-                                    }
-                                }
-                                .padding(.horizontal)
-                            }
-                        }
-                    }
-
-                    if let d = page.description, !d.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            SectionTitle(title: "About")
-                            Text(d)
-                                .font(.footnote)
-                                .foregroundStyle(AppTheme.subtle)
-                        }
-                        .padding()
-                    }
-                } else if let structuredError {
-                    if structuredError == .offline {
-                        OfflineState { Task { await load() } }
-                    } else {
-                        ErrorState(message: structuredError.userMessage) { Task { await load() } }
-                    }
-                } else {
-                    LoadingState(message: "Loading collection…")
-                }
+                collectionContent
             }
         }
         .playlistBackdrop(page?.thumbnailUrl)
@@ -135,41 +47,7 @@ struct CollectionView: View {
         .navigationTitle(page == nil ? (initialTitle ?? "") : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItemGroup(placement: .navigationBarTrailing) {
-                if let page {
-                    let saved = library.isSaved(browseId)
-                    Button(role: saved ? .destructive : nil) {
-                        Haptics.impact(.light)
-                        library.toggleSaved(
-                            SavedCollection(
-                                browseId: browseId,
-                                title: page.title.isEmpty ? (initialTitle ?? "") : page.title,
-                                subtitle: page.subtitle,
-                                thumbnailUrl: page.thumbnailUrl
-                            )
-                        )
-                    } label: {
-                        Image(systemName: "music.pages")
-                            .foregroundStyle(saved ? AppTheme.destructive : AppTheme.primaryText)
-                    }
-                    .tint(saved ? AppTheme.destructive : AppTheme.accent)
-                    .accessibilityLabel(saved ? "Remove from library" : "Save to library")
-
-                    Menu {
-                        Button {
-                            player.addToQueue(page.songs)
-                        } label: {
-                            Label("Add to queue", systemImage: "text.append")
-                        }
-                        ShareLink(item: shareURL) {
-                            Label("Share", systemImage: "square.and.arrow.up")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .accessibilityLabel("More options")
-                    }
-                }
-            }
+            collectionToolbar
         }
         .task {
             if page == nil {
@@ -189,6 +67,147 @@ struct CollectionView: View {
         }
         .task(id: page?.thumbnailUrl) {
             await extractHeaderTint(from: page?.thumbnailUrl)
+        }
+    }
+
+    @ViewBuilder
+    private var collectionContent: some View {
+        if let page {
+            collectionHeader(for: page)
+
+            if downloadedAllBanner {
+                Label("Download queued", systemImage: "arrow.down.circle.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.textAccent)
+                    .padding(.bottom, AppSpacing.sm)
+            }
+
+            collectionTracksSection
+
+            if let d = page.description, !d.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    SectionTitle(title: "About")
+                    Text(d)
+                        .font(.footnote)
+                        .foregroundStyle(AppTheme.subtle)
+                }
+                .padding()
+            }
+        } else if let structuredError {
+            if structuredError == .offline {
+                OfflineState { Task { await load() } }
+            } else {
+                ErrorState(message: structuredError.userMessage) { Task { await load() } }
+            }
+        } else {
+            LoadingState(message: "Loading collection…")
+        }
+    }
+
+    private func collectionHeader(for page: CollectionPage) -> some View {
+        DetailHeader(
+            cover: {
+                if let motionTarget {
+                    MotionArtworkView(
+                        albumKeys: motionTarget.keys,
+                        albumTitle: page.title.isEmpty ? initialTitle : page.title,
+                        artist: page.songs.first?.artist,
+                        staticURL: page.thumbnailUrl,
+                        size: Art.header,
+                        corner: 14
+                    )
+                } else {
+                    Artwork(url: page.thumbnailUrl, size: Art.header, corner: 14)
+                }
+            },
+            title: page.title.isEmpty ? initialTitle : page.title,
+            subtitle: page.subtitle,
+            countText: songCount(page.songs.count),
+            durationText: cachedDurationText,
+            isExplicit: BrowseType.of(browseId) == .album && page.songs.contains { $0.isExplicit == true },
+            showsDownload: true,
+            allDownloaded: !page.songs.isEmpty && page.songs.allSatisfy { library.isDownloaded($0) },
+            isEmpty: page.songs.isEmpty,
+            playTint: artworkColors ? AppTheme.adaptiveTint(from: headerTint) : AppTheme.accent,
+            onPlay: { player.play(page.songs) },
+            onShuffle: { player.play(page.songs.shuffled()) },
+            onDownload: {
+                library.downloadAll(page.songs, batchTitle: page.title.isEmpty ? initialTitle : page.title)
+                downloadedAllBanner = true
+            }
+        )
+    }
+
+    @ViewBuilder
+    private var collectionTracksSection: some View {
+        if displayedSongs.isEmpty {
+            EmptyState(
+                systemImage: searchText.isEmpty ? "music.note.list" : "magnifyingglass",
+                title: searchText.isEmpty ? "No tracks available" : "No matching songs",
+                message: searchText.isEmpty ? "This collection doesn't have any playable tracks." : "Try a different title or artist."
+            )
+        } else {
+            let isAlbum = BrowseType.of(browseId) == .album
+            let sections = Self.discSections(displayedSongs)
+            VStack(alignment: .leading, spacing: AppSpacing.md) {
+                ForEach(sections, id: \.disc) { section in
+                    if sections.count > 1 {
+                        Text("Disc \(section.disc)")
+                            .font(.headline)
+                            .foregroundStyle(AppTheme.primaryText)
+                            .padding(.horizontal)
+                    }
+                    LazyVStack(spacing: 10) {
+                        ForEach(section.songs.indexed) { entry in
+                            let i = entry.index
+                            let song = entry.song
+                            SongRow(song: song, number: isAlbum ? (song.trackNumber ?? i + 1) : nil) {
+                                player.play(displayedSongs, from: displayedSongs.firstIndex(where: { $0.videoId == song.videoId }) ?? i)
+                            }
+                        }
+                    }
+                    .padding(.horizontal)
+                }
+            }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var collectionToolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .navigationBarTrailing) {
+            if let page {
+                let saved = library.isSaved(browseId)
+                Button(role: saved ? .destructive : nil) {
+                    Haptics.impact(.light)
+                    library.toggleSaved(
+                        SavedCollection(
+                            browseId: browseId,
+                            title: page.title.isEmpty ? (initialTitle ?? "") : page.title,
+                            subtitle: page.subtitle,
+                            thumbnailUrl: page.thumbnailUrl
+                        )
+                    )
+                } label: {
+                    Image(systemName: "music.pages")
+                        .foregroundStyle(saved ? AppTheme.destructive : AppTheme.primaryText)
+                }
+                .tint(saved ? AppTheme.destructive : AppTheme.accent)
+                .accessibilityLabel(saved ? "Remove from library" : "Save to library")
+
+                Menu {
+                    Button {
+                        player.addToQueue(page.songs)
+                    } label: {
+                        Label("Add to queue", systemImage: "text.append")
+                    }
+                    ShareLink(item: shareURL) {
+                        Label("Share", systemImage: "square.and.arrow.up")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .accessibilityLabel("More options")
+                }
+            }
         }
     }
 

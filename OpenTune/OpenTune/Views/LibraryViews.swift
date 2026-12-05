@@ -79,6 +79,7 @@ struct LibraryView: View {
 
     enum Tab: String, CaseIterable, Identifiable {
         case playlists = "Playlists"
+        case liked = "Liked Songs"
         case songs = "Songs"
         case albums = "Albums"
         case artists = "Artists"
@@ -91,12 +92,12 @@ struct LibraryView: View {
         var id: String { rawValue }
 
         static var displayedTabs: [Tab] {
-            [.playlists, .songs, .albums, .artists, .downloads, .recents, .statistics]
+            [.playlists, .liked, .songs, .albums, .artists, .downloads, .recents, .statistics]
         }
 
         var supportsSongSelection: Bool {
             switch self {
-            case .songs, .favorites, .downloads, .recents, .recentlyPlayed:
+            case .liked, .songs, .favorites, .downloads, .recents, .recentlyPlayed:
                 return true
             default:
                 return false
@@ -141,13 +142,17 @@ struct LibraryView: View {
 
     private var currentTab: Tab {
         let storedTab = Tab(rawValue: tabRaw) ?? .playlists
-        return storedTab == .favorites ? .playlists : storedTab
+        switch storedTab {
+        case .favorites: return .liked
+        case .recentlyPlayed: return .recents
+        default: return storedTab
+        }
     }
     private var sortField: SortField { SortField(rawValue: sortFieldRaw) ?? .title }
 
     private var sortAppliesToCurrentTab: Bool {
         switch currentTab {
-        case .songs, .favorites, .downloads: return true
+        case .liked, .songs, .favorites, .downloads: return true
         default: return false
         }
     }
@@ -182,7 +187,7 @@ struct LibraryView: View {
             if !appliedInitialSection, let initialSection {
                 appliedInitialSection = true
                 if initialSection == .favorites {
-                    openLibraryDestination?(.likedSongs)
+                    tabRaw = Tab.liked.rawValue
                 } else if initialSection == .recentlyPlayed {
                     tabRaw = Tab.recents.rawValue
                 } else {
@@ -471,11 +476,14 @@ struct LibraryView: View {
             albumsView
         case .artists:
             artistsView
-        case .favorites:
+        case .liked, .favorites:
             songSectionView(
-                songs: memoizedSongs("favorites") { filteredAndSorted(library.liked) },
-                emptyTitle: "No liked songs yet",
-                emptyMessage: "Tap the heart in the player to keep a song here."
+                songs: memoizedSongs("liked") { filteredAndSorted(library.liked) },
+                emptySystemImage: searchText.isEmpty ? "heart" : "magnifyingglass",
+                emptyTitle: searchText.isEmpty ? "No liked songs yet" : "No matching liked songs",
+                emptyMessage: searchText.isEmpty
+                    ? "Tap the heart in the player to keep a song here."
+                    : "Try a different song, artist, or album."
             )
         case .downloads:
             downloadsView
@@ -506,9 +514,6 @@ struct LibraryView: View {
                                 activeSheet = .djConfig
                             }
                             .padding(.horizontal, AppSpacing.md)
-
-                            likedSongsLibraryRow
-                                .padding(.horizontal, AppSpacing.md)
                         }
 
                         if !pinnedPlaylists.isEmpty {
@@ -573,11 +578,6 @@ struct LibraryView: View {
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets(top: AppSpacing.xxs, leading: 0, bottom: AppSpacing.sm, trailing: 0))
                             .listRowSeparator(.hidden)
-
-                            likedSongsLibraryRow
-                                .listRowBackground(Color.clear)
-                                .listRowInsets(EdgeInsets(top: 0, leading: AppSpacing.md, bottom: AppSpacing.sm, trailing: AppSpacing.md))
-                                .listRowSeparator(.hidden)
                         }
                     }
 
@@ -678,43 +678,6 @@ struct LibraryView: View {
                 .bottomScrollClearance()
             }
         }
-    }
-
-    private var likedSongsLibraryRow: some View {
-        Button {
-            Haptics.selection()
-            openLibraryDestination?(.likedSongs)
-        } label: {
-            HStack(spacing: AppSpacing.sm) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous)
-                        .fill(LinearGradient(colors: [AppTheme.accent, AppTheme.accent.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    Image(systemName: "heart.fill")
-                        .font(.system(size: 23, weight: .bold))
-                        .foregroundStyle(.white)
-                }
-                .frame(width: 48, height: 48)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Liked Songs")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(AppTheme.primaryText)
-                    Text(songCount(library.liked.count))
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.subtle)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.forward")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppTheme.subtle)
-            }
-            .padding(AppSpacing.sm)
-            .contentShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
-            .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Liked Songs")
-        .accessibilityValue(Text(songCount(library.liked.count)))
-        .accessibilityIdentifier("library-liked-songs")
     }
 
     private func librarySectionHeader(_ title: LocalizedStringKey, count: Int) -> some View {
@@ -1098,10 +1061,10 @@ struct LibraryView: View {
     }
 
     @ViewBuilder
-    private func songSectionView(songs: [Song], emptyTitle: String, emptyMessage: String) -> some View {
+    private func songSectionView(songs: [Song], emptySystemImage: String = "music.note", emptyTitle: String, emptyMessage: String) -> some View {
         if songs.isEmpty {
             ScrollView {
-                EmptyState(systemImage: "music.note", title: emptyTitle, message: emptyMessage)
+                EmptyState(systemImage: emptySystemImage, title: emptyTitle, message: emptyMessage)
                     .padding(.top, AppSpacing.xl)
             }
         } else if isGrid {
@@ -1959,7 +1922,7 @@ struct ImportedListView: View {
     private var bulkActionBar: some View {
         BulkActionBar(
             selectedCount: selectedIds.count,
-            showsRemove: currentTab == .favorites || currentTab == .downloads
+            showsRemove: currentTab == .liked || currentTab == .favorites || currentTab == .downloads
         ) {
             activeSheet = .bulkPlaylistPicker
         } onRemove: {
@@ -1970,7 +1933,7 @@ struct ImportedListView: View {
     private func bulkRemoveSelected() {
         let targets = selectedSongsForCurrentTab
         switch currentTab {
-        case .favorites: library.unlike(targets)
+        case .liked, .favorites: library.unlike(targets)
         case .downloads: library.removeDownloads(targets.map(\.videoId))
         default: break
         }
@@ -1989,7 +1952,7 @@ struct ImportedListView: View {
         let pool: [Song]
         switch currentTab {
         case .songs: pool = library.allLibrarySongs
-        case .favorites: pool = library.liked
+        case .liked, .favorites: pool = library.liked
         case .downloads: pool = library.downloads.map(\.song)
         case .recents, .recentlyPlayed: pool = library.recent
         default: pool = []
