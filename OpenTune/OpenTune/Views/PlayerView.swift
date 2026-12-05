@@ -190,21 +190,30 @@ struct PlayerView: View {
     }
 
     private var playerHeader: some View {
-        HStack(spacing: AppSpacing.xs) {
-            Button { dismiss() } label: {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+        ZStack {
+            if !djSession.isActive, let source = player.playbackSource, source != .dj {
+                PlaybackSourceButton(source: source) {
+                    dismiss()
+                }
+                .padding(.horizontal, 52)
             }
-            .buttonStyle(PlayerPressButtonStyle())
-            .accessibilityLabel("Close player")
-            .accessibilityIdentifier("now-playing-close")
 
-            Spacer(minLength: 0)
+            HStack(spacing: AppSpacing.xs) {
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PlayerPressButtonStyle())
+                .accessibilityLabel("Close player")
+                .accessibilityIdentifier("now-playing-close")
 
-            optionsMenu
+                Spacer(minLength: 0)
+
+                optionsMenu
+            }
         }
         .frame(height: 46)
         .contentShape(Rectangle())
@@ -1772,5 +1781,46 @@ private struct PlayerRouteSheet: View {
                 }
             }
         }
+    }
+}
+
+struct PlaybackSourceButton: View {
+    let source: PlaybackSource
+    let onDismissPlayer: () -> Void
+
+    @Environment(\.openRoute) private var openRoute
+    @Environment(\.openLibraryDestination) private var openLibraryDestination
+
+    var body: some View {
+        Button {
+            Haptics.selection()
+            onDismissPlayer()
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(250))
+                switch source {
+                case .route(_, _, let route):
+                    openRoute?(route)
+                case .library(_, _, let destination):
+                    openLibraryDestination?(destination)
+                case .dj:
+                    break
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: source.icon)
+                    .font(.caption.weight(.semibold))
+                Text(source.title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.white.opacity(0.9))
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .liquidGlass(in: Capsule(), interactive: true)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Playing from \(source.title)")
+        .accessibilityHint("Opens \(source.title)")
     }
 }

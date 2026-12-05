@@ -124,6 +124,26 @@ enum EffectsPipeline: String, Sendable {
     }
 }
 
+enum PlaybackSource: Equatable, Hashable {
+    case route(title: String, icon: String, route: Route)
+    case library(title: String, icon: String, destination: LibraryDestination)
+    case dj
+
+    var title: String {
+        switch self {
+        case .route(let title, _, _), .library(let title, _, _): return title
+        case .dj: return "DJ"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .route(_, let icon, _), .library(_, let icon, _): return icon
+        case .dj: return "sparkles"
+        }
+    }
+}
+
 @MainActor
 final class Player: ObservableObject {
     @Published private(set) var queueState = QueueState() {
@@ -139,6 +159,7 @@ final class Player: ObservableObject {
     @Published private(set) var shuffled = false
     @Published private(set) var isPlaying = false
     @Published private(set) var isBuffering = false
+    @Published private(set) var playbackSource: PlaybackSource?
     private(set) var position: Double = 0 {
         didSet { if progress.position != position { progress.position = position } }
     }
@@ -1286,8 +1307,9 @@ final class Player: ObservableObject {
         queueState.isManual(song)
     }
 
-    func play(_ songs: [Song], from start: Int = 0) {
+    func play(_ songs: [Song], from start: Int = 0, source: PlaybackSource? = nil) {
         guard songs.indices.contains(start) else { return }
+        playbackSource = source
         cancelCrossfade()
         cancelRadioTask()
         radioPrefetchAttemptedEntryId = nil

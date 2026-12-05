@@ -37,10 +37,19 @@ enum IntelligenceBootstrap {
     }
 
     static func handleAppBackground() {
-        let background = UIApplication.shared.beginBackgroundTask(withName: "intelligence.flush")
+        var background: UIBackgroundTaskIdentifier = .invalid
+        background = UIApplication.shared.beginBackgroundTask(withName: "intelligence.flush") {
+            if background != .invalid {
+                UIApplication.shared.endBackgroundTask(background)
+                background = .invalid
+            }
+        }
         Task {
             await MusicMemoryStore.shared.flush()
-            if background != .invalid { UIApplication.shared.endBackgroundTask(background) }
+            if background != .invalid {
+                UIApplication.shared.endBackgroundTask(background)
+                background = .invalid
+            }
         }
         scheduleBackgroundRefresh()
     }

@@ -232,16 +232,16 @@ public final class LyricsTranslationManager: @unchecked Sendable {
     /// CPU/Neural Engine bound, so several parallel jobs fill the pipeline
     /// without thrashing; the old value of 2 left most of the device idle and
     /// made a large library crawl.
-    public static let defaultConcurrency = 5
+    public static let defaultConcurrency = 20
 
     /// How many backlog jobs have their lyrics fetched and validated at once.
     /// Resolving lyrics is I/O bound and used to run strictly one job at a
     /// time, which throttled the whole library far below the translation
     /// concurrency the device was capable of.
-    private static let preparationPrefetchWidth = 4
+    private static let preparationPrefetchWidth = 24
 
     /// The in-memory queue cap. Preparation tops it up in batches.
-    private static let pendingQueueLimit = 50
+    private static let pendingQueueLimit = 120
 
     private struct TranslationIndexEntry: Codable, Sendable {
         var recordingId: String
@@ -536,6 +536,19 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             bypassAutomaticCheck: true,
             userInitiated: true
         )
+    }
+
+    /// Resumes any persisted library preparation backlog whenever the app
+    /// becomes active and iOS permits execution.
+    public func resumePendingPreparationIfNeeded() {
+        let hasBacklog = lock.withLock {
+            isBacklogFeedPaused = false
+            return !backlog.isEmpty || !pending.isEmpty
+        }
+        guard hasBacklog else { return }
+        Task(priority: .utility) {
+            await feedQueueFromBacklog(userInitiated: true)
+        }
     }
 
     /// Runs library translation inside a `BGProcessingTask`, preparing any

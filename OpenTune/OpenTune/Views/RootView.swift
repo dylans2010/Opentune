@@ -324,11 +324,11 @@ private struct FloatingMiniPlayer: View {
                 RadioMiniPlayer(station: station) {
                     openRadio(station)
                 }
-                .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+                .liquidGlass(in: Capsule(style: .continuous))
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             } else if status.currentId != nil {
                 MiniPlayer(open: openPlayer)
-                    .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+                    .liquidGlass(in: Capsule(style: .continuous))
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -360,22 +360,23 @@ private struct NowPlayingActivityBridge: View {
 
 struct MiniPlayer: View {
     @EnvironmentObject private var player: Player
+    @EnvironmentObject private var library: Library
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("appearance.artworkColors") private var artworkColors = true
     let open: () -> Void
 
-    @State private var artworkTint: Color?
     @State private var dragOffset: CGFloat = 0
     @State private var slideEdge: Edge = .trailing
 
     var body: some View {
         if let song = player.current {
-            VStack(spacing: 0) {
+            let isLiked = library.isLiked(song)
+            ZStack(alignment: .bottom) {
                 HStack(spacing: AppSpacing.sm) {
                     ZStack(alignment: .leading) {
                         HStack(spacing: AppSpacing.sm) {
-                            Artwork(url: song.thumbnailUrl, size: Art.row, corner: AppRadius.sm)
-                                .frame(width: 36, height: 36)
+                            Artwork(url: song.thumbnailUrl, size: Art.row, corner: 19)
+                                .frame(width: 38, height: 38)
+                                .clipShape(Circle())
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(song.title)
@@ -402,61 +403,32 @@ struct MiniPlayer: View {
                     .clipped()
                     .contentShape(Rectangle())
 
-                    HStack(spacing: AppSpacing.xxs) {
-                        Button {
-                            Haptics.impact(.light)
-                            player.toggle()
-                        } label: {
-                            Group {
-                                if player.isBuffering && !player.isPlaying {
-                                    ProgressView()
-                                        .scaleEffect(0.7)
-                                } else {
-                                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                        .font(.system(size: 14, weight: .bold))
-                                        .foregroundStyle(AppTheme.primaryText)
-                                }
-                            }
-                            .frame(width: 44, height: 44)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-                        .accessibilityIdentifier("mini-player-play-pause")
+                    HStack(spacing: 6) {
+                        AirPlayButton(activeTint: UIColor(AppTheme.accent))
+                            .frame(width: 34, height: 34)
+                            .accessibilityLabel("AirPlay")
 
-                        Button {
-                            slideEdge = .trailing
-                            Haptics.impact(.light)
-                            withAnimation(reduceMotion ? nil : .snappy(duration: 0.3, extraBounce: 0.04)) {
-                                dragOffset = 0
-                                player.next()
-                            }
-                        } label: {
-                            Image(systemName: "forward.fill")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(AppTheme.primaryText)
-                                .frame(width: 44, height: 44)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Next track")
-                        .accessibilityIdentifier("mini-player-next-track")
+                        likeButton(for: song, isLiked: isLiked)
+                        playPauseButton
                     }
                 }
-                .padding(.horizontal, AppSpacing.sm)
-                .padding(.vertical, 6)
-                .frame(minHeight: 44)
+                .padding(.leading, 8)
+                .padding(.trailing, 12)
+                .padding(.vertical, 8)
+                .frame(minHeight: 54)
 
                 ProgressReader { progress in
                     GeometryReader { geo in
                         Rectangle()
-                            .fill(AppTheme.adaptiveTint(from: artworkTint))
-                            .frame(width: max(0, geo.size.width * CGFloat(progress.fraction)), height: 2, alignment: .leading)
+                            .fill(Color.white)
+                            .frame(width: max(0, geo.size.width * CGFloat(progress.fraction)), height: 2.5, alignment: .leading)
                     }
-                    .frame(height: 2)
+                    .frame(height: 2.5)
                     .accessibilityHidden(true)
                 }
             }
-            .clipped()
-            .contentShape(Rectangle())
+            .clipShape(Capsule(style: .continuous))
+            .contentShape(Capsule(style: .continuous))
             .animation(reduceMotion ? nil : .snappy(duration: 0.3, extraBounce: 0.04), value: song.videoId)
             .onChange(of: song.videoId) { _, _ in
                 dragOffset = 0
@@ -522,18 +494,57 @@ struct MiniPlayer: View {
             .accessibilityAction(named: "Previous track") {
                 player.previous()
             }
-            .task(id: song.thumbnailUrl) {
-                await refreshTint(for: song)
-            }
         }
     }
 
-    private func refreshTint(for song: Song) async {
-        guard artworkColors else {
-            artworkTint = nil
-            return
+    private func likeButton(for song: Song, isLiked: Bool) -> some View {
+        Button {
+            Haptics.impact(.light)
+            library.toggleLike(song)
+        } label: {
+            Group {
+                if isLiked {
+                    Circle()
+                        .fill(Color(red: 0.12, green: 0.84, blue: 0.38))
+                        .frame(width: 24, height: 24)
+                        .overlay {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(.black)
+                        }
+                } else {
+                    Image(systemName: "plus.circle")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 34, height: 34)
         }
-        artworkTint = await ArtworkColorExtractor.shared.dominantColor(forArtwork: song.thumbnailUrl)
+        .buttonStyle(.plain)
+        .accessibilityLabel(isLiked ? "Remove from Liked Songs" : "Add to Liked Songs")
+        .accessibilityIdentifier("mini-player-like")
+    }
+
+    private var playPauseButton: some View {
+        Button {
+            Haptics.impact(.light)
+            player.toggle()
+        } label: {
+            Group {
+                if player.isBuffering && !player.isPlaying {
+                    ProgressView()
+                        .scaleEffect(0.7)
+                } else {
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(AppTheme.primaryText)
+                }
+            }
+            .frame(width: 36, height: 36)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+        .accessibilityIdentifier("mini-player-play-pause")
     }
 }
 

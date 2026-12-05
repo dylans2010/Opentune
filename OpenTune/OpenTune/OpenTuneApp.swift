@@ -102,6 +102,7 @@ struct OpenTuneApp: App {
                         // job records (no-ops when nothing changed).
                         Task { await DownloadManager.primaryInstance()?.reconcileBackgroundSession() }
                         Task { await PendingTransferPickup.consumeNext(openShare: openShare) }
+                        LyricsTranslationManager.shared.resumePendingPreparationIfNeeded()
                     case .background:
                         // Save the live position FIRST: flushPersistence only
                         // writes whatever was last scheduled, which used to

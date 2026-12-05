@@ -83,16 +83,23 @@ struct NowPlayingCarView: View {
 
     private var header: some View {
         ZStack {
-            HStack(spacing: 6) {
-                Image(systemName: "car.fill")
-                    .font(.caption.weight(.semibold))
-                Text("Car Mode")
-                    .font(.subheadline.weight(.semibold))
+            if !DJSession.shared.isActive, let source = player.playbackSource, source != .dj {
+                PlaybackSourceButton(source: source) {
+                    dismiss()
+                }
+                .padding(.horizontal, 56)
+            } else {
+                HStack(spacing: 6) {
+                    Image(systemName: "car.fill")
+                        .font(.caption.weight(.semibold))
+                    Text("Car Mode")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .foregroundStyle(.white.opacity(0.85))
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .liquidGlass(in: Capsule())
             }
-            .foregroundStyle(.white.opacity(0.85))
-            .padding(.horizontal, 12)
-            .frame(height: 36)
-            .liquidGlass(in: Capsule())
 
             HStack {
                 Button {
