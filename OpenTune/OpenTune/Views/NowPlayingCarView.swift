@@ -117,8 +117,8 @@ struct NowPlayingCarView: View {
                     .font(.subheadline.weight(.semibold))
             }
             .foregroundStyle(.white.opacity(0.86))
-            .padding(.horizontal, 14)
-            .frame(height: 44)
+            .padding(.horizontal, 12)
+            .frame(height: 36)
             .liquidGlass(in: Capsule())
             .accessibilityElement(children: .combine)
 
@@ -128,9 +128,9 @@ struct NowPlayingCarView: View {
                     dismiss()
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(.white)
-                        .frame(width: 52, height: 52)
+                        .frame(width: 44, height: 44)
                         .contentShape(Circle())
                         .liquidGlass(in: Circle(), interactive: true)
                 }
@@ -252,16 +252,16 @@ struct NowPlayingCarView: View {
     // MARK: - Transport Controls
 
     private var primaryTransportControls: some View {
-        LiquidGlassContainer(spacing: 24) {
-            HStack(spacing: 24) {
+        LiquidGlassContainer(spacing: 20) {
+            HStack(spacing: 20) {
                 Button {
                     Haptics.selection()
                     player.previous()
                 } label: {
                     Image(systemName: "backward.fill")
-                        .font(.system(size: 28, weight: .bold))
+                        .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(.white)
-                        .frame(width: 72, height: 72)
+                        .frame(width: 60, height: 60)
                         .contentShape(Circle())
                         .liquidGlass(in: Circle(), interactive: true)
                 }
@@ -276,16 +276,16 @@ struct NowPlayingCarView: View {
                     Group {
                         if player.isBuffering && !player.isPlaying {
                             ProgressView()
-                                .controlSize(.large)
+                                .controlSize(.regular)
                                 .tint(.black)
                         } else {
                             Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.system(size: 38, weight: .bold))
+                                .font(.system(size: 30, weight: .bold))
                                 .contentTransition(.symbolEffect(.replace))
                         }
                     }
                     .foregroundStyle(.black)
-                    .frame(width: 96, height: 96)
+                    .frame(width: 76, height: 76)
                     .background(.white, in: Circle())
                     .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
                     .contentShape(Circle())
@@ -300,9 +300,9 @@ struct NowPlayingCarView: View {
                     player.next()
                 } label: {
                     Image(systemName: "forward.fill")
-                        .font(.system(size: 28, weight: .bold))
+                        .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(.white)
-                        .frame(width: 72, height: 72)
+                        .frame(width: 60, height: 60)
                         .contentShape(Circle())
                         .liquidGlass(in: Circle(), interactive: true)
                 }
@@ -373,10 +373,10 @@ struct NowPlayingCarView: View {
             action()
         } label: {
             Image(systemName: systemImage)
-                .font(.system(size: 22, weight: .semibold))
+                .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(isActive ? tintColor : .white.opacity(0.88))
                 .frame(maxWidth: .infinity)
-                .frame(height: 56)
+                .frame(height: 46)
                 .contentShape(Capsule())
                 .liquidGlass(
                     in: Capsule(),
@@ -410,9 +410,9 @@ private struct CarProgressBar: View {
         let safeDuration = max(duration, 1)
         let fraction = min(max(activePosition / safeDuration, 0), 1)
         let isScrubbing = scrub != nil
-        let barHeight: CGFloat = isScrubbing ? 12 : 8
+        let barHeight: CGFloat = isScrubbing ? 10 : 6
 
-        return VStack(spacing: 8) {
+        return VStack(spacing: 4) {
             GeometryReader { geo in
                 let width = max(geo.size.width, 1)
                 ZStack(alignment: .leading) {
@@ -444,7 +444,7 @@ private struct CarProgressBar: View {
                         }
                 )
             }
-            .frame(height: 32)
+            .frame(height: 24)
             .adaptiveAnimation(.spring(response: 0.25, dampingFraction: 0.82), value: isScrubbing, reduceMotion: reduceMotion)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Playback position")
@@ -460,12 +460,12 @@ private struct CarProgressBar: View {
                 Spacer()
                 Text("-" + formatTime(max(0, duration - activePosition)))
             }
-            .font(.subheadline.weight(.medium).monospacedDigit())
+            .font(.caption.weight(.medium).monospacedDigit())
             .foregroundStyle(.white.opacity(isScrubbing ? 1.0 : 0.72))
             .accessibilityHidden(true)
         }
-        .padding(.horizontal, AppSpacing.md)
-        .padding(.vertical, AppSpacing.sm)
+        .padding(.horizontal, AppSpacing.sm)
+        .padding(.vertical, AppSpacing.xs)
         .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
     }
 }
