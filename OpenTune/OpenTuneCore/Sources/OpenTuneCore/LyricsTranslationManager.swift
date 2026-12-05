@@ -188,6 +188,8 @@ public final class LyricsTranslationManager: @unchecked Sendable {
     }
 
     private let userDefaults: UserDefaults
+    private let dispatchLock = NSLock()
+    private var dispatchCounter = 0
     private let translator: any LyricsTranslator
     private let languageDetector: any LyricsLanguageDetector
     private let lyricsCache: LyricsCache
@@ -1750,6 +1752,8 @@ final class RoutedLyricsTranslator: LyricsTranslator, @unchecked Sendable {
     private let apple: any LyricsTranslator
     private let model: any LyricsTranslator
     private let userDefaults: UserDefaults
+    private let dispatchLock = NSLock()
+    private var dispatchCounter = 0
 
     init(apple: any LyricsTranslator, model: any LyricsTranslator, userDefaults: UserDefaults) {
         self.apple = apple
@@ -1772,7 +1776,25 @@ final class RoutedLyricsTranslator: LyricsTranslator, @unchecked Sendable {
         case .onDeviceModels:
             return (try await model.translate(lines: lines, from: source, to: target), Self.modelProviderIdentifier)
         case .fastest:
-            return try await race(lines: lines, from: source, to: target)
+            let useModelFirst = dispatchLock.withLock {
+                dispatchCounter &+= 1
+                return dispatchCounter % 2 == 1
+            }
+            if useModelFirst {
+                if let result = try? await model.translate(lines: lines, from: source, to: target),
+                   result.count == lines.count,
+                   result.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+                    return (result, Self.modelProviderIdentifier)
+                }
+                return (try await apple.translate(lines: lines, from: source, to: target), LyricsTranslationManager.providerIdentifier)
+            } else {
+                if let result = try? await apple.translate(lines: lines, from: source, to: target),
+                   result.count == lines.count,
+                   result.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+                    return (result, LyricsTranslationManager.providerIdentifier)
+                }
+                return (try await model.translate(lines: lines, from: source, to: target), Self.modelProviderIdentifier)
+            }
         }
     }
 
