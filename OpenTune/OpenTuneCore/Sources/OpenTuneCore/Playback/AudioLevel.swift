@@ -31,7 +31,7 @@ public enum AudioLevel: String, CaseIterable, Codable, Sendable, Identifiable {
         case .low: return 0
         case .medium: return 3
         case .max: return 6
-        case .ultraLoud: return 10
+        case .ultraLoud: return 20
         }
     }
 
@@ -47,7 +47,7 @@ public enum AudioLevel: String, CaseIterable, Codable, Sendable, Identifiable {
         case .max:
             return String(localized: "+6 dB with peak limiting.")
         case .ultraLoud:
-            return String(localized: "+10 dB with peak limiting that keeps transients intact instead of clipping.")
+            return String(localized: "+20 dB — roughly ten times the original amplitude — with peak limiting that keeps transients intact instead of clipping.")
         }
     }
 

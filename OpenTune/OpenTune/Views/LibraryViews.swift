@@ -34,6 +34,7 @@ struct LibraryView: View {
     @State private var newFolderName = ""
     @State private var activeSheet: LibrarySheet?
 
+    @State private var showMessages = false
     @State private var showAudioImporter = false
     @State private var showBackupExporter = false
     @State private var showBackupImporter = false
@@ -180,6 +181,16 @@ struct LibraryView: View {
         .navigationTitle("Library")
         .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search your library")
         .toolbar { toolbarContent }
+        .fullScreenCover(isPresented: $showMessages) {
+            RoutedStack {
+                SocialDestinationView(destination: .messages)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done") { showMessages = false }
+                        }
+                    }
+            }
+        }
         .onChange(of: tabRaw) {
             isSelecting = false
             selectedIds.removeAll()
@@ -318,6 +329,15 @@ struct LibraryView: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItemGroup(placement: .navigationBarTrailing) {
+            Button {
+                Haptics.selection()
+                showMessages = true
+            } label: {
+                Image(systemName: "bubble.left.and.bubble.right")
+                    .accessibilityLabel("Messages")
+            }
+            .accessibilityIdentifier("library-messages")
+
             if currentTab.supportsSongSelection {
                 Button {
                     Haptics.selection()

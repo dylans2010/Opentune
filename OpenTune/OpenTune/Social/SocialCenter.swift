@@ -249,7 +249,7 @@ final class SocialCenter: ObservableObject {
                             await self.forwardAPNsToken(token)
                         }
                     case .signedOut, .unconfigured:
-                        break
+                        self.ecosystem.musicDropService.stopRelayInbox()
                     }
                 }
             }
@@ -276,6 +276,9 @@ final class SocialCenter: ObservableObject {
         }
         ecosystem.musicDropService.updateFriendUserIds(ecosystem.friendshipService.friendIds)
         ecosystem.musicDropService.updateBlockedUserIds(ecosystem.moderationService.blockedUserIds)
+        // Music Drop delivery runs through Firestore, so the inbox must be listening whenever an
+        // account is signed in — not only while the user is on the Music Drop screen.
+        ecosystem.musicDropService.startRelayInbox()
 
         let privacy = ecosystem.privacyService.settings
         await ecosystem.listeningStatusService.configure(

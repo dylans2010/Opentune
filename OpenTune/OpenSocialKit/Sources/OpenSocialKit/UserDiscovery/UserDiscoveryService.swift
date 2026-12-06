@@ -52,7 +52,7 @@ public final class UserDiscoveryService {
         let blockedIds = moderationService?.blockedUserIds ?? []
 
         let candidateUserIds: [String] = usernameSnapshot.documents.compactMap { doc in
-            guard let uid = doc.data()["userId"] as? String, !uid.isEmpty else { return nil }
+            guard let uid = Self.uid(in: doc.data()), !uid.isEmpty else { return nil }
             if blockedIds.contains(uid) { return nil }
             return uid
         }
@@ -103,7 +103,7 @@ public final class UserDiscoveryService {
         await diagnostics.recordFirestoreRead()
 
         let resolvedUid: String?
-        if usernameDoc.exists, let uid = usernameDoc.data()?["userId"] as? String, !uid.isEmpty {
+        if usernameDoc.exists, let uid = usernameDoc.data().flatMap(Self.uid(in:)), !uid.isEmpty {
             resolvedUid = uid
         } else {
             let querySnap = try await firestore
@@ -136,6 +136,11 @@ public final class UserDiscoveryService {
     }
 
     // MARK: - Private
+
+    /// The `usernames/{name}` claim document stores the owner in `uid`; older documents used `userId`.
+    private nonisolated static func uid(in data: [String: Any]) -> String? {
+        (data["uid"] as? String) ?? (data["userId"] as? String)
+    }
 
     private func fetchPermittedProfiles(
         userIds: [String],

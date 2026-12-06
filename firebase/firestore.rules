@@ -216,7 +216,7 @@ service cloud.firestore {
 
     function isValidUserProfile(data, userID) {
       return hasOnlyAllowedFields(data, [
-          'id', 'username', 'displayName', 'bio', 'avatarURL',
+          'id', 'username', 'displayName', 'bio', 'avatarURL', 'favoriteGenres',
           'profileVisibility', 'listeningVisibility', 'messagingPreference',
           'friendshipPreference', 'accountStatus', 'createdAt', 'updatedAt', 'schemaVersion'
         ]) &&
@@ -230,6 +230,7 @@ service cloud.firestore {
         validString(data.displayName, 1, 80) &&
         validOptionalString(data, 'bio', 0, 500) &&
         validOptionalAvatarUrl(data, 'avatarURL', 180000) &&
+        validOptionalGenreList(data) &&
         data.profileVisibility in ['everyone', 'friendsOnly', 'nobody'] &&
         data.listeningVisibility in ['everyone', 'friendsOnly', 'nobody'] &&
         data.messagingPreference in ['everyone', 'friendsOnly', 'nobody'] &&
@@ -246,6 +247,41 @@ service cloud.firestore {
         data.keys().size() <= 50 &&
         validOptionalTimestamp(data, 'createdAt') &&
         validOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function validOptionalGenreList(data) {
+      return !('favoriteGenres' in data) || data.favoriteGenres == null ||
+        (data.favoriteGenres is list && data.favoriteGenres.size() <= 20);
+    }
+
+    function isValidUsernameField(data) {
+      return !('username' in data) ||
+        data.username == null ||
+        data.username == '' ||
+        isUsernameClaimedByAuth(data.username);
+    }
+
+    function isValidMusicDropTransfer(data) {
+      return hasOnlyAllowedFields(data, [
+          'senderUid', 'senderDisplayName', 'recipientUid', 'status', 'contentKind',
+          'envelope', 'schemaVersion', 'createdAt', 'expiresAt', 'decidedAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'senderUid', 'recipientUid', 'status', 'contentKind', 'envelope',
+          'createdAt', 'expiresAt'
+        ]) &&
+        validUid(data.senderUid) &&
+        validUid(data.recipientUid) &&
+        data.senderUid != data.recipientUid &&
+        (!('senderDisplayName' in data) || data.senderDisplayName == null ||
+          validString(data.senderDisplayName, 0, 80)) &&
+        data.status in ['pending', 'accepted', 'declined', 'cancelled', 'expired'] &&
+        validString(data.contentKind, 1, 40) &&
+        data.envelope is string &&
+        data.envelope.size() <= 200000 &&
+        data.createdAt is timestamp &&
+        data.expiresAt is timestamp &&
+        validOptionalSchemaVersion(data);
     }
 
     function isValidUsernameClaim(data, normalizedUsername) {
@@ -734,14 +770,13 @@ service cloud.firestore {
          isUsernameClaimedByAuth(request.resource.data.username)) &&
         request.resource.data.accountStatus == 'active';
 
+      // A username-only change (username + updatedAt) is allowed on its own so reserving a name
+      // never fails for a profile that also has unrelated, legacy or partially-filled fields.
       allow update: if isNonAnonymousOwner(userID) &&
-        isValidUserProfile(request.resource.data, userID) &&
         areImmutableFieldsUnchanged(['id', 'accountStatus', 'createdAt']) &&
-        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['username']) ||
-         !('username' in request.resource.data) ||
-         request.resource.data.username == null ||
-         request.resource.data.username == '' ||
-         isUsernameClaimedByAuth(request.resource.data.username));
+        isValidUsernameField(request.resource.data) &&
+        (isValidUserProfile(request.resource.data, userID) ||
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['username', 'updatedAt']));
 
       allow delete: if isNonAnonymousOwner(userID);
 
@@ -751,6 +786,15 @@ service cloud.firestore {
           isValidPrivateUserDoc(request.resource.data, docID);
         allow update: if isNonAnonymousOwner(userID) &&
           isValidPrivateUserDoc(request.resource.data, docID);
+        allow delete: if isNonAnonymousOwner(userID);
+      }
+
+      // Shared Playlists session history, owned by the signed-in listener and read back from
+      // Firestore (never from disk) whenever the directory is opened.
+      match /sharedPlaylists/{sessionID} {
+        allow read: if isNonAnonymousOwner(userID);
+        allow create, update: if isNonAnonymousOwner(userID) &&
+          request.resource.data.id == sessionID;
         allow delete: if isNonAnonymousOwner(userID);
       }
     }
@@ -1167,7 +1211,38 @@ service cloud.firestore {
     }
 
     // ===============================================================
-    // 13. Connectivity Health Probe (Read-Only, No Enumeration)
+    // 13. Music Drop Relay (Account-to-Account Delivery over the Internet)
+    // ===============================================================
+    // Envelopes are written by the sender and read by the recipient in Firestore, so Music Drop
+    // works regardless of whether the two devices are ever on the same network. Only the two
+    // participants may see a transfer, and only the recipient may accept or decline it.
+
+    match /musicDropTransfers/{transferID} {
+      allow read: if isNonAnonymous() &&
+        (resource.data.senderUid == request.auth.uid ||
+         resource.data.recipientUid == request.auth.uid);
+
+      allow create: if isNonAnonymous() &&
+        isValidMusicDropTransfer(request.resource.data) &&
+        request.resource.data.senderUid == request.auth.uid &&
+        request.resource.data.recipientUid != request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        !hasMutualBlock(request.resource.data.senderUid, request.resource.data.recipientUid);
+
+      allow update: if isNonAnonymous() &&
+        areImmutableFieldsUnchanged([
+          'senderUid', 'recipientUid', 'contentKind', 'envelope', 'createdAt', 'expiresAt'
+        ]) &&
+        ((resource.data.recipientUid == request.auth.uid &&
+          request.resource.data.status in ['accepted', 'declined']) ||
+         (resource.data.senderUid == request.auth.uid &&
+          request.resource.data.status in ['cancelled', 'expired']));
+
+      allow delete: if false;
+    }
+
+    // ===============================================================
+    // 14. Connectivity Health Probe (Read-Only, No Enumeration)
     // ===============================================================
     // Backs the in-app "Check Firebase Connections" diagnostic. Any authenticated
     // client may read these documents to prove Firestore access is working; nothing
@@ -1179,7 +1254,17 @@ service cloud.firestore {
     }
 
     // ===============================================================
-    // 14. Default Deny Catch-All
+    // 15. Diagnostics Write Probe (Owner-Only, Temporary Document)
+    // ===============================================================
+    // Backs the "Write Round-Trip" check in Settings → Debug → Firebase Debug. Each account may
+    // only touch its own marker document.
+
+    match /_diagnostics/{uid} {
+      allow read, create, update, delete: if isAuthenticated() && request.auth.uid == uid;
+    }
+
+    // ===============================================================
+    // 16. Default Deny Catch-All
     // ===============================================================
 
     match /{document=**} {

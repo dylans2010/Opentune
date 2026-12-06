@@ -1,5 +1,6 @@
 import Foundation
 @preconcurrency import FirebaseDatabase
+@preconcurrency import FirebaseFirestore
 
 // MARK: - Shared Playlists Types
 
@@ -201,7 +202,6 @@ public actor SharedPlaylistService {
     private let authService: SocialAuthService
     private let listenerRegistry: ListenerRegistry
     private let clockSync: ServerClockSync
-    private let localStore: SocialLocalStore
     private let diagnostics: SocialDiagnostics
     private let syncEngine: PlaybackSyncEngine
     private var libraryBridge: (any SocialLibraryBridge)?
@@ -226,7 +226,6 @@ public actor SharedPlaylistService {
         authService: SocialAuthService,
         listenerRegistry: ListenerRegistry,
         clockSync: ServerClockSync,
-        localStore: SocialLocalStore,
         syncEngine: PlaybackSyncEngine,
         libraryBridge: (any SocialLibraryBridge)? = nil,
         recommendationBridge: (any SocialRecommendationBridge)? = nil,
@@ -236,7 +235,6 @@ public actor SharedPlaylistService {
         self.authService = authService
         self.listenerRegistry = listenerRegistry
         self.clockSync = clockSync
-        self.localStore = localStore
         self.syncEngine = syncEngine
         self.libraryBridge = libraryBridge
         self.recommendationBridge = recommendationBridge
@@ -871,10 +869,22 @@ public actor SharedPlaylistService {
 
     // MARK: - Persistence, Local Playlist Export, & Group DJ
 
-    /// Loads recently joined/hosted Shared Playlists sessions from `SocialLocalStore`.
+    /// Loads recently joined/hosted Shared Playlists sessions from Firestore
+    /// (`users/{uid}/sharedPlaylists`). Session history is backend-owned; nothing is read from disk.
     public func recentSessions() async throws -> [SharedPlaylistSession] {
         let user = try await requireUser(allowAnonymous: true)
-        return try await localStore.loadRecentSessions(for: user.uid)
+        let firestore = try await requireFirestore()
+        let snapshot = try await firestore
+            .collection("users")
+            .document(user.uid)
+            .collection("sharedPlaylists")
+            .order(by: "createdAtMs", descending: true)
+            .limit(to: 25)
+            .getDocuments()
+        await diagnostics.recordFirestoreRead(count: Int64(max(1, snapshot.documents.count)))
+        return snapshot.documents.compactMap { doc in
+            try? FirestoreCodableHelpers.decode(SharedPlaylistSession.self, from: doc)
+        }
     }
 
     /// Saves the active session's queue (and played history) as a normal local playlist via `SocialLibraryBridge`.
@@ -1303,15 +1313,17 @@ public actor SharedPlaylistService {
     private func persistSessionHistory(for uid: String) async {
         guard let session = buildSessionModel() else { return }
         do {
-            var recent = try await localStore.loadRecentSessions(for: uid)
-            recent.removeAll { $0.id == session.id }
-            recent.insert(session, at: 0)
-            if recent.count > 25 {
-                recent = Array(recent.prefix(25))
-            }
-            try await localStore.saveRecentSessions(recent, for: uid)
+            let firestore = try await requireFirestore()
+            let encoded = try FirestoreCodableHelpers.encodeToDictionary(session)
+            try await firestore
+                .collection("users")
+                .document(uid)
+                .collection("sharedPlaylists")
+                .document(session.id)
+                .setData(encoded, merge: true)
+            await diagnostics.recordFirestoreWrite()
         } catch {
-            SocialLogger.storage.warning("Failed persisting Shared Playlist session history: \(error.localizedDescription, privacy: .public)")
+            SocialLogger.firestore.warning("Failed persisting Shared Playlist session history: \(SocialLogger.redact(text: error.localizedDescription), privacy: .public)")
         }
     }
 
@@ -1352,6 +1364,16 @@ public actor SharedPlaylistService {
         try await MainActor.run {
             try bootstrap.database()
         }
+    }
+
+    /// `FirebaseBootstrap` is main-actor isolated, so Firestore is handed to this actor in a
+    /// box. The SDK's own instance is thread-safe.
+    private struct FirestoreBox: @unchecked Sendable {
+        let value: Firestore
+    }
+
+    private func requireFirestore() async throws -> Firestore {
+        try await MainActor.run { FirestoreBox(value: try bootstrap.firestore()) }.value
     }
 
     private static func listenerScope(for sessionId: String) -> String {

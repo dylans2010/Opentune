@@ -259,7 +259,10 @@ public final class UserProfileService: ObservableObject {
         )
 
         let firestore = try bootstrap.firestore()
-        let encoded = try FirestoreCodableHelpers.encodeToDictionary(profile)
+        // Write the exact document shape `firestore.rules` validates. Encoding the Swift model
+        // directly produced nested `privacy`/`isAnonymous` keys, which the rules reject with
+        // "Missing or insufficient permissions".
+        let encoded = Self.profileDocument(profile)
         do {
             try await firestore.collection("users").document(user.uid).setData(encoded, merge: true)
             await diagnostics.recordFirestoreWrite()
@@ -304,6 +307,35 @@ public final class UserProfileService: ObservableObject {
         } catch {
             throw mapError(error)
         }
+    }
+
+    /// Firestore document shape for `users/{uid}`, matching `firestore.rules` exactly.
+    nonisolated static func profileDocument(_ profile: SocialUserProfile) -> [String: Any] {
+        var fields: [String: Any] = [
+            "id": profile.id,
+            "displayName": profile.displayName,
+            "profileVisibility": profile.privacy.profileVisibility.rawValue,
+            "listeningVisibility": profile.privacy.listeningActivityVisibility.rawValue,
+            "messagingPreference": profile.privacy.allowDirectMessagesFrom.rawValue,
+            "friendshipPreference": profile.privacy.allowFriendRequestsFrom.rawValue,
+            "accountStatus": "active",
+            "createdAt": Timestamp(date: profile.createdAt),
+            "updatedAt": Timestamp(date: profile.updatedAt),
+            "schemaVersion": profile.schemaVersion,
+        ]
+        if !profile.username.isEmpty {
+            fields["username"] = profile.username
+        }
+        if let bio = profile.bio, !bio.isEmpty {
+            fields["bio"] = bio
+        }
+        if let avatarURL = profile.avatarURL {
+            fields["avatarURL"] = avatarURL.absoluteString
+        }
+        if !profile.favoriteGenres.isEmpty {
+            fields["favoriteGenres"] = profile.favoriteGenres
+        }
+        return fields
     }
 
     // MARK: - Username Reservation
@@ -376,13 +408,20 @@ public final class UserProfileService: ObservableObject {
                 transaction.setData([
                     "uid": uid,
                     "username": normalized,
-                    "createdAt": Timestamp(date: Date()),
+                    "createdAt": userSnap.data()?["createdAt"] ?? Timestamp(date: Date()),
                 ], forDocument: usernameRef)
 
-                transaction.setData([
-                    "username": normalized,
-                    "updatedAt": FieldValue.serverTimestamp(),
-                ], forDocument: userRef, merge: true)
+                // Only mirror the name onto an existing profile document. Writing `users/{uid}`
+                // with `merge: true` before the profile exists turns into a create, which the
+                // security rules reject because the required profile fields are missing — that
+                // surfaced as "Missing or insufficient permissions". `createProfile` writes the
+                // profile (with this already-claimed username) right after this transaction.
+                if userSnap.exists {
+                    transaction.setData([
+                        "username": normalized,
+                        "updatedAt": FieldValue.serverTimestamp(),
+                    ], forDocument: userRef, merge: true)
+                }
                 return normalized
             } catch let error as NSError {
                 errorPointer?.pointee = error

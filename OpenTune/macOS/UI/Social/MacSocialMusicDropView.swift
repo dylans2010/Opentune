@@ -59,7 +59,7 @@ struct MacSocialMusicDropView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Discoverability")
                     .font(MacType.cardTitle)
-                Text("Choose who can discover this Mac for Music Drop transfers.")
+                Text("Choose who can discover this Mac for Music Drop transfers. Drops are delivered through your OpenTune account, so they arrive even when the other listener is not nearby.")
                     .font(.caption)
                     .foregroundStyle(MacTheme.subtle)
             }

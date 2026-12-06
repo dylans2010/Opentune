@@ -137,6 +137,14 @@ struct SocialMessagesView: View {
                 }
                 .accessibilityLabel(showArchived ? "Show Active Conversations" : "Show Archived Conversations")
 
+                if let uid = socialCenter.currentUser?.uid {
+                    ShareLink(item: shareIdentityText(uid: uid)) {
+                        Image(systemName: "person.crop.circle.badge.plus")
+                    }
+                    .accessibilityLabel("Share My ID")
+                    .accessibilityHint("Shares your OpenTune ID so someone else can message you")
+                }
+
                 Button {
                     showingNewConversation = true
                 } label: {
@@ -195,6 +203,16 @@ struct SocialMessagesView: View {
         }
     }
 
+    /// The text shared by the "Share My ID" button: the account ID plus the public username
+    /// when the listener has set one.
+    private func shareIdentityText(uid: String) -> String {
+        var lines = ["Add me on OpenTune", "OpenTune ID: \(uid)"]
+        if let username = ecosystem.profileService.currentProfile?.username, !username.isEmpty {
+            lines.append("Username: @\(username)")
+        }
+        return lines.joined(separator: "\n")
+    }
+
     private func conversationTitle(_ convo: Conversation) -> String {
         if let title = convo.title, !title.isEmpty { return title }
         if convo.kind == .direct,
@@ -214,6 +232,9 @@ private struct NewConversationSheet: View {
     @State private var isGroup = false
     @State private var groupTitle = ""
     @State private var manualUserId = ""
+    @State private var usernameQuery = ""
+    @State private var searchResults: [SocialUserProfile] = []
+    @State private var isSearching = false
     @State private var selectedFriendIds: Set<String> = []
     @State private var isBusy = false
     @State private var errorMessage: String?
@@ -265,6 +286,46 @@ private struct NewConversationSheet: View {
                     }
                 }
 
+                Section("Search by Username") {
+                    HStack {
+                        TextField("@username", text: $usernameQuery)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .onSubmit { runUsernameSearch() }
+                        Button("Search") { runUsernameSearch() }
+                            .disabled(isSearching || usernameQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+
+                    if isSearching {
+                        HStack(spacing: AppSpacing.sm) {
+                            ProgressView()
+                            Text("Searching…").foregroundStyle(AppTheme.subtle)
+                        }
+                    }
+
+                    ForEach(searchResults) { profile in
+                        Button {
+                            toggleSelection(profile.id)
+                        } label: {
+                            HStack(spacing: AppSpacing.sm) {
+                                SocialAvatarView(url: profile.avatarURL, initials: profile.displayName, size: 32)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(profile.displayName)
+                                        .foregroundStyle(AppTheme.primaryText)
+                                    Text("@\(profile.username)")
+                                        .font(.caption)
+                                        .foregroundStyle(AppTheme.subtle)
+                                }
+                                Spacer()
+                                if selectedFriendIds.contains(profile.id) {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(AppTheme.textAccent)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Section("Or Enter User ID") {
                     TextField("User ID", text: $manualUserId)
                         .textInputAutocapitalization(.never)
@@ -282,6 +343,38 @@ private struct NewConversationSheet: View {
                         .disabled(isBusy || resolvedMemberIds.isEmpty)
                 }
             }
+        }
+    }
+
+    private func runUsernameSearch() {
+        let query = usernameQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return }
+        isSearching = true
+        errorMessage = nil
+        Task {
+            defer { isSearching = false }
+            do {
+                let found = try await ecosystem.userDiscoveryService.searchUsers(query: query)
+                searchResults = found
+                if found.isEmpty {
+                    errorMessage = "No one found with that username."
+                }
+            } catch {
+                searchResults = []
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func toggleSelection(_ userId: String) {
+        if isGroup {
+            if selectedFriendIds.contains(userId) {
+                selectedFriendIds.remove(userId)
+            } else {
+                selectedFriendIds.insert(userId)
+            }
+        } else {
+            selectedFriendIds = [userId]
         }
     }
 

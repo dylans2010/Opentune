@@ -750,6 +750,9 @@ final class MacSocialCenter: ObservableObject {
                 username: ecosystem.profileService.currentProfile?.username
             )
         )
+        // Music Drop is delivered through Firestore, so the inbox listens whenever an account is
+        // available rather than only while the Music Drop window is open.
+        ecosystem.musicDropService.startRelayInbox()
         ecosystem.sharePlayService.startObservingSessions()
         await ecosystem.listeningStatusService.attachToPlaybackBridge(playbackBridge)
 
@@ -1062,6 +1065,7 @@ final class MacSocialCenter: ObservableObject {
                         username: profile?.username
                     )
                 )
+                self.ecosystem.musicDropService.startRelayInbox()
             }
             .store(in: &cancellables)
 

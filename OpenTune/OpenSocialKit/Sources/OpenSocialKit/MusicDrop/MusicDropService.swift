@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import os
+@preconcurrency import FirebaseFirestore
 #if canImport(MultipeerConnectivity)
 @preconcurrency import MultipeerConnectivity
 #endif
@@ -146,6 +147,14 @@ public final class MusicDropService: ObservableObject {
     /// `MusicDropTransfer` and its full `MusicDropEnvelope`.
     public var onTransferAccepted: (@MainActor (MusicDropTransfer, MusicDropEnvelope) -> Void)?
 
+    /// Firestore collection that relays transfer envelopes between accounts so Music Drop works
+    /// over the internet instead of only between devices on the same network.
+    static let relayCollection = "musicDropTransfers"
+
+    private let bootstrap = FirebaseBootstrap.shared
+    private var relayInboxListener: ListenerRegistration?
+    private var relayOutgoingListeners: [String: ListenerRegistration] = [:]
+
     private var localIdentity: MusicDropLocalIdentity
     private var blockedUserIds: Set<String> = []
     private var friendUserIds: Set<String> = []
@@ -267,6 +276,7 @@ public final class MusicDropService: ObservableObject {
     public func stopAll() {
         setDiscoverability(.off)
         stopBrowsing()
+        stopRelayInbox()
         expirationTask?.cancel()
         expirationTask = nil
         #if canImport(MultipeerConnectivity)
@@ -446,12 +456,6 @@ public final class MusicDropService: ObservableObject {
             throw SocialError.blocked(userId: peerUid)
         }
 
-        #if canImport(MultipeerConnectivity)
-        ensureSessionReady()
-        guard let session, let targetPeerID = peerIDByIdentifier[peer.id] else {
-            throw SocialError.notFound("Nearby peer \(peer.displayName) is no longer available.")
-        }
-
         let now = Date()
         let transferId = UUID().uuidString
         let envelope = MusicDropEnvelope(
@@ -483,6 +487,22 @@ public final class MusicDropService: ObservableObject {
         activeOutgoingTransfers.append(transfer)
         scheduleExpirationSweepIfNeeded()
 
+        if let recipientUid = peer.userId,
+           !recipientUid.isEmpty,
+           let senderUid = localIdentity.userId,
+           !senderUid.isEmpty {
+            // Backend delivery first: transfers reach the recipient over the internet and do not
+            // depend on either device being nearby.
+            try await sendViaRelay(envelope, recipientUid: recipientUid)
+            return activeOutgoingTransfers.first(where: { $0.id == transferId }) ?? transfer
+        }
+
+        #if canImport(MultipeerConnectivity)
+        ensureSessionReady()
+        guard let session, let targetPeerID = peerIDByIdentifier[peer.id] else {
+            throw SocialError.notFound("Nearby peer \(peer.displayName) is no longer available.")
+        }
+
         if session.connectedPeers.contains(targetPeerID) {
             try transmitWireMessage(.offer(envelope), to: targetPeerID)
             updateOutgoingTransfer(id: transferId, state: .awaitingAcceptance, progress: 0.6)
@@ -496,6 +516,150 @@ public final class MusicDropService: ObservableObject {
         #else
         throw SocialError.unsupportedPlatformFeature("MusicDrop")
         #endif
+    }
+
+    // MARK: - Firebase Relay (Internet Delivery)
+
+    /// Starts observing the signed-in user's Firestore inbox so Music Drop transfers arrive
+    /// over the internet, even when the sender is nowhere nearby.
+    public func startRelayInbox() {
+        guard relayInboxListener == nil else { return }
+        guard let uid = localIdentity.userId, !uid.isEmpty else { return }
+        guard bootstrap.state.isReady, let firestore = try? bootstrap.firestore() else { return }
+
+        let query = firestore.collection(Self.relayCollection)
+            .whereField("recipientUid", isEqualTo: uid)
+            .whereField("status", isEqualTo: "pending")
+            .limit(to: 50)
+
+        relayInboxListener = query.addSnapshotListener { [weak self] snapshot, error in
+            if let error {
+                SocialLogger.sync.error("MusicDrop relay inbox error: \(SocialLogger.redact(text: error.localizedDescription), privacy: .public)")
+                return
+            }
+            guard let documents = snapshot?.documents else { return }
+            let payloads: [(String, String?)] = documents.compactMap { document in
+                guard let json = document.data()["envelope"] as? String else { return nil }
+                return (json, document.data()["senderUid"] as? String)
+            }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                for (json, senderUid) in payloads {
+                    guard let data = json.data(using: .utf8),
+                          let envelope = try? FirestoreCodableHelpers.makeJSONDecoder().decode(MusicDropEnvelope.self, from: data) else {
+                        continue
+                    }
+                    self.presentRelayTransfer(envelope, senderUid: senderUid)
+                }
+            }
+        }
+    }
+
+    /// Stops the Firestore inbox and every outgoing decision observer.
+    public func stopRelayInbox() {
+        relayInboxListener?.remove()
+        relayInboxListener = nil
+        for listener in relayOutgoingListeners.values {
+            listener.remove()
+        }
+        relayOutgoingListeners.removeAll()
+    }
+
+    private func sendViaRelay(_ envelope: MusicDropEnvelope, recipientUid: String) async throws {
+        let firestore = try bootstrap.firestore()
+        let data = try FirestoreCodableHelpers.makeJSONEncoder().encode(envelope)
+        guard let json = String(data: data, encoding: .utf8) else {
+            throw SocialError.encodingError("MusicDrop envelope could not be encoded.")
+        }
+        let document = firestore.collection(Self.relayCollection).document(envelope.transferId)
+        do {
+            try await document.setData([
+                "senderUid": envelope.senderUserId ?? "",
+                "senderDisplayName": envelope.senderDisplayName,
+                "recipientUid": recipientUid,
+                "status": "pending",
+                "contentKind": envelope.contentKind.rawValue,
+                "envelope": json,
+                "schemaVersion": MusicDropEnvelope.currentSchemaVersion,
+                "createdAt": Timestamp(date: envelope.createdAt),
+                "expiresAt": Timestamp(date: envelope.expiresAt),
+            ], merge: false)
+        } catch {
+            updateOutgoingTransfer(id: envelope.transferId, state: .failed, progress: 0)
+            throw SocialError.networkUnavailable
+        }
+        updateOutgoingTransfer(id: envelope.transferId, state: .awaitingAcceptance, progress: 0.6)
+        observeRelayDecision(for: envelope.transferId)
+    }
+
+    private func observeRelayDecision(for transferId: String) {
+        guard relayOutgoingListeners[transferId] == nil,
+              let firestore = try? bootstrap.firestore() else { return }
+        let listener = firestore.collection(Self.relayCollection).document(transferId)
+            .addSnapshotListener { [weak self] snapshot, _ in
+                guard let status = snapshot?.data()?["status"] as? String else { return }
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    switch status {
+                    case "accepted":
+                        self.updateOutgoingTransfer(id: transferId, state: .completed, progress: 1)
+                        self.finishRelayObserver(for: transferId)
+                    case "declined", "cancelled", "expired":
+                        self.updateOutgoingTransfer(id: transferId, state: .declined, progress: 0)
+                        self.finishRelayObserver(for: transferId)
+                    default:
+                        break
+                    }
+                }
+            }
+        relayOutgoingListeners[transferId] = listener
+    }
+
+    private func finishRelayObserver(for transferId: String) {
+        relayOutgoingListeners[transferId]?.remove()
+        relayOutgoingListeners.removeValue(forKey: transferId)
+    }
+
+    private func updateRelayStatus(_ status: String, for transferId: String) async {
+        guard let firestore = try? bootstrap.firestore() else { return }
+        do {
+            try await firestore.collection(Self.relayCollection).document(transferId).updateData([
+                "status": status,
+                "decidedAt": Timestamp(date: Date()),
+            ])
+        } catch {
+            SocialLogger.sync.debug("MusicDrop relay status update skipped: \(SocialLogger.redact(text: error.localizedDescription), privacy: .public)")
+        }
+    }
+
+    private func presentRelayTransfer(_ envelope: MusicDropEnvelope, senderUid: String?) {
+        let resolvedUid = envelope.senderUserId ?? senderUid
+        if let resolvedUid, blockedUserIds.contains(resolvedUid) { return }
+        guard !envelope.isExpired else { return }
+        guard !processedTransferIds.contains(envelope.transferId) else { return }
+        processedTransferIds.insert(envelope.transferId)
+        envelopesByTransferId[envelope.transferId] = envelope
+
+        let peer = NearbyPeer(
+            id: "relay:\(resolvedUid ?? envelope.transferId)",
+            displayName: envelope.senderDisplayName.isEmpty ? "OpenTune Listener" : envelope.senderDisplayName,
+            userId: resolvedUid,
+            username: envelope.senderUsername,
+            lastSeenAt: Date()
+        )
+
+        let incoming = MusicDropTransfer(
+            id: envelope.transferId,
+            peer: peer,
+            direction: .incoming,
+            payload: envelope.payload,
+            state: .awaitingAcceptance,
+            progress: 0.5,
+            createdAt: envelope.createdAt
+        )
+        pendingIncomingTransfers.append(incoming)
+        refreshCurrentPendingTransfer()
+        scheduleExpirationSweepIfNeeded()
     }
 
     // MARK: - Explicit Incoming Transfer Approval & Cancellation
@@ -524,6 +688,7 @@ public final class MusicDropService: ObservableObject {
             try? transmitWireMessage(.response(transferId: transferId, accepted: true), to: peerID)
         }
         #endif
+        await updateRelayStatus("accepted", for: transferId)
 
         onTransferAccepted?(transfer, envelope)
         return transfer
@@ -544,6 +709,7 @@ public final class MusicDropService: ObservableObject {
             try? transmitWireMessage(.response(transferId: transferId, accepted: false), to: peerID)
         }
         #endif
+        await updateRelayStatus("declined", for: transferId)
     }
 
     /// Cancels an active outgoing or pending incoming transfer.

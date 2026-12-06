@@ -662,11 +662,6 @@ struct PlayerView: View {
                     } label: {
                         Label("Music Drop", systemImage: "dot.radiowaves.left.and.right")
                     }
-                    Button {
-                        activeSheet = .social(.messages)
-                    } label: {
-                        Label("Send in Messages", systemImage: "bubble.left.and.bubble.right")
-                    }
                     if let song = player.current, let shareURL = shareURL(for: song) {
                         ShareLink(item: shareURL, subject: Text(song.title), message: Text(verbatim: "\(song.title) — \(song.artist)")) {
                             Label("Share Song", systemImage: "square.and.arrow.up")

@@ -73,6 +73,14 @@ public struct SocialUserProfile: Codable, Sendable, Hashable, Identifiable {
     public var updatedAt: Date
     public var schemaVersion: Int
 
+    /// Top-level visibility fields the security rules store on `users/{uid}`.
+    private enum VisibilityKeys: String, CodingKey {
+        case profileVisibility
+        case listeningVisibility
+        case messagingPreference
+        case friendshipPreference
+    }
+
     public init(
         id: String,
         username: String,
@@ -108,7 +116,24 @@ public struct SocialUserProfile: Codable, Sendable, Hashable, Identifiable {
         self.avatarURL = try c.decodeIfPresent(URL.self, forKey: .avatarURL)
         self.favoriteGenres = try c.decodeIfPresent([String].self, forKey: .favoriteGenres) ?? []
         self.isAnonymous = try c.decodeIfPresent(Bool.self, forKey: .isAnonymous) ?? false
-        self.privacy = try c.decodeIfPresent(SocialPrivacySettings.self, forKey: .privacy) ?? SocialPrivacySettings()
+        var privacy = try c.decodeIfPresent(SocialPrivacySettings.self, forKey: .privacy) ?? SocialPrivacySettings()
+        // Stored profiles keep visibility as top-level rule-shaped fields; mirror them back into
+        // the privacy struct so reads reflect what the security rules actually expose.
+        if let visibility = try? decoder.container(keyedBy: VisibilityKeys.self) {
+            if let scope = try? visibility.decodeIfPresent(VisibilityScope.self, forKey: .profileVisibility) {
+                privacy.profileVisibility = scope
+            }
+            if let scope = try? visibility.decodeIfPresent(VisibilityScope.self, forKey: .listeningVisibility) {
+                privacy.listeningActivityVisibility = scope
+            }
+            if let scope = try? visibility.decodeIfPresent(VisibilityScope.self, forKey: .messagingPreference) {
+                privacy.allowDirectMessagesFrom = scope
+            }
+            if let scope = try? visibility.decodeIfPresent(VisibilityScope.self, forKey: .friendshipPreference) {
+                privacy.allowFriendRequestsFrom = scope
+            }
+        }
+        self.privacy = privacy
         self.createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         self.updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
         self.schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? Self.currentSchemaVersion

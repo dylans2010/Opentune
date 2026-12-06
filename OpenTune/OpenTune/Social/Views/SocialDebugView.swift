@@ -1,11 +1,12 @@
 import OpenSocialKit
 import SwiftUI
 
-/// Live, read-only report of the Firebase services OpenTune depends on.
+/// Live, read-only-by-design report of the Firebase services OpenTune depends on.
 ///
 /// Presented from Settings → Debug → “Check Firebase Connections”. Each run exercises the
-/// real SDKs (Realtime Database socket, Firestore document read) with bounded timeouts, so
-/// the screen can never hang and never claims a service is reachable without a reply.
+/// real SDKs (Auth token refresh, App Check, Realtime Database, Firestore reads and one
+/// temporary write) with bounded timeouts, so the screen can never hang and never claims a
+/// service is reachable without a reply.
 struct SocialDebugView: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -13,25 +14,46 @@ struct SocialDebugView: View {
     @State private var isRunning = false
     @State private var hasRun = false
 
+    private var failedCount: Int {
+        results.filter { $0.status == .failed }.count
+    }
+
+    private var passedCount: Int {
+        results.filter { $0.status == .passed }.count
+    }
+
+    private var skippedCount: Int {
+        results.filter { $0.status == .skipped }.count
+    }
+
+    private var groups: [FirebaseCheckGroup] {
+        FirebaseCheckGroup.allCases.filter { group in
+            results.contains { $0.group == group }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    if isRunning && results.isEmpty {
-                        HStack(spacing: AppSpacing.sm) {
-                            ProgressView()
-                            Text("Contacting Firebase…")
-                                .foregroundStyle(AppTheme.subtle)
+                    summaryRow
+                } footer: {
+                    Text("Checks every service the social features need. Reads stay read-only; the write check creates a temporary marker document under your account, reads it back and deletes it.")
+                }
+
+                ForEach(groups, id: \.rawValue) { group in
+                    Section(group.title) {
+                        if isRunning && results.isEmpty {
+                            HStack(spacing: AppSpacing.sm) {
+                                ProgressView()
+                                Text("Contacting Firebase…")
+                                    .foregroundStyle(AppTheme.subtle)
+                            }
+                        }
+                        ForEach(results.filter { $0.group == group }) { result in
+                            resultRow(result)
                         }
                     }
-
-                    ForEach(results) { result in
-                        resultRow(result)
-                    }
-                } header: {
-                    Text("Firebase Connections")
-                } footer: {
-                    Text("Runs a read-only probe of the services this app uses. Nothing is written to your account, and no keys or tokens are shown.")
                 }
 
                 Section {
@@ -58,14 +80,72 @@ struct SocialDebugView: View {
         }
     }
 
+    private var summaryRow: some View {
+        HStack(spacing: AppSpacing.md) {
+            Image(systemName: summarySymbol)
+                .font(.title2)
+                .foregroundStyle(summaryColor)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(summaryTitle)
+                    .font(.headline)
+                Text(summaryDetail)
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.subtle)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var summarySymbol: String {
+        if isRunning && results.isEmpty { return "hourglass" }
+        if failedCount > 0 { return "exclamationmark.triangle.fill" }
+        return "checkmark.seal.fill"
+    }
+
+    private var summaryColor: Color {
+        if isRunning && results.isEmpty { return AppTheme.subtle }
+        return failedCount > 0 ? .orange : .green
+    }
+
+    private var summaryTitle: String {
+        if isRunning && results.isEmpty { return String(localized: "Checking…") }
+        if failedCount > 0 { return String(localized: "Backend not ready") }
+        return String(localized: "Backend ready")
+    }
+
+    private var summaryDetail: String {
+        if isRunning && results.isEmpty {
+            return String(localized: "Running every probe. This takes a few seconds.")
+        }
+        var parts: [String] = []
+        parts.append(String(localized: "\(passedCount) passed"))
+        if failedCount > 0 {
+            parts.append(String(localized: "\(failedCount) failed"))
+        }
+        if skippedCount > 0 {
+            parts.append(String(localized: "\(skippedCount) skipped"))
+        }
+        return parts.joined(separator: " · ")
+    }
+
     private func resultRow(_ result: FirebaseCheckResult) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: AppSpacing.sm) {
             Image(systemName: symbol(for: result.status))
                 .foregroundStyle(color(for: result.status))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(result.title)
-                    .font(.subheadline.weight(.semibold))
+                HStack(alignment: .firstTextBaseline) {
+                    Text(result.title)
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    if let duration = result.durationMs {
+                        Text("\(duration) ms")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(AppTheme.subtle)
+                    }
+                }
                 Text(result.detail)
                     .font(.caption)
                     .foregroundStyle(AppTheme.subtle)

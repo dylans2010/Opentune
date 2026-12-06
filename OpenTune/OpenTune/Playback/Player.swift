@@ -377,6 +377,35 @@ final class Player: ObservableObject {
     }
 
     /// Re-evaluates proactive Sing preparation after its settings change.
+    /// Restores every playback preference to its factory default.
+    ///
+    /// Transition Studio is deliberately untouched: `transitionProfile` and the keys it
+    /// mirrors (`player.transitionProfile`, `player.crossfadeDuration`,
+    /// `player.crossfadeCurve`, `player.gapless`) never change here, so configured
+    /// transitions survive the reset.
+    func resetPlaybackDefaults() {
+        repeatMode = .off
+        shuffleMode = .standard
+        speed = 1
+        keepPitch = true
+        autoplay = true
+        afterPlaylistMode = .recommended
+        sleepFadeSeconds = SleepFade.defaultSeconds
+        audioEffects = .neutral
+        effectsBypassed = false
+        loudness = LoudnessSettings()
+        wifiOnlyQuality = "high"
+        cellularQuality = "medium"
+        losslessAudio = false
+        dolbyAtmosEnabled = false
+        spatialAudioEnabled = false
+        audioLevel = .low
+        singVocalLevel = 1
+        if Self.singUserEnabled || singStemsActive {
+            disableSingForCurrentSong()
+        }
+    }
+
     func refreshSingPreparation() {
         guard let song = current else {
             SingPreparationCoordinator.shared.cancel()

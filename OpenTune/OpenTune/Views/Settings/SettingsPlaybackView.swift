@@ -7,6 +7,8 @@ struct PlaybackSettingsView: View {
     @AppStorage("player.background") private var playerBackground = "artwork"
     @AppStorage("player.defaultSleepMinutes") private var defaultSleepMinutes = 0
 
+    @State private var showingResetConfirmation = false
+
     var body: some View {
         Form {
             Section("Player") {
@@ -127,6 +129,28 @@ struct PlaybackSettingsView: View {
             } footer: {
                 Text("Lossless and Dolby Atmos are reported active only when the source really contains them. Spatial Audio uses HRTF binaural rendering for local files and the system spatial renderer for streams. Audio Level adds gain before a peak limiter so loudness rises without clipping.")
             }
+
+            Section {
+                Button("Reset Playback to Defaults", role: .destructive) {
+                    Haptics.selection()
+                    showingResetConfirmation = true
+                }
+                .accessibilityIdentifier("reset-playback-defaults")
+            } header: {
+                Text("Reset")
+            } footer: {
+                Text("Returns the player, audio effects, sound quality and sleep-timer settings to their defaults. Transition Studio profiles and your saved EQ presets are kept.")
+            }
+        }
+        .confirmationDialog(
+            "Reset all playback settings?",
+            isPresented: $showingResetConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Reset to Defaults", role: .destructive) { resetPlayback() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Audio level, EQ and effects, normalization, speed, pitch, shuffle, repeat, autoplay, sound quality, Sing and sleep-timer settings return to their defaults. Transition Studio is not changed.")
         }
         .navigationTitle("Playback")
         .navigationBarTitleDisplayMode(.inline)
@@ -135,6 +159,13 @@ struct PlaybackSettingsView: View {
                 playerBackground = "artwork"
             }
         }
+    }
+
+    private func resetPlayback() {
+        player.resetPlaybackDefaults()
+        playerBackground = "artwork"
+        defaultSleepMinutes = 0
+        Haptics.notification(.success)
     }
 
     private var transitionSummary: String {

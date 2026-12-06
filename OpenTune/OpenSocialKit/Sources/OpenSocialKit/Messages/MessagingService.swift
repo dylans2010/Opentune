@@ -86,7 +86,7 @@ public struct MessagePageResult: Sendable, Hashable {
 }
 
 /// Direct & group messaging service with bounded cursor pagination, active-conversation-only
-/// live observation, offline outbox retry, structured music shares/invites, reactions, replies,
+/// live observation, in-memory outbox retry, structured music shares/invites, reactions, replies,
 /// edits, soft deletes, read receipts, mute/archive, message requests, group administration,
 /// and debounced RTDB typing indicators.
 @MainActor
@@ -105,7 +105,6 @@ public final class MessagingService: ObservableObject {
     private let bootstrap: FirebaseBootstrap
     private let authService: SocialAuthService
     private let listenerRegistry: ListenerRegistry
-    private let localStore: SocialLocalStore
     private let diagnostics: SocialDiagnostics
     private let retryPolicy: RetryPolicy
     private let privacyService: PrivacyService?
@@ -123,7 +122,6 @@ public final class MessagingService: ObservableObject {
         bootstrap: FirebaseBootstrap = .shared,
         authService: SocialAuthService,
         listenerRegistry: ListenerRegistry,
-        localStore: SocialLocalStore,
         diagnostics: SocialDiagnostics = .shared,
         retryPolicy: RetryPolicy = .default,
         privacyService: PrivacyService? = nil,
@@ -132,7 +130,6 @@ public final class MessagingService: ObservableObject {
         self.bootstrap = bootstrap
         self.authService = authService
         self.listenerRegistry = listenerRegistry
-        self.localStore = localStore
         self.diagnostics = diagnostics
         self.retryPolicy = retryPolicy
         self.privacyService = privacyService
@@ -148,11 +145,8 @@ public final class MessagingService: ObservableObject {
         await listenerRegistry.removeScope(Self.conversationsScope)
 
         let uid = user.uid
-        if let cached = try? await localStore.loadConversations(for: uid), !cached.isEmpty {
-            self.conversations = filterBlockedConversations(cached)
-        }
-        self.pendingOutboxMessages = (try? await localStore.loadPendingOutboxMessages(for: uid)) ?? []
 
+        // Conversations always come from Firestore; there is no local cache to fall back to.
         let query = firestore
             .collection("conversations")
             .whereField("memberIds", arrayContains: uid)
@@ -194,7 +188,6 @@ public final class MessagingService: ObservableObject {
                 self.archivedConversationIds = archived
                 self.conversations = self.filterBlockedConversations(regular)
                 self.messageRequests = self.filterBlockedConversations(requests)
-                try? await self.localStore.saveConversations(self.conversations, for: uid)
             }
         }
 
@@ -309,11 +302,7 @@ public final class MessagingService: ObservableObject {
         let boundedSize = max(1, min(pageSize, SocialQueryLimits.maxConversationMessagesPage))
         let uid = user.uid
 
-        // Hydrate immediately from local store for instant offline display.
-        if let cached = try? await localStore.loadMessages(conversationId: conversationId, for: uid) {
-            self.activeMessages = mergeWithOutbox(serverMessages: cached, conversationId: conversationId)
-        }
-
+        // Messages are read from Firestore only; nothing is hydrated from disk.
         let query = firestore
             .collection("conversations")
             .document(conversationId)
@@ -341,7 +330,6 @@ public final class MessagingService: ObservableObject {
                 let filtered = self.moderationService?.filterMessages(Array(chronological)) ?? Array(chronological)
                 let merged = self.mergeWithOutbox(serverMessages: filtered, conversationId: conversationId)
                 self.activeMessages = merged
-                try? await self.localStore.saveMessages(filtered, conversationId: conversationId, for: uid)
             }
         }
 
@@ -453,8 +441,7 @@ public final class MessagingService: ObservableObject {
             deliveryState: .pending
         )
 
-        // Persist immediately in local outbox so offline composition survives app relaunch.
-        try? await localStore.enqueueOutboxMessage(pendingMessage, for: user.uid)
+        // Track the send in memory only; the message itself lives in Firestore.
         upsertOutboxLocally(pendingMessage)
 
         if activeConversationId == conversationId {
@@ -469,13 +456,11 @@ public final class MessagingService: ObservableObject {
                 structuredKind: draft.kind,
                 imageURL: draft.imageURL
             )
-            try? await localStore.removeOutboxMessage(id: sent.id, for: user.uid)
             pendingOutboxMessages.removeAll { $0.id == sent.id }
             return sent
         } catch {
             var failed = pendingMessage
             failed.deliveryState = .failed
-            try? await localStore.enqueueOutboxMessage(failed, for: user.uid)
             upsertOutboxLocally(failed)
             throw mapError(error)
         }
@@ -546,16 +531,15 @@ public final class MessagingService: ObservableObject {
         return nil
     }
 
-    /// Flushes all pending/failed messages from `SocialLocalStore` idempotently using their client `messageID`.
+    /// Retries every failed in-memory message idempotently using its client `messageID`.
     public func flushPendingOutbox() async {
-        guard let uid = authService.currentUser?.uid, bootstrap.state.isReady else { return }
-        let queued = (try? await localStore.loadPendingOutboxMessages(for: uid)) ?? []
+        guard authService.currentUser != nil, bootstrap.state.isReady else { return }
+        let queued = pendingOutboxMessages
         guard !queued.isEmpty else { return }
 
         for message in queued {
             do {
                 let sent = try await commitMessageToFirestore(message, structuredKind: nil, imageURL: nil)
-                try? await localStore.removeOutboxMessage(id: sent.id, for: uid)
                 pendingOutboxMessages.removeAll { $0.id == sent.id }
             } catch {
                 SocialLogger.firestore.warning("Outbox retry deferred for message \(message.id, privacy: .public): \(SocialLogger.redact(text: error.localizedDescription), privacy: .public)")
