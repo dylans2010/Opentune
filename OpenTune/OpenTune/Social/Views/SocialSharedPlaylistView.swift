@@ -165,7 +165,7 @@ struct SocialSharedPlaylistsView: View {
                 )
                 openSocial?(.sharedPlaylistSession(id: created.id))
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -181,7 +181,7 @@ struct SocialSharedPlaylistsView: View {
                 let joined = try await ecosystem.sharedPlaylistService.joinSession(code: code)
                 openSocial?(.sharedPlaylistSession(id: joined.id))
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -195,7 +195,7 @@ struct SocialSharedPlaylistsView: View {
                 let joined = try await ecosystem.sharedPlaylistService.joinSession(sessionId: id)
                 openSocial?(.sharedPlaylistSession(id: joined.id))
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -211,7 +211,7 @@ struct SocialSharedPlaylistsView: View {
                 _ = try await ecosystem.sharePlayService.activate(activity: activity)
                 statusMessage = "SharePlay activity activated."
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -273,7 +273,7 @@ struct SocialSharedPlaylistSessionView: View {
                                 do {
                                     _ = try await ecosystem.sharedPlaylistService.joinSession(sessionId: sessionId)
                                 } catch {
-                                    errorMessage = error.localizedDescription
+                                    errorMessage = SocialErrorMessage.localized(error)
                                 }
                             }
                         }
@@ -336,7 +336,7 @@ struct SocialSharedPlaylistSessionView: View {
                     do {
                         _ = try await ecosystem.sharedPlaylistService.addSong(track)
                     } catch {
-                        errorMessage = error.localizedDescription
+                        errorMessage = SocialErrorMessage.localized(error)
                     }
                 }
             }
@@ -348,7 +348,7 @@ struct SocialSharedPlaylistSessionView: View {
                         try await ecosystem.sharedPlaylistService.endSession()
                         dismiss()
                     } catch {
-                        errorMessage = error.localizedDescription
+                        errorMessage = SocialErrorMessage.localized(error)
                     }
                 }
             }
@@ -384,7 +384,7 @@ struct SocialSharedPlaylistSessionView: View {
                                 try await ecosystem.sharedPlaylistService.resume()
                             }
                         } catch {
-                            errorMessage = error.localizedDescription
+                            errorMessage = SocialErrorMessage.localized(error)
                         }
                     }
                 } label: {
@@ -404,7 +404,7 @@ struct SocialSharedPlaylistSessionView: View {
                                 statusMessage = skipped ? "Track skipped by group vote." : "Skip vote recorded."
                             }
                         } catch {
-                            errorMessage = error.localizedDescription
+                            errorMessage = SocialErrorMessage.localized(error)
                         }
                     }
                 } label: {
@@ -478,7 +478,7 @@ struct SocialSharedPlaylistSessionView: View {
                                 _ = try await ecosystem.sharedPlaylistService.playNext(current.toSocialTrackRef())
                                 statusMessage = "Queued \(current.title) next."
                             } catch {
-                                errorMessage = error.localizedDescription
+                                errorMessage = SocialErrorMessage.localized(error)
                             }
                         }
                     } label: {
@@ -493,7 +493,7 @@ struct SocialSharedPlaylistSessionView: View {
                         let added = try await ecosystem.sharedPlaylistService.fillQueueWithGroupDJ(limit: 8)
                         statusMessage = "Group DJ added \(added.count) tracks."
                     } catch {
-                        errorMessage = error.localizedDescription
+                        errorMessage = SocialErrorMessage.localized(error)
                     }
                 }
             } label: {
@@ -608,7 +608,7 @@ struct SocialSharedPlaylistSessionView: View {
                         _ = try await ecosystem.sharePlayService.activate(activity: activity)
                         statusMessage = "Handed off to SharePlay."
                     } catch {
-                        errorMessage = error.localizedDescription
+                        errorMessage = SocialErrorMessage.localized(error)
                     }
                 }
             } label: {
@@ -621,7 +621,7 @@ struct SocialSharedPlaylistSessionView: View {
                         _ = try await ecosystem.sharedPlaylistService.saveQueueAsLocalPlaylist(title: session.title)
                         statusMessage = "Saved queue to your Library."
                     } catch {
-                        errorMessage = error.localizedDescription
+                        errorMessage = SocialErrorMessage.localized(error)
                     }
                 }
             } label: {
@@ -634,7 +634,7 @@ struct SocialSharedPlaylistSessionView: View {
                         try await ecosystem.sharedPlaylistService.leaveSession()
                         dismiss()
                     } catch {
-                        errorMessage = error.localizedDescription
+                        errorMessage = SocialErrorMessage.localized(error)
                     }
                 }
             }
@@ -747,7 +747,7 @@ struct SocialTrackSearchPickerSheet: View {
                     results = songs.prefix(20).map { $0.toSocialTrackRef() }
                 }
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }

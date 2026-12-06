@@ -28,7 +28,18 @@ function newSessionID() {
 // Swift's `.iso8601` decoder rejects fractional seconds, so every timestamp the
 // API emits is second-precision UTC.
 function iso(value) {
-  const date = value instanceof Date ? value : new Date(value || Date.now());
+  // Firestore returns Timestamp objects, which `new Date()` cannot parse.
+  let date;
+  if (value && typeof value.toDate === "function") {
+    date = value.toDate();
+  } else if (value instanceof Date) {
+    date = value;
+  } else {
+    date = new Date(value == null ? Date.now() : value);
+  }
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
+    date = new Date();
+  }
   return date.toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 

@@ -41,7 +41,7 @@ struct SocialBlendView: View {
                                         let session = try await blendService.acceptInvitation(invite)
                                         openSocial?(.blendDetail(id: session.id))
                                     } catch {
-                                        errorMessage = error.localizedDescription
+                                        errorMessage = SocialErrorMessage.localized(error)
                                     }
                                 }
                             }
@@ -141,7 +141,7 @@ struct SocialBlendView: View {
                 selectedFriendIds.removeAll()
                 openSocial?(.blendDetail(id: created.id))
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -356,7 +356,7 @@ struct SocialBlendDetailView: View {
         do {
             blend = try await blendService.fetchBlend(id: blendId)
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = SocialErrorMessage.localized(error)
         }
     }
 
@@ -376,7 +376,7 @@ struct SocialBlendDetailView: View {
                 blend = try await blendService.refreshBlend(blendId: blendId, options: options)
                 statusMessage = "Blend refreshed."
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -387,7 +387,7 @@ struct SocialBlendDetailView: View {
                 _ = try await blendService.exportBlendToLocalPlaylist(blendId: blendId)
                 statusMessage = "Exported Blend to your local Library."
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -489,7 +489,7 @@ struct SocialGroupDiscoveryView: View {
                 _ = try? await discoveryService.generateRecommendations()
                 openSocial?(.groupDiscoverySession(id: session.id))
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -504,7 +504,7 @@ struct SocialGroupDiscoveryView: View {
                 let session = try await discoveryService.joinSession(sessionId: id)
                 openSocial?(.groupDiscoverySession(id: session.id))
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -545,7 +545,7 @@ struct SocialGroupDiscoverySessionView: View {
                         do {
                             _ = try await discoveryService.generateRecommendations()
                         } catch {
-                            errorMessage = error.localizedDescription
+                            errorMessage = SocialErrorMessage.localized(error)
                         }
                     }
                 } label: {
@@ -616,7 +616,7 @@ struct SocialGroupDiscoverySessionView: View {
                             let saved = try await discoveryService.saveApprovedTracks()
                             statusMessage = "Saved \(saved.count) approved tracks to your Library."
                         } catch {
-                            errorMessage = error.localizedDescription
+                            errorMessage = SocialErrorMessage.localized(error)
                         }
                     }
                 } label: {
@@ -629,7 +629,7 @@ struct SocialGroupDiscoverySessionView: View {
                             _ = try await discoveryService.exportDiscoveryPlaylist()
                             statusMessage = "Exported Group Discovery playlist to Library."
                         } catch {
-                            errorMessage = error.localizedDescription
+                            errorMessage = SocialErrorMessage.localized(error)
                         }
                     }
                 } label: {
@@ -642,7 +642,7 @@ struct SocialGroupDiscoverySessionView: View {
                             _ = try await discoveryService.endSession()
                             statusMessage = "Session ended and recap generated."
                         } catch {
-                            errorMessage = error.localizedDescription
+                            errorMessage = SocialErrorMessage.localized(error)
                         }
                     }
                 }
@@ -676,7 +676,7 @@ struct SocialGroupDiscoverySessionView: View {
                         try? await discoveryService.saveTrack(item.recommendation.track)
                     }
                 } catch {
-                    errorMessage = error.localizedDescription
+                    errorMessage = SocialErrorMessage.localized(error)
                 }
             }
         } label: {

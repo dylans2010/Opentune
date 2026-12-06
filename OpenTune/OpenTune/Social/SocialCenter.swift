@@ -153,7 +153,7 @@ final class SocialCenter: ObservableObject {
     }
 
     func presentError(_ error: Error) {
-        activeErrorMessage = error.localizedDescription
+        activeErrorMessage = SocialErrorMessage.localized(error)
     }
 
     func clearError() {

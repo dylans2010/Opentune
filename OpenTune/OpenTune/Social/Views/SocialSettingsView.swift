@@ -165,7 +165,7 @@ struct SocialSettingsView: View {
                             _ = try await ecosystem.notificationService.refreshAndRegisterFCMToken()
                             statusMessage = "Push notifications token refreshed."
                         } catch {
-                            errorMessage = error.localizedDescription
+                            errorMessage = SocialErrorMessage.localized(error)
                         }
                     }
                 }
@@ -198,7 +198,7 @@ struct SocialSettingsView: View {
                                         try await ecosystem.moderationService.unblockUser(record.blockedUserId)
                                         statusMessage = "User unblocked."
                                     } catch {
-                                        errorMessage = error.localizedDescription
+                                        errorMessage = SocialErrorMessage.localized(error)
                                     }
                                 }
                             }
@@ -324,7 +324,7 @@ struct SocialSettingsView: View {
             do {
                 _ = try await ecosystem.privacyService.modifySettings(mutate)
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -337,7 +337,7 @@ struct SocialSettingsView: View {
                 exportedJSON = String(data: data, encoding: .utf8) ?? "{}"
                 showingExportSheet = true
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -350,7 +350,7 @@ struct SocialSettingsView: View {
                 await authManager.signOut()
                 statusMessage = "Social account deleted."
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }

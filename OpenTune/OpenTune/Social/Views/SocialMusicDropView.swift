@@ -210,7 +210,7 @@ struct SocialMusicDropView: View {
                                 _ = try await musicDrop.acceptTransfer(transfer.id)
                                 statusMessage = "Accepted Music Drop from \(transfer.peer.displayName)."
                             } catch {
-                                errorMessage = error.localizedDescription
+                                errorMessage = SocialErrorMessage.localized(error)
                             }
                         }
                     }
@@ -230,7 +230,7 @@ struct SocialMusicDropView: View {
                 _ = try await musicDrop.sendSong(song.toSocialTrackRef(), to: peer)
                 statusMessage = "Sent \"\(song.title)\" to \(peer.displayName)."
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -246,7 +246,7 @@ struct SocialMusicDropView: View {
                 )
                 statusMessage = "Sent \"\(playlist.name)\" to \(peer.displayName)."
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -264,7 +264,7 @@ struct SocialMusicDropView: View {
                 _ = try await musicDrop.sendInvitation(invite, joinCode: session.joinCode, to: peer)
                 statusMessage = "Sent Shared Playlist invite to \(peer.displayName)."
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }

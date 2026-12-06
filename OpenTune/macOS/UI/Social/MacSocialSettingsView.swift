@@ -107,7 +107,7 @@ struct MacSocialSettingsView: View {
                                 let reserved = try await profileService.reserveUsername(usernameDraft)
                                 localStatusMessage = "Reserved @\(reserved)"
                             } catch {
-                                localStatusMessage = error.localizedDescription
+                                localStatusMessage = SocialErrorMessage.localized(error)
                             }
                         }
                     }
@@ -132,7 +132,7 @@ struct MacSocialSettingsView: View {
                                 )
                                 localStatusMessage = "Profile updated."
                             } catch {
-                                localStatusMessage = error.localizedDescription
+                                localStatusMessage = SocialErrorMessage.localized(error)
                             }
                         }
                     }
@@ -246,7 +246,7 @@ struct MacSocialSettingsView: View {
                                         try await moderationService.unblockUser(record.blockedUserId)
                                         localStatusMessage = "Unblocked user."
                                     } catch {
-                                        localStatusMessage = error.localizedDescription
+                                        localStatusMessage = SocialErrorMessage.localized(error)
                                     }
                                 }
                             }
@@ -264,7 +264,7 @@ struct MacSocialSettingsView: View {
                                 blockUserIdInput = ""
                                 localStatusMessage = "User blocked."
                             } catch {
-                                localStatusMessage = error.localizedDescription
+                                localStatusMessage = SocialErrorMessage.localized(error)
                             }
                         }
                     }
@@ -361,7 +361,7 @@ struct MacSocialSettingsView: View {
                         await authManager.signOut()
                         localStatusMessage = "Social account deleted."
                     } catch {
-                        localStatusMessage = error.localizedDescription
+                        localStatusMessage = SocialErrorMessage.localized(error)
                     }
                 }
             }
@@ -388,7 +388,7 @@ struct MacSocialSettingsView: View {
                     do {
                         _ = try await privacyService.modifySettings { $0[keyPath: keyPath] = newValue }
                     } catch {
-                        localStatusMessage = error.localizedDescription
+                        localStatusMessage = SocialErrorMessage.localized(error)
                     }
                 }
             }
@@ -403,7 +403,7 @@ struct MacSocialSettingsView: View {
                     do {
                         _ = try await privacyService.modifySettings { $0[keyPath: keyPath] = newValue }
                     } catch {
-                        localStatusMessage = error.localizedDescription
+                        localStatusMessage = SocialErrorMessage.localized(error)
                     }
                 }
             }
@@ -421,7 +421,7 @@ struct MacSocialSettingsView: View {
                 localStatusMessage = "Exported personal data to \(url.lastPathComponent)."
             }
         } catch {
-            localStatusMessage = error.localizedDescription
+            localStatusMessage = SocialErrorMessage.localized(error)
         }
     }
 }

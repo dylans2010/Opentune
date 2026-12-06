@@ -391,7 +391,7 @@ public enum FirebaseConnectionCheck {
                 if code == FirestoreErrorCode.permissionDenied.rawValue {
                     return .denied
                 }
-                return .unavailable(error.localizedDescription)
+                return .unavailable(SocialErrorMessage.diagnosticDetail(error))
             }
         }
         let elapsed = milliseconds(since: started)
@@ -464,7 +464,7 @@ public enum FirebaseConnectionCheck {
                 if code == FirestoreErrorCode.permissionDenied.rawValue {
                     return .denied
                 }
-                return .unavailable(error.localizedDescription)
+                return .unavailable(SocialErrorMessage.diagnosticDetail(error))
             }
         }
         let elapsed = milliseconds(since: started)
@@ -527,7 +527,7 @@ public enum FirebaseConnectionCheck {
             do {
                 let snapshot = try await Firestore.firestore()
                     .collection("conversations")
-                    .whereField("memberIds", arrayContains: uid)
+                    .whereField("memberIDs", arrayContains: uid)
                     .limit(to: 1)
                     .getDocuments()
                 return Outcome(
@@ -537,7 +537,7 @@ public enum FirebaseConnectionCheck {
             } catch {
                 return Outcome(
                     status: .failed,
-                    detail: "Query failed: \(SocialLogger.redact(text: error.localizedDescription))"
+                    detail: "Query failed: \(SocialLogger.redact(text: SocialErrorMessage.diagnosticDetail(error)))"
                 )
             }
         }
@@ -581,7 +581,7 @@ public enum FirebaseConnectionCheck {
             } catch {
                 return Outcome(
                     status: .failed,
-                    detail: "Read failed: \(SocialLogger.redact(text: error.localizedDescription))"
+                    detail: "Read failed: \(SocialLogger.redact(text: SocialErrorMessage.diagnosticDetail(error)))"
                 )
             }
         }
@@ -633,7 +633,7 @@ public enum FirebaseConnectionCheck {
                 if code == FirestoreErrorCode.permissionDenied.rawValue {
                     return .denied
                 }
-                return .unavailable(error.localizedDescription)
+                return .unavailable(SocialErrorMessage.diagnosticDetail(error))
             }
         }
         let elapsed = milliseconds(since: started)

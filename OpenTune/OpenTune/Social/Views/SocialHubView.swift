@@ -360,7 +360,7 @@ struct SocialHubView: View {
                             openSocial?(.sharedPlaylistSession(id: sessionId))
                         }
                     } catch {
-                        errorMessage = error.localizedDescription
+                        errorMessage = SocialErrorMessage.localized(error)
                     }
                 }
             } label: {

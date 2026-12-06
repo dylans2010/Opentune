@@ -72,7 +72,7 @@ struct SocialInvitationsView: View {
                                         do {
                                             try await invitationService.declineInvitation(invitationId: invite.id)
                                         } catch {
-                                            errorMessage = error.localizedDescription
+                                            errorMessage = SocialErrorMessage.localized(error)
                                         }
                                     }
                                 }
@@ -107,7 +107,7 @@ struct SocialInvitationsView: View {
                                     do {
                                         try await invitationService.revokeInvitation(invitationId: invite.id)
                                     } catch {
-                                        errorMessage = error.localizedDescription
+                                        errorMessage = SocialErrorMessage.localized(error)
                                     }
                                 }
                             }
@@ -141,7 +141,7 @@ struct SocialInvitationsView: View {
                     openSocial?(.groupDiscoverySession(id: result.targetId))
                 }
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -222,7 +222,7 @@ struct SocialNotificationsView: View {
                             do {
                                 try await notificationService.markAllAsRead()
                             } catch {
-                                errorMessage = error.localizedDescription
+                                errorMessage = SocialErrorMessage.localized(error)
                             }
                         }
                     }

@@ -50,7 +50,7 @@ struct SocialMessagesView: View {
                                         do {
                                             try await messaging.acceptMessageRequest(conversationId: request.id)
                                         } catch {
-                                            errorMessage = error.localizedDescription
+                                            errorMessage = SocialErrorMessage.localized(error)
                                         }
                                     }
                                 }
@@ -62,7 +62,7 @@ struct SocialMessagesView: View {
                                         do {
                                             try await messaging.declineMessageRequest(conversationId: request.id)
                                         } catch {
-                                            errorMessage = error.localizedDescription
+                                            errorMessage = SocialErrorMessage.localized(error)
                                         }
                                     }
                                 }
@@ -102,7 +102,7 @@ struct SocialMessagesView: View {
                                     do {
                                         try await messaging.setMuted(!isMuted, for: convo.id)
                                     } catch {
-                                        errorMessage = error.localizedDescription
+                                        errorMessage = SocialErrorMessage.localized(error)
                                     }
                                 }
                             } label: {
@@ -115,7 +115,7 @@ struct SocialMessagesView: View {
                                     do {
                                         try await messaging.setArchived(!isArchived, for: convo.id)
                                     } catch {
-                                        errorMessage = error.localizedDescription
+                                        errorMessage = SocialErrorMessage.localized(error)
                                     }
                                 }
                             } label: {
@@ -162,7 +162,7 @@ struct SocialMessagesView: View {
             do {
                 try await messaging.observeConversations()
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -361,7 +361,7 @@ private struct NewConversationSheet: View {
                 }
             } catch {
                 searchResults = []
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -408,7 +408,7 @@ private struct NewConversationSheet: View {
                 dismiss()
                 onCreated(convo)
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -520,7 +520,7 @@ struct SocialConversationView: View {
             do {
                 try await messaging.openConversation(conversationId)
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
         .onDisappear {
@@ -606,7 +606,7 @@ struct SocialConversationView: View {
                                     do {
                                         try await messaging.softDeleteMessage(in: conversationId, messageId: message.id)
                                     } catch {
-                                        errorMessage = error.localizedDescription
+                                        errorMessage = SocialErrorMessage.localized(error)
                                     }
                                 }
                             } label: {
@@ -724,7 +724,7 @@ struct SocialConversationView: View {
                             openSocial?(.groupDiscoverySession(id: result.targetId))
                         }
                     } catch {
-                        errorMessage = error.localizedDescription
+                        errorMessage = SocialErrorMessage.localized(error)
                     }
                 }
             } label: {
@@ -834,7 +834,7 @@ struct SocialConversationView: View {
                     )
                 }
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -853,7 +853,7 @@ struct SocialConversationView: View {
                 )
                 replyToMessage = nil
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -867,7 +867,7 @@ struct SocialConversationView: View {
                 let page = try await messaging.loadOlderMessages(in: conversationId)
                 hasMoreOlder = page.hasMore
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }

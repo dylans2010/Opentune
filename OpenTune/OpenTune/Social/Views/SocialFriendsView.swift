@@ -206,7 +206,7 @@ struct SocialFriendsView: View {
                         let convo = try await ecosystem.messagingService.createOrGetDirectConversation(with: friendship.friendUserId)
                         openSocial?(.conversation(id: convo.id))
                     } catch {
-                        errorMessage = error.localizedDescription
+                        errorMessage = SocialErrorMessage.localized(error)
                     }
                 }
             } label: {
@@ -218,7 +218,7 @@ struct SocialFriendsView: View {
                     do {
                         try await ecosystem.friendshipService.removeFriendship(with: friendship.friendUserId)
                     } catch {
-                        errorMessage = error.localizedDescription
+                        errorMessage = SocialErrorMessage.localized(error)
                     }
                 }
             } label: {
@@ -253,7 +253,7 @@ struct SocialFriendsView: View {
             do {
                 searchResults = try await ecosystem.userDiscoveryService.searchUsers(query: q)
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -264,7 +264,7 @@ struct SocialFriendsView: View {
                 _ = try await ecosystem.friendshipService.sendFriendRequest(to: userId)
                 statusMessage = "Friend request sent."
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -275,7 +275,7 @@ struct SocialFriendsView: View {
                 try await ecosystem.friendshipService.acceptFriendRequest(requestId: id)
                 statusMessage = "Friend request accepted."
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -285,7 +285,7 @@ struct SocialFriendsView: View {
             do {
                 try await ecosystem.friendshipService.declineFriendRequest(requestId: id)
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -295,7 +295,7 @@ struct SocialFriendsView: View {
             do {
                 try await ecosystem.friendshipService.cancelFriendRequest(requestId: id)
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -313,7 +313,7 @@ struct SocialFriendsView: View {
                     statusMessage = "Listen Along request sent."
                 }
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -328,7 +328,7 @@ struct SocialFriendsView: View {
                 await ecosystem.listeningStatusService.observeFriendsListeningStatus(friendUserIds: ids)
             }
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = SocialErrorMessage.localized(error)
         }
     }
 }

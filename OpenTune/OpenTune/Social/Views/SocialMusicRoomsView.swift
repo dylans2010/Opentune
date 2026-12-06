@@ -123,7 +123,7 @@ struct SocialMusicRoomsView: View {
         do {
             publicRooms = try await ecosystem.musicRoomService.discoverPublicRooms()
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = SocialErrorMessage.localized(error)
         }
     }
 
@@ -146,7 +146,7 @@ struct SocialMusicRoomsView: View {
                 roomTopic = ""
                 openSocial?(.musicRoomDetail(id: room.id))
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -161,7 +161,7 @@ struct SocialMusicRoomsView: View {
                 try await ecosystem.musicRoomService.joinRoom(roomId: id)
                 openSocial?(.musicRoomDetail(id: id))
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -258,7 +258,7 @@ struct SocialMusicRoomDetailView: View {
                                     announcementBody = ""
                                     showingAnnouncementSheet = false
                                 } catch {
-                                    errorMessage = error.localizedDescription
+                                    errorMessage = SocialErrorMessage.localized(error)
                                 }
                             }
                         }
@@ -309,7 +309,7 @@ struct SocialMusicRoomDetailView: View {
                             )
                             openSocial?(.sharedPlaylistSession(id: session.id))
                         } catch {
-                            errorMessage = error.localizedDescription
+                            errorMessage = SocialErrorMessage.localized(error)
                         }
                     }
                 } label: {
@@ -326,7 +326,7 @@ struct SocialMusicRoomDetailView: View {
                         )
                         openSocial?(.groupDiscoverySession(id: session.id))
                     } catch {
-                        errorMessage = error.localizedDescription
+                        errorMessage = SocialErrorMessage.localized(error)
                     }
                 }
             } label: {
@@ -399,7 +399,7 @@ struct SocialMusicRoomDetailView: View {
                         do {
                             _ = try await ecosystem.musicRoomService.sendMessage(roomId: roomId, text: text)
                         } catch {
-                            errorMessage = error.localizedDescription
+                            errorMessage = SocialErrorMessage.localized(error)
                         }
                     }
                 }
@@ -444,7 +444,7 @@ struct SocialMusicRoomDetailView: View {
                                         try await ecosystem.musicRoomService.transferOwnership(roomId: roomId, to: member.userId)
                                         statusMessage = "Ownership transferred."
                                     } catch {
-                                        errorMessage = error.localizedDescription
+                                        errorMessage = SocialErrorMessage.localized(error)
                                     }
                                 }
                             } label: {
@@ -482,7 +482,7 @@ struct SocialMusicRoomDetailView: View {
                             try await ecosystem.musicRoomService.deleteRoom(roomId: roomId)
                             dismiss()
                         } catch {
-                            errorMessage = error.localizedDescription
+                            errorMessage = SocialErrorMessage.localized(error)
                         }
                     }
                 }
@@ -493,7 +493,7 @@ struct SocialMusicRoomDetailView: View {
                             try await ecosystem.musicRoomService.leaveRoom(roomId: roomId)
                             dismiss()
                         } catch {
-                            errorMessage = error.localizedDescription
+                            errorMessage = SocialErrorMessage.localized(error)
                         }
                     }
                 }
@@ -508,7 +508,7 @@ struct SocialMusicRoomDetailView: View {
                 liveState = state
             }
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = SocialErrorMessage.localized(error)
         }
     }
 }

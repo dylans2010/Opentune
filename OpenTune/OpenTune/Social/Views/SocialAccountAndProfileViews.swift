@@ -242,7 +242,7 @@ struct SocialAccountView: View {
                 }
                 statusMessage = "Profile updated."
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -259,7 +259,7 @@ struct SocialAccountView: View {
                 editUsername = reserved
                 statusMessage = "Username @\(reserved) reserved."
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -394,7 +394,7 @@ struct SocialProfileView: View {
                                     try await ecosystem.moderationService.unblockUser(userID)
                                     statusMessage = "User unblocked."
                                 } catch {
-                                    errorMessage = error.localizedDescription
+                                    errorMessage = SocialErrorMessage.localized(error)
                                 }
                             }
                         } else {
@@ -427,7 +427,7 @@ struct SocialProfileView: View {
                         try await ecosystem.moderationService.blockUser(userID)
                         statusMessage = "User blocked."
                     } catch {
-                        errorMessage = error.localizedDescription
+                        errorMessage = SocialErrorMessage.localized(error)
                     }
                 }
             }
@@ -447,7 +447,7 @@ struct SocialProfileView: View {
             profile = try await ecosystem.profileService.fetchProfile(userId: userID, isFriend: isFriend)
             listeningStatus = try? await ecosystem.listeningStatusService.fetchListeningStatus(for: userID)
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = SocialErrorMessage.localized(error)
         }
     }
 
@@ -457,7 +457,7 @@ struct SocialProfileView: View {
                 _ = try await ecosystem.friendshipService.sendFriendRequest(to: userID)
                 statusMessage = "Friend request sent."
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -468,7 +468,7 @@ struct SocialProfileView: View {
                 let convo = try await ecosystem.messagingService.createOrGetDirectConversation(with: userID)
                 openSocial?(.conversation(id: convo.id))
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -482,7 +482,7 @@ struct SocialProfileView: View {
                 )
                 statusMessage = "Listen Along requested."
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -542,7 +542,7 @@ struct SocialReportSheet: View {
                                 )
                                 dismiss()
                             } catch {
-                                errorMessage = error.localizedDescription
+                                errorMessage = SocialErrorMessage.localized(error)
                             }
                         }
                     }

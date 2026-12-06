@@ -6,6 +6,7 @@ import OpenShareCore
 import OpenSocialKit
 import OpenTuneCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct MacSettingsView: View {
     private enum SettingsTab: String, CaseIterable, Identifiable {
@@ -549,7 +550,7 @@ private struct MacDeviceSyncSettingsTab: View {
                 do {
                     try await syncManager.syncNow(with: device.id)
                 } catch {
-                    errorMessage = error.localizedDescription
+                    errorMessage = SocialErrorMessage.localized(error)
                 }
                 syncingDeviceID = nil
             }
@@ -842,6 +843,9 @@ private struct MacFirebaseDebugView: View {
     @State private var results: [FirebaseCheckResult] = []
     @State private var isRunning = false
     @State private var hasRun = false
+    @State private var isExporting = false
+    @State private var exportDocument: FirebaseDebugReportDocument?
+    @State private var exportError: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -881,6 +885,10 @@ private struct MacFirebaseDebugView: View {
 
             HStack {
                 Spacer()
+                Button("Export…") {
+                    Task { await prepareExport() }
+                }
+                .disabled(results.isEmpty || isRunning)
                 Button(isRunning ? "Checking…" : "Run Check Again") {
                     Task { await runCheck() }
                 }
@@ -888,7 +896,23 @@ private struct MacFirebaseDebugView: View {
             }
             .padding()
         }
-        .frame(width: 520, height: 460)
+        .frame(width: 520, height: 500)
+        .fileExporter(
+            isPresented: $isExporting,
+            document: exportDocument,
+            contentType: .json,
+            defaultFilename: exportDocument == nil ? "OpenTune-Firebase-Debug" : nil
+        ) { result in
+            if case .failure(let error) = result {
+                exportError = SocialErrorMessage.localized(error)
+            }
+            exportDocument = nil
+        }
+        .alert("Couldn't Export", isPresented: exportErrorBinding) {
+            Button("OK", role: .cancel) { exportError = nil }
+        } message: {
+            Text(exportError ?? "")
+        }
         .task {
             guard !hasRun else { return }
             await runCheck()
@@ -919,6 +943,23 @@ private struct MacFirebaseDebugView: View {
             hasRun = true
         }
         results = await FirebaseConnectionCheck.run()
+    }
+
+    private func prepareExport() async {
+        guard !results.isEmpty else { return }
+        let snapshot = await SocialDiagnostics.shared.snapshot()
+        let export = FirebaseDebugExport(results: results, diagnostics: snapshot)
+        do {
+            let data = try export.jsonData()
+            exportDocument = FirebaseDebugReportDocument(data: data)
+            isExporting = true
+        } catch {
+            exportError = SocialErrorMessage.localized(error)
+        }
+    }
+
+    private var exportErrorBinding: Binding<Bool> {
+        Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })
     }
 
     private func symbol(for status: FirebaseCheckStatus) -> String {

@@ -123,7 +123,7 @@ struct SocialCollaborativePlaylistsView: View {
                 newDescription = ""
                 openSocial?(.collaborativePlaylist(id: created.id))
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -141,7 +141,7 @@ struct SocialCollaborativePlaylistsView: View {
                 createdPlaylists.insert(converted, at: 0)
                 openSocial?(.collaborativePlaylist(id: converted.id))
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
@@ -236,7 +236,7 @@ struct SocialCollaborativePlaylistDetailView: View {
                     do {
                         _ = try await ecosystem.collaborativePlaylistService.addTrack(track, to: playlistId)
                     } catch {
-                        errorMessage = error.localizedDescription
+                        errorMessage = SocialErrorMessage.localized(error)
                     }
                 }
             }
@@ -347,7 +347,7 @@ struct SocialCollaborativePlaylistDetailView: View {
                                     do {
                                         try await ecosystem.collaborativePlaylistService.removeTrack(entryId: entry.id, from: playlistId)
                                     } catch {
-                                        errorMessage = error.localizedDescription
+                                        errorMessage = SocialErrorMessage.localized(error)
                                     }
                                 }
                             } label: {
@@ -373,7 +373,7 @@ struct SocialCollaborativePlaylistDetailView: View {
                                 beforeEntryId: beforeId == moved.id ? nil : beforeId
                             )
                         } catch {
-                            errorMessage = error.localizedDescription
+                            errorMessage = SocialErrorMessage.localized(error)
                         }
                     }
                 }
@@ -418,7 +418,7 @@ struct SocialCollaborativePlaylistDetailView: View {
                                                     role: role
                                                 )
                                             } catch {
-                                                errorMessage = error.localizedDescription
+                                                errorMessage = SocialErrorMessage.localized(error)
                                             }
                                         }
                                     }
@@ -436,7 +436,7 @@ struct SocialCollaborativePlaylistDetailView: View {
                                         )
                                         statusMessage = "Ownership transferred to \(name)."
                                     } catch {
-                                        errorMessage = error.localizedDescription
+                                        errorMessage = SocialErrorMessage.localized(error)
                                     }
                                 }
                             } label: {
@@ -452,7 +452,7 @@ struct SocialCollaborativePlaylistDetailView: View {
                                         userId: member.userId
                                     )
                                 } catch {
-                                    errorMessage = error.localizedDescription
+                                    errorMessage = SocialErrorMessage.localized(error)
                                 }
                             }
                         } label: {
@@ -483,7 +483,7 @@ struct SocialCollaborativePlaylistDetailView: View {
                             )
                             statusMessage = "Revision checkpoint saved."
                         } catch {
-                            errorMessage = error.localizedDescription
+                            errorMessage = SocialErrorMessage.localized(error)
                         }
                     }
                 } label: {
@@ -498,7 +498,7 @@ struct SocialCollaborativePlaylistDetailView: View {
                             try await ecosystem.collaborativePlaylistService.disableCollaboration(playlistId: playlistId)
                             statusMessage = "Collaboration disabled."
                         } catch {
-                            errorMessage = error.localizedDescription
+                            errorMessage = SocialErrorMessage.localized(error)
                         }
                     }
                 }
@@ -509,7 +509,7 @@ struct SocialCollaborativePlaylistDetailView: View {
                             try await ecosystem.collaborativePlaylistService.leaveCollaboration(playlistId: playlistId)
                             dismiss()
                         } catch {
-                            errorMessage = error.localizedDescription
+                            errorMessage = SocialErrorMessage.localized(error)
                         }
                     }
                 }
@@ -552,7 +552,7 @@ struct SocialCollaborativePlaylistDetailView: View {
                                 inviteUserId = ""
                                 statusMessage = "Invitation sent."
                             } catch {
-                                errorMessage = error.localizedDescription
+                                errorMessage = SocialErrorMessage.localized(error)
                             }
                         }
                     }
@@ -590,7 +590,7 @@ struct SocialCollaborativePlaylistDetailView: View {
                                             showingRevisionsSheet = false
                                             statusMessage = "Restored revision #\(snapshot.revision.revisionNumber)."
                                         } catch {
-                                            errorMessage = error.localizedDescription
+                                            errorMessage = SocialErrorMessage.localized(error)
                                         }
                                     }
                                 }
@@ -618,7 +618,7 @@ struct SocialCollaborativePlaylistDetailView: View {
                 liveState = state
             }
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = SocialErrorMessage.localized(error)
         }
     }
 
@@ -627,7 +627,7 @@ struct SocialCollaborativePlaylistDetailView: View {
             do {
                 revisions = try await ecosystem.collaborativePlaylistService.fetchRevisions(playlistId: playlistId)
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = SocialErrorMessage.localized(error)
             }
         }
     }
