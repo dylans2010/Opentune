@@ -245,6 +245,8 @@ targets:
       path: macOS/OpenTuneMac.entitlements
       properties:
         com.apple.security.app-sandbox: false
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)com.opentune.mac
 schemes:
   OpenTune:
     build:

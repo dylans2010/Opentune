@@ -15,6 +15,17 @@ public final class KeychainStore: @unchecked Sendable {
 
     private let service: String
 
+    /// The data-protection keychain requires an application identifier
+    /// entitlement. macOS builds signed for local development do not always
+    /// carry one, so macOS uses the login keychain instead.
+    private static var usesDataProtectionKeychain: Bool {
+        #if os(macOS)
+        return false
+        #else
+        return true
+        #endif
+    }
+
     public init(service: String = "com.opentune.cloudkit") {
         self.service = service
     }
@@ -27,7 +38,9 @@ public final class KeychainStore: @unchecked Sendable {
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
-        query[kSecUseDataProtectionKeychain as String] = true
+        if Self.usesDataProtectionKeychain {
+            query[kSecUseDataProtectionKeychain as String] = true
+        }
 
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
@@ -44,12 +57,14 @@ public final class KeychainStore: @unchecked Sendable {
             throw KeychainError.unhandled(errSecParam)
         }
 
-        let base: [String: Any] = [
+        var base: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
-            kSecUseDataProtectionKeychain as String: true,
         ]
+        if Self.usesDataProtectionKeychain {
+            base[kSecUseDataProtectionKeychain as String] = true
+        }
 
         let attributes: [String: Any] = [
             kSecValueData as String: data,
@@ -71,12 +86,14 @@ public final class KeychainStore: @unchecked Sendable {
     }
 
     public func remove(_ account: String) {
-        let query: [String: Any] = [
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
-            kSecUseDataProtectionKeychain as String: true,
         ]
+        if Self.usesDataProtectionKeychain {
+            query[kSecUseDataProtectionKeychain as String] = true
+        }
         SecItemDelete(query as CFDictionary)
     }
 }

@@ -76,13 +76,20 @@ const MAX_OPERATIONS = 50;
 const MAX_EVENTS = 200;
 
 function routeSegments(req) {
+  // A plain Vercel function only matches one path segment, so nested routes
+  // arrive through the splat rewrite in vercel.json. That rewrite preserves
+  // the original URL, which is the most reliable source of the full path.
+  const path = String(req.url || "").split("?")[0];
+  const fromPath = path.split("/").filter(Boolean).filter((segment) => segment !== "api");
+  if (fromPath.length > 0 && !fromPath.some((segment) => segment.includes("["))) {
+    return fromPath;
+  }
   const fromQuery = req.query && req.query.route;
   if (Array.isArray(fromQuery)) return fromQuery.map(String);
   if (typeof fromQuery === "string" && fromQuery.length > 0) {
     return fromQuery.split("/").filter(Boolean);
   }
-  const path = String(req.url || "").split("?")[0];
-  return path.split("/").filter(Boolean).filter((segment) => segment !== "api");
+  return fromPath;
 }
 
 function stateRef(accountID) {
