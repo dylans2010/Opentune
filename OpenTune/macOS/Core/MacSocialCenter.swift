@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Foundation
+import OpenAuthKit
 import OpenSocialKit
 import OpenTuneCore
 import RecommendationKit
@@ -729,34 +730,58 @@ final class MacSocialCenter: ObservableObject {
 
     // MARK: - Lifecycle
 
-    func start() {
+    /// Configures Firebase, starts the ecosystem, and wires observers.
+    /// `async` on purpose: callers must finish this before using the Auth0 token bridge or any
+    /// Firestore/realtime service, otherwise those calls hit an unconfigured Firebase app.
+    func start() async {
         guard !hasStarted else { return }
         hasStarted = true
 
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            await self.ecosystem.start()
-            self.configurationState = self.ecosystem.configurationState
-            self.authState = self.ecosystem.authState
+        await ecosystem.start()
+        configurationState = ecosystem.configurationState
+        authState = ecosystem.authState
 
-            self.ecosystem.musicDropService.updateLocalIdentity(
-                MusicDropLocalIdentity(
-                    userId: self.currentUser?.uid,
-                    displayName: self.ecosystem.profileService.currentProfile?.displayName
-                        ?? self.currentUser?.displayName
-                        ?? self.syncManager.deviceNameForDisplay,
-                    username: self.ecosystem.profileService.currentProfile?.username
-                )
+        ecosystem.musicDropService.updateLocalIdentity(
+            MusicDropLocalIdentity(
+                userId: currentUser?.uid,
+                displayName: ecosystem.profileService.currentProfile?.displayName
+                    ?? currentUser?.displayName
+                    ?? syncManager.deviceNameForDisplay,
+                username: ecosystem.profileService.currentProfile?.username
             )
-            self.ecosystem.sharePlayService.startObservingSessions()
-            await self.ecosystem.listeningStatusService.attachToPlaybackBridge(self.playbackBridge)
+        )
+        ecosystem.sharePlayService.startObservingSessions()
+        await ecosystem.listeningStatusService.attachToPlaybackBridge(playbackBridge)
 
-            self.startActorStreamMirrors()
+        startActorStreamMirrors()
 
-            if self.isSignedIn {
-                await self.startAuthenticatedObservers()
-            }
+        if isSignedIn {
+            await startAuthenticatedObservers()
         }
+    }
+
+    /// `true` once Firebase has been configured successfully for this launch.
+    var isFirebaseConfigured: Bool {
+        configurationState.isReady
+    }
+
+    /// Human-readable, privacy-safe Firebase state for settings screens.
+    var firebaseStatusSummary: String {
+        switch configurationState {
+        case .configured:
+            return "Firebase connected (production)"
+        case .emulator:
+            return "Firebase connected (local emulator)"
+        case .unconfigured(let reason):
+            return "Firebase not configured: \(reason)"
+        case .failed(let message):
+            return "Firebase configuration failed: \(message)"
+        }
+    }
+
+    /// Privacy-safe Auth0 configuration report for settings screens.
+    var auth0Diagnostics: OpenAuthDiagnostics {
+        OpenAuthConfiguration.diagnostics()
     }
 
     func presentError(_ error: Error) {
@@ -777,6 +802,12 @@ final class MacSocialCenter: ObservableObject {
     // MARK: - Deep Link Handling
 
     func handleOpenURL(_ url: URL) {
+        // Auth0 Universal Login returns through `ASWebAuthenticationSession`, which receives the
+        // callback itself. Swallow that callback here so nothing tries to interpret it as a deep link.
+        if isAuth0CallbackURL(url) {
+            return
+        }
+
         if let parsed = ecosystem.deepLinkParser.parse(url) {
             routeDeepLink(parsed)
             return
@@ -829,6 +860,16 @@ final class MacSocialCenter: ObservableObject {
     func consumeDeepLink() -> SocialDeepLink? {
         defer { pendingDeepLink = nil }
         return pendingDeepLink
+    }
+
+    /// `true` for the Auth0 Universal Login callback (`<scheme>://<tenant>/<platform>/<bundle id>/callback`).
+    private func isAuth0CallbackURL(_ url: URL) -> Bool {
+        let scheme = url.scheme?.lowercased() ?? ""
+        guard !scheme.isEmpty else { return false }
+        let path = url.path.lowercased()
+        guard path.hasSuffix("/callback") else { return false }
+        return path.contains("/ios/") || path.contains("/macos/")
+            || scheme == OpenAuthConfiguration.redirectScheme().lowercased()
     }
 
     // MARK: - Tracking Lists

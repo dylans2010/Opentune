@@ -17,7 +17,7 @@ OpenTune Social is designed to deploy **100% on the FREE Firebase Spark Plan**â€
    ```bash
    firebase use
    ```
-3. Confirm in the Firebase Console that **Authentication (Email/Password)**, **Cloud Firestore**, and **Realtime Database** are initialized on your Spark Plan project.
+3. Confirm in the Firebase Console that **Authentication (custom-token sessions; no sign-in provider)**, **Cloud Firestore**, and **Realtime Database** are initialized on your Spark Plan project. The Auth0 exchange endpoint is deployed separately (see `firebase/exchange/README.md`).
 
 ## Full Deployment (Spark Plan)
 

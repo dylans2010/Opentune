@@ -2,7 +2,7 @@
 
 This document describes the Firebase project setup, emulator configuration, and local development prerequisites for OpenTune's **OpenSocialKit** backend (`firebase/`).
 
-> **Zero Billing Required:** OpenTune Social runs **100% on the FREE Firebase Spark Plan** paired with the **Auth0 Free Tier**. No Blaze pay-as-you-go upgrade, no Cloud Functions, and no Cloud Storage bucket are required.
+> **Zero Billing Required:** OpenTune Social runs **100% on the FREE Firebase Spark Plan** paired with the **Auth0 Free Tier**. No Blaze pay-as-you-go upgrade and no Cloud Storage bucket are required. Auth0 owns account identity end to end; Firebase only holds a session minted from a **custom token** by a tiny external endpoint (`firebase/exchange`, hosted free on Vercel).
 
 ## Prerequisites
 
@@ -13,7 +13,8 @@ This document describes the Firebase project setup, emulator configuration, and 
 ## Enabled Firebase Services (Spark Plan — Free)
 
 1. **Firebase Authentication** (Spark Free Tier)
-   - Enabled sign-in method: **Email/Password** (used by the client-side Auth0-to-Firebase bridge) and **Anonymous** (optional, restricted to read-only public views and live listening session participation).
+   - **No Firebase sign-in provider is used for identity.** After Auth0 completes Universal Login, the app sends the Auth0 ID token to the token-exchange endpoint, receives a Firebase **custom token**, and calls `signInWithCustomToken`. The resulting Firebase session exists only so Firestore/RTDB security rules can read `request.auth.uid`.
+   - **Anonymous** auth may be enabled for guest read-only views, but it is never used for account identity.
 2. **Cloud Firestore** (Native mode — Spark Free Tier)
    - Rules: `firebase/firestore.rules`
    - Composite indexes: `firebase/firestore.indexes.json`
@@ -24,9 +25,9 @@ This document describes the Firebase project setup, emulator configuration, and 
 
 > **Not Required:** Cloud Functions for Firebase and Cloud Storage are **not** enabled or deployed by `firebase.json`, keeping the project strictly on the free Spark Plan.
 
-## Auth0 Free Tier + Firebase Email/Password Bridge Setup
+## Auth0 Free Tier + Firebase Custom Token Bridge Setup
 
-OpenTune uses **Auth0 (Free Tier)** as its primary identity provider and bridges authenticated Auth0 users directly into **Firebase Authentication** using the **Email/Password** provider—requiring **zero** Cloud Functions or Blaze billing.
+OpenTune uses **Auth0 (Free Tier)** as its only identity provider. After Universal Login the app calls a small HTTPS endpoint that verifies the Auth0 ID token and mints a Firebase **custom token**. Firebase never authenticates the user through a sign-in provider — it only holds the session so security rules can identify the caller. This keeps the project on the free Spark plan.
 
 ### 1. Auth0 Dashboard (Native Application)
 
@@ -43,17 +44,27 @@ OpenTune uses **Auth0 (Free Tier)** as its primary identity provider and bridges
    com.opentune.mac://<YOUR_AUTH0_DOMAIN>/macos/com.opentune.mac/callback
    ```
 
+   Auth0.swift derives the callback from the bundle identifier, so the scheme **must** be the bundle id (the app also registers `opentune` for deep links).
+
 3. Ensure **OIDC Conformant** and **RS256** ID token signing are enabled under **Application Settings → Advanced Settings → OAuth**.
 
-### 2. Firebase Console (Enable Email/Password Auth)
+### 2. Firebase Console
 
 1. Open the Firebase Console → **Authentication → Sign-in method**.
-2. Enable **Email/Password** (Spark Plan — free).
-3. (Optional) Enable **Anonymous** if you want guest read-only access to public live listening sessions.
+2. **Do not enable Email/Password, Google, Apple, or any other provider for identity.** The app signs in with custom tokens only.
+3. (Optional) Enable **Anonymous** only if you want guest read-only access to public live listening sessions.
 
-### 3. Apple Client Configuration (`Auth0.plist` & `GoogleService-Info.plist`)
+### 3. Token Exchange Endpoint (Vercel, free)
 
-Add an `Auth0.plist` file to each Apple app target (`com.opentune.ios` and `com.opentune.mac`) with your tenant domain and Native App Client ID (never commit production secrets):
+The exchange lives in `firebase/exchange/` and is deployed to
+`https://opentune-auth0-exchange.vercel.app/api/exchange`. It verifies the Auth0
+JWT against the tenant JWKS and mints the custom token with a Firebase service
+account. See `firebase/exchange/README.md` for the environment variables and
+deploy steps.
+
+### 4. Apple Client Configuration (`Auth0.plist` & `GoogleService-Info.plist`)
+
+Add an `Auth0.plist` file to each Apple app target (`com.opentune.ios` and `com.opentune.mac`) with your tenant domain, Native App Client ID, and the exchange URL (never commit production secrets):
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -64,18 +75,22 @@ Add an `Auth0.plist` file to each Apple app target (`com.opentune.ios` and `com.
   <string>YOUR_AUTH0_CLIENT_ID</string>
   <key>Domain</key>
   <string>YOUR_AUTH0_DOMAIN</string>
+  <key>ExchangeURL</key>
+  <string>https://opentune-auth0-exchange.vercel.app/api/exchange</string>
 </dict>
 </plist>
 ```
 
 Place your Firebase project's `GoogleService-Info.plist` in the app target as well.
 
-## Optional Free-Tier Server-Side Extensions (Future)
+## Server-Side Endpoints (Free Tier)
 
-Because OpenTune Social runs completely client-side against Spark Plan Firestore, RTDB, and Firebase Auth, you do not need any backend server today. If you ever want server-side capabilities later—such as **push notification relays** (APNs/FCM) or **Firebase Custom Token exchange** for Auth0—you can add them **without upgrading Firebase to Blaze** by deploying a lightweight endpoint on an external free tier:
+Because OpenTune Social runs against Spark Plan Firestore, RTDB, and Firebase Auth, the only server-side piece is the Auth0 token exchange:
 
-- **Cloudflare Workers Free Tier** (100,000 requests/day free): Verify Auth0 RS256 JWTs against `https://<YOUR_AUTH0_DOMAIN>/.well-known/jwks.json` using Web Crypto, mint Firebase Custom Tokens, or relay APNs/FCM push notifications.
-- **Vercel Hobby Free Tier**: Host serverless API routes for Auth0-to-Firebase Custom Token exchange or webhook-driven push notification relays.
+- **Vercel Hobby Free Tier** (`firebase/exchange/`): verifies Auth0 RS256 JWTs and mints Firebase custom tokens. This is the deployed path used by both apps.
+- **Cloudflare Workers Free Tier**: a drop-in alternative if you prefer Cloudflare; the verification logic is the same.
+
+`firebase/functions/` still contains the equivalent `exchangeAuth0Token` callable for teams that later upgrade to Blaze, but the app does not call it.
 
 ## Project Alias Setup
 

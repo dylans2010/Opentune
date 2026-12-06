@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 @preconcurrency import FirebaseAuth
 @preconcurrency import FirebaseDatabase
@@ -176,166 +175,88 @@ public final class SocialAuthService: ObservableObject {
         }
     }
 
-    /// Bridges an Auth0 ID token into Firebase Auth on the free Spark plan (no Cloud Functions).
-    /// Decodes the Auth0 JWT payload locally and derives a deterministic Email/Password bridge identity.
+    /// Bridges an Auth0 ID token into Firebase Auth.
+    ///
+    /// Auth0 owns account identity end to end. The token is verified by the
+    /// `exchangeAuth0Token` Cloud Function, which mints a Firebase custom token for the
+    /// Auth0 subject. Firebase only holds the resulting session so Firestore and
+    /// Realtime Database security rules can identify the caller; no Firebase sign-in
+    /// provider (Email/Password, anonymous, …) is involved.
     public func signInWithAuth0IDToken(_ idToken: String) async throws -> SocialAuthUser {
         let trimmed = idToken.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             throw SocialError.invalidPayload("Auth0 ID token must not be empty.")
         }
-        let claims = try Self.decodeAuth0JWTPayload(trimmed)
-        guard let bridgeKey = claims.bridgeKey, bridgeKey.count >= 32 else {
-            throw SocialError.invalidPayload("Auth0 ID token is missing the OpenTune bridge key. Make sure the 'OpenTune Firebase Bridge Key' Auth0 Action is deployed and bound to the Login flow.")
+        guard bootstrap.state.isReady else {
+            throw SocialError.backendError(code: "firebase-unconfigured", message: "Firebase is not configured for this build.")
         }
-        let credentials = Self.deriveAuth0SparkBridgeCredentials(subject: claims.sub, bridgeKey: bridgeKey)
 
-        let auth = try bootstrap.auth()
-        isBusy = true
-        defer { isBusy = false }
-
-        do {
-            let firebaseUser: User
-            do {
-                let result = try await auth.signIn(withEmail: credentials.email, password: credentials.password)
-                firebaseUser = result.user
-            } catch let signInError as NSError {
-                let code = AuthErrorCode(rawValue: signInError.code)
-                let shouldTryCreate = signInError.domain == AuthErrorDomain && (
-                    code == .userNotFound || code == .invalidCredential || code == .wrongPassword
-                )
-                guard shouldTryCreate else {
-                    throw signInError
-                }
-                do {
-                    let created = try await auth.createUser(withEmail: credentials.email, password: credentials.password)
-                    firebaseUser = created.user
-                } catch let createError as NSError {
-                    if createError.domain == AuthErrorDomain,
-                       AuthErrorCode(rawValue: createError.code) == .emailAlreadyInUse {
-                        throw signInError
-                    }
-                    throw createError
-                }
-            }
-
-            let desiredName = claims.name?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let desiredPhoto = claims.picture.flatMap(URL.init(string:))
-            let needsNameUpdate = (firebaseUser.displayName?.isEmpty ?? true) && !(desiredName?.isEmpty ?? true)
-            let needsPhotoUpdate = firebaseUser.photoURL == nil && desiredPhoto != nil
-
-            if needsNameUpdate || needsPhotoUpdate {
-                let changeRequest = firebaseUser.createProfileChangeRequest()
-                if needsNameUpdate, let desiredName {
-                    changeRequest.displayName = desiredName
-                }
-                if needsPhotoUpdate, let desiredPhoto {
-                    changeRequest.photoURL = desiredPhoto
-                }
-                try? await changeRequest.commitChanges()
-            }
-
-            var user = SocialAuthUser(firebaseUser: firebaseUser)
-            if (user.displayName?.isEmpty ?? true), let desiredName, !desiredName.isEmpty {
-                user.displayName = desiredName
-            }
-            if user.photoURL == nil, let desiredPhoto {
-                user.photoURL = desiredPhoto
-            }
-            if let claimEmail = claims.email, !claimEmail.isEmpty {
-                user.email = claimEmail
-            }
-            try? keychain.setString(user.uid, forKey: Self.lastUserIdKey)
-            updateAuthState(.signedIn(user))
-            SocialLogger.auth.info("Signed in via Auth0 Spark bridge: \(SocialLogger.redact(userId: user.uid), privacy: .public)")
-            return user
-        } catch {
-            throw mapAuthError(error)
-        }
+        let customToken = try await exchangeAuth0TokenForCustomToken(trimmed)
+        return try await signInWithCustomToken(customToken)
     }
 
-    /// Signs in with email and password.
-    public func signIn(email: String, password: String) async throws -> SocialAuthUser {
-        let auth = try bootstrap.auth()
-        isBusy = true
-        defer { isBusy = false }
-
+    /// Calls the Auth0 token exchange endpoint and returns the minted Firebase custom token.
+    ///
+    /// The endpoint is an ordinary HTTPS function (Vercel), not a Firebase callable, so the
+    /// Firebase project can stay on the free Spark plan.
+    private func exchangeAuth0TokenForCustomToken(_ idToken: String) async throws -> String {
+        var request = URLRequest(url: Auth0ExchangeConfiguration.url())
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
         do {
-            let result = try await auth.signIn(withEmail: email, password: password)
-            let user = SocialAuthUser(firebaseUser: result.user)
-            try? keychain.setString(user.uid, forKey: Self.lastUserIdKey)
-            updateAuthState(.signedIn(user))
-            return user
+            request.httpBody = try JSONSerialization.data(withJSONObject: ["idToken": idToken])
         } catch {
-            throw mapAuthError(error)
+            throw SocialError.encodingError("Could not encode the Auth0 token exchange request.")
         }
+
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch {
+            throw SocialError.networkUnavailable
+        }
+
+        guard let http = response as? HTTPURLResponse else {
+            throw SocialError.backendError(
+                code: "auth0-exchange-invalid-response",
+                message: "The Auth0 token exchange returned an invalid response."
+            )
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw mapAuth0ExchangeHTTPError(status: http.statusCode, data: data)
+        }
+        guard let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let customToken = payload["customToken"] as? String,
+              !customToken.isEmpty else {
+            throw SocialError.invalidPayload("The Auth0 token exchange returned no Firebase custom token.")
+        }
+        return customToken
     }
 
-    /// Creates a new account with email and password.
-    public func signUp(email: String, password: String, displayName: String? = nil) async throws -> SocialAuthUser {
-        let auth = try bootstrap.auth()
-        isBusy = true
-        defer { isBusy = false }
-
-        do {
-            let result = try await auth.createUser(withEmail: email, password: password)
-            if let displayName, !displayName.isEmpty {
-                let changeRequest = result.user.createProfileChangeRequest()
-                changeRequest.displayName = displayName
-                try await changeRequest.commitChanges()
-            }
-            let user = SocialAuthUser(firebaseUser: result.user)
-            try? keychain.setString(user.uid, forKey: Self.lastUserIdKey)
-            updateAuthState(.signedIn(user))
-            return user
-        } catch {
-            throw mapAuthError(error)
-        }
-    }
-
-    /// Sends a password reset email.
-    public func sendPasswordReset(email: String) async throws {
-        let auth = try bootstrap.auth()
-        do {
-            try await auth.sendPasswordReset(withEmail: email)
-        } catch {
-            throw mapAuthError(error)
-        }
-    }
-
-    /// Signs in anonymously for temporary guest listening sessions.
-    public func signInAnonymously() async throws -> SocialAuthUser {
-        let auth = try bootstrap.auth()
-        isBusy = true
-        defer { isBusy = false }
-
-        do {
-            let result = try await auth.signInAnonymously()
-            let user = SocialAuthUser(firebaseUser: result.user)
-            try? keychain.setString(user.uid, forKey: Self.lastUserIdKey)
-            updateAuthState(.signedIn(user))
-            return user
-        } catch {
-            throw mapAuthError(error)
-        }
-    }
-
-    /// Links the current anonymous account to an email & password credential.
-    public func linkAnonymousAccount(email: String, password: String) async throws -> SocialAuthUser {
-        let auth = try bootstrap.auth()
-        guard let currentFirebaseUser = auth.currentUser else {
-            throw SocialError.unauthenticated
-        }
-        isBusy = true
-        defer { isBusy = false }
-
-        let credential = EmailAuthProvider.credential(withEmail: email, password: password)
-        do {
-            let result = try await currentFirebaseUser.link(with: credential)
-            let user = SocialAuthUser(firebaseUser: result.user)
-            updateAuthState(.signedIn(user))
-            return user
-        } catch {
-            throw mapAuthError(error)
+    private func mapAuth0ExchangeHTTPError(status: Int, data: Data) -> SocialError {
+        let code = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])
+            .flatMap { ($0["error"] as? [String: Any])?["code"] as? String }
+        switch status {
+        case 400:
+            return .invalidPayload("The Auth0 token exchange rejected the request.")
+        case 401, 403:
+            return .permissionDenied("Auth0 rejected this sign-in. Please sign in again.")
+        case 404:
+            return .backendError(code: "auth0-exchange-missing", message: "The Auth0 token exchange endpoint is not deployed.")
+        case 412:
+            return .backendError(code: "auth0-exchange-config", message: "The Auth0 token exchange is not configured on the server.")
+        case 429:
+            return .rateLimited(retryAfterSeconds: nil)
+        case 500...599:
+            return .backendError(code: "auth0-exchange-unavailable", message: "The Auth0 token exchange is temporarily unavailable. Please try again.")
+        default:
+            return .backendError(
+                code: code ?? "auth0-exchange-\(status)",
+                message: "The Auth0 token exchange failed (HTTP \(status))."
+            )
         }
     }
 
@@ -428,61 +349,6 @@ public final class SocialAuthService: ObservableObject {
     }
 
     // MARK: - Private
-
-    internal struct Auth0JWTClaims: Sendable, Equatable {
-        let sub: String
-        let email: String?
-        let name: String?
-        let picture: String?
-        /// HMAC of the Auth0 user id, minted by the Auth0 post-login Action with a secret that
-        /// only Auth0 holds. It is the Firebase password, so it cannot be derived from public data.
-        let bridgeKey: String?
-    }
-
-    internal struct Auth0SparkBridgeCredentials: Sendable, Equatable {
-        let email: String
-        let password: String
-    }
-
-    internal static func decodeAuth0JWTPayload(_ jwt: String) throws -> Auth0JWTClaims {
-        let segments = jwt.split(separator: ".", omittingEmptySubsequences: false)
-        guard segments.count == 3 else {
-            throw SocialError.invalidPayload("Auth0 ID token is not a valid JWT.")
-        }
-        var base64 = String(segments[1])
-            .replacingOccurrences(of: "-", with: "+")
-            .replacingOccurrences(of: "_", with: "/")
-        let remainder = base64.count % 4
-        if remainder > 0 {
-            base64 += String(repeating: "=", count: 4 - remainder)
-        }
-        guard let payloadData = Data(base64Encoded: base64),
-              let json = try? JSONSerialization.jsonObject(with: payloadData) as? [String: Any] else {
-            throw SocialError.invalidPayload("Auth0 ID token payload could not be decoded.")
-        }
-        guard let sub = json["sub"] as? String,
-              !sub.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw SocialError.invalidPayload("Auth0 ID token payload is missing a valid 'sub' claim.")
-        }
-        return Auth0JWTClaims(
-            sub: sub,
-            email: json["email"] as? String,
-            name: json["name"] as? String,
-            picture: json["picture"] as? String,
-            bridgeKey: json["https://opentune.app/firebase_bridge_key"] as? String
-        )
-    }
-
-    internal static func deriveAuth0SparkBridgeCredentials(subject: String, bridgeKey: String) -> Auth0SparkBridgeCredentials {
-        let subDigest = SHA256.hash(data: Data(subject.utf8))
-        let subHex = subDigest.map { String(format: "%02x", $0) }.joined()
-        let subHashPrefix24 = String(subHex.prefix(24))
-
-        return Auth0SparkBridgeCredentials(
-            email: "auth0.\(subHashPrefix24)@accounts.opentune.app",
-            password: bridgeKey
-        )
-    }
 
     private func updateAuthState(_ newState: SocialAuthState) {
         guard authState != newState else { return }

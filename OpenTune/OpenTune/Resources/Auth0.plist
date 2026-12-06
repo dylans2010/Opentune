@@ -6,5 +6,7 @@
 	<string>VL3arAVcrm8xFjJL3HK4wK7wEMOQFy3N</string>
 	<key>Domain</key>
 	<string>dev-evk2iinwihcpe7nf.us.auth0.com</string>
+	<key>ExchangeURL</key>
+	<string>https://opentune-auth0-exchange.vercel.app/api/exchange</string>
 </dict>
 </plist>

@@ -1,0 +1,12 @@
+{
+  "name": "opentune-auth0-exchange",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Auth0 ID token -> Firebase custom token exchange hosted on Vercel (keeps Firebase on the Spark plan).",
+  "engines": {
+    "node": "22.x"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

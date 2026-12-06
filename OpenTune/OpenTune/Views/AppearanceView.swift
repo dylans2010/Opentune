@@ -40,6 +40,7 @@ enum SettingsDestination: Hashable {
 struct AppearanceView: View {
     @EnvironmentObject private var authManager: OpenAuthManager
     @State private var showAccountBoard = false
+    @State private var showFirebaseDebug = false
 
     var body: some View {
         List {
@@ -164,11 +165,23 @@ struct AppearanceView: View {
                     Label("About", systemImage: "info.circle")
                 }
             }
+
+            Section("Debug") {
+                Button {
+                    Haptics.selection()
+                    showFirebaseDebug = true
+                } label: {
+                    Label("Check Firebase Connections", systemImage: "bolt.horizontal.circle")
+                }
+            }
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.automatic)
         .sheet(isPresented: $showAccountBoard) {
             OpenTuneAccountBoard()
+        }
+        .sheet(isPresented: $showFirebaseDebug) {
+            SocialDebugView()
         }
     }
 }

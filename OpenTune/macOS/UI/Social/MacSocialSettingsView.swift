@@ -17,6 +17,8 @@ struct MacSocialSettingsView: View {
     @State private var showDeleteAccountConfirm = false
     @State private var localStatusMessage: String?
 
+    private var auth0: OpenAuthDiagnostics { socialCenter.auth0Diagnostics }
+
     private var authService: SocialAuthService { socialCenter.ecosystem.authService }
     private var profileService: UserProfileService { socialCenter.ecosystem.profileService }
     private var privacyService: PrivacyService { socialCenter.ecosystem.privacyService }
@@ -31,6 +33,33 @@ struct MacSocialSettingsView: View {
                     Label(localStatusMessage, systemImage: "info.circle")
                         .foregroundStyle(MacTheme.textAccent)
                 }
+            }
+
+            // 0. Connection (Firebase + Auth0)
+            Section("Connection") {
+                LabeledContent("Firebase") {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(socialCenter.isFirebaseConfigured ? Color.green : Color.orange)
+                            .frame(width: 8, height: 8)
+                        Text(socialCenter.firebaseStatusSummary)
+                    }
+                }
+                LabeledContent("Auth0", value: auth0.isConfigured ? "Configured" : "Not configured")
+                LabeledContent("Auth0 Tenant", value: auth0.maskedDomain ?? "—")
+                LabeledContent("Callback Scheme") {
+                    Text(auth0.redirectScheme)
+                        .foregroundStyle(auth0.isRedirectSchemeRegistered ? Color.secondary : Color.orange)
+                }
+                if !auth0.isRedirectSchemeRegistered {
+                    Text("The callback scheme is missing from this app's Info.plist, so Universal Login cannot return to the app.")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+                Text(auth0.callbackURLTemplate)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
             }
 
             // 1. Account

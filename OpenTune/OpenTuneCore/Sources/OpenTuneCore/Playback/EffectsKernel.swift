@@ -15,10 +15,12 @@ public enum EffectsKernelParameter {
     public static let outputGain = 20
     public static let trackGain = 21
     public static let limiter = 22
-    public static let count = 23
+    public static let levelGain = 23
+    public static let count = 24
 
     public static func values(
-        profile: AudioEffectsProfile, bypassed: Bool, fullChain: Bool, trackGainDb: Float, limiter: Bool
+        profile: AudioEffectsProfile, bypassed: Bool, fullChain: Bool, trackGainDb: Float, limiter: Bool,
+        levelGainDb: Float = 0
     ) -> [Float] {
         let p = profile.clamped()
         var v = [Float](repeating: 0, count: count)
@@ -38,6 +40,7 @@ public enum EffectsKernelParameter {
         v[outputGain] = p.outputGainDb
         v[trackGain] = trackGainDb.isFinite ? min(max(trackGainDb, -40), 24) : 0
         v[Self.limiter] = limiter ? 1 : 0
+        v[Self.levelGain] = levelGainDb.isFinite ? min(max(levelGainDb, 0), 24) : 0
         return v
     }
 }
@@ -143,11 +146,13 @@ public final class EffectsKernel {
 
     public var isIdle: Bool {
         effectiveTargetIsNeutral && settled && target[EffectsKernelParameter.trackGain] == 0
+            && target[EffectsKernelParameter.levelGain] == 0
             && leftGain == 1 && rightGain == 1 && !limiterEngaged
     }
 
     private var limiterEngaged: Bool {
-        target[EffectsKernelParameter.limiter] > 0.5 && target[EffectsKernelParameter.fullChain] > 0.5
+        let fullChainLimiter = target[EffectsKernelParameter.limiter] > 0.5 && target[EffectsKernelParameter.fullChain] > 0.5
+        return fullChainLimiter || target[EffectsKernelParameter.levelGain] > 0.5
     }
 
     private var effectiveTargetIsNeutral: Bool { target[EffectsKernelParameter.active] < 0.5 }
@@ -155,6 +160,7 @@ public final class EffectsKernel {
     private var settled: Bool {
         for i in EffectsKernelParameter.firstBand...EffectsKernelParameter.outputGain where current[i] != neutral(i) { return false }
         return current[EffectsKernelParameter.trackGain] == target[EffectsKernelParameter.trackGain]
+            && current[EffectsKernelParameter.levelGain] == target[EffectsKernelParameter.levelGain]
     }
 
     private func neutral(_ index: Int) -> Float {
@@ -162,18 +168,19 @@ public final class EffectsKernel {
     }
 
     private func goal(_ index: Int) -> Float {
-        if index == EffectsKernelParameter.trackGain { return target[index] }
+        if index == EffectsKernelParameter.trackGain || index == EffectsKernelParameter.levelGain { return target[index] }
         return target[EffectsKernelParameter.active] > 0.5 ? target[index] : neutral(index)
     }
 
     private func advanceParameters() -> Bool {
         var redesign = false
         let snap = !primed
-        for i in EffectsKernelParameter.firstBand...EffectsKernelParameter.trackGain {
+        for i in EffectsKernelParameter.firstBand...EffectsKernelParameter.levelGain where i != EffectsKernelParameter.limiter {
             let wanted = goal(i)
             let before = current[i]
             guard before != wanted else { continue }
-            let rate = i == EffectsKernelParameter.trackGain ? gainSmoothing : smoothing
+            let rate = (i == EffectsKernelParameter.trackGain || i == EffectsKernelParameter.levelGain)
+                ? gainSmoothing : smoothing
             var next = snap ? wanted : before + (wanted - before) * rate
             if abs(next - wanted) < 0.002 { next = wanted }
             current[i] = next
@@ -238,13 +245,16 @@ public final class EffectsKernel {
         let balance = current[EffectsKernelParameter.balance]
         let compression = full ? current[EffectsKernelParameter.compression] : 0
         let preampDb = full ? current[EffectsKernelParameter.preamp] : 0
-        let totalDb = current[EffectsKernelParameter.outputGain] + current[EffectsKernelParameter.trackGain]
+        let totalDb = current[EffectsKernelParameter.outputGain]
+            + current[EffectsKernelParameter.trackGain]
+            + current[EffectsKernelParameter.levelGain]
         let curve = CompressorCurve(amount: compression)
         let base = powf(10, (totalDb + (compression > 0.001 ? curve.makeupDb * min(1, compression * 4) : 0)) / 20)
         let leftGoal = base * (balance > 0 ? 1 - balance : 1)
         let rightGoal = base * (balance < 0 ? 1 + balance : 1)
         let preamp = powf(10, preampDb / 20)
-        let limiter = full && target[EffectsKernelParameter.limiter] > 0.5
+        let limiter = (full && target[EffectsKernelParameter.limiter] > 0.5)
+            || current[EffectsKernelParameter.levelGain] > 0.001
         var shaping = false
         for b in 0...Self.trebleIndex where engaged[b] { shaping = true }
         let monoMix = current[EffectsKernelParameter.mono]

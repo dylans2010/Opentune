@@ -64,11 +64,11 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.opentune.mac</string>
+			<string>com.opentune.ios</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>opentune</string>
-				<string>com.opentune.mac</string>
+				<string>com.opentune.ios</string>
 			</array>
 		</dict>
 	</array>

@@ -116,9 +116,6 @@ targets:
         NSLocationWhenInUseUsageDescription: "OpenTune uses your location to show concerts near you on an artist's page. You can also enter a location manually."
         NSLocalNetworkUsageDescription: "OpenTune uses the local network to pair with your other Apple devices, sync your library and settings, show what's playing across devices, and share music nearby with Music Drop."
         NSBonjourServices: [_opentune-sync._tcp, _opentune-drop._tcp]
-        CFBundleURLTypes:
-          - CFBundleURLName: com.opentune.mac
-            CFBundleURLSchemes: [opentune, com.opentune.mac]
         OTSpotifyClientID: $(SPOTIFY_CLIENT_ID)
         OTSpotifyRedirectURI: $(SPOTIFY_REDIRECT_URI)
         OTSpotifyAccessMode: $(SPOTIFY_ACCESS_MODE)

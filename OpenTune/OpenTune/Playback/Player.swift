@@ -1,4 +1,5 @@
 import AVFoundation
+import AudioToolbox
 import Combine
 import MediaPlayer
 import OpenTuneCore
@@ -510,10 +511,100 @@ final class Player: ObservableObject {
         didSet { UserDefaults.standard.set(cellularQuality, forKey: "player.cellularQuality") }
     }
 
+    // MARK: - High-fidelity playback preferences
+
+    /// Plays local lossless files at their native sample rate and removes the
+    /// bitrate ceiling for streams, so the best source the catalogue offers is used.
+    @Published var losslessAudio: Bool = UserDefaults.standard.bool(forKey: "player.losslessAudio") {
+        didSet {
+            guard losslessAudio != oldValue else { return }
+            UserDefaults.standard.set(losslessAudio, forKey: "player.losslessAudio")
+            applyAudioPreferences()
+        }
+    }
+
+    /// Enables system spatialization for stereo and multichannel content. On the
+    /// engine path this inserts an HRTF environment node; on the AVPlayer path it
+    /// sets `allowedAudioSpatializationFormats` on the current item.
+    @Published var spatialAudioEnabled: Bool = UserDefaults.standard.bool(forKey: "player.spatialAudio") {
+        didSet {
+            guard spatialAudioEnabled != oldValue else { return }
+            UserDefaults.standard.set(spatialAudioEnabled, forKey: "player.spatialAudio")
+            applyAudioPreferences()
+        }
+    }
+
+    /// Prefers multichannel (Dolby Atmos) rendering when the current local file
+    /// actually contains a multichannel bed. Streaming sources have no Atmos track.
+    @Published var dolbyAtmosEnabled: Bool = UserDefaults.standard.bool(forKey: "player.dolbyAtmos") {
+        didSet {
+            guard dolbyAtmosEnabled != oldValue else { return }
+            UserDefaults.standard.set(dolbyAtmosEnabled, forKey: "player.dolbyAtmos")
+            applyAudioPreferences()
+        }
+    }
+
+    @Published var audioLevel: AudioLevel = AudioLevel.stored() {
+        didSet {
+            guard audioLevel != oldValue else { return }
+            UserDefaults.standard.set(audioLevel.rawValue, forKey: AudioLevel.storageKey)
+            applyAudioPreferences()
+        }
+    }
+
+    private var currentLocalChannelCount: Int = 2
+    private var currentLocalIsLossless = false
+
+    /// `true` only when the current local file is actually lossless.
+    var isLosslessActive: Bool { losslessAudio && currentLocalIsLossless }
+    /// `true` only when the current local file really has more than two channels.
+    var isDolbyAtmosActive: Bool { dolbyAtmosEnabled && currentLocalChannelCount > 2 }
+    /// `true` when spatial rendering is attached to the live pipeline.
+    var isSpatialAudioActive: Bool {
+        guard spatialAudioEnabled || isDolbyAtmosActive else { return false }
+        if isUsingAudioEngine { return audioEnginePlayer.isSpatialRendering }
+        return player.currentItem != nil
+    }
+
+    var losslessStatus: String {
+        if !losslessAudio { return String(localized: "Off") }
+        if current == nil { return String(localized: "Ready for the next track") }
+        if currentLocalIsLossless { return String(localized: "Active — lossless local file") }
+        return String(localized: "Highest available stream quality")
+    }
+
+    var dolbyAtmosStatus: String {
+        if !dolbyAtmosEnabled { return String(localized: "Off") }
+        if current == nil { return String(localized: "Ready for the next track") }
+        if currentLocalChannelCount > 2 { return String(localized: "Active — multichannel local file") }
+        return String(localized: "Not available for this track")
+    }
+
+    var spatialAudioStatus: String {
+        if !spatialAudioEnabled { return String(localized: "Off") }
+        if current == nil { return String(localized: "Ready for the next track") }
+        if isUsingAudioEngine {
+            return audioEnginePlayer.isSpatialRendering
+                ? String(localized: "Active — HRTF binaural rendering")
+                : String(localized: "Not available for this track")
+        }
+        if player.currentItem != nil { return String(localized: "Enabled — system spatial audio") }
+        return String(localized: "Not available for this track")
+    }
+
+    var audioLevelStatus: String {
+        if audioLevel == .low { return String(localized: "Off") }
+        if current == nil { return String(localized: "Ready for the next track") }
+        if isUsingAudioEngine || streamTap != nil { return String(localized: "Active — \(audioLevel.title)") }
+        return String(localized: "Not available for this stream")
+    }
+
     @Published var lyricOffsetMs: Int64 = 0
 
     var isEqualizerActive: Bool { audioEffects.equalizerIsShaping && effectsAreProcessing }
-    var effectsAreProcessing: Bool { !effectsBypassed && !audioEffects.isNeutral && effectsPipeline.processes }
+    var effectsAreProcessing: Bool {
+        ((!effectsBypassed && !audioEffects.isNeutral) || audioLevel.usesLimiter) && effectsPipeline.processes
+    }
     var currentLocalURL: URL? { current.flatMap { library.offline($0.videoId)?.url } }
     var nextTransitionSong: Song? {
         nextTransitionIndex.flatMap { queueState.entries.indices.contains($0) ? queueState.entries[$0].song : nil }
@@ -869,6 +960,8 @@ final class Player: ObservableObject {
 
     private func configureAudioEngine() {
         audioEnginePlayer.applyEffects(audioEffects, bypassed: effectsBypassed)
+        audioEnginePlayer.setAudioLevel(audioLevel)
+        audioEnginePlayer.setSpatialAudio(spatialAudioEnabled || isDolbyAtmosActive)
         audioEnginePlayer.setVocalLevel(Float(singVocalLevel))
         audioEnginePlayer.setRate(speed, keepPitch: keepPitch)
         audioEnginePlayer.onTimeUpdate = { [weak self] seconds in
@@ -922,7 +1015,9 @@ final class Player: ObservableObject {
     }
 
     private var streamProcessingWanted: Bool {
-        (!effectsBypassed && !audioEffects.isNeutral) || (loudness.isEnabled && !loudness.peakProtection)
+        (!effectsBypassed && !audioEffects.isNeutral)
+            || (loudness.isEnabled && !loudness.peakProtection)
+            || audioLevel.usesLimiter
     }
 
     private var tapParameters: [Float] {
@@ -931,15 +1026,41 @@ final class Player: ObservableObject {
             bypassed: effectsBypassed,
             fullChain: true,
             trackGainDb: Float(loudnessGain.gainDb),
-            limiter: audioEffects.clippingProtection
+            limiter: audioEffects.clippingProtection,
+            levelGainDb: audioLevel.gainDb
         )
     }
 
     private func syncEffects() {
         audioEnginePlayer.applyEffects(audioEffects, bypassed: effectsBypassed)
+        audioEnginePlayer.setAudioLevel(audioLevel)
+        audioEnginePlayer.setSpatialAudio(spatialAudioEnabled || isDolbyAtmosActive)
         streamTap?.relay.submit(tapParameters)
         ensureStreamTapIfNeeded()
         updateDiagnostics()
+    }
+
+    private func applyAudioPreferences() {
+        audioEnginePlayer.setAudioLevel(audioLevel)
+        audioEnginePlayer.setSpatialAudio(spatialAudioEnabled || isDolbyAtmosActive)
+        applySpatializationToCurrentItem()
+        if let tap = streamTap {
+            tap.relay.submit(tapParameters)
+        } else if streamProcessingWanted {
+            ensureStreamTapIfNeeded()
+        }
+        updateDiagnostics()
+    }
+
+    private func applySpatializationToCurrentItem() {
+        guard let item = player.currentItem else { return }
+        if dolbyAtmosEnabled {
+            item.allowedAudioSpatializationFormats = .multichannel
+        } else if spatialAudioEnabled {
+            item.allowedAudioSpatializationFormats = .monoStereoAndMultichannel
+        } else {
+            item.allowedAudioSpatializationFormats = .monoAndStereo
+        }
     }
 
     private func refreshEffectsPipeline(isHLS: Bool? = nil) {
@@ -1936,6 +2057,8 @@ final class Player: ObservableObject {
         singBypassed = false
         singStemsActive = false
         singState = .notSeparated
+        currentLocalChannelCount = 2
+        currentLocalIsLossless = false
         error = nil
         countedPlay = false
         position = max(0, initialPosition ?? 0)
@@ -1970,7 +2093,11 @@ final class Player: ObservableObject {
                     isUsingAudioEngine = false
                     throw error
                 }
+                let localFacts = Self.localAudioFacts(url: offline.url)
+                currentLocalChannelCount = localFacts.channels
+                currentLocalIsLossless = localFacts.isLossless
                 refreshEffectsPipeline()
+                syncEffects()
                 readReplayGainIfNeeded(offline.url, for: song.videoId)
                 refreshLoudnessFacts()
                 requestAnalysisForLocalTracks()
@@ -2008,6 +2135,9 @@ final class Player: ObservableObject {
                 return
             } catch {
                 isUsingAudioEngine = false
+                let localFacts = Self.localAudioFacts(url: offline.url)
+                currentLocalChannelCount = localFacts.channels
+                currentLocalIsLossless = localFacts.isLossless
                 let item = AVPlayerItem(url: offline.url)
                 updateDiagnostics(
                     codec: Self.inferLocalCodec(from: offline.url),
@@ -2058,7 +2188,9 @@ final class Player: ObservableObject {
                     }
                     let item = AVPlayerItem(asset: asset)
                     item.preferredForwardBufferDuration = 6
-                    let quality = netStatus.isCellular ? self.cellularQuality : self.wifiOnlyQuality
+                    let quality = self.losslessAudio
+                        ? "high"
+                        : (netStatus.isCellular ? self.cellularQuality : self.wifiOnlyQuality)
                     if let peak = Self.peakBitrate(for: quality) {
                         item.preferredPeakBitRate = peak
                     }
@@ -2112,6 +2244,7 @@ final class Player: ObservableObject {
         item.audioTimePitchAlgorithm = pitchAlgorithm
         observe(item)
         player.replaceCurrentItem(with: item)
+        applySpatializationToCurrentItem()
         let source = current.map { library.offline($0.videoId) != nil ? "Local track started (AVPlayer fallback)" : "Stream track started" } ?? "Track started"
         recordPlaybackEvent(.trackLoaded, song: current, message: source, detail: playing ? "playing" : "paused")
         if pendingRestoreSeek != nil {
@@ -2685,7 +2818,7 @@ final class Player: ObservableObject {
         }
         let item = AVPlayerItem(asset: asset)
         item.preferredForwardBufferDuration = 10
-        let quality = netStatus.isCellular ? cellularQuality : wifiOnlyQuality
+        let quality = losslessAudio ? "high" : (netStatus.isCellular ? cellularQuality : wifiOnlyQuality)
         if let peak = Self.peakBitrate(for: quality) {
             item.preferredPeakBitRate = peak
         }
@@ -3701,6 +3834,30 @@ final class Player: ObservableObject {
         case "opus": return "Opus"
         default: return nil
         }
+    }
+
+    /// Reads the real channel count and whether the source is lossless straight from
+    /// the file's audio format. Used only to report the truth in Playback settings:
+    /// streaming catalogue audio is never lossless and never multichannel.
+    private static func localAudioFacts(url: URL) -> (channels: Int, isLossless: Bool) {
+        var fileID: AudioFileID?
+        if AudioFileOpenURL(url as CFURL, .readPermission, 0, &fileID) == noErr, let fileID {
+            defer { AudioFileClose(fileID) }
+            var asbd = AudioStreamBasicDescription()
+            var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+            if AudioFileGetProperty(fileID, kAudioFilePropertyDataFormat, &size, &asbd) == noErr {
+                let lossless: Bool
+                switch asbd.mFormatID {
+                case kAudioFormatFLAC, kAudioFormatAppleLossless, kAudioFormatLinearPCM:
+                    lossless = true
+                default:
+                    lossless = false
+                }
+                return (max(1, Int(asbd.mChannelsPerFrame)), lossless)
+            }
+        }
+        let ext = url.pathExtension.lowercased()
+        return (2, ["flac", "wav", "aiff", "aif"].contains(ext))
     }
 
     private static func inferLocalBitrateKbps(url: URL, duration: Double) -> Int? {

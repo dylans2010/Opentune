@@ -13,6 +13,10 @@ final class MacSettingsStore: ObservableObject {
         static let accentPreset = "appearance.accentPreset"
         static let syncSettingsEnabled = "sync.settingsEnabled"
         static let sharePresence = "sync.sharePresence"
+        static let losslessAudio = "player.losslessAudio"
+        static let dolbyAtmos = "player.dolbyAtmos"
+        static let spatialAudio = "player.spatialAudio"
+        static let audioLevel = "player.audioLevel"
     }
 
     @AppStorage(Keys.animatedBackground) var animatedBackground: Bool = true {
@@ -40,6 +44,22 @@ final class MacSettingsStore: ObservableObject {
     }
 
     @AppStorage(Keys.sharePresence) var sharePresence: Bool = true {
+        willSet { objectWillChange.send() }
+    }
+
+    @AppStorage(Keys.losslessAudio) var losslessAudio: Bool = false {
+        willSet { objectWillChange.send() }
+    }
+
+    @AppStorage(Keys.dolbyAtmos) var dolbyAtmos: Bool = false {
+        willSet { objectWillChange.send() }
+    }
+
+    @AppStorage(Keys.spatialAudio) var spatialAudio: Bool = false {
+        willSet { objectWillChange.send() }
+    }
+
+    @AppStorage(Keys.audioLevel) var audioLevel: AudioLevel = .low {
         willSet { objectWillChange.send() }
     }
 

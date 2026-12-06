@@ -29,6 +29,12 @@ final class AudioEnginePlayer {
     private let sourceMixer = AVAudioMixerNode()
     private let timePitch = AVAudioUnitTimePitch()
     private let effects = EngineEffectsChain()
+    /// Spatial renderer. A stereo file is downmixed to mono into this node so
+    /// `AVAudioEnvironmentNode` can apply HRTF headphone spatialization; a
+    /// multichannel (Dolby Atmos) file feeds its channels through directly.
+    private let environment = AVAudioEnvironmentNode()
+    private let spatialMixer = AVAudioMixerNode()
+    private var spatialEnabled = false
 
     private let vocalsNode = AVAudioPlayerNode()
     private let instrumentalNode = AVAudioPlayerNode()
@@ -79,6 +85,9 @@ final class AudioEnginePlayer {
 
     var isLooping: Bool { loop != nil }
     var supportsStageEffects: Bool { effects.supportsStage }
+    /// Channel count of the file currently loaded in the engine (2 for stereo).
+    var channelCount: Int { Int(audioFile?.processingFormat.channelCount ?? 2) }
+    var isSpatialRendering: Bool { spatialEnabled && audioFile != nil && !singStemsActive }
 
     init() {
         engine.attach(playerNode)
@@ -87,6 +96,11 @@ final class AudioEnginePlayer {
         effects.attach(to: engine)
         engine.attach(vocalsNode)
         engine.attach(instrumentalNode)
+        engine.attach(environment)
+        engine.attach(spatialMixer)
+        environment.listenerPosition = AVAudio3DPoint(x: 0, y: 0, z: 0)
+        playerNode.position = AVAudio3DPoint(x: 0, y: 0, z: -1)
+        playerNode.renderingAlgorithm = .HRTFHQ
 
         configObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange,
@@ -451,6 +465,40 @@ final class AudioEnginePlayer {
         effects.setTrackGain(db)
     }
 
+    func setAudioLevel(_ level: AudioLevel) {
+        effects.setAudioLevel(level)
+    }
+
+    /// Toggles spatial rendering. Rebuilds the graph at the current position so a
+    /// live track never restarts from the beginning.
+    func setSpatialAudio(_ enabled: Bool) {
+        guard spatialEnabled != enabled else { return }
+        spatialEnabled = enabled
+        guard let file = audioFile, !singStemsActive else { return }
+        let frame = currentFrame(of: file)
+        let wasPlaying = isPlaying
+        generation &+= 1
+        stopPlaybackNodes()
+        if engine.isRunning { engine.stop() }
+        connectGraph(format: file.processingFormat)
+        applyAllParameters()
+        seekFrameOffset = frame
+        schedule(fromFrame: frame)
+        if wasPlaying {
+            wantsToPlay = true
+            onBeforeEngineStart?()
+            if startEngineWithRetry() {
+                playPlaybackNodes()
+                isPlaying = engine.isRunning
+                if isPlaying { startTimer() } else { stopTimer() }
+            } else {
+                isPlaying = false
+                stopTimer()
+            }
+            onPlaybackStateChanged?(isPlaying)
+        }
+    }
+
     func applyEffects(_ profile: AudioEffectsProfile, bypassed: Bool) {
         effects.apply(profile: profile, bypassed: bypassed)
     }
@@ -579,10 +627,28 @@ final class AudioEnginePlayer {
         engine.disconnectNodeOutput(playerNode)
         engine.disconnectNodeOutput(vocalsNode)
         engine.disconnectNodeOutput(instrumentalNode)
+        engine.disconnectNodeInput(environment)
+        engine.disconnectNodeOutput(environment)
+        engine.disconnectNodeInput(spatialMixer)
+        engine.disconnectNodeOutput(spatialMixer)
 
         if singStemsActive {
             engine.connect(vocalsNode, to: sourceMixer, format: format)
             engine.connect(instrumentalNode, to: sourceMixer, format: format)
+        } else if spatialEnabled {
+            if format.channelCount > 2 {
+                // Multichannel (Dolby Atmos) source: let the environment render the
+                // real channel bed to binaural stereo instead of folding it down first.
+                playerNode.renderingAlgorithm = .auto
+                engine.connect(playerNode, to: environment, format: format)
+            } else {
+                // Stereo source: downmix to mono so HRTF can place it in the headphone field.
+                playerNode.renderingAlgorithm = .HRTFHQ
+                engine.connect(playerNode, to: spatialMixer, format: format)
+                let mono = AVAudioFormat(standardFormatWithSampleRate: format.sampleRate, channels: 1) ?? format
+                engine.connect(spatialMixer, to: environment, format: mono)
+            }
+            engine.connect(environment, to: sourceMixer, format: stereo)
         } else {
             engine.connect(playerNode, to: sourceMixer, format: format)
         }

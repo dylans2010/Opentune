@@ -3,6 +3,7 @@ import OpenAuthKit
 import OpenShare
 import OpenShareApple
 import OpenShareCore
+import OpenSocialKit
 import OpenTuneCore
 import SwiftUI
 
@@ -105,6 +106,7 @@ private struct MacGeneralSettingsTab: View {
     @EnvironmentObject private var syncManager: MacLocalSyncManager
 
     @State private var showAccountBoard = false
+    @State private var showFirebaseDebug = false
 
     var body: some View {
         Form {
@@ -168,10 +170,28 @@ private struct MacGeneralSettingsTab: View {
                     }
                 }
             }
+
+            Section("Debug") {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Firebase Connections")
+                        Text("Runs a live, read-only check of Auth, Realtime Database and Firestore.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Check Firebase Connections") {
+                        showFirebaseDebug = true
+                    }
+                }
+            }
         }
         .formStyle(.grouped)
         .sheet(isPresented: $showAccountBoard) {
             OpenTuneAccountBoard()
+        }
+        .sheet(isPresented: $showFirebaseDebug) {
+            MacFirebaseDebugView()
         }
     }
 }
@@ -201,6 +221,43 @@ private struct MacPlaybackSettingsTab: View {
 
             Section("Now Playing") {
                 Toggle("Animated Artwork Backdrop", isOn: $settings.animatedBackground)
+            }
+
+            Section {
+                Toggle("Lossless audio", isOn: Binding(
+                    get: { settings.losslessAudio },
+                    set: { player.setLosslessAudio($0) }
+                ))
+                LabeledContent("Status", value: player.losslessStatus)
+
+                Toggle("Dolby Atmos", isOn: Binding(
+                    get: { settings.dolbyAtmos },
+                    set: { player.setDolbyAtmos($0) }
+                ))
+                LabeledContent("Status", value: player.dolbyAtmosStatus)
+
+                Toggle("Spatial Audio", isOn: Binding(
+                    get: { settings.spatialAudio },
+                    set: { player.setSpatialAudio($0) }
+                ))
+                LabeledContent("Status", value: player.spatialAudioStatus)
+
+                Picker("Audio Level", selection: Binding(
+                    get: { settings.audioLevel },
+                    set: { player.setAudioLevel($0) }
+                )) {
+                    ForEach(AudioLevel.allCases) { level in
+                        Text(level.title).tag(level)
+                    }
+                }
+                LabeledContent("Status", value: player.audioLevelStatus)
+                Text(settings.audioLevel.summary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("Sound Quality")
+            } footer: {
+                Text("Lossless removes the stream bitrate cap. Dolby Atmos and Spatial Audio use the system renderer when the current route and source support it. Audio Level applies real gain with peak limiting to the current track.")
             }
         }
         .formStyle(.grouped)
@@ -763,6 +820,112 @@ private final class MacOpenShareDestinationAdapter: OpenShareDestination, @unche
     func deletePlaylist(id: String) async throws {
         await MainActor.run {
             library.deletePlaylist(id)
+        }
+    }
+}
+
+// MARK: - Firebase Debug
+
+/// macOS equivalent of the iOS Firebase debug report. Runs the same real, timeout-bounded
+/// probes from `FirebaseConnectionCheck` so both apps can prove backend reachability.
+private struct MacFirebaseDebugView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var results: [FirebaseCheckResult] = []
+    @State private var isRunning = false
+    @State private var hasRun = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Firebase Debug")
+                    .font(.headline)
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding()
+
+            Divider()
+
+            List {
+                Section {
+                    if isRunning && results.isEmpty {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text("Contacting Firebase…")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    ForEach(results) { result in
+                        resultRow(result)
+                    }
+                } header: {
+                    Text("Firebase Connections")
+                } footer: {
+                    Text("Read-only probe of the services this app uses. Nothing is written to your account, and no keys or tokens are shown.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Divider()
+
+            HStack {
+                Spacer()
+                Button(isRunning ? "Checking…" : "Run Check Again") {
+                    Task { await runCheck() }
+                }
+                .disabled(isRunning)
+            }
+            .padding()
+        }
+        .frame(width: 520, height: 460)
+        .task {
+            guard !hasRun else { return }
+            await runCheck()
+        }
+    }
+
+    private func resultRow(_ result: FirebaseCheckResult) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: symbol(for: result.status))
+                .foregroundStyle(color(for: result.status))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(result.title)
+                    .font(.subheadline.weight(.semibold))
+                Text(result.detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func runCheck() async {
+        guard !isRunning else { return }
+        isRunning = true
+        defer {
+            isRunning = false
+            hasRun = true
+        }
+        results = await FirebaseConnectionCheck.run()
+    }
+
+    private func symbol(for status: FirebaseCheckStatus) -> String {
+        switch status {
+        case .passed: return "checkmark.circle.fill"
+        case .failed: return "xmark.circle.fill"
+        case .skipped: return "minus.circle"
+        }
+    }
+
+    private func color(for status: FirebaseCheckStatus) -> Color {
+        switch status {
+        case .passed: return .green
+        case .failed: return .red
+        case .skipped: return .secondary
         }
     }
 }

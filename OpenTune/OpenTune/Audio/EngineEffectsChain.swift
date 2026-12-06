@@ -16,6 +16,7 @@ final class EngineEffectsChain {
     private var profile = AudioEffectsProfile.neutral
     private var bypassed = false
     private var trackGainDb: Float = 0
+    private var audioLevel: AudioLevel = .low
     private var loadedSpace: ReverbSpace?
 
     var supportsStage: Bool { stage != nil }
@@ -85,6 +86,12 @@ final class EngineEffectsChain {
         refresh()
     }
 
+    func setAudioLevel(_ level: AudioLevel) {
+        guard audioLevel != level else { return }
+        audioLevel = level
+        refresh()
+    }
+
     func refresh() {
         let active = !bypassed && !profile.isNeutral
         let shapesEqualizer = active && profile.equalizerEnabled
@@ -122,23 +129,29 @@ final class EngineEffectsChain {
         reverb.wetDryMix = wet * 50
         reverb.bypass = wet == 0
 
-        let boosts = trackGainDb > 0 || (active && (profile.outputGainDb > 0 || profile.equalizerIsShaping || bass > 0 || treble > 0
+        let levelGainDb = audioLevel.gainDb
+        let levelBoost = levelGainDb > 0.001
+        let boosts = levelBoost || trackGainDb > 0 || (active && (profile.outputGainDb > 0 || profile.equalizerIsShaping || bass > 0 || treble > 0
             || profile.vocalPresenceDb > 0 || profile.stereoWidth > 1 || compression > 0 || wet > 0))
-        if profile.clippingProtection, boosts {
-            set(limiter, kLimiterParam_AttackTime, 0.002)
+        if profile.clippingProtection || levelBoost, boosts {
+            set(limiter, kLimiterParam_AttackTime, levelBoost ? 0.001 : 0.002)
             set(limiter, kLimiterParam_DecayTime, 0.02)
-            set(limiter, kLimiterParam_PreGain, 0)
+            // When the Stage kernel applies the level gain itself, the limiter runs at
+            // unity pre-gain so the boost is not applied twice. Without a Stage kernel
+            // the PeakLimiter is the only gain stage, so its pre-gain carries the boost.
+            set(limiter, kLimiterParam_PreGain, stage == nil ? levelGainDb : 0)
             limiter.bypass = false
         } else {
             limiter.bypass = true
         }
 
         stage?.relay.submit(EffectsKernelParameter.values(
-            profile: profile, bypassed: bypassed, fullChain: false, trackGainDb: trackGainDb, limiter: false
+            profile: profile, bypassed: bypassed, fullChain: false, trackGainDb: trackGainDb, limiter: false,
+            levelGainDb: levelGainDb
         ))
     }
 
-    var isProcessing: Bool { !bypassed && !profile.isNeutral }
+    var isProcessing: Bool { (!bypassed && !profile.isNeutral) || audioLevel.usesLimiter }
 
     private func set(_ unit: AVAudioUnitEffect, _ parameter: AudioUnitParameterID, _ value: Float) {
         AudioUnitSetParameter(unit.audioUnit, parameter, kAudioUnitScope_Global, 0, value, 0)

@@ -17,6 +17,16 @@ struct SocialSettingsView: View {
 
     private var ecosystem: SocialEcosystem { socialCenter.ecosystem }
     private var privacy: SocialPrivatePrivacySettings { ecosystem.privacyService.settings }
+    private var auth0: OpenAuthDiagnostics { OpenAuthConfiguration.diagnostics() }
+
+    private var firebaseStatus: String {
+        switch ecosystem.configurationState {
+        case .configured: return "Connected (production)"
+        case .emulator: return "Connected (local emulator)"
+        case .unconfigured(let reason): return "Not configured: \(reason)"
+        case .failed(let message): return "Configuration failed: \(message)"
+        }
+    }
 
     var body: some View {
         Form {
@@ -33,6 +43,38 @@ struct SocialSettingsView: View {
                     Label(statusMessage, systemImage: "checkmark.circle.fill")
                         .foregroundStyle(AppTheme.textAccent)
                 }
+            }
+
+            // Connection (Firebase + Auth0)
+            Section("Connection") {
+                HStack(spacing: AppSpacing.sm) {
+                    Image(systemName: ecosystem.configurationState.isReady ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(ecosystem.configurationState.isReady ? AppTheme.textAccent : .orange)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Firebase")
+                            .font(.subheadline.weight(.semibold))
+                        Text(firebaseStatus)
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.subtle)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+
+                LabeledContent("Auth0", value: auth0.isConfigured ? "Configured" : "Not configured")
+                LabeledContent("Auth0 Tenant", value: auth0.maskedDomain ?? "—")
+                LabeledContent("Callback Scheme") {
+                    Text(auth0.redirectScheme)
+                        .foregroundStyle(auth0.isRedirectSchemeRegistered ? AppTheme.subtle : .orange)
+                }
+                if !auth0.isRedirectSchemeRegistered {
+                    Text("The callback scheme is missing from Info.plist, so Universal Login cannot return to this app.")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+                Text(auth0.callbackURLTemplate)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(AppTheme.subtle)
+                    .textSelection(.enabled)
             }
 
             // 1. Account

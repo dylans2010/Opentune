@@ -86,6 +86,11 @@ public final class OpenAuthManager: ObservableObject {
         OpenAuthConfiguration.isConfigured(in: bundle)
     }
 
+    /// Privacy-safe view of the Auth0 configuration and the callback scheme (safe for settings screens).
+    public var configurationDiagnostics: OpenAuthDiagnostics {
+        OpenAuthConfiguration.diagnostics(in: bundle)
+    }
+
     /// Optional hook invoked after Auth0 authentication/restoration so Firebase Auth or other
     /// downstream services can exchange the Auth0 ID token without a circular package dependency.
     public var onFirebaseTokenExchange: (@Sendable (_ idToken: String) async throws -> Void)?
@@ -212,6 +217,15 @@ public final class OpenAuthManager: ObservableObject {
             lastErrorMessage = OpenAuthError.missingConfiguration.localizedDescription
             currentUser = nil
             state = .signedOut
+            return
+        }
+
+        // Auth0.swift returns to the bundle identifier, so an unregistered scheme means Universal
+        // Login can never come back to us. Fail with an actionable message instead of a silent cancel.
+        let diagnostics = OpenAuthConfiguration.diagnostics(in: bundle)
+        guard diagnostics.isRedirectSchemeRegistered else {
+            state = .signedOut
+            lastErrorMessage = "Sign-in can't finish yet: the URL scheme “\(diagnostics.redirectScheme)” is not registered in this app's Info.plist. Add it to CFBundleURLTypes, then try again. Auth0 must also allow \(diagnostics.callbackURLTemplate) as a callback URL."
             return
         }
 

@@ -102,6 +102,31 @@ struct PlaybackSettingsView: View {
                     Text("Low").tag("low")
                 }
             }
+
+            Section {
+                Toggle("Lossless audio", isOn: $player.losslessAudio)
+                LabeledContent("Status", value: player.losslessStatus)
+
+                Toggle("Dolby Atmos", isOn: $player.dolbyAtmosEnabled)
+                LabeledContent("Status", value: player.dolbyAtmosStatus)
+
+                Toggle("Spatial Audio", isOn: $player.spatialAudioEnabled)
+                LabeledContent("Status", value: player.spatialAudioStatus)
+
+                Picker("Audio Level", selection: $player.audioLevel) {
+                    ForEach(AudioLevel.allCases) { level in
+                        Text(level.title).tag(level)
+                    }
+                }
+                LabeledContent("Status", value: player.audioLevelStatus)
+                Text(player.audioLevel.summary)
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.subtle)
+            } header: {
+                Text("Sound Quality")
+            } footer: {
+                Text("Lossless and Dolby Atmos are reported active only when the source really contains them. Spatial Audio uses HRTF binaural rendering for local files and the system spatial renderer for streams. Audio Level adds gain before a peak limiter so loudness rises without clipping.")
+            }
         }
         .navigationTitle("Playback")
         .navigationBarTitleDisplayMode(.inline)

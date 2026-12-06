@@ -99,14 +99,16 @@ struct OpenTuneApp: App {
                         openShareStorage: openShare.configuration.storage
                     )
                     await openShare.launch()
-                    await socialCenter.start(localSync: localSync)
                     let social = socialCenter
+                    // Hooks first: a session restored below must always reach Firebase, and
+                    // `socialCenter.start()` is what configures Firebase for the whole app.
                     authManager.onFirebaseTokenExchange = { @MainActor idToken in
                         _ = try await social.ecosystem.authService.signInWithAuth0IDToken(idToken)
                     }
                     authManager.onSignOutCleanup = { @MainActor in
                         await social.ecosystem.handleLogout()
                     }
+                    await socialCenter.start(localSync: localSync)
                     await authManager.restoreSession()
                     await PendingTransferPickup.consumeNext(openShare: openShare)
                     cacheManager.scheduleStartupWarmup(library: library, player: player)

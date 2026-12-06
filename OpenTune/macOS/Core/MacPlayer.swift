@@ -47,6 +47,12 @@ final class MacPlayer: ObservableObject {
     private var currentStream: Innertube.Stream?
     private var didRetryStream = false
     private var pendingResumePosition: Double?
+    /// Lossless/Atmos/Spatial/Audio Level state for the current item.
+    @Published private(set) var audioLevelIsProcessing = false
+    private var currentAudioAsset: AVAsset?
+    private var currentAudioTrack: AVAssetTrack?
+    private var audioLevelTap: MacAudioLevelTap?
+    private var audioLevelTask: Task<Void, Never>?
     /// Progressive streams can contain trailing padding beyond the catalogue
     /// length. Stop at the real track boundary instead of running into silence.
     private var didHandleCurrentEnd = false
@@ -81,6 +87,7 @@ final class MacPlayer: ObservableObject {
         itemStatusObservation?.invalidate()
         loadTask?.cancel()
         lyricsTask?.cancel()
+        audioLevelTask?.cancel()
     }
 
     // MARK: - Playback Controls
@@ -182,6 +189,99 @@ final class MacPlayer: ObservableObject {
         let clamped = min(max(value, 0), 1)
         volume = clamped
         avPlayer.volume = clamped
+    }
+
+    // MARK: - High-Fidelity Playback
+
+    func setLosslessAudio(_ enabled: Bool) {
+        settings.losslessAudio = enabled
+        avPlayer.currentItem?.preferredPeakBitRate = enabled ? 0 : 256_000
+    }
+
+    func setSpatialAudio(_ enabled: Bool) {
+        settings.spatialAudio = enabled
+        if let item = avPlayer.currentItem { applySpatialization(to: item) }
+    }
+
+    func setDolbyAtmos(_ enabled: Bool) {
+        settings.dolbyAtmos = enabled
+        if let item = avPlayer.currentItem { applySpatialization(to: item) }
+    }
+
+    func setAudioLevel(_ level: AudioLevel) {
+        settings.audioLevel = level
+        guard let item = avPlayer.currentItem else {
+            audioLevelIsProcessing = false
+            return
+        }
+        if level == .low {
+            item.audioMix = nil
+            audioLevelTap = nil
+            audioLevelIsProcessing = false
+            return
+        }
+        if let track = currentAudioTrack,
+           let attachment = MacAudioLevelTap.make(for: track, level: level) {
+            item.audioMix = attachment.mix
+            audioLevelTap = attachment.tap
+            audioLevelIsProcessing = true
+        } else if let asset = currentAudioAsset {
+            installAudioLevelTap(for: item, asset: asset)
+        }
+    }
+
+    var audioLevelStatus: String {
+        if settings.audioLevel == .low { return "Off" }
+        return audioLevelIsProcessing ? "Active — \(settings.audioLevel.title)" : "Not available for this track"
+    }
+
+    var spatialAudioStatus: String {
+        settings.spatialAudio ? "Enabled — system spatial audio" : "Off"
+    }
+
+    var dolbyAtmosStatus: String {
+        settings.dolbyAtmos ? "Enabled — multichannel when the source has it" : "Off"
+    }
+
+    var losslessStatus: String {
+        settings.losslessAudio ? "Highest available stream quality" : "Capped at 256 kbps"
+    }
+
+    private func applySpatialization(to item: AVPlayerItem) {
+        if settings.dolbyAtmos {
+            item.allowedAudioSpatializationFormats = .multichannel
+        } else if settings.spatialAudio {
+            item.allowedAudioSpatializationFormats = .monoStereoAndMultichannel
+        } else {
+            item.allowedAudioSpatializationFormats = .monoAndStereo
+        }
+    }
+
+    private func installAudioLevelTap(for item: AVPlayerItem, asset: AVAsset) {
+        audioLevelTask?.cancel()
+        currentAudioAsset = asset
+        currentAudioTrack = nil
+        audioLevelTap = nil
+        audioLevelIsProcessing = false
+        let level = settings.audioLevel
+        guard level != .low else {
+            item.audioMix = nil
+            return
+        }
+        let box = MacAudioLevelTap.AssetBox(asset: asset)
+        audioLevelTask = Task { [weak self, weak item] in
+            guard let self, let item else { return }
+            let attachment = await MacAudioLevelTap.make(for: box, level: level)
+            guard !Task.isCancelled, self.avPlayer.currentItem === item else { return }
+            guard let attachment else {
+                self.audioLevelIsProcessing = false
+                return
+            }
+            item.audioMix = attachment.mix
+            self.audioLevelTap = attachment.tap
+            self.currentAudioTrack = attachment.track
+            self.audioLevelIsProcessing = true
+        }
     }
 
     func setPlaybackRate(_ rate: Float) {
@@ -400,8 +500,11 @@ final class MacPlayer: ObservableObject {
                     asset = AVURLAsset(url: playbackURL, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
                 }
                 let item = AVPlayerItem(asset: asset)
+                item.preferredPeakBitRate = self.settings.losslessAudio ? 0 : 256_000
+                self.applySpatialization(to: item)
                 self.observePlayerItem(item, song: song)
                 self.avPlayer.replaceCurrentItem(with: item)
+                self.installAudioLevelTap(for: item, asset: asset)
 
                 self.trackListening(song, startPositionSeconds: 0, isOffline: isOffline)
 
@@ -465,6 +568,11 @@ final class MacPlayer: ObservableObject {
     private func stopPlayback() {
         finishListening(reason: .stopped)
         loadTask?.cancel()
+        audioLevelTask?.cancel()
+        audioLevelTap = nil
+        currentAudioAsset = nil
+        currentAudioTrack = nil
+        audioLevelIsProcessing = false
         avPlayer.pause()
         avPlayer.replaceCurrentItem(with: nil)
         current = nil

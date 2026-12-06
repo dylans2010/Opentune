@@ -6,7 +6,7 @@ OpenTune Social is architected to run **100% on the FREE Firebase Spark Plan** c
 
 | Service | Plan | Free-Tier Allowance |
 | --- | --- | --- |
-| **Firebase Authentication** | Spark (Free) | Email/Password bridge + Anonymous sign-in (generous free MAU quota) |
+| **Firebase Authentication** | Spark (Free) | Custom-token sessions only (no Firebase sign-in provider) + optional Anonymous |
 | **Cloud Firestore** | Spark (Free) | 1 GiB storage, 50,000 reads/day, 20,000 writes/day, 20,000 deletes/day, 10 GiB/month egress |
 | **Firebase Realtime Database** | Spark (Free) | 1 GB stored, 10 GB/month downloaded, 100 simultaneous connections |
 | **Auth0** | Free Tier | Primary OIDC identity provider for iOS & macOS native apps |
@@ -29,9 +29,11 @@ OpenTune Social is architected to run **100% on the FREE Firebase Spark Plan** c
 - **Presence & room cleanup**: Rely on RTDB `onDisconnect().remove()` / `onDisconnect().set(...)` so disconnected clients clean up after themselves automatically without any server-side cron job.
 - **Expired sessions & invitations**: Clients filter out sessions/invitations whose `expiresAt` timestamp has passed and lazily clean up their own expired records on next open.
 
-## Optional Free-Tier Server-Side Scaling (Future)
+## Free-Tier Server-Side Endpoints
 
-If you ever want server-side functionality later—such as **APNs/FCM push notification relays**, **Auth0-to-Firebase Custom Token exchange**, or scheduled cleanup—without paying for Firebase Blaze, use an external free-tier serverless platform:
+The only server-side piece is the **Auth0-to-Firebase custom-token exchange**, which runs on an external free tier so the Firebase project can stay on Spark:
 
-- **Cloudflare Workers Free Tier**: 100,000 requests/day free, global edge latency, built-in Cron Triggers.
-- **Vercel Hobby Free Tier**: Free serverless API routes for lightweight relays and token exchange.
+- **Vercel Hobby Free Tier** (`firebase/exchange/`): verifies Auth0 RS256 JWTs and mints Firebase custom tokens. This is the deployed path used by both apps.
+- **Cloudflare Workers Free Tier**: 100,000 requests/day free, global edge latency, built-in Cron Triggers — a drop-in alternative for the same endpoint.
+
+Other optional server-side work (APNs/FCM push relays, scheduled cleanup) can use the same external platforms without paying for Firebase Blaze.

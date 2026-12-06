@@ -1167,7 +1167,19 @@ service cloud.firestore {
     }
 
     // ===============================================================
-    // 13. Default Deny Catch-All
+    // 13. Connectivity Health Probe (Read-Only, No Enumeration)
+    // ===============================================================
+    // Backs the in-app "Check Firebase Connections" diagnostic. Any authenticated
+    // client may read these documents to prove Firestore access is working; nothing
+    // may be written from a client. The document does not need to exist.
+
+    match /_health/{docId} {
+      allow read: if isAuthenticated();
+      allow write: if false;
+    }
+
+    // ===============================================================
+    // 14. Default Deny Catch-All
     // ===============================================================
 
     match /{document=**} {
