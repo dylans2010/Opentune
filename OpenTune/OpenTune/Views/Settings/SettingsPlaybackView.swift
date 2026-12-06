@@ -127,7 +127,7 @@ struct PlaybackSettingsView: View {
             } header: {
                 Text("Sound Quality")
             } footer: {
-                Text("Lossless and Dolby Atmos are reported active only when the source really contains them. Spatial Audio uses HRTF binaural rendering for local files and the system spatial renderer for streams. Audio Level adds gain before a peak limiter so loudness rises without clipping.")
+                Text("Lossless and Dolby Atmos show active only when the source has them. Audio Level is capped by the system volume.")
             }
 
             Section {
@@ -139,7 +139,7 @@ struct PlaybackSettingsView: View {
             } header: {
                 Text("Reset")
             } footer: {
-                Text("Returns the player, audio effects, sound quality and sleep-timer settings to their defaults. Transition Studio profiles and your saved EQ presets are kept.")
+                Text("Resets playback, audio effects, sound quality and sleep timer. Transition Studio and saved EQ presets are kept.")
             }
         }
         .confirmationDialog(
@@ -150,7 +150,7 @@ struct PlaybackSettingsView: View {
             Button("Reset to Defaults", role: .destructive) { resetPlayback() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Audio level, EQ and effects, normalization, speed, pitch, shuffle, repeat, autoplay, sound quality, Sing and sleep-timer settings return to their defaults. Transition Studio is not changed.")
+            Text("Audio level, EQ, normalization, speed, shuffle, repeat and sound quality return to defaults. Transition Studio is kept.")
         }
         .navigationTitle("Playback")
         .navigationBarTitleDisplayMode(.inline)

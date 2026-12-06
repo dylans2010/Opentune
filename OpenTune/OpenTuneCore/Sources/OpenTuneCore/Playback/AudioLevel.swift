@@ -5,7 +5,7 @@ import Foundation
 /// The level is applied as a linear gain stage inside `EffectsKernel` (and the
 /// `EngineEffectsChain` fallback) and is followed by the peak limiter, so a boost
 /// raises perceived loudness without clipping the waveform. `.low` is the neutral
-/// setting and applies no gain.
+/// setting and applies no gain. `.ultraLoud` sits at the engine's maximum gain stage.
 public enum AudioLevel: String, CaseIterable, Codable, Sendable, Identifiable {
     case low
     case medium
@@ -20,7 +20,7 @@ public enum AudioLevel: String, CaseIterable, Codable, Sendable, Identifiable {
         switch self {
         case .low: return String(localized: "Low")
         case .medium: return String(localized: "Medium")
-        case .max: return String(localized: "Max")
+        case .max: return String(localized: "High")
         case .ultraLoud: return String(localized: "UltraLoud")
         }
     }
@@ -31,7 +31,7 @@ public enum AudioLevel: String, CaseIterable, Codable, Sendable, Identifiable {
         case .low: return 0
         case .medium: return 3
         case .max: return 6
-        case .ultraLoud: return 20
+        case .ultraLoud: return 24
         }
     }
 
@@ -41,13 +41,13 @@ public enum AudioLevel: String, CaseIterable, Codable, Sendable, Identifiable {
     public var summary: String {
         switch self {
         case .low:
-            return String(localized: "Original level with no added gain.")
+            return String(localized: "Original level.")
         case .medium:
-            return String(localized: "+3 dB with peak limiting.")
+            return String(localized: "A little louder.")
         case .max:
-            return String(localized: "+6 dB with peak limiting.")
+            return String(localized: "Noticeably louder.")
         case .ultraLoud:
-            return String(localized: "+20 dB — roughly ten times the original amplitude — with peak limiting that keeps transients intact instead of clipping.")
+            return String(localized: "Loudest setting.")
         }
     }
 
