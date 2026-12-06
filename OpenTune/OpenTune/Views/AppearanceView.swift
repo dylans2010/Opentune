@@ -46,7 +46,8 @@ struct AppearanceView: View {
 
     var body: some View {
         List {
-            Section("Account") {
+            if FeatureFlags.isEnabled(FeatureFlags.authService) {
+                Section("Account") {
                 if let user = authManager.currentUser {
                     HStack(spacing: AppSpacing.md) {
                         Image(systemName: "person.crop.circle.fill")
@@ -94,6 +95,7 @@ struct AppearanceView: View {
                         .padding(.vertical, 2)
                     }
                 }
+                }
             }
 
             Section("General") {
@@ -107,46 +109,50 @@ struct AppearanceView: View {
 
             Section("Music") {
                 NavigationLink(value: SettingsDestination.playback) {
-                    Label("Playback", systemImage: "play.fill")
+                    FeatureTitleLabel("Playback", systemImage: "play.fill", flag: FeatureFlags.playbackEngine)
                 }
                 NavigationLink(value: SettingsDestination.downloads) {
-                    Label("Downloads & Storage", systemImage: "arrow.down.circle")
+                    FeatureTitleLabel("Downloads & Storage", systemImage: "arrow.down.circle", flag: FeatureFlags.downloads)
                 }
                 NavigationLink(value: SettingsDestination.library) {
-                    Label("Library", systemImage: "music.note.list")
+                    FeatureTitleLabel("Library", systemImage: "music.note.list", flag: FeatureFlags.library)
                 }
                 NavigationLink(value: SettingsDestination.lyrics) {
-                    Label("Lyrics", systemImage: "text.quote")
+                    FeatureTitleLabel("Lyrics", systemImage: "text.quote", flag: FeatureFlags.lyrics)
                 }
                 NavigationLink(value: SettingsDestination.sing) {
-                    Label("Sing", systemImage: "mic.fill")
+                    FeatureTitleLabel("Sing", systemImage: "mic.fill", flag: FeatureFlags.sing)
                 }
                 NavigationLink(value: SettingsDestination.haptics) {
-                    Label("Haptics", systemImage: "waveform")
+                    FeatureTitleLabel("Haptics", systemImage: "waveform", flag: FeatureFlags.musicHaptics)
                 }
                 NavigationLink(value: SettingsDestination.musicMemory) {
-                    Label("Music Memory", systemImage: "brain")
+                    FeatureTitleLabel("Music Memory", systemImage: "brain", flag: FeatureFlags.musicMemory)
                 }
                 NavigationLink(value: SettingsDestination.djVoice) {
-                    Label("DJ Voice", systemImage: "waveform")
+                    FeatureTitleLabel("DJ Voice", systemImage: "waveform", flag: FeatureFlags.djVoice)
                 }
             }
 
             Section("Sharing") {
-                NavigationLink(value: SettingsDestination.social) {
-                    Label("Social", systemImage: "person.2.fill")
+                if FeatureFlags.isEnabled(FeatureFlags.socialFeatures) {
+                    NavigationLink(value: SettingsDestination.social) {
+                        FeatureTitleLabel("Social", systemImage: "person.2.fill", flag: FeatureFlags.socialFeatures)
+                    }
                 }
                 NavigationLink(value: SettingsDestination.openShare) {
-                    Label("Open Share", systemImage: "arrow.left.arrow.right")
+                    FeatureTitleLabel("Open Share", systemImage: "arrow.left.arrow.right", flag: FeatureFlags.openShare)
                 }
                 NavigationLink(value: SettingsDestination.deviceSync) {
-                    Label("Device Sync", systemImage: "laptopcomputer.and.iphone")
+                    FeatureTitleLabel("Device Sync", systemImage: "laptopcomputer.and.iphone", flag: FeatureFlags.deviceSync)
                 }
-                NavigationLink(value: SettingsDestination.cloudSync) {
-                    Label("Account Sync", systemImage: "icloud")
-                }
-                NavigationLink(value: SettingsDestination.manageDevices) {
-                    Label("Manage Devices", systemImage: "desktopcomputer")
+                if FeatureFlags.isEnabled(FeatureFlags.authService) {
+                    NavigationLink(value: SettingsDestination.cloudSync) {
+                        FeatureTitleLabel("Account Sync", systemImage: "icloud", flag: FeatureFlags.accountSync)
+                    }
+                    NavigationLink(value: SettingsDestination.manageDevices) {
+                        FeatureTitleLabel("Manage Devices", systemImage: "desktopcomputer", flag: FeatureFlags.deviceManagement)
+                    }
                 }
             }
 
@@ -174,12 +180,14 @@ struct AppearanceView: View {
                 }
             }
 
-            Section("Debug") {
-                Button {
-                    Haptics.selection()
-                    showFirebaseDebug = true
-                } label: {
-                    Label("Check Firebase Connections", systemImage: "bolt.horizontal.circle")
+            if FeatureFlags.isEnabled(FeatureFlags.socialFeatures) {
+                Section("Debug") {
+                    Button {
+                        Haptics.selection()
+                        showFirebaseDebug = true
+                    } label: {
+                        FeatureTitleLabel("Check Firebase Connections", systemImage: "bolt.horizontal.circle", flag: FeatureFlags.firebaseDiagnostics)
+                    }
                 }
             }
         }

@@ -249,18 +249,20 @@ struct HomeView: View {
         .navigationTitle("Home")
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
-                Button {
-                    Haptics.selection()
-                    openSocial?(.hub)
-                } label: {
-                    Image(systemName: "person.2.fill")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(AppTheme.primaryText)
-                        .frame(width: 44, height: 44)
-                        .liquidGlass(in: Circle(), interactive: true)
+                if FeatureFlags.isEnabled(FeatureFlags.socialFeatures) {
+                    Button {
+                        Haptics.selection()
+                        openSocial?(.hub)
+                    } label: {
+                        Image(systemName: "person.2.fill")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(AppTheme.primaryText)
+                            .frame(width: 44, height: 44)
+                            .liquidGlass(in: Circle(), interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Social")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Social")
 
                 Button {
                     openSettings?()

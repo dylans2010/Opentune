@@ -220,3 +220,32 @@
   video in imported files. MusicKit exposes no public motion-artwork property in the current SDK, so there is no
   Apple Music provider. `MotionArtworkView` pauses when covered (`.motionArtworkCovered`), for Reduce Motion, Low Power
   Mode and thermal pressure; the system Now Playing entry uses `MPMediaItemAnimatedArtwork` (1x1 key).
+
+## Feature flags
+
+- Every feature flag lives in one place: `OpenTune/CloudShared/FeatureFlagsList.plist`, shared by
+  the iOS and macOS targets. `OpenTune/CloudShared/FeatureFlags.swift` is the only code that reads
+  it; features ask `FeatureFlags.isEnabled(_:)` and never read the plist or `UserDefaults` directly.
+- The plist is the complete, current registry of every system and feature in the app (81 flags).
+  Each identifier **always** ends in `isEnabled` and maps to a dictionary:
+  - `IsEnabled` (Boolean): `true` turns the feature on, `false` turns it off.
+  - `DevelopmentPhase` (String): `Internal`, `Beta` or `Production`.
+  - `SupportedPlatform` (String): `iOS`, `macOS` or `Both`.
+- Platform enforcement is built in: `FeatureFlags.isEnabled(_:)` returns `false` when the flag's
+  `SupportedPlatform` does not match the running app. An `iOS` flag can never switch anything on
+  in the macOS build, and vice versa. Use `FeatureFlags.isSupportedOnThisPlatform(_:)` when the
+  UI needs to know whether a feature exists at all on this platform.
+- Missing keys or entries without the `isEnabled` suffix are off, and an unknown phase reports
+  `Internal`, so a malformed plist can never enable or promote a feature by accident.
+- Adding a flag:
+  1. Add a dictionary entry to `FeatureFlagsList.plist` (e.g. `com.OpenTunes.Example.isEnabled`
+     with `IsEnabled` true, `DevelopmentPhase` `Production`, `SupportedPlatform` `Both`).
+  2. Add a matching `static let example = "com.OpenTunes.Example.isEnabled"` to `FeatureFlags`.
+  3. Gate the feature with `if FeatureFlags.isEnabled(FeatureFlags.example) { … }`.
+- Phase badges: `PhaseFeatureStateBadge` (`OpenTune/OpenTune/Views/Components/PhaseFeatureStateBadge.swift`)
+  shows a red **Internal** or yellow **Beta** capsule next to a feature's name; `Production` shows
+  nothing. Use `FeatureTitleLabel("Name", systemImage: "…", flag: FeatureFlags.example)` for
+  Settings-style rows, or place `PhaseFeatureStateBadge(FeatureFlags.example)` in an `HStack`
+  beside a feature title. The badge derives its phase from the plist, never from a local switch.
+- Flags are read once at launch; changing the plist requires a rebuild (or editing the bundled
+  copy). Do not add a runtime toggle UI unless asked.

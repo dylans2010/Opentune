@@ -632,43 +632,45 @@ struct PlayerView: View {
                     Label("Audio & Device", systemImage: "waveform")
                 }
 
-                Menu {
-                    Button {
-                        if let active = socialCenter.activeSharedSession {
-                            activeSheet = .social(.sharedPlaylistSession(id: active.id))
-                        } else {
-                            activeSheet = .social(.sharedPlaylists)
-                        }
-                    } label: {
-                        Label(
-                            socialCenter.activeSharedSession != nil ? "Open Shared Playlist" : "Start Shared Playlists",
-                            systemImage: "waveform.badge.plus"
-                        )
-                    }
-                    Button {
-                        Task {
-                            let activity = OpenTuneListeningActivity(
-                                title: player.current?.title ?? "OpenTune Listening Session",
-                                subtitle: player.current?.artist,
-                                initialTrack: player.current?.toSocialTrackRef()
+                if FeatureFlags.isEnabled(FeatureFlags.socialFeatures) {
+                    Menu {
+                        Button {
+                            if let active = socialCenter.activeSharedSession {
+                                activeSheet = .social(.sharedPlaylistSession(id: active.id))
+                            } else {
+                                activeSheet = .social(.sharedPlaylists)
+                            }
+                        } label: {
+                            Label(
+                                socialCenter.activeSharedSession != nil ? "Open Shared Playlist" : "Start Shared Playlists",
+                                systemImage: "waveform.badge.plus"
                             )
-                            _ = try? await socialCenter.ecosystem.sharePlayService.activate(activity: activity)
+                        }
+                        Button {
+                            Task {
+                                let activity = OpenTuneListeningActivity(
+                                    title: player.current?.title ?? "OpenTune Listening Session",
+                                    subtitle: player.current?.artist,
+                                    initialTrack: player.current?.toSocialTrackRef()
+                                )
+                                _ = try? await socialCenter.ecosystem.sharePlayService.activate(activity: activity)
+                            }
+                        } label: {
+                            Label("SharePlay", systemImage: "shareplay")
+                        }
+                        Button {
+                            activeSheet = .social(.musicDrop)
+                        } label: {
+                            Label("Music Drop", systemImage: "dot.radiowaves.left.and.right")
+                        }
+                        if let song = player.current, let shareURL = shareURL(for: song) {
+                            ShareLink(item: shareURL, subject: Text(song.title), message: Text(verbatim: "\(song.title) — \(song.artist)")) {
+                                Label("Share Song", systemImage: "square.and.arrow.up")
+                            }
                         }
                     } label: {
-                        Label("SharePlay", systemImage: "shareplay")
+                        Label("Social", systemImage: "person.2.fill")
                     }
-                    Button {
-                        activeSheet = .social(.musicDrop)
-                    } label: {
-                        Label("Music Drop", systemImage: "dot.radiowaves.left.and.right")
-                    }
-                    if let song = player.current, let shareURL = shareURL(for: song) {
-                        ShareLink(item: shareURL, subject: Text(song.title), message: Text(verbatim: "\(song.title) — \(song.artist)")) {
-                            Label("Share Song", systemImage: "square.and.arrow.up")
-                        }
-                    }
-                } label: {
-                    Label("Social", systemImage: "person.2.fill")
                 }
 
                 Menu {
