@@ -4,7 +4,7 @@
 // per Auth0 subject. Concurrent first sign-ins race inside a Firestore
 // transaction, so two devices can never create two accounts.
 
-const { auth, db } = require("./admin");
+const { admin, auth, db } = require("./admin");
 const { iso, newOpenTunesUserID, normalizedEmail, safeName } = require("./util");
 
 function accountProfileJSON(accountID, data) {
@@ -17,6 +17,33 @@ function accountProfileJSON(accountID, data) {
     displayName: data.displayName || null,
     createdAt: iso(data.createdAt || Date.now()),
   };
+}
+
+/// Creates the public social profile document (`users/{firebaseUID}`) the first time an
+/// account is resolved, so social features and the Firebase diagnostic never depend on the
+/// app's onboarding form having run. An existing profile is never overwritten.
+async function ensureFirebaseProfile({ firebaseUID, displayName, email }) {
+  if (typeof firebaseUID !== "string" || firebaseUID.length === 0) return false;
+  const ref = db().doc(`users/${firebaseUID}`);
+  const snapshot = await ref.get();
+  if (snapshot.exists) return false;
+
+  const fallback = String(email || "").split("@")[0];
+  const name = (safeName(displayName, 80) || safeName(fallback, 80) || "OpenTunes Listener");
+  const now = admin.firestore.FieldValue.serverTimestamp();
+  await ref.set({
+    id: firebaseUID,
+    displayName: name,
+    profileVisibility: "friendsOnly",
+    listeningVisibility: "friendsOnly",
+    messagingPreference: "friendsOnly",
+    friendshipPreference: "everyone",
+    accountStatus: "active",
+    createdAt: now,
+    updatedAt: now,
+    schemaVersion: 1,
+  });
+  return true;
 }
 
 async function accountByID(accountID) {
@@ -162,6 +189,7 @@ module.exports = {
   accountByID,
   accountProfileJSON,
   deleteAccountData,
+  ensureFirebaseProfile,
   linkVerifiedIdentity,
   resolveOrCreateAccount,
   updateAccountContact,

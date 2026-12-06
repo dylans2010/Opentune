@@ -27,6 +27,7 @@ const {
 const {
   accountProfileJSON,
   deleteAccountData,
+  ensureFirebaseProfile,
   linkVerifiedIdentity,
   resolveOrCreateAccount,
   updateAccountContact,
@@ -327,6 +328,11 @@ async function handleBootstrap(req, res) {
     firebaseUID,
   });
   const { accountID, account } = resolved;
+  await ensureFirebaseProfile({
+    firebaseUID,
+    displayName: payload.name || payload.nickname,
+    email: payload.email,
+  }).catch(() => {});
   await updateAccountContact(accountID, {
     email: payload.email,
     emailVerified: payload.email_verified === true,
@@ -487,6 +493,11 @@ async function handleFirebaseToken(req, res) {
     displayName: payload.name || payload.nickname,
     firebaseUID,
   });
+  await ensureFirebaseProfile({
+    firebaseUID,
+    displayName: payload.name || payload.nickname,
+    email: payload.email,
+  }).catch(() => {});
   const customToken = await firebaseAuth().createCustomToken(firebaseUID, {
     openTunesUserID: accountID,
   });

@@ -97,6 +97,17 @@ service cloud.firestore {
     //     Fields: blockedUserID (optional), createdAt (timestamp)
     //     Read/Create/Delete by userID only (blockedUserID != userID); Update denied.
     //
+    // 13. Collection: sharedPlaylists/{playlistID}
+    //     Fields: id, ownerUserId, title, description (optional), artworkURL (optional),
+    //             visibility ('public' | 'friendsOnly' | 'unlisted' | 'private'),
+    //             tracks (list <= 1000), followerIds (list <= 5000), activeShareToken (optional),
+    //             shareTokenExpiresAt (optional), createdAt, updatedAt, schemaVersion
+    //     Subcollection: shareTokens/{token}: token, playlistId, createdByUserId, createdAt,
+    //                    expiresAt (optional), isRevoked, schemaVersion
+    //     Owner creates/edits/deletes; any signed-in listener may add or remove only their own
+    //     id in followerIds; public/unlisted readable by any signed-in listener, friends-only
+    //     by friends and followers.
+    //
     // ===============================================================
 
     // ===============================================================
@@ -641,6 +652,50 @@ service cloud.firestore {
         hasRequiredFields(data, ['createdAt']) &&
         (!('blockedUserID' in data) || data.blockedUserID == blockedUserID) &&
         data.createdAt is timestamp;
+    }
+
+    // Shared playlist published by a listener (``sharedPlaylists/{playlistID}``).
+    function isValidSharedPlaylist(data, playlistID) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'ownerUserId', 'sourceLocalPlaylistId', 'title', 'description',
+          'artworkURL', 'visibility', 'tracks', 'followerIds', 'activeShareToken',
+          'shareTokenExpiresAt', 'createdAt', 'updatedAt', 'schemaVersion'
+        ]) &&
+        hasRequiredFields(data, [
+          'id', 'ownerUserId', 'title', 'visibility', 'tracks', 'followerIds',
+          'createdAt', 'updatedAt', 'schemaVersion'
+        ]) &&
+        data.id == playlistID &&
+        validUid(data.ownerUserId) &&
+        validOptionalString(data, 'sourceLocalPlaylistId', 1, 200) &&
+        validString(data.title, 1, 200) &&
+        validOptionalString(data, 'description', 0, 2000) &&
+        validOptionalUrl(data, 'artworkURL', 2048) &&
+        data.visibility in ['public', 'friendsOnly', 'unlisted', 'private'] &&
+        data.tracks is list && data.tracks.size() <= 1000 &&
+        data.followerIds is list && data.followerIds.size() <= 5000 &&
+        validOptionalString(data, 'activeShareToken', 1, 256) &&
+        validOptionalTimestamp(data, 'shareTokenExpiresAt') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        validSchemaVersion(data);
+    }
+
+    // Opaque share token stored below a shared playlist (``shareTokens/{token}``).
+    function isValidSharedPlaylistToken(data, tokenID) {
+      return hasOnlyAllowedFields(data, [
+          'token', 'playlistId', 'createdByUserId', 'createdAt', 'expiresAt',
+          'isRevoked', 'schemaVersion'
+        ]) &&
+        hasRequiredFields(data, ['token', 'playlistId', 'createdByUserId', 'createdAt', 'isRevoked']) &&
+        data.token == tokenID &&
+        validString(data.token, 1, 256) &&
+        validString(data.playlistId, 1, 128) &&
+        validUid(data.createdByUserId) &&
+        data.createdAt is timestamp &&
+        validOptionalTimestamp(data, 'expiresAt') &&
+        data.isRevoked is bool &&
+        validOptionalSchemaVersion(data);
     }
 
     // ===============================================================
@@ -1291,6 +1346,74 @@ service cloud.firestore {
 
     match /_diagnostics/{uid} {
       allow read, create, update, delete: if isAuthenticated() && request.auth.uid == uid;
+    }
+
+    // ===============================================================
+    // 15b. Shared Playlists (Owner-Managed, Link-Readable)
+    // ===============================================================
+    // A published playlist belongs to the listener who shared it. The owner creates,
+    // edits, changes visibility and issues or revokes share tokens. Anyone signed in may
+    // read a public or unlisted playlist (unlisted ids are unguessable and the app still
+    // requires a valid token), a friend may read a friends-only one, and a follower may
+    // always read what they follow. A non-owner can only add or remove their own id in
+    // followerIds - no other field is writable by them.
+
+    match /sharedPlaylists/{playlistID} {
+      allow get: if isNonAnonymous() && (
+        resource.data.ownerUserId == request.auth.uid ||
+        request.auth.uid in resource.data.followerIds ||
+        resource.data.visibility in ['public', 'unlisted'] ||
+        (resource.data.visibility == 'friendsOnly' &&
+         areFriends(resource.data.ownerUserId, request.auth.uid))
+      );
+
+      // Only the queries the app makes: playlists I own, and playlists I follow.
+      allow list: if isNonAnonymous() && (
+        resource.data.ownerUserId == request.auth.uid ||
+        request.auth.uid in resource.data.followerIds ||
+        resource.data.visibility in ['public', 'unlisted']
+      );
+
+      allow create: if isNonAnonymous() &&
+        isValidSharedPlaylist(request.resource.data, playlistID) &&
+        request.resource.data.ownerUserId == request.auth.uid &&
+        request.resource.data.followerIds.size() == 0;
+
+      allow update: if isNonAnonymous() && (
+        (resource.data.ownerUserId == request.auth.uid &&
+         isValidSharedPlaylist(request.resource.data, playlistID) &&
+         areImmutableFieldsUnchanged(['id', 'ownerUserId', 'createdAt'])) ||
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followerIds']) &&
+         request.resource.data.followerIds is list &&
+         request.resource.data.followerIds.size() <= 5000 &&
+         (request.resource.data.followerIds.toSet()
+            .difference(resource.data.followerIds.toSet())
+            .hasOnly([request.auth.uid]) ||
+          resource.data.followerIds.toSet()
+            .difference(request.resource.data.followerIds.toSet())
+            .hasOnly([request.auth.uid])))
+      );
+
+      allow delete: if isNonAnonymous() &&
+        resource.data.ownerUserId == request.auth.uid;
+
+      match /shareTokens/{tokenID} {
+        // Anyone signed in may resolve a token they hold; only the owner may list them.
+        allow get: if isNonAnonymous();
+
+        allow create: if isNonAnonymous() &&
+          isValidSharedPlaylistToken(request.resource.data, tokenID) &&
+          exists(/databases/$(database)/documents/sharedPlaylists/$(playlistID)) &&
+          get(/databases/$(database)/documents/sharedPlaylists/$(playlistID)).data.ownerUserId == request.auth.uid &&
+          request.resource.data.createdByUserId == request.auth.uid;
+
+        allow update: if isNonAnonymous() &&
+          isValidSharedPlaylistToken(request.resource.data, tokenID) &&
+          areImmutableFieldsUnchanged(['token', 'playlistId', 'createdByUserId', 'createdAt']) &&
+          get(/databases/$(database)/documents/sharedPlaylists/$(playlistID)).data.ownerUserId == request.auth.uid;
+
+        allow delete: if false;
+      }
     }
 
     // ===============================================================
