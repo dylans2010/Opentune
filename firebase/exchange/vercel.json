@@ -3,6 +3,9 @@
   "functions": {
     "api/exchange.js": {
       "maxDuration": 15
+    },
+    "api/[...route].js": {
+      "maxDuration": 30
     }
   }
 }

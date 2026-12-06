@@ -275,6 +275,20 @@ final class MacLibrary: ObservableObject {
         return LibraryDocument(snapshot: snap)
     }
 
+    // MARK: - Account sync
+
+    func applyCloudPlaylist(_ playlist: LocalPlaylist) {
+        if store.upsertCloudPlaylist(playlist) {
+            refresh()
+        }
+    }
+
+    func applyCloudPlaylistDeletion(_ id: String) {
+        guard store.snapshot().playlists.contains(where: { $0.id == id }) else { return }
+        store.deletePlaylist(id)
+        refresh()
+    }
+
     func applyMergedLibraryDocument(_ merged: LibraryDocument) {
         let songsById = Dictionary(merged.songs.map { ($0.videoId, $0) }, uniquingKeysWith: { first, _ in first })
         let existingPlaylists = store.snapshot().playlists

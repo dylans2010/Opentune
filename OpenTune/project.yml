@@ -15,6 +15,8 @@ packages:
     path: OpenSocialKit
   OpenAuthKit:
     path: OpenAuthKit
+  OpenTunesCloudKit:
+    path: OpenTunesCloudKit
   GlassIntroKit:
     url: https://github.com/Jiaxu-Li/GlassIntroKit
     from: "0.2.0"
@@ -60,11 +62,13 @@ targets:
           - Info.plist
           - OpenTune.entitlements
       - path: Shared
+      - path: CloudShared
     dependencies:
       - package: OpenTuneCore
       - package: RecommendationKit
       - package: OpenSocialKit
       - package: OpenAuthKit
+      - package: OpenTunesCloudKit
       - package: GlassIntroKit
       - package: OpenShareSDK
         product: OpenShare
@@ -206,11 +210,13 @@ targets:
         excludes:
           - Info.plist
           - OpenTuneMac.entitlements
+      - path: CloudShared
     dependencies:
       - package: OpenTuneCore
       - package: RecommendationKit
       - package: OpenSocialKit
       - package: OpenAuthKit
+      - package: OpenTunesCloudKit
       - package: OpenShareSDK
         product: OpenShare
       - package: OpenShareSDK

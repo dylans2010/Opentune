@@ -400,6 +400,25 @@ public final class LibraryStore: @unchecked Sendable {
         }
     }
 
+    /// Applies a playlist received from account sync. The newer `updatedAt`
+    /// wins, so a remote copy never overwrites a local edit made after it.
+    @discardableResult
+    public func upsertCloudPlaylist(_ playlist: LocalPlaylist) -> Bool {
+        queue.sync {
+            if let index = doc.playlists.firstIndex(where: { $0.id == playlist.id }) {
+                guard playlist.updatedAt > doc.playlists[index].updatedAt else { return false }
+                doc.playlists[index] = playlist
+            } else {
+                doc.playlists.insert(playlist, at: 0)
+            }
+            for song in playlist.songs {
+                recordAddedIfNeeded(song.videoId, at: playlist.updatedAt)
+            }
+            save()
+            return true
+        }
+    }
+
     @discardableResult
     public func addToPlaylist(_ id: String, _ song: Song) -> Bool {
         queue.sync {

@@ -32,6 +32,8 @@ enum SettingsDestination: Hashable {
     case openShareMerge
     case backupRestore
     case deviceSync
+    case cloudSync
+    case manageDevices
     case checkForUpdates
     case feedback
     case social
@@ -140,6 +142,12 @@ struct AppearanceView: View {
                 NavigationLink(value: SettingsDestination.deviceSync) {
                     Label("Device Sync", systemImage: "laptopcomputer.and.iphone")
                 }
+                NavigationLink(value: SettingsDestination.cloudSync) {
+                    Label("Account Sync", systemImage: "icloud")
+                }
+                NavigationLink(value: SettingsDestination.manageDevices) {
+                    Label("Manage Devices", systemImage: "desktopcomputer")
+                }
             }
 
             Section("Data") {
@@ -188,6 +196,7 @@ struct AppearanceView: View {
 
 struct SettingsDestinationView: View {
     @EnvironmentObject private var openShare: OpenShareCenter
+    @EnvironmentObject private var cloud: CloudAccountServices
     let destination: SettingsDestination
 
     var body: some View {
@@ -219,6 +228,8 @@ struct SettingsDestinationView: View {
         case .openShareMerge: OpenShareMergeView(configuration: openShare.configuration)
         case .backupRestore: BackupRestoreView()
         case .deviceSync: DeviceSyncView()
+        case .cloudSync: CloudAccountSettingsView(services: cloud)
+        case .manageDevices: ManageDevicesDestinationView(services: cloud)
         case .checkForUpdates: CheckForUpdatesView()
         case .feedback: FeedbackView()
         case .social: SocialSettingsView()

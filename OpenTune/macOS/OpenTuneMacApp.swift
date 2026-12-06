@@ -10,6 +10,8 @@ struct OpenTuneMacApp: App {
     @StateObject private var settings: MacSettingsStore
     @StateObject private var syncManager: MacLocalSyncManager
     @StateObject private var socialCenter: MacSocialCenter
+    @StateObject private var cloudServices: CloudAccountServices
+    private let playlistSync: MacCloudPlaylistSync
 
     init() {
         let settingsStore = MacSettingsStore()
@@ -26,6 +28,9 @@ struct OpenTuneMacApp: App {
             syncManager: syncStore
         )
 
+        let cloud = CloudAccountServices(platform: .macOS)
+        _cloudServices = StateObject(wrappedValue: cloud)
+        playlistSync = MacCloudPlaylistSync(library: libraryStore, services: cloud)
         _settings = StateObject(wrappedValue: settingsStore)
         _library = StateObject(wrappedValue: libraryStore)
         _player = StateObject(wrappedValue: playerStore)
@@ -43,6 +48,7 @@ struct OpenTuneMacApp: App {
                 .environmentObject(settings)
                 .environmentObject(syncManager)
                 .environmentObject(socialCenter)
+                .environmentObject(cloudServices)
                 .preferredColorScheme(settings.preferredColorScheme)
                 .onAppear {
                     syncManager.start()
@@ -61,6 +67,15 @@ struct OpenTuneMacApp: App {
                     // token exchange and Firestore never run against an unconfigured app.
                     await socialCenter.start()
                     await authManager.restoreSession()
+                    let cloud = cloudServices
+                    let playlistSync = self.playlistSync
+                    let libraryStore = self.library
+                    await cloud.attach(
+                        authManager: authManager,
+                        firebaseToken: { try await social.ecosystem.authService.freshIDToken() },
+                        applier: MacPlaylistChangeApplier(library: libraryStore),
+                        capture: { try await playlistSync.capture() }
+                    )
                 }
                 .onOpenURL { url in
                     socialCenter.handleOpenURL(url)
@@ -117,6 +132,7 @@ struct OpenTuneMacApp: App {
                 .environmentObject(settings)
                 .environmentObject(syncManager)
                 .environmentObject(socialCenter)
+                .environmentObject(cloudServices)
                 .preferredColorScheme(settings.preferredColorScheme)
         }
     }

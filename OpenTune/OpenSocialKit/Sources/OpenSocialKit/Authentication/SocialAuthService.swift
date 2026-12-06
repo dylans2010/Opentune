@@ -195,6 +195,23 @@ public final class SocialAuthService: ObservableObject {
         return try await signInWithCustomToken(customToken)
     }
 
+    /// Returns a Firebase ID token for the signed-in user, refreshing it when
+    /// needed. Used by account sync as the Firebase credential.
+    public func freshIDToken(forceRefresh: Bool = false) async throws -> String {
+        guard let auth = try? bootstrap.auth(), let user = auth.currentUser else {
+            throw SocialError.unauthenticated
+        }
+        return try await withCheckedThrowingContinuation { continuation in
+            user.getIDTokenForcingRefresh(forceRefresh) { token, error in
+                if let token, !token.isEmpty {
+                    continuation.resume(returning: token)
+                } else {
+                    continuation.resume(throwing: error.map { self.mapAuthError($0) } ?? SocialError.unauthenticated)
+                }
+            }
+        }
+    }
+
     /// Calls the Auth0 token exchange endpoint and returns the minted Firebase custom token.
     ///
     /// The endpoint is an ordinary HTTPS function (Vercel), not a Firebase callable, so the

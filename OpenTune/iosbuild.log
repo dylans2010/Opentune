@@ -1,0 +1,140 @@
+Command line invocation:
+    /Applications/Xcode-beta.app/Contents/Developer/usr/bin/xcodebuild -project OpenTune.xcodeproj -scheme OpenTune -destination platform=iOS,id=00008150-001A39AE2293401C -derivedDataPath /tmp/opentune-ios-dev -allowProvisioningUpdates build
+
+Resolve Package Graph
+
+Fetching from https://github.com/google/app-check.git (cached)
+
+Fetching from https://github.com/google/GoogleUtilities.git (cached)
+
+Fetching from https://github.com/firebase/firebase-ios-sdk.git (cached)
+
+Fetching from https://github.com/weichsel/ZIPFoundation.git (cached)
+
+Fetching from https://github.com/auth0/Auth0.swift.git (cached)
+
+Fetching from https://github.com/google/interop-ios-for-google-sdks.git (cached)
+
+Fetching from https://github.com/firebase/nanopb.git (cached)
+
+Fetching from https://github.com/firebase/leveldb.git (cached)
+
+Fetching from https://github.com/googleads/google-ads-on-device-conversion-ios-sdk (cached)
+
+Fetching from https://github.com/google/gtm-session-fetcher.git (cached)
+
+Fetching from https://github.com/google/GoogleAppMeasurement.git (cached)
+
+Fetching from https://github.com/google/grpc-binary.git (cached)
+
+Fetching from https://github.com/google/abseil-cpp-binary.git (cached)
+
+Fetching from https://github.com/google/promises.git (cached)
+
+Fetching from https://github.com/auth0/SimpleKeychain.git (cached)
+
+Fetching from https://github.com/auth0/JWTDecode.swift.git (cached)
+
+Fetching from https://github.com/google/GoogleDataTransport.git (cached)
+
+Fetching from https://github.com/Jiaxu-Li/GlassIntroKit (cached)
+
+Creating working copy of package ‘GoogleDataTransport’
+
+Checking out 10.1.1 of package ‘GoogleDataTransport’
+
+Creating working copy of package ‘leveldb’
+
+Checking out 1.22.5 of package ‘leveldb’
+
+Creating working copy of package ‘google-ads-on-device-conversion-ios-sdk’
+
+Checking out 3.7.0 of package ‘google-ads-on-device-conversion-ios-sdk’
+
+Creating working copy of package ‘Auth0.swift’
+
+Checking out 2.25.0 of package ‘Auth0.swift’
+
+Creating working copy of package ‘GoogleUtilities’
+
+Checking out 8.1.6 of package ‘GoogleUtilities’
+
+Creating working copy of package ‘nanopb’
+
+Checking out 2.30910.1 of package ‘nanopb’
+
+Creating working copy of package ‘SimpleKeychain’
+
+Checking out 1.3.0 of package ‘SimpleKeychain’
+
+Creating working copy of package ‘GoogleAppMeasurement’
+
+Checking out 12.19.2 of package ‘GoogleAppMeasurement’
+
+Creating working copy of package ‘app-check’
+
+Checking out 11.3.2 of package ‘app-check’
+
+Creating working copy of package ‘GlassIntroKit’
+
+Checking out 0.2.0 of package ‘GlassIntroKit’
+
+Creating working copy of package ‘gtm-session-fetcher’
+
+Checking out 5.3.1 of package ‘gtm-session-fetcher’
+
+Creating working copy of package ‘abseil-cpp-binary’
+
+Checking out 1.2024072200.0 of package ‘abseil-cpp-binary’
+
+Creating working copy of package ‘promises’
+
+Checking out 2.4.1 of package ‘promises’
+
+Creating working copy of package ‘ZIPFoundation’
+
+Checking out 0.9.21 of package ‘ZIPFoundation’
+
+Creating working copy of package ‘interop-ios-for-google-sdks’
+
+Checking out 101.0.0 of package ‘interop-ios-for-google-sdks’
+
+Creating working copy of package ‘JWTDecode.swift’
+
+Checking out 3.3.0 of package ‘JWTDecode.swift’
+
+Creating working copy of package ‘grpc-binary’
+
+Checking out 1.69.1 of package ‘grpc-binary’
+
+Creating working copy of package ‘firebase-ios-sdk’
+
+Checking out 12.19.3 of package ‘firebase-ios-sdk’
+
+“meta” couldn’t be copied to “Headers” because there isn’t enough space.“dh.c.inc” couldn’t be copied to “dh” because there isn’t enough space.failed extracting 'https://dl.google.com/firebase/ios/bin/grpc/1.69.1/rc0/grpcpp.zip' which is required by binary target 'grpcpp': 
+/private/tmp/opentune-ios-dev/SourcePackages/artifacts/extract/grpc-binary/grpcpp/FE99BF3C-43CF-429F-8077-4EDB43BC2168/grpcpp.xcframework/macos-arm64_x86_64/grpcpp.framework/Versions/A/PrivateHeaders/src/core/util/no_destruct.h:  write error (disk full?).  Continue? (y/n/^C) fchmod (file attributes) error: Bad file descriptor
+ (warning) cannot set modif./access times
+          No such file or directory
+warning:  /private/tmp/opentune-ios-dev/SourcePackages/artifacts/extract/grpc-binary/grpcpp/FE99BF3C-43CF-429F-8077-4EDB43BC2168/grpcpp.xcframework/macos-arm64_x86_64/grpcpp.framework/Versions/A/PrivateHeaders/src/core/util/no_destruct.h is probably truncated
+downloaded archive of binary target 'openssl_grpc' from 'https://dl.google.com/firebase/ios/bin/grpc/1.69.1/rc0/openssl_grpc.zip' does not contain a binary artifact.downloaded archive of binary target 'absl' from 'https://dl.google.com/firebase/ios/bin/abseil/1.2024072200.0/rc0/absl.zip' does not contain a binary artifact.You can’t save the file “workspace-state.json” because the volume “MAC_OSX” is out of space.fatalError
+Resolved source packages:
+  OpenShareSDK: (null)
+  OpenTunesCloudKit: (null)
+  OpenAuthKit: (null)
+  OpenSocialKit: (null)
+  RecommendationKit: (null)
+  OpenTuneCore: (null)
+
+2026-12-06 01:01:07.869 xcodebuild[15946:1726956] Writing error result bundle to /var/folders/fs/l20mkxqd2y9gnsn85kmp32lm0000gn/T/ResultBundle_2026-06-12_01-01-0007.xcresult
+Failed saving result bundle for error: You can’t save the file “ResultBundle_2026-06-12_01-01-0007.xcresult” because the volume “MAC_OSX” is out of space.
+xcodebuild: error: Could not resolve package dependencies:
+  “meta” couldn’t be copied to “Headers” because there isn’t enough space.
+  “dh.c.inc” couldn’t be copied to “dh” because there isn’t enough space.
+  failed extracting 'https://dl.google.com/firebase/ios/bin/firestore/12.19.3/rc0/FirebaseFirestoreInternal.zip' which is required by binary target 'FirebaseFirestoreInternal':
+  failed extracting 'https://dl.google.com/firebase/ios/bin/grpc/1.69.1/rc0/grpc.zip' which is required by binary target 'grpc':
+  failed extracting 'https://dl.google.com/firebase/ios/bin/grpc/1.69.1/rc0/grpcpp.zip' which is required by binary target 'grpcpp':
+  downloaded archive of binary target 'openssl_grpc' from 'https://dl.google.com/firebase/ios/bin/grpc/1.69.1/rc0/openssl_grpc.zip' does not contain a binary artifact.
+  downloaded archive of binary target 'absl' from 'https://dl.google.com/firebase/ios/bin/abseil/1.2024072200.0/rc0/absl.zip' does not contain a binary artifact.
+  You can’t save the file “workspace-state.json” because the volume “MAC_OSX” is out of space.
+  fatalError
+

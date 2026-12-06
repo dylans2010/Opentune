@@ -22,6 +22,10 @@ struct OpenTuneApp: App {
     @StateObject private var localSync = LocalSyncManager()
     @StateObject private var socialCenter: SocialCenter
     @StateObject private var authManager = OpenAuthManager()
+    @StateObject private var cloudServices: CloudAccountServices
+    private let playlistSync: CloudPlaylistSync
+    private let playbackSync: CloudPlaybackSync
+    private let listeningSync: CloudListeningSync
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -42,6 +46,11 @@ struct OpenTuneApp: App {
         _playlistSuggestions = StateObject(wrappedValue: suggestions)
         let social = SocialCenter(library: library, player: player)
         _socialCenter = StateObject(wrappedValue: social)
+        let cloud = CloudAccountServices(platform: .iOS)
+        _cloudServices = StateObject(wrappedValue: cloud)
+        playlistSync = CloudPlaylistSync(library: library, services: cloud)
+        playbackSync = CloudPlaybackSync(player: player, services: cloud)
+        listeningSync = CloudListeningSync(services: cloud)
         OpenTuneAppDelegate.onAPNsDeviceToken = { [weak social] token in
             social?.registerAPNsDeviceToken(token)
         }
@@ -78,6 +87,7 @@ struct OpenTuneApp: App {
                 .environmentObject(localSync)
                 .environmentObject(socialCenter)
                 .environmentObject(authManager)
+                .environmentObject(cloudServices)
                 .modifier(AppAccentTint())
                 .onOpenURL { url in
                     if socialCenter.handle(url: url) {
@@ -110,6 +120,22 @@ struct OpenTuneApp: App {
                     }
                     await socialCenter.start(localSync: localSync)
                     await authManager.restoreSession()
+                    let cloud = cloudServices
+                    let playlistSync = self.playlistSync
+                    let playbackSync = self.playbackSync
+                    let listeningSync = self.listeningSync
+                    cloud.onReady = {
+                        playbackSync.start()
+                        listeningSync.start()
+                    }
+                    playbackSync.start()
+                    listeningSync.start()
+                    await cloud.attach(
+                        authManager: authManager,
+                        firebaseToken: { try await social.ecosystem.authService.freshIDToken() },
+                        applier: PlaylistChangeApplier(library: library),
+                        capture: { try await playlistSync.capture() }
+                    )
                     await PendingTransferPickup.consumeNext(openShare: openShare)
                     cacheManager.scheduleStartupWarmup(library: library, player: player)
                     SpotlightIndexer.shared.indexLibrary(library)
@@ -127,6 +153,7 @@ struct OpenTuneApp: App {
                         Task { await DownloadManager.primaryInstance()?.reconcileBackgroundSession() }
                         Task { await PendingTransferPickup.consumeNext(openShare: openShare) }
                         Task { await socialCenter.handleForeground() }
+                        Task { await cloudServices.handleForeground() }
                         LyricsTranslationManager.shared.resumePendingPreparationIfNeeded()
                     case .background:
                         // Save the live position FIRST: flushPersistence only
@@ -143,6 +170,7 @@ struct OpenTuneApp: App {
                         IntelligentDownloadCoordinator.shared.handleAppBackground()
                         openShare.scheduleBackgroundSync()
                         Task { await socialCenter.handleBackground() }
+                        Task { await cloudServices.handleBackground() }
                         DownloadManager.scheduleBackgroundRefresh()
                         scheduleLyricsBackgroundRefresh()
                         if LyricsTranslationManager.shared.preparationSnapshot().pending > 0 {

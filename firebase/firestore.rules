@@ -1264,7 +1264,35 @@ service cloud.firestore {
     }
 
     // ===============================================================
-    // 16. Default Deny Catch-All
+    // 16. OpenTunes Account Data (Server-Only)
+    // ===============================================================
+    // Permanent-account data, sync journals, devices, sessions and
+    // intelligence snapshots are read and written exclusively by the trusted
+    // Vercel API through the Admin SDK. No client may read another account's
+    // data by changing an identifier, because no client may read this subtree
+    // at all. The account owner still sees their data through the app, which
+    // calls authenticated, ownership-checked API routes.
+
+    match /accounts/{accountID}/{document=**} {
+      allow read, write: if false;
+    }
+
+    match /accounts/{accountID} {
+      allow read, write: if false;
+    }
+
+    // Auth0 subject -> permanent account mapping. Server-only.
+    match /auth0Subjects/{subject} {
+      allow read, write: if false;
+    }
+
+    // Firebase UID -> permanent account mapping. Server-only.
+    match /firebaseUIDs/{uid} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // 17. Default Deny Catch-All
     // ===============================================================
 
     match /{document=**} {

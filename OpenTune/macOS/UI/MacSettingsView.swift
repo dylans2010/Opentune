@@ -14,6 +14,7 @@ struct MacSettingsView: View {
         case appearance = "Appearance"
         case djVoice = "DJ Voice"
         case deviceSync = "Device Sync"
+        case cloudSync = "Cloud Sync"
         case openShare = "Open Share"
         case social = "Social"
 
@@ -25,6 +26,7 @@ struct MacSettingsView: View {
     @EnvironmentObject private var settings: MacSettingsStore
     @EnvironmentObject private var syncManager: MacLocalSyncManager
     @EnvironmentObject private var socialCenter: MacSocialCenter
+    @EnvironmentObject private var cloudServices: CloudAccountServices
 
     @State private var selectedTab: SettingsTab = .general
 
@@ -59,6 +61,12 @@ struct MacSettingsView: View {
                     Label("Device Sync", systemImage: "laptopcomputer.and.iphone")
                 }
                 .tag(SettingsTab.deviceSync)
+
+            CloudAccountSettingsView(services: cloudServices)
+                .tabItem {
+                    Label("Cloud Sync", systemImage: "icloud")
+                }
+                .tag(SettingsTab.cloudSync)
 
             MacOpenShareSettingsTab()
                 .tabItem {

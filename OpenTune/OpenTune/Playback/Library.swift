@@ -174,6 +174,22 @@ final class Library: ObservableObject {
         refresh()
     }
 
+    // MARK: - Account sync
+
+    /// Applies a playlist received from the account cloud. Newer `updatedAt`
+    /// wins, so an unseen remote copy never replaces a later local edit.
+    func applyCloudPlaylist(_ playlist: LocalPlaylist) {
+        if store.upsertCloudPlaylist(playlist) {
+            refresh()
+        }
+    }
+
+    /// Applies a playlist deletion confirmed by the server.
+    func applyCloudPlaylistDeletion(_ id: String) {
+        guard playlist(id) != nil else { return }
+        deletePlaylist(id)
+    }
+
     @discardableResult
     func duplicatePlaylist(_ id: String, newName: String? = nil) -> String? {
         let copyId = store.duplicatePlaylist(id, newName: newName)

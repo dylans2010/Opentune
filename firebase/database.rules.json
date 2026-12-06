@@ -165,6 +165,50 @@
       }
     },
 
+    "playback": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid",
+        "$deviceID": {
+          ".validate": "newData.hasChildren(['deviceID', 'sessionID', 'isPlaying', 'positionSeconds', 'revision', 'updatedAt']) && newData.child('deviceID').isString() && newData.child('sessionID').isString() && newData.child('isPlaying').isBoolean() && newData.child('positionSeconds').isNumber() && newData.child('positionSeconds').val() >= 0 && newData.child('revision').isNumber() && newData.child('revision').val() >= 0 && newData.child('updatedAt').isString()"
+        }
+      }
+    },
+
+    "playbackOwnership": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid",
+        ".validate": "newData.hasChildren(['deviceID', 'sessionID', 'epoch', 'updatedAt']) && newData.child('deviceID').isString() && newData.child('sessionID').isString() && newData.child('epoch').isNumber() && newData.child('updatedAt').isNumber()"
+      }
+    },
+
+    "remoteCommands": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": false,
+        "$deviceID": {
+          "$commandID": {
+            ".validate": "false"
+          }
+        }
+      }
+    },
+
+    "commandAcknowledgments": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": false
+      }
+    },
+
+    "handoffs": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": false
+      }
+    },
+
     "allowedReaders": {
       ".read": false,
       ".write": false
