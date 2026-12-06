@@ -16,3 +16,10 @@ xcuserdata/
 .DS_Store
 OpenTune/OpenTuneShare/Info.plist
 !OpenTune/OpenTuneShare/Info.plist
+
+# Firebase Functions & Emulator test artifacts
+firebase/functions/.env
+firebase/functions/node_modules/
+firebase/functions/lib/
+firebase/tests/node_modules/
+firebase/*-debug.log

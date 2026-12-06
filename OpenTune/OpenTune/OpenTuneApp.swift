@@ -1,4 +1,5 @@
 import CoreSpotlight
+import OpenAuthKit
 import OpenShare
 import OpenTuneCore
 import SwiftUI
@@ -19,6 +20,8 @@ struct OpenTuneApp: App {
     @StateObject private var cacheManager = GlobalCacheManager.shared
     @StateObject private var downloadObserver = DownloadProgressObserver.shared
     @StateObject private var localSync = LocalSyncManager()
+    @StateObject private var socialCenter: SocialCenter
+    @StateObject private var authManager = OpenAuthManager()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -37,6 +40,11 @@ struct OpenTuneApp: App {
         _openShare = StateObject(wrappedValue: OpenShareCenter(library: library))
         _haptics = StateObject(wrappedValue: MusicHapticsManager(player: player, library: library))
         _playlistSuggestions = StateObject(wrappedValue: suggestions)
+        let social = SocialCenter(library: library, player: player)
+        _socialCenter = StateObject(wrappedValue: social)
+        OpenTuneAppDelegate.onAPNsDeviceToken = { [weak social] token in
+            social?.registerAPNsDeviceToken(token)
+        }
         GlobalCacheManager.shared.playlistSuggestionStore = suggestions
         registerLyricsBackgroundRefresh(library: library)
         AppPlaybackBridge.shared.register(player: player, library: library)
@@ -68,8 +76,13 @@ struct OpenTuneApp: App {
                 .environmentObject(cacheManager)
                 .environmentObject(downloadObserver)
                 .environmentObject(localSync)
+                .environmentObject(socialCenter)
+                .environmentObject(authManager)
                 .modifier(AppAccentTint())
                 .onOpenURL { url in
+                    if socialCenter.handle(url: url) {
+                        return
+                    }
                     if url.scheme?.lowercased() == OpenTuneDeepLink.scheme {
                         AppPlaybackBridge.shared.handle(url: url)
                     } else if url.isFileURL {
@@ -86,6 +99,15 @@ struct OpenTuneApp: App {
                         openShareStorage: openShare.configuration.storage
                     )
                     await openShare.launch()
+                    await socialCenter.start(localSync: localSync)
+                    let social = socialCenter
+                    authManager.onFirebaseTokenExchange = { @MainActor idToken in
+                        _ = try await social.ecosystem.authService.signInWithAuth0IDToken(idToken)
+                    }
+                    authManager.onSignOutCleanup = { @MainActor in
+                        await social.ecosystem.handleLogout()
+                    }
+                    await authManager.restoreSession()
                     await PendingTransferPickup.consumeNext(openShare: openShare)
                     cacheManager.scheduleStartupWarmup(library: library, player: player)
                     SpotlightIndexer.shared.indexLibrary(library)
@@ -102,6 +124,7 @@ struct OpenTuneApp: App {
                         // job records (no-ops when nothing changed).
                         Task { await DownloadManager.primaryInstance()?.reconcileBackgroundSession() }
                         Task { await PendingTransferPickup.consumeNext(openShare: openShare) }
+                        Task { await socialCenter.handleForeground() }
                         LyricsTranslationManager.shared.resumePendingPreparationIfNeeded()
                     case .background:
                         // Save the live position FIRST: flushPersistence only
@@ -117,6 +140,7 @@ struct OpenTuneApp: App {
                         Task { await UserMusicRecommendationManager.shared.flush() }
                         IntelligentDownloadCoordinator.shared.handleAppBackground()
                         openShare.scheduleBackgroundSync()
+                        Task { await socialCenter.handleBackground() }
                         DownloadManager.scheduleBackgroundRefresh()
                         scheduleLyricsBackgroundRefresh()
                         if LyricsTranslationManager.shared.preparationSnapshot().pending > 0 {
@@ -167,6 +191,8 @@ private final class BackgroundSessionCompletionBox: @unchecked Sendable {
 }
 
 final class OpenTuneAppDelegate: NSObject, UIApplicationDelegate {
+    @MainActor static var onAPNsDeviceToken: ((Data) -> Void)?
+
     func application(
         _ application: UIApplication,
         handleEventsForBackgroundURLSession identifier: String,
@@ -175,6 +201,15 @@ final class OpenTuneAppDelegate: NSObject, UIApplicationDelegate {
         let box = BackgroundSessionCompletionBox(completionHandler)
         DownloadManager.handleBackgroundSessionEvents(identifier: identifier) {
             box.handler()
+        }
+    }
+
+    func application(
+        _ application: UIApplication,
+        didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+    ) {
+        Task { @MainActor in
+            Self.onAPNsDeviceToken?(deviceToken)
         }
     }
 }

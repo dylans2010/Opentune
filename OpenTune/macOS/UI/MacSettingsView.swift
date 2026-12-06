@@ -1,4 +1,5 @@
 import AppKit
+import OpenAuthKit
 import OpenShare
 import OpenShareApple
 import OpenShareCore
@@ -13,6 +14,7 @@ struct MacSettingsView: View {
         case djVoice = "DJ Voice"
         case deviceSync = "Device Sync"
         case openShare = "Open Share"
+        case social = "Social"
 
         var id: String { rawValue }
     }
@@ -21,6 +23,7 @@ struct MacSettingsView: View {
     @EnvironmentObject private var player: MacPlayer
     @EnvironmentObject private var settings: MacSettingsStore
     @EnvironmentObject private var syncManager: MacLocalSyncManager
+    @EnvironmentObject private var socialCenter: MacSocialCenter
 
     @State private var selectedTab: SettingsTab = .general
 
@@ -61,6 +64,12 @@ struct MacSettingsView: View {
                     Label("Open Share", systemImage: "arrow.left.arrow.right")
                 }
                 .tag(SettingsTab.openShare)
+
+            MacSocialSettingsView()
+                .tabItem {
+                    Label("Social", systemImage: "person.2")
+                }
+                .tag(SettingsTab.social)
         }
         .frame(width: 700, height: 540)
         .tint(MacTheme.accent)
@@ -83,6 +92,7 @@ struct MacSettingsView: View {
         case .appearance: selectedTab = .appearance
         case .deviceSync: selectedTab = .deviceSync
         case .openShare: selectedTab = .openShare
+        case .social: selectedTab = .social
         }
     }
 }
@@ -90,11 +100,49 @@ struct MacSettingsView: View {
 // MARK: - General
 
 private struct MacGeneralSettingsTab: View {
+    @EnvironmentObject private var authManager: OpenAuthManager
     @EnvironmentObject private var library: MacLibrary
     @EnvironmentObject private var syncManager: MacLocalSyncManager
 
+    @State private var showAccountBoard = false
+
     var body: some View {
         Form {
+            Section("OpenTunes Account") {
+                if let user = authManager.currentUser {
+                    LabeledContent("Name", value: user.displayName)
+                    if let email = user.email, !email.isEmpty {
+                        LabeledContent("Email", value: email)
+                    }
+                    HStack {
+                        Text("Signed in with OpenTunes Account.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Sign Out", role: .destructive) {
+                            Task {
+                                await authManager.signOut()
+                            }
+                        }
+                    }
+                } else {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Optional OpenTunes Account")
+                            Text("Sign in or create an account to use social features. Local listening works without an account.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Sign In or Create Account") {
+                            showAccountBoard = true
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(MacTheme.accent)
+                    }
+                }
+            }
+
             Section("Library") {
                 LabeledContent("Songs", value: "\(library.allLibrarySongs.count)")
                 LabeledContent("Playlists", value: "\(library.playlists.count)")
@@ -122,6 +170,9 @@ private struct MacGeneralSettingsTab: View {
             }
         }
         .formStyle(.grouped)
+        .sheet(isPresented: $showAccountBoard) {
+            OpenTuneAccountBoard()
+        }
     }
 }
 

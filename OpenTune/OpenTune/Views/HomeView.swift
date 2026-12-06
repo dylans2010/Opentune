@@ -19,6 +19,7 @@ struct HomeView: View {
     @AppStorage("discovery.personalizationEnabled") private var personalizationEnabled = true
     @Environment(\.openRoute) private var openRoute
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.openSocial) private var openSocial
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .subheadline) private var recentCardWidth: CGFloat = 150
 
@@ -247,7 +248,20 @@ struct HomeView: View {
         .artworkBackdrop(prominentArtworkURL)
         .navigationTitle("Home")
         .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
+            ToolbarItemGroup(placement: .navigationBarTrailing) {
+                Button {
+                    Haptics.selection()
+                    openSocial?(.hub)
+                } label: {
+                    Image(systemName: "person.2.fill")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(AppTheme.primaryText)
+                        .frame(width: 44, height: 44)
+                        .liquidGlass(in: Circle(), interactive: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Social")
+
                 Button {
                     openSettings?()
                 } label: {

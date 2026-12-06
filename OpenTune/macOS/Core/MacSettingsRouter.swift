@@ -11,6 +11,7 @@ enum MacSettingsDestination: String, CaseIterable, Identifiable {
     case appearance
     case deviceSync
     case openShare
+    case social
 
     var id: String { rawValue }
 
@@ -21,6 +22,7 @@ enum MacSettingsDestination: String, CaseIterable, Identifiable {
         case .appearance: return "Appearance"
         case .deviceSync: return "Device Sync"
         case .openShare: return "Open Share"
+        case .social: return "Social"
         }
     }
 }

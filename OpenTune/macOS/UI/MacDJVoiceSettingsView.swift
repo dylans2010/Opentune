@@ -43,7 +43,7 @@ struct MacDJVoiceSettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Section("Voice") {
+            Section {
                 Picker("Language", selection: $languageFilter) {
                     Text("All Languages").tag("")
                     ForEach(languages, id: \.self) { language in
@@ -61,6 +61,8 @@ struct MacDJVoiceSettingsView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+            } header: {
+                Text("Voice")
             } footer: {
                 if profile.engine != .appleSpeech {
                     Text("The neural voice needs the voice model. Until it is available on this Mac, the DJ speaks with the system voice.")
@@ -71,7 +73,7 @@ struct MacDJVoiceSettingsView: View {
 
             Section("Personality") {
                 Picker("Personality", selection: binding(\.personality)) {
-                    ForEach(DJPersonality.allCases) { personality in
+                    ForEach(DJPersonality.allCases, id: \.self) { personality in
                         Text(personality.title).tag(personality)
                     }
                 }
@@ -126,16 +128,16 @@ struct MacDJVoiceSettingsView: View {
 
             Section("Commentary") {
                 Picker("How Often", selection: binding(\.commentaryFrequency)) {
-                    ForEach(DJCommentaryFrequency.allCases) { frequency in
+                    ForEach(DJCommentaryFrequency.allCases, id: \.self) { frequency in
                         Text(frequency.title).tag(frequency)
                     }
                 }
                 Picker("Commentary Length", selection: binding(\.commentaryLength)) {
-                    ForEach(DJCommentaryLength.allCases) { length in
+                    ForEach(DJCommentaryLength.allCases, id: \.self) { length in
                         Text(length.title).tag(length)
                     }
                 }
-                ForEach(DJCommentaryCategory.allCases) { category in
+                ForEach(DJCommentaryCategory.allCases, id: \.self) { category in
                     Toggle(category.title, isOn: categoryBinding(category))
                 }
                 Toggle("Speak Before Songs", isOn: binding(\.speakBeforeSongs))
@@ -148,20 +150,20 @@ struct MacDJVoiceSettingsView: View {
             Section("Audio") {
                 audioSliderRow("Voice Volume", value: binding(\.voiceVolume), text: "\(Int(profile.voiceVolume * 100))%")
                 audioSliderRow("Music Ducking", value: binding(\.ducking), text: "\(Int(profile.ducking * 100))%")
-                audioSliderRow("Duck Fade-In", value: binding(\.duckFadeIn), range: 0.1...3.0, step: 0.1, text: "\(profile.duckFadeIn, format: .number.precision(.fractionLength(1)))s")
-                audioSliderRow("Restore Duration", value: binding(\.restoreDuration), range: 0.5...5.0, step: 0.1, text: "\(profile.restoreDuration, format: .number.precision(.fractionLength(1)))s")
+                audioSliderRow("Duck Fade-In", value: binding(\.duckFadeIn), range: 0.1...3.0, step: 0.1, text: String(format: "%.1fs", profile.duckFadeIn))
+                audioSliderRow("Restore Duration", value: binding(\.restoreDuration), range: 0.5...5.0, step: 0.1, text: String(format: "%.1fs", profile.restoreDuration))
                 Picker("Processing Preset", selection: presetBinding) {
-                    ForEach(DJVoiceProcessingPreset.allCases) { preset in
+                    ForEach(DJVoiceProcessingPreset.allCases, id: \.self) { preset in
                         Text(preset.title).tag(preset)
                     }
                 }
                 Toggle("Normalize Volume", isOn: processingBinding(\.normalizationEnabled))
                 if profile.processingPreset == .custom {
-                    audioSliderRow("Gain", value: processingBinding(\.gainDb), range: -12...12, step: 0.5, text: "\(profile.processing.gainDb, format: .number.precision(.fractionLength(1))) dB")
-                    audioSliderRow("Low EQ", value: processingBinding(\.eqLowDb), range: -12...12, step: 0.5, text: "\(profile.processing.eqLowDb, format: .number.precision(.fractionLength(1))) dB")
-                    audioSliderRow("Mid EQ", value: processingBinding(\.eqMidDb), range: -12...12, step: 0.5, text: "\(profile.processing.eqMidDb, format: .number.precision(.fractionLength(1))) dB")
-                    audioSliderRow("High EQ", value: processingBinding(\.eqHighDb), range: -12...12, step: 0.5, text: "\(profile.processing.eqHighDb, format: .number.precision(.fractionLength(1))) dB")
-                    audioSliderRow("Compression", value: processingBinding(\.compressionRatio), range: 1...20, step: 0.5, text: "\(profile.processing.compressionRatio, format: .number.precision(.fractionLength(1))):1")
+                    audioSliderRow("Gain", value: processingBinding(\.gainDb), range: -12...12, step: 0.5, text: String(format: "%.1f dB", profile.processing.gainDb))
+                    audioSliderRow("Low EQ", value: processingBinding(\.eqLowDb), range: -12...12, step: 0.5, text: String(format: "%.1f dB", profile.processing.eqLowDb))
+                    audioSliderRow("Mid EQ", value: processingBinding(\.eqMidDb), range: -12...12, step: 0.5, text: String(format: "%.1f dB", profile.processing.eqMidDb))
+                    audioSliderRow("High EQ", value: processingBinding(\.eqHighDb), range: -12...12, step: 0.5, text: String(format: "%.1f dB", profile.processing.eqHighDb))
+                    audioSliderRow("Compression", value: processingBinding(\.compressionRatio), range: 1...20, step: 0.5, text: String(format: "%.1f:1", profile.processing.compressionRatio))
                     audioSliderRow("Reverb", value: processingBinding(\.reverbMix), range: 0...1, step: 0.05, text: "\(Int(profile.processing.reverbMix * 100))%")
                     Toggle("Radio Style", isOn: processingBinding(\.radioStyle))
                 } else {

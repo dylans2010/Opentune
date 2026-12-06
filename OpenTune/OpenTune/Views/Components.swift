@@ -1021,6 +1021,10 @@ private struct OpenSettingsKey: EnvironmentKey {
     static var defaultValue: (() -> Void)? { nil }
 }
 
+private struct OpenSocialKey: EnvironmentKey {
+    static var defaultValue: ((SocialDestination) -> Void)? { nil }
+}
+
 extension EnvironmentValues {
     var openRoute: ((Route) -> Void)? {
         get { self[OpenRouteKey.self] }
@@ -1035,6 +1039,11 @@ extension EnvironmentValues {
     var openSettings: (() -> Void)? {
         get { self[OpenSettingsKey.self] }
         set { self[OpenSettingsKey.self] = newValue }
+    }
+
+    var openSocial: ((SocialDestination) -> Void)? {
+        get { self[OpenSocialKey.self] }
+        set { self[OpenSocialKey.self] = newValue }
     }
 }
 
@@ -1070,6 +1079,7 @@ struct RoutedStack<Content: View>: View {
                 .navigationDestination(for: AudioDestination.self) { AudioDestinationView(destination: $0) }
                 .navigationDestination(for: StatisticsDestination.self) { StatisticsDestinationView(destination: $0) }
                 .navigationDestination(for: OfflineDestination.self) { OfflineDestinationView(destination: $0) }
+                .navigationDestination(for: SocialDestination.self) { SocialDestinationView(destination: $0) }
                 .navigationDestination(for: LibraryDestination.self) { destination in
                     switch destination {
                     case .collections: LibraryView.CollectionsListView()
@@ -1084,6 +1094,7 @@ struct RoutedStack<Content: View>: View {
         .environment(\.openRoute) { path.append($0) }
         .environment(\.openSettings) { path.append(SettingsDestination.hub) }
         .environment(\.openLibraryDestination) { path.append($0) }
+        .environment(\.openSocial) { path.append($0) }
     }
 }
 

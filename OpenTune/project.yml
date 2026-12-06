@@ -11,6 +11,10 @@ packages:
     path: OpenShareSDK
   RecommendationKit:
     path: RecommendationKit
+  OpenSocialKit:
+    path: OpenSocialKit
+  OpenAuthKit:
+    path: OpenAuthKit
   GlassIntroKit:
     url: https://github.com/Jiaxu-Li/GlassIntroKit
     from: "0.2.0"
@@ -59,6 +63,8 @@ targets:
     dependencies:
       - package: OpenTuneCore
       - package: RecommendationKit
+      - package: OpenSocialKit
+      - package: OpenAuthKit
       - package: GlassIntroKit
       - package: OpenShareSDK
         product: OpenShare
@@ -89,7 +95,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchStoryboardName: LaunchScreen
-        UIBackgroundModes: [audio, processing]
+        UIBackgroundModes: [audio, processing, remote-notification]
         MusicHapticsSupported: true
         BGTaskSchedulerPermittedIdentifiers:
           - com.opentune.downloads.refresh
@@ -103,13 +109,16 @@ targets:
           - com.opentune.ios.playing
         CFBundleURLTypes:
           - CFBundleURLName: com.opentune.ios
-            CFBundleURLSchemes: [opentune]
+            CFBundleURLSchemes: [opentune, com.opentune.ios]
         NSAppleMusicUsageDescription: "OpenTune reads the playlists and songs in your Apple Music library so you can transfer them. Nothing in your Apple Music library is changed."
         NSCalendarsWriteOnlyAccessUsageDescription: "OpenTune adds a concert to your calendar when you choose to."
         NSCameraUsageDescription: "OpenTune uses the camera when you take a photo for a playlist cover."
         NSLocationWhenInUseUsageDescription: "OpenTune uses your location to show concerts near you on an artist's page. You can also enter a location manually."
-        NSLocalNetworkUsageDescription: "OpenTune uses the local network to pair with your other Apple devices, sync your library and settings, and show what's playing across devices."
-        NSBonjourServices: [_opentune-sync._tcp]
+        NSLocalNetworkUsageDescription: "OpenTune uses the local network to pair with your other Apple devices, sync your library and settings, show what's playing across devices, and share music nearby with Music Drop."
+        NSBonjourServices: [_opentune-sync._tcp, _opentune-drop._tcp]
+        CFBundleURLTypes:
+          - CFBundleURLName: com.opentune.mac
+            CFBundleURLSchemes: [opentune, com.opentune.mac]
         OTSpotifyClientID: $(SPOTIFY_CLIENT_ID)
         OTSpotifyRedirectURI: $(SPOTIFY_REDIRECT_URI)
         OTSpotifyAccessMode: $(SPOTIFY_ACCESS_MODE)
@@ -202,6 +211,9 @@ targets:
           - OpenTuneMac.entitlements
     dependencies:
       - package: OpenTuneCore
+      - package: RecommendationKit
+      - package: OpenSocialKit
+      - package: OpenAuthKit
       - package: OpenShareSDK
         product: OpenShare
       - package: OpenShareSDK
@@ -221,8 +233,11 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.music
-        NSLocalNetworkUsageDescription: "OpenTune uses the local network to pair with your iPhone, iPad, or Mac, sync your library and settings, and show what's playing across devices."
-        NSBonjourServices: [_opentune-sync._tcp]
+        NSLocalNetworkUsageDescription: "OpenTune uses the local network to pair with your iPhone, iPad, or Mac, sync your library and settings, show what's playing across devices, and share music nearby with Music Drop."
+        NSBonjourServices: [_opentune-sync._tcp, _opentune-drop._tcp]
+        CFBundleURLTypes:
+          - CFBundleURLName: com.opentune.mac
+            CFBundleURLSchemes: [opentune, com.opentune.mac]
     entitlements:
       path: macOS/OpenTuneMac.entitlements
       properties:

@@ -1,3 +1,4 @@
+import OpenSocialKit
 import OpenTuneCore
 import SwiftUI
 
@@ -6,6 +7,7 @@ enum MacSidebarDestination: Hashable, Identifiable {
     case search
     case library(MacLibrarySection)
     case playlist(String)
+    case social(MacSocialSection)
     case deviceSync
 
     var id: String {
@@ -14,6 +16,7 @@ enum MacSidebarDestination: Hashable, Identifiable {
         case .search: return "search"
         case let .library(section): return "library.\(section.rawValue)"
         case let .playlist(id): return "playlist.\(id)"
+        case let .social(section): return "social.\(section.rawValue)"
         case .deviceSync: return "deviceSync"
         }
     }
@@ -44,6 +47,7 @@ struct MacRootView: View {
     @EnvironmentObject private var player: MacPlayer
     @EnvironmentObject private var settings: MacSettingsStore
     @EnvironmentObject private var syncManager: MacLocalSyncManager
+    @EnvironmentObject private var socialCenter: MacSocialCenter
 
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var selection: MacSidebarDestination? = .home
@@ -81,12 +85,20 @@ struct MacRootView: View {
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 toolbarSearchField
+                if socialCenter.hasActiveSharedSession {
+                    activeSocialSessionBadgeButton
+                }
                 deviceSyncBadgeButton
             }
         }
         .sheet(isPresented: $showPlayerView) {
             MacPlayerView()
                 .frame(minWidth: 760, minHeight: 540)
+        }
+        .onChange(of: socialCenter.requestedSection) { _, newSection in
+            guard let newSection else { return }
+            selection = .social(newSection)
+            socialCenter.requestedSection = nil
         }
         .onReceive(NotificationCenter.default.publisher(for: .openTuneMacFocusSearch)) { _ in
             selection = .search
@@ -136,6 +148,32 @@ struct MacRootView: View {
                             }
                             .tag(MacSidebarDestination.playlist(playlist.id))
                         }
+                    }
+                }
+
+                Section("Social") {
+                    ForEach(MacSocialSection.allCases) { section in
+                        Label {
+                            HStack {
+                                Text(section.rawValue)
+                                    .lineLimit(1)
+                                Spacer()
+                                if let badge = socialBadgeText(for: section) {
+                                    Text(badge)
+                                        .font(.caption2.monospacedDigit().weight(.semibold))
+                                        .foregroundStyle(section == .sharedPlaylists && socialCenter.hasActiveSharedSession ? Color.white : MacTheme.subtle)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(
+                                            section == .sharedPlaylists && socialCenter.hasActiveSharedSession ? MacTheme.accent : MacTheme.elevatedSurface,
+                                            in: Capsule()
+                                        )
+                                }
+                            }
+                        } icon: {
+                            Image(systemName: section.systemImage)
+                        }
+                        .tag(MacSidebarDestination.social(section))
                     }
                 }
 
@@ -266,6 +304,10 @@ struct MacRootView: View {
                     }
                 )
             }
+        case let .social(section):
+            MacSocialRootContainer(section: section) { nextSection in
+                selection = .social(nextSection)
+            }
         case .deviceSync:
             MacDeviceSyncView()
         }
@@ -307,6 +349,46 @@ struct MacRootView: View {
         .padding(.horizontal, MacSpacing.xs)
         .padding(.vertical, 5)
         .macGlassCapsule(interactive: true)
+    }
+
+    private var activeSocialSessionBadgeButton: some View {
+        Button {
+            selection = .social(.sharedPlaylists)
+        } label: {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(MacTheme.success)
+                    .frame(width: 7, height: 7)
+                Image(systemName: socialCenter.ecosystem.sharePlayService.isSharePlayActive ? "shareplay" : "waveform.badge.plus")
+                    .font(.subheadline)
+                if let title = socialCenter.activeSessionTitle {
+                    Text(title)
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .frame(maxWidth: 120)
+                }
+            }
+            .padding(.horizontal, MacSpacing.xs)
+            .padding(.vertical, 4)
+            .macGlassCapsule(tint: MacTheme.accent.opacity(0.18), interactive: true)
+        }
+        .buttonStyle(.plain)
+        .help("Active Shared Playlist / SharePlay Session")
+    }
+
+    private func socialBadgeText(for section: MacSocialSection) -> String? {
+        switch section {
+        case .sharedPlaylists:
+            return socialCenter.hasActiveSharedSession ? "Live" : nil
+        case .invitations:
+            let count = socialCenter.unreadSocialCount
+            return count > 0 ? "\(count)" : nil
+        case .musicDrop:
+            let peers = socialCenter.ecosystem.musicDropService.nearbyPeers.count
+            return peers > 0 ? "\(peers)" : nil
+        default:
+            return nil
+        }
     }
 
     private var deviceSyncBadgeButton: some View {

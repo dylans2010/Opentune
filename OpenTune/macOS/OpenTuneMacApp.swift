@@ -1,12 +1,15 @@
+import OpenAuthKit
 import OpenTuneCore
 import SwiftUI
 
 @main
 struct OpenTuneMacApp: App {
+    @StateObject private var authManager = OpenAuthManager()
     @StateObject private var library: MacLibrary
     @StateObject private var player: MacPlayer
     @StateObject private var settings: MacSettingsStore
     @StateObject private var syncManager: MacLocalSyncManager
+    @StateObject private var socialCenter: MacSocialCenter
 
     init() {
         let settingsStore = MacSettingsStore()
@@ -17,24 +20,46 @@ struct OpenTuneMacApp: App {
             player: playerStore,
             settings: settingsStore
         )
+        let socialStore = MacSocialCenter(
+            library: libraryStore,
+            player: playerStore,
+            syncManager: syncStore
+        )
 
         _settings = StateObject(wrappedValue: settingsStore)
         _library = StateObject(wrappedValue: libraryStore)
         _player = StateObject(wrappedValue: playerStore)
         _syncManager = StateObject(wrappedValue: syncStore)
+        _socialCenter = StateObject(wrappedValue: socialStore)
     }
 
     var body: some Scene {
         WindowGroup {
             MacRootView()
                 .frame(minWidth: 960, minHeight: 620)
+                .environmentObject(authManager)
                 .environmentObject(library)
                 .environmentObject(player)
                 .environmentObject(settings)
                 .environmentObject(syncManager)
+                .environmentObject(socialCenter)
                 .preferredColorScheme(settings.preferredColorScheme)
                 .onAppear {
                     syncManager.start()
+                    socialCenter.start()
+                }
+                .task {
+                    let social = socialCenter
+                    authManager.onFirebaseTokenExchange = { @MainActor idToken in
+                        _ = try await social.ecosystem.authService.signInWithAuth0IDToken(idToken)
+                    }
+                    authManager.onSignOutCleanup = { @MainActor in
+                        await social.ecosystem.handleLogout()
+                    }
+                    await authManager.restoreSession()
+                }
+                .onOpenURL { url in
+                    socialCenter.handleOpenURL(url)
                 }
         }
         .windowStyle(.hiddenTitleBar)
@@ -82,10 +107,12 @@ struct OpenTuneMacApp: App {
 
         Settings {
             MacSettingsView()
+                .environmentObject(authManager)
                 .environmentObject(library)
                 .environmentObject(player)
                 .environmentObject(settings)
                 .environmentObject(syncManager)
+                .environmentObject(socialCenter)
                 .preferredColorScheme(settings.preferredColorScheme)
         }
     }

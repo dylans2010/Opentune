@@ -1,3 +1,4 @@
+import OpenAuthKit
 import OpenShare
 import OpenTuneCore
 import SwiftUI
@@ -33,11 +34,65 @@ enum SettingsDestination: Hashable {
     case deviceSync
     case checkForUpdates
     case feedback
+    case social
 }
 
 struct AppearanceView: View {
+    @EnvironmentObject private var authManager: OpenAuthManager
+    @State private var showAccountBoard = false
+
     var body: some View {
         List {
+            Section("Account") {
+                if let user = authManager.currentUser {
+                    HStack(spacing: AppSpacing.md) {
+                        Image(systemName: "person.crop.circle.fill")
+                            .font(.system(size: 36))
+                            .foregroundStyle(AppTheme.accent)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(user.displayName)
+                                .font(.headline)
+                            if let email = user.email, !email.isEmpty {
+                                Text(email)
+                                    .font(.caption)
+                                    .foregroundStyle(AppTheme.subtle)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
+
+                    NavigationLink(value: SocialDestination.account) {
+                        Label("Manage Social Account", systemImage: "person.crop.circle")
+                    }
+
+                    Button(role: .destructive) {
+                        Task { await authManager.signOut() }
+                    } label: {
+                        Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
+                    }
+                } else {
+                    Button {
+                        Haptics.selection()
+                        showAccountBoard = true
+                    } label: {
+                        HStack(spacing: AppSpacing.md) {
+                            Image(systemName: "person.crop.circle.badge.plus")
+                                .font(.title2)
+                                .foregroundStyle(AppTheme.accent)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("OpenTunes Account")
+                                    .font(.headline)
+                                    .foregroundStyle(AppTheme.primaryText)
+                                Text("Optional — sign in or create an account to use Social features")
+                                    .font(.caption)
+                                    .foregroundStyle(AppTheme.subtle)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+            }
+
             Section("General") {
                 NavigationLink(value: SettingsDestination.general) {
                     Label("General", systemImage: "gearshape")
@@ -75,6 +130,9 @@ struct AppearanceView: View {
             }
 
             Section("Sharing") {
+                NavigationLink(value: SettingsDestination.social) {
+                    Label("Social", systemImage: "person.2.fill")
+                }
                 NavigationLink(value: SettingsDestination.openShare) {
                     Label("Open Share", systemImage: "arrow.left.arrow.right")
                 }
@@ -109,6 +167,9 @@ struct AppearanceView: View {
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.automatic)
+        .sheet(isPresented: $showAccountBoard) {
+            OpenTuneAccountBoard()
+        }
     }
 }
 
@@ -147,6 +208,7 @@ struct SettingsDestinationView: View {
         case .deviceSync: DeviceSyncView()
         case .checkForUpdates: CheckForUpdatesView()
         case .feedback: FeedbackView()
+        case .social: SocialSettingsView()
         }
     }
 }

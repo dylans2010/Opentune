@@ -64,10 +64,11 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.opentune.ios</string>
+			<string>com.opentune.mac</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>opentune</string>
+				<string>com.opentune.mac</string>
 			</array>
 		</dict>
 	</array>
@@ -81,18 +82,19 @@
 	<true/>
 	<key>NSAppleMusicUsageDescription</key>
 	<string>OpenTune reads the playlists and songs in your Apple Music library so you can transfer them. Nothing in your Apple Music library is changed.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_opentune-sync._tcp</string>
+		<string>_opentune-drop._tcp</string>
+	</array>
 	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
 	<string>OpenTune adds a concert to your calendar when you choose to.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>OpenTune uses the camera when you take a photo for a playlist cover.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>OpenTune uses the local network to pair with your other Apple devices, sync your library and settings, show what's playing across devices, and share music nearby with Music Drop.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>OpenTune uses your location to show concerts near you on an artist's page. You can also enter a location manually.</string>
-	<key>NSBonjourServices</key>
-	<array>
-		<string>_opentune-sync._tcp</string>
-	</array>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>OpenTune uses the local network to pair with your other Apple devices, sync your library and settings, and show what's playing across devices.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSUserActivityTypes</key>
@@ -109,6 +111,7 @@
 	<array>
 		<string>audio</string>
 		<string>processing</string>
+		<string>remote-notification</string>
 	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>

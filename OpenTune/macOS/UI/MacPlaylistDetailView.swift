@@ -4,6 +4,7 @@ import SwiftUI
 struct MacPlaylistDetailView: View {
     @EnvironmentObject private var library: MacLibrary
     @EnvironmentObject private var player: MacPlayer
+    @EnvironmentObject private var socialCenter: MacSocialCenter
 
     let playlist: LocalPlaylist
 
@@ -13,6 +14,7 @@ struct MacPlaylistDetailView: View {
     @State private var showRenameAlert = false
     @State private var renameText = ""
     @State private var showDeleteConfirm = false
+    @State private var shareMode: MacSocialShareMode?
 
     private var currentPlaylist: LocalPlaylist {
         library.playlists.first(where: { $0.id == playlist.id }) ?? playlist
@@ -80,6 +82,9 @@ struct MacPlaylistDetailView: View {
         } message: {
             Text("This removes the playlist from your library. Your liked songs and downloads are kept.")
         }
+        .sheet(item: $shareMode) { mode in
+            MacSocialShareComposerSheet(item: .playlist(currentPlaylist), mode: mode)
+        }
     }
 
     // MARK: - Header
@@ -134,6 +139,67 @@ struct MacPlaylistDetailView: View {
                             Label("Download", systemImage: "arrow.down.circle")
                         }
                         .buttonStyle(MacGlassButtonStyle())
+                        .disabled(currentPlaylist.songs.isEmpty)
+
+                        Menu {
+                            Button {
+                                Task {
+                                    await socialCenter.quickShareLocalPlaylist(currentPlaylist)
+                                }
+                            } label: {
+                                Label("Share Playlist", systemImage: "square.and.arrow.up")
+                            }
+
+                            Button {
+                                Task {
+                                    let refs = currentPlaylist.songs.map(\.asSocialTrackRef)
+                                    await socialCenter.quickStartSharedPlaylist(
+                                        title: currentPlaylist.name,
+                                        initialTrack: refs.first,
+                                        initialQueue: Array(refs.dropFirst().prefix(25))
+                                    )
+                                }
+                            } label: {
+                                Label("Start Shared Playlists", systemImage: "waveform.badge.plus")
+                            }
+
+                            Button {
+                                Task {
+                                    await socialCenter.quickConvertToCollaborative(currentPlaylist)
+                                }
+                            } label: {
+                                Label("Make Collaborative", systemImage: "person.2.badge.plus")
+                            }
+
+                            Divider()
+
+                            Button {
+                                shareMode = .messages
+                            } label: {
+                                Label("Send in Messages…", systemImage: "bubble.left.and.bubble.right")
+                            }
+
+                            Button {
+                                shareMode = .musicDrop
+                            } label: {
+                                Label("Music Drop…", systemImage: "dot.radiowaves.left.and.right")
+                            }
+
+                            Button {
+                                Task {
+                                    await socialCenter.quickCreateBlend(title: "\(currentPlaylist.name) Blend")
+                                }
+                            } label: {
+                                Label("Create Blend", systemImage: "circle.lefthalf.filled.righthalf.striped.horizontal")
+                            }
+                        } label: {
+                            Label("Social", systemImage: "person.2")
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .padding(.horizontal, MacSpacing.sm)
+                        .padding(.vertical, 6)
+                        .macGlassCapsule(interactive: true)
                         .disabled(currentPlaylist.songs.isEmpty)
 
                         Menu {

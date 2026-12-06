@@ -1,0 +1,1177 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model — OpenTune / OpenSocialKit
+    // ===============================================================
+    //
+    // 1. Collection: users/{userID}
+    //    Document ID: Firebase Auth UID
+    //    Fields (no PII — PII lives strictly in users/{userID}/private/{docID}):
+    //      - id: string (required, immutable, must equal userID)
+    //      - username: string | null (optional; only settable when atomically claimed in usernames/{username})
+    //      - displayName: string (required, 1..80 chars)
+    //      - bio: string | null (optional, 0..500 chars)
+    //      - avatarURL: string | null (optional, http(s) URL or data:image/ URI, <= 180000 chars)
+    //      - profileVisibility: string (required, enum: 'everyone' | 'friendsOnly' | 'nobody')
+    //      - listeningVisibility: string (required, enum: 'everyone' | 'friendsOnly' | 'nobody')
+    //      - messagingPreference: string (required, enum: 'everyone' | 'friendsOnly' | 'nobody')
+    //      - friendshipPreference: string (required, enum: 'everyone' | 'friendsOfFriends' | 'friendsOnly' | 'nobody')
+    //      - accountStatus: string (required, immutable by client; client create must be 'active')
+    //      - createdAt: timestamp (required, immutable)
+    //      - updatedAt: timestamp (required)
+    //      - schemaVersion: int (required, 1..100)
+    //
+    //    Subcollection: users/{userID}/private/{docID}
+    //      Strict owner-only private settings, FCM tokens, email/recovery metadata, export requests.
+    //
+    // 2. Collection: usernames/{normalizedUsername}
+    //    Authenticated read; non-anonymous create (immutable once claimed) and owner delete.
+    //
+    // 3. Collection: friendships/{friendshipID}
+    //    Document ID: min(uidA, uidB) + "_" + max(uidA, uidB)
+    //    Fields: members (list of 2 UIDs), createdAt (timestamp), status (optional string)
+    //    Read/Create/Delete by members only (no mutual block on create); Update denied.
+    //
+    // 4. Collection: friendRequests/{requestID}
+    //    Fields: fromUserID, toUserID, status ('pending' | 'accepted' | 'declined' | 'cancelled'),
+    //            createdAt (timestamp), updatedAt (timestamp), schemaVersion (optional int)
+    //
+    // 5. Collection: conversations/{conversationID}
+    //    Fields: type ('direct' | 'group'), title (optional <= 120), memberIDs (list 2..50),
+    //            adminIDs (list <= 50), createdBy, createdAt, updatedAt,
+    //            lastMessagePreview (optional <= 500), isRequest (optional bool), schemaVersion (int)
+    //    Subcollections:
+    //      - members/{userID}: userID, muted, archived, lastReadAt, joinedAt, role
+    //      - messages/{messageID}: senderID, type, text (<= 4000), attachment, mediaURL,
+    //                              reactions (map <= 50), createdAt, editedAt, isDeleted, schemaVersion
+    //
+    // 6. Collection: playlists/{playlistID}
+    //    Fields: ownerID, title (1..120), description (optional <= 1000),
+    //            visibility ('public' | 'friendsOnly' | 'unlisted' | 'private'),
+    //            isCollaborative (bool), revision (int >= 0), shareTokenHash (optional <= 128),
+    //            createdAt, updatedAt, schemaVersion (int)
+    //    Subcollections:
+    //      - collaborators/{userID}: userID, role ('owner' | 'administrator' | 'editor' | 'contributor' | 'viewer'),
+    //                                addedBy, addedAt, updatedAt
+    //      - tracks/{entryID}: trackID, title, artist, album, duration, artworkURL, position,
+    //                          addedBy, addedAt, updatedAt, note
+    //      - revisions/{revisionID}: revision, actorID, summary, action, snapshot, createdAt (immutable)
+    //
+    // 7. Collection: rooms/{roomID}
+    //    Fields: ownerID, name (1..100), description (optional <= 1000), artworkURL (optional URL),
+    //            visibility ('private' | 'friendsOnly' | 'public'), moderationEnabled (bool),
+    //            activeSessionID (optional <= 128), pinnedItem (optional map), announcement (optional <= 1000),
+    //            createdAt, updatedAt, schemaVersion (int)
+    //    Subcollections:
+    //      - members/{userID}: userID, role ('owner' | 'administrator' | 'moderator' | 'member'),
+    //                          joinedAt, mutedUntil, updatedAt
+    //      - bans/{userID}: userID, bannedBy, reason (<= 500), createdAt, expiresAt
+    //      - messages/{messageID}: senderID, text (1..2000), type, attachment, createdAt
+    //
+    // 8. Collection: blends/{blendID}
+    //    Fields: creatorID, memberIDs (list 1..10), title (1..120), discoveryIntensity (0..1),
+    //            familiarityBalance (0..1), compatibilityScore (optional 0..100),
+    //            tracks (optional list <= 200), refreshedAt (optional timestamp), createdAt, schemaVersion (int)
+    //    Subcollection:
+    //      - members/{userID}: userID, tasteVector, topGenres, topArtistIDs, energyPreference, updatedAt
+    //
+    // 9. Collection: invitations/{invitationID}
+    //    Fields: fromUserID, toUserID (optional), targetType/kind, targetID, targetTitle (optional),
+    //            role (optional), status ('pending' | 'accepted' | 'redeemed' | 'declined' | 'revoked' | 'expired'),
+    //            tokenHash (optional), redeemedBy (optional), redeemedAt (optional),
+    //            expiresAt (timestamp), createdAt, updatedAt, schemaVersion
+    //
+    // 10. Collection: notifications/{userID}/items/{notificationID}
+    //     Read/Delete/Update(isRead only) by userID; Create by non-anonymous sender when not blocked.
+    //
+    // 11. Collection: reports/{reportID}
+    //     Fields: reporterID, targetType, targetID, category (optional), reason (1..1000), createdAt, schemaVersion
+    //     Create only by non-anonymous authenticated users; Read/Update/Delete denied from client.
+    //
+    // 12. Collection: blocks/{userID}/users/{blockedUserID}
+    //     Fields: blockedUserID (optional), createdAt (timestamp)
+    //     Read/Create/Delete by userID only (blockedUserID != userID); Update denied.
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Core Auth & Identity Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isNonAnonymous() {
+      return isAuthenticated() &&
+        request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isOwner(userID) {
+      return isAuthenticated() && request.auth.uid == userID;
+    }
+
+    function isNonAnonymousOwner(userID) {
+      return isNonAnonymous() && request.auth.uid == userID;
+    }
+
+    // Deterministic friendship document ID: min(uidA, uidB) + "_" + max(uidA, uidB)
+    function friendshipDocID(uidA, uidB) {
+      return uidA < uidB ? (uidA + '_' + uidB) : (uidB + '_' + uidA);
+    }
+
+    function areFriends(uidA, uidB) {
+      return exists(/databases/$(database)/documents/friendships/$(friendshipDocID(uidA, uidB)));
+    }
+
+    // Returns true if targetUserID has blocked actorUserID
+    function isBlockedBy(targetUserID, actorUserID) {
+      return exists(/databases/$(database)/documents/blocks/$(targetUserID)/users/$(actorUserID));
+    }
+
+    function hasMutualBlock(uidA, uidB) {
+      return isBlockedBy(uidA, uidB) || isBlockedBy(uidB, uidA);
+    }
+
+    // ===============================================================
+    // Schema & Primitive Validation Helpers
+    // ===============================================================
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function validUid(val) {
+      return val is string && val.size() >= 1 && val.size() <= 128;
+    }
+
+    function validString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function validOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || data[field] == null ||
+        (data[field] is string && data[field].size() >= minLen && data[field].size() <= maxLen);
+    }
+
+    function validOptionalUrl(data, field, maxLen) {
+      return !(field in data) || data[field] == null ||
+        (data[field] is string &&
+         data[field].size() <= maxLen &&
+         (data[field].matches('^https://.*') || data[field].matches('^http://.*')));
+    }
+
+    // Allows http(s) URLs or compact compressed data:image/* thumbnails (Spark plan without Cloud Storage)
+    function validOptionalAvatarUrl(data, field, maxLen) {
+      return !(field in data) || data[field] == null ||
+        (data[field] is string &&
+         data[field].size() <= maxLen &&
+         ((data[field].size() >= 8 && data[field][0:8] == 'https://') ||
+          (data[field].size() >= 7 && data[field][0:7] == 'http://') ||
+          (data[field].size() >= 11 && data[field][0:11] == 'data:image/')));
+    }
+
+    function isUsernameClaimedByAuth(username) {
+      return username is string &&
+        username.matches('^[a-z0-9._]{3,24}$') &&
+        existsAfter(/databases/$(database)/documents/usernames/$(username)) &&
+        getAfter(/databases/$(database)/documents/usernames/$(username)).data.uid == request.auth.uid;
+    }
+
+    function validOptionalBool(data, field) {
+      return !(field in data) || data[field] == null || data[field] is bool;
+    }
+
+    function validOptionalTimestamp(data, field) {
+      return !(field in data) || data[field] == null || data[field] is timestamp;
+    }
+
+    function validOptionalMap(data, field, maxKeys) {
+      return !(field in data) || data[field] == null ||
+        (data[field] is map && data[field].keys().size() <= maxKeys);
+    }
+
+    function validSchemaVersion(data) {
+      return data.schemaVersion is int && data.schemaVersion >= 1 && data.schemaVersion <= 100;
+    }
+
+    function validOptionalSchemaVersion(data) {
+      return !('schemaVersion' in data) || validSchemaVersion(data);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidUserProfile(data, userID) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'username', 'displayName', 'bio', 'avatarURL',
+          'profileVisibility', 'listeningVisibility', 'messagingPreference',
+          'friendshipPreference', 'accountStatus', 'createdAt', 'updatedAt', 'schemaVersion'
+        ]) &&
+        hasRequiredFields(data, [
+          'id', 'displayName', 'profileVisibility', 'listeningVisibility',
+          'messagingPreference', 'friendshipPreference', 'accountStatus',
+          'createdAt', 'updatedAt', 'schemaVersion'
+        ]) &&
+        data.id == userID &&
+        validOptionalString(data, 'username', 0, 32) &&
+        validString(data.displayName, 1, 80) &&
+        validOptionalString(data, 'bio', 0, 500) &&
+        validOptionalAvatarUrl(data, 'avatarURL', 180000) &&
+        data.profileVisibility in ['everyone', 'friendsOnly', 'nobody'] &&
+        data.listeningVisibility in ['everyone', 'friendsOnly', 'nobody'] &&
+        data.messagingPreference in ['everyone', 'friendsOnly', 'nobody'] &&
+        data.friendshipPreference in ['everyone', 'friendsOfFriends', 'friendsOnly', 'nobody'] &&
+        data.accountStatus in ['active', 'suspended', 'deactivated', 'deleted'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        validSchemaVersion(data);
+    }
+
+    function isValidPrivateUserDoc(data, docID) {
+      return validString(docID, 1, 128) &&
+        data is map &&
+        data.keys().size() <= 50 &&
+        validOptionalTimestamp(data, 'createdAt') &&
+        validOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidUsernameClaim(data, normalizedUsername) {
+      return normalizedUsername.matches('^[a-z0-9._]{3,24}$') &&
+        hasOnlyAllowedFields(data, ['uid', 'username', 'createdAt']) &&
+        hasRequiredFields(data, ['uid']) &&
+        validUid(data.uid) &&
+        (!('username' in data) || data.username == null || data.username == normalizedUsername) &&
+        validOptionalTimestamp(data, 'createdAt');
+    }
+
+    function isValidFriendship(data, friendshipID) {
+      return hasOnlyAllowedFields(data, ['members', 'status', 'createdAt', 'updatedAt', 'schemaVersion']) &&
+        hasRequiredFields(data, ['members', 'createdAt']) &&
+        data.members is list &&
+        data.members.size() == 2 &&
+        validUid(data.members[0]) &&
+        validUid(data.members[1]) &&
+        data.members[0] != data.members[1] &&
+        friendshipID == friendshipDocID(data.members[0], data.members[1]) &&
+        (!('status' in data) || data.status == 'active') &&
+        data.createdAt is timestamp &&
+        validOptionalTimestamp(data, 'updatedAt') &&
+        validOptionalSchemaVersion(data);
+    }
+
+    function isValidFriendRequest(data) {
+      return hasOnlyAllowedFields(data, [
+          'fromUserID', 'toUserID', 'status', 'createdAt', 'updatedAt', 'schemaVersion'
+        ]) &&
+        hasRequiredFields(data, ['fromUserID', 'toUserID', 'status', 'createdAt', 'updatedAt']) &&
+        validUid(data.fromUserID) &&
+        validUid(data.toUserID) &&
+        data.fromUserID != data.toUserID &&
+        data.status in ['pending', 'accepted', 'declined', 'cancelled'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        validOptionalSchemaVersion(data);
+    }
+
+    function isValidConversation(data) {
+      return hasOnlyAllowedFields(data, [
+          'type', 'title', 'memberIDs', 'adminIDs', 'createdBy',
+          'createdAt', 'updatedAt', 'lastMessagePreview', 'isRequest', 'schemaVersion'
+        ]) &&
+        hasRequiredFields(data, [
+          'type', 'memberIDs', 'adminIDs', 'createdBy',
+          'createdAt', 'updatedAt', 'schemaVersion'
+        ]) &&
+        data.type in ['direct', 'group'] &&
+        validOptionalString(data, 'title', 0, 120) &&
+        data.memberIDs is list &&
+        data.memberIDs.size() >= 2 &&
+        data.memberIDs.size() <= 50 &&
+        (data.type != 'direct' || data.memberIDs.size() == 2) &&
+        data.adminIDs is list &&
+        data.adminIDs.size() <= 50 &&
+        validUid(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        validOptionalString(data, 'lastMessagePreview', 0, 500) &&
+        validOptionalBool(data, 'isRequest') &&
+        validSchemaVersion(data);
+    }
+
+    function isValidConversationMemberDoc(data, userID) {
+      return hasOnlyAllowedFields(data, [
+          'userID', 'muted', 'archived', 'lastReadAt', 'joinedAt', 'role'
+        ]) &&
+        (!('userID' in data) || data.userID == userID) &&
+        validOptionalBool(data, 'muted') &&
+        validOptionalBool(data, 'archived') &&
+        validOptionalTimestamp(data, 'lastReadAt') &&
+        validOptionalTimestamp(data, 'joinedAt') &&
+        (!('role' in data) || data.role in ['member', 'admin']);
+    }
+
+    function isValidConversationMessage(data) {
+      return hasOnlyAllowedFields(data, [
+          'senderID', 'type', 'text', 'attachment', 'mediaURL',
+          'reactions', 'createdAt', 'editedAt', 'isDeleted', 'schemaVersion'
+        ]) &&
+        hasRequiredFields(data, ['senderID', 'type', 'createdAt']) &&
+        validUid(data.senderID) &&
+        data.type in [
+          'text', 'song', 'album', 'artist', 'playlist',
+          'blendInvite', 'sharedPlaylistInvite', 'roomInvite',
+          'collabPlaylistInvite', 'groupDiscoveryInvite', 'image'
+        ] &&
+        validOptionalString(data, 'text', 0, 4000) &&
+        validOptionalMap(data, 'attachment', 25) &&
+        validOptionalUrl(data, 'mediaURL', 2048) &&
+        validOptionalMap(data, 'reactions', 50) &&
+        data.createdAt is timestamp &&
+        validOptionalTimestamp(data, 'editedAt') &&
+        validOptionalBool(data, 'isDeleted') &&
+        validOptionalSchemaVersion(data);
+    }
+
+    function isValidPlaylist(data) {
+      return hasOnlyAllowedFields(data, [
+          'ownerID', 'title', 'description', 'visibility', 'isCollaborative',
+          'revision', 'shareTokenHash', 'createdAt', 'updatedAt', 'schemaVersion'
+        ]) &&
+        hasRequiredFields(data, [
+          'ownerID', 'title', 'visibility', 'isCollaborative',
+          'revision', 'createdAt', 'updatedAt', 'schemaVersion'
+        ]) &&
+        validUid(data.ownerID) &&
+        validString(data.title, 1, 120) &&
+        validOptionalString(data, 'description', 0, 1000) &&
+        data.visibility in ['public', 'friendsOnly', 'unlisted', 'private'] &&
+        data.isCollaborative is bool &&
+        data.revision is int && data.revision >= 0 &&
+        validOptionalString(data, 'shareTokenHash', 0, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        validSchemaVersion(data);
+    }
+
+    function isValidPlaylistCollaborator(data, userID) {
+      return hasOnlyAllowedFields(data, [
+          'userID', 'role', 'addedBy', 'addedAt', 'updatedAt', 'invitationID'
+        ]) &&
+        hasRequiredFields(data, ['userID', 'role', 'addedAt']) &&
+        data.userID == userID &&
+        data.role in ['owner', 'administrator', 'editor', 'contributor', 'viewer'] &&
+        validOptionalString(data, 'addedBy', 1, 128) &&
+        data.addedAt is timestamp &&
+        validOptionalTimestamp(data, 'updatedAt') &&
+        validOptionalString(data, 'invitationID', 1, 128);
+    }
+
+    function isValidPlaylistTrack(data) {
+      return hasOnlyAllowedFields(data, [
+          'trackID', 'title', 'artist', 'album', 'duration',
+          'artworkURL', 'position', 'addedBy', 'addedAt', 'updatedAt', 'note'
+        ]) &&
+        hasRequiredFields(data, ['trackID', 'title', 'position', 'addedBy', 'addedAt']) &&
+        validString(data.trackID, 1, 128) &&
+        validString(data.title, 1, 200) &&
+        validOptionalString(data, 'artist', 0, 200) &&
+        validOptionalString(data, 'album', 0, 200) &&
+        (!('duration' in data) || data.duration == null || (data.duration is number && data.duration >= 0 && data.duration <= 86400)) &&
+        validOptionalUrl(data, 'artworkURL', 2048) &&
+        data.position is number && data.position >= 0 &&
+        validUid(data.addedBy) &&
+        data.addedAt is timestamp &&
+        validOptionalTimestamp(data, 'updatedAt') &&
+        validOptionalString(data, 'note', 0, 500);
+    }
+
+    function isValidPlaylistRevision(data) {
+      return hasOnlyAllowedFields(data, [
+          'revision', 'actorID', 'summary', 'action', 'snapshot', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['revision', 'actorID', 'summary', 'createdAt']) &&
+        data.revision is int && data.revision >= 0 &&
+        validUid(data.actorID) &&
+        validString(data.summary, 1, 500) &&
+        validOptionalString(data, 'action', 1, 64) &&
+        validOptionalMap(data, 'snapshot', 30) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRoom(data) {
+      return hasOnlyAllowedFields(data, [
+          'ownerID', 'name', 'description', 'artworkURL', 'visibility',
+          'moderationEnabled', 'activeSessionID', 'pinnedItem', 'announcement',
+          'createdAt', 'updatedAt', 'schemaVersion'
+        ]) &&
+        hasRequiredFields(data, [
+          'ownerID', 'name', 'visibility', 'moderationEnabled',
+          'createdAt', 'updatedAt', 'schemaVersion'
+        ]) &&
+        validUid(data.ownerID) &&
+        validString(data.name, 1, 100) &&
+        validOptionalString(data, 'description', 0, 1000) &&
+        validOptionalUrl(data, 'artworkURL', 2048) &&
+        data.visibility in ['private', 'friendsOnly', 'public'] &&
+        data.moderationEnabled is bool &&
+        validOptionalString(data, 'activeSessionID', 0, 128) &&
+        validOptionalMap(data, 'pinnedItem', 20) &&
+        validOptionalString(data, 'announcement', 0, 1000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        validSchemaVersion(data);
+    }
+
+    function isValidRoomMember(data, userID) {
+      return hasOnlyAllowedFields(data, [
+          'userID', 'role', 'joinedAt', 'mutedUntil', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, ['userID', 'role', 'joinedAt']) &&
+        data.userID == userID &&
+        data.role in ['owner', 'administrator', 'moderator', 'member'] &&
+        data.joinedAt is timestamp &&
+        validOptionalTimestamp(data, 'mutedUntil') &&
+        validOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidRoomBan(data, userID) {
+      return hasOnlyAllowedFields(data, [
+          'userID', 'bannedBy', 'reason', 'createdAt', 'expiresAt'
+        ]) &&
+        hasRequiredFields(data, ['userID', 'bannedBy', 'createdAt']) &&
+        data.userID == userID &&
+        validUid(data.bannedBy) &&
+        validOptionalString(data, 'reason', 0, 500) &&
+        data.createdAt is timestamp &&
+        validOptionalTimestamp(data, 'expiresAt');
+    }
+
+    function isValidRoomMessage(data) {
+      return hasOnlyAllowedFields(data, [
+          'senderID', 'text', 'type', 'attachment', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['senderID', 'text', 'createdAt']) &&
+        validUid(data.senderID) &&
+        validString(data.text, 1, 2000) &&
+        (!('type' in data) || data.type in ['text', 'song', 'announcement', 'system']) &&
+        validOptionalMap(data, 'attachment', 20) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidBlend(data) {
+      return hasOnlyAllowedFields(data, [
+          'creatorID', 'memberIDs', 'title', 'discoveryIntensity',
+          'familiarityBalance', 'compatibilityScore', 'tracks',
+          'refreshedAt', 'createdAt', 'schemaVersion'
+        ]) &&
+        hasRequiredFields(data, [
+          'creatorID', 'memberIDs', 'title', 'discoveryIntensity',
+          'familiarityBalance', 'createdAt', 'schemaVersion'
+        ]) &&
+        validUid(data.creatorID) &&
+        data.memberIDs is list &&
+        data.memberIDs.size() >= 1 &&
+        data.memberIDs.size() <= 10 &&
+        validString(data.title, 1, 120) &&
+        data.discoveryIntensity is number && data.discoveryIntensity >= 0 && data.discoveryIntensity <= 1 &&
+        data.familiarityBalance is number && data.familiarityBalance >= 0 && data.familiarityBalance <= 1 &&
+        (!('compatibilityScore' in data) || data.compatibilityScore == null ||
+          (data.compatibilityScore is number && data.compatibilityScore >= 0 && data.compatibilityScore <= 100)) &&
+        (!('tracks' in data) || data.tracks == null || (data.tracks is list && data.tracks.size() <= 200)) &&
+        validOptionalTimestamp(data, 'refreshedAt') &&
+        data.createdAt is timestamp &&
+        validSchemaVersion(data);
+    }
+
+    function isValidBlendMember(data, userID) {
+      return hasOnlyAllowedFields(data, [
+          'userID', 'tasteVector', 'topGenres', 'topArtistIDs', 'energyPreference', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, ['userID', 'updatedAt']) &&
+        data.userID == userID &&
+        (!('tasteVector' in data) || data.tasteVector == null ||
+          (data.tasteVector is list && data.tasteVector.size() <= 64) ||
+          (data.tasteVector is map && data.tasteVector.keys().size() <= 64)) &&
+        (!('topGenres' in data) || data.topGenres == null || (data.topGenres is list && data.topGenres.size() <= 20)) &&
+        (!('topArtistIDs' in data) || data.topArtistIDs == null || (data.topArtistIDs is list && data.topArtistIDs.size() <= 50)) &&
+        (!('energyPreference' in data) || data.energyPreference == null ||
+          (data.energyPreference is number && data.energyPreference >= 0 && data.energyPreference <= 1)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInvitation(data) {
+      return hasOnlyAllowedFields(data, [
+          'fromUserID', 'toUserID', 'targetType', 'kind', 'targetID', 'targetTitle',
+          'role', 'status', 'tokenHash', 'redeemedBy', 'redeemedAt',
+          'expiresAt', 'createdAt', 'updatedAt', 'schemaVersion'
+        ]) &&
+        hasRequiredFields(data, [
+          'fromUserID', 'targetID', 'status', 'expiresAt', 'createdAt'
+        ]) &&
+        ('targetType' in data || 'kind' in data) &&
+        validUid(data.fromUserID) &&
+        validOptionalString(data, 'toUserID', 1, 128) &&
+        (!('targetType' in data) || data.targetType in ['playlist', 'room', 'blend', 'conversation', 'groupDiscovery']) &&
+        (!('kind' in data) || data.kind in ['playlist', 'sharedPlaylist', 'collaborativePlaylist', 'room', 'musicRoom', 'blend', 'conversation', 'groupDiscovery']) &&
+        validString(data.targetID, 1, 128) &&
+        validOptionalString(data, 'targetTitle', 0, 120) &&
+        validOptionalString(data, 'role', 1, 32) &&
+        data.status in ['pending', 'accepted', 'redeemed', 'declined', 'revoked', 'expired'] &&
+        validOptionalString(data, 'tokenHash', 1, 128) &&
+        validOptionalString(data, 'redeemedBy', 1, 128) &&
+        validOptionalTimestamp(data, 'redeemedAt') &&
+        data.expiresAt is timestamp &&
+        data.createdAt is timestamp &&
+        validOptionalTimestamp(data, 'updatedAt') &&
+        validOptionalSchemaVersion(data);
+    }
+
+    function isValidNotificationItem(data, userID) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'fromUserID', 'recipientUserId', 'actorUserId', 'type', 'category',
+          'title', 'body', 'targetID', 'targetId', 'data', 'isRead', 'muted',
+          'createdAt', 'schemaVersion'
+        ]) &&
+        hasRequiredFields(data, ['fromUserID', 'isRead', 'createdAt']) &&
+        validUid(data.fromUserID) &&
+        validOptionalString(data, 'id', 1, 128) &&
+        (!('recipientUserId' in data) || data.recipientUserId == userID) &&
+        (!('actorUserId' in data) || data.actorUserId == null || data.actorUserId == data.fromUserID) &&
+        validOptionalString(data, 'type', 1, 64) &&
+        validOptionalString(data, 'category', 1, 64) &&
+        validOptionalString(data, 'title', 0, 160) &&
+        validOptionalString(data, 'body', 0, 500) &&
+        validOptionalString(data, 'targetID', 0, 128) &&
+        validOptionalString(data, 'targetId', 0, 128) &&
+        validOptionalMap(data, 'data', 20) &&
+        data.isRead == false &&
+        validOptionalBool(data, 'muted') &&
+        data.createdAt is timestamp &&
+        validOptionalSchemaVersion(data);
+    }
+
+    function isValidReport(data) {
+      return hasOnlyAllowedFields(data, [
+          'reporterID', 'targetType', 'targetID', 'category', 'reason', 'createdAt', 'schemaVersion'
+        ]) &&
+        hasRequiredFields(data, ['reporterID', 'targetType', 'targetID', 'reason', 'createdAt']) &&
+        validUid(data.reporterID) &&
+        data.targetType in ['user', 'message', 'playlist', 'room', 'roomMessage', 'blend'] &&
+        validString(data.targetID, 1, 256) &&
+        validOptionalString(data, 'category', 1, 64) &&
+        validString(data.reason, 1, 1000) &&
+        data.createdAt is timestamp &&
+        validOptionalSchemaVersion(data);
+    }
+
+    function isValidBlock(data, blockedUserID) {
+      return hasOnlyAllowedFields(data, ['blockedUserID', 'createdAt']) &&
+        hasRequiredFields(data, ['createdAt']) &&
+        (!('blockedUserID' in data) || data.blockedUserID == blockedUserID) &&
+        data.createdAt is timestamp;
+    }
+
+    // ===============================================================
+    // Cross-Document Authorization Helpers
+    // ===============================================================
+
+    function conversationExists(conversationID) {
+      return exists(/databases/$(database)/documents/conversations/$(conversationID));
+    }
+
+    function conversationDoc(conversationID) {
+      return get(/databases/$(database)/documents/conversations/$(conversationID));
+    }
+
+    function isConversationMember(conversationID) {
+      return isNonAnonymous() &&
+        conversationExists(conversationID) &&
+        request.auth.uid in conversationDoc(conversationID).data.memberIDs;
+    }
+
+    function isConversationAdmin(conversationID) {
+      return isNonAnonymous() &&
+        conversationExists(conversationID) &&
+        request.auth.uid in conversationDoc(conversationID).data.adminIDs;
+    }
+
+    function playlistExists(playlistID) {
+      return exists(/databases/$(database)/documents/playlists/$(playlistID));
+    }
+
+    function playlistDoc(playlistID) {
+      return get(/databases/$(database)/documents/playlists/$(playlistID));
+    }
+
+    function isPlaylistOwner(playlistID) {
+      return isNonAnonymous() &&
+        playlistExists(playlistID) &&
+        playlistDoc(playlistID).data.ownerID == request.auth.uid;
+    }
+
+    function isPlaylistCollaborator(playlistID) {
+      return isNonAnonymous() &&
+        exists(/databases/$(database)/documents/playlists/$(playlistID)/collaborators/$(request.auth.uid));
+    }
+
+    function playlistCollaboratorRole(playlistID) {
+      return get(/databases/$(database)/documents/playlists/$(playlistID)/collaborators/$(request.auth.uid)).data.role;
+    }
+
+    function hasPlaylistRole(playlistID, roles) {
+      return isPlaylistCollaborator(playlistID) &&
+        playlistCollaboratorRole(playlistID) in roles;
+    }
+
+    function matchesPendingPlaylistInvitation(invData, playlistID, userID, requestedRole) {
+      return invData.status == 'pending' &&
+        invData.targetID == playlistID &&
+        (!('targetType' in invData) || invData.targetType == 'playlist') &&
+        (!('kind' in invData) || invData.kind in ['playlist', 'sharedPlaylist', 'collaborativePlaylist']) &&
+        invData.expiresAt > request.time &&
+        (!('toUserID' in invData) || invData.toUserID == null || invData.toUserID == userID) &&
+        requestedRole != 'owner' &&
+        ((!('role' in invData) || invData.role == null)
+          ? requestedRole in ['editor', 'contributor', 'viewer']
+          : requestedRole == invData.role);
+    }
+
+    function isRedeemingPlaylistInvitation(playlistID, userID, data) {
+      return 'invitationID' in data &&
+        validString(data.invitationID, 1, 128) &&
+        exists(/databases/$(database)/documents/invitations/$(data.invitationID)) &&
+        matchesPendingPlaylistInvitation(
+          get(/databases/$(database)/documents/invitations/$(data.invitationID)).data,
+          playlistID,
+          userID,
+          data.role
+        ) &&
+        getAfter(/databases/$(database)/documents/invitations/$(data.invitationID)).data.status == 'redeemed';
+    }
+
+    function canReadPlaylistData(playlistID, data) {
+      return isAuthenticated() && (
+        data.ownerID == request.auth.uid ||
+        isPlaylistCollaborator(playlistID) ||
+        data.visibility in ['public', 'unlisted'] ||
+        (isNonAnonymous() &&
+         data.visibility == 'friendsOnly' &&
+         areFriends(data.ownerID, request.auth.uid) &&
+         !isBlockedBy(data.ownerID, request.auth.uid))
+      );
+    }
+
+    function roomExists(roomID) {
+      return exists(/databases/$(database)/documents/rooms/$(roomID));
+    }
+
+    function roomDoc(roomID) {
+      return get(/databases/$(database)/documents/rooms/$(roomID));
+    }
+
+    function isRoomBanned(roomID, userID) {
+      return exists(/databases/$(database)/documents/rooms/$(roomID)/bans/$(userID));
+    }
+
+    function isRoomOwner(roomID) {
+      return isNonAnonymous() &&
+        roomExists(roomID) &&
+        roomDoc(roomID).data.ownerID == request.auth.uid;
+    }
+
+    function isRoomMember(roomID) {
+      return isNonAnonymous() &&
+        exists(/databases/$(database)/documents/rooms/$(roomID)/members/$(request.auth.uid));
+    }
+
+    function roomMemberRole(roomID) {
+      return get(/databases/$(database)/documents/rooms/$(roomID)/members/$(request.auth.uid)).data.role;
+    }
+
+    function isRoomStaff(roomID) {
+      return isRoomOwner(roomID) ||
+        (isRoomMember(roomID) &&
+         !isRoomBanned(roomID, request.auth.uid) &&
+         roomMemberRole(roomID) in ['owner', 'administrator', 'moderator']);
+    }
+
+    function isBlendMember(blendID) {
+      return isNonAnonymous() &&
+        exists(/databases/$(database)/documents/blends/$(blendID)) &&
+        request.auth.uid in get(/databases/$(database)/documents/blends/$(blendID)).data.memberIDs;
+    }
+
+    // ===============================================================
+    // 1. Users & Private User Data
+    // ===============================================================
+
+    match /users/{userID} {
+      allow read: if isOwner(userID) || (
+        isNonAnonymous() &&
+        !isBlockedBy(userID, request.auth.uid) &&
+        (resource.data.profileVisibility == 'everyone' ||
+         (resource.data.profileVisibility == 'friendsOnly' && areFriends(userID, request.auth.uid)))
+      );
+
+      allow create: if isNonAnonymousOwner(userID) &&
+        isValidUserProfile(request.resource.data, userID) &&
+        (!('username' in request.resource.data) ||
+         request.resource.data.username == null ||
+         request.resource.data.username == '' ||
+         isUsernameClaimedByAuth(request.resource.data.username)) &&
+        request.resource.data.accountStatus == 'active';
+
+      allow update: if isNonAnonymousOwner(userID) &&
+        isValidUserProfile(request.resource.data, userID) &&
+        areImmutableFieldsUnchanged(['id', 'accountStatus', 'createdAt']) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['username']) ||
+         !('username' in request.resource.data) ||
+         request.resource.data.username == null ||
+         request.resource.data.username == '' ||
+         isUsernameClaimedByAuth(request.resource.data.username));
+
+      allow delete: if isNonAnonymousOwner(userID);
+
+      match /private/{docID} {
+        allow read: if isNonAnonymousOwner(userID);
+        allow create: if isNonAnonymousOwner(userID) &&
+          isValidPrivateUserDoc(request.resource.data, docID);
+        allow update: if isNonAnonymousOwner(userID) &&
+          isValidPrivateUserDoc(request.resource.data, docID);
+        allow delete: if isNonAnonymousOwner(userID);
+      }
+    }
+
+    // ===============================================================
+    // 2. Usernames (Atomic Claim on Spark Plan — Immutable Once Claimed)
+    // ===============================================================
+
+    match /usernames/{normalizedUsername} {
+      allow read: if isAuthenticated();
+
+      allow create: if isNonAnonymous() &&
+        isValidUsernameClaim(request.resource.data, normalizedUsername) &&
+        request.resource.data.uid == request.auth.uid;
+
+      allow update: if false;
+
+      allow delete: if isNonAnonymous() &&
+        resource.data.uid == request.auth.uid;
+    }
+
+    // ===============================================================
+    // 3. Friendships (Canonical Pair ID, Block-Checked on Create)
+    // ===============================================================
+
+    match /friendships/{friendshipID} {
+      allow read: if isNonAnonymous() &&
+        request.auth.uid in resource.data.members;
+
+      allow create: if isNonAnonymous() &&
+        isValidFriendship(request.resource.data, friendshipID) &&
+        request.auth.uid in request.resource.data.members &&
+        !hasMutualBlock(request.resource.data.members[0], request.resource.data.members[1]);
+
+      allow update: if false;
+
+      allow delete: if isNonAnonymous() &&
+        request.auth.uid in resource.data.members;
+    }
+
+    // ===============================================================
+    // 4. Friend Requests
+    // ===============================================================
+
+    match /friendRequests/{requestID} {
+      allow read: if isNonAnonymous() &&
+        (resource.data.fromUserID == request.auth.uid ||
+         resource.data.toUserID == request.auth.uid);
+
+      allow create: if isNonAnonymous() &&
+        isValidFriendRequest(request.resource.data) &&
+        request.resource.data.fromUserID == request.auth.uid &&
+        request.resource.data.toUserID != request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        !hasMutualBlock(request.resource.data.fromUserID, request.resource.data.toUserID);
+
+      allow update: if isNonAnonymous() &&
+        isValidFriendRequest(request.resource.data) &&
+        areImmutableFieldsUnchanged(['fromUserID', 'toUserID', 'createdAt']) &&
+        resource.data.status == 'pending' &&
+        ((resource.data.fromUserID == request.auth.uid && request.resource.data.status == 'cancelled') ||
+         (resource.data.toUserID == request.auth.uid && request.resource.data.status in ['accepted', 'declined']));
+
+      allow delete: if isNonAnonymous() &&
+        (resource.data.fromUserID == request.auth.uid ||
+         resource.data.toUserID == request.auth.uid);
+    }
+
+    // ===============================================================
+    // 5. Conversations, Members & Messages
+    // ===============================================================
+
+    match /conversations/{conversationID} {
+      allow read: if isNonAnonymous() &&
+        request.auth.uid in resource.data.memberIDs;
+
+      allow create: if isNonAnonymous() &&
+        isValidConversation(request.resource.data) &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.auth.uid in request.resource.data.memberIDs &&
+        (request.resource.data.type != 'group' || request.auth.uid in request.resource.data.adminIDs);
+
+      allow update: if isNonAnonymous() &&
+        isValidConversation(request.resource.data) &&
+        areImmutableFieldsUnchanged(['type', 'createdBy', 'createdAt']) &&
+        ((resource.data.type == 'group' && 'adminIDs' in resource.data && request.auth.uid in resource.data.adminIDs) ||
+         (request.auth.uid in resource.data.memberIDs &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt', 'lastMessagePreview', 'isRequest'])));
+
+      // Archive or leave instead of deleting conversation documents from client
+      allow delete: if false;
+
+      match /members/{userID} {
+        allow read: if isConversationMember(conversationID);
+
+        allow create: if isValidConversationMemberDoc(request.resource.data, userID) &&
+          ((isNonAnonymousOwner(userID) &&
+            isConversationMember(conversationID) &&
+            (!('role' in request.resource.data) || request.resource.data.role == 'member')) ||
+           isConversationAdmin(conversationID));
+
+        allow update: if isValidConversationMemberDoc(request.resource.data, userID) &&
+          areImmutableFieldsUnchanged(['userID', 'joinedAt']) &&
+          ((isNonAnonymousOwner(userID) &&
+            isConversationMember(conversationID) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['muted', 'archived', 'lastReadAt'])) ||
+           isConversationAdmin(conversationID));
+
+        allow delete: if (isNonAnonymousOwner(userID) && isConversationMember(conversationID)) ||
+          isConversationAdmin(conversationID);
+      }
+
+      match /messages/{messageID} {
+        allow read: if isConversationMember(conversationID);
+
+        allow create: if isConversationMember(conversationID) &&
+          isValidConversationMessage(request.resource.data) &&
+          request.resource.data.senderID == request.auth.uid &&
+          (!('isDeleted' in request.resource.data) || request.resource.data.isDeleted == false) &&
+          (!('editedAt' in request.resource.data) || request.resource.data.editedAt == null);
+
+        allow update: if isConversationMember(conversationID) &&
+          isValidConversationMessage(request.resource.data) &&
+          areImmutableFieldsUnchanged(['senderID', 'type', 'createdAt']) &&
+          ((resource.data.senderID == request.auth.uid &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt', 'isDeleted']) &&
+            (request.resource.data.isDeleted == true ||
+             ('editedAt' in request.resource.data && request.resource.data.editedAt is timestamp))) ||
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']));
+
+        allow delete: if isConversationMember(conversationID) &&
+          resource.data.senderID == request.auth.uid;
+      }
+    }
+
+    // ===============================================================
+    // 6. Collaborative & Shared Playlists
+    // ===============================================================
+
+    match /playlists/{playlistID} {
+      allow read: if canReadPlaylistData(playlistID, resource.data);
+
+      allow create: if isNonAnonymous() &&
+        isValidPlaylist(request.resource.data) &&
+        request.resource.data.ownerID == request.auth.uid;
+
+      allow update: if isNonAnonymous() &&
+        isValidPlaylist(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']) &&
+        (resource.data.ownerID == request.auth.uid ||
+         (areImmutableFieldsUnchanged(['ownerID']) &&
+          hasPlaylistRole(playlistID, ['owner', 'administrator'])));
+
+      allow delete: if isNonAnonymous() &&
+        resource.data.ownerID == request.auth.uid;
+
+      match /collaborators/{userID} {
+        allow read: if isPlaylistOwner(playlistID) || isPlaylistCollaborator(playlistID);
+
+        allow create: if isValidPlaylistCollaborator(request.resource.data, userID) &&
+          (((isPlaylistOwner(playlistID) || hasPlaylistRole(playlistID, ['owner', 'administrator'])) &&
+            (request.resource.data.role != 'owner' || isPlaylistOwner(playlistID))) ||
+           (isNonAnonymousOwner(userID) &&
+            isRedeemingPlaylistInvitation(playlistID, userID, request.resource.data)));
+
+        allow update: if isValidPlaylistCollaborator(request.resource.data, userID) &&
+          areImmutableFieldsUnchanged(['userID', 'addedAt']) &&
+          (isPlaylistOwner(playlistID) ||
+           (hasPlaylistRole(playlistID, ['owner', 'administrator']) &&
+            resource.data.role != 'owner' &&
+            request.resource.data.role != 'owner'));
+
+        allow delete: if isPlaylistOwner(playlistID) ||
+          (hasPlaylistRole(playlistID, ['owner', 'administrator']) && resource.data.role != 'owner') ||
+          (isNonAnonymousOwner(userID) && resource.data.role != 'owner');
+      }
+
+      match /tracks/{entryID} {
+        allow read: if playlistExists(playlistID) &&
+          canReadPlaylistData(playlistID, playlistDoc(playlistID).data);
+
+        allow create: if (isPlaylistOwner(playlistID) ||
+            hasPlaylistRole(playlistID, ['owner', 'administrator', 'editor', 'contributor'])) &&
+          isValidPlaylistTrack(request.resource.data) &&
+          request.resource.data.addedBy == request.auth.uid;
+
+        allow update: if (isPlaylistOwner(playlistID) ||
+            hasPlaylistRole(playlistID, ['owner', 'administrator', 'editor'])) &&
+          isValidPlaylistTrack(request.resource.data) &&
+          areImmutableFieldsUnchanged(['addedBy', 'addedAt']);
+
+        allow delete: if isPlaylistOwner(playlistID) ||
+          hasPlaylistRole(playlistID, ['owner', 'administrator', 'editor']) ||
+          (hasPlaylistRole(playlistID, ['contributor']) && resource.data.addedBy == request.auth.uid);
+      }
+
+      match /revisions/{revisionID} {
+        allow read: if isPlaylistOwner(playlistID) || isPlaylistCollaborator(playlistID);
+
+        allow create: if (isPlaylistOwner(playlistID) ||
+            hasPlaylistRole(playlistID, ['owner', 'administrator', 'editor'])) &&
+          isValidPlaylistRevision(request.resource.data) &&
+          request.resource.data.actorID == request.auth.uid;
+
+        // Immutable audit log
+        allow update, delete: if false;
+      }
+    }
+
+    // ===============================================================
+    // 7. Music Rooms
+    // ===============================================================
+
+    match /rooms/{roomID} {
+      allow read: if isNonAnonymous() &&
+        !isRoomBanned(roomID, request.auth.uid) &&
+        (resource.data.ownerID == request.auth.uid ||
+         isRoomMember(roomID) ||
+         (resource.data.visibility == 'public' && resource.data.moderationEnabled == true) ||
+         (resource.data.visibility == 'friendsOnly' &&
+          areFriends(resource.data.ownerID, request.auth.uid) &&
+          !isBlockedBy(resource.data.ownerID, request.auth.uid)));
+
+      allow create: if isNonAnonymous() &&
+        isValidRoom(request.resource.data) &&
+        request.resource.data.ownerID == request.auth.uid;
+
+      allow update: if isNonAnonymous() &&
+        isValidRoom(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']) &&
+        (resource.data.ownerID == request.auth.uid ||
+         (areImmutableFieldsUnchanged(['ownerID']) &&
+          isRoomMember(roomID) &&
+          !isRoomBanned(roomID, request.auth.uid) &&
+          roomMemberRole(roomID) in ['owner', 'administrator', 'moderator']));
+
+      allow delete: if isNonAnonymous() &&
+        resource.data.ownerID == request.auth.uid;
+
+      match /members/{userID} {
+        allow read: if isRoomOwner(roomID) ||
+          (isRoomMember(roomID) && !isRoomBanned(roomID, request.auth.uid));
+
+        allow create: if isValidRoomMember(request.resource.data, userID) &&
+          ((isRoomStaff(roomID) &&
+            (request.resource.data.role != 'owner' || isRoomOwner(roomID)) &&
+            (isRoomOwner(roomID) || roomMemberRole(roomID) == 'administrator' || request.resource.data.role != 'administrator')) ||
+           (isNonAnonymousOwner(userID) &&
+            roomExists(roomID) &&
+            roomDoc(roomID).data.visibility == 'public' &&
+            roomDoc(roomID).data.moderationEnabled == true &&
+            !isRoomBanned(roomID, userID) &&
+            request.resource.data.role == 'member'));
+
+        allow update: if isValidRoomMember(request.resource.data, userID) &&
+          areImmutableFieldsUnchanged(['userID', 'joinedAt']) &&
+          (isRoomOwner(roomID) ||
+           (isRoomStaff(roomID) &&
+            resource.data.role != 'owner' &&
+            request.resource.data.role != 'owner' &&
+            (roomMemberRole(roomID) == 'administrator' || request.resource.data.role != 'administrator')));
+
+        allow delete: if (isRoomStaff(roomID) && resource.data.role != 'owner') ||
+          (isNonAnonymousOwner(userID) && resource.data.role != 'owner');
+      }
+
+      match /bans/{userID} {
+        allow read: if isRoomStaff(roomID) || isNonAnonymousOwner(userID);
+
+        allow create: if isRoomStaff(roomID) &&
+          isValidRoomBan(request.resource.data, userID) &&
+          request.resource.data.bannedBy == request.auth.uid &&
+          userID != roomDoc(roomID).data.ownerID;
+
+        allow update: if isRoomStaff(roomID) &&
+          isValidRoomBan(request.resource.data, userID) &&
+          areImmutableFieldsUnchanged(['userID', 'bannedBy', 'createdAt']);
+
+        allow delete: if isRoomStaff(roomID);
+      }
+
+      match /messages/{messageID} {
+        allow read: if (isRoomOwner(roomID) || isRoomMember(roomID)) &&
+          !isRoomBanned(roomID, request.auth.uid);
+
+        allow create: if (isRoomOwner(roomID) || isRoomMember(roomID)) &&
+          !isRoomBanned(roomID, request.auth.uid) &&
+          isValidRoomMessage(request.resource.data) &&
+          request.resource.data.senderID == request.auth.uid;
+
+        allow update: if false;
+
+        allow delete: if (isNonAnonymous() &&
+            resource.data.senderID == request.auth.uid &&
+            !isRoomBanned(roomID, request.auth.uid)) ||
+          isRoomStaff(roomID);
+      }
+    }
+
+    // ===============================================================
+    // 8. Music Blends
+    // ===============================================================
+
+    match /blends/{blendID} {
+      allow read: if isNonAnonymous() &&
+        request.auth.uid in resource.data.memberIDs;
+
+      allow create: if isNonAnonymous() &&
+        isValidBlend(request.resource.data) &&
+        request.resource.data.creatorID == request.auth.uid &&
+        request.auth.uid in request.resource.data.memberIDs;
+
+      allow update: if isNonAnonymous() &&
+        request.auth.uid in resource.data.memberIDs &&
+        isValidBlend(request.resource.data) &&
+        areImmutableFieldsUnchanged(['creatorID', 'createdAt']) &&
+        resource.data.creatorID in request.resource.data.memberIDs;
+
+      allow delete: if isNonAnonymous() &&
+        resource.data.creatorID == request.auth.uid;
+
+      match /members/{userID} {
+        allow read: if isBlendMember(blendID);
+
+        allow create: if isNonAnonymousOwner(userID) &&
+          isBlendMember(blendID) &&
+          isValidBlendMember(request.resource.data, userID);
+
+        allow update: if isNonAnonymousOwner(userID) &&
+          isBlendMember(blendID) &&
+          isValidBlendMember(request.resource.data, userID) &&
+          areImmutableFieldsUnchanged(['userID']);
+
+        allow delete: if isNonAnonymousOwner(userID) &&
+          isBlendMember(blendID);
+      }
+    }
+
+    // ===============================================================
+    // 9. Invitations (Direct Lookup by Opaque ID, No Enumeration)
+    // ===============================================================
+
+    match /invitations/{invitationID} {
+      allow get: if isNonAnonymous();
+
+      allow list: if isNonAnonymous() &&
+        (resource.data.fromUserID == request.auth.uid ||
+         ('toUserID' in resource.data && resource.data.toUserID == request.auth.uid));
+
+      allow create: if isNonAnonymous() &&
+        isValidInvitation(request.resource.data) &&
+        request.resource.data.fromUserID == request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.expiresAt > request.time;
+
+      allow update: if isNonAnonymous() &&
+        isValidInvitation(request.resource.data) &&
+        areImmutableFieldsUnchanged([
+          'fromUserID', 'toUserID', 'targetType', 'kind', 'targetID',
+          'role', 'tokenHash', 'expiresAt', 'createdAt'
+        ]) &&
+        resource.data.status == 'pending' &&
+        ((resource.data.fromUserID == request.auth.uid && request.resource.data.status == 'revoked') ||
+         ('toUserID' in resource.data && resource.data.toUserID == request.auth.uid && request.resource.data.status == 'declined') ||
+         (request.resource.data.status == 'redeemed' &&
+          resource.data.expiresAt > request.time &&
+          (!('toUserID' in resource.data) || resource.data.toUserID == null || resource.data.toUserID == request.auth.uid) &&
+          (!('redeemedBy' in request.resource.data) || request.resource.data.redeemedBy == request.auth.uid)));
+
+      allow delete: if false;
+    }
+
+    // ===============================================================
+    // 10. Notifications (Spark-Plan Client Create with Block Check)
+    // ===============================================================
+
+    match /notifications/{userID}/items/{notificationID} {
+      allow read: if isNonAnonymousOwner(userID);
+
+      allow create: if isNonAnonymous() &&
+        isValidNotificationItem(request.resource.data, userID) &&
+        request.resource.data.fromUserID == request.auth.uid &&
+        !isBlockedBy(userID, request.auth.uid);
+
+      allow update: if isNonAnonymousOwner(userID) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead']) &&
+        request.resource.data.isRead is bool;
+
+      allow delete: if isNonAnonymousOwner(userID);
+    }
+
+    // ===============================================================
+    // 11. Moderation Reports (Write-Only Create from Client)
+    // ===============================================================
+
+    match /reports/{reportID} {
+      allow create: if isNonAnonymous() &&
+        isValidReport(request.resource.data) &&
+        request.resource.data.reporterID == request.auth.uid;
+      allow read, update, delete: if false;
+    }
+
+    // ===============================================================
+    // 12. User Blocks
+    // ===============================================================
+
+    match /blocks/{userID}/users/{blockedUserID} {
+      allow read: if isNonAnonymousOwner(userID);
+      allow create: if isNonAnonymousOwner(userID) &&
+        blockedUserID != userID &&
+        isValidBlock(request.resource.data, blockedUserID);
+      allow update: if false;
+      allow delete: if isNonAnonymousOwner(userID);
+    }
+
+    // ===============================================================
+    // 13. Default Deny Catch-All
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

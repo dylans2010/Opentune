@@ -1,6 +1,7 @@
 import AVFAudio
 import AVKit
 import MediaPlayer
+import OpenSocialKit
 import OpenTuneCore
 import SwiftUI
 import UIKit
@@ -9,6 +10,7 @@ struct PlayerView: View {
     @EnvironmentObject private var player: Player
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var haptics: MusicHapticsManager
+    @EnvironmentObject private var socialCenter: SocialCenter
     @ObservedObject private var djSession = DJSession.shared
     @ObservedObject private var voiceCoordinator = DJVoicePlaybackCoordinator.shared
     @Environment(\.dismiss) private var dismiss
@@ -42,6 +44,7 @@ struct PlayerView: View {
         case addToPlaylist(Song)
         case editInfo(String)
         case credits(Song)
+        case social(SocialDestination)
 
         var id: String {
             switch self {
@@ -56,6 +59,7 @@ struct PlayerView: View {
             case .addToPlaylist(let song): return "addToPlaylist-\(song.videoId)"
             case .editInfo(let videoId): return "editInfo-\(videoId)"
             case .credits(let song): return "credits-\(song.videoId)"
+            case .social(let destination): return "social-\(String(describing: destination))"
             }
         }
     }
@@ -150,6 +154,15 @@ struct PlayerView: View {
                 TrackMetadataEditor(videoId: videoId)
             case .credits(let song):
                 SongCreditsView(song: song)
+            case .social(let destination):
+                RoutedStack {
+                    SocialDestinationView(destination: destination)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Done") { activeSheet = nil }
+                            }
+                        }
+                }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .openTuneShowNowPlaying)) { _ in
@@ -621,6 +634,50 @@ struct PlayerView: View {
 
                 Menu {
                     Button {
+                        if let active = socialCenter.activeSharedSession {
+                            activeSheet = .social(.sharedPlaylistSession(id: active.id))
+                        } else {
+                            activeSheet = .social(.sharedPlaylists)
+                        }
+                    } label: {
+                        Label(
+                            socialCenter.activeSharedSession != nil ? "Open Shared Playlist" : "Start Shared Playlists",
+                            systemImage: "waveform.badge.plus"
+                        )
+                    }
+                    Button {
+                        Task {
+                            let activity = OpenTuneListeningActivity(
+                                title: player.current?.title ?? "OpenTune Listening Session",
+                                subtitle: player.current?.artist,
+                                initialTrack: player.current?.toSocialTrackRef()
+                            )
+                            _ = try? await socialCenter.ecosystem.sharePlayService.activate(activity: activity)
+                        }
+                    } label: {
+                        Label("SharePlay", systemImage: "shareplay")
+                    }
+                    Button {
+                        activeSheet = .social(.musicDrop)
+                    } label: {
+                        Label("Music Drop", systemImage: "dot.radiowaves.left.and.right")
+                    }
+                    Button {
+                        activeSheet = .social(.messages)
+                    } label: {
+                        Label("Send in Messages", systemImage: "bubble.left.and.bubble.right")
+                    }
+                    if let song = player.current, let shareURL = shareURL(for: song) {
+                        ShareLink(item: shareURL, subject: Text(song.title), message: Text(verbatim: "\(song.title) — \(song.artist)")) {
+                            Label("Share Song", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                } label: {
+                    Label("Social", systemImage: "person.2.fill")
+                }
+
+                Menu {
+                    Button {
                         activeSheet = .trackInfo
                     } label: {
                         Label("Track Info & Quality", systemImage: "waveform.path.ecg")
@@ -692,6 +749,10 @@ struct PlayerView: View {
                     djStatusChip
                 }
 
+                if socialCenter.isInLiveSocialSession {
+                    activeSocialSessionChip
+                }
+
                 if let error = player.error {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption.weight(.medium))
@@ -739,6 +800,39 @@ struct PlayerView: View {
         .accessibilityLabel(djSession.isActive ? "DJ session: \(djSession.direction.title)" : "DJ is starting")
         .accessibilityHint("Opens the DJ controls")
         .accessibilityIdentifier("now-playing-dj-status")
+    }
+
+    private var activeSocialSessionChip: some View {
+        Button {
+            Haptics.selection()
+            if let session = socialCenter.activeSharedSession {
+                activeSheet = .social(.sharedPlaylistSession(id: session.id))
+            } else {
+                activeSheet = .social(.sharedPlaylists)
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: socialCenter.activeSharedSession != nil ? "person.2.wave.2.fill" : "shareplay")
+                    .font(.system(size: 11, weight: .bold))
+                if let session = socialCenter.activeSharedSession {
+                    Text("\(session.title) · \(session.participants.filter(\.isConnected).count)")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                } else {
+                    Text("SharePlay · \(socialCenter.ecosystem.sharePlayService.activeParticipantIds.count)")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                }
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Color.white.opacity(0.14), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Active social listening session")
+        .accessibilityHint("Opens live Shared Playlist controls")
     }
 
     private var controls: some View {

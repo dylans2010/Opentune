@@ -1,0 +1,183 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "presence": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid == $uid",
+        ".validate": "newData.hasChildren(['online', 'lastSeen', 'deviceId'])",
+        "online": {
+          ".validate": "newData.isBoolean()"
+        },
+        "lastSeen": {
+          ".validate": "newData.isNumber()"
+        },
+        "deviceId": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 128"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+
+    "listeningStatus": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid == $uid || data.child('visibility').val() == 'everyone' || (data.child('visibility').val() == 'friendsOnly' && data.child('allowedReaders').child(auth.uid).val() == true) || (data.child('visibility').val() == 'selectedFriends' && data.child('allowedReaders').child(auth.uid).val() == true))",
+        ".write": "auth != null && auth.uid == $uid",
+        ".validate": "newData.hasChildren(['visibility', 'updatedAt'])",
+        "visibility": {
+          ".validate": "newData.isString() && (newData.val() == 'everyone' || newData.val() == 'friendsOnly' || newData.val() == 'selectedFriends' || newData.val() == 'nobody')"
+        },
+        "updatedAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "isPlaying": {
+          ".validate": "newData.isBoolean()"
+        },
+        "trackID": {
+          ".validate": "newData.isString() && newData.val().length <= 256"
+        },
+        "title": {
+          ".validate": "newData.isString() && newData.val().length <= 256"
+        },
+        "artist": {
+          ".validate": "newData.isString() && newData.val().length <= 256"
+        },
+        "album": {
+          ".validate": "newData.isString() && newData.val().length <= 256"
+        },
+        "artworkURL": {
+          ".validate": "newData.isString() && newData.val().length <= 1024"
+        },
+        "durationSeconds": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "positionSeconds": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "allowedReaders": {
+          "$readerUID": {
+            ".validate": "newData.isBoolean()"
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+
+    "sessions": {
+      "$sessionID": {
+        "metadata": {
+          ".read": "auth != null && (data.child('visibility').val() == 'public' || data.child('visibility').val() == 'code' || data.child('hostID').val() == auth.uid || root.child('sessions').child($sessionID).child('participants').child(auth.uid).exists())",
+          ".write": "auth != null && ((!data.exists() && newData.child('hostID').val() == auth.uid) || (data.exists() && data.child('hostID').val() == auth.uid && (!newData.exists() || newData.child('hostID').val() == auth.uid)))",
+          ".validate": "newData.hasChildren(['hostID', 'createdAt', 'allowCollaborativePlayback', 'allowParticipantQueue']) && newData.child('hostID').isString() && newData.child('createdAt').isNumber() && newData.child('allowCollaborativePlayback').isBoolean() && newData.child('allowParticipantQueue').isBoolean()"
+        },
+        "participants": {
+          ".read": "auth != null && (root.child('sessions').child($sessionID).child('participants').child(auth.uid).exists() || root.child('sessions').child($sessionID).child('metadata').child('hostID').val() == auth.uid || root.child('sessions').child($sessionID).child('metadata').child('visibility').val() == 'public')",
+          "$uid": {
+            ".read": "auth != null && (auth.uid == $uid || root.child('sessions').child($sessionID).child('participants').child(auth.uid).exists() || root.child('sessions').child($sessionID).child('metadata').child('hostID').val() == auth.uid)",
+            ".write": "auth != null && (auth.uid == $uid || root.child('sessions').child($sessionID).child('metadata').child('hostID').val() == auth.uid || (!newData.exists() && root.child('sessions').child($sessionID).child('participants').child(auth.uid).child('role').val() == 'coHost'))",
+            ".validate": "newData.hasChildren(['joinedAt', 'lastHeartbeat']) && newData.child('joinedAt').isNumber() && newData.child('lastHeartbeat').isNumber() && (!newData.child('role').exists() || newData.child('role').val() == 'participant' || (newData.child('role').val() == 'host' && root.child('sessions').child($sessionID).child('metadata').child('hostID').val() == $uid) || (newData.child('role').val() == 'coHost' && (root.child('sessions').child($sessionID).child('metadata').child('hostID').val() == auth.uid || data.child('role').val() == 'coHost')))"
+          }
+        },
+        "playback": {
+          ".read": "auth != null && (root.child('sessions').child($sessionID).child('participants').child(auth.uid).exists() || root.child('sessions').child($sessionID).child('metadata').child('hostID').val() == auth.uid)",
+          ".write": "auth != null && (root.child('sessions').child($sessionID).child('metadata').child('hostID').val() == auth.uid || root.child('sessions').child($sessionID).child('participants').child(auth.uid).child('role').val() == 'coHost' || (root.child('sessions').child($sessionID).child('metadata').child('allowCollaborativePlayback').val() == true && root.child('sessions').child($sessionID).child('participants').child(auth.uid).exists()))",
+          ".validate": "newData.hasChildren(['revision', 'updatedAt']) && newData.child('revision').isNumber() && newData.child('updatedAt').isNumber() && (!data.exists() || newData.child('revision').val() >= data.child('revision').val())"
+        },
+        "queue": {
+          ".read": "auth != null && (root.child('sessions').child($sessionID).child('participants').child(auth.uid).exists() || root.child('sessions').child($sessionID).child('metadata').child('hostID').val() == auth.uid)",
+          ".write": "auth != null && (root.child('sessions').child($sessionID).child('metadata').child('hostID').val() == auth.uid || root.child('sessions').child($sessionID).child('participants').child(auth.uid).child('role').val() == 'coHost' || (root.child('sessions').child($sessionID).child('metadata').child('allowParticipantQueue').val() == true && root.child('sessions').child($sessionID).child('participants').child(auth.uid).exists()))"
+        },
+        "votes": {
+          ".read": "auth != null && (root.child('sessions').child($sessionID).child('participants').child(auth.uid).exists() || root.child('sessions').child($sessionID).child('metadata').child('hostID').val() == auth.uid)",
+          "$trackEntryID": {
+            "$uid": {
+              ".write": "auth != null && auth.uid == $uid && (root.child('sessions').child($sessionID).child('participants').child(auth.uid).exists() || root.child('sessions').child($sessionID).child('metadata').child('hostID').val() == auth.uid)",
+              ".validate": "newData.isNumber() && (newData.val() == -1 || newData.val() == 1)"
+            }
+          }
+        },
+        "reactions": {
+          ".read": "auth != null && (root.child('sessions').child($sessionID).child('participants').child(auth.uid).exists() || root.child('sessions').child($sessionID).child('metadata').child('hostID').val() == auth.uid)",
+          "$reactionID": {
+            ".write": "auth != null && !data.exists() && newData.child('senderID').val() == auth.uid && (root.child('sessions').child($sessionID).child('participants').child(auth.uid).exists() || root.child('sessions').child($sessionID).child('metadata').child('hostID').val() == auth.uid)",
+            ".validate": "newData.hasChildren(['senderID', 'emoji', 'createdAt']) && newData.child('senderID').isString() && newData.child('emoji').isString() && newData.child('emoji').val().length > 0 && newData.child('emoji').val().length <= 16 && newData.child('createdAt').isNumber()"
+          }
+        }
+      }
+    },
+
+    "activeRooms": {
+      "$roomID": {
+        ".read": "auth != null && data.child('members').child(auth.uid).exists()",
+        "members": {
+          "$uid": {
+            ".read": "auth != null && (auth.uid == $uid || root.child('activeRooms').child($roomID).child('members').child(auth.uid).exists())",
+            ".write": "auth != null && auth.uid == $uid && data.exists()",
+            ".validate": "newData.hasChildren(['online', 'lastSeen']) && newData.child('online').isBoolean() && newData.child('lastSeen').isNumber()"
+          }
+        },
+        "activity": {
+          "$uid": {
+            ".read": "auth != null && root.child('activeRooms').child($roomID).child('members').child(auth.uid).exists()",
+            ".write": "auth != null && auth.uid == $uid && root.child('activeRooms').child($roomID).child('members').child(auth.uid).exists()",
+            ".validate": "newData.hasChildren(['updatedAt']) && newData.child('updatedAt').isNumber()"
+          }
+        }
+      }
+    },
+
+    "discoverySessions": {
+      "$sessionID": {
+        "metadata": {
+          ".read": "auth != null && (data.child('visibility').val() == 'public' || data.child('hostID').val() == auth.uid || root.child('discoverySessions').child($sessionID).child('participants').child(auth.uid).exists())",
+          ".write": "auth != null && ((!data.exists() && newData.child('hostID').val() == auth.uid) || (data.exists() && data.child('hostID').val() == auth.uid && (!newData.exists() || newData.child('hostID').val() == auth.uid)))",
+          ".validate": "newData.hasChildren(['hostID', 'createdAt']) && newData.child('hostID').isString() && newData.child('createdAt').isNumber()"
+        },
+        "participants": {
+          ".read": "auth != null && (root.child('discoverySessions').child($sessionID).child('participants').child(auth.uid).exists() || root.child('discoverySessions').child($sessionID).child('metadata').child('hostID').val() == auth.uid)",
+          "$uid": {
+            ".write": "auth != null && (auth.uid == $uid || (!newData.exists() && root.child('discoverySessions').child($sessionID).child('metadata').child('hostID').val() == auth.uid))",
+            ".validate": "newData.hasChildren(['joinedAt', 'lastSeen']) && newData.child('joinedAt').isNumber() && newData.child('lastSeen').isNumber()"
+          }
+        },
+        "recommendations": {
+          ".read": "auth != null && (root.child('discoverySessions').child($sessionID).child('participants').child(auth.uid).exists() || root.child('discoverySessions').child($sessionID).child('metadata').child('hostID').val() == auth.uid)",
+          "$recID": {
+            ".write": "auth != null && (root.child('discoverySessions').child($sessionID).child('participants').child(auth.uid).exists() || root.child('discoverySessions').child($sessionID).child('metadata').child('hostID').val() == auth.uid)",
+            ".validate": "newData.hasChildren(['trackID', 'suggestedBy', 'createdAt']) && newData.child('trackID').isString() && newData.child('suggestedBy').val() == auth.uid && newData.child('createdAt').isNumber()"
+          }
+        },
+        "votes": {
+          ".read": "auth != null && (root.child('discoverySessions').child($sessionID).child('participants').child(auth.uid).exists() || root.child('discoverySessions').child($sessionID).child('metadata').child('hostID').val() == auth.uid)",
+          "$trackID": {
+            "$uid": {
+              ".write": "auth != null && auth.uid == $uid && (root.child('discoverySessions').child($sessionID).child('participants').child(auth.uid).exists() || root.child('discoverySessions').child($sessionID).child('metadata').child('hostID').val() == auth.uid)",
+              ".validate": "newData.isNumber() && (newData.val() == -1 || newData.val() == 1)"
+            }
+          }
+        }
+      }
+    },
+
+    "allowedReaders": {
+      ".read": false,
+      ".write": false
+    },
+
+    "typingStatus": {
+      "$conversationID": {
+        "$uid": {
+          ".read": "auth != null && (auth.uid == $uid || root.child('allowedReaders').child($conversationID).child(auth.uid).val() == true)",
+          ".write": "auth != null && auth.uid == $uid",
+          ".validate": "newData.hasChildren(['isTyping', 'updatedAt']) && newData.child('isTyping').isBoolean() && newData.child('updatedAt').isNumber()"
+        }
+      }
+    }
+  }
+}

@@ -99,11 +99,13 @@ struct MacPlayerView: View {
     @EnvironmentObject private var library: MacLibrary
     @EnvironmentObject private var player: MacPlayer
     @EnvironmentObject private var settings: MacSettingsStore
+    @EnvironmentObject private var socialCenter: MacSocialCenter
 
     @State private var selectedPanel: SidePanel = .lyrics
     @State private var showSidePanel = true
     @State private var isScrubbing = false
     @State private var scrubValue: Double = 0
+    @State private var shareMode: MacSocialShareMode?
 
     // Local Sleep Timer state
     @State private var sleepDeadline: Date?
@@ -170,6 +172,11 @@ struct MacPlayerView: View {
         }
         .onDisappear {
             sleepTask?.cancel()
+        }
+        .sheet(item: $shareMode) { mode in
+            if let song = currentSong {
+                MacSocialShareComposerSheet(item: .song(song), mode: mode)
+            }
         }
     }
 
@@ -465,6 +472,68 @@ struct MacPlayerView: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
             .help("Sleep Timer")
+
+            // Social Actions
+            if let song = currentSong {
+                Menu {
+                    Button {
+                        Task {
+                            await socialCenter.quickStartSharedPlaylist(
+                                title: song.title,
+                                initialTrack: song.asSocialTrackRef,
+                                initialQueue: player.queue.prefix(10).map(\.asSocialTrackRef)
+                            )
+                            dismiss()
+                        }
+                    } label: {
+                        Label("Start Shared Playlists", systemImage: "waveform.badge.plus")
+                    }
+
+                    Button {
+                        Task {
+                            await socialCenter.quickStartSharePlay(
+                                title: song.title,
+                                initialTrack: song.asSocialTrackRef
+                            )
+                        }
+                    } label: {
+                        Label("SharePlay", systemImage: "shareplay")
+                    }
+
+                    Divider()
+
+                    Button {
+                        shareMode = .musicDrop
+                    } label: {
+                        Label("Music Drop…", systemImage: "dot.radiowaves.left.and.right")
+                    }
+
+                    Button {
+                        shareMode = .messages
+                    } label: {
+                        Label("Send in Messages…", systemImage: "bubble.left.and.bubble.right")
+                    }
+
+                    Button {
+                        let shareText = "\(song.title) — \(song.artist)\nhttps://music.youtube.com/watch?v=\(song.videoId)"
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(shareText, forType: .string)
+                        socialCenter.showStatusBanner("Song link copied to clipboard")
+                    } label: {
+                        Label("Share Song", systemImage: "square.and.arrow.up")
+                    }
+                } label: {
+                    Image(systemName: "person.2")
+                        .font(.caption)
+                        .foregroundStyle(socialCenter.hasActiveSharedSession ? MacTheme.accent : MacTheme.subtle)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .macGlassCapsule(interactive: true)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Social & Sharing")
+            }
         }
     }
 

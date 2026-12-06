@@ -1,4 +1,5 @@
 import ImagePlayground
+import OpenSocialKit
 import OpenTuneCore
 import Photos
 import SwiftUI
@@ -2888,6 +2889,8 @@ struct LocalCollectionDetailView: View {
 struct LocalPlaylistView: View {
     @PlayerHandle private var player
     @EnvironmentObject private var library: Library
+    @EnvironmentObject private var socialCenter: SocialCenter
+    @Environment(\.openSocial) private var openSocial
     @Environment(\.dismiss) private var dismiss
 
     let id: String
@@ -3044,6 +3047,62 @@ struct LocalPlaylistView: View {
                                 activeSheet = .export
                             } label: {
                                 Label("Export…", systemImage: "square.and.arrow.up")
+                            }
+                            Section("Social") {
+                                Button {
+                                    Task {
+                                        if let shared = try? await socialCenter.ecosystem.playlistSharingService.shareLocalPlaylist(localPlaylistId: id),
+                                           let url = socialCenter.ecosystem.playlistSharingService.universalLink(for: shared) {
+                                            UIPasteboard.general.url = url
+                                            Haptics.notification(.success)
+                                        }
+                                    }
+                                } label: {
+                                    Label("Share Playlist Link", systemImage: "link")
+                                }
+                                Button {
+                                    Task {
+                                        let options = SharedPlaylistSessionOptions(name: p.name)
+                                        let tracks = p.songs.map { $0.toSocialTrackRef() }
+                                        if let session = try? await socialCenter.ecosystem.sharedPlaylistService.createSession(
+                                            options: options,
+                                            initialTrack: tracks.first,
+                                            initialQueue: Array(tracks.dropFirst())
+                                        ) {
+                                            openSocial?(.sharedPlaylistSession(id: session.id))
+                                        } else {
+                                            openSocial?(.sharedPlaylists)
+                                        }
+                                    }
+                                } label: {
+                                    Label("Start Shared Playlists", systemImage: "waveform.badge.plus")
+                                }
+                                Button {
+                                    Task {
+                                        if let collab = try? await socialCenter.ecosystem.collaborativePlaylistService.convertLocalPlaylist(localPlaylistId: id) {
+                                            openSocial?(.collaborativePlaylist(id: collab.id))
+                                        } else {
+                                            openSocial?(.collaborativePlaylists)
+                                        }
+                                    }
+                                } label: {
+                                    Label("Make Collaborative", systemImage: "rectangle.stack.badge.person.crop")
+                                }
+                                Button {
+                                    openSocial?(.messages)
+                                } label: {
+                                    Label("Send in Messages", systemImage: "bubble.left.and.bubble.right")
+                                }
+                                Button {
+                                    openSocial?(.musicDrop)
+                                } label: {
+                                    Label("Music Drop", systemImage: "dot.radiowaves.left.and.right")
+                                }
+                                Button {
+                                    openSocial?(.blend)
+                                } label: {
+                                    Label("Create Blend", systemImage: "circle.lefthalf.filled.righthalf.striped.horizontal")
+                                }
                             }
                             if !library.folders.isEmpty {
                                 Menu("Move to Folder") {
