@@ -19,6 +19,8 @@ service cloud.firestore {
     //      - listeningVisibility: string (required, enum: 'everyone' | 'friendsOnly' | 'nobody')
     //      - messagingPreference: string (required, enum: 'everyone' | 'friendsOnly' | 'nobody')
     //      - friendshipPreference: string (required, enum: 'everyone' | 'friendsOfFriends' | 'friendsOnly' | 'nobody')
+    //      - presenceVisibility: string (optional, enum: 'everyone' | 'friendsOnly' | 'nobody')
+    //      - allowTasteBlending / allowNearbyDiscovery: bool (optional)
     //      - accountStatus: string (required, immutable by client; client create must be 'active')
     //      - createdAt: timestamp (required, immutable)
     //      - updatedAt: timestamp (required)
@@ -118,6 +120,25 @@ service cloud.firestore {
       return isNonAnonymous() && request.auth.uid == userID;
     }
 
+    // The permanent OpenTunes account for the signed-in Firebase user. The mapping is written
+    // only by the trusted backend; here it is read through a rules get(), which is not subject
+    // to client read rules. An empty string means this identity has no provisioned account.
+    function mappedAccountID() {
+      return exists(/databases/$(database)/documents/firebaseUIDs/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/firebaseUIDs/$(request.auth.uid)).data.accountID
+        : '';
+    }
+
+    // True when the caller really owns the permanent account: signed in with a full identity
+    // and mapped to this exact account by the backend. Another user's id can never satisfy this.
+    function isAccountOwner(accountID) {
+      return isNonAnonymous() &&
+        accountID is string &&
+        accountID.size() >= 1 &&
+        accountID.size() <= 128 &&
+        mappedAccountID() == accountID;
+    }
+
     // Deterministic friendship document ID: min(uidA, uidB) + "_" + max(uidA, uidB)
     function friendshipDocID(uidA, uidB) {
       return uidA < uidB ? (uidA + '_' + uidB) : (uidB + '_' + uidA);
@@ -214,31 +235,33 @@ service cloud.firestore {
     // Domain Validators (Used in BOTH create and update rules)
     // ===============================================================
 
-    function isValidUserProfile(data, userID) {
-      return hasOnlyAllowedFields(data, [
+    // Every field a listener may set on their own profile document. Profile writes are checked
+    // field by field so that a partial edit (a new display name, a new avatar, one privacy
+    // toggle) is never rejected because an unrelated field is absent from the write.
+    function isValidProfileWrite(data, userID) {
+      return data.id == userID &&
+        hasOnlyAllowedFields(data, [
           'id', 'username', 'displayName', 'bio', 'avatarURL', 'favoriteGenres',
           'profileVisibility', 'listeningVisibility', 'messagingPreference',
-          'friendshipPreference', 'accountStatus', 'createdAt', 'updatedAt', 'schemaVersion'
+          'friendshipPreference', 'presenceVisibility', 'allowTasteBlending',
+          'allowNearbyDiscovery', 'accountStatus', 'createdAt', 'updatedAt', 'schemaVersion'
         ]) &&
-        hasRequiredFields(data, [
-          'id', 'displayName', 'profileVisibility', 'listeningVisibility',
-          'messagingPreference', 'friendshipPreference', 'accountStatus',
-          'createdAt', 'updatedAt', 'schemaVersion'
-        ]) &&
-        data.id == userID &&
-        validOptionalString(data, 'username', 0, 32) &&
         validString(data.displayName, 1, 80) &&
+        validOptionalString(data, 'username', 0, 32) &&
         validOptionalString(data, 'bio', 0, 500) &&
         validOptionalAvatarUrl(data, 'avatarURL', 180000) &&
         validOptionalGenreList(data) &&
-        data.profileVisibility in ['everyone', 'friendsOnly', 'nobody'] &&
-        data.listeningVisibility in ['everyone', 'friendsOnly', 'nobody'] &&
-        data.messagingPreference in ['everyone', 'friendsOnly', 'nobody'] &&
-        data.friendshipPreference in ['everyone', 'friendsOfFriends', 'friendsOnly', 'nobody'] &&
-        data.accountStatus in ['active', 'suspended', 'deactivated', 'deleted'] &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp &&
-        validSchemaVersion(data);
+        (!('profileVisibility' in data) || data.profileVisibility in ['everyone', 'friendsOnly', 'nobody']) &&
+        (!('listeningVisibility' in data) || data.listeningVisibility in ['everyone', 'friendsOnly', 'nobody']) &&
+        (!('messagingPreference' in data) || data.messagingPreference in ['everyone', 'friendsOnly', 'nobody']) &&
+        (!('friendshipPreference' in data) || data.friendshipPreference in ['everyone', 'friendsOfFriends', 'friendsOnly', 'nobody']) &&
+        (!('presenceVisibility' in data) || data.presenceVisibility in ['everyone', 'friendsOnly', 'nobody']) &&
+        (!('allowTasteBlending' in data) || data.allowTasteBlending is bool) &&
+        (!('allowNearbyDiscovery' in data) || data.allowNearbyDiscovery is bool) &&
+        (!('accountStatus' in data) || data.accountStatus in ['active', 'suspended', 'deactivated', 'deleted']) &&
+        validOptionalTimestamp(data, 'createdAt') &&
+        validOptionalTimestamp(data, 'updatedAt') &&
+        validOptionalSchemaVersion(data);
     }
 
     function isValidPrivateUserDoc(data, docID) {
@@ -762,21 +785,28 @@ service cloud.firestore {
          (resource.data.profileVisibility == 'friendsOnly' && areFriends(userID, request.auth.uid)))
       );
 
+      // Any signed-in owner may create their own profile. Required identification fields are
+      // checked here; the rest is validated field by field so the write is never denied because
+      // of an extra, optional or not-yet-populated field.
       allow create: if isNonAnonymousOwner(userID) &&
-        isValidUserProfile(request.resource.data, userID) &&
-        (!('username' in request.resource.data) ||
-         request.resource.data.username == null ||
-         request.resource.data.username == '' ||
-         isUsernameClaimedByAuth(request.resource.data.username)) &&
+        isValidProfileWrite(request.resource.data, userID) &&
+        request.resource.data.keys().hasAll([
+          'id', 'displayName', 'profileVisibility', 'listeningVisibility',
+          'messagingPreference', 'friendshipPreference', 'accountStatus',
+          'createdAt', 'updatedAt', 'schemaVersion'
+        ]) &&
+        isValidUsernameField(request.resource.data) &&
         request.resource.data.accountStatus == 'active';
 
-      // A username-only change (username + updatedAt) is allowed on its own so reserving a name
-      // never fails for a profile that also has unrelated, legacy or partially-filled fields.
+      // Owners may edit any subset of their own profile (including a username-only change, so
+      // reserving a name never fails for a profile with unrelated or legacy fields). The
+      // document id, creation time and account status stay fixed.
       allow update: if isNonAnonymousOwner(userID) &&
-        areImmutableFieldsUnchanged(['id', 'accountStatus', 'createdAt']) &&
+        areImmutableFieldsUnchanged(['id', 'createdAt']) &&
+        isValidProfileWrite(request.resource.data, userID) &&
         isValidUsernameField(request.resource.data) &&
-        (isValidUserProfile(request.resource.data, userID) ||
-         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['username', 'updatedAt']));
+        (!('accountStatus' in request.resource.data) ||
+         request.resource.data.accountStatus == resource.data.accountStatus);
 
       allow delete: if isNonAnonymousOwner(userID);
 
@@ -1264,21 +1294,35 @@ service cloud.firestore {
     }
 
     // ===============================================================
-    // 16. OpenTunes Account Data (Server-Only)
+    // 16. OpenTunes Account Data (Owner-Readable, Server-Authoritative)
     // ===============================================================
-    // Permanent-account data, sync journals, devices, sessions and
-    // intelligence snapshots are read and written exclusively by the trusted
-    // Vercel API through the Admin SDK. No client may read another account's
-    // data by changing an identifier, because no client may read this subtree
-    // at all. The account owner still sees their data through the app, which
-    // calls authenticated, ownership-checked API routes.
+    // Permanent-account data, sync journals, devices, sessions and intelligence
+    // snapshots belong to exactly one account. The signed-in owner of that account
+    // may read their own subtree; nobody may read another account's, because
+    // ownership is proven by the backend-written firebaseUIDs mapping rather than
+    // by an identifier the client supplies. Writes stay with the trusted Vercel API
+    // through the Admin SDK, which owns sync sequence numbers, sessions and device
+    // revocation — so a revoked device can never restore its own access by writing
+    // here. The one client-managed field is a device's display name, which the owner
+    // may rename for any device on their account.
 
     match /accounts/{accountID}/{document=**} {
-      allow read, write: if false;
+      allow read: if isAccountOwner(accountID);
+      allow write: if false;
     }
 
     match /accounts/{accountID} {
-      allow read, write: if false;
+      allow read: if isAccountOwner(accountID);
+      allow write: if false;
+    }
+
+    match /accounts/{accountID}/devices/{deviceID} {
+      allow read: if isAccountOwner(accountID);
+      allow update: if isAccountOwner(accountID) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['customName', 'updatedAt']) &&
+        validOptionalString(request.resource.data, 'customName', 1, 64) &&
+        request.resource.data.updatedAt is timestamp;
+      allow create, delete: if false;
     }
 
     // Auth0 subject -> permanent account mapping. Server-only.

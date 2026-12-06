@@ -516,8 +516,19 @@ async function handleSessionRevoke(req, res) {
 }
 
 async function handleDevices(req, res) {
-  const { accountID, deviceID } = await requireAuthorizedDevice(req);
+  // Listing is account data, not device data: an authenticated owner can always see the
+  // devices on their account, even before this installation has registered itself. A device
+  // that was revoked elsewhere is still refused, so revocation stays enforced.
+  const { accountID } = await requireAccount(req);
+  const deviceID = deviceHeader(req);
+  if (!isValidDeviceID(deviceID)) {
+    throw new ApiError(403, "device-required", "This request must name the signed-in device.");
+  }
   if (req.method === "GET") {
+    const self = await readDeviceDoc(accountID, deviceID);
+    if (self && (self.revocationState === "revoked" || self.sessionState === "revoked")) {
+      throw new ApiError(403, "session-revoked", "This device was signed out on another device. Sign in again to continue.");
+    }
     const snapshot = await db().collection(`accounts/${accountID}/devices`).get();
     const devices = snapshot.docs.map((doc) =>
       deviceJSON(accountID, doc.id, doc.data(), deviceID)
@@ -530,7 +541,15 @@ async function handleDevices(req, res) {
 
 async function handleDeviceRegister(req, res) {
   requireMethod(req, "POST");
-  const { accountID, deviceID } = await requireAuthorizedDevice(req);
+  // A signed-in installation has no device document until it registers, so this route
+  // proves account ownership from the verified session plus the device header instead of
+  // requiring an existing registration. Requiring one made first registration impossible
+  // and left new devices missing from Manage Devices.
+  const { accountID } = await requireAccount(req);
+  const deviceID = deviceHeader(req);
+  if (!isValidDeviceID(deviceID)) {
+    throw new ApiError(403, "device-required", "This request must name the signed-in device.");
+  }
   const body = await readJson(req);
   if (body.deviceID && body.deviceID !== deviceID) {
     throw new ApiError(403, "device-mismatch", "A device may only register itself.");
