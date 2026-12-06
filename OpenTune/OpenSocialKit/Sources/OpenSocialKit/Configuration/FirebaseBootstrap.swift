@@ -113,6 +113,15 @@ public final class FirebaseBootstrap {
     public private(set) var state: SocialConfigurationState = .unconfigured(reason: "Not initialized")
     public private(set) var environment: SocialEnvironment = .production
 
+    #if DEBUG
+    /// One App Check debug token shared by every debug build and installation, so a single
+    /// registration in the Firebase console covers the iPhone and the Mac instead of each
+    /// install generating its own random token. AppCheckCore persists the token under this
+    /// key; seeding it before the provider is created keeps the value stable across launches.
+    /// Debug builds only — a release build attests with App Attest instead.
+    private static let debugAppCheckToken = "E3F884AF-7BFF-438D-9817-F4DBC75C4B0E"
+    #endif
+
     private var didInstallAppCheckFactory = false
     private var didConfigureEmulators = false
 
@@ -139,6 +148,7 @@ public final class FirebaseBootstrap {
 
         if options.enableAppCheck, !didInstallAppCheckFactory {
             #if DEBUG
+            UserDefaults.standard.set(Self.debugAppCheckToken, forKey: "GACAppCheckDebugToken")
             AppCheck.setAppCheckProviderFactory(AppCheckDebugProviderFactory())
             #else
             AppCheck.setAppCheckProviderFactory(OpenSocialAppCheckProviderFactory())
