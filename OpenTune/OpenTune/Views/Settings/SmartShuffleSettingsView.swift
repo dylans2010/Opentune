@@ -5,12 +5,38 @@ import SwiftUI
 /// two-choice decision; the controls that need explaining live here.
 struct SmartShuffleSettingsView: View {
     @ObservedObject private var controller = SmartShuffleController.shared
+    @ObservedObject private var memory = MusicMemoryManager.shared
     @State private var confirmReset = false
 
     private var preferences: SmartShufflePreferences { controller.preferences }
 
     var body: some View {
         List {
+            Section {
+                if memory.snapshot.isEmpty {
+                    Text("Smart Shuffle is still learning from your listening. Play, complete, skip and like songs and the queue will start reflecting your taste.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    LabeledContent("Songs played", value: "\(memory.snapshot.totalPlays)")
+                    if !memory.snapshot.rankedArtists(limit: 3).isEmpty {
+                        LabeledContent("Most played artists", value: memory.snapshot.rankedArtists(limit: 3).map(\.name).joined(separator: ", "))
+                    }
+                    if !memory.snapshot.rankedGenres(limit: 3).isEmpty {
+                        LabeledContent("Most played genres", value: memory.snapshot.rankedGenres(limit: 3).map(\.name).joined(separator: ", "))
+                    }
+                    if memory.snapshot.livePlays >= SmartShuffleConfiguration.measuredDiscoveryMinimumPlays {
+                        LabeledContent("New to you", value: "\(Int((memory.snapshot.discoveryRate * 100).rounded()))% of recent plays")
+                    }
+                }
+            } header: {
+                Text("Your Taste Profile")
+            } footer: {
+                Text("Learned only from your own listening history on this device. Nothing here is guessed or downloaded.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section {
                 Toggle("Allow related music from outside this list", isOn: binding(\.allowExternalDiscovery))
                     .disabled(preferences.offlineOnly)
@@ -61,20 +87,7 @@ struct SmartShuffleSettingsView: View {
                     "Repetition cooldown",
                     value: Binding(
                         get: { preferences.repetitionWindow / 72 },
-                        set: { controller.updatePreferences(SmartShufflePreferences(
-                            discovery: preferences.discovery,
-                            rediscovery: preferences.rediscovery,
-                            artistDiversity: preferences.artistDiversity,
-                            genreDiversity: preferences.genreDiversity,
-                            repetitionWindow: $0 * 72,
-                            transitionCompatibility: preferences.transitionCompatibility,
-                            sessionAdaptation: preferences.sessionAdaptation,
-                            playlistOnly: preferences.playlistOnly,
-                            allowExternalDiscovery: preferences.allowExternalDiscovery,
-                            avoidRecentlyPlayed: preferences.avoidRecentlyPlayed,
-                            allowExplicit: preferences.allowExplicit,
-                            offlineOnly: preferences.offlineOnly
-                        )) }
+                        set: { newValue in update { $0.repetitionWindow = newValue * 72 } }
                     ),
                     detail: repetitionDetail
                 )
@@ -148,62 +161,30 @@ struct SmartShuffleSettingsView: View {
         .padding(.vertical, 2)
     }
 
+    private func update(_ mutate: (inout SmartShufflePreferences) -> Void) {
+        var copy = preferences
+        mutate(&copy)
+        controller.updatePreferences(copy)
+    }
+
     private func binding(_ keyPath: WritableKeyPath<SmartShufflePreferences, Bool>) -> Binding<Bool> {
         Binding(
             get: { preferences[keyPath: keyPath] },
-            set: { newValue in
-                var copy = preferences
-                copy[keyPath: keyPath] = newValue
-                controller.updatePreferences(copy)
-            }
+            set: { newValue in update { $0[keyPath: keyPath] = newValue } }
         )
     }
 
     private func binding(_ keyPath: WritableKeyPath<SmartShufflePreferences, Double>) -> Binding<Double> {
         Binding(
             get: { preferences[keyPath: keyPath] },
-            set: { newValue in
-                var copy = preferences
-                copy[keyPath: keyPath] = newValue
-                controller.updatePreferences(SmartShufflePreferences(
-                    discovery: copy.discovery,
-                    rediscovery: copy.rediscovery,
-                    artistDiversity: copy.artistDiversity,
-                    genreDiversity: copy.genreDiversity,
-                    repetitionWindow: copy.repetitionWindow,
-                    transitionCompatibility: copy.transitionCompatibility,
-                    sessionAdaptation: copy.sessionAdaptation,
-                    playlistOnly: copy.playlistOnly,
-                    allowExternalDiscovery: copy.allowExternalDiscovery,
-                    avoidRecentlyPlayed: copy.avoidRecentlyPlayed,
-                    allowExplicit: copy.allowExplicit,
-                    offlineOnly: copy.offlineOnly
-                ))
-            }
+            set: { newValue in update { $0[keyPath: keyPath] = newValue } }
         )
     }
 
     private func binding(_ keyPath: WritableKeyPath<SmartShufflePreferences, Int>) -> Binding<Int> {
         Binding(
             get: { preferences[keyPath: keyPath] },
-            set: { newValue in
-                var copy = preferences
-                copy[keyPath: keyPath] = newValue
-                controller.updatePreferences(SmartShufflePreferences(
-                    discovery: copy.discovery,
-                    rediscovery: copy.rediscovery,
-                    artistDiversity: copy.artistDiversity,
-                    genreDiversity: copy.genreDiversity,
-                    repetitionWindow: copy.repetitionWindow,
-                    transitionCompatibility: copy.transitionCompatibility,
-                    sessionAdaptation: copy.sessionAdaptation,
-                    playlistOnly: copy.playlistOnly,
-                    allowExternalDiscovery: copy.allowExternalDiscovery,
-                    avoidRecentlyPlayed: copy.avoidRecentlyPlayed,
-                    allowExplicit: copy.allowExplicit,
-                    offlineOnly: copy.offlineOnly
-                ))
-            }
+            set: { newValue in update { $0[keyPath: keyPath] = newValue } }
         )
     }
 }

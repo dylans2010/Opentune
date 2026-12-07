@@ -22,13 +22,20 @@ public enum SmartShuffleExploration {
     public static func apply(
         _ ranked: [SmartShuffleRankedCandidate],
         seed: UInt64,
-        preferences: SmartShufflePreferences
+        preferences: SmartShufflePreferences,
+        session: SmartShuffleSession,
+        coldStart: Bool
     ) -> [SmartShuffleRankedCandidate] {
         guard ranked.count > 1 else { return ranked }
-        let amplitude = 0.012 + 0.05 * preferences.discovery
+        let baseAmplitude = 0.012 + 0.05 * preferences.discovery
+        let coldStartFactor = coldStart ? 1.5 : 1.0
+        let sessionFactor = 1 - 0.5 * max(0, session.familiarityBias)
         var adjusted = ranked
         for index in adjusted.indices {
-            let nudge = (noise(seed: seed, id: adjusted[index].candidate.song.videoId) - 0.5) * 2 * amplitude
+            let candidate = adjusted[index].candidate
+            let novelty = 1 - candidate.signals.familiarity
+            let amplitude = baseAmplitude * (0.5 + novelty) * coldStartFactor * sessionFactor
+            let nudge = (noise(seed: seed, id: candidate.song.videoId) - 0.5) * 2 * amplitude
             adjusted[index].score.total += nudge
         }
         adjusted.sort {

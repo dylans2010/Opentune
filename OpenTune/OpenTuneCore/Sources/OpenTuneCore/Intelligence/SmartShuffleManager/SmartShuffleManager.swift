@@ -122,6 +122,9 @@ public final class SmartShuffleManager {
     ) -> SmartShuffleResult {
         let start = DispatchTime.now().uptimeNanoseconds
         let effectiveSeed = seed ?? UInt64.random(in: 1...UInt64.max)
+        let measuredDiscovery = memory.livePlays >= SmartShuffleConfiguration.measuredDiscoveryMinimumPlays
+            ? memory.discoveryRate
+            : nil
         let request = SmartShuffleRequest(
             current: current,
             candidates: candidates,
@@ -132,7 +135,8 @@ public final class SmartShuffleManager {
             now: now,
             seed: effectiveSeed,
             alreadyQueued: alreadyQueued,
-            contextTimeAffinity: SmartShuffleContextAnalysis.timeAffinity(memory: memory, at: now)
+            contextTimeAffinity: SmartShuffleContextAnalysis.timeAffinity(memory: memory, at: now),
+            discoveryRate: measuredDiscovery
         )
         let result = SmartShuffleRankingPipeline.rank(request)
         markExposed(result)

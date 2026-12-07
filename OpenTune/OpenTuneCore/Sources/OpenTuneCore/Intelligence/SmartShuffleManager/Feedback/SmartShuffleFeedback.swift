@@ -48,16 +48,21 @@ public enum SmartShuffleFeedback {
             session.recordPlayback(song: event.song, energy: event.energy, at: event.at)
         case .completed:
             session.recordCompletion(adaptation: adaptation)
+            session.recordCompletedSong(event.song)
+            session.skippedSongIds.remove(songId)
             learned.completionCounts[songId, default: 0] += 1
         case .skipped:
             session.recordSkip(early: false, adaptation: adaptation)
+            session.skippedSongIds.insert(songId)
             learned.skipCounts[songId, default: 0] += 1
         case .earlySkipped:
             session.recordSkip(early: true, adaptation: adaptation)
+            session.skippedSongIds.insert(songId)
             learned.skipCounts[songId, default: 0] += 1
         case .replayed:
             // An intentional replay is a strong positive signal and overrides
             // the cooldown for this song within the sitting.
+            session.recordCompletedSong(event.song)
             session.skippedSongIds.remove(songId)
             learned.skipCounts[songId] = 0
             learned.avoidedSongIds.remove(songId)

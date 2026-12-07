@@ -70,6 +70,10 @@ public struct SmartShuffleSignals: Codable, Hashable, Sendable {
     public var plays: Int
     public var completions: Int
     public var skips: Int
+    public var listenedMs: Int64
+    public var repeats: Int
+    public var lateNightPlays: Int
+    public var rediscoveredAt: Date?
     public var lastPlayedAt: Date?
     public var lastSkippedAt: Date?
     public var firstPlayedAt: Date?
@@ -86,6 +90,10 @@ public struct SmartShuffleSignals: Codable, Hashable, Sendable {
         plays: Int = 0,
         completions: Int = 0,
         skips: Int = 0,
+        listenedMs: Int64 = 0,
+        repeats: Int = 0,
+        lateNightPlays: Int = 0,
+        rediscoveredAt: Date? = nil,
         lastPlayedAt: Date? = nil,
         lastSkippedAt: Date? = nil,
         firstPlayedAt: Date? = nil,
@@ -101,6 +109,10 @@ public struct SmartShuffleSignals: Codable, Hashable, Sendable {
         self.plays = plays
         self.completions = completions
         self.skips = skips
+        self.listenedMs = listenedMs
+        self.repeats = repeats
+        self.lateNightPlays = lateNightPlays
+        self.rediscoveredAt = rediscoveredAt
         self.lastPlayedAt = lastPlayedAt
         self.lastSkippedAt = lastSkippedAt
         self.firstPlayedAt = firstPlayedAt
@@ -111,12 +123,55 @@ public struct SmartShuffleSignals: Codable, Hashable, Sendable {
         self.audio = audio
     }
 
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            memoryPreference: try c.decodeIfPresent(Double.self, forKey: .memoryPreference),
+            recommendationScore: try c.decodeIfPresent(Double.self, forKey: .recommendationScore),
+            recommendationConfidence: try c.decodeIfPresent(Double.self, forKey: .recommendationConfidence) ?? 0,
+            plays: try c.decodeIfPresent(Int.self, forKey: .plays) ?? 0,
+            completions: try c.decodeIfPresent(Int.self, forKey: .completions) ?? 0,
+            skips: try c.decodeIfPresent(Int.self, forKey: .skips) ?? 0,
+            listenedMs: try c.decodeIfPresent(Int64.self, forKey: .listenedMs) ?? 0,
+            repeats: try c.decodeIfPresent(Int.self, forKey: .repeats) ?? 0,
+            lateNightPlays: try c.decodeIfPresent(Int.self, forKey: .lateNightPlays) ?? 0,
+            rediscoveredAt: try c.decodeIfPresent(Date.self, forKey: .rediscoveredAt),
+            lastPlayedAt: try c.decodeIfPresent(Date.self, forKey: .lastPlayedAt),
+            lastSkippedAt: try c.decodeIfPresent(Date.self, forKey: .lastSkippedAt),
+            firstPlayedAt: try c.decodeIfPresent(Date.self, forKey: .firstPlayedAt),
+            feedback: try c.decodeIfPresent(Int.self, forKey: .feedback) ?? 0,
+            isLiked: try c.decodeIfPresent(Bool.self, forKey: .isLiked) ?? false,
+            isDownloaded: try c.decodeIfPresent(Bool.self, forKey: .isDownloaded) ?? false,
+            addedAt: try c.decodeIfPresent(Date.self, forKey: .addedAt),
+            audio: try c.decodeIfPresent(SmartShuffleAudio.self, forKey: .audio)
+        )
+    }
+
     /// Real listening history volume, used to judge how much a personalization
     /// score can be trusted.
     public var historyCount: Int { plays + skips }
 
     public var familiarity: Double {
         min(1, (Double(plays) + Double(completions) * 0.5) / 8)
+    }
+
+    public var completionRate: Double {
+        plays == 0 ? 0 : Double(completions) / Double(plays)
+    }
+
+    public var skipRate: Double {
+        let total = plays + skips
+        return total == 0 ? 0 : Double(skips) / Double(total)
+    }
+
+    public var lateNightShare: Double {
+        guard plays >= 3 else { return 0 }
+        return Double(lateNightPlays) / Double(plays)
+    }
+
+    public func averageListenFraction(durationMs: Int64) -> Double? {
+        guard plays > 0, durationMs > 0, listenedMs > 0 else { return nil }
+        return min(1, Double(listenedMs) / (Double(plays) * Double(durationMs)))
     }
 
     public static func from(
@@ -127,21 +182,42 @@ public struct SmartShuffleSignals: Codable, Hashable, Sendable {
         recommendationScore: Double? = nil,
         recommendationConfidence: Double = 0,
         addedAt: Date? = nil,
-        audio: TrackAudioAnalysis? = nil
+        audio: TrackAudioAnalysis? = nil,
+        libraryPlays: Int? = nil,
+        libraryLiked: Bool = false
     ) -> SmartShuffleSignals {
         let track = memory.isEnabled ? memory.tracks[song.videoId] : nil
+        let plays: Int
+        let completions: Int
+        let skips: Int
+        let isLiked: Bool
+        if let track {
+            plays = track.plays
+            completions = track.completions
+            skips = track.skips
+            isLiked = track.isLiked
+        } else {
+            plays = libraryPlays ?? 0
+            completions = 0
+            skips = 0
+            isLiked = libraryLiked
+        }
         return SmartShuffleSignals(
             memoryPreference: memory.isEnabled ? memory.preference(for: song, now: now) : nil,
             recommendationScore: recommendationScore,
             recommendationConfidence: recommendationConfidence,
-            plays: track?.plays ?? 0,
-            completions: track?.completions ?? 0,
-            skips: track?.skips ?? 0,
+            plays: plays,
+            completions: completions,
+            skips: skips,
+            listenedMs: track?.listenedMs ?? 0,
+            repeats: track?.repeats ?? 0,
+            lateNightPlays: track?.lateNightPlays ?? 0,
+            rediscoveredAt: track?.rediscoveredAt,
             lastPlayedAt: track?.lastPlayedAt,
             lastSkippedAt: track?.lastSkippedAt,
             firstPlayedAt: track?.firstPlayedAt,
             feedback: track?.feedback ?? 0,
-            isLiked: track?.isLiked ?? false,
+            isLiked: isLiked,
             isDownloaded: isDownloaded,
             addedAt: addedAt,
             audio: audio.map(SmartShuffleAudio.init)
@@ -237,6 +313,8 @@ public struct SmartShuffleSession: Codable, Equatable, Sendable {
     public var playedSongIds: [String]
     public var playedArtistKeys: [String]
     public var playedGenreKeys: [String]
+    public var completedArtistKeys: [String]
+    public var completedGenreKeys: [String]
     public var skippedSongIds: Set<String>
     public var rejectedSongIds: Set<String>
     public var completedCount: Int
@@ -254,6 +332,8 @@ public struct SmartShuffleSession: Codable, Equatable, Sendable {
         playedSongIds: [String] = [],
         playedArtistKeys: [String] = [],
         playedGenreKeys: [String] = [],
+        completedArtistKeys: [String] = [],
+        completedGenreKeys: [String] = [],
         skippedSongIds: Set<String> = [],
         rejectedSongIds: Set<String> = [],
         completedCount: Int = 0,
@@ -268,6 +348,8 @@ public struct SmartShuffleSession: Codable, Equatable, Sendable {
         self.playedSongIds = playedSongIds
         self.playedArtistKeys = playedArtistKeys
         self.playedGenreKeys = playedGenreKeys
+        self.completedArtistKeys = completedArtistKeys
+        self.completedGenreKeys = completedGenreKeys
         self.skippedSongIds = skippedSongIds
         self.rejectedSongIds = rejectedSongIds
         self.completedCount = completedCount
@@ -286,6 +368,8 @@ public struct SmartShuffleSession: Codable, Equatable, Sendable {
             playedSongIds: try c.decodeIfPresent([String].self, forKey: .playedSongIds) ?? [],
             playedArtistKeys: try c.decodeIfPresent([String].self, forKey: .playedArtistKeys) ?? [],
             playedGenreKeys: try c.decodeIfPresent([String].self, forKey: .playedGenreKeys) ?? [],
+            completedArtistKeys: try c.decodeIfPresent([String].self, forKey: .completedArtistKeys) ?? [],
+            completedGenreKeys: try c.decodeIfPresent([String].self, forKey: .completedGenreKeys) ?? [],
             skippedSongIds: try c.decodeIfPresent(Set<String>.self, forKey: .skippedSongIds) ?? [],
             rejectedSongIds: try c.decodeIfPresent(Set<String>.self, forKey: .rejectedSongIds) ?? [],
             completedCount: try c.decodeIfPresent(Int.self, forKey: .completedCount) ?? 0,
@@ -305,6 +389,9 @@ public struct SmartShuffleSession: Codable, Equatable, Sendable {
 
     public var recentArtistKeys: [String] { Array(playedArtistKeys.suffix(6)) }
     public var recentGenreKeys: [String] { Array(playedGenreKeys.suffix(6)) }
+
+    public var recentCompletedArtistKeys: [String] { Array(completedArtistKeys.suffix(6)) }
+    public var recentCompletedGenreKeys: [String] { Array(completedGenreKeys.suffix(6)) }
 
     public func playedRecently(_ videoId: String) -> Bool {
         playedSongIds.suffix(40).contains(videoId)
@@ -361,6 +448,19 @@ public struct SmartShuffleSession: Codable, Equatable, Sendable {
         completedCount += 1
         familiarityBias = max(-0.2, familiarityBias - 0.015 * adaptation)
     }
+
+    public mutating func recordCompletedSong(_ song: Song) {
+        completedArtistKeys.append(MusicMemorySnapshot.artistKey(for: song))
+        if let genre = song.genre, !genre.isEmpty {
+            completedGenreKeys.append(MusicMemorySnapshot.key(genre))
+        }
+        if completedArtistKeys.count > Self.maxRememberedSongs {
+            completedArtistKeys.removeFirst(completedArtistKeys.count - Self.maxRememberedSongs)
+        }
+        if completedGenreKeys.count > Self.maxRememberedSongs {
+            completedGenreKeys.removeFirst(completedGenreKeys.count - Self.maxRememberedSongs)
+        }
+    }
 }
 
 // MARK: - Request
@@ -378,6 +478,7 @@ public struct SmartShuffleRequest: Sendable {
     /// Time-of-day affinity computed by the caller from the real Music Memory
     /// snapshot. `nil` means "no history to judge", which scores neutral.
     public var contextTimeAffinity: Double?
+    public var discoveryRate: Double?
 
     public init(
         current: Song?,
@@ -389,7 +490,8 @@ public struct SmartShuffleRequest: Sendable {
         now: Date = Date(),
         seed: UInt64 = UInt64.random(in: 1...UInt64.max),
         alreadyQueued: Set<String> = [],
-        contextTimeAffinity: Double? = nil
+        contextTimeAffinity: Double? = nil,
+        discoveryRate: Double? = nil
     ) {
         self.current = current
         self.candidates = candidates
@@ -401,6 +503,7 @@ public struct SmartShuffleRequest: Sendable {
         self.seed = seed
         self.alreadyQueued = alreadyQueued
         self.contextTimeAffinity = contextTimeAffinity
+        self.discoveryRate = discoveryRate
     }
 }
 
@@ -408,11 +511,13 @@ public struct SmartShuffleRequest: Sendable {
 
 public struct SmartShuffleScoreBreakdown: Hashable, Sendable {
     public var personalization: Double
+    public var engagement: Double
     public var discoveryFit: Double
     public var context: Double
     public var audio: Double?
     public var transition: Double?
     public var rediscovery: Double
+    public var freshness: Double?
     public var repetitionPenalty: Double
     public var diversityPenalty: Double
     public var exploration: Double
@@ -420,22 +525,26 @@ public struct SmartShuffleScoreBreakdown: Hashable, Sendable {
 
     public init(
         personalization: Double = 0,
+        engagement: Double = 0,
         discoveryFit: Double = 0,
         context: Double = 0,
         audio: Double? = nil,
         transition: Double? = nil,
         rediscovery: Double = 0,
+        freshness: Double? = nil,
         repetitionPenalty: Double = 0,
         diversityPenalty: Double = 0,
         exploration: Double = 0,
         total: Double = 0
     ) {
         self.personalization = personalization
+        self.engagement = engagement
         self.discoveryFit = discoveryFit
         self.context = context
         self.audio = audio
         self.transition = transition
         self.rediscovery = rediscovery
+        self.freshness = freshness
         self.repetitionPenalty = repetitionPenalty
         self.diversityPenalty = diversityPenalty
         self.exploration = exploration

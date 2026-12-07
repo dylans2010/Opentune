@@ -23,6 +23,8 @@ public enum SmartShuffleDiversityScheduler {
         var recentGenres: [String] = lastGenre.map { [$0] } ?? []
         var artistRun = lastArtist == nil ? 0 : 1
         var genreRun = lastGenre == nil ? 0 : 1
+        var lastSpecialOrigin: SmartShuffleOrigin?
+        var recentSpecialOrigins: [SmartShuffleOrigin] = []
 
         let artistLimit = max(1, preferences.artistDiversity)
         let genreLimit = max(1, preferences.genreDiversity)
@@ -54,6 +56,13 @@ public enum SmartShuffleDiversityScheduler {
                 } else if let genre, recentGenres.suffix(3).contains(genre) {
                     penalty += 0.1
                 }
+                if candidate.origin == .recommendation || candidate.origin == .rediscovery {
+                    if lastSpecialOrigin == candidate.origin {
+                        penalty += 0.35
+                    } else if recentSpecialOrigins.contains(candidate.origin) {
+                        penalty += 0.12
+                    }
+                }
 
                 let adjusted = pool[offset].score.total - penalty
                 if adjusted > bestAdjusted {
@@ -65,6 +74,13 @@ public enum SmartShuffleDiversityScheduler {
             let picked = pool.remove(at: choice)
             result.append(picked)
             let song = picked.candidate.song
+            if picked.candidate.origin == .recommendation || picked.candidate.origin == .rediscovery {
+                lastSpecialOrigin = picked.candidate.origin
+                recentSpecialOrigins.append(picked.candidate.origin)
+                if recentSpecialOrigins.count > 3 { recentSpecialOrigins.removeFirst() }
+            } else {
+                lastSpecialOrigin = nil
+            }
             let artist = MusicMemorySnapshot.artistKey(for: song)
             artistRun = artist == lastArtist ? artistRun + 1 : 1
             lastArtist = artist

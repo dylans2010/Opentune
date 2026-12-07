@@ -10,6 +10,7 @@ public struct SmartShuffleWeights: Hashable, Sendable {
     public var audio: Double
     public var transition: Double
     public var rediscovery: Double
+    public var freshness: Double
     public var repetition: Double
     public var diversity: Double
     public var exploration: Double
@@ -21,6 +22,7 @@ public struct SmartShuffleWeights: Hashable, Sendable {
         audio: 0.10,
         transition: 0.10,
         rediscovery: 0.08,
+        freshness: 0.05,
         repetition: 0.12,
         diversity: 0.16,
         exploration: 0.07
@@ -33,6 +35,7 @@ public struct SmartShuffleWeights: Hashable, Sendable {
         audio: Double,
         transition: Double,
         rediscovery: Double,
+        freshness: Double,
         repetition: Double,
         diversity: Double,
         exploration: Double
@@ -43,6 +46,7 @@ public struct SmartShuffleWeights: Hashable, Sendable {
         self.audio = audio
         self.transition = transition
         self.rediscovery = rediscovery
+        self.freshness = freshness
         self.repetition = repetition
         self.diversity = diversity
         self.exploration = exploration
@@ -78,4 +82,8 @@ public enum SmartShuffleConfiguration {
     public static let maxArtistShare = 0.4
     public static let maxGenreShare = 0.55
     public static let skipCooldownHours: Double = 18
+    public static let lateNightStartHour = 22
+    public static let lateNightEndHour = 5
+    public static let recommendationExposureCooldown: TimeInterval = 10 * 86_400
+    public static let measuredDiscoveryMinimumPlays = 30
 }

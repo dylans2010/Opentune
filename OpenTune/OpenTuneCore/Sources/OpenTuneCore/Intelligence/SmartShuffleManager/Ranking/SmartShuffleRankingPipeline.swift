@@ -34,9 +34,15 @@ public enum SmartShuffleRankingPipeline {
             if abs($0.score.total - $1.score.total) > 1e-9 { return $0.score.total > $1.score.total }
             return $0.candidate.song.videoId < $1.candidate.song.videoId
         }
-        ranked = SmartShuffleExploration.apply(ranked, seed: request.seed, preferences: preferences)
-        let scheduled = SmartShuffleDiversityScheduler.schedule(ranked, request: request, preferences: preferences)
         let coldStart = historyVolume < SmartShuffleConfiguration.coldStartPlayThreshold
+        ranked = SmartShuffleExploration.apply(
+            ranked,
+            seed: request.seed,
+            preferences: preferences,
+            session: request.session,
+            coldStart: coldStart
+        )
+        let scheduled = SmartShuffleDiversityScheduler.schedule(ranked, request: request, preferences: preferences)
         return SmartShuffleResult(
             songs: scheduled.map(\.candidate.song),
             ranked: scheduled,
@@ -90,10 +96,14 @@ public enum SmartShuffleRankingPipeline {
         if personal.isColdStart, candidate.signals.historyCount == 0 {
             reasons.append("New to your listening history")
         }
+        if candidate.signals.isLiked, candidate.signals.historyCount == 0 {
+            reasons.append("Liked, not yet played in a shuffle")
+        }
 
         let discoveryFit = SmartShufflePersonalization.discoveryFit(candidate, discovery: effectiveDiscovery(preferences, request: request))
         let context = SmartShuffleContextAnalysis.score(candidate, request: request, timeAffinity: timeAffinity)
         let rediscovery = SmartShufflePersonalization.rediscovery(candidate, now: request.now)
+        let freshness = SmartShufflePersonalization.freshness(candidate, now: request.now)
         let audio = SmartShuffleAudioCompatibility.score(
             candidate,
             current: request.currentCandidate,
@@ -118,6 +128,10 @@ public enum SmartShuffleRankingPipeline {
             + weights.rediscovery * rediscovery
         var denominator = weights.personalization + weights.discoveryFit + weights.context + weights.rediscovery
 
+        if let freshness {
+            numerator += weights.freshness * freshness
+            denominator += weights.freshness
+        }
         if let audio {
             numerator += weights.audio * audio
             denominator += weights.audio
@@ -135,11 +149,13 @@ public enum SmartShuffleRankingPipeline {
 
         let breakdown = SmartShuffleScoreBreakdown(
             personalization: personal.score,
+            engagement: personal.engagement,
             discoveryFit: discoveryFit,
             context: context,
             audio: audio,
             transition: transition,
             rediscovery: rediscovery,
+            freshness: freshness,
             repetitionPenalty: penalty,
             diversityPenalty: concentration,
             exploration: exploration,
@@ -151,10 +167,15 @@ public enum SmartShuffleRankingPipeline {
     /// Session adaptation: the opening of a sitting leans slightly familiar and
     /// opens up after completions, while early skips pull it back to comfort.
     static func effectiveDiscovery(_ preferences: SmartShufflePreferences, request: SmartShuffleRequest) -> Double {
-        guard preferences.sessionAdaptation > 0 else { return preferences.discovery }
-        let adaptation = preferences.sessionAdaptation
-        let bias = request.session.familiarityBias * adaptation
-        return (preferences.discovery - bias).clamped01
+        var discovery = preferences.discovery
+        if preferences.sessionAdaptation > 0 {
+            let bias = request.session.familiarityBias * preferences.sessionAdaptation
+            discovery = (discovery - bias).clamped01
+        }
+        if let measured = request.discoveryRate {
+            discovery = (discovery * 0.85 + measured.clamped01 * 0.15).clamped01
+        }
+        return discovery
     }
 
     private static func concentrationPenalty(_ candidate: SmartShuffleCandidate, session: SmartShuffleSession) -> Double {

@@ -14,7 +14,9 @@ public enum SmartShuffleCandidateFactory {
         analyses: [String: TrackAudioAnalysis] = [:],
         externalScores: [String: (score: Double, confidence: Double)] = [:],
         externalIds: Set<String> = [],
-        rediscoveryIds: Set<String> = []
+        rediscoveryIds: Set<String> = [],
+        libraryPlayCounts: [String: Int] = [:],
+        libraryLikedIds: Set<String> = []
     ) -> [SmartShuffleCandidate] {
         var seen = Set<String>()
         var result: [SmartShuffleCandidate] = []
@@ -39,7 +41,9 @@ public enum SmartShuffleCandidateFactory {
                 recommendationScore: external?.score,
                 recommendationConfidence: external?.confidence ?? 0,
                 addedAt: addedDates[song.videoId],
-                audio: analyses[song.videoId]
+                audio: analyses[song.videoId],
+                libraryPlays: libraryPlayCounts[song.videoId],
+                libraryLiked: libraryLikedIds.contains(song.videoId)
             )
             result.append(SmartShuffleCandidate(song: song, origin: origin, signals: signals))
         }

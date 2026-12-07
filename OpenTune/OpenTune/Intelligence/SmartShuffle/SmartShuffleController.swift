@@ -201,7 +201,9 @@ final class SmartShuffleController: ObservableObject {
             addedDates: library.addedDates,
             analyses: analyses(for: pool),
             externalScores: externalScores,
-            externalIds: externalIds
+            externalIds: externalIds,
+            libraryPlayCounts: library.playCounts,
+            libraryLikedIds: library.likedIds
         )
         let result = manager.rank(
             candidates: candidates,

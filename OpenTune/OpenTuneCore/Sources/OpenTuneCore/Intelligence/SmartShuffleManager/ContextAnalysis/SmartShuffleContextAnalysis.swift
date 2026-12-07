@@ -29,6 +29,32 @@ public enum SmartShuffleContextAnalysis {
         return score.clamped01
     }
 
+    public static func lateNightAffinity(_ candidate: SmartShuffleCandidate, at now: Date, calendar: Calendar = .current) -> Double {
+        let share = candidate.signals.lateNightShare
+        guard share > 0 else { return 0 }
+        let hour = calendar.component(.hour, from: now)
+        if hour >= SmartShuffleConfiguration.lateNightStartHour || hour < SmartShuffleConfiguration.lateNightEndHour {
+            return 0.18 * share
+        }
+        if hour >= 8 && hour < 18 && share > 0.6 {
+            return -0.12 * share
+        }
+        return 0
+    }
+
+    public static func sessionContinuity(_ candidate: SmartShuffleCandidate, request: SmartShuffleRequest) -> Double {
+        guard request.preferences.sessionAdaptation > 0, request.session.completedCount > 0 else { return 0 }
+        let adaptation = request.preferences.sessionAdaptation
+        var value = 0.0
+        let artist = MusicMemorySnapshot.artistKey(for: candidate.song)
+        if request.session.recentCompletedArtistKeys.contains(artist) { value += 0.10 }
+        if let genre = candidate.song.genre, !genre.isEmpty,
+           request.session.recentCompletedGenreKeys.contains(MusicMemorySnapshot.key(genre)) {
+            value += 0.05
+        }
+        return value * adaptation
+    }
+
     public static func score(
         _ candidate: SmartShuffleCandidate,
         request: SmartShuffleRequest,
@@ -42,6 +68,8 @@ public enum SmartShuffleContextAnalysis {
            request.context.contextGenreKeys.contains(MusicMemorySnapshot.key(genre)) {
             score += 0.12
         }
+        score += lateNightAffinity(candidate, at: request.now)
+        score += sessionContinuity(candidate, request: request)
         // A context song sits slightly ahead of an unrelated library song when
         // the user explicitly started that list.
         if candidate.origin == .context { score += 0.08 }

@@ -20,6 +20,15 @@ public enum SmartShuffleRepetitionPrevention {
         }
         if session.rejectedSongIds.contains(candidate.song.videoId) { return 1 }
 
+        if candidate.origin == .recommendation,
+           request.learned.wasExposed(
+               candidate.song.videoId,
+               within: SmartShuffleConfiguration.recommendationExposureCooldown,
+               now: now
+           ) {
+            penalty = max(penalty, 0.9)
+        }
+
         if session.playedSongIds.contains(candidate.song.videoId) {
             penalty = max(penalty, 0.9)
         }

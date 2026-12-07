@@ -10,6 +10,8 @@ public struct SmartShuffleDiagnostics: Codable, Equatable, Sendable {
     public var excludedCandidates: Int
     public var recommendationInsertions: Int
     public var rediscoverySelections: Int
+    public var freshSelections: Int
+    public var highEngagementSelections: Int
     public var feedbackEvents: Int
     public var skips: Int
     public var completions: Int
@@ -24,6 +26,8 @@ public struct SmartShuffleDiagnostics: Codable, Equatable, Sendable {
         excludedCandidates: Int = 0,
         recommendationInsertions: Int = 0,
         rediscoverySelections: Int = 0,
+        freshSelections: Int = 0,
+        highEngagementSelections: Int = 0,
         feedbackEvents: Int = 0,
         skips: Int = 0,
         completions: Int = 0,
@@ -37,6 +41,8 @@ public struct SmartShuffleDiagnostics: Codable, Equatable, Sendable {
         self.excludedCandidates = excludedCandidates
         self.recommendationInsertions = recommendationInsertions
         self.rediscoverySelections = rediscoverySelections
+        self.freshSelections = freshSelections
+        self.highEngagementSelections = highEngagementSelections
         self.feedbackEvents = feedbackEvents
         self.skips = skips
         self.completions = completions
@@ -55,6 +61,8 @@ public struct SmartShuffleDiagnostics: Codable, Equatable, Sendable {
         excludedCandidates += result.excludedCount
         recommendationInsertions += result.ranked.filter { $0.candidate.origin == .recommendation }.count
         rediscoverySelections += result.ranked.filter { $0.candidate.origin == .rediscovery }.count
+        freshSelections += result.ranked.filter { ($0.score.freshness ?? 0) > 0.5 }.count
+        highEngagementSelections += result.ranked.filter { $0.score.engagement > 0.7 }.count
         lastBuildDurationMs = durationMs
         lastBuildAt = date
     }
