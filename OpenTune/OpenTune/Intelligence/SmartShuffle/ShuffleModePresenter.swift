@@ -52,12 +52,52 @@ final class ShuffleModePresenter: ObservableObject {
         isPresented = false
     }
 
+    func disableShuffle(for player: Player? = nil) {
+        guard let target = player ?? self.player else {
+            isPresented = false
+            return
+        }
+        if let pending = pendingPlayback {
+            pendingPlayback = nil
+            target.play(pending.songs, source: pending.source)
+        }
+        if target.shuffled {
+            target.toggleShuffle()
+        }
+        isPresented = false
+    }
+
     private func apply(_ mode: ShuffleMode, for player: Player) {
         if let pending = pendingPlayback {
             pendingPlayback = nil
             player.play(pending.songs, source: pending.source)
         }
         player.selectShuffleMode(mode, enable: true)
+    }
+}
+
+struct ShuffleModeIcon: View {
+    var mode: ShuffleMode
+    var isShuffled: Bool
+    var size: CGFloat = 19
+
+    var body: some View {
+        Group {
+            if mode == .intelligent {
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: "shuffle")
+                    Image(systemName: "sparkles")
+                        .font(.system(size: size * 0.42, weight: .bold))
+                        .offset(x: size * 0.26, y: -size * 0.26)
+                }
+                .frame(width: size * 1.37, height: size * 1.26)
+            } else {
+                Image(systemName: "shuffle")
+            }
+        }
+        .font(.system(size: size, weight: .semibold))
+        .foregroundStyle(isShuffled ? AppTheme.accent : AppTheme.subtle)
+        .accessibilityHidden(true)
     }
 }
 
@@ -83,7 +123,7 @@ private struct ShuffleModeSheetModifier: ViewModifier {
     func body(content: Content) -> some View {
         content.sheet(isPresented: presented) {
             ShuffleModeSheet()
-                .presentationDetents([.height(236)])
+                .presentationDetents([.height(presenter.smartShuffleAvailable ? 312 : 236)])
                 .presentationDragIndicator(.visible)
         }
     }

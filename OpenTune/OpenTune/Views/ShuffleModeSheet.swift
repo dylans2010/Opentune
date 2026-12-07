@@ -1,7 +1,7 @@
 import OpenTuneCore
 import SwiftUI
 
-/// The two-mode selector. Deliberately small: advanced choices live in
+/// The shuffle-mode selector. Deliberately small: advanced choices live in
 /// Settings, so this sheet stays a one-tap decision.
 struct ShuffleModeSheet: View {
     @ObservedObject private var presenter = ShuffleModePresenter.shared
@@ -16,52 +16,54 @@ struct ShuffleModeSheet: View {
                 .padding(.top, AppSpacing.sm)
 
             option(
-                mode: .standard,
                 title: "Shuffle",
                 description: "Play songs in a randomized order.",
-                icon: AnyView(Image(systemName: "shuffle"))
-            )
+                selected: presenter.isShuffled && presenter.currentMode == .standard,
+                icon: ShuffleModeIcon(mode: .standard, isShuffled: presenter.isShuffled && presenter.currentMode == .standard)
+            ) {
+                presenter.select(.standard)
+            }
 
             if presenter.smartShuffleAvailable {
                 option(
-                    mode: .intelligent,
                     title: "Smart Shuffle",
                     description: "A personalized mix that adapts to your music taste and listening habits.",
-                    icon: AnyView(
-                        ZStack(alignment: .topTrailing) {
-                            Image(systemName: "shuffle")
-                            Image(systemName: "sparkles")
-                                .font(.system(size: 8, weight: .bold))
-                                .offset(x: 5, y: -5)
-                        }
-                        .frame(width: 26, height: 24)
-                    )
-                )
+                    selected: presenter.isShuffled && presenter.currentMode == .intelligent,
+                    icon: ShuffleModeIcon(mode: .intelligent, isShuffled: presenter.isShuffled && presenter.currentMode == .intelligent)
+                ) {
+                    presenter.select(.intelligent)
+                }
+            }
+
+            option(
+                title: "Off",
+                description: "Play songs in their original order.",
+                selected: !presenter.isShuffled,
+                icon: ShuffleModeIcon(mode: .standard, isShuffled: false)
+            ) {
+                presenter.disableShuffle()
             }
 
             Spacer(minLength: 0)
         }
         .padding(.horizontal, AppSpacing.md)
         .padding(.bottom, AppSpacing.sm)
-        .background(AppTheme.background)
     }
 
     private func option(
-        mode: ShuffleMode,
         title: LocalizedStringKey,
         description: LocalizedStringKey,
-        icon: AnyView
+        selected: Bool,
+        icon: some View,
+        action: @escaping () -> Void
     ) -> some View {
-        let selected = presenter.currentMode == mode && presenter.isShuffled
-        return Button {
+        Button {
             Haptics.selection()
-            presenter.select(mode)
+            action()
             dismiss()
         } label: {
             HStack(spacing: AppSpacing.sm) {
                 icon
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(selected ? AppTheme.accent : AppTheme.primaryText)
                     .frame(width: 30)
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -84,9 +86,10 @@ struct ShuffleModeSheet: View {
             .padding(.horizontal, AppSpacing.sm)
             .padding(.vertical, AppSpacing.sm)
             .frame(maxWidth: .infinity, minHeight: 56)
-            .background(
-                RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
-                    .fill(selected ? AppTheme.accent.opacity(0.12) : AppTheme.card)
+            .liquidGlass(
+                in: RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous),
+                tint: selected ? AppTheme.accent.opacity(0.22) : nil,
+                interactive: true
             )
             .contentShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
         }
