@@ -101,6 +101,8 @@ struct PlayerView: View {
                 NowPlayingCarView()
             } else if verticalSizeClass == .compact {
                 compactBody
+            } else if !animatedBackground {
+                staticPortraitBody
             } else {
                 portraitBody
             }
@@ -188,7 +190,7 @@ struct PlayerView: View {
         .preferredColorScheme(.dark)
     }
 
-    private var paneContent: some View {
+    private func paneContent(staticLyrics: Bool = false) -> some View {
         Group {
             switch pane {
             case .cover:
@@ -199,7 +201,8 @@ struct PlayerView: View {
                     onUserScrollUp: revealPlayerControls,
                     onDismissLyrics: { pane = .cover },
                     onAddToPlaylist: { song in activeSheet = .addToPlaylist(song) },
-                    artworkTint: activeTint
+                    artworkTint: activeTint,
+                    isStaticLayout: staticLyrics
                 )
             case .queue:
                 QueuePane(onShowHistory: { activeSheet = .history })
@@ -241,20 +244,22 @@ struct PlayerView: View {
         .frame(height: 46)
         .contentShape(Rectangle())
         .accessibilityAction(.escape) { dismiss() }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 12, coordinateSpace: .global)
-                .updating($dismissalDrag) { value, offset, _ in
-                    if value.translation.height > abs(value.translation.width) {
-                        offset = max(0, value.translation.height)
-                    }
+        .simultaneousGesture(dismissalDragGesture)
+    }
+
+    private var dismissalDragGesture: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .updating($dismissalDrag) { value, offset, _ in
+                if value.translation.height > abs(value.translation.width) {
+                    offset = max(0, value.translation.height)
                 }
-                .onEnded { value in
-                    let vertical = value.translation.height
-                    guard vertical > abs(value.translation.width),
-                          vertical > 100 || (vertical > 32 && value.predictedEndTranslation.height > 155) else { return }
-                    dismiss()
-                }
-        )
+            }
+            .onEnded { value in
+                let vertical = value.translation.height
+                guard vertical > abs(value.translation.width),
+                      vertical > 100 || (vertical > 32 && value.predictedEndTranslation.height > 155) else { return }
+                dismiss()
+            }
     }
 
     private func headerButton(
@@ -289,7 +294,7 @@ struct PlayerView: View {
                 if player.current == nil && pane == .cover {
                     emptyPlayer
                 } else if player.current == nil {
-                    paneContent
+                    paneContent()
                 } else if pane == .cover {
                     if dynamicTypeSize.isAccessibilitySize {
                         ScrollView {
@@ -328,7 +333,7 @@ struct PlayerView: View {
                         }
                     }
                 } else {
-                    paneContent
+                    paneContent()
                         .clipped()
                         .layoutPriority(1)
                     if playerChromeVisible {
@@ -358,7 +363,7 @@ struct PlayerView: View {
                 if player.current == nil && pane == .cover {
                     emptyPlayer
                 } else {
-                    paneContent
+                    paneContent()
                 }
 
                 if player.current != nil {
@@ -379,6 +384,235 @@ struct PlayerView: View {
             }
         }
         .padding(.horizontal, AppSpacing.lg)
+    }
+
+    private var staticPortraitBody: some View {
+        GeometryReader { geometry in
+            let tight = geometry.size.height < 680
+            VStack(spacing: 0) {
+                staticHeader
+                    .padding(.bottom, tight ? 2 : 6)
+
+                if player.current == nil && pane == .cover {
+                    emptyPlayer
+                } else if player.current == nil {
+                    paneContent(staticLyrics: true)
+                        .clipped()
+                        .layoutPriority(1)
+                    staticDock(tight: tight)
+                        .padding(.top, tight ? 4 : 8)
+                } else if pane == .cover {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        ScrollView {
+                            VStack(spacing: 16) {
+                                coverPane.aspectRatio(1, contentMode: .fit)
+                                staticArtistName
+                                staticTitleRow
+                                staticDock(tight: true)
+                            }
+                        }
+                    } else {
+                        coverPane
+                            .layoutPriority(1)
+                        staticArtistName
+                            .padding(.top, tight ? 10 : 20)
+                        staticTitleRow
+                            .padding(.top, tight ? 14 : 28)
+                        staticDock(tight: tight)
+                            .padding(.top, tight ? 10 : 20)
+                    }
+                } else {
+                    paneContent(staticLyrics: true)
+                        .clipped()
+                        .layoutPriority(1)
+                    staticDock(tight: tight)
+                        .padding(.top, tight ? 4 : 8)
+                }
+            }
+            .frame(maxWidth: horizontalSizeClass == .regular ? 520 : 440)
+            .padding(.horizontal, 24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .padding(.bottom, tight ? 0 : 7)
+        }
+    }
+
+    private var staticHeader: some View {
+        ZStack {
+            if let title = staticHeaderTitle {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .padding(.horizontal, 58)
+            }
+
+            HStack(spacing: AppSpacing.xs) {
+                headerButton("chevron.down", label: "Close player", id: "now-playing-close") {
+                    dismiss()
+                }
+
+                Spacer(minLength: 0)
+
+                optionsMenu
+            }
+        }
+        .frame(height: 46)
+        .contentShape(Rectangle())
+        .accessibilityAction(.escape) { dismiss() }
+        .simultaneousGesture(dismissalDragGesture)
+    }
+
+    private var staticHeaderTitle: String? {
+        if let source = player.playbackSource {
+            return source.title
+        }
+        return player.current?.title
+    }
+
+    private var staticArtistName: some View {
+        Group {
+            if let song = player.current {
+                Text(staticMainArtist(song: song))
+                    .font(.title.weight(.bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func staticMainArtist(song: Song) -> String {
+        let separators = [",", " feat.", " feat ", " ft.", " ft ", " featuring ", " • ", ";"]
+        var cut = song.artist.startIndex
+        for separator in separators {
+            var searchFrom = song.artist.startIndex
+            while let range = song.artist.range(of: separator, options: .caseInsensitive, range: searchFrom..<song.artist.endIndex) {
+                if range.upperBound > cut {
+                    cut = range.upperBound
+                }
+                searchFrom = range.upperBound
+            }
+        }
+        let name = song.artist[cut...].trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? song.artist : name
+    }
+
+    @ViewBuilder
+    private var staticTitleRow: some View {
+        if let song = player.current {
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                HStack(alignment: .center, spacing: AppSpacing.sm) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(song.title)
+                            .font(.title.weight(.bold))
+                            .textCase(.uppercase)
+                            .tracking(-0.35)
+                            .foregroundStyle(Color.white)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                        SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: .callout)
+                    }
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+
+                    PlayerLikeDislikeButtons(song: song)
+                }
+
+                if djSession.isActive, djSession.isSessionPick(song) {
+                    djStatusChip
+                }
+
+                if socialCenter.isInLiveSocialSession {
+                    activeSocialSessionChip
+                }
+
+                playerErrorLabel
+            }
+        }
+    }
+
+    private func staticDock(tight: Bool) -> some View {
+        VStack(spacing: tight ? 8 : 12) {
+            PlayerSeekBar(
+                scrub: $scrub,
+                tint: activeTint,
+                repeatSection: player.repeatSection,
+                repeatSectionEnabled: player.repeatSectionEnabled
+            )
+            staticControls
+            staticBottomRow
+                .padding(.top, tight ? 4 : 10)
+        }
+    }
+
+    private var staticControls: some View {
+        HStack(spacing: 0) {
+            Button {
+                Haptics.selection()
+                ShuffleModePresenter.shared.activate(for: player)
+            } label: {
+                VStack(spacing: 3) {
+                    ShuffleModeIcon(mode: player.shuffleMode, isShuffled: player.shuffled, size: 19)
+                    Circle()
+                        .fill(activeTint)
+                        .frame(width: 4, height: 4)
+                        .opacity(player.shuffled ? 1 : 0)
+                }
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PlayerPressButtonStyle())
+            .frame(maxWidth: .infinity)
+            .accessibilityLabel("Shuffle")
+            .accessibilityValue(Text(player.shuffled ? player.shuffleMode.title : String(localized: "Off")))
+            .accessibilityIdentifier("now-playing-shuffle")
+            transportButton("backward.fill", size: 34, label: "Previous track", id: "now-playing-previous-track") {
+                player.previous()
+            }
+            .frame(maxWidth: .infinity)
+            playPauseButton(iconSize: 44)
+                .frame(maxWidth: .infinity)
+            transportButton("forward.fill", size: 34, label: "Next track", id: "now-playing-next-track") {
+                player.next()
+            }
+            .frame(maxWidth: .infinity)
+            transportButton(player.repeatMode == .one ? "repeat.1" : "repeat", size: 19,
+                            label: "Repeat", id: "now-playing-repeat",
+                            tint: player.repeatMode == .off ? .white : activeTint,
+                            value: player.repeatMode.rawValue) {
+                player.repeatMode = player.repeatMode.next
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var staticBottomRow: some View {
+        HStack(spacing: 0) {
+            lyricsButton
+                .frame(maxWidth: .infinity)
+            staticAirPlayControl
+                .frame(maxWidth: .infinity)
+            queueButton
+                .frame(maxWidth: .infinity)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var staticAirPlayControl: some View {
+        Image(systemName: "airplayvideo")
+            .font(.system(size: 18, weight: .medium))
+            .foregroundStyle(.white)
+            .frame(width: 44, height: 44)
+            .accessibilityHidden(true)
+            .overlay {
+                AirPlayButton(activeTint: UIColor(activeTint))
+                    .frame(width: 44, height: 44)
+                    .opacity(0.02)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("AirPlay")
+                    .accessibilityHint("Choose speakers, headphones, or AirPlay devices")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityIdentifier("now-playing-airplay")
+            }
     }
 
     private var emptyPlayer: some View {
@@ -442,7 +676,7 @@ struct PlayerView: View {
     }
 
     private func scheduleControlsAutoHide() {
-        guard pane == .lyrics, !carNowPlayingActive else { return }
+        guard pane == .lyrics, !carNowPlayingActive, animatedBackground else { return }
         let activityID = UUID()
         controlsActivityID = activityID
         Task { @MainActor in
@@ -784,17 +1018,22 @@ struct PlayerView: View {
                     activeSocialSessionChip
                 }
 
-                if let error = player.error {
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.orange)
-                        .lineLimit(2)
-                        .padding(.horizontal, AppSpacing.sm)
-                        .padding(.vertical, 6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
-                }
+                playerErrorLabel
             }
+        }
+    }
+
+    @ViewBuilder
+    private var playerErrorLabel: some View {
+        if let error = player.error {
+            Label(error, systemImage: "exclamationmark.triangle.fill")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.orange)
+                .lineLimit(2)
+                .padding(.horizontal, AppSpacing.sm)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
         }
     }
 
@@ -878,28 +1117,8 @@ struct PlayerView: View {
                 player.previous()
             }
             .frame(maxWidth: .infinity)
-            Button {
-                Haptics.impact(.medium)
-                player.toggle()
-            } label: {
-                Group {
-                    if player.isBuffering && !player.isPlaying {
-                        ProgressView().tint(.white)
-                    } else {
-                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 36, weight: .bold))
-                            .contentTransition(.symbolEffect(.replace))
-                    }
-                }
-                .foregroundStyle(.white)
-                .frame(width: 52, height: 52)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(PlayerPressButtonStyle())
-            .frame(maxWidth: .infinity)
-            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-            .accessibilityValue(player.isBuffering && !player.isPlaying ? Text("Loading") : Text(""))
-            .accessibilityIdentifier("now-playing-play-pause")
+            playPauseButton(iconSize: 36)
+                .frame(maxWidth: .infinity)
             transportButton("forward.fill", size: 31, label: "Next track", id: "now-playing-next-track") {
                 player.next()
             }
@@ -914,6 +1133,30 @@ struct PlayerView: View {
         }
         .frame(maxWidth: 340)
         .frame(maxWidth: .infinity)
+    }
+
+    private func playPauseButton(iconSize: CGFloat) -> some View {
+        Button {
+            Haptics.impact(.medium)
+            player.toggle()
+        } label: {
+            Group {
+                if player.isBuffering && !player.isPlaying {
+                    ProgressView().tint(.white)
+                } else {
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: iconSize, weight: .bold))
+                        .contentTransition(.symbolEffect(.replace))
+                }
+            }
+            .foregroundStyle(.white)
+            .frame(width: iconSize + 16, height: iconSize + 16)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PlayerPressButtonStyle())
+        .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+        .accessibilityValue(player.isBuffering && !player.isPlaying ? Text("Loading") : Text(""))
+        .accessibilityIdentifier("now-playing-play-pause")
     }
 
     private func transportButton(
@@ -1085,6 +1328,69 @@ struct PlayerLikeButton: View {
         .buttonStyle(PlayerPressButtonStyle())
         .accessibilityLabel(liked ? "Remove from Liked Songs" : "Like Song")
         .accessibilityIdentifier("now-playing-like")
+    }
+}
+
+struct PlayerLikeDislikeButtons: View {
+    @EnvironmentObject private var library: Library
+    @ObservedObject private var musicMemory = MusicMemoryManager.shared
+    let song: Song
+
+    var body: some View {
+        HStack(spacing: 6) {
+            dislikeButton
+            likeButton
+        }
+    }
+
+    private var isLiked: Bool { library.isLiked(song) }
+    private var isDisliked: Bool { musicMemory.feedback(for: song) < 0 }
+
+    private var dislikeButton: some View {
+        Button {
+            Haptics.selection()
+            if isDisliked {
+                musicMemory.setFeedback(0, for: song)
+            } else {
+                if isLiked {
+                    library.toggleLike(song)
+                }
+                musicMemory.setFeedback(-1, for: song)
+            }
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 46, height: 46)
+                .background(isDisliked ? Color.white.opacity(0.16) : Color.clear, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(PlayerPressButtonStyle())
+        .accessibilityLabel(isDisliked ? "Remove dislike" : "Dislike song")
+        .accessibilityHint("Records that you don't like this song")
+        .accessibilityIdentifier("now-playing-dislike")
+    }
+
+    private var likeButton: some View {
+        Button {
+            Haptics.selection()
+            library.toggleLike(song)
+        } label: {
+            Image(systemName: "checkmark")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(isLiked ? .black : .white)
+                .frame(width: 46, height: 46)
+                .background(isLiked ? Color(red: 30 / 255, green: 215 / 255, blue: 96 / 255) : Color.clear, in: Circle())
+                .overlay {
+                    if !isLiked {
+                        Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 1)
+                    }
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(PlayerPressButtonStyle())
+        .accessibilityLabel(isLiked ? "Remove from Liked Songs" : "Like Song")
+        .accessibilityIdentifier("now-playing-like-check")
     }
 }
 

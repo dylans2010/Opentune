@@ -33,18 +33,20 @@ struct NowPlayingBackdrop: View {
                         .interpolation(.medium)
                         .scaledToFill()
                         .saturation(1.30)
-                        .opacity(0.80)
+                        .opacity(animated ? 0.80 : 0.16)
                         .clipped()
                         .transition(.opacity)
                 }
 
                 // The artwork at full size, so the listener keeps the real
                 // image (and its detail) rather than an extracted colour.
-                Artwork(url: artworkURL, size: Art.player, corner: 0)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .scaleEffect(1.04)
-                    .opacity(reduceTransparency ? 0 : washURL == artworkURL ? 0.55 : 1)
-                    .transition(.opacity)
+                if animated {
+                    Artwork(url: artworkURL, size: Art.player, corner: 0)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .scaleEffect(1.04)
+                        .opacity(reduceTransparency ? 0 : washURL == artworkURL ? 0.55 : 1)
+                        .transition(.opacity)
+                }
             }
 
             if animated, !reduceTransparency {
