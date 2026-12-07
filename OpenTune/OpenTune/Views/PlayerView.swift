@@ -10,6 +10,9 @@ import UIKit
 /// the artist, the title, and the playback dock. Nothing from the artwork is
 /// ever drawn behind the text, so every label stays readable over any cover.
 struct PlayerView: View {
+    static let artworkGeometryID = "nowPlayingArtwork"
+
+    @Namespace private var artworkNamespace
     @EnvironmentObject private var player: Player
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var haptics: MusicHapticsManager
@@ -26,6 +29,7 @@ struct PlayerView: View {
     @AppStorage("appearance.carNowPlayingView") private var carNowPlayingViewEnabled = false
 
     @State private var pane: Pane
+    @State private var paneIsMovingForward = true
     @State private var scrub: Double?
     @State private var motionBackdropActive = false
     @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.30, dampingFraction: 0.88)))
@@ -86,12 +90,42 @@ struct PlayerView: View {
             case .queue: return String(localized: "Queue")
             }
         }
+
+        var order: Int {
+            switch self {
+            case .cover: return 0
+            case .lyrics: return 1
+            case .queue: return 2
+            }
+        }
     }
 
     /// Controls keep the app accent. The background is a neutral dark surface
     /// (`NowPlayingBackdrop`); no extracted colour palette is ever used.
     private var activeTint: Color { AppTheme.accent }
     private var carNowPlayingActive: Bool { carNowPlayingViewEnabled }
+
+    private var paneAnimation: Animation? {
+        reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.92)
+    }
+
+    private func setPane(_ newPane: Pane) {
+        guard newPane != pane else { return }
+        paneIsMovingForward = newPane.order > pane.order
+        withAnimation(paneAnimation) {
+            pane = newPane
+        }
+    }
+
+    private var paneSlideTransition: AnyTransition {
+        if reduceMotion {
+            return .opacity
+        }
+        return .asymmetric(
+            insertion: .move(edge: paneIsMovingForward ? .trailing : .leading).combined(with: .opacity),
+            removal: .opacity.combined(with: .scale(scale: 0.98))
+        )
+    }
 
     var body: some View {
         Group {
@@ -120,7 +154,6 @@ struct PlayerView: View {
         // covered flag that pauses animations behind it never applies here.
         .motionArtworkCovered(false)
         .offset(y: reduceMotion ? 0 : dismissalDrag)
-        .adaptiveAnimation(.spring(response: 0.38, dampingFraction: 0.92), value: pane, reduceMotion: reduceMotion)
         .task(id: player.current?.videoId) {
             NowPlayingSnapshot.current = player.current
             motionBackdropActive = false
@@ -182,10 +215,10 @@ struct PlayerView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .openTuneShowNowPlaying)) { _ in
-            pane = .cover
+            setPane(.cover)
         }
         .onReceive(NotificationCenter.default.publisher(for: .openTuneShowLyrics)) { _ in
-            pane = .lyrics
+            setPane(.lyrics)
         }
         .environment(\.openRoute) { route in
             activeSheet = .route(route)
@@ -356,11 +389,14 @@ struct PlayerView: View {
             coverPane
         case .lyrics:
             LyricsPane(
-                onDismissLyrics: { pane = .cover },
-                artworkTint: activeTint
+                onDismissLyrics: { setPane(.cover) },
+                artworkTint: activeTint,
+                artworkNamespace: artworkNamespace
             )
+            .transition(.opacity)
         case .queue:
             QueuePane(onShowHistory: { activeSheet = .history })
+                .transition(paneSlideTransition)
         }
     }
 
@@ -384,6 +420,8 @@ struct PlayerView: View {
             }
             .accessibilityLabel(player.current.map { Text("Album artwork for \($0.title) by \($0.artist)") } ?? Text("Album artwork"))
             .accessibilityHint("Double tap to like or unlike")
+            .matchedGeometryEffect(id: Self.artworkGeometryID, in: artworkNamespace, properties: .frame)
+            .transition(.opacity)
     }
 
     /// The artist reads large under the artwork, exactly as the reference
@@ -397,6 +435,7 @@ struct PlayerView: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel("Artist \(song.artist)")
+                .transition(paneSlideTransition)
         }
     }
 
@@ -445,6 +484,7 @@ struct PlayerView: View {
 
                 playerErrorLabel
             }
+            .transition(paneSlideTransition)
         }
     }
 
@@ -533,15 +573,17 @@ struct PlayerView: View {
     private var lyricsButton: some View {
         Button {
             Haptics.selection()
-            pane = pane == .lyrics ? .cover : .lyrics
+            setPane(pane == .lyrics ? .cover : .lyrics)
         } label: {
             Image(systemName: pane == .lyrics ? "quote.bubble.fill" : "quote.bubble")
                 .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(pane == .lyrics ? activeTint : .white)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
+                .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(PlayerPressButtonStyle())
+        .adaptiveAnimation(.easeOut(duration: 0.2), value: pane, reduceMotion: reduceMotion)
         .accessibilityLabel("Lyrics")
         .accessibilityValue(pane == .lyrics ? Text("On") : Text("Off"))
         .accessibilityHint("Shows or hides lyrics")
@@ -551,15 +593,17 @@ struct PlayerView: View {
     private var queueButton: some View {
         Button {
             Haptics.selection()
-            pane = pane == .queue ? .cover : .queue
+            setPane(pane == .queue ? .cover : .queue)
         } label: {
             Image(systemName: "list.bullet")
                 .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(pane == .queue ? activeTint : .white)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
+                .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(PlayerPressButtonStyle())
+        .adaptiveAnimation(.easeOut(duration: 0.2), value: pane, reduceMotion: reduceMotion)
         .accessibilityLabel("Queue")
         .accessibilityValue(pane == .queue ? Text("On") : Text("Off"))
         .accessibilityHint("Shows the queue")
@@ -669,7 +713,7 @@ struct PlayerView: View {
         Menu {
             Section("Player View") {
                 Button {
-                    pane = .queue
+                    setPane(.queue)
                 } label: {
                     Label("Queue", systemImage: "text.line.first.and.arrowtriangle.forward")
                 }

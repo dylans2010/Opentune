@@ -41,6 +41,8 @@ struct NowPlayingBackdrop: View {
             if animated, !reduceTransparency, !reduceMotion {
                 MotionArtworkBackground(song: song, active: $motionActive)
                     .opacity(0.5)
+                    .transition(.opacity)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: animated)
                     .mask(
                         LinearGradient(
                             stops: [

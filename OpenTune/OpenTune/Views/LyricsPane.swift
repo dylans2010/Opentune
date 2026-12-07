@@ -44,6 +44,7 @@ struct LyricsPane: View {
 
     var onDismissLyrics: (() -> Void)? = nil
     var artworkTint: Color = .white
+    var artworkNamespace: Namespace.ID
 
     @AppStorage("lyrics.fontSize") private var fontSizeRaw: String = LyricsFontSize.medium.rawValue
     @ScaledMetric(relativeTo: .title2) private var dynamicScale: CGFloat = 1.0
@@ -186,7 +187,7 @@ struct LyricsPane: View {
         VStack(spacing: 0) {
             if player.current != nil {
                 compactHeader
-                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                    .transition(.opacity)
             }
 
             lyricsContent
@@ -294,6 +295,7 @@ struct LyricsPane: View {
                             .frame(width: side, height: side)
                             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                             .shadow(color: .black.opacity(0.28), radius: 6, y: 3)
+                            .matchedGeometryEffect(id: PlayerView.artworkGeometryID, in: artworkNamespace, properties: .frame)
 
                         VStack(alignment: .leading, spacing: 3) {
                             Text(song.title)
