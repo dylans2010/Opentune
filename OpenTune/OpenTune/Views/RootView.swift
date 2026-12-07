@@ -98,20 +98,7 @@ struct RootView: View {
     }
 
     var body: some View {
-        // The connection chip sits at the very bottom; the tab content is
-        // lifted by its height so the bar and mini player stay readable and
-        // the chip is never behind the tab bar.
-        ZStack(alignment: .bottom) {
-            rootPresentedContent
-                .padding(.bottom, connection.showsStatus ? 46 : 0)
-
-            if connection.showsStatus {
-                ConnectionStatusAlert(phase: connection.phase)
-                    .padding(.horizontal, AppSpacing.md)
-                    .padding(.bottom, 6)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
+        rootPresentedContent
         .animation(.snappy(duration: 0.28), value: connection.phase)
         .offlinePlaybackAlert(player: player)
             .background(AppTheme.background.ignoresSafeArea())
@@ -191,6 +178,19 @@ struct RootView: View {
         }
         .onChange(of: selectedTab) { _, _ in
             Haptics.selection()
+        }
+        .safeAreaInset(edge: .bottom) {
+            if connection.showsStatus {
+                HStack {
+                    Spacer()
+                    ConnectionStatusAlert(phase: connection.phase)
+                        .padding(.horizontal, AppSpacing.md)
+                        .padding(.bottom, 6)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    Spacer()
+                }
+                .padding(.top, 4)
+            }
         }
     }
 
