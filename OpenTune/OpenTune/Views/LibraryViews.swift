@@ -3094,7 +3094,6 @@ struct LocalPlaylistView: View {
                 List {
                     DetailHeader(
                         cover: { PlaylistCover(playlist: p, corner: AppRadius.md) },
-                        title: p.name,
                         subtitle: p.description,
                         countText: songCount(p.songs.count),
                         durationText: totalLengthText(p.songs),
@@ -3190,10 +3189,10 @@ struct LocalPlaylistView: View {
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .bottomScrollClearance()
-                .searchable(text: $searchText, prompt: Text("Search \(p.name)"))
+                .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text("Search \(p.name)"))
                 .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
-                .navigationTitle("")
-                .navigationBarTitleDisplayMode(.inline)
+                .navigationTitle(p.name)
+                .navigationBarTitleDisplayMode(.large)
                 .toolbar {
                     ToolbarItemGroup(placement: .navigationBarTrailing) {
                         Button {
