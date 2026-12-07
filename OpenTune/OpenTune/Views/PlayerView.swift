@@ -513,13 +513,17 @@ struct PlayerView: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// Lyrics, DJ and the queue, evenly spaced across the bottom of the dock.
+    /// Lyrics, DJ, Music Haptics and the queue, evenly spaced across the bottom of the dock.
     private var bottomRow: some View {
         HStack(spacing: 0) {
             lyricsButton
                 .frame(maxWidth: .infinity)
             djButton
                 .frame(maxWidth: .infinity)
+            if haptics.isSupported {
+                hapticsButton
+                    .frame(maxWidth: .infinity)
+            }
             queueButton
                 .frame(maxWidth: .infinity)
         }
@@ -597,6 +601,42 @@ struct PlayerView: View {
         .accessibilityValue(djSession.isActive ? Text(String(localized: "On")) : Text(String(localized: "Off")))
         .accessibilityHint(djSession.isActive ? "Opens the DJ controls" : "Starts a DJ session")
         .accessibilityIdentifier("now-playing-dj")
+    }
+
+    private var hapticsButton: some View {
+        Button {
+            Haptics.selection()
+            haptics.isEnabled.toggle()
+        } label: {
+            Image(systemName: "apple.haptics.and.music.note")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(haptics.isEnabled && !hapticsIsUnavailableForTrack ? activeTint : .white.opacity(0.72))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(PlayerPressButtonStyle())
+        .accessibilityLabel("Music Haptics")
+        .accessibilityValue(hapticsButtonValue)
+        .accessibilityHint(haptics.isEnabled ? "Turns off Music Haptics" : "Turns on Music Haptics")
+        .accessibilityIdentifier("now-playing-haptics")
+    }
+
+    private var hapticsIsUnavailableForTrack: Bool {
+        haptics.isEnabled
+            && haptics.activeMode == .none
+            && haptics.unavailableReason != nil
+            && haptics.unavailableReason != .preparing
+    }
+
+    private var hapticsButtonValue: Text {
+        if !haptics.isEnabled {
+            return Text(String(localized: "Off"))
+        }
+        if hapticsIsUnavailableForTrack {
+            return Text(String(localized: "Unavailable"))
+        }
+        return Text(String(localized: "On"))
     }
 
     private var emptyPlayer: some View {
