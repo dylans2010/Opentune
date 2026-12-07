@@ -252,6 +252,8 @@ enum PlaybackSpeed {
 struct QueuePane: View {
     @EnvironmentObject private var player: Player
     @EnvironmentObject private var library: Library
+    @ObservedObject private var djSession = DJSession.shared
+    @ObservedObject private var smartShuffle = SmartShuffleController.shared
 
     var onShowHistory: (() -> Void)?
 
@@ -259,16 +261,27 @@ struct QueuePane: View {
     @State private var showingSavePlaylist = false
     @State private var playlistName = ""
 
-    private var indexedUpNext: [(offset: Int, song: Song)] {
-        player.upNext.enumerated().map { (offset: $0.offset, song: $0.element) }
+    private var indexedUpNext: [IndexedSong] {
+        Array(player.upNext).indexed
     }
 
-    private var manuallyQueued: [(offset: Int, song: Song)] {
+    private var manuallyQueued: [IndexedSong] {
         indexedUpNext.filter { player.isManuallyQueued($0.song) }
     }
 
-    private var autoplayUpcoming: [(offset: Int, song: Song)] {
+    private var autoplayUpcoming: [IndexedSong] {
         indexedUpNext.filter { !player.isManuallyQueued($0.song) }
+    }
+
+    private var playNextDestination: Int {
+        (manuallyQueued.map(\.index).max() ?? -1) + 1
+    }
+
+    private func badge(for song: Song) -> QueueRowBadge? {
+        guard !player.isManuallyQueued(song) else { return nil }
+        if djSession.isSessionPick(song) { return .dj }
+        if smartShuffle.recommendationIds.contains(song.videoId) { return .recommended }
+        return nil
     }
 
     var body: some View {
@@ -278,18 +291,34 @@ struct QueuePane: View {
             queueToolbar
 
             List {
+                if let current = player.current {
+                    Section {
+                        NowPlayingQueueRow(song: current, badge: badge(for: current))
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+                            .listRowSeparatorTint(Color.white.opacity(0.08))
+                    } header: {
+                        Label("Now Playing", systemImage: "waveform")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(AppTheme.textAccent)
+                            .textCase(nil)
+                            .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 4, trailing: 0))
+                    }
+                }
+
                 if !manuallyQueued.isEmpty {
                     Section {
-                        ForEach(manuallyQueued, id: \.offset) { item in
+                        ForEach(manuallyQueued) { item in
                             QueueRow(
                                 song: item.song,
+                                badge: badge(for: item.song),
                                 onTap: {
                                     Haptics.selection()
-                                    player.jump(to: player.index + 1 + item.offset)
+                                    player.jump(to: player.index + 1 + item.index)
                                 },
                                 onRemove: {
                                     Haptics.impact(.light)
-                                    player.remove(at: IndexSet(integer: item.offset))
+                                    player.remove(at: IndexSet(integer: item.index))
                                 }
                             )
                             .listRowBackground(Color.clear)
@@ -297,12 +326,8 @@ struct QueuePane: View {
                             .listRowSeparatorTint(Color.white.opacity(0.08))
                         }
                         .onDelete { localOffsets in
-                            // The queue can change between the list snapshot and
-                            // the delete callback (autoplay appends, another
-                            // scene edits it); a stale local offset must never
-                            // index past the array.
                             let mapped = IndexSet(localOffsets.compactMap {
-                                manuallyQueued.indices.contains($0) ? manuallyQueued[$0].offset : nil
+                                manuallyQueued.indices.contains($0) ? manuallyQueued[$0].index : nil
                             })
                             Haptics.impact(.light)
                             player.remove(at: mapped)
@@ -312,7 +337,7 @@ struct QueuePane: View {
                         }
                     } header: {
                         HStack(spacing: 6) {
-                            Label("Queued", systemImage: "text.insert")
+                            Label("Play Next", systemImage: "text.insert")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(AppTheme.textAccent)
                             Spacer()
@@ -328,8 +353,67 @@ struct QueuePane: View {
                     }
                 }
 
-                Section {
-                    if autoplayUpcoming.isEmpty && manuallyQueued.isEmpty {
+                if player.current != nil || !manuallyQueued.isEmpty || !autoplayUpcoming.isEmpty {
+                    Section {
+                        if autoplayUpcoming.isEmpty {
+                            Text(player.autoplay ? "Autoplay will keep the music going." : "Nothing up next.")
+                                .font(.subheadline)
+                                .foregroundStyle(Color.white.opacity(0.55))
+                                .listRowBackground(Color.clear)
+                                .listRowSeparator(.hidden)
+                        } else {
+                            ForEach(autoplayUpcoming) { item in
+                                QueueRow(
+                                    song: item.song,
+                                    badge: badge(for: item.song),
+                                    onTap: {
+                                        Haptics.selection()
+                                        player.jump(to: player.index + 1 + item.index)
+                                    },
+                                    onRemove: {
+                                        Haptics.impact(.light)
+                                        player.remove(at: IndexSet(integer: item.index))
+                                    },
+                                    onMoveToPlayNext: item.index == playNextDestination ? nil : { moveToPlayNext(item) }
+                                )
+                                .listRowBackground(Color.clear)
+                                .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+                                .listRowSeparatorTint(Color.white.opacity(0.08))
+                            }
+                            .onDelete { localOffsets in
+                                let mapped = IndexSet(localOffsets.compactMap {
+                                    autoplayUpcoming.indices.contains($0) ? autoplayUpcoming[$0].index : nil
+                                })
+                                Haptics.impact(.light)
+                                player.remove(at: mapped)
+                            }
+                            .onMove { localSource, localDestination in
+                                move(within: autoplayUpcoming, from: localSource, to: localDestination)
+                            }
+                        }
+                    } header: {
+                        HStack(spacing: 8) {
+                            Text("Up Next")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Color.white.opacity(0.65))
+                            Spacer()
+                            HStack(spacing: 6) {
+                                Text("Autoplay")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(Color.white.opacity(0.55))
+                                    .accessibilityHidden(true)
+                                Toggle("Autoplay", isOn: Binding(get: { player.autoplay }, set: { player.autoplay = $0 }))
+                                    .labelsHidden()
+                                    .controlSize(.mini)
+                                    .accessibilityLabel("Autoplay")
+                                    .tint(AppTheme.accent)
+                            }
+                        }
+                        .textCase(nil)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 4, trailing: 0))
+                    }
+                } else {
+                    Section {
                         ContentUnavailableView(
                             "Queue is Empty",
                             systemImage: "music.note.list",
@@ -337,59 +421,13 @@ struct QueuePane: View {
                         )
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                    } else {
-                        ForEach(autoplayUpcoming, id: \.offset) { item in
-                            QueueRow(
-                                song: item.song,
-                                onTap: {
-                                    Haptics.selection()
-                                    player.jump(to: player.index + 1 + item.offset)
-                                },
-                                onRemove: {
-                                    Haptics.impact(.light)
-                                    player.remove(at: IndexSet(integer: item.offset))
-                                }
-                            )
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
-                            .listRowSeparatorTint(Color.white.opacity(0.08))
-                        }
-                        .onDelete { localOffsets in
-                            let mapped = IndexSet(localOffsets.compactMap {
-                                autoplayUpcoming.indices.contains($0) ? autoplayUpcoming[$0].offset : nil
-                            })
-                            Haptics.impact(.light)
-                            player.remove(at: mapped)
-                        }
-                        .onMove { localSource, localDestination in
-                            move(within: autoplayUpcoming, from: localSource, to: localDestination)
-                        }
                     }
-                } header: {
-                    HStack(spacing: 8) {
-                        Text(manuallyQueued.isEmpty ? "Up Next" : "Autoplay")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.white.opacity(0.65))
-                        Spacer()
-                        HStack(spacing: 6) {
-                            Text("Autoplay")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(Color.white.opacity(0.55))
-                                .accessibilityHidden(true)
-                            Toggle("Autoplay", isOn: Binding(get: { player.autoplay }, set: { player.autoplay = $0 }))
-                                .labelsHidden()
-                                .controlSize(.mini)
-                                .accessibilityLabel("Autoplay")
-                                .tint(AppTheme.accent)
-                        }
-                    }
-                    .textCase(nil)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 4, trailing: 0))
                 }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .scrollIndicators(.hidden)
+            .animation(.default, value: indexedUpNext.map(\.id))
             .environment(\.editMode, $editMode)
         }
         .alert("Save Queue as Playlist", isPresented: $showingSavePlaylist) {
@@ -481,16 +519,22 @@ struct QueuePane: View {
         .padding(.top, 2)
     }
 
-    private func move(within section: [(offset: Int, song: Song)], from localSource: IndexSet, to localDestination: Int) {
-        let mappedSource = IndexSet(localSource.map { section[$0].offset })
+    private func move(within section: [IndexedSong], from localSource: IndexSet, to localDestination: Int) {
+        let mappedSource = IndexSet(localSource.filter { section.indices.contains($0) }.map { section[$0].index })
+        guard !mappedSource.isEmpty else { return }
         let mappedDestination: Int
         if localDestination >= section.count {
-            mappedDestination = (section.last?.offset ?? 0) + 1
+            mappedDestination = (section.last?.index ?? 0) + 1
         } else {
-            mappedDestination = section[localDestination].offset
+            mappedDestination = section[max(0, localDestination)].index
         }
         Haptics.selection()
         player.move(from: mappedSource, to: mappedDestination)
+    }
+
+    private func moveToPlayNext(_ item: IndexedSong) {
+        Haptics.selection()
+        player.move(from: IndexSet(integer: item.index), to: playNextDestination)
     }
 
     private func saveQueueAsPlaylist() {
@@ -505,49 +549,133 @@ struct QueuePane: View {
     }
 }
 
+private enum QueueRowBadge {
+    case dj
+    case recommended
+
+    var title: String {
+        switch self {
+        case .dj: "DJ"
+        case .recommended: "Recommended"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .dj: "waveform"
+        case .recommended: "sparkles"
+        }
+    }
+}
+
+private struct QueueBadgeLabel: View {
+    let badge: QueueRowBadge
+
+    var body: some View {
+        Label(badge.title, systemImage: badge.systemImage)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(AppTheme.textAccent)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(AppTheme.accent.opacity(0.14), in: Capsule())
+            .accessibilityHidden(true)
+    }
+}
+
+private struct QueueTrackContent: View {
+    let song: Song
+    let badge: QueueRowBadge?
+    var isNowPlaying = false
+
+    var body: some View {
+        HStack(spacing: AppSpacing.sm) {
+            Artwork(url: song.thumbnailUrl)
+                .frame(width: 42, height: 42)
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
+                )
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(song.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+                SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: .caption)
+                    .foregroundStyle(Color.white.opacity(0.62))
+            }
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+
+            if let badge {
+                QueueBadgeLabel(badge: badge)
+            }
+
+            if isNowPlaying {
+                Image(systemName: "waveform")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.accent)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
 private struct QueueRow: View {
     let song: Song
+    let badge: QueueRowBadge?
     let onTap: () -> Void
     let onRemove: () -> Void
+    var onMoveToPlayNext: (() -> Void)? = nil
 
     var body: some View {
         Button(action: onTap) {
-            HStack(spacing: AppSpacing.sm) {
-                Artwork(url: song.thumbnailUrl)
-                    .frame(width: 42, height: 42)
-                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
-                    )
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(song.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.white)
-                        .lineLimit(1)
-                    SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: .caption)
-                        .foregroundStyle(Color.white.opacity(0.62))
-                }
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-            }
-            .contentShape(Rectangle())
+            QueueTrackContent(song: song, badge: badge)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button {
-                onTap()
-            } label: {
+            Button(action: onTap) {
                 Label("Play Now", systemImage: "play.fill")
             }
-            Button(role: .destructive) {
-                onRemove()
-            } label: {
+            if let onMoveToPlayNext {
+                Button(action: onMoveToPlayNext) {
+                    Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward")
+                }
+            }
+            Button(role: .destructive, action: onRemove) {
                 Label("Remove from Queue", systemImage: "trash")
             }
         }
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+            if let onMoveToPlayNext {
+                Button(action: onMoveToPlayNext) {
+                    Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward")
+                }
+                .tint(AppTheme.accent)
+            }
+        }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(song.title) by \(song.artist)")
+        .accessibilityLabel(accessibilityLabel)
+    }
+
+    private var accessibilityLabel: String {
+        var label = "\(song.title) by \(song.artist)"
+        if let badge {
+            label += ", \(badge.title)"
+        }
+        return label
+    }
+}
+
+private struct NowPlayingQueueRow: View {
+    let song: Song
+    let badge: QueueRowBadge?
+
+    var body: some View {
+        QueueTrackContent(song: song, badge: badge, isNowPlaying: true)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Now Playing: \(song.title) by \(song.artist)")
     }
 }
 
