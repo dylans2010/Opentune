@@ -311,14 +311,14 @@ struct SocialBlendDetailView: View {
                     .foregroundStyle(AppTheme.subtle)
             } else {
                 Button {
-                    player.play(blend.tracks.map { $0.track.toSong() })
+                    player.play(blend.tracks.map { $0.track.toSong() }, source: .named(blend.title))
                 } label: {
                     Label("Play All", systemImage: "play.fill")
                 }
 
                 ForEach(blend.tracks) { rec in
                     Button {
-                        player.play(blend.tracks.map { $0.track.toSong() }, from: blend.tracks.firstIndex(of: rec) ?? 0)
+                        player.play(blend.tracks.map { $0.track.toSong() }, from: blend.tracks.firstIndex(of: rec) ?? 0, source: .named(blend.title))
                     } label: {
                         HStack(spacing: AppSpacing.sm) {
                             Artwork(url: rec.track.artworkURL?.absoluteString, size: Art.row)
@@ -560,7 +560,7 @@ struct SocialGroupDiscoverySessionView: View {
                     ForEach(discoveryService.rankedTracks) { item in
                         VStack(alignment: .leading, spacing: AppSpacing.xs) {
                             Button {
-                                player.play([item.recommendation.track.toSong()])
+                                player.play([item.recommendation.track.toSong()], source: .named(String(localized: "Group Discovery"), icon: "person.3.fill"))
                             } label: {
                                 HStack(spacing: AppSpacing.sm) {
                                     Artwork(url: item.recommendation.track.artworkURL?.absoluteString, size: Art.row)

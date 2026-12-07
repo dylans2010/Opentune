@@ -191,8 +191,8 @@ struct TrackCollectionDetailView: View {
                 showsDownload: true,
                 allDownloaded: !songs.isEmpty && songs.allSatisfy { library.isDownloaded($0) },
                 isEmpty: songs.isEmpty,
-                onPlay: { player.play(songs) },
-                onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: songs, source: nil) },
+                onPlay: { player.play(songs, source: .named(title)) },
+                onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: songs, source: .named(title)) },
                 onDownload: { library.downloadAll(songs) }
             )
             .listRowBackground(Color.clear)
@@ -220,7 +220,7 @@ struct TrackCollectionDetailView: View {
 
             ForEach(visibleSongs.indexed) { entry in
                 SongRow(song: entry.song, number: entry.index + 1) {
-                    player.play(visibleSongs, from: entry.index)
+                    player.play(visibleSongs, from: entry.index, source: .named(title))
                 }
                 .listRowBackground(Color.clear)
             }

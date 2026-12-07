@@ -29,18 +29,27 @@ final class AccentStore: @unchecked Sendable {
     private(set) var preset: AppTheme.AccentPreset
     private(set) var useCustomColor: Bool
     private(set) var customHex: String
+    /// Appearance → Accent Color → Match Songs Color.
+    private(set) var matchSongColor: Bool
+    /// The artwork colour of the playing song, resolved by `SongColorAccent`.
+    private(set) var songColor: Color?
 
     private static let useCustomKey = "appearance.useCustomAccent"
     private static let customHexKey = "appearance.customAccentHex"
+    private static let matchSongKey = "appearance.matchSongColor"
 
     private init() {
         let raw = UserDefaults.standard.string(forKey: AppTheme.accentStorageKey)
         preset = raw.flatMap(AppTheme.AccentPreset.init(rawValue:)) ?? .crimson
         useCustomColor = UserDefaults.standard.bool(forKey: Self.useCustomKey)
         customHex = UserDefaults.standard.string(forKey: Self.customHexKey) ?? "#FF5A65"
+        matchSongColor = UserDefaults.standard.bool(forKey: Self.matchSongKey)
     }
 
     var activeColor: Color {
+        if matchSongColor, let songColor {
+            return Self.accentColor(from: songColor)
+        }
         if useCustomColor, let rgb = Self.parseHex(customHex) {
             return Color(red: rgb.red, green: rgb.green, blue: rgb.blue)
         }
@@ -48,6 +57,9 @@ final class AccentStore: @unchecked Sendable {
     }
 
     var activeTextColor: Color {
+        if matchSongColor, let songColor {
+            return Self.textColor(from: Self.accentColor(from: songColor))
+        }
         if useCustomColor, let rgb = Self.parseHex(customHex) {
             return Color(uiColor: UIColor { traits in
                 guard traits.userInterfaceStyle != .dark else {
@@ -61,17 +73,20 @@ final class AccentStore: @unchecked Sendable {
     }
 
     var activeDisplayName: String {
-        useCustomColor ? String(localized: "Custom") : preset.displayName
+        if matchSongColor { return String(localized: "Song Artwork") }
+        return useCustomColor ? String(localized: "Custom") : preset.displayName
     }
 
     @MainActor
     func select(_ preset: AppTheme.AccentPreset) {
-        let changed = self.preset != preset || self.useCustomColor
+        let changed = self.preset != preset || self.useCustomColor || matchSongColor
         guard changed else { return }
         self.preset = preset
         self.useCustomColor = false
+        self.matchSongColor = false
         UserDefaults.standard.set(preset.rawValue, forKey: AppTheme.accentStorageKey)
         UserDefaults.standard.set(false, forKey: Self.useCustomKey)
+        UserDefaults.standard.set(false, forKey: Self.matchSongKey)
         NotificationCenter.default.post(name: .openTuneAccentChanged, object: nil)
     }
 
@@ -80,9 +95,54 @@ final class AccentStore: @unchecked Sendable {
         let hex = Self.hexString(from: color)
         self.customHex = hex
         self.useCustomColor = true
+        self.matchSongColor = false
         UserDefaults.standard.set(hex, forKey: Self.customHexKey)
         UserDefaults.standard.set(true, forKey: Self.useCustomKey)
+        UserDefaults.standard.set(false, forKey: Self.matchSongKey)
         NotificationCenter.default.post(name: .openTuneAccentChanged, object: nil)
+    }
+
+    @MainActor
+    func setMatchSongColor(_ enabled: Bool) {
+        guard matchSongColor != enabled else { return }
+        matchSongColor = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.matchSongKey)
+        NotificationCenter.default.post(name: .openTuneAccentChanged, object: nil)
+    }
+
+    /// Called by `SongColorAccent` whenever the playing song, and so its
+    /// artwork, changes.
+    @MainActor
+    func updateSongColor(_ color: Color?) {
+        guard songColor != color else { return }
+        songColor = color
+        guard matchSongColor else { return }
+        NotificationCenter.default.post(name: .openTuneAccentChanged, object: nil)
+    }
+
+    /// The cover's own colour, kept as it is: a white sleeve gives a pale
+    /// accent and a green one gives green. Only a near-black cover is lifted, so
+    /// the tint never disappears into the dark interface; saturation is never
+    /// invented, which is what used to turn white artwork pink.
+    private static func accentColor(from color: Color) -> Color {
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 1
+        guard UIColor(color).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) else {
+            return color
+        }
+        guard brightness < 0.5 else { return color }
+        return Color(uiColor: UIColor(hue: hue, saturation: saturation, brightness: 0.5, alpha: 1))
+    }
+
+    private static func textColor(from color: Color) -> Color {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 1
+        guard UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return color }
+        return Color(uiColor: UIColor { traits in
+            guard traits.userInterfaceStyle != .dark else {
+                return UIColor(red: red, green: green, blue: blue, alpha: 1)
+            }
+            let k: CGFloat = 0.6
+            return UIColor(red: red * k, green: green * k, blue: blue * k, alpha: 1)
+        })
     }
 
     private static func parseHex(_ hex: String) -> (red: CGFloat, green: CGFloat, blue: CGFloat)? {
@@ -515,7 +575,7 @@ final class AppearanceStore: @unchecked Sendable {
         d.set(true, forKey: "appearance.artworkColors")
         d.set(true, forKey: "player.animatedBackground")
         d.set(true, forKey: Haptics.enabledKey)
-        d.set(MotionArtworkPreference.standard.rawValue, forKey: MotionArtworkPreference.storageKey)
+        d.set(MotionArtworkPreference.always.rawValue, forKey: MotionArtworkPreference.storageKey)
     }
 }
 

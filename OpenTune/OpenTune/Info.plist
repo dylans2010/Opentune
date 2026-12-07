@@ -88,13 +88,15 @@
 	<array>
 		<string>_opentune-sync._tcp</string>
 		<string>_opentune-drop._tcp</string>
+		<string>_airplay._tcp</string>
+		<string>_raop._tcp</string>
 	</array>
 	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
 	<string>OpenTune adds a concert to your calendar when you choose to.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>OpenTune uses the camera when you take a photo for a playlist cover.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>OpenTune uses the local network to pair with your other Apple devices, sync your library and settings, show what's playing across devices, and share music nearby with Music Drop.</string>
+	<string>OpenTune uses the local network to pair with your other Apple devices, sync your library and settings, show what's playing across devices, share music nearby with Music Drop, and list the AirPlay speakers and TVs on your network.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>OpenTune uses your location to show concerts near you on an artist's page. You can also enter a location manually.</string>
 	<key>NSSupportsLiveActivities</key>

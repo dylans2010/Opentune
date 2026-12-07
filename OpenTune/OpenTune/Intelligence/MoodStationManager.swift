@@ -183,7 +183,7 @@ final class MoodStationManager: ObservableObject {
             self.stationQueueIds = Set(build.songs.map(\.videoId))
             self.activeStationID = id
             if !build.pool.isEmpty { self.previews[id] = Array(build.pool.prefix(4)) }
-            player.play(build.songs)
+            player.play(build.songs, source: .named(station.name, icon: "dial.medium"))
             self.observeSession()
             self.syncQueue()
         }

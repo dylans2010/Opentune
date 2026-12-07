@@ -76,7 +76,7 @@ final class AppPlaybackBridge: PlaybackControlling {
 
     func playFavorites() -> Bool {
         guard let player, let library, !library.liked.isEmpty else { return false }
-        player.play(library.liked)
+        player.play(library.liked, source: .named(String(localized: "Liked Songs"), icon: "heart.fill"))
         return true
     }
 
@@ -93,7 +93,7 @@ final class AppPlaybackBridge: PlaybackControlling {
         }
         let pool = library.allLibrarySongs.isEmpty ? library.liked : library.allLibrarySongs
         guard !pool.isEmpty else { return false }
-        player.play(pool)
+        player.play(pool, source: .named(String(localized: "Your Library"), icon: "books.vertical.fill"))
         player.selectShuffleMode(player.shuffleMode, enable: true)
         return true
     }
@@ -101,10 +101,10 @@ final class AppPlaybackBridge: PlaybackControlling {
     func playPlaylist(id: String, shuffle: Bool = false) -> Bool {
         guard let player, let playlist = library?.playlist(id), !playlist.songs.isEmpty else { return false }
         if shuffle {
-            player.play(playlist.songs)
+            player.play(playlist.songs, source: .route(title: playlist.name, icon: "music.note.list", route: .playlist(id: playlist.id)))
             player.selectShuffleMode(player.shuffleMode, enable: true)
         } else {
-            player.play(playlist.songs)
+            player.play(playlist.songs, source: .route(title: playlist.name, icon: "music.note.list", route: .playlist(id: playlist.id)))
         }
         return true
     }
@@ -113,7 +113,7 @@ final class AppPlaybackBridge: PlaybackControlling {
         guard let player, let mix = library?.intelligentMixes.first(where: { $0.id == id }), !mix.songs.isEmpty else {
             return false
         }
-        player.play(mix.songs)
+        player.play(mix.songs, source: .named(mix.title))
         return true
     }
 
@@ -124,11 +124,11 @@ final class AppPlaybackBridge: PlaybackControlling {
             return true
         }
         if let song = findSong(videoId: videoId) {
-            player.play([song])
+            player.play([song], source: .named(String(localized: "Shortcuts"), icon: "square.2.layers.3d"))
             return true
         }
         if let fallbackTitle, let fallbackArtist, !videoId.isEmpty {
-            player.play([Song(videoId: videoId, title: fallbackTitle, artist: fallbackArtist)])
+            player.play([Song(videoId: videoId, title: fallbackTitle, artist: fallbackArtist)], source: .named(String(localized: "Shortcuts"), icon: "square.2.layers.3d"))
             return true
         }
         return false

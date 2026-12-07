@@ -288,7 +288,7 @@ struct SocialCollaborativePlaylistDetailView: View {
             HStack(spacing: AppSpacing.sm) {
                 Button {
                     let songs = state.tracks.map { $0.track.toSong() }
-                    if !songs.isEmpty { player.play(songs) }
+                    if !songs.isEmpty { player.play(songs, source: .named(state.playlist.title)) }
                 } label: {
                     Label("Play All", systemImage: "play.fill")
                         .frame(maxWidth: .infinity)
@@ -320,7 +320,7 @@ struct SocialCollaborativePlaylistDetailView: View {
                 ForEach(activeTracks) { entry in
                     let contributor = ecosystem.profileService.observedProfiles[entry.addedByUserId]?.displayName ?? entry.addedByUserId
                     Button {
-                        player.play(activeTracks.map { $0.track.toSong() }, from: activeTracks.firstIndex(of: entry) ?? 0)
+                        player.play(activeTracks.map { $0.track.toSong() }, from: activeTracks.firstIndex(of: entry) ?? 0, source: .named(state.playlist.title))
                     } label: {
                         HStack(spacing: AppSpacing.sm) {
                             Artwork(url: entry.track.artworkURL?.absoluteString, size: Art.row)

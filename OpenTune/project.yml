@@ -124,8 +124,8 @@ targets:
         NSCalendarsWriteOnlyAccessUsageDescription: "OpenTune adds a concert to your calendar when you choose to."
         NSCameraUsageDescription: "OpenTune uses the camera when you take a photo for a playlist cover."
         NSLocationWhenInUseUsageDescription: "OpenTune uses your location to show concerts near you on an artist's page. You can also enter a location manually."
-        NSLocalNetworkUsageDescription: "OpenTune uses the local network to pair with your other Apple devices, sync your library and settings, show what's playing across devices, and share music nearby with Music Drop."
-        NSBonjourServices: [_opentune-sync._tcp, _opentune-drop._tcp]
+        NSLocalNetworkUsageDescription: "OpenTune uses the local network to pair with your other Apple devices, sync your library and settings, show what's playing across devices, share music nearby with Music Drop, and list the AirPlay speakers and TVs on your network."
+        NSBonjourServices: [_opentune-sync._tcp, _opentune-drop._tcp, _airplay._tcp, _raop._tcp]
         OTSpotifyClientID: $(SPOTIFY_CLIENT_ID)
         OTSpotifyRedirectURI: $(SPOTIFY_REDIRECT_URI)
         OTSpotifyAccessMode: $(SPOTIFY_ACCESS_MODE)

@@ -44,7 +44,10 @@ struct LyricsPane: View {
 
     var onDismissLyrics: (() -> Void)? = nil
     var artworkTint: Color = .white
-    var artworkNamespace: Namespace.ID
+    /// The player fades its chrome away while the words are being read; a tap
+    /// or a scroll on the lyrics brings it back.
+    var chromeVisible: Bool = true
+    var onInteraction: (() -> Void)? = nil
 
     @AppStorage("lyrics.fontSize") private var fontSizeRaw: String = LyricsFontSize.medium.rawValue
     @ScaledMetric(relativeTo: .title2) private var dynamicScale: CGFloat = 1.0
@@ -56,10 +59,16 @@ struct LyricsPane: View {
     @State private var showReportConfirmation = false
     @State private var reportMessage = ""
     @State private var showSingSheet = false
+    @State private var showAddToPlaylist = false
 
     @State private var translated: TranslatedLyrics?
     @State private var translationStatus: TranslationStatus = .idle
     @State private var translationTask: Task<Void, Never>?
+    /// Whether a translation can really be shown for these lyrics. The
+    /// translate control only exists while this is true: not for lyrics that
+    /// are already in the target language, and not when the language pair is
+    /// unsupported or its assets are missing.
+    @State private var translationOffered = false
 
     private var manager: LyricsTranslationManager { LyricsTranslationManager.shared }
 
@@ -102,7 +111,13 @@ struct LyricsPane: View {
         guard let song = player.current, let lyrics = player.lyrics else {
             translated = nil
             translationStatus = .idle
+            translationOffered = false
             return
+        }
+        let offered = await manager.canDisplayTranslation(of: lyrics, for: song, target: manager.effectiveTargetLanguage())
+        guard !Task.isCancelled, player.current?.videoId == song.videoId else { return }
+        if offered != translationOffered {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { translationOffered = offered }
         }
         guard translationDisplayMode != .original else {
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
@@ -131,6 +146,8 @@ struct LyricsPane: View {
         }
         guard !Task.isCancelled, player.current?.videoId == song.videoId else { return }
         translated = nil
+        // Nothing came back, so there is nothing to offer for this song.
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { translationOffered = false }
         let sample = lyrics.lineTexts.prefix(8).joined(separator: "\n")
         switch await manager.availability(for: nil, target: target, sample: sample) {
         case .unsupported:
@@ -185,26 +202,30 @@ struct LyricsPane: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if player.current != nil {
+            if chromeVisible, player.current != nil {
                 compactHeader
-                    .transition(.opacity)
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
 
             lyricsContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .bottomTrailing) {
-                    HStack(spacing: 8) {
-                        if showSingControl {
-                            SingVocalLevelControl(onOpenSingSettings: { showSingSheet = true })
-                                .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+                    if chromeVisible {
+                        HStack(spacing: 8) {
+                            if showSingControl {
+                                SingVocalLevelControl(onOpenSingSettings: { showSingSheet = true })
+                                    .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+                            }
                         }
+                        .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
                     }
                 }
                 .overlay(alignment: .bottomLeading) {
-                    if player.lyrics != nil {
+                    if chromeVisible, player.lyrics != nil, translationOffered {
                         translateButton
                             .padding(.leading, 2)
                             .padding(.bottom, 4)
+                            .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
                     }
                 }
         }
@@ -214,6 +235,20 @@ struct LyricsPane: View {
                 reportConfirmationBanner
                     .padding(.top, AppSpacing.sm)
                     .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+            }
+        }
+        // While the chrome is away, a tap anywhere brings it back instead of
+        // seeking to a line, so the words are never tapped by accident.
+        .overlay {
+            if !chromeVisible {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        Haptics.selection()
+                        onInteraction?()
+                    }
+                    .accessibilityLabel("Show playback controls")
+                    .accessibilityAddTraits(.isButton)
             }
         }
         .fileImporter(
@@ -248,6 +283,7 @@ struct LyricsPane: View {
             isUserScrolling = false
             translated = nil
             translationStatus = .idle
+            translationOffered = false
             candidates = []
             candidateError = nil
             appliedCandidate = nil
@@ -256,6 +292,7 @@ struct LyricsPane: View {
         .onChange(of: player.lyrics) {
             translated = nil
             translationStatus = .idle
+            translationOffered = false
             refreshTranslation()
         }
         .onReceive(NotificationCenter.default.publisher(for: LyricsTranslationManager.didUpdateTranslationNotification)) { note in
@@ -280,6 +317,11 @@ struct LyricsPane: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $showAddToPlaylist) {
+            if let song = player.current {
+                PlaylistPicker(song: song)
+            }
+        }
     }
 
     private var compactHeader: some View {
@@ -295,7 +337,6 @@ struct LyricsPane: View {
                             .frame(width: side, height: side)
                             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                             .shadow(color: .black.opacity(0.28), radius: 6, y: 3)
-                            .matchedGeometryEffect(id: PlayerView.artworkGeometryID, in: artworkNamespace, properties: .frame)
 
                         VStack(alignment: .leading, spacing: 3) {
                             Text(song.title)
@@ -312,7 +353,9 @@ struct LyricsPane: View {
                 .accessibilityLabel(Text("\(song.title) by \(song.artist)"))
                 .accessibilityHint("Returns to Now Playing")
 
-                PlayerLikeDislikeButtons(song: song)
+                PlayerCheckButton(song: song) {
+                    showAddToPlaylist = true
+                }
             } else {
                 Spacer()
             }
@@ -442,6 +485,7 @@ struct LyricsPane: View {
                             // Manual browsing suspends automatic scrolling; it
                             // never changes playback or the queue.
                             if !isUserScrolling { isUserScrolling = true }
+                            if !chromeVisible { onInteraction?() }
                         }
                 )
                 .onChange(of: active) { _, newActive in
@@ -536,8 +580,11 @@ struct LyricsPane: View {
         }
         .buttonStyle(.plain)
         .opacity(dimmed)
-        .scaleEffect(reduceMotion || isUserScrolling || isActive ? 1 : (isPast ? 0.99 : 0.995), anchor: .leading)
-        .adaptiveAnimation(.spring(response: 0.42, dampingFraction: 0.90), value: focusState, reduceMotion: reduceMotion)
+        // The line that takes over springs up into place while the lines around
+        // it settle back, so a change of line is seen and not just re-coloured.
+        .scaleEffect(reduceMotion || isUserScrolling || isActive ? 1 : 0.972, anchor: .leading)
+        .offset(y: reduceMotion || isUserScrolling || isActive ? 0 : 8)
+        .adaptiveAnimation(.spring(response: 0.46, dampingFraction: 0.82), value: focusState, reduceMotion: reduceMotion)
         .adaptiveAnimation(.easeOut(duration: 0.28), value: dimmed, reduceMotion: reduceMotion)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: [mainText, translationDisplayMode == .originalAndTranslated ? lineTranslation : nil].compactMap { $0 }.joined(separator: ". ")))

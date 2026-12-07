@@ -174,6 +174,20 @@ struct LibraryView: View {
         var id: String { rawValue }
     }
 
+    /// What Now Playing names as the origin of songs started from the tab
+    /// that is showing.
+    private var librarySource: PlaybackSource {
+        switch currentTab {
+        case .liked, .favorites:
+            return .library(title: String(localized: "Liked Songs"), icon: "heart.fill", destination: .likedSongs)
+        case .songs: return .named(String(localized: "Songs"), icon: "music.note")
+        case .downloads: return .named(String(localized: "Downloads"), icon: "arrow.down.circle")
+        case .recents, .recentlyPlayed: return .named(String(localized: "Recently Played"), icon: "clock")
+        case .all, .playlists, .albums, .artists, .statistics:
+            return .named(String(localized: "Your Library"), icon: "books.vertical.fill")
+        }
+    }
+
     private var currentTab: Tab {
         let storedTab = Tab(rawValue: tabRaw) ?? .playlists
         switch storedTab {
@@ -566,9 +580,9 @@ struct LibraryView: View {
                             case .song(let song, _):
                                 SongRow(song: song) {
                                     if let index = songs.firstIndex(where: { $0.videoId == song.videoId }) {
-                                        player.play(songs, from: index)
+                                        player.play(songs, from: index, source: librarySource)
                                     } else {
-                                        player.play([song])
+                                        player.play([song], source: librarySource)
                                     }
                                 }
                             case .playlist(let playlist):
@@ -1052,9 +1066,9 @@ struct LibraryView: View {
                                         } else {
                                             Haptics.selection()
                                             if let index = songs.firstIndex(where: { $0.videoId == song.videoId }) {
-                                                player.play(songs, from: index)
+                                                player.play(songs, from: index, source: librarySource)
                                             } else {
-                                                player.play([song])
+                                                player.play([song], source: librarySource)
                                             }
                                         }
                                     } label: {
@@ -1111,12 +1125,12 @@ struct LibraryView: View {
                                             Label("View Played Tracks", systemImage: "list.bullet")
                                         }
                                         Button {
-                                            player.play(collection.songs, from: 0)
+                                            player.play(collection.songs, from: 0, source: .named(collection.title, icon: "square.stack"))
                                         } label: {
                                             Label("Play Recent Tracks", systemImage: "play.fill")
                                         }
                                         Button {
-                                            ShuffleModePresenter.shared.activate(for: player, songs: collection.songs)
+                                            ShuffleModePresenter.shared.activate(for: player, songs: collection.songs, source: .named(collection.title, icon: "square.stack"))
                                         } label: {
                                             Label("Shuffle Recent Tracks", systemImage: "shuffle")
                                         }
@@ -1142,9 +1156,9 @@ struct LibraryView: View {
                                 if isSelecting {
                                     toggleSelection(song.videoId)
                                 } else if let index = songs.firstIndex(where: { $0.videoId == song.videoId }) {
-                                    player.play(songs, from: index)
+                                    player.play(songs, from: index, source: librarySource)
                                 } else {
-                                    player.play([song])
+                                    player.play([song], source: librarySource)
                                 }
                             }
                             .listRowBackground(Color.clear)
@@ -1158,7 +1172,7 @@ struct LibraryView: View {
                                         if isSelecting {
                                             toggleSelection(song.videoId)
                                         } else {
-                                            player.play(collection.songs, from: index)
+                                            player.play(collection.songs, from: index, source: .named(collection.title, icon: "square.stack"))
                                         }
                                     }
                                     .listRowBackground(Color.clear)
@@ -1244,7 +1258,7 @@ struct LibraryView: View {
                                     toggleSelection(song.videoId)
                                 } else {
                                     Haptics.selection()
-                                    player.play(songs, from: index)
+                                    player.play(songs, from: index, source: librarySource)
                                 }
                             } label: {
                                 ZStack(alignment: .topTrailing) {
@@ -1285,7 +1299,7 @@ struct LibraryView: View {
                         if isSelecting {
                             toggleSelection(song.videoId)
                         } else {
-                            player.play(songs, from: index)
+                            player.play(songs, from: index, source: librarySource)
                         }
                     }
                     .listRowBackground(Color.clear)
@@ -1623,7 +1637,7 @@ struct LibraryView: View {
                                 if isSelecting {
                                     toggleSelection(song.videoId)
                                 } else {
-                                    player.play(songs, from: index)
+                                    player.play(songs, from: index, source: librarySource)
                                 }
                             }
                             .overlay(alignment: .bottomLeading) {
@@ -1916,7 +1930,7 @@ struct ImportedListView: View {
                 HStack(spacing: AppSpacing.sm) {
                     Button {
                         Haptics.impact(.light)
-                        player.play(songs)
+                        player.play(songs, source: .named(String(localized: "Imported"), icon: "square.and.arrow.down"))
                     } label: {
                         Label("Play", systemImage: "play.fill")
                             .frame(maxWidth: .infinity)
@@ -1925,7 +1939,7 @@ struct ImportedListView: View {
 
                     Button {
                         Haptics.impact(.light)
-                        ShuffleModePresenter.shared.activate(for: player, songs: songs)
+                        ShuffleModePresenter.shared.activate(for: player, songs: songs, source: .named(String(localized: "Imported"), icon: "square.and.arrow.down"))
                     } label: {
                         Label("Shuffle", systemImage: "shuffle")
                             .frame(maxWidth: .infinity)
@@ -1950,7 +1964,7 @@ struct ImportedListView: View {
                                 selectedIds.insert(song.videoId)
                             }
                         } else {
-                            player.play(songs, from: index)
+                            player.play(songs, from: index, source: .named(String(localized: "Imported"), icon: "square.and.arrow.down"))
                         }
                     }
                     .listRowBackground(Color.clear)
@@ -2171,7 +2185,7 @@ struct ImportedListView: View {
         HStack(spacing: AppSpacing.sm) {
             Button {
                 Haptics.impact(.light)
-                player.play(songs)
+                player.play(songs, source: librarySource)
             } label: {
                 Label("Play", systemImage: "play.fill")
                     .frame(maxWidth: .infinity)
@@ -2180,7 +2194,7 @@ struct ImportedListView: View {
 
             Button {
                 Haptics.impact(.light)
-                ShuffleModePresenter.shared.activate(for: player, songs: songs)
+                ShuffleModePresenter.shared.activate(for: player, songs: songs, source: librarySource)
             } label: {
                 Label("Shuffle", systemImage: "shuffle")
                     .frame(maxWidth: .infinity)
@@ -2712,6 +2726,18 @@ private func totalLengthText(_ songs: [Song]) -> String {
     return formatTime(Double(totalMs) / 1000)
 }
 
+/// The playlist length as the header reads it: "45m", "1h 12m", "2h 37m".
+private func compactLengthText(_ songs: [Song]) -> String {
+    let totalSeconds = songs.reduce(Int64(0)) { $0 + $1.durationMs } / 1000
+    guard totalSeconds > 0 else { return "" }
+    let hours = totalSeconds / 3600
+    let minutes = (totalSeconds % 3600) / 60
+    if hours > 0 {
+        return minutes > 0 ? "\(hours)h \(minutes)m" : "\(hours)h"
+    }
+    return minutes > 0 ? "\(minutes)m" : "<1m"
+}
+
 /// Edit a playlist's details and its song list.
 ///
 /// The song list is edited against a local draft (`draftSongs`): reordering,
@@ -3003,6 +3029,7 @@ struct LocalCollectionDetailView: View {
         List {
             DetailHeader(
                 cover: { Artwork(url: songs.first?.thumbnailUrl, size: Art.card, corner: AppRadius.md) },
+                title: title,
                 subtitle: subtitle,
                 countText: songCount(songs.count),
                 durationText: totalLengthText(songs),
@@ -3010,8 +3037,8 @@ struct LocalCollectionDetailView: View {
                 showsDownload: true,
                 allDownloaded: !songs.isEmpty && songs.allSatisfy { library.isDownloaded($0) },
                 isEmpty: songs.isEmpty,
-                onPlay: { player.play(songs) },
-                onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: songs) },
+                onPlay: { player.play(songs, source: .named(title)) },
+                onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: songs, source: .named(title)) },
                 onDownload: { library.downloadAll(songs) }
             )
             .listRowBackground(Color.clear)
@@ -3041,7 +3068,7 @@ struct LocalCollectionDetailView: View {
                 let index = entry.index
                 let song = entry.song
                 SongRow(song: song) {
-                    player.play(visibleSongs, from: index)
+                    player.play(visibleSongs, from: index, source: .named(title))
                 }
                 .listRowBackground(Color.clear)
             }
@@ -3049,10 +3076,544 @@ struct LocalCollectionDetailView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .bottomScrollClearance()
-        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text("Search \(title)"))
+        .searchable(text: $searchText, prompt: Text("Search \(title)"))
         .playlistBackdrop(songs.first?.thumbnailUrl)
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.large)
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// The playlist's own header row: the name, the creator, the length and the
+/// play controls, laid over the page backdrop's artwork. The artwork itself is
+/// not drawn here — `PlaylistBackdrop` owns it — so the header cannot seam
+/// against the songs and the artwork stays put when the rows move.
+struct PlaylistHeroHeader: View {
+    let playlist: LocalPlaylist
+    /// The artwork the page is built from (used by the backdrop and the tint).
+    var artworkURL: String?
+    /// The collage's height, agreed with the backdrop so both line up.
+    var heroHeight: CGFloat
+    var creatorName: String?
+    var allDownloaded = false
+    var isEmpty = false
+    var onScroll: (CGFloat) -> Void = { _ in }
+    var onPlay: () -> Void
+    var onShuffle: () -> Void
+    var onDownload: (() -> Void)? = nil
+    var onRemoveDownloads: (() -> Void)? = nil
+
+    @PlayerHandle private var player
+    @ObservedObject private var downloadObserver = DownloadProgressObserver.shared
+    @State private var confirmRemoveDownloads = false
+
+    /// A playlist-wide download fraction while the songs are coming down, so the
+    /// circle shows real progress instead of a static arrow.
+    private var downloadProgress: Double? {
+        guard !allDownloaded else { return nil }
+        let active = playlist.songs.compactMap { downloadObserver.job(for: $0.videoId) }.filter { job in
+            switch job.state {
+            case .queued, .resolving, .downloading, .verifying: return true
+            case .paused, .failed, .completed, .cancelled: return false
+            }
+        }
+        guard !active.isEmpty else { return nil }
+        return active.map(\.progress).reduce(0, +) / Double(active.count)
+    }
+
+    private var detailText: String {
+        let duration = compactLengthText(playlist.songs)
+        return duration.isEmpty ? songCount(playlist.songs.count) : duration
+    }
+
+    /// The artwork the page is built from: a custom cover first, then the
+    /// playlist's own collage material.
+    static func artworkURL(for playlist: LocalPlaylist) -> String? {
+        if let custom = Library.customArtworkURL(for: playlist) { return custom.absoluteString }
+        return playlist.covers.first
+    }
+
+    /// The collage's colour, darkened enough for white text and for the page
+    /// below it to fade from it into black.
+    static func pageTint(from colour: Color) -> Color {
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 1
+        guard UIColor(colour).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) else {
+            return colour
+        }
+        return Color(uiColor: UIColor(
+            hue: hue,
+            saturation: min(1, saturation * 1.08),
+            brightness: min(0.5, max(0.12, brightness * 0.62)),
+            alpha: 1
+        ))
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Color.clear
+            metadata
+        }
+        .frame(height: heroHeight + 54)
+        // The only reader of the scroll offset on the page: the backdrop uses
+        // it to follow the content, so artwork, melt and page colour move as
+        // one during a pull, a bounce or a flick.
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onChange(of: proxy.frame(in: .scrollView).minY, initial: true) { _, offset in
+                        onScroll(offset)
+                    }
+            }
+        }
+        .alert("Remove Downloaded Playlist?", isPresented: $confirmRemoveDownloads) {
+            Button("Remove Downloads", role: .destructive) { onRemoveDownloads?() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Downloaded songs from this playlist will be removed from this device. The playlist will remain in your library.")
+        }
+    }
+
+    private var metadata: some View {
+        VStack(spacing: 3) {
+            Text(playlist.name)
+                .font(.system(size: 27, weight: .bold))
+                .foregroundStyle(Color.white)
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+                .minimumScaleFactor(0.8)
+                .shadow(color: .black.opacity(0.28), radius: 10, y: 2)
+                .accessibilityAddTraits(.isHeader)
+
+            if let creatorName, !creatorName.isEmpty {
+                Text(creatorName)
+                    .font(.system(size: 15))
+                    .foregroundStyle(Color.white.opacity(0.8))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .shadow(color: .black.opacity(0.22), radius: 6, y: 1)
+            }
+
+            Text(detailText)
+                .font(.system(size: 13))
+                .foregroundStyle(Color.white.opacity(0.62))
+
+            controls
+                .padding(.top, 12)
+        }
+        .padding(.horizontal, AppSpacing.lg)
+        .padding(.bottom, 4)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var controls: some View {
+        HStack(spacing: 16) {
+            circleButton("shuffle", label: "Shuffle", active: player.shuffled, action: onShuffle)
+
+            Button {
+                Haptics.impact(.light)
+                onPlay()
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 16, weight: .bold))
+                    Text("Play")
+                        .font(.system(size: 16, weight: .semibold))
+                }
+                .foregroundStyle(Color.black)
+                .frame(width: 136, height: 46)
+                .background(Color.white, in: Capsule())
+                .contentShape(Capsule())
+            }
+            .buttonStyle(PlayerPressButtonStyle())
+            .accessibilityLabel("Play playlist")
+
+            if let onDownload {
+                Button {
+                    Haptics.selection()
+                    if allDownloaded {
+                        confirmRemoveDownloads = true
+                    } else {
+                        onDownload()
+                    }
+                } label: {
+                    ZStack {
+                        Image(systemName: allDownloaded ? "checkmark" : "arrow.down")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(Color.white)
+
+                        if let downloadProgress {
+                            Circle()
+                                .trim(from: 0, to: max(0.04, min(1, downloadProgress)))
+                                .stroke(Color.white, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                                .padding(3)
+                                .animation(.linear(duration: 0.3), value: downloadProgress)
+                        }
+                    }
+                    .frame(width: 46, height: 46)
+                    .contentShape(Circle())
+                }
+                .buttonStyle(PlayerPressButtonStyle())
+                .liquidGlass(in: Circle(), interactive: true)
+                .accessibilityLabel(Text(allDownloaded ? "Downloaded" : "Download"))
+                .accessibilityValue(downloadProgress.map { "\(Int($0 * 100)) percent" } ?? "")
+            } else {
+                Color.clear.frame(width: 46, height: 46)
+            }
+        }
+        .disabled(isEmpty)
+        .opacity(isEmpty ? 0.5 : 1)
+    }
+
+    private func circleButton(_ symbol: String, label: LocalizedStringKey, active: Bool = false, action: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.selection()
+            action()
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Color.white)
+                .frame(width: 46, height: 46)
+                .contentShape(Circle())
+        }
+        .buttonStyle(PlayerPressButtonStyle())
+        .liquidGlass(in: Circle(), interactive: true)
+        .overlay {
+            Circle()
+                .strokeBorder(active ? AppTheme.accent : Color.clear, lineWidth: 1.5)
+                .allowsHitTesting(false)
+        }
+        .accessibilityLabel(Text(label))
+        .accessibilityAddTraits(active ? [.isSelected] : [])
+    }
+}
+
+/// The playlist's artwork and the colour it becomes, drawn behind the whole
+/// page instead of as a row.
+///
+/// That is what keeps the surface seamless: the strip starts at the page's own
+/// top edge and follows the scroll offset, so a pull stretches it rather than
+/// revealing what is behind it; the melt, the chrome scrim and the page gradient
+/// are derived from the same offset and the same height, so artwork, gradient
+/// and background cannot drift apart at any scroll position.
+struct PlaylistBackdrop: View {
+    let playlist: LocalPlaylist
+    var artworkURL: String?
+    /// The collage's height, agreed with the header row.
+    var heroHeight: CGFloat
+    /// Positive while the page is pulled down, negative once it scrolls up.
+    var scrollOffset: CGFloat
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var tint = Color.black
+
+    /// One tile per album first, so the mosaic does not repeat the same sleeve
+    /// when the playlist holds several songs from one record.
+    private var covers: [String] {
+        var seenAlbums = Set<String>()
+        var seenURLs = Set<String>()
+        var tiles: [String] = []
+        for song in playlist.songs {
+            guard let url = song.thumbnailUrl, seenURLs.insert(url).inserted else { continue }
+            if let album = song.albumId ?? song.albumName, !seenAlbums.insert(album).inserted { continue }
+            tiles.append(url)
+            if tiles.count == 4 { return tiles }
+        }
+        // Fewer than four records: fill the mosaic from the songs themselves so
+        // it stays whole and honest about what the playlist holds.
+        for song in playlist.songs where tiles.count < 4 {
+            guard let url = song.thumbnailUrl, seenURLs.insert(url).inserted else { continue }
+            tiles.append(url)
+        }
+        return Array(tiles.prefix(4))
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            let height = max(geo.size.height, 1)
+            let pull = max(0, scrollOffset)
+            let shift = min(0, scrollOffset)
+            let stripHeight = heroHeight + pull
+            // The artwork's lower edge, in the space the whole page is drawn in.
+            let edge = stripHeight + shift
+
+            ZStack(alignment: .top) {
+                // The page is the artwork's colour from top to bottom; the
+                // artwork melts into it and one shade darkens both.
+                tint
+
+                collage
+                    .frame(width: width, height: stripHeight, alignment: .top)
+                    .overlay { meltGradient }
+                    .clipped()
+                    .offset(y: shift)
+
+                // A single shade for the whole page, anchored to the artwork's
+                // edge: it starts inside the artwork, passes the edge at the
+                // same value and slope, carries on behind the title and the
+                // play controls and reaches black under the songs. Nothing
+                // starts or stops at the edge, so there is no line to see.
+                LinearGradient(
+                    stops: Self.shadeStops(edge: edge, hero: heroHeight, height: height),
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .overlay(alignment: .top) { chromeScrim }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .task(id: artworkURL) {
+            guard let artworkURL,
+                  let colour = await ArtworkColorExtractor.shared.surfaceColor(forArtwork: artworkURL) else {
+                tint = .black
+                return
+            }
+            let next = PlaylistHeroHeader.pageTint(from: colour)
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.4)) {
+                tint = next
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var collage: some View {
+        let custom = Library.customArtworkURL(for: playlist)
+        let tiles = covers
+        Group {
+            if let custom {
+                Artwork(url: custom.absoluteString, size: Art.player, corner: 0)
+            } else if tiles.count >= 4 {
+                MosaicGridLayout {
+                    ForEach(Array(tiles.prefix(4).enumerated()), id: \.offset) { _, url in
+                        Artwork(url: url, size: Art.card, corner: 0)
+                    }
+                }
+            } else if let first = tiles.first {
+                Artwork(url: first, size: Art.player, corner: 0)
+            } else {
+                EmptyCoverFallback()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityHidden(true)
+    }
+
+    /// The artwork keeps its own look at the top and is the page colour by its
+    /// lower edge, which is where the page gradient takes over.
+    private var meltGradient: some View {
+        LinearGradient(
+            stops: [
+                .init(color: tint.opacity(0), location: 0),
+                .init(color: tint.opacity(0.16), location: 0.42),
+                .init(color: tint.opacity(0.6), location: 0.76),
+                .init(color: tint, location: 1)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    /// How dark the page is at a distance from the artwork's lower edge,
+    /// measured in artwork heights (negative is inside the artwork). Smooth
+    /// through zero: the value and the slope are the same on both sides.
+    private static let shadeCurve: [(distance: CGFloat, opacity: CGFloat)] = [
+        (-0.45, 0), (-0.2, 0.12), (0, 0.3), (0.2, 0.5), (0.45, 0.74), (0.75, 0.92), (1.1, 1)
+    ]
+
+    private static func shade(at distance: CGFloat) -> CGFloat {
+        guard let first = shadeCurve.first, let last = shadeCurve.last else { return 0 }
+        if distance <= first.distance { return first.opacity }
+        if distance >= last.distance { return last.opacity }
+        for (lower, upper) in zip(shadeCurve, shadeCurve.dropFirst()) where distance <= upper.distance {
+            let t = (distance - lower.distance) / (upper.distance - lower.distance)
+            return lower.opacity + (upper.opacity - lower.opacity) * t
+        }
+        return last.opacity
+    }
+
+    /// The shade sampled down the page. Sampling (rather than placing the
+    /// curve's own stops) keeps it exact while the edge is above the screen or
+    /// pulled far below it.
+    private static func shadeStops(edge: CGFloat, hero: CGFloat, height: CGFloat) -> [Gradient.Stop] {
+        let samples = 40
+        return (0...samples).map { index in
+            let location = CGFloat(index) / CGFloat(samples)
+            let distance = (location * height - edge) / max(hero, 1)
+            return Gradient.Stop(color: Color.black.opacity(Double(shade(at: distance))), location: location)
+        }
+    }
+
+    /// Keeps the back button, the ellipsis and the search field readable over a
+    /// bright cover.
+    private var chromeScrim: some View {
+        LinearGradient(
+            colors: [Color.black.opacity(0.32), .clear],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .frame(height: 170)
+    }
+}
+
+/// The compact row of the reference: artwork, title, explicit badge and artist,
+/// then the song's own menu. Duration, download state and the library action
+/// stay reachable through that menu and the accessibility label.
+struct PlaylistSongRow: View {
+    @EnvironmentObject private var status: NowPlayingStatus
+    @EnvironmentObject private var library: Library
+    @ScaledMetric(relativeTo: .body) private var artworkSize: CGFloat = 42
+
+    let song: Song
+    var inPlaylist: String?
+    var isSelected: Bool?
+    var onTap: () -> Void
+
+    private var isPlaying: Bool {
+        status.currentId == song.videoId
+    }
+
+    private var separatorInset: CGFloat {
+        artworkSize + AppSpacing.sm + (isSelected == nil ? 0 : 32)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: AppSpacing.sm) {
+                Button {
+                    Haptics.selection()
+                    onTap()
+                } label: {
+                    HStack(spacing: AppSpacing.sm) {
+                        if let isSelected {
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                .font(.title3)
+                                .foregroundStyle(isSelected ? AppTheme.textAccent : AppTheme.subtle)
+                                .accessibilityHidden(true)
+                        }
+
+                        artwork
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(song.title)
+                                .font(.system(size: 17, weight: .medium))
+                                .foregroundStyle(isPlaying ? AppTheme.textAccent : AppTheme.primaryText)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+
+                            HStack(spacing: 5) {
+                                if song.isExplicit == true {
+                                    Text("E")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(AppTheme.primaryText.opacity(0.85))
+                                        .frame(width: 13, height: 13)
+                                        .background(AppTheme.primaryText.opacity(0.22), in: RoundedRectangle(cornerRadius: 2.5, style: .continuous))
+                                        .accessibilityLabel("Explicit")
+                                }
+                                Text(song.artist)
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(AppTheme.subtle)
+                                    .lineLimit(1)
+                            }
+                        }
+
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(accessibilitySummary)
+                .accessibilityHint(isSelected != nil ? "Double tap to toggle selection" : "Double tap to play")
+                .accessibilityAddTraits(isSelected == true ? [.isSelected] : [])
+
+                if isSelected == nil {
+                    SongMenu(song: song, inPlaylist: inPlaylist)
+                        .foregroundStyle(AppTheme.subtle)
+                }
+            }
+            .padding(.vertical, 8)
+
+            Rectangle()
+                .fill(AppTheme.separator.opacity(0.35))
+                .frame(height: 0.5)
+                .padding(.leading, separatorInset)
+        }
+    }
+
+    private var artwork: some View {
+        ZStack {
+            Artwork(url: song.thumbnailUrl)
+                .frame(width: artworkSize, height: artworkSize)
+            if isPlaying {
+                RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous)
+                    .fill(.black.opacity(0.45))
+                    .frame(width: artworkSize, height: artworkSize)
+                NowPlayingBars(playing: status.isPlaying)
+            }
+        }
+    }
+
+    private var accessibilitySummary: String {
+        var parts = [song.title, song.artist]
+        if song.isExplicit == true { parts.append("Explicit") }
+        if isPlaying { parts.append(status.isPlaying ? "Playing" : "Paused") }
+        if library.isDownloaded(song) { parts.append("Downloaded") }
+        if let duration = song.durationText, !duration.isEmpty { parts.append(duration) }
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// The playlist's own search: a compact glass capsule under the chrome that
+/// filters the songs in place rather than a large native search screen.
+struct PlaylistSearchField: View {
+    @Binding var text: String
+    var onFocusChange: (Bool) -> Void = { _ in }
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(AppTheme.primaryText.opacity(0.9))
+                .accessibilityHidden(true)
+
+            ZStack(alignment: .leading) {
+                if text.isEmpty {
+                    Text("Find on this page")
+                        .font(.system(size: 16))
+                        .foregroundStyle(AppTheme.primaryText.opacity(0.85))
+                        .allowsHitTesting(false)
+                }
+                TextField("", text: $text)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 16))
+                    .foregroundStyle(AppTheme.primaryText)
+                    .submitLabel(.search)
+                    .focused($focused)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+            }
+
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(AppTheme.primaryText.opacity(0.7))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 40)
+        .liquidGlass(in: Capsule(), interactive: true)
+        .contentShape(Capsule())
+        .onTapGesture { focused = true }
+        .onChange(of: focused) { _, isFocused in onFocusChange(isFocused) }
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -3068,6 +3629,37 @@ struct LocalPlaylistView: View {
     @State private var isSelecting = false
     @State private var selectedIds: Set<String> = []
     @State private var searchText = ""
+    /// The page width and the header's scroll offset, so the header row and the
+    /// backdrop agree on where the artwork is at every frame.
+    @State private var pageWidth: CGFloat = 393
+    @State private var scrollOffset: CGFloat = 0
+    /// The search field is hidden, even at the top: pulling the page down past
+    /// its resting top reveals it, and it goes away again once the list
+    /// scrolls into the songs. Coming back to the top does not bring it back.
+    @State private var searchRevealed = false
+    @State private var searchFocused = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var showsSearchField: Bool {
+        searchRevealed || searchFocused || !searchText.isEmpty
+    }
+
+    /// Where the list is relative to its resting top. Only a deliberate pull
+    /// reveals and only real scrolling hides; everything between leaves the
+    /// field as it is, so it cannot flicker during a bounce.
+    private enum ScrollZone {
+        case pulled, resting, away
+
+        init(distance: CGFloat) {
+            if distance <= -32 {
+                self = .pulled
+            } else if distance >= 12 {
+                self = .away
+            } else {
+                self = .resting
+            }
+        }
+    }
 
     private enum Sheet: Identifiable {
         case export
@@ -3090,21 +3682,28 @@ struct LocalPlaylistView: View {
             if let p = library.playlist(id) {
                 let duplicates = library.duplicateTracks(in: id)
                 let visibleSongs = filteredSongs(p.songs)
+                let creatorName: String? = {
+                    if let name = socialCenter.currentUser?.displayName, !name.isEmpty { return name }
+                    if let description = p.description, !description.isEmpty { return description }
+                    return "You"
+                }()
                 List {
-                    DetailHeader(
-                        cover: { PlaylistCover(playlist: p, corner: AppRadius.md) },
-                        subtitle: p.description,
-                        countText: songCount(p.songs.count),
-                        durationText: totalLengthText(p.songs),
-                        isExplicit: p.songs.contains { $0.isExplicit == true },
-                        showsDownload: true,
+                    PlaylistHeroHeader(
+                        playlist: p,
+                        artworkURL: PlaylistHeroHeader.artworkURL(for: p),
+                        heroHeight: pageWidth * 4 / 3,
+                        creatorName: creatorName,
                         allDownloaded: !p.songs.isEmpty && p.songs.allSatisfy { library.isDownloaded($0) },
                         isEmpty: p.songs.isEmpty,
-                        onPlay: { player.play(p.songs) },
-                        onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: p.songs) },
+                        onScroll: { offset in
+                            if abs(offset - scrollOffset) > 0.5 { scrollOffset = offset }
+                        },
+                        onPlay: { player.play(p.songs, source: .route(title: p.name, icon: "music.note.list", route: .playlist(id: id))) },
+                        onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: p.songs, source: .route(title: p.name, icon: "music.note.list", route: .playlist(id: id))) },
                         onDownload: { library.downloadPlaylist(p) },
                         onRemoveDownloads: { library.removeDownloads(forPlaylist: p.id, excluding: player.current.map { [$0.videoId] } ?? []) }
                     )
+                    .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
 
@@ -3148,7 +3747,7 @@ struct LocalPlaylistView: View {
                     ForEach(visibleSongs.indexed) { entry in
                         let i = entry.index
                         let song = entry.song
-                        SongRow(song: song, inPlaylist: id, isSelected: isSelecting ? selectedIds.contains(song.videoId) : nil) {
+                        PlaylistSongRow(song: song, inPlaylist: id, isSelected: isSelecting ? selectedIds.contains(song.videoId) : nil) {
                             if isSelecting {
                                 Haptics.selection()
                                 if selectedIds.contains(song.videoId) {
@@ -3157,10 +3756,13 @@ struct LocalPlaylistView: View {
                                     selectedIds.insert(song.videoId)
                                 }
                             } else {
-                                player.play(visibleSongs, from: i)
+                                player.play(visibleSongs, from: i, source: .route(title: p.name, icon: "music.note.list", route: .playlist(id: id)))
                             }
                         }
+                        .listRowInsets(EdgeInsets(top: 0, leading: AppSpacing.md, bottom: 0, trailing: AppSpacing.md))
                         .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .id(song.videoId)
                     }
                     .onDelete { offsets in
                         library.remove(offsets.map { visibleSongs[$0].videoId }, from: id)
@@ -3188,20 +3790,60 @@ struct LocalPlaylistView: View {
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .bottomScrollClearance()
-                .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text("Search \(p.name)"))
+                .background {
+                    PlaylistBackdrop(
+                        playlist: p,
+                        artworkURL: PlaylistHeroHeader.artworkURL(for: p),
+                        heroHeight: pageWidth * 4 / 3,
+                        scrollOffset: scrollOffset
+                    )
+                }
+                .background {
+                    GeometryReader { proxy in
+                        Color.clear
+                            .onAppear { pageWidth = proxy.size.width }
+                            .onChange(of: proxy.size.width) { _, width in pageWidth = width }
+                    }
+                }
+                .ignoresSafeArea(edges: .top)
+                .scrollDismissesKeyboard(.immediately)
+                // The list's real offset from its resting top (a pull is
+                // negative). Only a change of zone reaches the state, not
+                // every scrolled point.
+                .onScrollGeometryChange(for: ScrollZone.self) { geometry in
+                    ScrollZone(distance: geometry.contentOffset.y + geometry.contentInsets.top)
+                } action: { _, zone in
+                    switch zone {
+                    case .pulled: searchRevealed = true
+                    case .away: searchRevealed = false
+                    case .resting: break
+                    }
+                }
+                // Directly under the floating back and ellipsis controls, one
+                // toolbar step below the safe area. It stays mounted and only
+                // fades and lifts, so nothing in the list moves when it goes.
+                .overlay(alignment: .top) {
+                    PlaylistSearchField(text: $searchText) { searchFocused = $0 }
+                        .padding(.horizontal, AppSpacing.md)
+                        .padding(.top, 44)
+                        .opacity(showsSearchField ? 1 : 0)
+                        .offset(y: showsSearchField || reduceMotion ? 0 : -12)
+                        .allowsHitTesting(showsSearchField)
+                        .accessibilityHidden(!showsSearchField)
+                        .animation(.easeOut(duration: 0.2), value: showsSearchField)
+                }
                 .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
-                .navigationTitle(p.name)
-                .navigationBarTitleDisplayMode(.large)
+                .navigationTitle("")
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItemGroup(placement: .navigationBarTrailing) {
-                        Button {
-                            isSelecting.toggle()
-                            if !isSelecting { selectedIds.removeAll() }
-                        } label: {
-                            Image(systemName: isSelecting ? "checkmark" : "checkmark.circle")
-                        }
-                        .accessibilityLabel(isSelecting ? "Done selecting" : "Select songs")
+                    ToolbarItem(placement: .navigationBarTrailing) {
                         Menu {
+                            Button {
+                                isSelecting.toggle()
+                                if !isSelecting { selectedIds.removeAll() }
+                            } label: {
+                                Label(isSelecting ? "Done Selecting" : "Select Songs", systemImage: isSelecting ? "checkmark.circle.fill" : "checkmark.circle")
+                            }
                             Button {
                                 activeSheet = .edit
                             } label: {
@@ -3295,6 +3937,9 @@ struct LocalPlaylistView: View {
                             }
                         } label: {
                             Image(systemName: "ellipsis")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(AppTheme.primaryText)
+                                .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
                         }
                         .accessibilityLabel("Playlist options")
                     }
@@ -3379,6 +4024,7 @@ struct AutomaticCollectionDetailView: View {
         List {
             DetailHeader(
                 cover: { Artwork(url: collection.songs.first?.thumbnailUrl, size: Art.card, corner: AppRadius.md) },
+                title: collection.title,
                 subtitle: collection.subtitle,
                 countText: songCount(collection.songs.count),
                 durationText: totalLengthText(collection.songs),
@@ -3386,8 +4032,8 @@ struct AutomaticCollectionDetailView: View {
                 showsDownload: true,
                 allDownloaded: !collection.songs.isEmpty && collection.songs.allSatisfy { library.isDownloaded($0) },
                 isEmpty: collection.songs.isEmpty,
-                onPlay: { player.play(collection.songs) },
-                onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: collection.songs) },
+                onPlay: { player.play(collection.songs, source: .named(collection.title)) },
+                onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: collection.songs, source: .named(collection.title)) },
                 onDownload: { library.downloadAll(collection.songs, batchTitle: collection.title) }
             )
             .listRowBackground(Color.clear)
@@ -3416,17 +4062,17 @@ struct AutomaticCollectionDetailView: View {
             ForEach(visibleSongs.indexed) { entry in
                 let index = entry.index
                 let song = entry.song
-                SongRow(song: song) { player.play(visibleSongs, from: index) }
+                SongRow(song: song) { player.play(visibleSongs, from: index, source: .named(collection.title)) }
                     .listRowBackground(Color.clear)
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .bottomScrollClearance()
-        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text("Search \(collection.title)"))
+        .searchable(text: $searchText, prompt: Text("Search \(collection.title)"))
         .playlistBackdrop(collection.songs.first?.thumbnailUrl)
-        .navigationTitle(collection.title)
-        .navigationBarTitleDisplayMode(.large)
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -3803,7 +4449,7 @@ struct LibraryDuplicatesSheet: View {
                     ForEach(groups, id: \.first?.videoId) { group in
                         Section {
                             ForEach(group, id: \.videoId) { song in
-                                SongRow(song: song) { player.play(group, from: group.firstIndex(of: song) ?? 0) }
+                                SongRow(song: song) { player.play(group, from: group.firstIndex(of: song) ?? 0, source: .named(String(localized: "Duplicates"), icon: "doc.on.doc")) }
                                     .swipeActions {
                                         removalButtons(for: song)
                                     }
@@ -3967,8 +4613,8 @@ struct LikedSongsView: View {
                 durationText: Self.duration(of: songs),
                 showsDownload: false,
                 isEmpty: songs.isEmpty,
-                onPlay: { player.play(songs) },
-                onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: songs) }
+                onPlay: { player.play(songs, source: .named(String(localized: "Liked Songs"), icon: "heart.fill")) },
+                onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: songs, source: .named(String(localized: "Liked Songs"), icon: "heart.fill")) }
             )
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
@@ -3984,7 +4630,7 @@ struct LikedSongsView: View {
             } else {
                 ForEach(songs.indexed) { entry in
                     SongRow(song: entry.song) {
-                        player.play(songs, from: entry.index)
+                        player.play(songs, from: entry.index, source: .named(String(localized: "Liked Songs"), icon: "heart.fill"))
                     }
                     .listRowBackground(Color.clear)
                 }

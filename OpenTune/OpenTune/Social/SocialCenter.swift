@@ -21,6 +21,8 @@ final class SocialCenter: ObservableObject {
     @Published private(set) var incomingListenAlongRequests: [ListenAlongRequest] = []
     @Published var pendingDeepLink: SocialDestination?
     @Published var activeErrorMessage: String?
+    /// The real outcome of the last SharePlay activation attempt, for the UI.
+    @Published var sharePlayMessage: String?
 
     @Published var incognitoListening: Bool {
         didSet {
@@ -38,6 +40,7 @@ final class SocialCenter: ObservableObject {
     private weak var localSync: LocalSyncManager?
     private var previousLocalSyncSharePlaying: Bool?
     private var pendingAPNsToken: Data?
+    private var sharePlayCoordinator: SharePlaySessionCoordinator?
     private var hasStarted = false
 
     private var cancellables: Set<AnyCancellable> = []
@@ -97,6 +100,9 @@ final class SocialCenter: ObservableObject {
 
         await ecosystem.start()
         ecosystem.sharePlayService.startObservingSessions()
+        let sharePlayCoordinator = SharePlaySessionCoordinator(socialCenter: self)
+        sharePlayCoordinator.start()
+        self.sharePlayCoordinator = sharePlayCoordinator
 
         if let bridge = ecosystem.bridges.playback {
             await ecosystem.listeningStatusService.attachToPlaybackBridge(bridge)
@@ -150,6 +156,33 @@ final class SocialCenter: ObservableObject {
         pendingDeepLink = destination
         NotificationCenter.default.post(name: .openTuneOpenSocialDestination, object: destination)
         return true
+    }
+
+    /// Starts a SharePlay listening session for whatever is playing and returns
+    /// the outcome to show. Activation is reported honestly: a disabled or
+    /// cancelled attempt is never presented as a running session.
+    @discardableResult
+    func startSharePlayFromPlayer() async -> String? {
+        let activity = OpenTuneListeningActivity(
+            title: player?.current?.title ?? "OpenTune Listening Session",
+            subtitle: player?.current?.artist,
+            initialTrack: player?.current?.toSocialTrackRef()
+        )
+        do {
+            switch try await ecosystem.sharePlayService.activate(activity: activity) {
+            case .activated:
+                sharePlayMessage = "SharePlay started. Invite friends from your FaceTime call."
+            case .activationDisabled:
+                sharePlayMessage = "SharePlay is unavailable. Start a FaceTime call first, then try again."
+            case .cancelled:
+                sharePlayMessage = "SharePlay was cancelled."
+            case .unsupported:
+                sharePlayMessage = "This device cannot start SharePlay."
+            }
+        } catch {
+            sharePlayMessage = SocialErrorMessage.localized(error)
+        }
+        return sharePlayMessage
     }
 
     func presentError(_ error: Error) {
@@ -314,7 +347,7 @@ final class SocialCenter: ObservableObject {
             switch envelope.payload.kind {
             case .track:
                 if let track = envelope.payload.track {
-                    self.player?.play([track.toSong()])
+                    self.player?.play([track.toSong()], source: .named(String(localized: "Music Drop"), icon: "dot.radiowaves.left.and.right"))
                 }
             case .playlist:
                 if !envelope.payload.tracks.isEmpty {

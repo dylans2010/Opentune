@@ -14,7 +14,9 @@ extension View {
 }
 
 /// An album-artwork tile that plays genuine motion artwork when one exists and
-/// shows the static artwork otherwise. It never fabricates movement.
+/// shows the static artwork otherwise. It never fabricates movement, and the
+/// still is not drawn while a clip is really playing: the animation replaces
+/// the picture rather than sitting behind it.
 struct MotionArtworkView: View {
     private let request: MotionArtworkRequest?
     private let staticURL: String?
@@ -22,7 +24,7 @@ struct MotionArtworkView: View {
     private let corner: CGFloat
 
     init(song: Song?, staticURL: String?, size: Int = Art.player, corner: CGFloat = AppRadius.xl) {
-        request = song.map(MotionArtworkRequest.init(song:))
+        request = song.map { MotionArtworkRequest(song: $0) }
         self.staticURL = staticURL
         self.size = size
         self.corner = corner
@@ -50,57 +52,25 @@ struct MotionArtworkView: View {
             staticURL: staticURL,
             size: size,
             corner: corner,
-            fullBleed: false,
             onActive: nil
         )
     }
 }
 
-/// Full-bleed motion artwork for the Now Playing backdrop. The clip fills the
-/// screen and fades into the playback surfaces instead of sitting inside an
-/// artwork container, and reports when a genuine animation is really on screen
-/// so the layout can switch to the animated arrangement.
-struct MotionArtworkBackground: View {
-    let song: Song?
-    @Binding var active: Bool
-
-    @State private var isActive = false
-
-    var body: some View {
-        MotionArtworkSurface(
-            request: song.map(MotionArtworkRequest.init(song:)),
-            staticURL: nil,
-            size: Art.player,
-            corner: 0,
-            fullBleed: true,
-            onActive: { isActive = $0 }
-        )
-        .onChange(of: isActive) { _, next in
-            if active != next { active = next }
-        }
-        .onDisappear {
-            isActive = false
-            if active { active = false }
-        }
-    }
-}
-
-/// The shared playback machine behind `MotionArtworkView` and
-/// `MotionArtworkBackground`: resolve the asset, own one playback per asset,
-/// and apply the visibility/system-condition policy.
+/// The shared playback machine behind `MotionArtworkView`: resolve the asset,
+/// own one playback per asset, and apply the visibility/system-condition policy.
 private struct MotionArtworkSurface: View {
     let request: MotionArtworkRequest?
     let staticURL: String?
     let size: Int
     let corner: CGFloat
-    let fullBleed: Bool
     let onActive: ((Bool) -> Void)?
 
     @ObservedObject private var manager = MotionArtworkManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.motionArtworkCovered) private var covered
-    @AppStorage(MotionArtworkPreference.storageKey) private var storedPreference = MotionArtworkPreference.standard.rawValue
+    @AppStorage(MotionArtworkPreference.storageKey) private var storedPreference = MotionArtworkPreference.always.rawValue
     @AppStorage("player.animatedBackground") private var animatedBackground = true
     @State private var presenter = UUID()
     @State private var asset: MotionArtworkAsset?
@@ -121,7 +91,11 @@ private struct MotionArtworkSurface: View {
         let enabled: Bool
     }
 
-    private var preference: MotionArtworkPreference { MotionArtworkPreference(stored: storedPreference) }
+    /// Any connection is fine unless the listener narrowed it; only an unset
+    /// preference falls back to `always`.
+    private var preference: MotionArtworkPreference {
+        MotionArtworkPreference(rawValue: storedPreference) ?? .always
+    }
 
     private var isEnabled: Bool {
         preference.isEnabled && animatedBackground
@@ -151,18 +125,19 @@ private struct MotionArtworkSurface: View {
 
     var body: some View {
         ZStack {
-            if !fullBleed {
-                Artwork(url: staticURL, size: size, corner: corner)
-            }
+            // The still is the fallback, not a layer under the clip: as soon as
+            // a genuine animation can be displayed, the picture goes away.
+            Artwork(url: staticURL, size: size, corner: corner)
+                .opacity(playback != nil && isReady ? 0 : 1)
             if let playback {
                 MotionArtworkLayerView(player: playback.player) { ready in
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { isReady = ready }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
                 .opacity(isReady ? 1 : 0)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: isReady)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-                .modifier(BackdropFade(enabled: fullBleed))
             }
         }
         .onAppear {
@@ -187,8 +162,14 @@ private struct MotionArtworkSurface: View {
             }
         }
         .task(id: ResolveID(request: request?.id, revision: manager.revision, enabled: isEnabled)) {
-            asset = nil
-            guard let request, isEnabled else { return }
+            guard let request, isEnabled else {
+                asset = nil
+                return
+            }
+            // The current asset stays on screen while the next request
+            // resolves. Two songs from the same album resolve to the same asset
+            // id, so the loop keeps playing with no black frame between them,
+            // and a song without artwork fades out once the answer is known.
             let resolved = await manager.asset(for: request)
             guard !Task.isCancelled else { return }
             asset = resolved
@@ -208,13 +189,13 @@ private struct MotionArtworkSurface: View {
                 reportActive()
                 return
             }
+            // `releasePlayback` tears the player down right here, so the view
+            // state drops it in the same turn. A delayed completion could
+            // otherwise clear a playback acquired for the next track.
             holdsPlayback = false
+            isReady = false
+            playback = nil
             manager.releasePlayback(owner: presenter)
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
-                isReady = false
-            } completion: {
-                if !holdsPlayback { playback = nil }
-            }
         case .paused, .playing:
             guard let asset else {
                 reportActive()
@@ -223,8 +204,11 @@ private struct MotionArtworkSurface: View {
             if !holdsPlayback || playback?.assetID != asset.id {
                 let next = manager.acquirePlayback(for: asset, owner: presenter, pixelSide: size)
                 if next !== playback {
-                    isReady = false
                     playback = next
+                    // A player already acquired for this asset (two songs from
+                    // one album) keeps its ready state instead of waiting for
+                    // another display callback that may never arrive.
+                    isReady = next.player.currentItem?.status == .readyToPlay
                 }
                 holdsPlayback = true
             }
@@ -239,31 +223,6 @@ private struct MotionArtworkSurface: View {
 
     private func reportActive() {
         onActive?(isReady && isPlayingPhase && playback != nil)
-    }
-}
-
-/// A full-bleed clip fades out before the playback controls so the artwork
-/// meets the interface instead of ending on a hard edge.
-private struct BackdropFade: ViewModifier {
-    let enabled: Bool
-
-    func body(content: Content) -> some View {
-        if enabled {
-            content.mask {
-                LinearGradient(
-                    stops: [
-                        .init(color: .black, location: 0),
-                        .init(color: .black, location: 0.58),
-                        .init(color: .black.opacity(0.35), location: 0.82),
-                        .init(color: .clear, location: 1)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
-        } else {
-            content
-        }
     }
 }
 
@@ -290,6 +249,7 @@ private final class MotionArtworkPlayerUIView: UIView {
 
     var onReady: (@MainActor (Bool) -> Void)?
     private var observation: NSKeyValueObservation?
+    private var itemObservation: NSKeyValueObservation?
 
     private var playerLayer: AVPlayerLayer? { layer as? AVPlayerLayer }
 
@@ -310,20 +270,31 @@ private final class MotionArtworkPlayerUIView: UIView {
     func attach(_ player: AVPlayer) {
         guard let playerLayer else { return }
         if playerLayer.player === player {
-            onReady?(playerLayer.isReadyForDisplay)
+            // Re-attaching the same player still reports readiness: an item
+            // that is already playable must not leave the layer hidden.
+            onReady?(playerLayer.isReadyForDisplay || player.currentItem?.status == .readyToPlay)
             return
         }
         observation?.invalidate()
+        itemObservation?.invalidate()
         playerLayer.player = player
         observation = playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { @Sendable [weak self] layer, _ in
             let ready = layer.isReadyForDisplay
             Task { @MainActor in self?.onReady?(ready) }
+        }
+        // Frames can be decodable before the layer reports a display, so the
+        // item's own status also reveals the artwork as soon as it can play.
+        itemObservation = player.currentItem?.observe(\.status, options: [.initial, .new]) { @Sendable [weak self] item, _ in
+            guard item.status == .readyToPlay else { return }
+            Task { @MainActor in self?.onReady?(true) }
         }
     }
 
     func detach() {
         observation?.invalidate()
         observation = nil
+        itemObservation?.invalidate()
+        itemObservation = nil
         playerLayer?.player = nil
         onReady = nil
     }

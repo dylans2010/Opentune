@@ -109,6 +109,8 @@ public final class SharePlayService: ObservableObject {
     @Published public private(set) var isSharePlayActive: Bool = false
     @Published public private(set) var activeParticipantIds: [String] = []
     @Published public private(set) var activeActivity: OpenTuneListeningActivity?
+    /// True on the device that activated the activity (the session's host).
+    @Published public private(set) var isSessionInitiator: Bool = false
     @Published public private(set) var lastError: SocialError?
 
     /// Invoked whenever SharePlay gains (`true`) or releases (`false`) playback authority
@@ -199,6 +201,7 @@ public final class SharePlayService: ObservableObject {
                 let didActivate = try await activity.activate()
                 if didActivate {
                     self.activeActivity = activity
+                    self.isSessionInitiator = true
                     return .activated
                 }
                 return .cancelled
@@ -308,6 +311,35 @@ public final class SharePlayService: ObservableObject {
         try await sendAction(.requestSync)
     }
 
+    /// Sends the playback state this device is already in — a track change or a
+    /// play/pause the user made here — to the rest of the group.
+    ///
+    /// Unlike ``broadcastPlay(track:positionSeconds:playbackRate:)`` and its
+    /// siblings this never re-commands the local player, so mirroring local
+    /// changes cannot restart the track the user is listening to.
+    public func broadcastLocalState(
+        track: SocialTrackRef?,
+        isPlaying: Bool,
+        positionSeconds: Double,
+        playbackRate: Double
+    ) async throws {
+        guard isSharePlayActive else {
+            throw SocialError.sessionNotFound("No active SharePlay session.")
+        }
+        guard let track else { return }
+        if isPlaying {
+            try await sendAction(
+                .play(
+                    track: track,
+                    positionSeconds: positionSeconds,
+                    playbackRate: playbackRate
+                )
+            )
+        } else {
+            try await sendAction(.pause(positionSeconds: positionSeconds))
+        }
+    }
+
     // MARK: - Private Session Management
 
     #if canImport(GroupActivities)
@@ -379,7 +411,24 @@ public final class SharePlayService: ObservableObject {
         case .joined:
             setSharePlayAuthority(active: true)
             Task { @MainActor [weak self] in
-                try? await self?.requestSyncFromPeers()
+                guard let self else { return }
+                guard self.isSessionInitiator else {
+                    try? await self.requestSyncFromPeers()
+                    return
+                }
+                // The host opens the session with what it is really playing, so
+                // joiners never have to guess or adopt a peer's stale state.
+                let bridge = self.playbackBridge
+                let track = await bridge?.currentTrack
+                let isPlaying = await bridge?.isPlaying ?? false
+                let position = await bridge?.positionSeconds ?? 0
+                let rate = await bridge?.playbackRate ?? 1
+                try? await self.broadcastLocalState(
+                    track: track,
+                    isPlaying: isPlaying,
+                    positionSeconds: position,
+                    playbackRate: rate
+                )
             }
         case .invalidated, .inactive:
             teardownCurrentSession(finalStatus: status)
@@ -391,6 +440,7 @@ public final class SharePlayService: ObservableObject {
     private func teardownCurrentSession(finalStatus: SharePlaySessionState.Status) {
         messageListenerTask?.cancel()
         messageListenerTask = nil
+        isSessionInitiator = false
         cancellables.removeAll()
         messenger = nil
         groupSession = nil
@@ -458,6 +508,7 @@ public final class SharePlayService: ObservableObject {
         guard let playbackBridge else { return }
 
         if case .requestSync = message.action {
+            guard isSessionInitiator else { return }
             let track = await playbackBridge.currentTrack
             let isPlaying = await playbackBridge.isPlaying
             let position = await playbackBridge.positionSeconds

@@ -183,7 +183,7 @@ struct ListeningTimelineView: View {
             Spacer(minLength: 0)
             Menu {
                 Button {
-                    player.play(session.entries.reversed().map(\.song.song))
+                    player.play(session.entries.reversed().map(\.song.song), source: .named(String(localized: "Listening Timeline"), icon: "clock"))
                 } label: {
                     Label("Play Session", systemImage: "play")
                 }
@@ -284,7 +284,7 @@ private struct TimelineRow: View {
         HStack(spacing: AppSpacing.sm) {
             Button {
                 Haptics.selection()
-                player.play([song])
+                player.play([song], source: .named(String(localized: "Listening Timeline"), icon: "clock"))
             } label: {
                 HStack(spacing: AppSpacing.sm) {
                     Artwork(url: entry.song.thumbnail)
@@ -319,7 +319,7 @@ private struct TimelineRow: View {
 
             Menu {
                 Section {
-                    Button { player.play([song]) } label: { Label("Play", systemImage: "play") }
+                    Button { player.play([song], source: .named(String(localized: "Listening Timeline"), icon: "clock")) } label: { Label("Play", systemImage: "play") }
                     Button { player.playNext(song) } label: { Label("Play next", systemImage: "text.insert") }
                     Button { player.addToQueue(song) } label: { Label("Add to queue", systemImage: "text.append") }
                 }

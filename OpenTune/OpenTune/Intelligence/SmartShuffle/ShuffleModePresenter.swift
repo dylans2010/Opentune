@@ -81,22 +81,44 @@ struct ShuffleModeIcon: View {
     var isShuffled: Bool
     var size: CGFloat = 19
 
+    @ObservedObject private var smartShuffle = SmartShuffleController.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Smart Shuffle is really ordering the queue.
+    private var smartActive: Bool { mode == .intelligent && isShuffled }
+
     var body: some View {
         Group {
             if mode == .intelligent {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: "shuffle")
+                        .symbolEffect(.bounce, value: reduceMotion ? false : smartActive)
+                    // The sparkles answer every Smart Shuffle trigger: they
+                    // bounce when it turns on, shimmer while it is looking for
+                    // songs, and bounce again each time it adds some.
                     Image(systemName: "sparkles")
                         .font(.system(size: size * 0.42, weight: .bold))
+                        .symbolEffect(.bounce, value: reduceMotion ? false : smartActive)
+                        .symbolEffect(.bounce, value: reduceMotion ? 0 : smartShuffle.recommendationIds.count)
+                        .symbolEffect(
+                            .variableColor.iterative,
+                            options: .repeating,
+                            isActive: !reduceMotion && smartActive && smartShuffle.isPreparingDiscovery
+                        )
                         .offset(x: size * 0.26, y: -size * 0.26)
                 }
                 .frame(width: size * 1.37, height: size * 1.26)
+                .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
             } else {
                 Image(systemName: "shuffle")
+                    .symbolEffect(.bounce, value: reduceMotion ? false : isShuffled)
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
             }
         }
         .font(.system(size: size, weight: .semibold))
         .foregroundStyle(isShuffled ? AppTheme.accent : AppTheme.subtle)
+        .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.7), value: mode)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: isShuffled)
         .accessibilityHidden(true)
     }
 }

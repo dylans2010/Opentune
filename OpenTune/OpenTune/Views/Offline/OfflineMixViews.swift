@@ -279,7 +279,7 @@ struct OfflineMixView: View {
         }
         let target = songs.indices.contains(index) ? songs[index].videoId : nil
         let start = target.flatMap { id in available.firstIndex { $0.videoId == id } } ?? 0
-        player.play(available, from: start)
+        player.play(available, from: start, source: .named(String(localized: "Offline Mix"), icon: "arrow.down.circle"))
     }
 
     private func shuffle(_ songs: [Song]) {
@@ -289,7 +289,7 @@ struct OfflineMixView: View {
             store.refresh(force: true)
             return
         }
-        ShuffleModePresenter.shared.activate(for: player, songs: available, source: nil)
+        ShuffleModePresenter.shared.activate(for: player, songs: available, source: .named(String(localized: "Offline Mix"), icon: "arrow.down.circle"))
     }
 
     private func select(_ next: OfflineMixKind) {

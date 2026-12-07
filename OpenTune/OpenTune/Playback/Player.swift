@@ -129,17 +129,24 @@ enum PlaybackSource: Equatable, Hashable {
     case route(title: String, icon: String, route: Route)
     case library(title: String, icon: String, destination: LibraryDestination)
     case dj
+    /// A source that is named but has no page of its own to return to
+    /// (Recently Played, Search, a shelf, Shortcuts).
+    case label(title: String, icon: String)
+
+    static func named(_ title: String, icon: String = "music.note.list") -> PlaybackSource {
+        .label(title: title, icon: icon)
+    }
 
     var title: String {
         switch self {
-        case .route(let title, _, _), .library(let title, _, _): return title
+        case .route(let title, _, _), .library(let title, _, _), .label(let title, _): return title
         case .dj: return "DJ"
         }
     }
 
     var icon: String {
         switch self {
-        case .route(_, let icon, _), .library(_, let icon, _): return icon
+        case .route(_, let icon, _), .library(_, let icon, _), .label(_, let icon): return icon
         case .dj: return "sparkles"
         }
     }
@@ -383,7 +390,7 @@ final class Player: ObservableObject {
     /// Re-evaluates proactive Sing preparation after its settings change.
     /// Restores every playback preference to its factory default.
     ///
-    /// Transition Studio is deliberately untouched: `transitionProfile` and the keys it
+    /// AutoMix is deliberately untouched: `transitionProfile` and the keys it
     /// mirrors (`player.transitionProfile`, `player.crossfadeDuration`,
     /// `player.crossfadeCurve`, `player.gapless`) never change here, so configured
     /// transitions survive the reset.
@@ -723,6 +730,9 @@ final class Player: ObservableObject {
     private var stallRecoveryTask: Task<Void, Never>?
     private var loadBackgroundTaskID: UIBackgroundTaskIdentifier = .invalid
     private var playbackIntent = false
+    /// True once playback has actually started in this process. A queue
+    /// restored from the previous launch does not count.
+    private var publishedPlaybackSinceLaunch = false
     private var radioAdvancePending = false
     private var pendingRadioSeedEntryId: Int?
     private var pendingRadioSeedVideoId: String?
@@ -868,7 +878,7 @@ final class Player: ObservableObject {
     /// with no crossfade length resolves to the 6-second automatic fallback at
     /// plan time rather than to no transition. The flag is set before returning
     /// so an explicit later off is never re-applied; the user can turn automatic
-    /// off in Transition Studio at any time.
+    /// off in AutoMix at any time.
     nonisolated private static func withAutomaticDefaultApplied(_ profile: TransitionProfile) -> TransitionProfile {
         let defaults = UserDefaults.standard
         guard defaults.object(forKey: "player.transitionAutomaticDefaultApplied") == nil else { return profile }
@@ -1463,6 +1473,9 @@ final class Player: ObservableObject {
 
     func play(_ songs: [Song], from start: Int = 0, source: PlaybackSource? = nil) {
         guard songs.indices.contains(start) else { return }
+        // A selection is playback starting in this launch: from here on the
+        // system player may show the track.
+        publishedPlaybackSinceLaunch = true
         playbackSource = source
         cancelCrossfade()
         cancelRadioTask()
@@ -1713,7 +1726,20 @@ final class Player: ObservableObject {
             wasPlaying: isPlaying
         )
         library.saveSession(state)
+        // The origin travels with the session, so a restored queue still says
+        // where it came from. The DJ restores its own session.
+        let defaults = UserDefaults.standard
+        if let source = playbackSource, source != .dj, !source.title.isEmpty {
+            defaults.set(source.title, forKey: Self.sessionSourceTitleKey)
+            defaults.set(source.icon, forKey: Self.sessionSourceIconKey)
+        } else {
+            defaults.removeObject(forKey: Self.sessionSourceTitleKey)
+            defaults.removeObject(forKey: Self.sessionSourceIconKey)
+        }
     }
+
+    private static let sessionSourceTitleKey = "player.session.sourceTitle"
+    private static let sessionSourceIconKey = "player.session.sourceIcon"
 
     struct PlaybackSnapshot: Sendable {
         let queueState: QueueState
@@ -1799,6 +1825,12 @@ final class Player: ObservableObject {
               !state.queue.isEmpty,
               state.queue.indices.contains(state.index) else { return }
         cancelCrossfade()
+        if playbackSource == nil, let title = UserDefaults.standard.string(forKey: Self.sessionSourceTitleKey) {
+            playbackSource = .named(
+                title,
+                icon: UserDefaults.standard.string(forKey: Self.sessionSourceIconKey) ?? "music.note.list"
+            )
+        }
         queueState = state.restoredQueue
         if let mode = RepeatMode(rawValue: state.repeatMode) {
             repeatMode = mode
@@ -1861,6 +1893,7 @@ final class Player: ObservableObject {
             }
             ensureAudioSessionActive()
             playbackIntent = true
+            publishedPlaybackSinceLaunch = true
             if isUsingAudioEngine {
                 audioEnginePlayer.play()
                 isPlaying = audioEnginePlayer.isPlaying
@@ -1920,6 +1953,13 @@ final class Player: ObservableObject {
         position = precisePosition
         isPlaying = false
         syncNowPlayingState()
+        // The system surfaces can keep the pre-pause rate for a moment while
+        // AVPlayer settles; re-assert the paused state once they have.
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            guard let self, !self.isPlaying else { return }
+            self.syncNowPlayingState()
+        }
         saveSession()
     }
 
@@ -4186,6 +4226,19 @@ final class Player: ObservableObject {
         // Radio owns Now Playing while a station is live; writing the paused
         // song here would replace the station on the Lock Screen.
         guard !RadioPlaybackManager.shared.isActive else { return }
+        if isPlaying { publishedPlaybackSinceLaunch = true }
+        // A restored queue is not a selection. Until something actually plays
+        // in this launch, publish nothing, so the system player never reports
+        // a song as active on a cold start where nothing was chosen.
+        if !publishedPlaybackSinceLaunch {
+            MotionArtworkManager.shared.clearNowPlaying()
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            MPNowPlayingInfoCenter.default().playbackState = .stopped
+            #if DEBUG
+            NSLog("[OpenTuneNowPlaying] cleared (no playback this launch)")
+            #endif
+            return
+        }
         guard let song = current else {
             MotionArtworkManager.shared.clearNowPlaying()
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -4207,6 +4260,9 @@ final class Player: ObservableObject {
         if artworkFor == song.videoId, let art = existing?[MPMediaItemPropertyArtwork] { info[MPMediaItemPropertyArtwork] = art }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
+        #if DEBUG
+        NSLog("[OpenTuneNowPlaying] publish %@ playing=%@ rate=%.2f", song.title, isPlaying ? "yes" : "no", isPlaying ? Double(speed) : 0.0)
+        #endif
         if artworkFor != song.videoId, let url = song.thumbnailUrl.artworkAt(Art.header) {
             artworkFor = song.videoId
             Task { [weak self] in

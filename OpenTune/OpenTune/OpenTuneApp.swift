@@ -196,10 +196,10 @@ struct OpenTuneApp: App {
                         return
                     }
                     if let existing = library.allLibrarySongs.first(where: { $0.videoId == videoId }) {
-                        player.play([existing])
+                        player.play([existing], source: .named(String(localized: "Handoff"), icon: "arrow.triangle.2.circlepath"))
                     } else if let title = activity.userInfo?["title"] as? String,
                               let artist = activity.userInfo?["artist"] as? String {
-                        player.play([Song(videoId: videoId, title: title, artist: artist)])
+                        player.play([Song(videoId: videoId, title: title, artist: artist)], source: .named(String(localized: "Handoff"), icon: "arrow.triangle.2.circlepath"))
                     }
                     NotificationCenter.default.post(name: .openTuneShowNowPlaying, object: nil)
                 }

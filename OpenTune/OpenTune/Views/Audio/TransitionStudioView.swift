@@ -10,6 +10,8 @@ struct TransitionStudioView: View {
     @State private var editsPair = false
     @State private var showingSavePreset = false
     @State private var presetName = ""
+    /// Only the basic controls show until the listener asks for the rest.
+    @AppStorage("automix.showsAdvanced") private var showsAdvanced = false
 
     private var outgoing: Song? { player.current }
     private var incoming: Song? { player.nextTransitionSong }
@@ -75,11 +77,77 @@ struct TransitionStudioView: View {
 
     var body: some View {
         Form {
+            // The everyday controls: what the next blend looks like, whether
+            // AutoMix is on, a preset and how long the crossfade is.
             timelineSection
-            if outgoing != nil, incoming != nil { pairSection }
+            basicSection
             presetSection
-            automaticSection
             crossfadeSection
+
+            Section {
+                Button {
+                    Haptics.selection()
+                    withAnimation(.easeInOut(duration: 0.25)) { showsAdvanced.toggle() }
+                } label: {
+                    HStack {
+                        Label("Advanced", systemImage: "slider.horizontal.3")
+                            .foregroundStyle(AppTheme.primaryText)
+                        Spacer()
+                        Image(systemName: "chevron.down")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(AppTheme.subtle)
+                            .rotationEffect(.degrees(showsAdvanced ? 180 : 0))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(showsAdvanced ? Text("Expanded") : Text("Collapsed"))
+            } footer: {
+                if !showsAdvanced {
+                    Text("Per-song transitions, automatic presets, alignment, fade points, curves and behaviour.")
+                }
+            }
+
+            if showsAdvanced {
+                advancedSections
+            }
+        }
+        .navigationTitle("AutoMix")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await store.loadIfNeeded() }
+        .task(id: "\(outgoing?.videoId ?? "")|\(incoming?.videoId ?? "")") {
+            if let outgoing { _ = await analysis.lookup(outgoing.videoId) }
+            if let incoming { _ = await analysis.lookup(incoming.videoId) }
+            editsPair = pairOverride != nil
+            // A pair that is being edited keeps its controls in view.
+            if editsPair { showsAdvanced = true }
+        }
+        .onDisappear { preview.stop() }
+        .alert("Save Transition Preset", isPresented: $showingSavePreset) {
+            TextField("Preset name", text: $presetName)
+            Button("Save") { store.savePreset(name: presetName, profile: profile) }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private var basicSection: some View {
+        Section {
+            Toggle(isOn: binding(\.automatic)) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Automatic Transitions")
+                    Text("Blends each song into the next for you.")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                }
+            }
+            .tint(AppTheme.accent)
+        }
+    }
+
+    @ViewBuilder
+    private var advancedSections: some View {
+            if outgoing != nil, incoming != nil { pairSection }
+            automaticSection
             pointsSection
             shapeSection
             behaviourSection
@@ -97,21 +165,6 @@ struct TransitionStudioView: View {
             } footer: {
                 Text("Downloaded songs are mixed sample-accurately inside the audio engine. Streams and mixed pairs fade between two players, with volume updated 25 times a second. Songs with different sample rates fall back to the two-player fade.")
             }
-        }
-        .navigationTitle("Transition Studio")
-        .navigationBarTitleDisplayMode(.inline)
-        .task { await store.loadIfNeeded() }
-        .task(id: "\(outgoing?.videoId ?? "")|\(incoming?.videoId ?? "")") {
-            if let outgoing { _ = await analysis.lookup(outgoing.videoId) }
-            if let incoming { _ = await analysis.lookup(incoming.videoId) }
-            editsPair = pairOverride != nil
-        }
-        .onDisappear { preview.stop() }
-        .alert("Save Transition Preset", isPresented: $showingSavePreset) {
-            TextField("Preset name", text: $presetName)
-            Button("Save") { store.savePreset(name: presetName, profile: profile) }
-            Button("Cancel", role: .cancel) {}
-        }
     }
 
     private var timelineSection: some View {
@@ -247,15 +300,9 @@ struct TransitionStudioView: View {
 
     private var automaticSection: some View {
         Section {
-            Toggle(isOn: binding(\.automatic)) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Automatic Transitions")
-                    Text("Every eligible pair gets a transition without a manually saved one. Uses analysis of downloaded songs to skip silence, shorten fades over quiet endings and start the mix on a beat; without analysis it uses a plain crossfade, and pairs that can't overlap play gapless or normally.")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.subtle)
-                }
-            }
-            .tint(AppTheme.accent)
+            Text("Every eligible pair gets a transition without a manually saved one. Uses analysis of downloaded songs to skip silence, shorten fades over quiet endings and start the mix on a beat; without analysis it uses a plain crossfade, and pairs that can't overlap play gapless or normally.")
+                .font(.caption)
+                .foregroundStyle(AppTheme.subtle)
             if profile.automatic {
                 Picker("Automatic preset", selection: Binding(
                     get: { store.automaticPreset?.id ?? "generate" },
@@ -622,7 +669,7 @@ struct TransitionOverridesView: View {
     var body: some View {
         List {
             if keys.isEmpty {
-                Text("No saved song transitions. Turn on “Custom Transition for These Songs” in Transition Studio while two songs are queued one after the other.")
+                Text("No saved song transitions. Turn on “Custom Transition for These Songs” in AutoMix while two songs are queued one after the other.")
                     .font(.subheadline)
                     .foregroundStyle(AppTheme.subtle)
             }

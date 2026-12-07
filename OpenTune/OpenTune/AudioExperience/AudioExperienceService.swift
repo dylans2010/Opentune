@@ -356,7 +356,9 @@ final class AudioExperienceService: ObservableObject {
             // Fall through to the platform decoder below.
         }
 
-        let decoded = try Self.decodeWithAVFoundation(url)
+        // A whole-file decode blocks for seconds on a large track, so it never
+        // runs on the main actor.
+        let decoded = try await Self.decodeOffMain(url).get()
         let intelligence = try await sdk.intelligence.analyze(
             pcm: decoded.pcm,
             includeStructure: true,
@@ -370,13 +372,27 @@ final class AudioExperienceService: ObservableObject {
         )
     }
 
-    private struct LocalDecode {
+    private struct LocalDecode: Sendable {
         var pcm: AEFloatPCM
         var provenance: AESourceProvenance
         var duration: Double
     }
 
-    private static func decodeWithAVFoundation(_ url: URL) throws(AEError) -> LocalDecode {
+    /// Runs the synchronous AVFoundation decode on a background queue. The
+    /// main actor must never wait for a whole-file read.
+    private nonisolated static func decodeOffMain(_ url: URL) async -> Result<LocalDecode, AEError> {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                do {
+                    continuation.resume(returning: .success(try decodeWithAVFoundation(url)))
+                } catch {
+                    continuation.resume(returning: .failure(error as? AEError ?? .io("AVFoundation could not decode the file.", url: url)))
+                }
+            }
+        }
+    }
+
+    private nonisolated static func decodeWithAVFoundation(_ url: URL) throws(AEError) -> LocalDecode {
         let file: AVAudioFile
         do {
             file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
@@ -465,7 +481,7 @@ final class AudioExperienceService: ObservableObject {
         return LocalDecode(pcm: pcm, provenance: provenance, duration: duration)
     }
 
-    private static func fourCharacterCode(_ value: AudioFormatID) -> String {
+    private nonisolated static func fourCharacterCode(_ value: AudioFormatID) -> String {
         var bytes = [
             UInt8((value >> 24) & 0xFF),
             UInt8((value >> 16) & 0xFF),
@@ -477,7 +493,7 @@ final class AudioExperienceService: ObservableObject {
         return String(bytes: bytes, encoding: .ascii)?.trimmingCharacters(in: .whitespaces) ?? ""
     }
 
-    private static func fileDigest(_ url: URL) -> String {
+    private nonisolated static func fileDigest(_ url: URL) -> String {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return "" }
         defer { try? handle.close() }
         var hasher = SHA256()
@@ -492,11 +508,12 @@ final class AudioExperienceService: ObservableObject {
 
     private func scheduleLibraryScan(immediate: Bool) {
         libraryScanTask?.cancel()
-        libraryScanTask = Task { [weak self] in
-            if !immediate {
-                try? await Task.sleep(for: .seconds(2))
-            }
+        libraryScanTask = Task(priority: .utility) { [weak self] in
+            // Analysis decodes local files: it waits until the app has finished
+            // launching, and yields entirely while the device is constrained.
+            try? await Task.sleep(for: immediate ? .seconds(3) : .seconds(5))
             guard !Task.isCancelled else { return }
+            guard await BackgroundWorkCoordinator.shared.shouldAllowAutomaticPrefetch() else { return }
             await self?.scanLocalLibrary()
         }
     }

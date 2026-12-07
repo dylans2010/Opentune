@@ -204,6 +204,29 @@ public actor SocialLocalStore {
         try read([SocialInvitation].self, from: "pending_invitations.json", uid: uid) ?? []
     }
 
+    // MARK: - Pending Profile Edits
+
+    /// A profile edit the backend has not accepted yet. It is stored without a
+    /// TTL: losing it would make the user's change disappear from the profile.
+    public func savePendingProfileEdit(_ edit: PendingProfileEdit, for uid: String) throws {
+        try write(edit, to: "pending_profile_edit.json", uid: uid, ttl: nil)
+    }
+
+    public func loadPendingProfileEdit(for uid: String) throws -> PendingProfileEdit? {
+        try read(PendingProfileEdit.self, from: "pending_profile_edit.json", uid: uid)
+    }
+
+    public func clearPendingProfileEdit(for uid: String) throws {
+        let dir = try accountDirectory(for: uid)
+        let url = dir.appendingPathComponent("pending_profile_edit.json", isDirectory: false)
+        guard fileManager.fileExists(atPath: url.path) else { return }
+        do {
+            try fileManager.removeItem(at: url)
+        } catch {
+            throw SocialError.storageError("Failed removing pending profile edit: \(error.localizedDescription)")
+        }
+    }
+
     // MARK: - Generic File I/O
 
     private func write<T: Codable>(_ value: T, to fileName: String, uid: String, ttl: TimeInterval?) throws {

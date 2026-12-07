@@ -69,10 +69,19 @@ final class MotionArtworkManager: ObservableObject {
         case missing
     }
 
+    /// The outcome of one lookup. `.unresolved` covers a lookup that never ran
+    /// (offline, a paused preference) or failed in transport; it is deliberately
+    /// not remembered, so the next attempt asks Apple again.
+    private enum Lookup {
+        case found(MotionArtworkAsset)
+        case absent
+        case unresolved
+    }
+
     private let providers: [any MotionArtworkProvider] = [MotionArtworkEmbeddedProvider(), MotionArtworkRemoteProvider()]
     private var presenters: [UUID] = []
     private var resolved: [String: Resolution] = [:]
-    private var inFlight: [String: Task<MotionArtworkAsset?, Never>] = [:]
+    private var inFlight: [String: Task<Lookup, Never>] = [:]
     private var playbacks: [String: (playback: MotionArtworkPlayback, owners: Set<UUID>)] = [:]
     private var nowPlayingSong: Song?
     private var nowPlayingResolving: [String: Int] = [:]
@@ -94,6 +103,7 @@ final class MotionArtworkManager: ObservableObject {
 
     private var observers: [NSObjectProtocol] = []
     private var pressureTask: Task<Void, Never>?
+    private var networkTask: Task<Void, Never>?
     private var lastAnimatedBackgroundEnabled: Bool = true
     private var lastPreference: MotionArtworkPreference = .standard
 
@@ -103,13 +113,22 @@ final class MotionArtworkManager: ObservableObject {
         UserDefaults.standard.object(forKey: Self.animatedBackgroundKey) as? Bool ?? true
     }
 
-    var preference: MotionArtworkPreference {
-        MotionArtworkPreference(stored: UserDefaults.standard.string(forKey: MotionArtworkPreference.storageKey))
+    /// Motion artwork works over any connection unless the listener turned it
+    /// off or narrowed it to Wi-Fi. `MotionArtworkPreference.standard` stays
+    /// Wi-Fi-only in the Core package; only an unset preference differs here,
+    /// where the feature is on for Wi-Fi, 5G, hotspots and tethering alike.
+    var preference: MotionArtworkPreference { Self.storedPreference() }
+
+    private static func storedPreference() -> MotionArtworkPreference {
+        guard let stored = UserDefaults.standard.string(forKey: MotionArtworkPreference.storageKey),
+              let value = MotionArtworkPreference(rawValue: stored) else { return .always }
+        return value
     }
 
     private init() {
+        Self.migrateLegacyPreference()
         lastAnimatedBackgroundEnabled = UserDefaults.standard.object(forKey: Self.animatedBackgroundKey) as? Bool ?? true
-        lastPreference = MotionArtworkPreference(stored: UserDefaults.standard.string(forKey: MotionArtworkPreference.storageKey))
+        lastPreference = Self.storedPreference()
         GlobalCacheManager.shared.register(MotionArtworkCache.shared)
         let center = NotificationCenter.default
         let systemChanges: [Notification.Name] = [
@@ -131,6 +150,32 @@ final class MotionArtworkManager: ObservableObject {
         observers.append(center.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.defaultsChanged() }
         })
+        // Coming back online re-resolves the current track: an album whose
+        // lookup was skipped or failed while offline is retried as soon as the
+        // device has a connection, instead of waiting for the next appearance.
+        networkTask = Task { [weak self] in
+            var wasOnline: Bool?
+            for await network in await NetworkMonitor.shared.updates() {
+                guard !Task.isCancelled else { return }
+                let reconnected = wasOnline == false && network.isConnected
+                wasOnline = network.isConnected
+                guard reconnected, let self else { continue }
+                self.assetsChanged()
+            }
+        }
+    }
+
+    private static let networkMigrationKey = "appearance.motionArtwork.networkMigrated"
+
+    /// The old Appearance toggle wrote `wifiOnly` because it offered no network
+    /// choice at all. Moving that value to the current default gives those
+    /// listeners cellular playback once; a choice made afterwards is respected.
+    private static func migrateLegacyPreference() {
+        let defaults = UserDefaults.standard
+        guard defaults.bool(forKey: networkMigrationKey) == false else { return }
+        defaults.set(true, forKey: networkMigrationKey)
+        guard defaults.string(forKey: MotionArtworkPreference.storageKey) == MotionArtworkPreference.wifiOnly.rawValue else { return }
+        defaults.set(MotionArtworkPreference.always.rawValue, forKey: MotionArtworkPreference.storageKey)
     }
 
     /// Warms the resolved-asset cache for the track that is about to play so the
@@ -138,7 +183,9 @@ final class MotionArtworkManager: ObservableObject {
     /// no playback resources exist until a presenter asks for them.
     func preload(next song: Song?) async {
         guard let song else { return }
-        _ = await asset(for: MotionArtworkRequest(song: song))
+        // The player is the full-bleed presentation, so the tall rendition is
+        // what it is about to show.
+        _ = await asset(for: MotionArtworkRequest(song: song, prefersTall: true))
     }
 
     func asset(for request: MotionArtworkRequest) async -> MotionArtworkAsset? {
@@ -152,26 +199,40 @@ final class MotionArtworkManager: ObservableObject {
         case nil: break
         }
         let generation = revision
+        let lookup: Lookup
         if let running = inFlight[id] {
-            let asset = await running.value
-            return generation == revision ? asset : nil
-        }
-        let providers = providers
-        let task = Task<MotionArtworkAsset?, Never> {
-            let network = await NetworkMonitor.shared.status
-            for provider in providers
-            where MotionArtworkPolicy.canDiscover(preference: preference, requiresNetwork: provider.requiresNetwork, network: network) {
-                if let asset = await provider.asset(for: request) { return asset }
+            lookup = await running.value
+        } else {
+            let providers = providers
+            let task = Task<Lookup, Never> {
+                let network = await NetworkMonitor.shared.status
+                for provider in providers
+                where MotionArtworkPolicy.canDiscover(preference: preference, requiresNetwork: provider.requiresNetwork, network: network) {
+                    if let asset = await provider.asset(for: request) { return .found(asset) }
+                    // Remember an absence only when a provider confirmed it. A
+                    // lookup skipped offline, or one whose response never
+                    // arrived, stays unresolved and is retried.
+                    if await provider.isConfirmedAbsent(request) { return .absent }
+                }
+                return .unresolved
             }
+            inFlight[id] = task
+            lookup = await task.value
+            inFlight[id] = nil
+        }
+        guard generation == revision else { return nil }
+        switch lookup {
+        case .found(let asset):
+            if resolved.count >= 128 { resolved.removeAll(keepingCapacity: true) }
+            resolved[id] = .found(asset)
+            return asset
+        case .absent:
+            if resolved.count >= 128 { resolved.removeAll(keepingCapacity: true) }
+            resolved[id] = .missing
+            return nil
+        case .unresolved:
             return nil
         }
-        inFlight[id] = task
-        let asset = await task.value
-        guard generation == revision else { return nil }
-        inFlight[id] = nil
-        if resolved.count >= 128 { resolved.removeAll(keepingCapacity: true) }
-        resolved[id] = asset.map(Resolution.found) ?? .missing
-        return asset
     }
 
     func clearNowPlaying() {

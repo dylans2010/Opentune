@@ -33,7 +33,7 @@ struct PlaybackSettingsView: View {
                             .foregroundStyle(AppTheme.subtle)
                             .lineLimit(1)
                     } label: {
-                        Label("Transition Studio", systemImage: "arrow.triangle.merge")
+                        Label("AutoMix", systemImage: "arrow.triangle.merge")
                     }
                 }
             } header: {
@@ -133,7 +133,7 @@ struct PlaybackSettingsView: View {
             } header: {
                 Text("Reset")
             } footer: {
-                Text("Resets playback, audio effects, sound quality and sleep timer. Transition Studio and saved EQ presets are kept.")
+                Text("Resets playback, audio effects, sound quality and sleep timer. AutoMix and saved EQ presets are kept.")
             }
         }
         .confirmationDialog(
@@ -144,7 +144,7 @@ struct PlaybackSettingsView: View {
             Button("Reset to Defaults", role: .destructive) { resetPlayback() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Audio level, EQ, normalization, speed, shuffle, repeat and sound quality return to defaults. Transition Studio is kept.")
+            Text("Audio level, EQ, normalization, speed, shuffle, repeat and sound quality return to defaults. AutoMix is kept.")
         }
         .navigationTitle("Playback")
         .navigationBarTitleDisplayMode(.inline)

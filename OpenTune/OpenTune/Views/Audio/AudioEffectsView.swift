@@ -189,25 +189,23 @@ struct AudioEffectsForm: View {
             Toggle("Equalizer", isOn: effects.equalizerEnabled)
                 .tint(AppTheme.accent)
             if player.audioEffects.equalizerEnabled {
-                EffectSlider(title: "Preamp", value: effects.preampDb, range: AudioEffectsProfile.bandGainRange, step: 0.5, text: Self.decibels)
-                ForEach(0..<Self.bandLabels.count, id: \.self) { index in
-                    EffectSlider(
-                        title: Self.bandLabels[index],
-                        value: Binding(
-                            get: { player.audioEffects.bands.indices.contains(index) ? player.audioEffects.bands[index] : 0 },
-                            set: { value in
-                                var bands = player.audioEffects.bands
-                                guard bands.indices.contains(index) else { return }
-                                bands[index] = value
-                                player.audioEffects.bands = bands
-                            }
-                        ),
-                        range: AudioEffectsProfile.bandGainRange,
-                        step: 0.5,
-                        compact: true,
-                        text: Self.decibels
-                    )
-                }
+                HardwareEqualizerPanel(
+                    preamp: effects.preampDb,
+                    bandLabels: Self.bandLabels,
+                    bandValue: { index in
+                        player.audioEffects.bands.indices.contains(index) ? player.audioEffects.bands[index] : 0
+                    },
+                    setBand: { index, value in
+                        var bands = player.audioEffects.bands
+                        guard bands.indices.contains(index) else { return }
+                        bands[index] = value
+                        player.audioEffects.bands = bands
+                    },
+                    range: AudioEffectsProfile.bandGainRange,
+                    isProcessing: player.diagnostics.isEqualizerActive
+                )
+                .listRowInsets(EdgeInsets(top: AppSpacing.xs, leading: AppSpacing.xs, bottom: AppSpacing.xs, trailing: AppSpacing.xs))
+                .listRowBackground(Color.clear)
                 HStack {
                     Button {
                         Haptics.impact(.light)
@@ -235,32 +233,39 @@ struct AudioEffectsForm: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 115), spacing: AppSpacing.xs)], spacing: AppSpacing.xs) {
                 ForEach(library.equalizerPresets) { preset in
                     let isSelected = player.selectedPresetId == preset.id
+                    let style = EqualizerPresetStyle(preset)
                     Button {
                         Haptics.selection()
                         var profile = player.audioEffects.applying(preset)
                         profile.equalizerEnabled = true
                         player.audioEffects = profile
                     } label: {
-                        HStack(spacing: 4) {
+                        HStack(spacing: 6) {
+                            Image(systemName: style.symbol)
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(isSelected ? Color.white : style.color)
+                                .frame(width: 18)
+                                .accessibilityHidden(true)
                             Text(preset.name)
                                 .font(.caption.weight(.semibold))
                                 .lineLimit(1)
-                            if !preset.isBuiltIn {
-                                Image(systemName: "person.fill")
-                                    .font(.caption2)
-                                    .opacity(0.75)
-                                    .accessibilityLabel("Custom")
-                            }
+                                .minimumScaleFactor(0.8)
+                            Spacer(minLength: 0)
                         }
-                        .foregroundStyle(isSelected ? Color(.systemBackground) : AppTheme.primaryText)
+                        .foregroundStyle(isSelected ? Color.white : AppTheme.primaryText)
                         .frame(maxWidth: .infinity)
                         .padding(.horizontal, AppSpacing.xs)
-                        .padding(.vertical, AppSpacing.xs)
+                        .padding(.vertical, 9)
                         .background(
-                            isSelected ? AnyShapeStyle(Color.primary) : AnyShapeStyle(AppTheme.elevatedSurface.opacity(0.7)),
+                            isSelected ? AnyShapeStyle(style.color.gradient) : AnyShapeStyle(style.color.opacity(0.16)),
                             in: RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous)
                         )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous)
+                                .strokeBorder(style.color.opacity(isSelected ? 0 : 0.35), lineWidth: 1)
+                        }
                     }
+                    .accessibilityLabel(preset.isBuiltIn ? Text(preset.name) : Text("\(preset.name), custom"))
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                     .contextMenu {

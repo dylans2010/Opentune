@@ -443,7 +443,7 @@ struct GeneratePlaylistView: View {
                 HStack(spacing: AppSpacing.sm) {
                     Button {
                         Haptics.impact(.light)
-                        player.play(combinedSongs)
+                        player.play(combinedSongs, source: .named(String(localized: "Generated Playlist"), icon: "sparkles"))
                     } label: {
                         Label("Play", systemImage: "play.fill")
                             .font(.subheadline.weight(.semibold))

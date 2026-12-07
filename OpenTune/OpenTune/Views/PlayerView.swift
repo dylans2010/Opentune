@@ -6,13 +6,11 @@ import OpenTuneCore
 import SwiftUI
 import UIKit
 
-/// The player follows one arrangement: a dark, neutral backdrop, the artwork,
-/// the artist, the title, and the playback dock. Nothing from the artwork is
-/// ever drawn behind the text, so every label stays readable over any cover.
-struct PlayerView: View {
-    static let artworkGeometryID = "nowPlayingArtwork"
-
-    @Namespace private var artworkNamespace
+/// The player follows one arrangement: the artwork's own wash, the artwork, the
+/// line being sung, the title and the playback dock. The wash is blurred far
+/// past a picture (`NowPlayingBackdrop`), so every label stays readable over
+/// any cover.
+struct PlayerView: View, Equatable {
     @EnvironmentObject private var player: Player
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var haptics: MusicHapticsManager
@@ -28,12 +26,25 @@ struct PlayerView: View {
     @AppStorage("appearance.carNowPlayingView") private var carNowPlayingViewEnabled = false
 
     @State private var pane: Pane
-    @State private var paneIsMovingForward = true
     @State private var scrub: Double?
-    @State private var motionBackdropActive = false
+    /// Lyrics drop their controls and header a few seconds after the last
+    /// touch, leaving the words over the artwork.
+    @State private var lyricsChromeVisible = true
+    @State private var lyricsChromeTask: Task<Void, Never>?
+    /// The window's insets. The presenting host is edge to edge (so the
+    /// surface can become a full-bleed player and shrink from the very edges),
+    /// so the player applies the safe area to its own content instead of
+    /// inheriting it.
+    let safeAreaInsets: EdgeInsets
+    private let initialPane: Pane
     @State private var activeSheet: PlayerSheet?
-    @State private var djLongPressAt: Date?
-    private let dismissal: PlayerDismissalCoordinator
+    /// What Smart Shuffle just did, shown on the artwork for a moment.
+    @State private var smartShuffleNotice: SmartShuffleNotice?
+    @State private var smartShuffleTrigger = 0
+    @State private var lyricsTranslationMessage: String?
+    /// The last recommendation count seen, so only a real increase announces.
+    @State private var knownRecommendationCount: Int?
+    @State private var sharePlayMessage: String?
 
     private enum PlayerSheet: Identifiable {
         case audioSettings
@@ -41,7 +52,7 @@ struct PlayerView: View {
         case sectionRepeat
         case trackInfo
         case volume
-        case airplay
+        case mediaOutput
         case history
         case djConfig
         case route(Route)
@@ -57,7 +68,7 @@ struct PlayerView: View {
             case .sectionRepeat: return "sectionRepeat"
             case .trackInfo: return "trackInfo"
             case .volume: return "volume"
-            case .airplay: return "airplay"
+            case .mediaOutput: return "mediaOutput"
             case .history: return "history"
             case .djConfig: return "djConfig"
             case .route(let route): return "route-\(String(describing: route))"
@@ -69,9 +80,17 @@ struct PlayerView: View {
         }
     }
 
-    init(initialPane: Pane = .cover, dismissal: PlayerDismissalCoordinator) {
+    init(initialPane: Pane = .cover, safeAreaInsets: EdgeInsets = EdgeInsets()) {
         _pane = State(initialValue: initialPane)
-        self.dismissal = dismissal
+        self.initialPane = initialPane
+        self.safeAreaInsets = safeAreaInsets
+    }
+
+    /// The transition re-evaluates its surface on every frame of a drag; the
+    /// player only depends on these two inputs, so it is skipped unless they
+    /// change.
+    nonisolated static func == (lhs: PlayerView, rhs: PlayerView) -> Bool {
+        lhs.initialPane == rhs.initialPane && lhs.safeAreaInsets == rhs.safeAreaInsets
     }
 
     enum Pane: String, Identifiable, CaseIterable {
@@ -90,14 +109,6 @@ struct PlayerView: View {
             case .queue: return String(localized: "Queue")
             }
         }
-
-        var order: Int {
-            switch self {
-            case .cover: return 0
-            case .lyrics: return 1
-            case .queue: return 2
-            }
-        }
     }
 
     /// Controls keep the app accent. The background is a neutral dark surface
@@ -105,81 +116,78 @@ struct PlayerView: View {
     private var activeTint: Color { AppTheme.accent }
     private var carNowPlayingActive: Bool { carNowPlayingViewEnabled }
 
-    private var paneAnimation: Animation? {
-        reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.92)
-    }
-
-    private func requestDismiss() {
-        if reduceMotion {
-            dismissal.translation = dismissal.containerHeight > 0 ? dismissal.containerHeight : 1600
-        }
-        dismissal.requestCoordinatedDismiss()
-    }
-
-    private func cancelDismissalDrag() {
-        if reduceMotion {
-            dismissal.translation = 0
-        } else {
-            dismissal.cancelDrag()
-        }
-    }
-
-    private func setPane(_ newPane: Pane) {
-        guard newPane != pane else { return }
-        paneIsMovingForward = newPane.order > pane.order
-        withAnimation(paneAnimation) {
-            pane = newPane
-        }
-    }
-
-    private var paneSlideTransition: AnyTransition {
-        if reduceMotion {
-            return .opacity
-        }
-        return .asymmetric(
-            insertion: .move(edge: paneIsMovingForward ? .trailing : .leading).combined(with: .opacity),
-            removal: .opacity.combined(with: .scale(scale: 0.98))
-        )
-    }
-
     var body: some View {
-        GeometryReader { geometry in
-            DismissalTransformView(dismissal: dismissal, reduceMotion: reduceMotion) {
-                Group {
-                    if carNowPlayingActive {
-                        NowPlayingCarView()
-                    } else if verticalSizeClass == .compact {
-                        compactBody
-                    } else {
-                        portraitBody
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background {
-                    if carNowPlayingActive {
-                        Color.black
-                    } else {
-                        NowPlayingBackdrop(
-                            song: player.current,
-                            animated: animatedBackground,
-                            motionActive: $motionBackdropActive
-                        )
-                    }
+        Group {
+            if carNowPlayingActive {
+                NowPlayingCarView()
+                    .playerCollapseFade(.metadata)
+            } else if verticalSizeClass == .compact {
+                compactBody
+            } else {
+                portraitBody
+            }
+        }
+        .padding(safeAreaInsets)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            // The wash thins on its own curve as the player contracts, over
+            // the glass the surface is turning into.
+            Group {
+                if carNowPlayingActive {
+                    Color.black
+                } else {
+                    // The wash drifts and swells behind the blend, so the
+                    // change of colour arrives as movement rather than a cut.
+                    NowPlayingBackdrop(song: player.current)
+                        .scaleEffect(autoMixActive && !reduceMotion ? 1.18 : 1)
+                        .rotationEffect(.degrees(autoMixActive && !reduceMotion ? 1.5 : 0))
+                        .animation(.easeInOut(duration: 1.8), value: autoMixActive)
                 }
             }
-            .onAppear { dismissal.containerHeight = geometry.size.height }
-            .onChange(of: geometry.size.height) { _, newHeight in
-                dismissal.containerHeight = newHeight
-            }
+            .playerCollapseFade(.backdrop)
+        }
+        .onChange(of: showsArtworkTile, initial: true) { _, visible in
+            PlayerTransitionCoordinator.shared.hasArtworkSource = visible
         }
         .openTuneScrollEdgeEffects()
         // The player is the top-most presentation of its own backdrop; the
         // covered flag that pauses animations behind it never applies here.
         .motionArtworkCovered(false)
+        .adaptiveAnimation(.spring(response: 0.38, dampingFraction: 0.92), value: pane, reduceMotion: reduceMotion)
         .task(id: player.current?.videoId) {
             NowPlayingSnapshot.current = player.current
-            motionBackdropActive = false
             await MotionArtworkManager.shared.preload(next: player.upNext.first)
+        }
+        .task(id: pane) {
+            lyricsChromeTask?.cancel()
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                lyricsChromeVisible = true
+            }
+            guard pane == .lyrics else { return }
+            lyricsChromeTask = Task { await hideLyricsChromeWhenIdle() }
+        }
+        .onDisappear { lyricsChromeTask?.cancel() }
+        .alert(
+            "SharePlay",
+            isPresented: Binding(
+                get: { sharePlayMessage != nil },
+                set: { if !$0 { sharePlayMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) { sharePlayMessage = nil }
+        } message: {
+            Text(sharePlayMessage ?? "")
+        }
+        .alert(
+            "Translate Lyrics",
+            isPresented: Binding(
+                get: { lyricsTranslationMessage != nil },
+                set: { if !$0 { lyricsTranslationMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) { lyricsTranslationMessage = nil }
+        } message: {
+            Text(lyricsTranslationMessage ?? "")
         }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
@@ -200,19 +208,12 @@ struct PlayerView: View {
                 .frame(maxWidth: 440)
                 .presentationDetents([.height(150)])
                 .presentationDragIndicator(.visible)
-            case .airplay:
-                VStack(spacing: 14) {
-                    Text("Speakers").font(.headline)
-                    Text("Choose where this plays.")
-                        .font(.footnote)
-                        .foregroundStyle(AppTheme.subtle)
-                    AirPlayButton(activeTint: UIColor(activeTint))
-                        .frame(width: 64, height: 64)
-                }
-                .padding(24)
-                .frame(maxWidth: 440)
-                .presentationDetents([.height(190)])
-                .presentationDragIndicator(.visible)
+            case .mediaOutput:
+                MediaOutputView(
+                    song: player.current,
+                    onOpenAudioSettings: { activeSheet = .audioSettings },
+                    onOpenAutoMix: { activeSheet = .transitionStudio }
+                )
             case .history:
                 QueueHistorySheet()
             case .djConfig:
@@ -237,16 +238,23 @@ struct PlayerView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .openTuneShowNowPlaying)) { _ in
-            setPane(.cover)
+            pane = .cover
         }
         .onReceive(NotificationCenter.default.publisher(for: .openTuneShowLyrics)) { _ in
-            setPane(.lyrics)
+            pane = .lyrics
         }
         .environment(\.openRoute) { route in
             activeSheet = .route(route)
         }
         .offlinePlaybackAlert(player: player)
         .preferredColorScheme(.dark)
+    }
+
+    /// Whether the artwork tile is on screen and free to travel into the
+    /// Mini Player. Lyrics, Queue, the car layout and the scrolling
+    /// accessibility layout have no tile to carry across.
+    private var showsArtworkTile: Bool {
+        pane == .cover && player.current != nil && !carNowPlayingActive && !dynamicTypeSize.isAccessibilitySize
     }
 
     // MARK: - Arrangement
@@ -256,16 +264,18 @@ struct PlayerView: View {
             let tight = geometry.size.height < 760
             VStack(spacing: 0) {
                 playerHeader
-                    .padding(.top, tight ? 0 : 4)
+                    .padding(.top, tight ? 2 : 8)
+                    .autoMixDepth(autoMixActive, layer: 0, reduceMotion: reduceMotion)
 
                 if player.current == nil {
                     emptyPlayer
+                        .playerCollapseFade(.metadata)
                 } else if dynamicTypeSize.isAccessibilitySize {
                     ScrollView {
                         VStack(spacing: 18) {
                             if pane == .cover {
                                 coverPane
-                                artistName
+                                lyricPreview
                                 titleRow
                             } else {
                                 paneContent
@@ -275,35 +285,49 @@ struct PlayerView: View {
                         }
                     }
                     .scrollIndicators(.hidden)
+                    .playerCollapseFade(.metadata)
                 } else if pane == .cover {
                     coverPane
                         .frame(maxHeight: tight ? geometry.size.height * 0.42 : .infinity)
                         .padding(.top, tight ? 8 : 14)
                         .layoutPriority(1)
 
-                    artistName
-                        .padding(.top, tight ? 12 : 18)
+                    Spacer(minLength: tight ? 8 : 10)
 
-                    Spacer(minLength: tight ? 8 : 12)
+                    lyricPreview
+                        .padding(.bottom, tight ? 10 : 14)
+                        .autoMixDepth(autoMixActive, layer: 1, reduceMotion: reduceMotion)
+                        .playerCollapseFade(.lyricPreview, lifts: true)
 
                     titleRow
+                        .contentShape(Rectangle())
+                        .playerDismissalDrag()
+                        .autoMixDepth(autoMixActive, layer: 2, reduceMotion: reduceMotion)
+                        .playerCollapseFade(.metadata, lifts: true)
 
                     playerDock(tight: tight)
-                        .padding(.top, tight ? 16 : 22)
+                        .padding(.top, tight ? 14 : 20)
+                        .autoMixDepth(autoMixActive, layer: 3, reduceMotion: reduceMotion)
+                        .playerCollapseFade(.dock, lifts: true)
                 } else {
                     paneContent
                         .padding(.top, tight ? 6 : 12)
                         .clipped()
                         .layoutPriority(1)
+                        .playerCollapseFade(.metadata)
 
-                    playerDock(tight: tight)
-                        .padding(.top, tight ? 10 : 14)
+                    if pane != .lyrics || lyricsChromeVisible {
+                        playerDock(tight: tight)
+                            .padding(.top, tight ? 10 : 14)
+                            .playerCollapseFade(.dock)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
                 }
             }
             .frame(maxWidth: horizontalSizeClass == .regular ? 520 : .infinity)
             .padding(.horizontal, 22)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.bottom, tight ? 2 : 10)
+            .padding(.bottom, tight ? 6 : 14)
         }
     }
 
@@ -314,21 +338,26 @@ struct PlayerView: View {
             HStack(alignment: .center, spacing: AppSpacing.lg) {
                 if player.current == nil {
                     emptyPlayer
+                        .playerCollapseFade(.metadata)
                 } else {
                     if pane == .cover {
                         coverPane
                     } else {
                         paneContent
+                            .playerCollapseFade(.metadata)
                     }
 
                     ScrollView {
                         VStack(spacing: 10) {
                             titleRow
-                            playerDock(tight: true)
+                            if pane != .lyrics || lyricsChromeVisible {
+                                playerDock(tight: true)
+                            }
                         }
                     }
                     .scrollIndicators(.hidden)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .playerCollapseFade(.dock)
                 }
             }
         }
@@ -338,10 +367,12 @@ struct PlayerView: View {
     // MARK: - Header
 
     private var headerTitle: String {
-        if let source = player.playbackSource {
-            return source.title
+        // Where the music is coming from, never the song itself: the title
+        // row under the artwork already names the song.
+        if let title = player.playbackSource?.title, !title.isEmpty {
+            return title
         }
-        return player.current?.title ?? ""
+        return String(localized: "Now Playing")
     }
 
     private var playerHeader: some View {
@@ -354,7 +385,7 @@ struct PlayerView: View {
 
             HStack(spacing: AppSpacing.xs) {
                 headerButton("chevron.down", label: "Close player", id: "now-playing-close") {
-                    requestDismiss()
+                    close()
                 }
 
                 Spacer(minLength: 0)
@@ -364,25 +395,13 @@ struct PlayerView: View {
         }
         .frame(height: 46)
         .contentShape(Rectangle())
-        .accessibilityAction(.escape) { requestDismiss() }
-        .simultaneousGesture(dismissalDragGesture)
+        .accessibilityAction(.escape) { close() }
+        .playerDismissalDrag()
+        .playerCollapseFade(.header)
     }
 
-    private var dismissalDragGesture: some Gesture {
-        DragGesture(minimumDistance: 12, coordinateSpace: .global)
-            .onChanged { value in
-                guard value.translation.height > abs(value.translation.width) else { return }
-                dismissal.updateDrag(max(0, value.translation.height))
-            }
-            .onEnded { value in
-                let vertical = value.translation.height
-                guard vertical > abs(value.translation.width),
-                      vertical > 100 || (vertical > 32 && value.predictedEndTranslation.height > 155) else {
-                    cancelDismissalDrag()
-                    return
-                }
-                requestDismiss()
-            }
+    private func close() {
+        PlayerTransitionCoordinator.shared.close()
     }
 
     private func headerButton(
@@ -413,29 +432,161 @@ struct PlayerView: View {
             coverPane
         case .lyrics:
             LyricsPane(
-                onDismissLyrics: { setPane(.cover) },
+                onDismissLyrics: { pane = .cover },
                 artworkTint: activeTint,
-                artworkNamespace: artworkNamespace
+                chromeVisible: lyricsChromeVisible,
+                onInteraction: { revealLyricsChrome() }
             )
-            .transition(.opacity)
         case .queue:
             QueuePane(onShowHistory: { activeSheet = .history })
-                .transition(paneSlideTransition)
         }
     }
 
+    /// The artwork tile. Paused pulls it in slightly about its centre and
+    /// playing restores it; the transition starts from whichever frame that
+    /// leaves on screen and carries the same tile into the Mini Player.
     private var coverPane: some View {
+        artworkTile
+            .playerCollapsingArtwork(
+                pausedScale: (player.isPlaying ? 1 : 0.9) * (autoMixActive && !reduceMotion ? 0.93 : 1),
+                corner: 10,
+                morphs: !dynamicTypeSize.isAccessibilitySize
+            )
+            // While two songs blend the cover leans back into the screen, and
+            // stands up again when the next song has taken over.
+            .rotation3DEffect(
+                .degrees(autoMixActive && !reduceMotion ? 9 : 0),
+                axis: (x: 1, y: -0.35, z: 0),
+                perspective: 0.55
+            )
+            .animation(reduceMotion ? nil : .spring(response: 0.7, dampingFraction: 0.78), value: autoMixActive)
+            .playerDismissalDrag()
+            // Above the header and the title while it travels across them.
+            .zIndex(1)
+    }
+
+    /// True only while the player is really blending two songs: the plan is
+    /// published when the fade starts and cleared when the next song has
+    /// taken over.
+    private var autoMixActive: Bool {
+        player.activeTransitionPlan != nil
+    }
+
+    /// Translates the lyrics on screen straight away and switches the pane to
+    /// show the result, whatever the automatic-translation setting is.
+    private func translateLyricsNow(_ lyrics: Lyrics, for song: Song) {
+        Haptics.selection()
+        let manager = LyricsTranslationManager.shared
+        if manager.translationMode == .original {
+            manager.translationMode = .originalAndTranslated
+        }
+        Task {
+            let result = await manager.translateNow(lyrics, for: song)
+            guard result == nil, player.current?.videoId == song.videoId else { return }
+            lyricsTranslationMessage = String(localized: "These lyrics are already in your language, or this language can't be translated on this device.")
+        }
+    }
+
+    private var smartShuffleOn: Bool {
+        player.shuffled && player.shuffleMode == .intelligent
+    }
+
+    /// Announces a real Smart Shuffle event on the artwork: a thin line of
+    /// light travels once around its edge under a faint wash of colour, and a
+    /// small badge resolves into focus to name what happened.
+    private func announceSmartShuffle(_ notice: SmartShuffleNotice) {
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.45)) {
+            smartShuffleNotice = notice
+        }
+        smartShuffleTrigger += 1
+    }
+
+    /// The cover itself, replaced with depth when the song changes.
+    private var artworkImage: some View {
+        ZStack {
+            MotionArtworkView(
+                song: player.current,
+                staticURL: player.current?.thumbnailUrl,
+                size: Art.player,
+                corner: 10
+            )
+            // A new song's cover arrives from in front of the old one,
+            // which sinks back as it leaves.
+            .id(player.current?.videoId)
+            .transition(
+                reduceMotion
+                    ? .opacity
+                    : .asymmetric(
+                        insertion: .scale(scale: 1.08).combined(with: .opacity),
+                        removal: .scale(scale: 0.94).combined(with: .opacity)
+                    )
+            )
+        }
+        .animation(
+            reduceMotion ? .easeInOut(duration: 0.25) : .spring(response: 0.6, dampingFraction: 0.86),
+            value: player.current?.videoId
+        )
+    }
+
+    private var artworkTile: some View {
         Color.clear
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                Artwork(url: player.current?.thumbnailUrl, size: Art.player, corner: 10)
+                // The animation *is* the artwork: while a genuine clip is on
+                // screen the still is not drawn at all, and it comes back
+                // whenever motion artwork is off, absent or paused away.
+                artworkImage
             }
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.09), lineWidth: 0.5)
+            // AutoMix, in three beats: as the song ends the artwork eases back
+            // and dims; while the two songs overlap it carries the AutoMix
+            // badge; when the next song has taken over it springs forward
+            // again. The pull-back is folded into the tile's playback scale,
+            // so a dismissal during a blend still starts from the real frame.
+            .overlay {
+                Color.black
+                    .opacity(autoMixActive ? 0.22 : 0)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .bottom) {
+                if autoMixActive {
+                    AutoMixBadge()
+                        .padding(.bottom, 16)
+                        .transition(reduceMotion ? .opacity : .scale(scale: 0.8).combined(with: .opacity))
+                }
+            }
+            .animation(
+                reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.5, dampingFraction: 0.8),
+                value: autoMixActive
             )
-            .shadow(color: .black.opacity(0.38), radius: 20, y: 10)
+            // Smart Shuffle triggers: turning it on, and each time it adds
+            // songs of its own to the queue.
+            .overlay {
+                if !reduceMotion {
+                    SmartShuffleGlow(trigger: smartShuffleTrigger)
+                }
+            }
+            .overlay(alignment: .top) {
+                if let notice = smartShuffleNotice {
+                    SmartShuffleBadge(notice: notice)
+                        .padding(.top, 14)
+                        .transition(reduceMotion ? AnyTransition.opacity : AnyTransition(.blurReplace))
+                }
+            }
+            .onChange(of: smartShuffleOn) { _, isOn in
+                if isOn { announceSmartShuffle(.enabled) }
+            }
+            .onReceive(SmartShuffleController.shared.$recommendationIds.removeDuplicates()) { ids in
+                let previous = knownRecommendationCount
+                knownRecommendationCount = ids.count
+                guard let previous, smartShuffleOn, ids.count > previous else { return }
+                announceSmartShuffle(.added(ids.count - previous))
+            }
+            .task(id: smartShuffleNotice) {
+                guard smartShuffleNotice != nil else { return }
+                try? await Task.sleep(for: .seconds(2.2))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.3)) { smartShuffleNotice = nil }
+            }
             .contentShape(Rectangle())
             .onTapGesture(count: 2) {
                 guard let song = player.current else { return }
@@ -444,39 +595,42 @@ struct PlayerView: View {
             }
             .accessibilityLabel(player.current.map { Text("Album artwork for \($0.title) by \($0.artist)") } ?? Text("Album artwork"))
             .accessibilityHint("Double tap to like or unlike")
-            .matchedGeometryEffect(id: Self.artworkGeometryID, in: artworkNamespace, properties: .frame)
-            .transition(.opacity)
     }
 
-    /// The artist reads large under the artwork, exactly as the reference
-    /// arrangement: the primary credit, without the featured names.
+    /// The line being sung, just above the title: tapping it opens the full
+    /// lyrics. Nothing is shown when the track has no synced lyrics.
+    ///
+    /// A new line rises from below while the old one lifts away — a different
+    /// motion from the lyrics pane, where the active line springs in place.
     @ViewBuilder
-    private var artistName: some View {
-        if let song = player.current {
-            Text(Self.primaryCredit(song.artist))
-                .font(.system(size: 27, weight: .bold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel("Artist \(song.artist)")
-                .transition(paneSlideTransition)
-        }
-    }
-
-    private static func primaryCredit(_ artist: String) -> String {
-        let separators = [",", " feat.", " feat ", " ft.", " ft ", " featuring ", " • ", ";"]
-        var cut = artist.startIndex
-        for separator in separators {
-            var searchFrom = artist.startIndex
-            while let range = artist.range(of: separator, options: .caseInsensitive, range: searchFrom..<artist.endIndex) {
-                if range.upperBound > cut {
-                    cut = range.upperBound
+    private var lyricPreview: some View {
+        if case let .synced(lines, _)? = player.lyrics, !lines.isEmpty {
+            ProgressReader { progress in
+                let index = lines.activeIndex(Int64(progress.position * 1_000))
+                if lines.indices.contains(index) {
+                    Button { pane = .lyrics } label: {
+                        ZStack(alignment: .leading) {
+                            Text(lines[index].text)
+                                .font(.system(size: 19, weight: .semibold))
+                                .foregroundStyle(Color.white.opacity(0.92))
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                                .tracking(-0.2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .id(index)
+                                .transition(.asymmetric(
+                                    insertion: .offset(y: 20).combined(with: .opacity),
+                                    removal: .offset(y: -20).combined(with: .opacity)
+                                ))
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .animation(reduceMotion ? nil : .spring(response: 0.44, dampingFraction: 0.86), value: index)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens full lyrics")
                 }
-                searchFrom = range.upperBound
             }
         }
-        let name = artist[cut...].trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? artist : name
     }
 
     @ViewBuilder
@@ -486,17 +640,33 @@ struct PlayerView: View {
                 HStack(alignment: .center, spacing: AppSpacing.sm) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(song.title)
-                            .font(.system(size: 30, weight: .bold))
-                            .tracking(-0.4)
+                            .font(.system(size: 24, weight: .bold))
+                            .tracking(-0.35)
                             .foregroundStyle(Color.white)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                         SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: .callout)
                             .foregroundStyle(Color.white.opacity(0.9))
                     }
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    // The next song's name rises into place as the last one lifts away.
+                    .id(song.videoId)
+                    .transition(
+                        reduceMotion
+                            ? .opacity
+                            : .asymmetric(
+                                insertion: .offset(y: 16).combined(with: .opacity),
+                                removal: .offset(y: -16).combined(with: .opacity)
+                            )
+                    )
 
-                    PlayerLikeDislikeButtons(song: song)
+                    PlayerCheckButton(song: song) {
+                        activeSheet = .addToPlaylist(song)
+                    }
                 }
+                .animation(
+                    reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.5, dampingFraction: 0.86),
+                    value: song.videoId
+                )
 
                 if djSession.isActive, djSession.isSessionPick(song) {
                     djStatusChip
@@ -508,7 +678,6 @@ struct PlayerView: View {
 
                 playerErrorLabel
             }
-            .transition(paneSlideTransition)
         }
     }
 
@@ -577,17 +746,14 @@ struct PlayerView: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// Lyrics, DJ, Music Haptics and the queue, evenly spaced across the bottom of the dock.
+    /// Lyrics, the output route and the queue, evenly spaced across the bottom
+    /// of the dock.
     private var bottomRow: some View {
         HStack(spacing: 0) {
             lyricsButton
                 .frame(maxWidth: .infinity)
-            djButton
+            airPlayButton
                 .frame(maxWidth: .infinity)
-            if haptics.isSupported {
-                hapticsButton
-                    .frame(maxWidth: .infinity)
-            }
             queueButton
                 .frame(maxWidth: .infinity)
         }
@@ -597,17 +763,15 @@ struct PlayerView: View {
     private var lyricsButton: some View {
         Button {
             Haptics.selection()
-            setPane(pane == .lyrics ? .cover : .lyrics)
+            pane = pane == .lyrics ? .cover : .lyrics
         } label: {
             Image(systemName: pane == .lyrics ? "quote.bubble.fill" : "quote.bubble")
                 .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(pane == .lyrics ? activeTint : .white)
+                .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
-                .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(PlayerPressButtonStyle())
-        .adaptiveAnimation(.easeOut(duration: 0.2), value: pane, reduceMotion: reduceMotion)
         .accessibilityLabel("Lyrics")
         .accessibilityValue(pane == .lyrics ? Text("On") : Text("Off"))
         .accessibilityHint("Shows or hides lyrics")
@@ -617,32 +781,44 @@ struct PlayerView: View {
     private var queueButton: some View {
         Button {
             Haptics.selection()
-            setPane(pane == .queue ? .cover : .queue)
+            pane = pane == .queue ? .cover : .queue
         } label: {
             Image(systemName: "list.bullet")
                 .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(pane == .queue ? activeTint : .white)
+                .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
-                .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(PlayerPressButtonStyle())
-        .adaptiveAnimation(.easeOut(duration: 0.2), value: pane, reduceMotion: reduceMotion)
         .accessibilityLabel("Queue")
         .accessibilityValue(pane == .queue ? Text("On") : Text("Off"))
         .accessibilityHint("Shows the queue")
         .accessibilityIdentifier("now-playing-queue")
     }
 
-    /// The DJ starts a session when it is off and opens its controls when it is
-    /// on, with the real speaking indicator while it talks.
-    private var djButton: some View {
+    /// Where the song is going: the sheet shows the current output and opens
+    /// the system AirPlay picker.
+    private var airPlayButton: some View {
         Button {
-            if let pressedAt = djLongPressAt, Date().timeIntervalSince(pressedAt) < 1 {
-                djLongPressAt = nil
-                return
-            }
-            djLongPressAt = nil
+            Haptics.selection()
+            activeSheet = .mediaOutput
+        } label: {
+            Image(systemName: "airplayaudio")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PlayerPressButtonStyle())
+        .accessibilityLabel("AirPlay")
+        .accessibilityHint("Chooses where this song plays")
+        .accessibilityIdentifier("now-playing-airplay")
+    }
+
+    /// The DJ keeps its place in the player, one level down in the options menu.
+    @ViewBuilder
+    private var djMenuButton: some View {
+        Button {
             Haptics.impact(.medium)
             if djSession.isActive || djSession.isGenerating {
                 activeSheet = .djConfig
@@ -650,69 +826,28 @@ struct PlayerView: View {
                 djSession.start()
             }
         } label: {
-            Group {
-                if voiceCoordinator.voiceState == .speaking {
-                    DJVoiceSpeakingIndicator()
-                        .frame(width: 20, height: 20)
-                } else if djSession.isGenerating {
-                    ProgressView().controlSize(.small).tint(.white)
-                } else {
-                    Image(systemName: "waveform")
-                        .font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(djSession.isActive ? activeTint : .white)
-                }
-            }
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
+            Label(djSession.isActive ? "DJ Controls" : "Start DJ", systemImage: "waveform")
         }
-        .buttonStyle(PlayerPressButtonStyle())
-        .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.45)
-                .onEnded { _ in
-                    djLongPressAt = Date()
-                    activeSheet = .djConfig
-                }
-        )
-        .accessibilityLabel("DJ")
-        .accessibilityValue(djSession.isActive ? Text(String(localized: "On")) : Text(String(localized: "Off")))
-        .accessibilityHint(djSession.isActive ? "Opens the DJ controls" : "Starts a DJ session")
-        .accessibilityIdentifier("now-playing-dj")
     }
 
-    private var hapticsButton: some View {
-        Button {
-            Haptics.selection()
-            haptics.isEnabled.toggle()
-        } label: {
-            Image(systemName: "apple.haptics.and.music.note")
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(haptics.isEnabled && !hapticsIsUnavailableForTrack ? activeTint : .white.opacity(0.72))
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-                .contentTransition(.symbolEffect(.replace))
+    // MARK: - Lyrics chrome
+
+    /// Brings the lyrics controls back and restarts the idle timer.
+    private func revealLyricsChrome() {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+            lyricsChromeVisible = true
         }
-        .buttonStyle(PlayerPressButtonStyle())
-        .accessibilityLabel("Music Haptics")
-        .accessibilityValue(hapticsButtonValue)
-        .accessibilityHint(haptics.isEnabled ? "Turns off Music Haptics" : "Turns on Music Haptics")
-        .accessibilityIdentifier("now-playing-haptics")
+        lyricsChromeTask?.cancel()
+        guard pane == .lyrics else { return }
+        lyricsChromeTask = Task { await hideLyricsChromeWhenIdle() }
     }
 
-    private var hapticsIsUnavailableForTrack: Bool {
-        haptics.isEnabled
-            && haptics.activeMode == .none
-            && haptics.unavailableReason != nil
-            && haptics.unavailableReason != .preparing
-    }
-
-    private var hapticsButtonValue: Text {
-        if !haptics.isEnabled {
-            return Text(String(localized: "Off"))
+    private func hideLyricsChromeWhenIdle() async {
+        try? await Task.sleep(for: .seconds(3))
+        guard !Task.isCancelled, pane == .lyrics else { return }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.45)) {
+            lyricsChromeVisible = false
         }
-        if hapticsIsUnavailableForTrack {
-            return Text(String(localized: "Unavailable"))
-        }
-        return Text(String(localized: "On"))
     }
 
     private var emptyPlayer: some View {
@@ -744,8 +879,9 @@ struct PlayerView: View {
     private var optionsMenu: some View {
         Menu {
             Section("Player View") {
+                djMenuButton
                 Button {
-                    setPane(.queue)
+                    pane = .queue
                 } label: {
                     Label("Queue", systemImage: "text.line.first.and.arrowtriangle.forward")
                 }
@@ -871,7 +1007,7 @@ struct PlayerView: View {
                     Button {
                         activeSheet = .transitionStudio
                     } label: {
-                        Label("Transition Studio", systemImage: "arrow.triangle.merge")
+                        Label("AutoMix", systemImage: "arrow.triangle.merge")
                     }
                     if player.current != nil {
                         Section("Section Repeat") {
@@ -918,7 +1054,7 @@ struct PlayerView: View {
                         Label("Volume", systemImage: "speaker.wave.2")
                     }
                     Button {
-                        activeSheet = .airplay
+                        activeSheet = .mediaOutput
                     } label: {
                         Label("Speakers & AirPlay", systemImage: "airplayaudio")
                     }
@@ -928,7 +1064,7 @@ struct PlayerView: View {
                         }
                     }
                     Toggle(isOn: $animatedBackground) {
-                        Label("Motion Artwork Backdrop", systemImage: "sparkles.tv")
+                        Label("Motion Artwork", systemImage: "sparkles.tv")
                     }
                 } label: {
                     Label("Audio & Device", systemImage: "waveform")
@@ -949,14 +1085,7 @@ struct PlayerView: View {
                             )
                         }
                         Button {
-                            Task {
-                                let activity = OpenTuneListeningActivity(
-                                    title: player.current?.title ?? "OpenTune Listening Session",
-                                    subtitle: player.current?.artist,
-                                    initialTrack: player.current?.toSocialTrackRef()
-                                )
-                                _ = try? await socialCenter.ecosystem.sharePlayService.activate(activity: activity)
-                            }
+                            Task { sharePlayMessage = await socialCenter.startSharePlayFromPlayer() }
                         } label: {
                             Label("SharePlay", systemImage: "shareplay")
                         }
@@ -980,6 +1109,13 @@ struct PlayerView: View {
                         activeSheet = .trackInfo
                     } label: {
                         Label("Track Info & Quality", systemImage: "waveform.path.ecg")
+                    }
+                    if pane == .lyrics, let song = player.current, let lyrics = player.lyrics {
+                        Button {
+                            translateLyricsNow(lyrics, for: song)
+                        } label: {
+                            Label("Translate Lyrics", systemImage: "translate")
+                        }
                     }
                 } label: {
                     Label("More", systemImage: "ellipsis.circle")
@@ -1125,27 +1261,145 @@ struct PlayerView: View {
     }
 }
 
-private struct DismissalTransformView<Content: View>: View {
-    let dismissal: PlayerDismissalCoordinator
-    let reduceMotion: Bool
-    let content: Content
-
-    init(dismissal: PlayerDismissalCoordinator, reduceMotion: Bool, @ViewBuilder content: () -> Content) {
-        self.dismissal = dismissal
-        self.reduceMotion = reduceMotion
-        self.content = content()
+/// Shown on the artwork only while two songs are really being blended.
+private struct AutoMixBadge: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "arrow.triangle.merge")
+                .font(.system(size: 13, weight: .bold))
+                .symbolEffect(.pulse, options: .repeating)
+            Text("AutoMix")
+                .font(.system(size: 13, weight: .semibold))
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .liquidGlass(in: Capsule())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("AutoMix is blending into the next song")
     }
+}
 
-    private var progress: CGFloat {
-        let height = dismissal.containerHeight
-        guard height > 0 else { return 0 }
-        return min(1, max(0, dismissal.translation / (height * 0.55)))
+/// A real Smart Shuffle event.
+private enum SmartShuffleNotice: Hashable {
+    case enabled
+    case added(Int)
+
+    var text: String {
+        switch self {
+        case .enabled:
+            return String(localized: "Smart Shuffle")
+        case .added(let count):
+            return count == 1
+                ? String(localized: "1 song added for you")
+                : String(format: String(localized: "%d songs added for you"), count)
+        }
+    }
+}
+
+private struct SmartShuffleBadge: View {
+    let notice: SmartShuffleNotice
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(AppTheme.intelligenceGradient)
+                .symbolEffect(.bounce.up.byLayer, value: notice)
+            Text(notice.text)
+                .font(.system(size: 12, weight: .semibold))
+                .contentTransition(.numericText())
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .liquidGlass(in: Capsule())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(notice.text)
+    }
+}
+
+/// One pass of light around the artwork's edge, with a breath of colour over
+/// the cover. It plays once per trigger and leaves nothing behind.
+private struct SmartShuffleGlow: View {
+    let trigger: Int
+
+    private enum Phase: CaseIterable {
+        case rest, rising, travelling, leaving
+
+        var trim: (from: CGFloat, to: CGFloat) {
+            switch self {
+            case .rest: return (0, 0)
+            case .rising: return (0, 0.42)
+            case .travelling: return (0.5, 1)
+            case .leaving: return (1, 1)
+            }
+        }
+
+        var wash: Double {
+            switch self {
+            case .rest, .leaving: return 0
+            case .rising: return 0.1
+            case .travelling: return 0.06
+            }
+        }
     }
 
     var body: some View {
+        let edge = RoundedRectangle(cornerRadius: 10, style: .continuous).inset(by: 1.25)
+        let colors = AppTheme.intelligenceColors + [AppTheme.intelligenceColors[0]]
+        PhaseAnimator(Phase.allCases, trigger: trigger) { phase in
+            ZStack {
+                LinearGradient(colors: AppTheme.intelligenceColors, startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .opacity(phase.wash)
+                    .blendMode(.plusLighter)
+
+                edge
+                    .trim(from: phase.trim.from, to: phase.trim.to)
+                    .stroke(
+                        AngularGradient(colors: colors, center: .center),
+                        style: StrokeStyle(lineWidth: 2.5, lineCap: .round)
+                    )
+                    .shadow(color: AppTheme.intelligenceColors[2].opacity(0.7), radius: 6)
+            }
+        } animation: { phase in
+            switch phase {
+            case .rest: return nil
+            case .rising: return .easeIn(duration: 0.45)
+            case .travelling: return .linear(duration: 0.5)
+            case .leaving: return .easeOut(duration: 0.5)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Depth across the player during an AutoMix blend: each layer settles back a
+/// little further and a little later than the one above it, then returns in
+/// the same order when the next song has taken over.
+private struct AutoMixDepth: ViewModifier {
+    let active: Bool
+    let layer: Int
+    let reduceMotion: Bool
+
+    func body(content: Content) -> some View {
+        let depth = CGFloat(layer + 1)
         content
-            .scaleEffect(reduceMotion ? 1 : 1 - 0.05 * progress, anchor: .bottom)
-            .clipShape(RoundedRectangle(cornerRadius: reduceMotion ? 0 : progress * 28, style: .continuous))
-            .offset(y: dismissal.translation)
+            .scaleEffect(active && !reduceMotion ? 1 - 0.011 * depth : 1)
+            .offset(y: active && !reduceMotion ? 2.5 * depth : 0)
+            .opacity(active ? 1 - 0.06 * Double(depth) : 1)
+            .animation(
+                reduceMotion
+                    ? .easeInOut(duration: 0.2)
+                    : .spring(response: 0.65, dampingFraction: 0.8).delay(Double(layer) * 0.06),
+                value: active
+            )
+    }
+}
+
+private extension View {
+    func autoMixDepth(_ active: Bool, layer: Int, reduceMotion: Bool) -> some View {
+        modifier(AutoMixDepth(active: active, layer: layer, reduceMotion: reduceMotion))
     }
 }

@@ -29,6 +29,11 @@ public final class UserProfileService: ObservableObject {
     @Published public private(set) var currentProfile: SocialUserProfile?
     @Published public private(set) var observedProfiles: [String: SocialUserProfile] = [:]
 
+    /// Edits the backend has not accepted yet. While an entry exists its fields
+    /// are the local source of truth, so a failed write never reverts the value
+    /// the user typed.
+    @Published public private(set) var pendingLocalEdits: [String: PendingProfileEdit] = [:]
+
     public static let maxAvatarBytes = 120_000 // 120 KB inline Firestore data URL budget
 
     private let bootstrap: FirebaseBootstrap
@@ -40,6 +45,11 @@ public final class UserProfileService: ObservableObject {
     private let moderationService: ModerationService?
     private let deepLinkParser: SocialDeepLinkParser
     private let profileDeduplicator = RequestDeduplicator<String, SocialUserProfile>()
+    private var retryTasks: [String: Task<Void, Never>] = [:]
+
+    /// Bounded retry policy for a write the backend refused. After the last
+    /// attempt the edit stays pending on disk and is replayed on the next launch.
+    private static let retryBackoff: [Duration] = [.seconds(1.5), .seconds(4), .seconds(10)]
 
     private static let currentProfileScope = "profile:current"
     private static let remoteProfileScopePrefix = "profile:user:"
@@ -73,9 +83,11 @@ public final class UserProfileService: ObservableObject {
         await listenerRegistry.removeScope(Self.currentProfileScope)
 
         if let cached = await cacheManager.get(SocialUserProfile.self, forKey: cacheKey(for: user.uid)) {
-            self.currentProfile = cached
-            self.observedProfiles[user.uid] = cached
+            let merged = pendingLocalEdits[user.uid].map { applying($0, to: cached) } ?? cached
+            self.currentProfile = merged
+            self.observedProfiles[user.uid] = merged
         }
+        resumePendingLocalEdit(for: user.uid)
 
         let uid = user.uid
         let ref = firestore.collection("users").document(uid)
@@ -91,10 +103,13 @@ public final class UserProfileService: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 await self.diagnostics.recordFirestoreRead()
-                self.currentProfile = decoded
-                self.observedProfiles[uid] = decoded
-                try? await self.cacheManager.set(decoded, forKey: self.cacheKey(for: uid), ownerUserId: uid)
-                await self.persistProfileToLocalStore(decoded, accountUid: uid)
+                // A pending local edit outranks the server document: until the
+                // write is accepted the user's value stays on screen.
+                let merged = self.pendingLocalEdits[uid].map { self.applying($0, to: decoded) } ?? decoded
+                self.currentProfile = merged
+                self.observedProfiles[uid] = merged
+                try? await self.cacheManager.set(merged, forKey: self.cacheKey(for: uid), ownerUserId: uid)
+                await self.persistProfileToLocalStore(merged, accountUid: uid)
             }
         }
 
@@ -121,7 +136,7 @@ public final class UserProfileService: ObservableObject {
             try assertCanView(cached, viewerId: viewerId, isFriend: isFriend)
             observedProfiles[userId] = cached
             if viewerId == userId {
-                currentProfile = cached
+                currentProfile = pendingLocalEdits[userId].map { applying($0, to: cached) } ?? cached
             }
             return cached
         }
@@ -137,7 +152,8 @@ public final class UserProfileService: ObservableObject {
         try assertCanView(profile, viewerId: viewerId, isFriend: isFriend)
         observedProfiles[userId] = profile
         if viewerId == userId {
-            currentProfile = profile
+            // Unsynced local edits stay authoritative over the fetched document.
+            currentProfile = pendingLocalEdits[userId].map { applying($0, to: profile) } ?? profile
         }
         try? await cacheManager.set(profile, forKey: cacheKey(for: userId), ownerUserId: userId)
         if let viewerId {
@@ -272,40 +288,208 @@ public final class UserProfileService: ObservableObject {
             await persistProfileToLocalStore(profile, accountUid: user.uid)
             return profile
         } catch {
+            // The profile could not be created yet, but the fields the user just
+            // typed are kept locally and replayed instead of being thrown away.
+            var edit = PendingProfileEdit(
+                uid: user.uid,
+                displayName: trimmedDisplayName,
+                bio: bio?.trimmingCharacters(in: .whitespacesAndNewlines),
+                username: normalizedUsername,
+                favoriteGenres: favoriteGenres,
+                avatarURL: user.photoURL,
+                isCreate: true
+            )
+            edit.lastAttemptAt = Date()
+            _ = applyLocalEdit(edit, uid: user.uid)
+            persistPendingEdit(edit, uid: user.uid)
+            schedulePendingEditRetry(uid: user.uid)
             throw mapError(error)
         }
     }
 
     /// Updates editable fields on the current user's profile.
+    ///
+    /// The edit is applied and persisted locally *before* Firestore is touched,
+    /// so a backend error keeps the value the user typed (never the old one) and
+    /// only the sync state is reported. A failed write is retried a few times in
+    /// the background and, if every attempt fails, stays pending for the next
+    /// launch instead of being discarded.
     @discardableResult
     public func updateProfile(_ update: UserProfileUpdate) async throws -> SocialUserProfile {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
-        let firestore = try bootstrap.firestore()
+        var edit = pendingLocalEdits[user.uid] ?? PendingProfileEdit(uid: user.uid)
 
-        var fields: [String: Any] = ["updatedAt": FieldValue.serverTimestamp()]
         if let displayName = update.displayName {
             let trimmed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else {
                 throw SocialError.invalidPayload("Display name cannot be empty.")
             }
-            fields["displayName"] = trimmed
+            edit.displayName = trimmed
         }
         if let bio = update.bio {
-            fields["bio"] = bio.trimmingCharacters(in: .whitespacesAndNewlines)
+            edit.bio = bio.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         if let favoriteGenres = update.favoriteGenres {
-            fields["favoriteGenres"] = favoriteGenres
+            edit.favoriteGenres = favoriteGenres
         }
         if let avatarURL = update.avatarURL {
-            fields["avatarURL"] = avatarURL.absoluteString
+            edit.avatarURL = avatarURL
         }
 
+        let optimistic = applyLocalEdit(edit, uid: user.uid)
+        persistPendingEdit(edit, uid: user.uid)
+
         do {
-            try await firestore.collection("users").document(user.uid).setData(fields, merge: true)
+            try await writePendingEdit(edit, uid: user.uid)
             await diagnostics.recordFirestoreWrite()
-            return try await fetchProfile(userId: user.uid, forceRefresh: true)
+            clearPendingEdit(uid: user.uid)
+            return (try? await fetchProfile(userId: user.uid, forceRefresh: true)) ?? optimistic
         } catch {
+            schedulePendingEditRetry(uid: user.uid)
             throw mapError(error)
+        }
+    }
+
+    // MARK: - Local-first edits
+
+    /// True while the signed-in user's profile has an edit the backend refused.
+    public var hasPendingLocalEdit: Bool {
+        guard let uid = authService.currentUser?.uid else { return false }
+        return pendingLocalEdits[uid] != nil
+    }
+
+    public var currentUserPendingEdit: PendingProfileEdit? {
+        guard let uid = authService.currentUser?.uid else { return nil }
+        return pendingLocalEdits[uid]
+    }
+
+    /// Loads any edit left unsynced by an earlier session and resumes retrying it.
+    public func resumePendingLocalEdit(for uid: String? = nil) {
+        guard let key = uid ?? authService.currentUser?.uid else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if self.pendingLocalEdits[key] == nil,
+               let stored = try? await self.localStore.loadPendingProfileEdit(for: key) {
+                self.pendingLocalEdits[key] = stored
+                self.applyLocalEdit(stored, uid: key)
+            }
+            guard self.pendingLocalEdits[key] != nil else { return }
+            self.schedulePendingEditRetry(uid: key)
+        }
+    }
+
+    /// Copies the pending fields onto the profile the UI reads.
+    @discardableResult
+    private func applying(_ edit: PendingProfileEdit, to profile: SocialUserProfile) -> SocialUserProfile {
+        var merged = profile
+        if let displayName = edit.displayName { merged.displayName = displayName }
+        if let bio = edit.bio { merged.bio = bio.isEmpty ? nil : bio }
+        if let username = edit.username, !username.isEmpty { merged.username = username }
+        if let favoriteGenres = edit.favoriteGenres { merged.favoriteGenres = favoriteGenres }
+        if let avatarURL = edit.avatarURL { merged.avatarURL = avatarURL }
+        merged.updatedAt = edit.lastAttemptAt ?? edit.createdAt
+        return merged
+    }
+
+    /// Applies the edit to `currentProfile` and persists it. Called before any
+    /// network work, so an error can never restore the previous values.
+    @discardableResult
+    private func applyLocalEdit(_ edit: PendingProfileEdit, uid: String) -> SocialUserProfile {
+        let base = (currentProfile?.id == uid ? currentProfile : nil) ?? SocialUserProfile(
+            id: uid,
+            username: edit.username ?? "",
+            displayName: edit.displayName ?? "",
+            bio: edit.bio,
+            avatarURL: edit.avatarURL,
+            favoriteGenres: edit.favoriteGenres ?? [],
+            isAnonymous: authService.currentUser?.isAnonymous ?? false
+        )
+        let merged = applying(edit, to: base)
+        currentProfile = merged
+        observedProfiles[uid] = merged
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            try? await self.cacheManager.set(merged, forKey: self.cacheKey(for: uid), ownerUserId: uid)
+            await self.persistProfileToLocalStore(merged, accountUid: uid)
+        }
+        return merged
+    }
+
+    private func persistPendingEdit(_ edit: PendingProfileEdit, uid: String) {
+        var stored = edit
+        stored.uid = uid
+        if stored.lastAttemptAt == nil { stored.lastAttemptAt = Date() }
+        pendingLocalEdits[uid] = stored
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            try? await self.localStore.savePendingProfileEdit(stored, for: uid)
+            try? await self.cacheManager.set(stored, forKey: self.pendingEditCacheKey(for: uid), ownerUserId: uid)
+        }
+    }
+
+    private func clearPendingEdit(uid: String) {
+        pendingLocalEdits.removeValue(forKey: uid)
+        retryTasks[uid]?.cancel()
+        retryTasks[uid] = nil
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            try? await self.localStore.clearPendingProfileEdit(for: uid)
+            await self.cacheManager.remove(forKey: self.pendingEditCacheKey(for: uid))
+        }
+    }
+
+    private func pendingEditCacheKey(for uid: String) -> String {
+        "profile.pending.\(uid)"
+    }
+
+    /// Writes the pending fields (or the whole document when the profile still
+    /// has to exist) exactly the way `createProfile`/`updateProfile` did.
+    private func writePendingEdit(_ edit: PendingProfileEdit, uid: String) async throws {
+        let firestore = try bootstrap.firestore()
+        if edit.isCreate, let profile = currentProfile, profile.id == uid {
+            try await firestore.collection("users").document(uid).setData(Self.profileDocument(profile), merge: true)
+            return
+        }
+        var fields: [String: Any] = ["updatedAt": FieldValue.serverTimestamp()]
+        if let displayName = edit.displayName { fields["displayName"] = displayName }
+        if let bio = edit.bio { fields["bio"] = bio }
+        if let favoriteGenres = edit.favoriteGenres { fields["favoriteGenres"] = favoriteGenres }
+        if let avatarURL = edit.avatarURL { fields["avatarURL"] = avatarURL.absoluteString }
+        try await firestore.collection("users").document(uid).setData(fields, merge: true)
+    }
+
+    /// Bounded retry: three attempts with backoff, then the edit stays pending on
+    /// disk for the next launch. The local value is never rolled back.
+    private func schedulePendingEditRetry(uid: String) {
+        guard retryTasks[uid] == nil, pendingLocalEdits[uid] != nil else { return }
+        retryTasks[uid] = Task { @MainActor [weak self] in
+            guard let self else { return }
+            for delay in Self.retryBackoff {
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled, var edit = self.pendingLocalEdits[uid] else { return }
+                edit.attempts += 1
+                edit.lastAttemptAt = Date()
+                self.pendingLocalEdits[uid] = edit
+                do {
+                    if let username = edit.username, !username.isEmpty {
+                        // Usernames are unique server-side; re-run the atomic
+                        // reservation so the retry cannot claim one twice.
+                        try await Self.runReserveUsernameTransaction(
+                            firestore: try self.bootstrap.firestore(),
+                            uid: uid,
+                            normalized: username
+                        )
+                    }
+                    try await self.writePendingEdit(edit, uid: uid)
+                    await self.diagnostics.recordFirestoreWrite()
+                    self.clearPendingEdit(uid: uid)
+                    _ = try? await self.fetchProfile(userId: uid, forceRefresh: true)
+                    return
+                } catch {
+                    try? await self.localStore.savePendingProfileEdit(edit, for: uid)
+                }
+            }
+            self.retryTasks[uid] = nil
         }
     }
 
@@ -369,6 +553,13 @@ public final class UserProfileService: ObservableObject {
             if nsError.domain == "OpenSocialKit.UsernameTaken" {
                 throw SocialError.usernameTaken(normalized)
             }
+            // Keep the requested handle locally and retry; a transport failure
+            // must not silently drop the name the user asked for.
+            var edit = pendingLocalEdits[uid] ?? PendingProfileEdit(uid: uid)
+            edit.username = normalized
+            edit.lastAttemptAt = Date()
+            persistPendingEdit(edit, uid: uid)
+            schedulePendingEditRetry(uid: uid)
             throw mapError(error)
         }
     }

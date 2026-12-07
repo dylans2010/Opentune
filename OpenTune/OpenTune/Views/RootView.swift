@@ -29,6 +29,24 @@ enum AppTab: String, CaseIterable, Identifiable {
     }
 }
 
+private enum RootSheet: Identifiable {
+    case radio(RadioStation)
+    case playlist(id: String)
+    case transfer(OpenShareCenter.Presentation)
+    case onboarding
+    case pairing(requestID: String)
+
+    var id: String {
+        switch self {
+        case .radio(let station): return "radio-\(station.id)"
+        case .playlist(let id): return "playlist-\(id)"
+        case .transfer(let presentation): return "transfer-\(presentation.id.uuidString)"
+        case .onboarding: return "onboarding"
+        case .pairing(let requestID): return "pairing-\(requestID)"
+        }
+    }
+}
+
 struct RootView: View {
     @PlayerHandle private var player
     @EnvironmentObject private var library: Library
@@ -38,38 +56,18 @@ struct RootView: View {
     @AppStorage("general.restoreSession") private var restoreSession = true
     @AppStorage("appearance.colorScheme") private var colorSchemeSetting = "system"
     @AppStorage(AppearanceStore.showTabLabelsKey) private var showTabLabels = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedTab: AppTab
     @State private var searchFocusToken = 0
     @State private var didRestoreSession = false
     @State private var activeSheet: RootSheet?
-    @State private var playerCover: PlayerCover?
-    @State private var playerDismissal = PlayerDismissalCoordinator()
+    /// Whether the player is up. Only `cover` is read here, so the
+    /// transition's per-frame progress never re-evaluates this view.
+    private var playerCover: PlayerTransitionCoordinator.Cover? {
+        PlayerTransitionCoordinator.shared.cover
+    }
     @State private var showsOnboarding = !OnLaunchBoardState.hasSeenOnboarding
     @State private var connection = ConnectionStatusMonitor.shared
-
-    private enum PlayerCover: String, Identifiable {
-        case nowPlaying, lyrics
-
-        var id: String { rawValue }
-    }
-
-    private enum RootSheet: Identifiable {
-        case radio(RadioStation)
-        case playlist(id: String)
-        case transfer(OpenShareCenter.Presentation)
-        case onboarding
-        case pairing(requestID: String)
-
-        var id: String {
-            switch self {
-            case .radio(let station): return "radio-\(station.id)"
-            case .playlist(let id): return "playlist-\(id)"
-            case .transfer(let presentation): return "transfer-\(presentation.id.uuidString)"
-            case .onboarding: return "onboarding"
-            case .pairing(let requestID): return "pairing-\(requestID)"
-            }
-        }
-    }
 
     private var activeSheetID: String? { activeSheet?.id }
 
@@ -117,10 +115,10 @@ struct RootView: View {
             }
             .preferredColorScheme(resolvedColorScheme)
             .onReceive(NotificationCenter.default.publisher(for: .openTuneShowNowPlaying)) { _ in
-                if playerCover == nil { playerCover = .nowPlaying }
+                openPlayer(.nowPlaying)
             }
             .onReceive(NotificationCenter.default.publisher(for: .openTuneShowLyrics)) { _ in
-                if playerCover == nil { playerCover = .lyrics }
+                openPlayer(.lyrics)
             }
             .onReceive(NotificationCenter.default.publisher(for: .openTuneOpenPlaylist)) { note in
                 guard let id = note.userInfo?["playlistId"] as? String else { return }
@@ -131,7 +129,7 @@ struct RootView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: .openTuneOpenOnboarding)) { _ in
                 activeSheet = nil
-                playerCover = nil
+                PlayerTransitionCoordinator.shared.dismissImmediately()
                 showsOnboarding = true
             }
             .onReceive(NotificationCenter.default.publisher(for: .openTuneFocusSearch)) { note in
@@ -139,8 +137,13 @@ struct RootView: View {
             }
             .task {
                 connection.start()
+                SongColorAccent.shared.start(with: player)
                 await performInitialSetup()
             }
+    }
+
+    private func openPlayer(_ cover: PlayerTransitionCoordinator.Cover) {
+        PlayerTransitionCoordinator.shared.open(cover)
     }
 
     private var rootPresentedContent: some View {
@@ -153,15 +156,14 @@ struct RootView: View {
         .motionArtworkCovered(showsOnboarding || activeSheet != nil || playerCover != nil)
         .sheet(item: rootSheetPresentation) { sheet in rootSheet(sheet) }
         .shuffleModeSheet(suppressed: playerCover != nil)
-        .background {
-            PlayerCoverBridge(
-                presentation: $playerCover,
-                pairingPresentation: playerPairingPresentation,
-                dismissal: playerDismissal,
-                sheetContent: { sheet in AnyView(rootSheet(sheet)) }
-            )
-            .frame(width: 0, height: 0)
-        }
+        // The player is an overlay inside this window, not a modal cover, so
+        // the selected tab, its navigation stack and its scroll position keep
+        // rendering (and stay alive) underneath while the player shrinks into
+        // the Mini Player.
+        .overlay { PlayerPresentationHost() }
+        // Sheets the player itself hosts still come from the root, so a paired
+        // device or a route opened from the player presents above it.
+        .sheet(item: playerPairingPresentation) { sheet in rootSheet(sheet) }
         .onChange(of: openShare.presentation?.id) { _, newID in
             if newID != nil, let presentation = openShare.presentation {
                 guard activeSheet == nil || isPairingSheet(activeSheet) == false else { return }
@@ -228,8 +230,9 @@ struct RootView: View {
         .tabViewStyle(.sidebarAdaptable)
         .tabViewBottomAccessory {
             FloatingMiniPlayer(
-                openPlayer: { if playerCover == nil { playerCover = .nowPlaying } },
-                openRadio: { station in activeSheet = .radio(station) }
+                openPlayer: { openPlayer(.nowPlaying) },
+                openRadio: { station in activeSheet = .radio(station) },
+                isHidden: playerCover != nil
             )
         }
         // The bar keeps its full size. `.onScrollDown` collapsed the tab bar
@@ -386,6 +389,13 @@ private struct TabBarTitleBridge: UIViewControllerRepresentable {
 
 private final class TabBarTitleController: UIViewController {
     var showsTitle = true
+    /// Share of the screen width the tab bar's capsule takes.
+    private static let capsuleWidthFraction: CGFloat = 0.68
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        applyTitles()
+    }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
@@ -404,6 +414,70 @@ private final class TabBarTitleController: UIViewController {
         for (index, item) in items.enumerated() {
             guard index < tabs.count else { break }
             item.title = showsTitle ? tabs[index].title : nil
+        }
+        applyCompactMetrics(to: tabBarController.tabBar)
+    }
+
+    /// Permanently compact metrics: the bar keeps the system's Liquid Glass
+    /// material, but its labels and item spacing are reduced here, globally,
+    /// so every destination and every navigation state gets the same size.
+    private func applyCompactMetrics(to tabBar: UITabBar) {
+        tabBar.itemSpacing = 24
+        applyCapsuleWidth(to: tabBar)
+        let appearance = tabBar.standardAppearance
+        let small = UIFont.systemFont(ofSize: 9, weight: .medium)
+        let smallSelected = UIFont.systemFont(ofSize: 9, weight: .semibold)
+        let layouts = [
+            appearance.stackedLayoutAppearance,
+            appearance.inlineLayoutAppearance,
+            appearance.compactInlineLayoutAppearance
+        ]
+        for layout in layouts {
+            layout.normal.titleTextAttributes = [.font: small]
+            layout.selected.titleTextAttributes = [.font: smallSelected]
+        }
+        tabBar.standardAppearance = appearance
+        tabBar.scrollEdgeAppearance = appearance
+    }
+
+    /// Narrows the system's own glass capsule to `capsuleWidthFraction` of
+    /// the screen, at its native height, so it reads as a compact floating
+    /// capsule (about 4.5:1) instead of a strip across the bottom edge.
+    ///
+    /// The system owns the bar's frame (full width) and sizes the capsule
+    /// from the bar's bounds, ignoring layout margins and item positioning.
+    /// A horizontal scale on the bar makes UIKit give it proportionally
+    /// narrower bounds for that same frame, so the capsule is laid out
+    /// narrow by the system itself; the inverse scale on the bar's sublayers
+    /// then draws it undistorted. Icons, the selection capsule, the glass and
+    /// the height are all the system's, and the Mini Player accessory, a
+    /// sibling of the bar, keeps its own width.
+    private func applyCapsuleWidth(to tabBar: UITabBar) {
+        let available = tabBar.superview?.bounds.width ?? 0
+        let capsule = tabBar.subviews.map(\.frame.width).max() ?? 0
+        guard traitCollection.horizontalSizeClass == .compact, available > 1, capsule > 1 else {
+            if !tabBar.transform.isIdentity {
+                tabBar.transform = .identity
+                tabBar.layer.sublayerTransform = CATransform3DIdentity
+                tabBar.bounds.size.width = available
+            }
+            return
+        }
+        // The system's inset on each side of the capsule, measured from the
+        // live layout rather than assumed.
+        let inset = max(0, (tabBar.bounds.width - capsule) / 2)
+        let narrowed = available * Self.capsuleWidthFraction + inset * 2
+        guard narrowed < available else { return }
+        let scale = available / narrowed
+        if abs(tabBar.transform.a - scale) > 0.001 {
+            tabBar.transform = CGAffineTransform(scaleX: scale, y: 1)
+            tabBar.layer.sublayerTransform = CATransform3DMakeScale(1 / scale, 1, 1)
+        }
+        // The same bounds the system derives when it next sets the bar's
+        // frame; setting them here means the capsule does not wait for that.
+        if abs(tabBar.bounds.width - narrowed) > 0.5 {
+            tabBar.bounds.size.width = narrowed
+            tabBar.setNeedsLayout()
         }
     }
 
@@ -434,6 +508,7 @@ private struct FloatingMiniPlayer: View {
     @ScaledMetric(relativeTo: .body) private var accessoryHeight: CGFloat = 58
     let openPlayer: () -> Void
     let openRadio: (RadioStation) -> Void
+    var isHidden = false
 
     private var isVisible: Bool {
         radio.station != nil || status.currentId != nil
@@ -445,24 +520,30 @@ private struct FloatingMiniPlayer: View {
                 RadioMiniPlayer(station: station) {
                     openRadio(station)
                 }
-                .liquidGlass(in: Capsule(style: .continuous))
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             } else if status.currentId != nil {
                 MiniPlayer(open: openPlayer)
-                    .liquidGlass(in: Capsule(style: .continuous))
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: isVisible)
-        .frame(maxWidth: 480)
         .frame(maxWidth: .infinity)
+        // A compact floating strip: the accessory content no longer stretches
+        // to the screen edges, which is what made the row read as a large
+        // transparent rectangle rather than a control.
+        .padding(.horizontal, MiniPlayerMetrics.horizontalMargin)
+        .opacity(isHidden ? 0 : 1)
+        .allowsHitTesting(!isHidden)
+        // The tab bar's bottom accessory already draws its own glass pill, so
+        // the row fills it edge to edge. A second glass capsule inside it (plus
+        // a 480 pt width cap, horizontal padding and a clip) is what put a
+        // smaller rounded end inside the system one and flattened the pill at
+        // both ends.
+        //
         // A fixed-height strip that sits directly on top of the tab bar.
-        // Without it the capsule grows with Dynamic Type and its glass merges
-        // into the tab bar, hiding Home/Search/Library underneath the player.
-        .frame(height: min(accessoryHeight, 72))
-        .padding(.horizontal, AppSpacing.xxs)
-        .padding(.bottom, 2)
-        .clipped()
+        // Without it the row grows with Dynamic Type and covers
+        // Home/Search/Library underneath the player.
+        .frame(height: min(accessoryHeight, 56))
     }
 }
 
@@ -487,10 +568,21 @@ private struct NowPlayingActivityBridge: View {
 }
 
 struct MiniPlayer: View {
+    /// The row in the tab bar accessory is the live one. The player's
+    /// transition draws the same row inside its contracting surface; there the
+    /// artwork slot stays empty, because the player's own artwork is travelling
+    /// into it — unless the player has no artwork on screen (Lyrics, Queue).
+    enum Role {
+        case live
+        case transitionRow
+        case transitionRowWithArtwork
+    }
+
     @EnvironmentObject private var player: Player
     @EnvironmentObject private var library: Library
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let open: () -> Void
+    var role: Role = .live
 
     @State private var dragOffset: CGFloat = 0
     @State private var slideEdge: Edge = .trailing
@@ -502,8 +594,16 @@ struct MiniPlayer: View {
                 HStack(spacing: AppSpacing.sm) {
                     ZStack(alignment: .leading) {
                         HStack(spacing: AppSpacing.sm) {
-                            Artwork(url: song.thumbnailUrl, size: Art.row, corner: 9)
-                                .frame(width: 38, height: 38)
+                            Artwork(url: song.thumbnailUrl, size: Art.row, corner: MiniPlayerMetrics.artworkCorner)
+                                .frame(width: MiniPlayerMetrics.artworkSide, height: MiniPlayerMetrics.artworkSide)
+                                .clipShape(RoundedRectangle(cornerRadius: MiniPlayerMetrics.artworkCorner, style: .continuous))
+                                .opacity(role == .transitionRow ? 0 : 1)
+                                // The artwork the player lands on is this one:
+                                // its own frame is the transition's target.
+                                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                                    if role == .live { PlayerTransitionCoordinator.shared.miniArtworkFrame = frame }
+                                }
+                                .padding(.leading, MiniPlayerMetrics.leadingInset)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(song.title)
@@ -539,23 +639,36 @@ struct MiniPlayer: View {
                         playPauseButton
                     }
                 }
-                .padding(.leading, 8)
-                .padding(.trailing, 12)
-                .padding(.vertical, 8)
-                .frame(minHeight: 54)
+                // Symmetric insets: the row fills the accessory pill, so the
+                // artwork and the trailing button sit the same distance from
+                // each curved end.
+                .padding(.trailing, 10)
+                .padding(.vertical, 7)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 ProgressReader { progress in
                     GeometryReader { geo in
                         Rectangle()
                             .fill(Color.white)
-                            .frame(width: max(0, geo.size.width * CGFloat(progress.fraction)), height: 2.5, alignment: .leading)
+                            .frame(width: max(0, geo.size.width * CGFloat(progress.fraction)), height: 2, alignment: .leading)
                     }
-                    .frame(height: 2.5)
+                    .frame(height: 2)
                     .accessibilityHidden(true)
                 }
             }
             .clipShape(Capsule(style: .continuous))
             .contentShape(Capsule(style: .continuous))
+            // The player's collapse target is this row's own rectangle, so the
+            // hand-off at the end of the gesture is exact on every display.
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                if role == .live { PlayerTransitionCoordinator.shared.miniFrame = frame }
+            }
+            // The expanded artwork is ready before the row is tapped, so the
+            // artwork that grows out of the row never shows a placeholder.
+            .task(id: song.thumbnailUrl) {
+                guard role == .live, let url = song.thumbnailUrl.artworkAt(Art.player) else { return }
+                _ = await ArtworkImageCache.shared.image(for: url, maxPixelSize: Art.player)
+            }
             .animation(reduceMotion ? nil : .snappy(duration: 0.3, extraBounce: 0.04), value: song.videoId)
             .onChange(of: song.videoId) { _, _ in
                 dragOffset = 0
@@ -749,251 +862,5 @@ private extension UIResponder {
 
     @objc private func captureFirstResponder() {
         UIResponder.currentResponder = self
-    }
-}
-
-@Observable
-@MainActor
-final class PlayerDismissalCoordinator {
-    var translation: CGFloat = 0
-    var containerHeight: CGFloat = 0
-    @ObservationIgnored private var isDismissing = false
-    @ObservationIgnored private var dismissalGeneration = 0
-    @ObservationIgnored private weak var host: PlayerCoverHostController?
-
-    func attachHost(_ host: PlayerCoverHostController?) {
-        self.host = host
-    }
-
-    func updateDrag(_ translation: CGFloat) {
-        guard !isDismissing else { return }
-        self.translation = translation
-    }
-
-    func cancelDrag() {
-        guard !isDismissing else { return }
-        withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
-            translation = 0
-        }
-    }
-
-    func requestCoordinatedDismiss() {
-        guard !isDismissing else { return }
-        isDismissing = true
-        dismissalGeneration += 1
-        let generation = dismissalGeneration
-        let distance = containerHeight > 0 ? containerHeight : 1600
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.9), completionCriteria: .logicallyComplete) {
-            translation = distance
-        } completion: {
-            self.completeDismissal(generation: generation)
-        }
-        Task {
-            try? await Task.sleep(for: .milliseconds(900))
-            self.completeDismissal(generation: generation)
-        }
-    }
-
-    func resetForPresentation() {
-        dismissalGeneration += 1
-        isDismissing = false
-        translation = 0
-    }
-
-    private func completeDismissal(generation: Int) {
-        guard generation == dismissalGeneration, isDismissing else { return }
-        isDismissing = false
-        host?.finishCoordinatedDismiss()
-    }
-}
-
-private struct PlayerCoverBridge: UIViewControllerRepresentable {
-    @Binding var presentation: PlayerCover?
-    var pairingPresentation: Binding<RootSheet?>
-    var dismissal: PlayerDismissalCoordinator
-    var sheetContent: (RootSheet) -> AnyView
-
-    func makeUIViewController(context: Context) -> PlayerCoverHostController {
-        PlayerCoverHostController(
-            dismissal: dismissal,
-            pairingPresentation: pairingPresentation,
-            sheetContent: sheetContent
-        )
-    }
-
-    func updateUIViewController(_ host: PlayerCoverHostController, context: Context) {
-        host.presentationBinding = $presentation
-        dismissal.attachHost(host)
-        if let presentation {
-            host.presentPlayer(initialPane: presentation == .lyrics ? .lyrics : .cover)
-        } else if host.presentedViewController != nil {
-            let animated = !host.dismissWithoutAnimation
-            host.dismissWithoutAnimation = false
-            host.dismissPlayer(animated: animated)
-        }
-    }
-}
-
-private final class PlayerCoverHostController: UIViewController, UIViewControllerTransitioningDelegate {
-    private let dismissal: PlayerDismissalCoordinator
-    private let pairingPresentation: Binding<RootSheet?>
-    private let sheetContent: (RootSheet) -> AnyView
-    private var hosting: UIHostingController<AnyView>?
-    var presentationBinding: Binding<PlayerCover?>?
-    var dismissWithoutAnimation = false
-
-    init(
-        dismissal: PlayerDismissalCoordinator,
-        pairingPresentation: Binding<RootSheet?>,
-        sheetContent: @escaping (RootSheet) -> AnyView
-    ) {
-        self.dismissal = dismissal
-        self.pairingPresentation = pairingPresentation
-        self.sheetContent = sheetContent
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func presentPlayer(initialPane: PlayerView.Pane) {
-        guard presentedViewController == nil else { return }
-        dismissal.resetForPresentation()
-        let player = PlayerView(initialPane: initialPane, dismissal: dismissal)
-            .sheet(item: pairingPresentation) { sheet in sheetContent(sheet) }
-            .shuffleModeSheet()
-        let hosting = UIHostingController(rootView: AnyView(player))
-        hosting.view.backgroundColor = .clear
-        hosting.modalPresentationStyle = .custom
-        hosting.transitioningDelegate = self
-        self.hosting = hosting
-        present(hosting, animated: true)
-    }
-
-    func dismissPlayer(animated: Bool) {
-        guard presentedViewController != nil else { return }
-        let dismissed = hosting
-        dismiss(animated: animated) { [weak self] in
-            if self?.hosting === dismissed { self?.hosting = nil }
-        }
-    }
-
-    func finishCoordinatedDismiss() {
-        dismissWithoutAnimation = true
-        presentationBinding?.wrappedValue = nil
-    }
-
-    func presentationController(forPresented presented: UIViewController, presenting: UIViewController?, source: UIViewController) -> UIPresentationController? {
-        PlayerPresentationController(presentedViewController: presented, presenting: presenting)
-    }
-
-    func animationController(forPresented presented: UIViewController, presenting: UIViewController, source: UIViewController) -> UIViewControllerAnimatedTransitioning? {
-        PlayerCoverAnimator(isPresenting: true)
-    }
-
-    func animationController(forDismissed dismissed: UIViewController) -> UIViewControllerAnimatedTransitioning? {
-        PlayerCoverAnimator(isPresenting: false)
-    }
-}
-
-private final class PlayerPresentationController: UIPresentationController {
-    override var shouldRemovePresentersView: Bool { false }
-
-    override var frameOfPresentedViewInContainerView: CGRect {
-        containerView?.bounds ?? .zero
-    }
-
-    override func presentationTransitionWillBegin() {
-        super.presentationTransitionWillBegin()
-        presentedView?.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-    }
-
-    override func containerViewDidLayoutSubviews() {
-        super.containerViewDidLayoutSubviews()
-        guard presentedViewController.transitionCoordinator == nil else { return }
-        presentedView?.frame = frameOfPresentedViewInContainerView
-    }
-}
-
-private final class PlayerCoverAnimator: NSObject, UIViewControllerAnimatedTransitioning {
-    private let isPresenting: Bool
-
-    init(isPresenting: Bool) {
-        self.isPresenting = isPresenting
-    }
-
-    func transitionDuration(using transitionContext: UIViewControllerContextTransitioning?) -> TimeInterval {
-        UIAccessibility.isReduceMotion ? 0.22 : 0.45
-    }
-
-    func animateTransition(using transitionContext: UIViewControllerContextTransitioning) {
-        if isPresenting {
-            present(using: transitionContext)
-        } else {
-            dismiss(using: transitionContext)
-        }
-    }
-
-    private func present(using transitionContext: UIViewControllerContextTransitioning) {
-        guard let toView = transitionContext.view(forKey: .to),
-              let toViewController = transitionContext.viewController(forKey: .to) else {
-            transitionContext.completeTransition(false)
-            return
-        }
-        let container = transitionContext.containerView
-        let finalFrame = transitionContext.finalFrame(for: toViewController)
-        container.addSubview(toView)
-        toView.frame = finalFrame
-        if UIAccessibility.isReduceMotion {
-            toView.alpha = 0
-            let animator = UIViewPropertyAnimator(duration: transitionDuration(using: transitionContext), curve: .easeOut) {
-                toView.alpha = 1
-            }
-            animator.addCompletion { _ in
-                transitionContext.completeTransition(!transitionContext.transitionWasCancelled)
-            }
-            animator.startAnimation()
-            return
-        }
-        toView.transform = CGAffineTransform(translationX: 0, y: finalFrame.height)
-        toView.layer.cornerRadius = 28
-        toView.clipsToBounds = true
-        let animator = UIViewPropertyAnimator(duration: transitionDuration(using: transitionContext), dampingRatio: 0.88) {
-            toView.transform = .identity
-            toView.layer.cornerRadius = 0
-        }
-        animator.addCompletion { _ in
-            toView.clipsToBounds = false
-            transitionContext.completeTransition(!transitionContext.transitionWasCancelled)
-        }
-        animator.startAnimation()
-    }
-
-    private func dismiss(using transitionContext: UIViewControllerContextTransitioning) {
-        guard let fromView = transitionContext.view(forKey: .from) else {
-            transitionContext.completeTransition(false)
-            return
-        }
-        let container = transitionContext.containerView
-        if UIAccessibility.isReduceMotion {
-            let animator = UIViewPropertyAnimator(duration: transitionDuration(using: transitionContext), curve: .easeOut) {
-                fromView.alpha = 0
-            }
-            animator.addCompletion { _ in
-                transitionContext.completeTransition(!transitionContext.transitionWasCancelled)
-            }
-            animator.startAnimation()
-            return
-        }
-        fromView.clipsToBounds = true
-        let animator = UIViewPropertyAnimator(duration: transitionDuration(using: transitionContext), dampingRatio: 0.88) {
-            fromView.transform = CGAffineTransform(translationX: 0, y: container.bounds.height).scaledBy(x: 0.94, y: 0.94)
-            fromView.layer.cornerRadius = 28
-        }
-        animator.addCompletion { _ in
-            transitionContext.completeTransition(!transitionContext.transitionWasCancelled)
-        }
-        animator.startAnimation()
     }
 }

@@ -40,14 +40,36 @@
   containers and to sheets and covers presented from those roots. A new scrolling screen inside a `RoutedStack` needs nothing;
   a screen presented in its own window or UIKit host applies the modifier to its scrolling container. Bottom edge effects are
   left to the system.
-- The player has one options menu (header ellipsis: sleep, speed, song actions). Its arrangement is flat:
-  header (close, playback source, ellipsis), the artwork, the primary artist credit in large type, the title row
-  (explicit badge, artists, dislike/like), then the playback dock — a flat seek bar with elapsed/remaining time,
-  the transport row, and a bottom row of Lyrics / **DJ** / Queue, evenly spaced. The bottom row switches panes;
-  AirPlay ("Speakers & AirPlay" opens the route picker), Volume, Music Haptics and Track Info live in the options
-  menu. The DJ starts a session when off, opens the DJ controls when on and shows the real speaking indicator. A
-  live DJ chip under the title opens the same controls. Tapping any lyric line seeks to it (and starts playback when
-  paused); the lyrics pane keeps the thumbnail header, the floating translate control and the compact Sing controls.
+- Now Playing is not a sheet or cover: `PlayerPresentationHost` (`Views/PlayerPresentation.swift`) is a root overlay, so
+  the app keeps rendering underneath. `PlayerTransitionCoordinator.shared` owns the one `progress` value (0 = full
+  screen, 1 = Mini Player); the drag writes it directly, taps and releases spring it, and the player is removed only in
+  the close animation's completion. Every frame, radius and opacity comes from `PlayerCollapseGeometry` (OpenTuneCore,
+  tested per intermediate stage) — change a curve there, never with a local animation. `PlayerCollapseSurface` is
+  `Animatable` on `progress`, so animated and dragged paths are identical. The artwork tile is the shared element
+  (`playerCollapsingArtwork`: one view, scaled and moved into the frame the live `MiniPlayer` reports); layers fade
+  through `playerCollapseFade(_:)`; drags attach with `playerDismissalDrag()` (header, artwork, title row — never the
+  dock or a scrolling pane). Don't read `progress` in `RootView` or `PlayerView` bodies.
+- The player header's centre title is the playback source, never the song: every `player.play(_:from:source:)` and
+  `ShuffleModePresenter.activate(…source:)` call passes a `PlaybackSource` (`.route` / `.library` when there is a page
+  to return to, `.named(_:icon:)` otherwise — "Recently Played", "Top Tracks", the artist, the playlist). The title is
+  saved with the session; with no source the header reads "Now Playing". New play call sites must pass one.
+- AutoMix (formerly Transition Studio; type names keep `Transition…`) animates the artwork only while
+  `Player.activeTransitionPlan` is non-nil: pull-back and dim, `AutoMixBadge`, spring forward on handover.
+- The player has one options menu (header ellipsis: DJ, sleep, speed, song actions). Its arrangement is flat:
+  header (close, playback source, ellipsis), the artwork, the line being sung, the title row (explicit badge, artists,
+  like check), then the playback dock — a flat seek bar with elapsed/remaining time, the transport row, and a bottom
+  row of Lyrics / AirPlay / Queue, evenly spaced. The bottom row switches panes; AirPlay opens `MediaOutputView` (every
+  output the audio session reports with its check, whether the system detects other devices, the device volume, and the
+  session's real format and channel count). It has no song actions. Switching output is always iOS's (the system
+  picker); the sheet only adds the receivers it can hear over Bonjour (`_airplay._tcp`, hence `NSBonjourServices` and the
+  local-network usage string in `project.yml`). The title's like check likes the song on the first tap and opens Add to
+  Playlist ("Add this Song to:") on the second, so un-liking lives only in the options menu. The DJ, Volume, Music
+  Haptics and Track Info live in the options menu. A live DJ chip under the title opens
+  the DJ controls, which show the real speaking indicator. Tapping any lyric line seeks to it (and starts playback when
+  paused); the lyrics pane keeps the floating translate control and the compact Sing controls, and after three idle
+  seconds fades its header, the translate/Sing controls and the whole dock away, leaving the words over the artwork
+  wash until a tap or a scroll brings them back. A changed line rises in from below under the artwork and springs into
+  place in the lyrics pane — deliberately two different animations.
 - The DJ is a library entry as well as a player control: `DJLibraryCard` sits at the top of the Library's
   Playlists tab (only while the search field is empty), reads like a playlist card, turns the session on with
   one tap, and — once on — keeps "Change It Up" (`DJSession.regenerate()`, a new direction and queue) and
@@ -118,13 +140,22 @@
 
 - The accent lives in `AccentStore` (`@Observable`); `AppTheme.accent` / `textAccent` read it, so any view body that
   uses them updates as soon as `AccentStore.shared.select(_:)` runs. Don't cache the accent in a stored property.
+- Appearance → Accent Color → **Match Songs Color** (`AccentStore.setMatchSongColor`) hands the accent to
+  `SongColorAccent`, which resolves the playing song's artwork colour through `ArtworkColorExtractor` and replaces it on
+  every track change. Choosing a swatch or a custom colour turns the match off; the artwork colour is lifted to stay a
+  readable control tint rather than used raw.
 - Appearance → Tab Bar → "Show Tab Labels" persists `AppearanceStore.showTabLabelsKey` (default on) and is applied by
   `OpenTuneTabLabel` in `RootView` as a `TabView` label: titles on draws `Label`, titles off draws only the icon and keeps
-  the destination's accessibility label. The tab bar stays the system one.
-- Now Playing has no colour palette and no artwork wash: `NowPlayingBackdrop` is a dark neutral surface with a soft top
-  light and a legibility scrim, and only a genuine motion artwork plays behind it, dimmed under that scrim. Never draw the
-  cover (blurred or full size) behind the player, and never reintroduce dominant-colour/MeshGradient backgrounds or use the
-  accent as the background.
+  the destination's accessibility label. The tab bar stays the system one. Its capsule is 68% of the screen width at the
+  system height (`TabBarTitleController.applyCapsuleWidth`): the system ignores `itemPositioning` and layout margins and
+  sizes the capsule from the bar's bounds, so a horizontal `transform` narrows the bounds and the inverse
+  `sublayerTransform` draws it undistorted. The Mini Player accessory is a sibling and stays wider.
+- Now Playing is tinted by its own artwork: `NowPlayingBackdrop` blurs and enlarges a small copy of the cover
+  (`NowPlayingWashCache`) so the screen takes its colours with a ghost of its shapes, under a graduated scrim. The
+  background is colour only — animated artwork belongs to the artwork tile (`MotionArtworkView`), where a genuine clip
+  replaces the still outright and the still is drawn only while motion artwork is off, absent or paused away. Never
+  reintroduce dominant-colour/MeshGradient backgrounds, put a video back behind the player, use the accent as the
+  background, or draw the cover itself at readable size behind the interface.
 
 ## OpenTune Transfer
 
@@ -232,11 +263,14 @@
 
 - `MotionArtworkManager` resolves user-supplied loops (`Application Support/OpenTune/MotionArtwork/`), embedded
   video in imported files, and album animation published on the Apple Music album page (`MotionArtworkRemoteProvider`).
-  MusicKit exposes no public motion-artwork property in the current SDK. The remote provider reads the album page's
-  `amp-ambient-video`/`squareVideoArtwork` record for its public `mvod.itunes.apple.com` HLS playlist, picks the largest
-  square H.264 variant within `maximumRenderSide`, and downloads the whole fragmented MP4 (the playlist addresses one file
-  by byte ranges). The page is fetched with a browser user agent, and discovery reports found / absent / failed separately,
-  so a page that could not be read is never written to the negative cache and is retried on the next lookup. It must never fetch only the `#EXT-X-MAP` init segment — that has no frames — and
+  MusicKit exposes no public motion-artwork property in the current SDK. `MotionArtworkRemoteProvider` resolves it through
+  the Apple Music catalog API (`amp-api.music.apple.com`, anonymous web bearer token read from the web player's own assets),
+  inspecting every returned album, song and `songs[].relationships.albums.data` record for an `editorialVideo` HLS URL
+  instead of stopping at the first match without one, and falls back to the album page markup only when the token cannot be
+  read. Both renditions are supported: `prefersTall` asks for the 3:4 clip and 1:1 is the artwork-tile default,
+  variant parsing accepts any aspect ratio, and the whole fragmented MP4 is downloaded at once (the playlist addresses one
+  file by byte ranges). Cache identities are keyed `v2:<rendition>:…`, and discovery reports found / absent / transport
+  failure separately, so only a confirmed absence is written to the negative cache. It must never fetch only the `#EXT-X-MAP` init segment — that has no frames — and
   `MotionArtworkProcessor.isMotionVideo` gates every asset before it is stored or presented, so a still is never reported
   as animated artwork. A page without an animation, or a transport failure, is not the same thing: failures are never
   written to the negative cache. `MotionArtworkView` pauses when covered (`.motionArtworkCovered`), for Reduce Motion, Low Power

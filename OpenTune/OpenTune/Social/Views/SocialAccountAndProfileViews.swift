@@ -242,7 +242,13 @@ struct SocialAccountView: View {
                 }
                 statusMessage = "Profile updated."
             } catch {
-                errorMessage = SocialErrorMessage.localized(error)
+                // The edit is already persisted locally: report the sync state
+                // instead of an error, and never restore the previous values.
+                if ecosystem.profileService.hasPendingLocalEdit {
+                    statusMessage = "Saved on this device. We'll sync it when the connection is back."
+                } else {
+                    errorMessage = SocialErrorMessage.localized(error)
+                }
             }
         }
     }
@@ -259,7 +265,11 @@ struct SocialAccountView: View {
                 editUsername = reserved
                 statusMessage = "Username @\(reserved) reserved."
             } catch {
-                errorMessage = SocialErrorMessage.localized(error)
+                if ecosystem.profileService.hasPendingLocalEdit {
+                    statusMessage = "Saved on this device. We'll sync it when the connection is back."
+                } else {
+                    errorMessage = SocialErrorMessage.localized(error)
+                }
             }
         }
     }

@@ -431,6 +431,22 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         return await task.value
     }
 
+    /// The listener asked for this translation by hand. It starts
+    /// immediately on the caller's task: it does not wait in the preparation
+    /// queue, does not yield to background-work policy, and does not depend
+    /// on automatic translation being switched on. Observers are always
+    /// notified, so the lyrics view picks up the result (or its absence).
+    public func translateNow(_ lyrics: Lyrics, for song: Song, target: Locale.Language? = nil) async -> TranslatedLyrics? {
+        let target = target ?? effectiveTargetLanguage()
+        var result = await cachedTranslation(for: song, target: target)
+        if result == nil {
+            await lyricsCache.set(lyrics, for: song.videoId)
+            result = await performTranslation(song: song, lyrics: lyrics, target: target)
+        }
+        postUpdate(recordingId: song.videoId, source: nil, target: target)
+        return result
+    }
+
     public func requestTranslation(
         for song: Song,
         lyrics: Lyrics,
@@ -1126,6 +1142,23 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             }
         }
         return status
+    }
+
+    /// Whether a translation of these lyrics can actually be put on screen:
+    /// one is already stored, or the lyrics are in another language than the
+    /// target and the current engine supports that pair on this device.
+    /// Lyrics already in the target language, an unsupported pair and missing
+    /// on-device assets all answer `false`.
+    public func canDisplayTranslation(of lyrics: Lyrics, for song: Song, target: Locale.Language) async -> Bool {
+        let source = languageDetector.dominantLanguage(for: Self.detectionSample(from: lyrics))
+        if let source, source.minimalIdentifier == target.minimalIdentifier { return false }
+        if await cachedTranslation(for: song, target: target) != nil { return true }
+        let sample = lyrics.lineTexts
+            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            .prefix(8)
+            .joined(separator: "\n")
+        guard !sample.isEmpty else { return false }
+        return await availability(for: source, target: target, sample: sample) == .supported
     }
 
     public func cachedTranslation(for song: Song, target: Locale.Language) async -> TranslatedLyrics? {

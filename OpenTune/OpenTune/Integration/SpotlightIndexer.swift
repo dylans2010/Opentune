@@ -206,7 +206,7 @@ final class SpotlightIndexer {
         switch target {
         case .song(let videoId):
             if let song = findSong(videoId: videoId, in: library) {
-                player.play([song])
+                player.play([song], source: .named(String(localized: "Spotlight"), icon: "magnifyingglass"))
                 NotificationCenter.default.post(name: .openTuneShowNowPlaying, object: nil)
                 return true
             }
@@ -215,7 +215,7 @@ final class SpotlightIndexer {
         case .playlist(let id):
             guard let playlist = library.playlist(id) else { return false }
             if !playlist.songs.isEmpty {
-                player.play(playlist.songs)
+                player.play(playlist.songs, source: .route(title: playlist.name, icon: "music.note.list", route: .playlist(id: playlist.id)))
                 NotificationCenter.default.post(name: .openTuneShowNowPlaying, object: nil)
             } else {
                 NotificationCenter.default.post(

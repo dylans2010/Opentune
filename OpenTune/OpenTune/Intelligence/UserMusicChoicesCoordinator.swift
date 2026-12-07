@@ -214,9 +214,9 @@ struct UserMusicChoicesShelfView: View {
                 Haptics.selection()
                 let songs = sectionSongs
                 if let songIndex = songs.firstIndex(where: { $0.videoId == song.videoId }) {
-                    player.play(songs, from: songIndex)
+                    player.play(songs, from: songIndex, source: .named(section.title))
                 } else {
-                    player.play([song])
+                    player.play([song], source: .named(section.title))
                 }
             } label: {
                 MediaCard(
@@ -229,7 +229,7 @@ struct UserMusicChoicesShelfView: View {
             .buttonStyle(.plain)
             .contextMenu {
                 Button {
-                    player.play([song])
+                    player.play([song], source: .named(section.title))
                 } label: {
                     Label("Play", systemImage: "play.fill")
                 }
@@ -290,12 +290,12 @@ struct UserMusicChoicesShelfView: View {
             .contextMenu {
                 if !collection.songs.isEmpty {
                     Button {
-                        player.play(collection.songs)
+                        player.play(collection.songs, source: .named(collection.title))
                     } label: {
                         Label("Play Collection", systemImage: "play.fill")
                     }
                     Button {
-                        ShuffleModePresenter.shared.activate(for: player, songs: collection.songs)
+                        ShuffleModePresenter.shared.activate(for: player, songs: collection.songs, source: .named(collection.title))
                     } label: {
                         Label("Shuffle Collection", systemImage: "shuffle")
                     }

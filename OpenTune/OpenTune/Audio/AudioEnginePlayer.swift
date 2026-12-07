@@ -263,6 +263,14 @@ final class AudioEnginePlayer {
                 onPlaybackStateChanged?(false)
                 return
             }
+            // Resuming into a freshly started engine: re-arm the segment from
+            // the paused frame, because buffers scheduled before the engine
+            // paused are not guaranteed to survive the restart and the node
+            // would then play from a stale position (the "cut off for a
+            // second" gap) before settling.
+            generation &+= 1
+            stopPlaybackNodes()
+            schedule(fromFrame: seekFrameOffset)
         }
         playPlaybackNodes()
         isPlaying = engine.isRunning

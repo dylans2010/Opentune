@@ -660,7 +660,7 @@ struct SocialConversationView: View {
         if let track = attachment.track {
             Button {
                 Haptics.impact(.light)
-                player.play([track.toSong()])
+                player.play([track.toSong()], source: .named(String(localized: "Messages"), icon: "bubble.left.and.bubble.right"))
             } label: {
                 HStack(spacing: AppSpacing.sm) {
                     Artwork(url: track.artworkURL?.absoluteString, size: Art.row)

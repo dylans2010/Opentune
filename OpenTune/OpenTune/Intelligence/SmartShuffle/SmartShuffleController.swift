@@ -251,7 +251,7 @@ final class SmartShuffleController: ObservableObject {
         switch player.playbackSource {
         case .dj:
             source = .mix
-        case let .route(title, _, _):
+        case let .route(title, _, _), let .label(title, _):
             source = Self.source(fromTitle: title)
         case let .library(title, _, destination):
             source = Self.source(fromTitle: title, destination: destination)

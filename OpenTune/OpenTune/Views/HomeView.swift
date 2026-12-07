@@ -39,6 +39,8 @@ struct HomeView: View {
     @State private var showingAllRecentlyPlayed = false
 
     @State private var recentlyPlayedEntries: [RecentlyPlayedEntry] = []
+    /// Sections planned by RecommendationKit and filled from real data.
+    @State private var feedShelves: [HomeFeedShelf] = []
     @State private var heavyRotationSongs: [Song] = []
     @State private var topTrackItems: [ShelfItem] = []
     @State private var recommendedItems: [ShelfItem] = []
@@ -86,7 +88,46 @@ struct HomeView: View {
             .filter { !shownPredictiveVideoIds.contains($0.videoId) }
         topTrackItems = items(for: heavyRotationSongs)
         recommendedItems = items(for: homeRecommendations)
+        rebuildFeedShelves()
     }
+
+    /// Runs the section catalog against the library, the listening history and
+    /// the catalogue already fetched for Home. Every section is real data: the
+    /// resolver drops any section it cannot fill from the minimum upward.
+    private func rebuildFeedShelves() {
+        guard personalizationEnabled else {
+            if !feedShelves.isEmpty { feedShelves = [] }
+            return
+        }
+        // Only what the predictive carousel and Frequent grid already showed
+        // is excluded: those are the two surfaces directly above the feed.
+        // Everything else is fair game, so catalogue-led sections such as New
+        // Releases For You can still be filled.
+        let inputs = HomeFeedInputs(
+            liked: library.liked,
+            recent: library.recent,
+            history: library.history,
+            playlists: library.playlists,
+            downloads: library.downloads,
+            savedArtists: library.savedArtists,
+            recommendations: homeRecommendations,
+            remoteShelves: shelves,
+            excludedVideoIds: shownPredictiveVideoIds
+        )
+        let next = HomeFeedSectionResolver.shelves(from: inputs, limit: feedSectionLimit)
+        if next != feedShelves {
+            feedShelves = next
+            #if DEBUG
+            let summary = next.map { "\($0.title)[\($0.items.count)]" }.joined(separator: " | ")
+            NSLog("[OpenTuneFeed] %d sections: %@", next.count, summary)
+            #endif
+        }
+    }
+
+    /// How many recommendation shelves Home features at once. The catalog holds
+    /// over a hundred sections; this is how many fit before the feed becomes
+    /// endless.
+    private let feedSectionLimit = 24
 
     private static func topTracks(from history: [PlayRecord]) -> [Song] {
         let cutoff = Date().addingTimeInterval(-14 * 86_400)
@@ -141,7 +182,7 @@ struct HomeView: View {
                     ShelfItemSection(title: "Top Tracks", items: topTrackItems, seeAll: {
                         selectedShelf = ShelfSelection(title: "Top Tracks", items: topTrackItems, songs: heavyRotationSongs)
                     }) { item in
-                        open(item, in: topTrackItems, songs: heavyRotationSongs)
+                        open(item, in: topTrackItems, songs: heavyRotationSongs, sourceTitle: String(localized: "Top Tracks"))
                     }
                 }
 
@@ -149,7 +190,21 @@ struct HomeView: View {
                     ShelfItemSection(title: "Recommended For You", items: recommendedItems, seeAll: {
                         selectedShelf = ShelfSelection(title: "Recommended For You", items: recommendedItems, songs: homeRecommendations)
                     }) { item in
-                        open(item, in: recommendedItems, songs: homeRecommendations)
+                        open(item, in: recommendedItems, songs: homeRecommendations, sourceTitle: String(localized: "Recommended For You"))
+                    }
+                }
+
+                if personalizationEnabled {
+                    ForEach(feedShelves) { shelf in
+                        ShelfItemSection(title: shelf.title, strapline: shelf.strapline, items: shelf.items, seeAll: {
+                            selectedShelf = ShelfSelection(
+                                title: shelf.title,
+                                items: shelf.items,
+                                songs: shelf.items.compactMap(\.song)
+                            )
+                        }) { item in
+                            openFeed(item, in: shelf)
+                        }
                     }
                 }
 
@@ -157,7 +212,7 @@ struct HomeView: View {
                     ShelfItemSection(title: s.title, strapline: s.strapline, items: s.items, seeAll: {
                         selectedShelf = ShelfSelection(title: s.title, items: s.items, songs: nil)
                     }) { item in
-                        open(item, in: s.items, songs: nil)
+                        open(item, in: s.items, songs: nil, sourceTitle: s.title)
                     }
                 }
 
@@ -231,7 +286,7 @@ struct HomeView: View {
             .padding(.vertical)
             .sheet(item: $selectedShelf) { selection in
                 ShelfFullListView(title: selection.title, items: selection.items) { item in
-                    open(item, in: selection.items, songs: selection.songs)
+                    open(item, in: selection.items, songs: selection.songs, sourceTitle: selection.title)
                 }
             }
         }
@@ -317,6 +372,8 @@ struct HomeView: View {
             Task { await refreshPredictions() }
         }
         .onChange(of: library.recent) { recomputeLocalShelves() }
+        .onChange(of: shelves) { rebuildFeedShelves() }
+        .onChange(of: personalizationEnabled) { rebuildFeedShelves() }
         .onChange(of: library.recommendedSongs) {
             recomputeLocalShelves()
             Task { await refreshPredictions() }
@@ -395,14 +452,29 @@ struct HomeView: View {
         }
     }
 
-    private func open(_ item: ShelfItem, in items: [ShelfItem], songs: [Song]?) {
+    private func openFeed(_ item: ShelfItem, in shelf: HomeFeedShelf) {
+        if let browseId = item.browseId, browseId.hasPrefix(playlistTilePrefix) {
+            openRoute?(.playlist(id: String(browseId.dropFirst(playlistTilePrefix.count))))
+            return
+        }
+        let songs = shelf.items.compactMap(\.song)
+        open(item, in: shelf.items, songs: songs.isEmpty ? nil : songs, sourceTitle: shelf.title)
+    }
+
+    /// Songs started from a Home card are attributed to what the card is; a
+    /// single song has no collection of its own, so it is attributed to Home.
+    private func homeSource(for target: HomeCardTarget) -> PlaybackSource {
+        .named(target.kind == .song ? String(localized: "Home") : target.title, icon: "house.fill")
+    }
+
+    private func open(_ item: ShelfItem, in items: [ShelfItem], songs: [Song]?, sourceTitle: String? = nil) {
         if let browseId = item.browseId {
             openRoute?(.of(browseId: browseId, title: item.title))
         } else if let songs, let i = songs.firstIndex(where: { $0.videoId == item.videoId }) {
             recordKitHomeSelection(songs[i])
-            player.play(songs, from: i)
+            player.play(songs, from: i, source: .named(sourceTitle ?? String(localized: "Home"), icon: "house.fill"))
         } else if let song = item.song {
-            player.play([song])
+            player.play([song], source: .named(sourceTitle ?? String(localized: "Home"), icon: "house.fill"))
         }
     }
 
@@ -602,7 +674,7 @@ struct HomeView: View {
         }
         switch target.kind {
         case .song:
-            if let song = target.songs.first { player.play([song]) }
+            if let song = target.songs.first { player.play([song], source: homeSource(for: target)) }
         case .album:
             if let browseId = target.browseId {
                 openRoute?(.collection(browseId: browseId, title: target.title))
@@ -619,7 +691,7 @@ struct HomeView: View {
             if let kind = target.rediscoverKind { selectedRediscoverKind = kind }
         case .dj:
             if !target.songs.isEmpty {
-                player.play(target.songs)
+                player.play(target.songs, source: homeSource(for: target))
             }
         }
     }
@@ -629,9 +701,9 @@ struct HomeView: View {
         default:
             if let song = target.songs.first, target.kind == .song {
                 recordKitHomeSelection(song)
-                player.play([song])
+                player.play([song], source: homeSource(for: target))
             } else if !target.songs.isEmpty {
-                player.play(target.songs)
+                player.play(target.songs, source: homeSource(for: target))
             }
         }
     }
@@ -650,12 +722,12 @@ struct HomeView: View {
 
     private func shuffleCard(_ target: HomeCardTarget) {
         guard !target.songs.isEmpty else { return }
-        ShuffleModePresenter.shared.activate(for: player, songs: target.songs, source: nil)
+        ShuffleModePresenter.shared.activate(for: player, songs: target.songs, source: homeSource(for: target))
     }
 
     private func playNextCard(_ target: HomeCardTarget) {
         guard !target.songs.isEmpty else { return }
-        guard player.current != nil else { return player.play(target.songs) }
+        guard player.current != nil else { return player.play(target.songs, source: homeSource(for: target)) }
         // Queue in reverse so the collection plays in order after the current track.
         for song in target.songs.reversed() { player.playNext(song) }
     }
@@ -721,9 +793,9 @@ struct HomeView: View {
                     Button {
                         Haptics.selection()
                         if let i = library.recent.firstIndex(where: { $0.videoId == song.videoId }) {
-                            player.play(library.recent, from: i)
+                            player.play(library.recent, from: i, source: .named(String(localized: "Recently Played"), icon: "clock"))
                         } else {
-                            player.play([song])
+                            player.play([song], source: .named(String(localized: "Recently Played"), icon: "clock"))
                         }
                     } label: {
                         ShelfCard(
@@ -753,12 +825,12 @@ struct HomeView: View {
                     .buttonStyle(.plain)
                     .contextMenu {
                         Button {
-                            player.play(collection.songs, from: 0)
+                            player.play(collection.songs, from: 0, source: .named(collection.title, icon: "square.stack"))
                         } label: {
                             Label("Play Recent Tracks", systemImage: "play.fill")
                         }
                         Button {
-                            ShuffleModePresenter.shared.activate(for: player, songs: collection.songs, source: nil)
+                            ShuffleModePresenter.shared.activate(for: player, songs: collection.songs, source: .named(collection.title, icon: "square.stack"))
                         } label: {
                             Label("Shuffle Recent Tracks", systemImage: "shuffle")
                         }
@@ -924,9 +996,9 @@ private struct RecentlyPlayedListView: View {
                 case .song(let song):
                     SongRow(song: song) {
                         if let i = library.recent.firstIndex(where: { $0.videoId == song.videoId }) {
-                            player.play(library.recent, from: i)
+                            player.play(library.recent, from: i, source: .named(String(localized: "Recently Played"), icon: "clock"))
                         } else {
-                            player.play([song])
+                            player.play([song], source: .named(String(localized: "Recently Played"), icon: "clock"))
                         }
                         dismiss()
                     }
@@ -1010,7 +1082,7 @@ struct RecentCollectionSheet: View {
                     HStack(spacing: AppSpacing.sm) {
                         Button {
                             Haptics.selection()
-                            player.play(collection.songs, from: 0)
+                            player.play(collection.songs, from: 0, source: .named(collection.title, icon: "square.stack"))
                             dismiss()
                         } label: {
                             Label("Play", systemImage: "play.fill")
@@ -1020,7 +1092,7 @@ struct RecentCollectionSheet: View {
 
                         Button {
                             Haptics.selection()
-                            ShuffleModePresenter.shared.activate(for: player, songs: collection.songs, source: nil)
+                            ShuffleModePresenter.shared.activate(for: player, songs: collection.songs, source: .named(collection.title, icon: "square.stack"))
                             dismiss()
                         } label: {
                             Label("Shuffle", systemImage: "shuffle")
@@ -1036,7 +1108,7 @@ struct RecentCollectionSheet: View {
                         let index = entry.index
                         let song = entry.song
                         SongRow(song: song) {
-                            player.play(collection.songs, from: index)
+                            player.play(collection.songs, from: index, source: .named(collection.title, icon: "square.stack"))
                             dismiss()
                         }
                         .listRowBackground(Color.clear)

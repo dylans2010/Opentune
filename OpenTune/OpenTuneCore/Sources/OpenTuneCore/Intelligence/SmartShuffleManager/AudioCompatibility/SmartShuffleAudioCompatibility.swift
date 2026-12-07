@@ -40,7 +40,7 @@ public enum SmartShuffleAudioCompatibility {
         return (parts.reduce(0, +) / Double(parts.count)).clamped01
     }
 
-    /// Transition Studio compatibility: energy and tempo continuity plus a
+    /// AutoMix compatibility: energy and tempo continuity plus a
     /// loudness and outro/intro check. It stays outside real-time processing —
     /// this only ranks the order, it never renders audio.
     public static func transition(

@@ -10,6 +10,12 @@ struct CollectionView: View {
     var initialTitle: String?
 
     @State private var page: CollectionPage?
+
+    /// What Now Playing names as the origin of songs started here.
+    private var collectionSource: PlaybackSource {
+        let title = page.map { $0.title.isEmpty ? (initialTitle ?? "") : $0.title } ?? initialTitle ?? ""
+        return .route(title: title, icon: "square.stack", route: .collection(browseId: browseId, title: title))
+    }
     @State private var searchText = ""
     @State private var cachedDurationText = ""
     @State private var loading = false
@@ -128,8 +134,8 @@ struct CollectionView: View {
             allDownloaded: !page.songs.isEmpty && page.songs.allSatisfy { library.isDownloaded($0) },
             isEmpty: page.songs.isEmpty,
             playTint: artworkColors ? AppTheme.adaptiveTint(from: headerTint) : AppTheme.accent,
-            onPlay: { player.play(page.songs) },
-            onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: page.songs, source: nil) },
+            onPlay: { player.play(page.songs, source: collectionSource) },
+            onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: page.songs, source: collectionSource) },
             onDownload: {
                 library.downloadAll(page.songs, batchTitle: page.title.isEmpty ? initialTitle : page.title)
                 downloadedAllBanner = true
@@ -161,7 +167,7 @@ struct CollectionView: View {
                             let i = entry.index
                             let song = entry.song
                             SongRow(song: song, number: isAlbum ? (song.trackNumber ?? i + 1) : nil) {
-                                player.play(displayedSongs, from: displayedSongs.firstIndex(where: { $0.videoId == song.videoId }) ?? i)
+                                player.play(displayedSongs, from: displayedSongs.firstIndex(where: { $0.videoId == song.videoId }) ?? i, source: collectionSource)
                             }
                         }
                     }
@@ -282,6 +288,11 @@ struct ArtistView: View {
     let browseId: String
 
     @State private var page: ArtistPage?
+
+    /// Songs started from an artist's page are attributed to the artist.
+    private var artistSource: PlaybackSource {
+        .route(title: page?.name ?? "", icon: "music.mic", route: .artist(browseId: browseId))
+    }
     @State private var loading = false
     @State private var structuredError: StructuredNetworkError?
     @State private var headerTint: Color?
@@ -467,7 +478,7 @@ struct ArtistView: View {
                         subtitle: song.albumName?.isEmpty == false ? song.albumName : song.artist,
                         showsArtworkWithNumber: true
                     ) {
-                        player.play(page.songs, from: i)
+                        player.play(page.songs, from: i, source: artistSource)
                     }
                 }
             }
@@ -505,7 +516,7 @@ struct ArtistView: View {
                                 if let id = item.browseId {
                                     openRoute?(.of(browseId: id, title: item.title))
                                 } else if let song = item.song {
-                                    player.play([song])
+                                    player.play([song], source: artistSource)
                                 }
                             }
                     }
@@ -542,7 +553,7 @@ struct ArtistView: View {
         let tint = artworkColors ? AppTheme.adaptiveTint(from: headerTint) : AppTheme.accent
         return HStack(spacing: AppSpacing.lg) {
             IconActionButton(title: "Shuffle", systemImage: "shuffle", compact: true) {
-                ShuffleModePresenter.shared.activate(for: player, songs: page.songs, source: nil)
+                ShuffleModePresenter.shared.activate(for: player, songs: page.songs, source: artistSource)
             }
             .disabled(page.songs.isEmpty)
 
@@ -551,7 +562,7 @@ struct ArtistView: View {
                 if isArtistCurrent {
                     player.toggle()
                 } else {
-                    player.play(page.songs)
+                    player.play(page.songs, source: artistSource)
                 }
             } label: {
                 Label(isArtistPlaying ? "Pause" : "Play", systemImage: isArtistPlaying ? "pause.fill" : "play.fill")
@@ -826,7 +837,7 @@ struct ArtistSongsView: View {
                     HStack(spacing: AppSpacing.sm) {
                         Button {
                             Haptics.impact(.light)
-                            player.play(songs)
+                            player.play(songs, source: .route(title: name, icon: "music.mic", route: .artist(browseId: browseId)))
                         } label: {
                             Label("Play", systemImage: "play.fill")
                                 .frame(maxWidth: .infinity)
@@ -835,7 +846,7 @@ struct ArtistSongsView: View {
 
                         Button {
                             Haptics.impact(.light)
-                            ShuffleModePresenter.shared.activate(for: player, songs: songs)
+                            ShuffleModePresenter.shared.activate(for: player, songs: songs, source: .route(title: name, icon: "music.mic", route: .artist(browseId: browseId)))
                         } label: {
                             Label("Shuffle", systemImage: "shuffle")
                                 .frame(maxWidth: .infinity)
@@ -854,7 +865,7 @@ struct ArtistSongsView: View {
                                 song: song,
                                 subtitle: song.albumName?.isEmpty == false ? song.albumName : song.artist
                             ) {
-                                player.play(songs, from: index)
+                                player.play(songs, from: index, source: .route(title: name, icon: "music.mic", route: .artist(browseId: browseId)))
                             }
                             .listRowBackground(Color.clear)
                         }

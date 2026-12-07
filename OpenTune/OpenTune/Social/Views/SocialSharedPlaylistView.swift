@@ -201,18 +201,8 @@ struct SocialSharedPlaylistsView: View {
     }
 
     private func startSharePlay() {
-        let activity = OpenTuneListeningActivity(
-            title: player.current?.title ?? "OpenTune Listening Session",
-            subtitle: player.current?.artist,
-            initialTrack: player.current?.toSocialTrackRef()
-        )
         Task {
-            do {
-                _ = try await ecosystem.sharePlayService.activate(activity: activity)
-                statusMessage = "SharePlay activity activated."
-            } catch {
-                errorMessage = SocialErrorMessage.localized(error)
-            }
+            statusMessage = await socialCenter.startSharePlayFromPlayer()
         }
     }
 }

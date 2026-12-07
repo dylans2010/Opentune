@@ -127,7 +127,7 @@ final class DJSession: ObservableObject {
         batchAnnouncementPending = false
         batchEndingSong = nil
         preDJSnapshot = player.snapshotPlaybackState()
-        player.play(songs)
+        player.play(songs, source: .dj)
         isActive = true
         observeSession()
         DJVoicePlaybackCoordinator.shared.sessionStarted(mode: mode)
@@ -466,7 +466,7 @@ final class DJSession: ObservableObject {
             preDJSnapshot = player.snapshotPlaybackState()
         }
         if player.current == nil {
-            player.play(songs)
+            player.play(songs, source: .dj)
         } else {
             if let playing = player.current { sessionIds.insert(playing.videoId) }
             if mode == .extend {

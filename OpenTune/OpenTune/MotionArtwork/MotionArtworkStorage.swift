@@ -29,38 +29,95 @@ struct MotionArtworkRequest: Hashable, Sendable {
     let title: String?
     let artist: String?
     let albumName: String?
+    /// A full-screen backdrop takes the 3:4 tall rendition, a square tile takes
+    /// the 1:1 one. The choice is part of the request identity so both
+    /// renditions cache side by side instead of overwriting each other.
+    var prefersTall: Bool = false
 
-    init(song: Song) {
+    init(song: Song, prefersTall: Bool = false) {
         keys = MotionArtworkPolicy.lookupKeys(for: song)
         localFileName = song.localFileName
         title = song.title
         artist = song.artist
         albumName = song.albumName
+        self.prefersTall = prefersTall
     }
 
-    init(albumKeys: [String], title: String? = nil, artist: String? = nil) {
+    init(albumKeys: [String], title: String? = nil, artist: String? = nil, prefersTall: Bool = false) {
         keys = albumKeys
         localFileName = nil
         self.title = nil
         self.artist = artist
         self.albumName = title
+        self.prefersTall = prefersTall
     }
 
-    init(artistKeys: [String]) {
+    init(artistKeys: [String], prefersTall: Bool = false) {
         keys = artistKeys
         localFileName = nil
         title = nil
         artist = nil
         albumName = nil
+        self.prefersTall = prefersTall
     }
 
-    var id: String { (keys + [localFileName ?? ""]).joined(separator: "\u{1F}") }
+    var id: String {
+        (keys + [localFileName ?? "", prefersTall ? "tall" : "sq"]).joined(separator: "\u{1F}")
+    }
+
+    /// The artist name an Apple Music record has to agree with, normalized.
+    var normalizedArtist: String? {
+        guard let artist else { return nil }
+        let value = MotionArtworkPolicy.primaryArtist(artist)
+        return value.isEmpty ? nil : value
+    }
+
+    /// The artist name as written, without the featured credits, for queries.
+    var queryArtist: String? {
+        guard let artist else { return nil }
+        var name = artist
+        for separator in [",", "&", " feat.", " feat ", " ft.", " ft ", " featuring ", " x ", ";", "•"] {
+            if let range = name.range(of: separator, options: .caseInsensitive) {
+                let head = String(name[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
+                if !head.isEmpty { name = head }
+            }
+        }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// The artist name carried by an artist-level request's own keys.
+    var artistRequestName: String? {
+        for key in keys where key.hasPrefix("artistname:") {
+            let name = String(key.dropFirst("artistname:".count)).trimmingCharacters(in: .whitespaces)
+            if !name.isEmpty { return name }
+        }
+        return nil
+    }
+
+    /// The album title a record has to agree with, normalized.
+    func normalizedTitle(cleanSongTitle: String?) -> String {
+        if let albumName {
+            let value = MotionArtworkPolicy.normalize(albumName)
+            if !value.isEmpty { return value }
+        }
+        guard let cleanSongTitle else { return "" }
+        return MotionArtworkPolicy.normalize(cleanSongTitle)
+    }
 }
 
 protocol MotionArtworkProvider: Sendable {
     var source: MotionArtworkSource { get }
     var requiresNetwork: Bool { get }
     func asset(for request: MotionArtworkRequest) async -> MotionArtworkAsset?
+    /// True only when the provider confirmed the request has no artwork at all.
+    /// A lookup that was skipped or failed must answer false so nothing is
+    /// remembered as missing while the answer is still unknown.
+    func isConfirmedAbsent(_ request: MotionArtworkRequest) async -> Bool
+}
+
+extension MotionArtworkProvider {
+    func isConfirmedAbsent(_ request: MotionArtworkRequest) async -> Bool { false }
 }
 
 extension Notification.Name {
@@ -221,17 +278,7 @@ struct MotionArtworkEmbeddedProvider: MotionArtworkProvider {
     let requiresNetwork = false
 
     func asset(for request: MotionArtworkRequest) async -> MotionArtworkAsset? {
-        guard let name = request.localFileName else { return nil }
-        let file = OpenTuneCacheLocations.authoritativeRoot
-            .appendingPathComponent("Imported", isDirectory: true)
-            .appendingPathComponent(name)
-        guard let values = try? file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
-              let bytes = values.fileSize else { return nil }
-        let key = MotionArtworkPolicy.cacheKey(
-            source: .embedded,
-            identifier: name,
-            fingerprint: MotionArtworkPolicy.fingerprint(byteCount: Int64(bytes), modifiedAt: values.contentModificationDate)
-        )
+        guard let file = Self.file(for: request), let key = Self.cacheKey(for: file) else { return nil }
         let cache = MotionArtworkCache.shared
         if let cached = await cache.asset(forKey: key) { return cached }
         if await cache.isKnownMissing(key) { return nil }
@@ -258,6 +305,223 @@ struct MotionArtworkEmbeddedProvider: MotionArtworkProvider {
             return nil
         }
     }
+
+    func isConfirmedAbsent(_ request: MotionArtworkRequest) async -> Bool {
+        guard let file = Self.file(for: request), let key = Self.cacheKey(for: file) else { return false }
+        return await MotionArtworkCache.shared.isKnownMissing(key)
+    }
+
+    private static func file(for request: MotionArtworkRequest) -> URL? {
+        guard let name = request.localFileName else { return nil }
+        let file = OpenTuneCacheLocations.authoritativeRoot
+            .appendingPathComponent("Imported", isDirectory: true)
+            .appendingPathComponent(name)
+        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        return file
+    }
+
+    private static func cacheKey(for file: URL) -> String? {
+        guard let values = try? file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+              let bytes = values.fileSize else { return nil }
+        return MotionArtworkPolicy.cacheKey(
+            source: .embedded,
+            identifier: file.lastPathComponent,
+            fingerprint: MotionArtworkPolicy.fingerprint(byteCount: Int64(bytes), modifiedAt: values.contentModificationDate)
+        )
+    }
+}
+
+/// Apple Music's anonymous web bearer token and catalog search.
+///
+/// The catalog API is the only public endpoint that reports `editorialVideo`,
+/// which is where album and artist motion artwork lives. It asks for the same
+/// anonymous token the web player uses; that token is read from the web
+/// player's own browse page and assets, kept in memory, and refreshed once if
+/// the API rejects it.
+actor AppleMusicCatalogAPI {
+    static let shared = AppleMusicCatalogAPI()
+
+    /// One resource collection of a catalog search (`albums`, `songs`, `artists`).
+    struct Group: Sendable {
+        let type: String
+        let data: [JSON]
+    }
+
+    enum Outcome {
+        case results([Group])
+        /// The API answered and there was nothing to match.
+        case absent
+        /// The token could not be read, or the transport failed.
+        case transportFailure
+    }
+
+    private enum Attempt {
+        case results([Group])
+        case empty
+        case rejected
+    }
+
+    private var token: String?
+    private var tokenTask: Task<String?, Never>?
+
+    func search(term: String, types: String) async -> Outcome {
+        var storefronts = [Self.preferredStorefront]
+        if storefronts[0] != "us" { storefronts.append("us") }
+
+        var rejected = false
+        for storefront in storefronts {
+            switch await perform(term: term, types: types, storefront: storefront, canRefreshToken: true) {
+            case .results(let payload):
+                return .results(payload)
+            case .empty:
+                // A storefront without a hit is not a failure: the next one,
+                // usually the US catalog, is tried.
+                continue
+            case .rejected:
+                rejected = true
+            }
+        }
+        return rejected ? .transportFailure : .absent
+    }
+
+    // MARK: - Requests
+
+    private func perform(term: String, types: String, storefront: String, canRefreshToken: Bool) async -> Attempt {
+        guard let bearer = await bearerToken() else { return .rejected }
+        var components = URLComponents(string: "https://amp-api.music.apple.com/v1/catalog/\(storefront)/search")
+        var items = [
+            URLQueryItem(name: "term", value: term),
+            URLQueryItem(name: "types", value: types),
+            URLQueryItem(name: "limit", value: "15"),
+            URLQueryItem(name: "extend", value: "editorialVideo")
+        ]
+        if types.contains("songs") {
+            items.append(URLQueryItem(name: "include[songs]", value: "albums"))
+        }
+        components?.queryItems = items
+        guard let url = components?.url else { return .rejected }
+
+        var request = URLRequest(url: url, timeoutInterval: 12)
+        request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
+        request.setValue("https://music.apple.com", forHTTPHeaderField: "Origin")
+        request.setValue("https://music.apple.com/", forHTTPHeaderField: "Referer")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        guard let (data, response) = try? await OpenTuneNetwork.apiSession.data(for: request),
+              let http = response as? HTTPURLResponse else { return .rejected }
+
+        if http.statusCode == 401 || http.statusCode == 403 {
+            guard canRefreshToken else { return .rejected }
+            invalidateToken()
+            return await perform(term: term, types: types, storefront: storefront, canRefreshToken: false)
+        }
+        if http.statusCode == 404 { return .empty }
+        guard http.statusCode == 200,
+              let root = JSON.parse(data),
+              let results = root["results"] else { return .rejected }
+        return .results(Self.groups(from: results))
+    }
+
+    /// The search endpoint answers with `results` keyed by type
+    /// (`{"albums": {"data": […]}, "songs": …}`); a flat array is accepted too
+    /// so a shape change never reads as a transport failure.
+    private static func groups(from results: JSON) -> [Group] {
+        if let array = results.arrayValue {
+            return array.compactMap { node in
+                guard let type = Optional(node).s("type") else { return nil }
+                return Group(type: type, data: node.a("data") ?? [])
+            }
+        }
+        guard case let .object(dictionary, order) = results else { return [] }
+        return order.compactMap { key in
+            guard let node = dictionary[key] else { return nil }
+            return Group(type: key, data: node.a("data") ?? [])
+        }
+    }
+
+    // MARK: - Token
+
+    private func bearerToken() async -> String? {
+        if let token { return token }
+        if let tokenTask { return await tokenTask.value }
+        let task = Task<String?, Never> { await Self.fetchToken() }
+        tokenTask = task
+        let value = await task.value
+        tokenTask = nil
+        if let value { token = value }
+        return value
+    }
+
+    private func invalidateToken() {
+        token = nil
+        tokenTask?.cancel()
+        tokenTask = nil
+    }
+
+    private static var preferredStorefront: String {
+        guard let region = Locale.current.region?.identifier.lowercased(),
+              region.count == 2,
+              region.unicodeScalars.allSatisfy({ $0.isASCII && CharacterSet.lowercaseLetters.contains($0) }) else {
+            return "us"
+        }
+        return region
+    }
+
+    private static let webUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15"
+
+    private static let tokenPatterns = [
+        #"eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiIsImtpZCI6[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"#,
+        #"eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"#
+    ]
+
+    /// Reads the token from the web player: first the browse page itself, then
+    /// the scripts it loads. Nothing is invented when the page changes shape.
+    private static func fetchToken() async -> String? {
+        guard let html = await fetch("https://music.apple.com/us/browse") else { return nil }
+        if let inline = jwt(in: html) { return inline }
+        for script in scriptURLs(in: html) {
+            guard !Task.isCancelled else { return nil }
+            if let bundle = await fetch(script.absoluteString), let value = jwt(in: bundle) { return value }
+        }
+        return nil
+    }
+
+    private static func fetch(_ urlString: String) async -> String? {
+        guard let url = URL(string: urlString) else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.setValue(webUserAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", forHTTPHeaderField: "Accept")
+        request.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
+        guard let (data, response) = try? await OpenTuneNetwork.apiSession.data(for: request),
+              let http = response as? HTTPURLResponse,
+              (200...299).contains(http.statusCode),
+              !data.isEmpty else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    private static func jwt(in text: String) -> String? {
+        for pattern in tokenPatterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+                  let range = Range(match.range, in: text) else { continue }
+            return String(text[range])
+        }
+        return nil
+    }
+
+    private static func scriptURLs(in html: String) -> [URL] {
+        guard let regex = try? NSRegularExpression(pattern: #"<script[^>]+src="([^"]+\.js[^"]*)""#) else { return [] }
+        let base = URL(string: "https://music.apple.com/")
+        var urls: [URL] = []
+        for match in regex.matches(in: html, range: NSRange(html.startIndex..., in: html)) {
+            guard let range = Range(match.range(at: 1), in: html),
+                  let url = URL(string: String(html[range]), relativeTo: base)?.absoluteURL,
+                  !urls.contains(url) else { continue }
+            urls.append(url)
+        }
+        let assets = urls.filter { $0.path.contains("/assets/") }
+        return Array((assets.isEmpty ? urls : assets).prefix(4))
+    }
 }
 
 struct MotionArtworkRemoteProvider: MotionArtworkProvider {
@@ -266,8 +530,12 @@ struct MotionArtworkRemoteProvider: MotionArtworkProvider {
 
     private struct Variant {
         let url: URL
-        let side: Int
+        let width: Int
+        let height: Int
+        let bandwidth: Int
         let isAVC: Bool
+
+        var shortSide: Int { min(width, height) }
     }
 
     private struct Segment {
@@ -281,6 +549,14 @@ struct MotionArtworkRemoteProvider: MotionArtworkProvider {
         let media: [Segment]
     }
 
+    private enum Discovery {
+        case found(URL)
+        /// Apple confirmed there is no motion artwork for this request.
+        case absent
+        /// The catalog or the album page could not be read.
+        case transportFailure
+    }
+
     func asset(for request: MotionArtworkRequest) async -> MotionArtworkAsset? {
         guard let identifier = Self.cacheIdentifier(for: request) else { return nil }
         let key = MotionArtworkPolicy.cacheKey(source: .remote, identifier: identifier)
@@ -289,23 +565,22 @@ struct MotionArtworkRemoteProvider: MotionArtworkProvider {
         if await cache.isKnownMissing(key) { return nil }
         guard !Task.isCancelled else { return nil }
 
-        let discovery = await Self.findAnimationPlaylist(for: request)
         let playlistURL: URL
-        switch discovery {
+        switch await Self.discoverAnimation(for: request) {
         case .found(let url):
             playlistURL = url
         case .absent:
-            // The album genuinely has no published animation.
+            // Apple answered and publishes no animation for this request.
             await cache.recordMissing(key)
             return nil
-        case .failed:
-            // A page that could not be read is not evidence about the album, so
-            // it is never written to the negative cache.
+        case .transportFailure:
+            // A token or transport failure says nothing about the album, so it
+            // is never written to the negative cache.
             return nil
         }
         guard let downloaded = await Self.downloadAnimation(from: playlistURL) else {
-            // A network or transport failure is not evidence that the album has
-            // no animation, so it is never written to the negative cache.
+            // A failed download is not evidence that the album has no
+            // animation, so it is never written to the negative cache either.
             return nil
         }
         guard await MotionArtworkProcessor.isMotionVideo(downloaded.video) else {
@@ -322,60 +597,213 @@ struct MotionArtworkRemoteProvider: MotionArtworkProvider {
         )
     }
 
-    // MARK: - Discovery
+    func isConfirmedAbsent(_ request: MotionArtworkRequest) async -> Bool {
+        guard let identifier = Self.cacheIdentifier(for: request) else { return false }
+        let key = MotionArtworkPolicy.cacheKey(source: .remote, identifier: identifier)
+        return await MotionArtworkCache.shared.isKnownMissing(key)
+    }
 
+    // MARK: - Identity
+
+    /// The cache identity carries the rendition and a `v2:` generation, so a
+    /// negative entry written by the old search-and-scrape discovery can never
+    /// hide a rendition the catalog API now resolves.
     private static func cacheIdentifier(for request: MotionArtworkRequest) -> String? {
+        let rendition = request.prefersTall ? "tall" : "sq"
+        let base: String?
         if let artist = request.artist, let album = request.albumName,
            let key = MotionArtworkPolicy.albumNameKey(artist: artist, album: album) {
-            return key
-        }
-        if let artist = request.artist, let title = request.title {
+            base = key
+        } else if let artist = request.artist, let title = request.title {
             let cleanTitle = TrackNameCleaner.clean(title: title, artist: artist).title
             let normTitle = MotionArtworkPolicy.normalize(cleanTitle)
             let normArtist = MotionArtworkPolicy.primaryArtist(artist)
-            if !normTitle.isEmpty, !normArtist.isEmpty {
-                return "track:\(normArtist)|\(normTitle)"
+            base = (!normTitle.isEmpty && !normArtist.isEmpty) ? "track:\(normArtist)|\(normTitle)" : nil
+        } else {
+            base = request.keys.first {
+                $0.hasPrefix("albumname:") || $0.hasPrefix("album:") || $0.hasPrefix("artistname:") || $0.hasPrefix("artist:")
             }
         }
-        return request.keys.first(where: { $0.hasPrefix("albumname:") || $0.hasPrefix("album:") })
+        guard let base else { return nil }
+        return "v2:\(rendition):\(base)"
     }
 
-    /// Resolves the album's published motion-artwork playlist.
-    ///
-    /// Apple exposes motion artwork for an album through the album page's own
-    /// ambient-video element and its serialised artwork record. There is no
-    /// public MusicKit property for it (see `ProviderLimitations` in the docs),
-    /// so the page markup is the only authorised source; nothing is invented or
-    /// constructed when the page does not publish one.
-    private enum Discovery {
-        case found(URL)
-        /// The page was read, and it publishes no animation.
-        case absent
-        /// The page could not be read, or the answer was indeterminate.
-        case failed
+    // MARK: - Discovery
+
+    private static func discoverAnimation(for request: MotionArtworkRequest) async -> Discovery {
+        switch await catalogAnimation(for: request) {
+        case .found(let url):
+            return .found(url)
+        case .absent:
+            return .absent
+        case .transportFailure:
+            // The catalog API never answered: the album page markup is the only
+            // remaining authorised source.
+            return await pageAnimation(for: request)
+        }
     }
 
-    /// Resolves the album's published motion-artwork playlist.
-    ///
-    /// Apple exposes motion artwork for an album through the album page's own
-    /// ambient-video element and its serialised artwork records. There is no
-    /// public MusicKit property for it (see `ProviderLimitations` in the docs),
-    /// so the page markup is the only authorised source; nothing is invented or
-    /// constructed when the page does not publish one. A page that could not be
-    /// read is reported as a failure, never as "this album has none".
-    private static func findAnimationPlaylist(for request: MotionArtworkRequest) async -> Discovery {
+    private static func catalogAnimation(for request: MotionArtworkRequest) async -> Discovery {
+        let api = AppleMusicCatalogAPI.shared
+
+        // An artist-level request (an immersive artist header) is answered from
+        // the artist's own motion artwork; a song request never is, or a cover
+        // would replace the album's own editorial video.
+        if let name = request.artistRequestName {
+            if let outcome = await catalogArtistAnimation(name: name, prefersTall: request.prefersTall) {
+                return outcome
+            }
+        }
+
+        guard let artist = request.artist else { return .absent }
+        let expectedArtist = MotionArtworkPolicy.primaryArtist(artist)
+        let queryArtist = request.queryArtist ?? artist
+        guard !expectedArtist.isEmpty, !queryArtist.isEmpty else { return .absent }
+
+        let cleanTitle = request.title.map { TrackNameCleaner.clean(title: $0, artist: artist).title }
+        var searches: [(term: String, title: String)] = []
+        if let album = request.albumName, !MotionArtworkPolicy.normalize(album).isEmpty {
+            searches.append(("\(queryArtist) \(album)", MotionArtworkPolicy.normalize(album)))
+        }
+        if let cleanTitle, !MotionArtworkPolicy.normalize(cleanTitle).isEmpty {
+            let normalized = MotionArtworkPolicy.normalize(cleanTitle)
+            if !searches.contains(where: { $0.title == normalized }) {
+                searches.append(("\(queryArtist) \(cleanTitle)", normalized))
+            }
+        }
+        guard !searches.isEmpty else { return .absent }
+
+        for search in searches {
+            switch await api.search(term: search.term, types: "songs,albums") {
+            case .transportFailure:
+                return .transportFailure
+            case .absent:
+                continue
+            case .results(let results):
+                if let url = animatedPlaylist(
+                    in: results,
+                    expectedArtist: expectedArtist,
+                    expectedTitle: search.title,
+                    prefersTall: request.prefersTall
+                ) {
+                    return .found(url)
+                }
+            }
+        }
+        return .absent
+    }
+
+    private static func catalogArtistAnimation(name: String, prefersTall: Bool) async -> Discovery? {
+        let expectedArtist = MotionArtworkPolicy.normalize(name)
+        guard !expectedArtist.isEmpty else { return nil }
+        switch await AppleMusicCatalogAPI.shared.search(term: name, types: "artists") {
+        case .transportFailure:
+            return .transportFailure
+        case .absent:
+            return .absent
+        case .results(let groups):
+            let artists = groups.filter { $0.type == "artists" }.flatMap(\.data)
+            for artist in artists {
+                guard let attributes = artist["attributes"],
+                      let candidate = attributes.s("name"),
+                      matchesArtistName(candidate, expected: expectedArtist),
+                      let url = editorialVideoURL(attributes, prefersTall: prefersTall, artistLevel: true) else { continue }
+                return .found(url)
+            }
+            return .absent
+        }
+    }
+
+    /// Every matching candidate is inspected, not just the first: a single's
+    /// record often carries no `editorialVideo` while the album it belongs to
+    /// does, and stopping at the first hit is what poisoned the cache before.
+    private static func animatedPlaylist(
+        in groups: [AppleMusicCatalogAPI.Group],
+        expectedArtist: String,
+        expectedTitle: String,
+        prefersTall: Bool
+    ) -> URL? {
+        let albums = groups.filter { $0.type == "albums" }.flatMap(\.data)
+        let songs = groups.filter { $0.type == "songs" }.flatMap(\.data)
+
+        for song in songs {
+            guard let attributes = song["attributes"],
+                  let name = attributes.s("artistName"),
+                  matchesArtistName(name, expected: expectedArtist),
+                  matchesTitle(attributes.s("name") ?? "", expected: expectedTitle) else { continue }
+            if let url = editorialVideoURL(attributes, prefersTall: prefersTall, artistLevel: false) { return url }
+            // The song already matched by title, so its album is accepted on the
+            // artist alone: a single and the album it belongs to do not share a
+            // name, and the animated cover lives on the album.
+            for album in song["relationships"]?["albums"]?.a("data") ?? [] {
+                guard let albumAttributes = album["attributes"],
+                      let albumArtist = albumAttributes.s("artistName"),
+                      matchesArtistName(albumArtist, expected: expectedArtist),
+                      let url = editorialVideoURL(albumAttributes, prefersTall: prefersTall, artistLevel: false) else { continue }
+                return url
+            }
+        }
+
+        for album in albums {
+            guard let attributes = album["attributes"],
+                  let name = attributes.s("artistName"),
+                  matchesArtistName(name, expected: expectedArtist),
+                  matchesTitle(attributes.s("name") ?? "", expected: expectedTitle),
+                  let url = editorialVideoURL(attributes, prefersTall: prefersTall, artistLevel: false) else { continue }
+            return url
+        }
+        return nil
+    }
+
+    private static func editorialVideoKeys(prefersTall: Bool, artistLevel: Bool) -> [String] {
+        if artistLevel {
+            return prefersTall
+                ? ["motionArtistWide16x9", "motionArtistFullscreen16x9", "motionArtistSquare1x1"]
+                : ["motionArtistSquare1x1", "motionArtistFullscreen16x9", "motionArtistWide16x9"]
+        }
+        return prefersTall
+            ? ["motionDetailTall", "motionTallVideo3x4", "motionDetailSquare", "motionSquareVideo1x1"]
+            : ["motionDetailSquare", "motionSquareVideo1x1", "motionDetailTall", "motionTallVideo3x4"]
+    }
+
+    private static func editorialVideoURL(_ attributes: JSON?, prefersTall: Bool, artistLevel: Bool) -> URL? {
+        guard let editorial = attributes?["editorialVideo"] else { return nil }
+        for key in editorialVideoKeys(prefersTall: prefersTall, artistLevel: artistLevel) {
+            guard let entry = editorial[key] else { continue }
+            let raw = Optional(entry).s("video") ?? Optional(entry).s("previewUrl") ?? Optional(entry).s("url")
+            guard let raw, raw.contains(".m3u8"), let url = URL(string: raw) else { continue }
+            return url
+        }
+        return nil
+    }
+
+    private static func matchesArtistName(_ name: String, expected: String) -> Bool {
+        let normalized = MotionArtworkPolicy.primaryArtist(name)
+        guard !normalized.isEmpty, !expected.isEmpty else { return false }
+        return normalized == expected || normalized.contains(expected) || expected.contains(normalized)
+    }
+
+    private static func matchesTitle(_ title: String, expected: String) -> Bool {
+        let normalized = MotionArtworkPolicy.normalize(TrackNameCleaner.clean(title: title, artist: "").title)
+        guard !normalized.isEmpty, !expected.isEmpty else { return false }
+        return normalized == expected || normalized.contains(expected) || expected.contains(normalized)
+    }
+
+    // MARK: - Album page fallback
+
+    private static func pageAnimation(for request: MotionArtworkRequest) async -> Discovery {
         guard let albumPage = await findAppleMusicAlbumURL(for: request) else { return .absent }
-        guard let html = await fetchAlbumPage(albumPage) else { return .failed }
+        guard let html = await fetchAlbumPage(albumPage) else { return .transportFailure }
         let candidates = candidatePlaylistStrings(in: html)
         guard !candidates.isEmpty else {
             // A page we can recognise, with no animation record on it.
-            return html.contains("apple-music") || html.contains("schema.org") ? .absent : .failed
+            return html.contains("apple-music") || html.contains("schema.org") ? .absent : .transportFailure
         }
         for raw in candidates {
             guard let url = URL(string: raw) else { continue }
             if !(await variants(in: url)).isEmpty { return .found(url) }
         }
-        return .failed
+        return .transportFailure
     }
 
     private static func candidatePlaylistStrings(in rawHTML: String) -> [String] {
@@ -495,26 +923,61 @@ struct MotionArtworkRemoteProvider: MotionArtworkProvider {
             let nextLine = lines[index + 1].trimmingCharacters(in: .whitespaces)
             guard !nextLine.isEmpty, !nextLine.hasPrefix("#"),
                   let url = URL(string: nextLine, relativeTo: masterURL)?.absoluteURL,
-                  let side = squareResolution(in: line) else { continue }
-            variants.append(Variant(url: url, side: side, isAVC: line.contains("avc1")))
+                  let resolution = videoResolution(in: line) else { continue }
+            variants.append(Variant(
+                url: url,
+                width: resolution.width,
+                height: resolution.height,
+                bandwidth: bandwidth(in: line),
+                isAVC: line.contains("avc1")
+            ))
         }
         if variants.isEmpty, text.contains("#EXTINF") {
             // The address already was the media playlist, so it is the one
-            // rendition; its frames decide the size.
-            variants.append(Variant(url: masterURL, side: MotionArtworkPolicy.maximumRenderSide, isAVC: true))
+            // rendition; its frames decide the size once downloaded.
+            let side = 900
+            variants.append(Variant(url: masterURL, width: side, height: side, bandwidth: 0, isAVC: true))
         }
         return variants
     }
 
-    /// Picks the largest square variant that still renders within the policy
-    /// limit, preferring H.264 so every supported device can decode it.
+    /// Any aspect ratio is accepted: Apple publishes motion artwork as 1:1
+    /// square and 3:4 portrait tall clips, and the tall ones used to be thrown
+    /// away by the old square-only check.
+    private static func videoResolution(in line: String) -> (width: Int, height: Int)? {
+        guard let regex = try? NSRegularExpression(pattern: #"RESOLUTION=(\d+)x(\d+)"#),
+              let match = regex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+              let wRange = Range(match.range(at: 1), in: line),
+              let hRange = Range(match.range(at: 2), in: line),
+              let width = Int(line[wRange]),
+              let height = Int(line[hRange]),
+              min(width, height) >= MotionArtworkPolicy.minimumRenderSide else { return nil }
+        return (width, height)
+    }
+
+    private static func bandwidth(in line: String) -> Int {
+        guard let regex = try? NSRegularExpression(pattern: #"BANDWIDTH=(\d+)"#),
+              let match = regex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+              let range = Range(match.range(at: 1), in: line),
+              let value = Int(line[range]) else { return 0 }
+        return value
+    }
+
+    /// Picks the most useful rendition: H.264 first, close to 900px on the
+    /// short side, then the cheaper stream, so a loop is on screen quickly.
     private static func bestVariant(_ variants: [Variant]) -> Variant? {
-        let capped = variants.filter { $0.side <= MotionArtworkPolicy.maximumRenderSide }
-        let pool = capped.isEmpty ? variants : capped
-        return pool.max { lhs, rhs in
-            if lhs.side != rhs.side { return lhs.side < rhs.side }
-            return !lhs.isAVC && rhs.isAVC
-        }
+        let playable = variants.filter { $0.shortSide >= MotionArtworkPolicy.minimumRenderSide }
+        guard !playable.isEmpty else { return nil }
+        let capped = playable.filter { $0.shortSide <= MotionArtworkPolicy.maximumRenderSide }
+        let pool = capped.isEmpty ? playable : capped
+        let target = 900
+        return pool.sorted { lhs, rhs in
+            if lhs.isAVC != rhs.isAVC { return lhs.isAVC }
+            let lhsDistance = abs(lhs.shortSide - target)
+            let rhsDistance = abs(rhs.shortSide - target)
+            if lhsDistance != rhsDistance { return lhsDistance < rhsDistance }
+            return lhs.bandwidth < rhs.bandwidth
+        }.first
     }
 
     private static func parseSegments(_ text: String, baseURL: URL) -> PlaylistSegments {
@@ -576,17 +1039,6 @@ struct MotionArtworkRemoteProvider: MotionArtworkProvider {
         guard let length = Int64(parts[0].trimmingCharacters(in: .whitespaces)) else { return nil }
         let offset = parts.count > 1 ? Int64(parts[1].trimmingCharacters(in: .whitespaces)) : nil
         return (offset, length)
-    }
-
-    private static func squareResolution(in line: String) -> Int? {
-        guard let regex = try? NSRegularExpression(pattern: #"RESOLUTION=(\d+)x(\d+)"#),
-              let match = regex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
-              let wRange = Range(match.range(at: 1), in: line),
-              let hRange = Range(match.range(at: 2), in: line),
-              let width = Int(line[wRange]),
-              let height = Int(line[hRange]),
-              abs(width - height) <= 1 else { return nil }
-        return width
     }
 
     // MARK: - Download

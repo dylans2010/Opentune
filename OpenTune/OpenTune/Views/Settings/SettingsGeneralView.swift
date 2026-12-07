@@ -97,12 +97,24 @@ struct AppearanceSettingsView: View {
     @AppStorage(Haptics.enabledKey) private var hapticsEnabled = true
     @AppStorage("appearance.font") private var font = "system"
     @AppStorage("appearance.weight") private var weight = "regular"
-    @AppStorage(MotionArtworkPreference.storageKey) private var motionArtwork = MotionArtworkPreference.standard.rawValue
+    @AppStorage(MotionArtworkPreference.storageKey) private var motionArtwork = MotionArtworkPreference.always.rawValue
 
     private var motionArtworkEnabled: Binding<Bool> {
         Binding(
-            get: { MotionArtworkPreference(stored: motionArtwork).isEnabled },
-            set: { motionArtwork = ($0 ? MotionArtworkPreference.standard : .off).rawValue }
+            get: { motionArtworkPreference.isEnabled },
+            set: { motionArtwork = ($0 ? MotionArtworkPreference.always : .off).rawValue }
+        )
+    }
+
+    private var motionArtworkPreference: MotionArtworkPreference {
+        MotionArtworkPreference(rawValue: motionArtwork) ?? .always
+    }
+
+    /// The switch owns "off"; these two are the only playing states.
+    private var motionArtworkNetwork: Binding<MotionArtworkPreference> {
+        Binding(
+            get: { motionArtworkPreference == .wifiOnly ? .wifiOnly : .always },
+            set: { motionArtwork = $0.rawValue }
         )
     }
 
@@ -124,6 +136,15 @@ struct AppearanceSettingsView: View {
                     .onChange(of: motionArtwork) {
                         MotionArtworkManager.shared.preferenceChanged()
                     }
+                if motionArtworkPreference.isEnabled {
+                    Picker("Motion Artwork Connection", selection: motionArtworkNetwork) {
+                        Text("Wi-Fi Only").tag(MotionArtworkPreference.wifiOnly)
+                        Text("Wi-Fi & Cellular").tag(MotionArtworkPreference.always)
+                    }
+                    .onChange(of: motionArtwork) {
+                        MotionArtworkManager.shared.preferenceChanged()
+                    }
+                }
             } footer: {
                 Text("Plays a short, silent video loop in place of the cover on album pages and in Now Playing, and offers it to the system Now Playing display when available. Loops pause with Reduce Motion, Auto-Play Video Previews off, Low Power Mode, or when the device is hot.")
             }

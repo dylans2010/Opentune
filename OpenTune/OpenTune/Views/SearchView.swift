@@ -238,6 +238,9 @@ struct SearchView: View {
     @State private var scope: SearchScope = .all
     @State private var isSearchPresented = false
     @State private var showAskForMusic = false
+    /// Once the page has scrolled, the top holds the search field and nothing
+    /// else: Ask for Music, Radio and the title come back at the resting top.
+    @State private var isScrolledAway = false
     @State private var results: [SearchResult] = []
     @State private var suggestions: [String] = []
     @State private var kitSearchSuggestions: [Song] = []
@@ -436,7 +439,7 @@ struct SearchView: View {
                 )
             }
         }
-        .navigationTitle("Search")
+        .navigationTitle(isScrolledAway ? "" : "Search")
         .searchable(
             text: $query,
             isPresented: $isSearchPresented,
@@ -602,6 +605,15 @@ struct SearchView: View {
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.immediately)
         .bottomScrollClearance()
+        // 0 at the resting top, 2 once scrolled, 1 in between (which changes
+        // nothing, so the bar cannot flicker at the boundary).
+        .onScrollGeometryChange(for: Int.self) { geometry in
+            let distance = geometry.contentOffset.y + geometry.contentInsets.top
+            return distance <= 8 ? 0 : (distance >= 36 ? 2 : 1)
+        } action: { _, zone in
+            guard zone != 1, isScrolledAway != (zone == 2) else { return }
+            withAnimation(.easeOut(duration: 0.2)) { isScrolledAway = zone == 2 }
+        }
         .refreshable {
             await library.refreshPersonalizedDiscovery(force: true)
             await rediscover.refreshAndWait(force: true)
@@ -617,7 +629,7 @@ struct SearchView: View {
                     SongRow(song: song) {
                         recentSearches.record(.song(song))
                         Task { await UserMusicRecommendationManager.shared.recordOutcome(for: song, outcome: .selected) }
-                        player.play([song])
+                        player.play([song], source: .named(String(localized: "Search"), icon: "magnifyingglass"))
                     }
                     .listRowBackground(Color.clear)
                 }
@@ -679,6 +691,13 @@ struct SearchView: View {
 
     @ToolbarContentBuilder
     private var searchToolbar: some ToolbarContent {
+        if !isScrolledAway {
+            searchToolbarActions
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var searchToolbarActions: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             Button {
                 Haptics.selection()
@@ -1100,7 +1119,7 @@ struct SearchView: View {
                         Button {
                             Haptics.impact(.light)
                             recordAskSelections(in: primarySongs)
-                            player.play(primarySongs)
+                            player.play(primarySongs, source: .named(String(localized: "Ask for Music"), icon: "sparkles"))
                         } label: {
                             Image(systemName: "play.fill")
                                 .font(.body.weight(.bold))
@@ -1122,7 +1141,7 @@ struct SearchView: View {
                     ForEach(Array(primarySongs.prefix(5)).indexed) { entry in
                         SongRow(song: entry.song) {
                             recordAskSelection(entry.song)
-                            player.play(primarySongs, from: entry.index)
+                            player.play(primarySongs, from: entry.index, source: .named(String(localized: "Ask for Music"), icon: "sparkles"))
                         }
                     }
                 }
@@ -1360,7 +1379,7 @@ struct SearchView: View {
     private func openRecentItem(_ item: RecentSearchItem) {
         recentSearches.record(item)
         if let song = item.toSong() {
-            player.play([song])
+            player.play([song], source: .named(String(localized: "Search"), icon: "magnifyingglass"))
         } else if let browseId = item.browseId {
             openRoute?(.of(browseId: browseId, title: item.title))
         }
@@ -1397,7 +1416,7 @@ struct SearchView: View {
                         let song = entry.song
                         SongRow(song: song) {
                             recentSearches.record(.song(song))
-                            player.play(offlineLibrarySongs, from: idx)
+                            player.play(offlineLibrarySongs, from: idx, source: .named(String(localized: "Your Library"), icon: "books.vertical.fill"))
                         }
                         .listRowBackground(Color.clear)
                     }
@@ -1471,7 +1490,7 @@ struct SearchView: View {
             Button {
                 Haptics.selection()
                 recentSearches.record(.song(song))
-                player.play([song])
+                player.play([song], source: .named(String(localized: "Search"), icon: "magnifyingglass"))
             } label: {
                 HStack(spacing: AppSpacing.sm) {
                     Artwork(url: song.thumbnailUrl)
@@ -1501,7 +1520,7 @@ struct SearchView: View {
         case let .track(song):
             SongRow(song: song) {
                 recentSearches.record(.song(song))
-                player.play([song])
+                player.play([song], source: .named(String(localized: "Search"), icon: "magnifyingglass"))
             }
 
         case let .browse(item):
@@ -1533,7 +1552,7 @@ struct SearchView: View {
         if let browseId = item.browseId {
             openRoute?(.of(browseId: browseId, title: item.title))
         } else if let song = item.song {
-            player.play([song])
+            player.play([song], source: .named(String(localized: "Search"), icon: "magnifyingglass"))
         }
     }
 

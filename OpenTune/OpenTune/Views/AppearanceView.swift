@@ -300,7 +300,7 @@ struct AppearanceCustomizationView: View {
     @AppStorage("player.animatedBackground") private var animatedBackgrounds = true
     @AppStorage("appearance.carNowPlayingView") private var carNowPlayingViewEnabled = false
     @AppStorage(Haptics.enabledKey) private var hapticsEnabled = true
-    @AppStorage(MotionArtworkPreference.storageKey) private var motionArtwork = MotionArtworkPreference.standard.rawValue
+    @AppStorage(MotionArtworkPreference.storageKey) private var motionArtwork = MotionArtworkPreference.always.rawValue
 
     @State private var customColor: Color = AccentStore.shared.activeColor
     @State private var showResetConfirm = false
@@ -310,8 +310,20 @@ struct AppearanceCustomizationView: View {
 
     private var motionArtworkEnabled: Binding<Bool> {
         Binding(
-            get: { MotionArtworkPreference(stored: motionArtwork).isEnabled },
-            set: { motionArtwork = ($0 ? MotionArtworkPreference.standard : .off).rawValue }
+            get: { motionArtworkPreference.isEnabled },
+            set: { motionArtwork = ($0 ? MotionArtworkPreference.always : .off).rawValue }
+        )
+    }
+
+    private var motionArtworkPreference: MotionArtworkPreference {
+        MotionArtworkPreference(rawValue: motionArtwork) ?? .always
+    }
+
+    /// The switch owns "off"; these two are the only playing states.
+    private var motionArtworkNetwork: Binding<MotionArtworkPreference> {
+        Binding(
+            get: { motionArtworkPreference == .wifiOnly ? .wifiOnly : .always },
+            set: { motionArtwork = $0.rawValue }
         )
     }
 
@@ -389,6 +401,25 @@ struct AppearanceCustomizationView: View {
                 .onChange(of: customColor) { _, newColor in
                     accentStore.selectCustomColor(newColor)
                 }
+
+            Toggle(isOn: Binding(
+                get: { accentStore.matchSongColor },
+                set: { enabled in
+                    Haptics.selection()
+                    withAnimation(.snappy(duration: 0.25)) {
+                        accentStore.setMatchSongColor(enabled)
+                    }
+                    if enabled { SongColorAccent.shared.refresh() }
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Match Songs Color")
+                    Text("Takes the accent from the artwork of the song that is playing and changes with every new song.")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                }
+            }
+            .accessibilityIdentifier("appearance-match-song-color")
         } header: {
             HStack {
                 Text("Accent Color")
@@ -552,6 +583,15 @@ struct AppearanceCustomizationView: View {
                 .onChange(of: motionArtwork) {
                     MotionArtworkManager.shared.preferenceChanged()
                 }
+            if motionArtworkPreference.isEnabled {
+                Picker("Motion Artwork Connection", selection: motionArtworkNetwork) {
+                    Text("Wi-Fi Only").tag(MotionArtworkPreference.wifiOnly)
+                    Text("Wi-Fi & Cellular").tag(MotionArtworkPreference.always)
+                }
+                .onChange(of: motionArtwork) {
+                    MotionArtworkManager.shared.preferenceChanged()
+                }
+            }
             Toggle("Artwork shadow", isOn: Binding(
                 get: { appearance.artworkShadow },
                 set: { appearance.setArtworkShadow($0) }
@@ -688,7 +728,7 @@ private struct ExpandedAccentSwatchGrid: View {
         let store = AccentStore.shared
         LazyVGrid(columns: columns, spacing: AppSpacing.sm) {
             ForEach(AppTheme.AccentPreset.allCases) { preset in
-                let isSelected = !store.useCustomColor && store.preset == preset
+                let isSelected = !store.useCustomColor && !store.matchSongColor && store.preset == preset
                 Button {
                     Haptics.selection()
                     withAnimation(.snappy(duration: 0.25)) {

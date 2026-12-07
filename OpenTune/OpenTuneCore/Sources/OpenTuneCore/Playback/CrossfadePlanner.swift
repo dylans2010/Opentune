@@ -360,7 +360,7 @@ public enum AutomaticTransitionSource: String, Sendable, CaseIterable {
         case .pairOverride: return "Saved for these songs"
         case .userPreset: return "Automatic preset"
         case .automatic: return "Automatic"
-        case .globalDefault: return "Your Transition Studio settings"
+        case .globalDefault: return "Your AutoMix settings"
         case .normalPlayback: return "Normal playback"
         }
     }
@@ -374,7 +374,7 @@ public enum AutomaticTransitionSource: String, Sendable, CaseIterable {
         case .automatic:
             return "No saved transition or preset for this pair, so one is generated automatically from your global settings."
         case .globalDefault:
-            return "Automatic transitions are off, so your global Transition Studio settings apply."
+            return "Automatic transitions are off, so your global AutoMix settings apply."
         case .normalPlayback:
             return "No transition applies to this pair, so the songs play one after another."
         }

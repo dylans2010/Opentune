@@ -40,8 +40,8 @@ struct RediscoverDetailView: View {
                     showsDownload: true,
                     allDownloaded: songs.allSatisfy { library.isDownloaded($0) },
                     isEmpty: songs.isEmpty,
-                    onPlay: { player.play(songs) },
-                    onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: songs, source: nil) },
+                    onPlay: { player.play(songs, source: .named(collection.title, icon: "clock.arrow.circlepath")) },
+                    onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: songs, source: .named(collection.title, icon: "clock.arrow.circlepath")) },
                     onDownload: { library.downloadAll(songs) }
                 )
                 .listRowBackground(Color.clear)
@@ -59,7 +59,7 @@ struct RediscoverDetailView: View {
 
                 ForEach(songs.indexed) { entry in
                     SongRow(song: entry.song) {
-                        player.play(songs, from: entry.index)
+                        player.play(songs, from: entry.index, source: .named(collection.title, icon: "clock.arrow.circlepath"))
                     }
                     .listRowBackground(Color.clear)
                 }

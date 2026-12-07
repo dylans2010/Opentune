@@ -28,55 +28,29 @@ struct PlayerLikeButton: View {
     }
 }
 
-struct PlayerLikeDislikeButtons: View {
+/// The single like control beside the title: one compact check, nothing else.
+/// A tap likes the song; once it is liked a second tap opens Add to Playlist
+/// instead of un-liking (removing a like stays in the player's options menu).
+struct PlayerCheckButton: View {
     @EnvironmentObject private var library: Library
-    @ObservedObject private var musicMemory = MusicMemoryManager.shared
     let song: Song
-
-    var body: some View {
-        HStack(spacing: 6) {
-            dislikeButton
-            likeButton
-        }
-    }
+    var onAddToPlaylist: (() -> Void)? = nil
 
     private var isLiked: Bool { library.isLiked(song) }
-    private var isDisliked: Bool { musicMemory.feedback(for: song) < 0 }
 
-    private var dislikeButton: some View {
+    var body: some View {
         Button {
             Haptics.selection()
-            if isDisliked {
-                musicMemory.setFeedback(0, for: song)
+            if isLiked, let onAddToPlaylist {
+                onAddToPlaylist()
             } else {
-                if isLiked {
-                    library.toggleLike(song)
-                }
-                musicMemory.setFeedback(-1, for: song)
+                library.toggleLike(song)
             }
         } label: {
-            Image(systemName: "xmark")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 46, height: 46)
-                .background(isDisliked ? Color.white.opacity(0.16) : Color.clear, in: Circle())
-                .contentShape(Circle())
-        }
-        .buttonStyle(PlayerPressButtonStyle())
-        .accessibilityLabel(isDisliked ? "Remove dislike" : "Dislike song")
-        .accessibilityHint("Records that you don't like this song")
-        .accessibilityIdentifier("now-playing-dislike")
-    }
-
-    private var likeButton: some View {
-        Button {
-            Haptics.selection()
-            library.toggleLike(song)
-        } label: {
             Image(systemName: "checkmark")
-                .font(.system(size: 20, weight: .bold))
+                .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(isLiked ? .black : .white)
-                .frame(width: 46, height: 46)
+                .frame(width: 32, height: 32)
                 .background(isLiked ? Color(red: 30 / 255, green: 215 / 255, blue: 96 / 255) : Color.clear, in: Circle())
                 .overlay {
                     if !isLiked {
@@ -86,7 +60,8 @@ struct PlayerLikeDislikeButtons: View {
                 .contentShape(Circle())
         }
         .buttonStyle(PlayerPressButtonStyle())
-        .accessibilityLabel(isLiked ? "Remove from Liked Songs" : "Like Song")
+        .accessibilityLabel(isLiked && onAddToPlaylist != nil ? "Add to Playlist" : (isLiked ? "Remove from Liked Songs" : "Like Song"))
+        .accessibilityHint(isLiked && onAddToPlaylist != nil ? "Opens the playlists this song can be added to" : "")
         .accessibilityIdentifier("now-playing-like-check")
     }
 }
@@ -696,7 +671,7 @@ struct QueueHistorySheet: View {
                     List {
                         ForEach(Array(player.queueHistory.enumerated()), id: \.offset) { _, song in
                             SongRow(song: song) {
-                                player.play([song])
+                                player.play([song], source: .named(String(localized: "History"), icon: "clock"))
                                 dismiss()
                             }
                         }
@@ -935,7 +910,7 @@ struct PlaybackSourceButton: View {
                     openRoute?(route)
                 case .library(_, _, let destination):
                     openLibraryDestination?(destination)
-                case .dj:
+                case .dj, .label:
                     break
                 }
             }

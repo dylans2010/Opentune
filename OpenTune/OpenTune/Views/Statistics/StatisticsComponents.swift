@@ -291,7 +291,7 @@ struct StatisticsRankRow: View {
             NavigationLink(value: StatisticsDestination.artistInsights(key: entry.key)) { label }
                 .buttonStyle(.plain)
         case .song:
-            Button { withSong { player, song in player.play([song]) } } label: { label }
+            Button { withSong { player, song in player.play([song], source: .named(String(localized: "Statistics"), icon: "chart.bar.fill")) } } label: { label }
                 .buttonStyle(.plain)
                 .accessibilityHint("Double tap to play")
                 .contextMenu {
