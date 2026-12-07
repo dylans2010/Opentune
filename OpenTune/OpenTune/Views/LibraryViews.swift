@@ -3003,7 +3003,6 @@ struct LocalCollectionDetailView: View {
         List {
             DetailHeader(
                 cover: { Artwork(url: songs.first?.thumbnailUrl, size: Art.card, corner: AppRadius.md) },
-                title: title,
                 subtitle: subtitle,
                 countText: songCount(songs.count),
                 durationText: totalLengthText(songs),
@@ -3050,10 +3049,10 @@ struct LocalCollectionDetailView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .bottomScrollClearance()
-        .searchable(text: $searchText, prompt: Text("Search \(title)"))
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text("Search \(title)"))
         .playlistBackdrop(songs.first?.thumbnailUrl)
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.large)
     }
 }
 
@@ -3380,7 +3379,6 @@ struct AutomaticCollectionDetailView: View {
         List {
             DetailHeader(
                 cover: { Artwork(url: collection.songs.first?.thumbnailUrl, size: Art.card, corner: AppRadius.md) },
-                title: collection.title,
                 subtitle: collection.subtitle,
                 countText: songCount(collection.songs.count),
                 durationText: totalLengthText(collection.songs),
@@ -3425,10 +3423,10 @@ struct AutomaticCollectionDetailView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .bottomScrollClearance()
-        .searchable(text: $searchText, prompt: Text("Search \(collection.title)"))
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text("Search \(collection.title)"))
         .playlistBackdrop(collection.songs.first?.thumbnailUrl)
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(collection.title)
+        .navigationBarTitleDisplayMode(.large)
     }
 }
 

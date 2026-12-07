@@ -42,10 +42,10 @@ struct CollectionView: View {
             }
         }
         .playlistBackdrop(page?.thumbnailUrl)
-        .searchable(text: $searchText, prompt: Text(searchPrompt))
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text(searchPrompt))
         .bottomScrollClearance()
-        .navigationTitle(page == nil ? (initialTitle ?? "") : "")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle((page?.title.isEmpty == false ? page?.title : initialTitle) ?? "")
+        .navigationBarTitleDisplayMode(.large)
         .toolbar {
             collectionToolbar
         }
@@ -120,7 +120,6 @@ struct CollectionView: View {
                     Artwork(url: page.thumbnailUrl, size: Art.header, corner: 14)
                 }
             },
-            title: page.title.isEmpty ? initialTitle : page.title,
             subtitle: page.subtitle,
             countText: songCount(page.songs.count),
             durationText: cachedDurationText,
