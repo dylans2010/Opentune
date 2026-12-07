@@ -232,6 +232,10 @@ struct RootView: View {
         // the mini player cover the tab labels. It must never shrink.
         .tabBarMinimizeBehavior(.never)
         .tint(AppTheme.accent)
+        .background {
+            TabBarTitleBridge(showsTitle: showTabLabels)
+                .frame(width: 0, height: 0)
+        }
     }
 
     private func performInitialSetup() async {
@@ -359,6 +363,62 @@ private struct OpenTuneTabLabel: View {
             Image(systemName: tab.systemImage)
                 .accessibilityLabel(Text(tab.title))
         }
+    }
+}
+
+private struct TabBarTitleBridge: UIViewControllerRepresentable {
+    var showsTitle: Bool
+
+    func makeUIViewController(context: Context) -> TabBarTitleController {
+        TabBarTitleController()
+    }
+
+    func updateUIViewController(_ uiViewController: TabBarTitleController, context: Context) {
+        uiViewController.showsTitle = showsTitle
+        uiViewController.applyTitles()
+    }
+}
+
+private final class TabBarTitleController: UIViewController {
+    var showsTitle = true
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        applyTitles()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        applyTitles()
+    }
+
+    func applyTitles() {
+        guard let tabBarController = findTabBarController() else { return }
+        guard let items = tabBarController.tabBar.items else { return }
+        let tabs = AppTab.primary
+        for (index, item) in items.enumerated() {
+            guard index < tabs.count else { break }
+            item.title = showsTitle ? tabs[index].title : nil
+        }
+    }
+
+    private func findTabBarController() -> UITabBarController? {
+        findTabBarController(in: rootViewController())
+    }
+
+    private func rootViewController() -> UIViewController? {
+        if let root = view.window?.rootViewController { return root }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.flatMap(\.windows).first { $0.isKeyWindow }?.rootViewController
+    }
+
+    private func findTabBarController(in controller: UIViewController?) -> UITabBarController? {
+        guard let controller else { return nil }
+        if let tabBarController = controller as? UITabBarController { return tabBarController }
+        for child in controller.children {
+            if let found = findTabBarController(in: child) { return found }
+        }
+        return nil
     }
 }
 
