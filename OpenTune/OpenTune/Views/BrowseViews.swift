@@ -823,8 +823,31 @@ struct ArtistSongsView: View {
                     )
                 }
             } else {
-                List {
-                    Section {
+                VStack(spacing: 0) {
+                    HStack(spacing: AppSpacing.sm) {
+                        Button {
+                            Haptics.impact(.light)
+                            player.play(songs)
+                        } label: {
+                            Label("Play", systemImage: "play.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .liquidGlassButton(prominent: true)
+
+                        Button {
+                            Haptics.impact(.light)
+                            ShuffleModePresenter.shared.activate(for: player, songs: songs)
+                        } label: {
+                            Label("Shuffle", systemImage: "shuffle")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .liquidGlassButton(prominent: false)
+                    }
+                    .textCase(nil)
+                    .padding(.horizontal, AppSpacing.md)
+                    .padding(.vertical, AppSpacing.xs)
+
+                    List {
                         ForEach(songs.indexed) { entry in
                             let index = entry.index
                             let song = entry.song
@@ -836,32 +859,10 @@ struct ArtistSongsView: View {
                             }
                             .listRowBackground(Color.clear)
                         }
-                    } header: {
-                        HStack(spacing: AppSpacing.sm) {
-                            Button {
-                                Haptics.impact(.light)
-                                player.play(songs)
-                            } label: {
-                                Label("Play", systemImage: "play.fill")
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .liquidGlassButton(prominent: true)
-
-                            Button {
-                                Haptics.impact(.light)
-                                ShuffleModePresenter.shared.activate(for: player, songs: songs)
-                            } label: {
-                                Label("Shuffle", systemImage: "shuffle")
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .liquidGlassButton(prominent: false)
-                        }
-                        .textCase(nil)
-                        .padding(.vertical, AppSpacing.xs)
                     }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
             }
         }
         .navigationTitle(name.isEmpty ? "Songs" : name)
