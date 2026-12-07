@@ -32,6 +32,7 @@ struct PlayerView: View {
     @State private var scrub: Double?
     @State private var motionBackdropActive = false
     @State private var activeSheet: PlayerSheet?
+    @State private var djLongPressAt: Date?
     private let dismissal: PlayerDismissalCoordinator
 
     private enum PlayerSheet: Identifiable {
@@ -108,18 +109,19 @@ struct PlayerView: View {
         reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.92)
     }
 
-    private var dismissalProgress: CGFloat {
-        let height = dismissal.containerHeight
-        guard height > 0 else { return 0 }
-        return min(1, max(0, dismissal.translation / (height * 0.55)))
+    private func requestDismiss() {
+        if reduceMotion {
+            dismissal.translation = dismissal.containerHeight > 0 ? dismissal.containerHeight : 1600
+        }
+        dismissal.requestCoordinatedDismiss()
     }
 
-    private var dismissalCornerRadius: CGFloat {
-        reduceMotion ? 0 : dismissalProgress * 28
-    }
-
-    private var dismissalScale: CGFloat {
-        reduceMotion ? 1 : 1 - 0.05 * dismissalProgress
+    private func cancelDismissalDrag() {
+        if reduceMotion {
+            dismissal.translation = 0
+        } else {
+            dismissal.cancelDrag()
+        }
     }
 
     private func setPane(_ newPane: Pane) {
@@ -142,30 +144,29 @@ struct PlayerView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            Group {
-                if carNowPlayingActive {
-                    NowPlayingCarView()
-                } else if verticalSizeClass == .compact {
-                    compactBody
-                } else {
-                    portraitBody
+            DismissalTransformView(dismissal: dismissal, reduceMotion: reduceMotion) {
+                Group {
+                    if carNowPlayingActive {
+                        NowPlayingCarView()
+                    } else if verticalSizeClass == .compact {
+                        compactBody
+                    } else {
+                        portraitBody
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background {
+                    if carNowPlayingActive {
+                        Color.black
+                    } else {
+                        NowPlayingBackdrop(
+                            song: player.current,
+                            animated: animatedBackground,
+                            motionActive: $motionBackdropActive
+                        )
+                    }
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background {
-                if carNowPlayingActive {
-                    Color.black
-                } else {
-                    NowPlayingBackdrop(
-                        song: player.current,
-                        animated: animatedBackground,
-                        motionActive: $motionBackdropActive
-                    )
-                }
-            }
-            .scaleEffect(dismissalScale, anchor: .bottom)
-            .clipShape(RoundedRectangle(cornerRadius: dismissalCornerRadius, style: .continuous))
-            .offset(y: dismissal.translation)
             .onAppear { dismissal.containerHeight = geometry.size.height }
             .onChange(of: geometry.size.height) { _, newHeight in
                 dismissal.containerHeight = newHeight
@@ -353,7 +354,7 @@ struct PlayerView: View {
 
             HStack(spacing: AppSpacing.xs) {
                 headerButton("chevron.down", label: "Close player", id: "now-playing-close") {
-                    dismissal.requestCoordinatedDismiss()
+                    requestDismiss()
                 }
 
                 Spacer(minLength: 0)
@@ -363,7 +364,7 @@ struct PlayerView: View {
         }
         .frame(height: 46)
         .contentShape(Rectangle())
-        .accessibilityAction(.escape) { dismissal.requestCoordinatedDismiss() }
+        .accessibilityAction(.escape) { requestDismiss() }
         .simultaneousGesture(dismissalDragGesture)
     }
 
@@ -377,10 +378,10 @@ struct PlayerView: View {
                 let vertical = value.translation.height
                 guard vertical > abs(value.translation.width),
                       vertical > 100 || (vertical > 32 && value.predictedEndTranslation.height > 155) else {
-                    dismissal.cancelDrag()
+                    cancelDismissalDrag()
                     return
                 }
-                dismissal.requestCoordinatedDismiss()
+                requestDismiss()
             }
     }
 
@@ -637,6 +638,11 @@ struct PlayerView: View {
     /// on, with the real speaking indicator while it talks.
     private var djButton: some View {
         Button {
+            if let pressedAt = djLongPressAt, Date().timeIntervalSince(pressedAt) < 1 {
+                djLongPressAt = nil
+                return
+            }
+            djLongPressAt = nil
             Haptics.impact(.medium)
             if djSession.isActive || djSession.isGenerating {
                 activeSheet = .djConfig
@@ -662,7 +668,10 @@ struct PlayerView: View {
         .buttonStyle(PlayerPressButtonStyle())
         .simultaneousGesture(
             LongPressGesture(minimumDuration: 0.45)
-                .onEnded { _ in activeSheet = .djConfig }
+                .onEnded { _ in
+                    djLongPressAt = Date()
+                    activeSheet = .djConfig
+                }
         )
         .accessibilityLabel("DJ")
         .accessibilityValue(djSession.isActive ? Text(String(localized: "On")) : Text(String(localized: "Off")))
@@ -1113,5 +1122,30 @@ struct PlayerView: View {
         .accessibilityLabel(label)
         .accessibilityValue(Text(value))
         .accessibilityIdentifier(id)
+    }
+}
+
+private struct DismissalTransformView<Content: View>: View {
+    let dismissal: PlayerDismissalCoordinator
+    let reduceMotion: Bool
+    let content: Content
+
+    init(dismissal: PlayerDismissalCoordinator, reduceMotion: Bool, @ViewBuilder content: () -> Content) {
+        self.dismissal = dismissal
+        self.reduceMotion = reduceMotion
+        self.content = content()
+    }
+
+    private var progress: CGFloat {
+        let height = dismissal.containerHeight
+        guard height > 0 else { return 0 }
+        return min(1, max(0, dismissal.translation / (height * 0.55)))
+    }
+
+    var body: some View {
+        content
+            .scaleEffect(reduceMotion ? 1 : 1 - 0.05 * progress, anchor: .bottom)
+            .clipShape(RoundedRectangle(cornerRadius: reduceMotion ? 0 : progress * 28, style: .continuous))
+            .offset(y: dismissal.translation)
     }
 }
