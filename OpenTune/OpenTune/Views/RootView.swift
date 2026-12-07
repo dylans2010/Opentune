@@ -16,7 +16,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         switch self {
         case .home: return "Home"
         case .search: return "Search"
-        case .library: return "Library"
+        case .library: return "Your Library"
         }
     }
 
@@ -24,7 +24,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         switch self {
         case .home: return "house.fill"
         case .search: return "magnifyingglass"
-        case .library: return "square.stack.fill"
+        case .library: return "books.vertical.fill"
         }
     }
 }
