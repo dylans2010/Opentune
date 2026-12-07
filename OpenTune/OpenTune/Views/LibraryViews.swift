@@ -640,15 +640,7 @@ struct LibraryView: View {
         case .all:
             allView
         case .statistics:
-            VStack(spacing: 0) {
-                LibraryTabBanner(
-                    title: "Rewind",
-                    subtitle: "Your listening, in review",
-                    systemImage: "chart.bar.fill",
-                    colors: [Color(red: 0.45, green: 0.29, blue: 0.86), Color(red: 0.28, green: 0.16, blue: 0.55)]
-                )
-                StatisticsView()
-            }
+            StatisticsView()
         case .playlists:
             playlistsView
         case .songs:
@@ -662,32 +654,16 @@ struct LibraryView: View {
         case .artists:
             artistsView
         case .liked, .favorites:
-            VStack(spacing: 0) {
-                LibraryTabBanner(
-                    title: "Liked Songs",
-                    subtitle: songCount(library.liked.count) + " you keep close",
-                    systemImage: "heart.fill",
-                    colors: [Color(red: 0.88, green: 0.24, blue: 0.45), Color(red: 0.55, green: 0.10, blue: 0.34)]
-                )
-                songSectionView(
-                    songs: memoizedSongs("liked") { filteredAndSorted(library.liked) },
-                    emptySystemImage: searchText.isEmpty ? "heart" : "magnifyingglass",
-                    emptyTitle: searchText.isEmpty ? "No liked songs yet" : "No matching liked songs",
-                    emptyMessage: searchText.isEmpty
-                        ? "Tap the heart in the player to keep a song here."
-                        : "Try a different song, artist, or album."
-                )
-            }
+            songSectionView(
+                songs: memoizedSongs("liked") { filteredAndSorted(library.liked) },
+                emptySystemImage: searchText.isEmpty ? "heart" : "magnifyingglass",
+                emptyTitle: searchText.isEmpty ? "No liked songs yet" : "No matching liked songs",
+                emptyMessage: searchText.isEmpty
+                    ? "Tap the heart in the player to keep a song here."
+                    : "Try a different song, artist, or album."
+            )
         case .downloads:
-            VStack(spacing: 0) {
-                LibraryTabBanner(
-                    title: "Downloads",
-                    subtitle: songCount(library.downloads.count) + " available offline",
-                    systemImage: "arrow.down.circle.fill",
-                    colors: [Color(red: 0.13, green: 0.45, blue: 0.88), Color(red: 0.07, green: 0.24, blue: 0.55)]
-                )
-                downloadsView
-            }
+            downloadsView
         case .recents, .recentlyPlayed:
             recentlyPlayedView
         }
@@ -4031,40 +4007,3 @@ struct LikedSongsView: View {
     }
 }
 
-/// Header card that sets the themed sections (Liked Songs, Downloads,
-/// Statistics) apart from the plain list tabs.
-private struct LibraryTabBanner: View {
-    let title: LocalizedStringKey
-    let subtitle: String
-    let systemImage: String
-    let colors: [Color]
-
-    var body: some View {
-        HStack(spacing: AppSpacing.sm) {
-            Image(systemName: systemImage)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.85))
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(AppSpacing.sm)
-        .background(
-            LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
-        )
-        .padding(.horizontal, AppSpacing.md)
-        .padding(.top, AppSpacing.xs)
-        .padding(.bottom, AppSpacing.xxs)
-    }
-}
