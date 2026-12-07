@@ -43,6 +43,7 @@ struct RootView: View {
     @State private var didRestoreSession = false
     @State private var activeSheet: RootSheet?
     @State private var playerCover: PlayerCover?
+    @State private var playerDismissal = PlayerDismissalCoordinator()
     @State private var showsOnboarding = !OnLaunchBoardState.hasSeenOnboarding
     @State private var connection = ConnectionStatusMonitor.shared
 
@@ -152,10 +153,14 @@ struct RootView: View {
         .motionArtworkCovered(showsOnboarding || activeSheet != nil || playerCover != nil)
         .sheet(item: rootSheetPresentation) { sheet in rootSheet(sheet) }
         .shuffleModeSheet(suppressed: playerCover != nil)
-        .fullScreenCover(item: $playerCover) { presentation in
-            PlayerView(initialPane: presentation == .lyrics ? .lyrics : .cover)
-                .sheet(item: playerPairingPresentation) { sheet in rootSheet(sheet) }
-                .shuffleModeSheet()
+        .background {
+            PlayerCoverBridge(
+                presentation: $playerCover,
+                pairingPresentation: playerPairingPresentation,
+                dismissal: playerDismissal,
+                sheetContent: { sheet in AnyView(rootSheet(sheet)) }
+            )
+            .frame(width: 0, height: 0)
         }
         .onChange(of: openShare.presentation?.id) { _, newID in
             if newID != nil, let presentation = openShare.presentation {
@@ -744,5 +749,251 @@ private extension UIResponder {
 
     @objc private func captureFirstResponder() {
         UIResponder.currentResponder = self
+    }
+}
+
+@Observable
+@MainActor
+final class PlayerDismissalCoordinator {
+    var translation: CGFloat = 0
+    var containerHeight: CGFloat = 0
+    @ObservationIgnored private var isDismissing = false
+    @ObservationIgnored private var dismissalGeneration = 0
+    @ObservationIgnored private weak var host: PlayerCoverHostController?
+
+    func attachHost(_ host: PlayerCoverHostController?) {
+        self.host = host
+    }
+
+    func updateDrag(_ translation: CGFloat) {
+        guard !isDismissing else { return }
+        self.translation = translation
+    }
+
+    func cancelDrag() {
+        guard !isDismissing else { return }
+        withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
+            translation = 0
+        }
+    }
+
+    func requestCoordinatedDismiss() {
+        guard !isDismissing else { return }
+        isDismissing = true
+        dismissalGeneration += 1
+        let generation = dismissalGeneration
+        let distance = containerHeight > 0 ? containerHeight : 1600
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.9), completionCriteria: .logicallyComplete) {
+            translation = distance
+        } completion: {
+            self.completeDismissal(generation: generation)
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(900))
+            self.completeDismissal(generation: generation)
+        }
+    }
+
+    func resetForPresentation() {
+        dismissalGeneration += 1
+        isDismissing = false
+        translation = 0
+    }
+
+    private func completeDismissal(generation: Int) {
+        guard generation == dismissalGeneration, isDismissing else { return }
+        isDismissing = false
+        host?.finishCoordinatedDismiss()
+    }
+}
+
+private struct PlayerCoverBridge: UIViewControllerRepresentable {
+    @Binding var presentation: PlayerCover?
+    var pairingPresentation: Binding<RootSheet?>
+    var dismissal: PlayerDismissalCoordinator
+    var sheetContent: (RootSheet) -> AnyView
+
+    func makeUIViewController(context: Context) -> PlayerCoverHostController {
+        PlayerCoverHostController(
+            dismissal: dismissal,
+            pairingPresentation: pairingPresentation,
+            sheetContent: sheetContent
+        )
+    }
+
+    func updateUIViewController(_ host: PlayerCoverHostController, context: Context) {
+        host.presentationBinding = $presentation
+        dismissal.attachHost(host)
+        if let presentation {
+            host.presentPlayer(initialPane: presentation == .lyrics ? .lyrics : .cover)
+        } else if host.presentedViewController != nil {
+            let animated = !host.dismissWithoutAnimation
+            host.dismissWithoutAnimation = false
+            host.dismissPlayer(animated: animated)
+        }
+    }
+}
+
+private final class PlayerCoverHostController: UIViewController, UIViewControllerTransitioningDelegate {
+    private let dismissal: PlayerDismissalCoordinator
+    private let pairingPresentation: Binding<RootSheet?>
+    private let sheetContent: (RootSheet) -> AnyView
+    private var hosting: UIHostingController<AnyView>?
+    var presentationBinding: Binding<PlayerCover?>?
+    var dismissWithoutAnimation = false
+
+    init(
+        dismissal: PlayerDismissalCoordinator,
+        pairingPresentation: Binding<RootSheet?>,
+        sheetContent: @escaping (RootSheet) -> AnyView
+    ) {
+        self.dismissal = dismissal
+        self.pairingPresentation = pairingPresentation
+        self.sheetContent = sheetContent
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func presentPlayer(initialPane: PlayerView.Pane) {
+        guard presentedViewController == nil else { return }
+        dismissal.resetForPresentation()
+        let player = PlayerView(initialPane: initialPane, dismissal: dismissal)
+            .sheet(item: pairingPresentation) { sheet in sheetContent(sheet) }
+            .shuffleModeSheet()
+        let hosting = UIHostingController(rootView: AnyView(player))
+        hosting.view.backgroundColor = .clear
+        hosting.modalPresentationStyle = .custom
+        hosting.transitioningDelegate = self
+        self.hosting = hosting
+        present(hosting, animated: true)
+    }
+
+    func dismissPlayer(animated: Bool) {
+        guard presentedViewController != nil else { return }
+        let dismissed = hosting
+        dismiss(animated: animated) { [weak self] in
+            if self?.hosting === dismissed { self?.hosting = nil }
+        }
+    }
+
+    func finishCoordinatedDismiss() {
+        dismissWithoutAnimation = true
+        presentationBinding?.wrappedValue = nil
+    }
+
+    func presentationController(forPresented presented: UIViewController, presenting: UIViewController?, source: UIViewController) -> UIPresentationController? {
+        PlayerPresentationController(presentedViewController: presented, presenting: presenting)
+    }
+
+    func animationController(forPresented presented: UIViewController, presenting: UIViewController, source: UIViewController) -> UIViewControllerAnimatedTransitioning? {
+        PlayerCoverAnimator(isPresenting: true)
+    }
+
+    func animationController(forDismissed dismissed: UIViewController) -> UIViewControllerAnimatedTransitioning? {
+        PlayerCoverAnimator(isPresenting: false)
+    }
+}
+
+private final class PlayerPresentationController: UIPresentationController {
+    override var shouldRemovePresentersView: Bool { false }
+
+    override var frameOfPresentedViewInContainerView: CGRect {
+        containerView?.bounds ?? .zero
+    }
+
+    override func presentationTransitionWillBegin() {
+        super.presentationTransitionWillBegin()
+        presentedView?.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    }
+
+    override func containerViewDidLayoutSubviews() {
+        super.containerViewDidLayoutSubviews()
+        guard presentedViewController.transitionCoordinator == nil else { return }
+        presentedView?.frame = frameOfPresentedViewInContainerView
+    }
+}
+
+private final class PlayerCoverAnimator: NSObject, UIViewControllerAnimatedTransitioning {
+    private let isPresenting: Bool
+
+    init(isPresenting: Bool) {
+        self.isPresenting = isPresenting
+    }
+
+    func transitionDuration(using transitionContext: UIViewControllerContextTransitioning?) -> TimeInterval {
+        UIAccessibility.isReduceMotion ? 0.22 : 0.45
+    }
+
+    func animateTransition(using transitionContext: UIViewControllerContextTransitioning) {
+        if isPresenting {
+            present(using: transitionContext)
+        } else {
+            dismiss(using: transitionContext)
+        }
+    }
+
+    private func present(using transitionContext: UIViewControllerContextTransitioning) {
+        guard let toView = transitionContext.view(forKey: .to),
+              let toViewController = transitionContext.viewController(forKey: .to) else {
+            transitionContext.completeTransition(false)
+            return
+        }
+        let container = transitionContext.containerView
+        let finalFrame = transitionContext.finalFrame(for: toViewController)
+        container.addSubview(toView)
+        toView.frame = finalFrame
+        if UIAccessibility.isReduceMotion {
+            toView.alpha = 0
+            let animator = UIViewPropertyAnimator(duration: transitionDuration(using: transitionContext), curve: .easeOut) {
+                toView.alpha = 1
+            }
+            animator.addCompletion { _ in
+                transitionContext.completeTransition(!transitionContext.transitionWasCancelled)
+            }
+            animator.startAnimation()
+            return
+        }
+        toView.transform = CGAffineTransform(translationX: 0, y: finalFrame.height)
+        toView.layer.cornerRadius = 28
+        toView.clipsToBounds = true
+        let animator = UIViewPropertyAnimator(duration: transitionDuration(using: transitionContext), dampingRatio: 0.88) {
+            toView.transform = .identity
+            toView.layer.cornerRadius = 0
+        }
+        animator.addCompletion { _ in
+            toView.clipsToBounds = false
+            transitionContext.completeTransition(!transitionContext.transitionWasCancelled)
+        }
+        animator.startAnimation()
+    }
+
+    private func dismiss(using transitionContext: UIViewControllerContextTransitioning) {
+        guard let fromView = transitionContext.view(forKey: .from) else {
+            transitionContext.completeTransition(false)
+            return
+        }
+        let container = transitionContext.containerView
+        if UIAccessibility.isReduceMotion {
+            let animator = UIViewPropertyAnimator(duration: transitionDuration(using: transitionContext), curve: .easeOut) {
+                fromView.alpha = 0
+            }
+            animator.addCompletion { _ in
+                transitionContext.completeTransition(!transitionContext.transitionWasCancelled)
+            }
+            animator.startAnimation()
+            return
+        }
+        fromView.clipsToBounds = true
+        let animator = UIViewPropertyAnimator(duration: transitionDuration(using: transitionContext), dampingRatio: 0.88) {
+            fromView.transform = CGAffineTransform(translationX: 0, y: container.bounds.height).scaledBy(x: 0.94, y: 0.94)
+            fromView.layer.cornerRadius = 28
+        }
+        animator.addCompletion { _ in
+            transitionContext.completeTransition(!transitionContext.transitionWasCancelled)
+        }
+        animator.startAnimation()
     }
 }

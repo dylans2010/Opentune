@@ -19,7 +19,6 @@ struct PlayerView: View {
     @EnvironmentObject private var socialCenter: SocialCenter
     @ObservedObject private var djSession = DJSession.shared
     @ObservedObject private var voiceCoordinator = DJVoicePlaybackCoordinator.shared
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -32,9 +31,8 @@ struct PlayerView: View {
     @State private var paneIsMovingForward = true
     @State private var scrub: Double?
     @State private var motionBackdropActive = false
-    @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.30, dampingFraction: 0.88)))
-    private var dismissalDrag: CGFloat = 0
     @State private var activeSheet: PlayerSheet?
+    private let dismissal: PlayerDismissalCoordinator
 
     private enum PlayerSheet: Identifiable {
         case audioSettings
@@ -70,8 +68,9 @@ struct PlayerView: View {
         }
     }
 
-    init(initialPane: Pane = .cover) {
+    init(initialPane: Pane = .cover, dismissal: PlayerDismissalCoordinator) {
         _pane = State(initialValue: initialPane)
+        self.dismissal = dismissal
     }
 
     enum Pane: String, Identifiable, CaseIterable {
@@ -109,6 +108,20 @@ struct PlayerView: View {
         reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.92)
     }
 
+    private var dismissalProgress: CGFloat {
+        let height = dismissal.containerHeight
+        guard height > 0 else { return 0 }
+        return min(1, max(0, dismissal.translation / (height * 0.55)))
+    }
+
+    private var dismissalCornerRadius: CGFloat {
+        reduceMotion ? 0 : dismissalProgress * 28
+    }
+
+    private var dismissalScale: CGFloat {
+        reduceMotion ? 1 : 1 - 0.05 * dismissalProgress
+    }
+
     private func setPane(_ newPane: Pane) {
         guard newPane != pane else { return }
         paneIsMovingForward = newPane.order > pane.order
@@ -128,32 +141,40 @@ struct PlayerView: View {
     }
 
     var body: some View {
-        Group {
-            if carNowPlayingActive {
-                NowPlayingCarView()
-            } else if verticalSizeClass == .compact {
-                compactBody
-            } else {
-                portraitBody
+        GeometryReader { geometry in
+            Group {
+                if carNowPlayingActive {
+                    NowPlayingCarView()
+                } else if verticalSizeClass == .compact {
+                    compactBody
+                } else {
+                    portraitBody
+                }
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-            if carNowPlayingActive {
-                Color.black
-            } else {
-                NowPlayingBackdrop(
-                    song: player.current,
-                    animated: animatedBackground,
-                    motionActive: $motionBackdropActive
-                )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                if carNowPlayingActive {
+                    Color.black
+                } else {
+                    NowPlayingBackdrop(
+                        song: player.current,
+                        animated: animatedBackground,
+                        motionActive: $motionBackdropActive
+                    )
+                }
+            }
+            .scaleEffect(dismissalScale, anchor: .bottom)
+            .clipShape(RoundedRectangle(cornerRadius: dismissalCornerRadius, style: .continuous))
+            .offset(y: dismissal.translation)
+            .onAppear { dismissal.containerHeight = geometry.size.height }
+            .onChange(of: geometry.size.height) { _, newHeight in
+                dismissal.containerHeight = newHeight
             }
         }
         .openTuneScrollEdgeEffects()
         // The player is the top-most presentation of its own backdrop; the
         // covered flag that pauses animations behind it never applies here.
         .motionArtworkCovered(false)
-        .offset(y: reduceMotion ? 0 : dismissalDrag)
         .task(id: player.current?.videoId) {
             NowPlayingSnapshot.current = player.current
             motionBackdropActive = false
@@ -332,7 +353,7 @@ struct PlayerView: View {
 
             HStack(spacing: AppSpacing.xs) {
                 headerButton("chevron.down", label: "Close player", id: "now-playing-close") {
-                    dismiss()
+                    dismissal.requestCoordinatedDismiss()
                 }
 
                 Spacer(minLength: 0)
@@ -342,22 +363,24 @@ struct PlayerView: View {
         }
         .frame(height: 46)
         .contentShape(Rectangle())
-        .accessibilityAction(.escape) { dismiss() }
+        .accessibilityAction(.escape) { dismissal.requestCoordinatedDismiss() }
         .simultaneousGesture(dismissalDragGesture)
     }
 
     private var dismissalDragGesture: some Gesture {
         DragGesture(minimumDistance: 12, coordinateSpace: .global)
-            .updating($dismissalDrag) { value, offset, _ in
-                if value.translation.height > abs(value.translation.width) {
-                    offset = max(0, value.translation.height)
-                }
+            .onChanged { value in
+                guard value.translation.height > abs(value.translation.width) else { return }
+                dismissal.updateDrag(max(0, value.translation.height))
             }
             .onEnded { value in
                 let vertical = value.translation.height
                 guard vertical > abs(value.translation.width),
-                      vertical > 100 || (vertical > 32 && value.predictedEndTranslation.height > 155) else { return }
-                dismiss()
+                      vertical > 100 || (vertical > 32 && value.predictedEndTranslation.height > 155) else {
+                    dismissal.cancelDrag()
+                    return
+                }
+                dismissal.requestCoordinatedDismiss()
             }
     }
 
