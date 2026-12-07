@@ -42,18 +42,13 @@ struct LyricsPane: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
 
-    @Binding var controlsVisible: Bool
-    var onUserScrollUp: (() -> Void)? = nil
     var onDismissLyrics: (() -> Void)? = nil
-    var onAddToPlaylist: ((Song) -> Void)? = nil
     var artworkTint: Color = .white
-    var isStaticLayout = false
 
     @AppStorage("lyrics.fontSize") private var fontSizeRaw: String = LyricsFontSize.medium.rawValue
     @ScaledMetric(relativeTo: .title2) private var dynamicScale: CGFloat = 1.0
 
     @State private var isUserScrolling = false
-    @State private var didRevealControlsForDrag = false
     @State private var isImportingLRC = false
     @State private var importErrorMessage: String?
     @State private var showReportDialog = false
@@ -189,7 +184,7 @@ struct LyricsPane: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if isStaticLayout || controlsVisible, player.current != nil || player.lyrics != nil {
+            if player.current != nil {
                 compactHeader
                     .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
@@ -205,10 +200,10 @@ struct LyricsPane: View {
                     }
                 }
                 .overlay(alignment: .bottomLeading) {
-                    if isStaticLayout, player.lyrics != nil {
+                    if player.lyrics != nil {
                         translateButton
-                            .padding(.leading, AppSpacing.md)
-                            .padding(.bottom, AppSpacing.sm)
+                            .padding(.leading, 2)
+                            .padding(.bottom, 4)
                     }
                 }
         }
@@ -287,21 +282,22 @@ struct LyricsPane: View {
     }
 
     private var compactHeader: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 10) {
             if let song = player.current {
                 Button {
                     Haptics.selection()
                     onDismissLyrics?()
                 } label: {
                     HStack(spacing: 14) {
-                        let side: CGFloat = verticalSizeClass == .compact ? 44 : 70
-                        Artwork(url: song.thumbnailUrl, size: Art.card, corner: 9)
+                        let side: CGFloat = verticalSizeClass == .compact ? 44 : 72
+                        Artwork(url: song.thumbnailUrl, size: Art.card, corner: 5)
                             .frame(width: side, height: side)
-                            .shadow(color: .black.opacity(0.24), radius: 6, y: 3)
+                            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            .shadow(color: .black.opacity(0.28), radius: 6, y: 3)
 
                         VStack(alignment: .leading, spacing: 3) {
                             Text(song.title)
-                                .font(.title2.weight(.bold))
+                                .font(.system(size: 22, weight: .bold))
                                 .foregroundStyle(.white)
                                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                             SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: .callout)
@@ -314,21 +310,13 @@ struct LyricsPane: View {
                 .accessibilityLabel(Text("\(song.title) by \(song.artist)"))
                 .accessibilityHint("Returns to Now Playing")
 
-                if isStaticLayout {
-                    PlayerLikeDislikeButtons(song: song)
-                } else {
-                    HStack(spacing: AppSpacing.xxs) {
-                        PlayerAddToPlaylistButton(tint: artworkTint, identifier: "lyrics-add-to-playlist") {
-                            onAddToPlaylist?(song)
-                        }
-                        PlayerLibraryButton(song: song, tint: artworkTint)
-                    }
-                }
+                PlayerLikeDislikeButtons(song: song)
             } else {
                 Spacer()
             }
         }
-        .padding(.bottom, verticalSizeClass == .compact ? 4 : 12)
+        .padding(.top, verticalSizeClass == .compact ? 0 : 4)
+        .padding(.bottom, verticalSizeClass == .compact ? 4 : 10)
     }
 
     private var showSingControl: Bool {
@@ -362,10 +350,15 @@ struct LyricsPane: View {
         .accessibilityIdentifier("lyrics-translate")
     }
 
+    /// Jumps playback to the tapped line. Works on any layout, so a listener
+    /// can always scrub a song by picking the line they want to hear.
     private func seekToLine(_ line: LyricLine) {
-        guard line.endMs > line.startMs else { return }
         Haptics.selection()
+        isUserScrolling = false
         player.seek(to: Double(line.startMs) / 1000)
+        if !player.isPlaying {
+            player.toggle()
+        }
     }
 
     @ViewBuilder
@@ -389,10 +382,9 @@ struct LyricsPane: View {
             let positionMs = Int64(progress.position * 1000)
             let active = lines.activeIndex(positionMs)
 
-            ZStack(alignment: .bottom) {
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
-                    LazyVStack(alignment: .leading, spacing: 24) {
+                    LazyVStack(alignment: .leading, spacing: 20) {
                         if let first = lines.first, first.startMs > Self.instrumentalGapThresholdMs {
                             InstrumentalBreakView(isActive: positionMs < first.startMs, reduceMotion: reduceMotion)
                                 .id("instrumental-intro")
@@ -425,32 +417,30 @@ struct LyricsPane: View {
                         attributionFooter()
                             .padding(.top, AppSpacing.md)
                     }
-                    .padding(.top, 24)
-                    .padding(.bottom, 120)
+                    .padding(.top, 4)
+                    .padding(.bottom, 112)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .scrollIndicators(.hidden)
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .black, location: 0.06),
+                            .init(color: .black, location: 0.84),
+                            .init(color: .clear, location: 1)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 8)
                         .onChanged { _ in
-                            if !isUserScrolling {
-                                isUserScrolling = true
-                            }
-                            // Manual browsing reveals the controls at once and
-                            // suspends automatic scrolling. The drag never
-                            // changes playback or the queue.
-                            if !didRevealControlsForDrag {
-                                didRevealControlsForDrag = true
-                                onUserScrollUp?()
-                            }
+                            // Manual browsing suspends automatic scrolling; it
+                            // never changes playback or the queue.
+                            if !isUserScrolling { isUserScrolling = true }
                         }
-                        .onEnded { _ in didRevealControlsForDrag = false }
-                )
-                .simultaneousGesture(
-                    TapGesture().onEnded {
-                        // A plain tap only reveals the controls. Tapping a lyric
-                        // must never seek, change track, or move the reader.
-                        onUserScrollUp?()
-                    }
                 )
                 .onChange(of: active) { _, newActive in
                     guard !isUserScrolling else { return }
@@ -461,8 +451,8 @@ struct LyricsPane: View {
                         proxy.scrollTo(active, anchor: .center)
                     }
                 }
-                .overlay(alignment: .bottomLeading) {
-                    if isStaticLayout || controlsVisible, isUserScrolling, active >= 0 {
+                .overlay(alignment: .bottom) {
+                    if isUserScrolling, active >= 0 {
                         Button {
                             Haptics.selection()
                             isUserScrolling = false
@@ -471,34 +461,17 @@ struct LyricsPane: View {
                             Image(systemName: "arrow.up.to.line")
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(Color.white.opacity(0.92))
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
+                                .frame(width: 46, height: 46)
+                                .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
-                        .liquidGlass(
-                            in: Capsule(),
-                            tint: artworkTint.opacity(0.28),
-                            interactive: true
-                        )
-                        .padding(.bottom, isStaticLayout ? 68 : AppSpacing.sm)
+                        .liquidGlass(in: Circle(), tint: artworkTint.opacity(0.28), interactive: true)
+                        .padding(.bottom, 66)
                         .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
                         .accessibilityLabel("Return to current lyric line")
                         .accessibilityHint("Resumes automatic scrolling to the active lyric")
                     }
                 }
-            }
-            .mask(
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: .black, location: 0.05),
-                        .init(color: .black, location: 0.93),
-                        .init(color: .clear, location: 1)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
             }
         }
     }
@@ -512,81 +485,64 @@ struct LyricsPane: View {
         distanceFromActive: Int,
         positionMs: Int64
     ) -> some View {
-        let lineWeight: Font.Weight = {
-            if isActive { return .bold }
-            // Upcoming lines stay readable but recede: the active lyric is the
-            // only fully bright, fully weighted line on the surface.
-            return isPast ? .semibold : .semibold
-        }()
-
-        let baseOpacity: Double = {
-            if isActive { return 1.0 }
-            // While the listener browses by hand every line stays legible.
-            if accessibilityContrast == .increased || isUserScrolling {
-                return isPast ? 0.80 : 0.88
-            }
-            if distanceFromActive == 1 { return isPast ? 0.52 : 0.58 }
-            if distanceFromActive == 2 { return isPast ? 0.38 : 0.44 }
-            return isPast ? 0.24 : 0.32
-        }()
-
-        let lineScale: CGFloat = {
-            if reduceMotion || isUserScrolling || isActive { return 1.0 }
-            return isPast ? 0.985 : 0.992
-        }()
-
+        let baseSize = fontSize.syncedBaseSize * dynamicScale
         let lineTranslation = translationActive ? translationText(at: index) : nil
         let mainText = translationDisplayMode == .translatedOnly ? (lineTranslation ?? line.text) : line.text
         let showWordSync = isActive && mainText == line.text
-        let translationDelay: Double = reduceMotion ? 0 : min(Double(distanceFromActive), 5) * 0.035
+        let dimmed: Double = {
+            if isActive { return 1 }
+            // While the listener browses by hand every line stays legible.
+            if accessibilityContrast == .increased || isUserScrolling { return 0.82 }
+            let step = Double(min(distanceFromActive, 4))
+            return max(0.26, (isPast ? 0.52 : 0.46) - step * 0.06)
+        }()
         let focusState = SyncedLineFocusState(
             isActive: isActive,
             isPast: isPast,
             distanceBucket: min(distanceFromActive, 3)
         )
 
-        Group {
-            if showWordSync, let words = line.words, !words.isEmpty {
-                wordMaskedText(words: words, positionMs: positionMs)
-                    .font(syncedFont(weight: lineWeight))
-            } else {
-                Text(mainText)
-                    .font(syncedFont(weight: lineWeight))
-                    // Every line is white so it reads over the artwork; the
-                    // hierarchy comes from weight and opacity alone.
-                    .foregroundStyle(Color.white)
-                    .contentTransition(.opacity)
+        Button {
+            seekToLine(line)
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                Group {
+                    if showWordSync, let words = line.words, !words.isEmpty {
+                        wordMaskedText(words: words, positionMs: positionMs)
+                            .font(.system(size: baseSize, weight: .bold))
+                    } else {
+                        Text(mainText)
+                            .font(.system(size: baseSize, weight: isActive ? .bold : .semibold))
+                            .foregroundStyle(Color.white)
+                            .contentTransition(.opacity)
+                    }
+                }
+                .tracking(-0.3)
+                .lineSpacing(4)
+                .fixedSize(horizontal: false, vertical: true)
+
+                if translationDisplayMode == .originalAndTranslated, let lineTranslation {
+                    Text(lineTranslation)
+                        .font(translationFont(weight: .medium))
+                        .foregroundStyle(Color.white.opacity(isActive ? 0.74 : 0.52))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .transition(.opacity)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
-        .tracking(-0.2)
-        .lineSpacing(5)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(TranslatedLineModifier(
-            translation: translationDisplayMode == .originalAndTranslated ? lineTranslation : nil,
-            font: translationFont(weight: isPast ? .regular : .medium),
-            isActive: isActive,
-            isPast: isPast,
-            reduceMotion: reduceMotion,
-            staggerDelay: translationDelay
-        ))
-        .contentShape(Rectangle())
-        .onTapGesture {
-            guard isStaticLayout else { return }
-            seekToLine(line)
-        }
-        .accessibilityAction(named: "Play from here") {
-            guard isStaticLayout else { return }
-            seekToLine(line)
-        }
-        .opacity(baseOpacity)
-        .scaleEffect(lineScale, anchor: .leading)
+        .buttonStyle(.plain)
+        .opacity(dimmed)
+        .scaleEffect(reduceMotion || isUserScrolling || isActive ? 1 : (isPast ? 0.99 : 0.995), anchor: .leading)
         .adaptiveAnimation(.spring(response: 0.42, dampingFraction: 0.90), value: focusState, reduceMotion: reduceMotion)
-        // Animate layout and text updates smoothly as translations arrive or change.
-        .adaptiveAnimation(.spring(response: 0.44, dampingFraction: 0.88).delay(translationDelay), value: lineTranslation, reduceMotion: reduceMotion)
+        .adaptiveAnimation(.easeOut(duration: 0.28), value: dimmed, reduceMotion: reduceMotion)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: [mainText, translationDisplayMode == .originalAndTranslated ? lineTranslation : nil].compactMap { $0 }.joined(separator: ". ")))
+        .accessibilityHint("Plays the song from this line")
+        .accessibilityAddTraits(.isButton)
         .accessibilityAddTraits(isActive ? .isSelected : [])
+        .accessibilityAction(named: "Play from here") { seekToLine(line) }
     }
 
     /// Real word timestamps drive a mask that fills each word from the leading
@@ -679,21 +635,6 @@ struct LyricsPane: View {
             .padding(.vertical, AppSpacing.md)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 8)
-                .onChanged { _ in
-                    if !didRevealControlsForDrag {
-                        didRevealControlsForDrag = true
-                        onUserScrollUp?()
-                    }
-                }
-                .onEnded { _ in didRevealControlsForDrag = false }
-        )
-        .simultaneousGesture(
-            TapGesture().onEnded {
-                onUserScrollUp?()
-            }
-        )
     }
 
     private var loadingView: some View {

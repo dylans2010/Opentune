@@ -289,9 +289,18 @@ struct MotionArtworkRemoteProvider: MotionArtworkProvider {
         if await cache.isKnownMissing(key) { return nil }
         guard !Task.isCancelled else { return nil }
 
-        guard let playlistURL = await Self.findAnimationPlaylist(for: request) else {
+        let discovery = await Self.findAnimationPlaylist(for: request)
+        let playlistURL: URL
+        switch discovery {
+        case .found(let url):
+            playlistURL = url
+        case .absent:
             // The album genuinely has no published animation.
             await cache.recordMissing(key)
+            return nil
+        case .failed:
+            // A page that could not be read is not evidence about the album, so
+            // it is never written to the negative cache.
             return nil
         }
         guard let downloaded = await Self.downloadAnimation(from: playlistURL) else {
@@ -338,34 +347,66 @@ struct MotionArtworkRemoteProvider: MotionArtworkProvider {
     /// public MusicKit property for it (see `ProviderLimitations` in the docs),
     /// so the page markup is the only authorised source; nothing is invented or
     /// constructed when the page does not publish one.
-    private static func findAnimationPlaylist(for request: MotionArtworkRequest) async -> URL? {
-        guard let albumPage = await findAppleMusicAlbumURL(for: request) else { return nil }
-        guard let html = await fetchText(albumPage) else { return nil }
-        for raw in candidatePlaylistStrings(in: html) {
-            guard let url = URL(string: raw) else { continue }
-            if !(await variants(in: url)).isEmpty { return url }
-        }
-        return nil
+    private enum Discovery {
+        case found(URL)
+        /// The page was read, and it publishes no animation.
+        case absent
+        /// The page could not be read, or the answer was indeterminate.
+        case failed
     }
 
-    private static func candidatePlaylistStrings(in html: String) -> [String] {
+    /// Resolves the album's published motion-artwork playlist.
+    ///
+    /// Apple exposes motion artwork for an album through the album page's own
+    /// ambient-video element and its serialised artwork records. There is no
+    /// public MusicKit property for it (see `ProviderLimitations` in the docs),
+    /// so the page markup is the only authorised source; nothing is invented or
+    /// constructed when the page does not publish one. A page that could not be
+    /// read is reported as a failure, never as "this album has none".
+    private static func findAnimationPlaylist(for request: MotionArtworkRequest) async -> Discovery {
+        guard let albumPage = await findAppleMusicAlbumURL(for: request) else { return .absent }
+        guard let html = await fetchAlbumPage(albumPage) else { return .failed }
+        let candidates = candidatePlaylistStrings(in: html)
+        guard !candidates.isEmpty else {
+            // A page we can recognise, with no animation record on it.
+            return html.contains("apple-music") || html.contains("schema.org") ? .absent : .failed
+        }
+        for raw in candidates {
+            guard let url = URL(string: raw) else { continue }
+            if !(await variants(in: url)).isEmpty { return .found(url) }
+        }
+        return .failed
+    }
+
+    private static func candidatePlaylistStrings(in rawHTML: String) -> [String] {
+        // The serialised records escape slashes (`\/`) and sometimes ampersands.
+        let html = rawHTML
+            .replacingOccurrences(of: "\\/", with: "/")
+            .replacingOccurrences(of: "\\u002F", with: "/")
+            .replacingOccurrences(of: "\\u002f", with: "/")
+            .replacingOccurrences(of: "\\u0026", with: "&")
+            .replacingOccurrences(of: "&amp;", with: "&")
         var found: [String] = []
 
         func collect(_ pattern: String) {
             guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) else { return }
             for match in regex.matches(in: html, range: NSRange(html.startIndex..., in: html)) {
                 guard match.numberOfRanges > 1, let range = Range(match.range(at: 1), in: html) else { continue }
-                let raw = String(html[range]).replacingOccurrences(of: "\\/", with: "/")
+                let raw = String(html[range])
                 if !found.contains(raw) { found.append(raw) }
             }
         }
 
         // The element the page renders for the album cover's ambient video.
-        collect(#"<amp-ambient-video[^>]+src="(https://mvod\.itunes\.apple\.com/[^"]+\.m3u8)""#)
+        collect(#"<amp-ambient-video[^>]+src="([^"]+\.m3u8[^"]*)""#)
         // The serialised square video artwork record.
-        collect(#""squareVideoArtwork"[\s\S]{0,400}?"video"\s*:\s*"(https://mvod\.itunes\.apple\.com/[^"]+\.m3u8)""#)
+        collect(#""squareVideoArtwork"[\s\S]{0,600}?"(https://mvod\.itunes\.apple\.com/[^"]+\.m3u8[^"]*)""#)
+        // Any other ambient or motion artwork record on the page.
+        collect(#""(?:ambientVideo|motionArtwork|videoArtwork)"[\s\S]{0,400}?"(https://mvod\.itunes\.apple\.com/[^"]+\.m3u8[^"]*)""#)
+        // A social video card, when the album page publishes one.
+        collect(#"<meta[^>]+property="og:video(?::url)?"[^>]+content="([^"]+\.m3u8[^"]*)""#)
         // Any remaining animation record on the page, in document order.
-        collect(#""video"\s*:\s*"(https://mvod\.itunes\.apple\.com/[^"]+\.m3u8)""#)
+        collect(#""(https://mvod\.itunes\.apple\.com/[^"]+\.m3u8[^"]*)""#)
         return found
     }
 
@@ -456,6 +497,11 @@ struct MotionArtworkRemoteProvider: MotionArtworkProvider {
                   let url = URL(string: nextLine, relativeTo: masterURL)?.absoluteURL,
                   let side = squareResolution(in: line) else { continue }
             variants.append(Variant(url: url, side: side, isAVC: line.contains("avc1")))
+        }
+        if variants.isEmpty, text.contains("#EXTINF") {
+            // The address already was the media playlist, so it is the one
+            // rendition; its frames decide the size.
+            variants.append(Variant(url: masterURL, side: MotionArtworkPolicy.maximumRenderSide, isAVC: true))
         }
         return variants
     }
@@ -607,5 +653,25 @@ struct MotionArtworkRemoteProvider: MotionArtworkProvider {
     private static func fetchText(_ url: URL) async -> String? {
         guard let data = await fetchData(url) else { return nil }
         return String(data: data, encoding: .utf8)
+    }
+
+    /// Apple serves the album page's serialised artwork records to a normal
+    /// browser request; the default URLSession agent is refused, so a Safari
+    /// agent and HTML accept headers are used. A short or non-HTML body is a
+    /// failure, not an album without animation.
+    private static func fetchAlbumPage(_ url: URL) async -> String? {
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.setValue(
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15",
+            forHTTPHeaderField: "User-Agent"
+        )
+        request.setValue("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", forHTTPHeaderField: "Accept")
+        request.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
+        guard let (data, response) = try? await OpenTuneNetwork.apiSession.data(for: request),
+              let http = response as? HTTPURLResponse,
+              (200...299).contains(http.statusCode),
+              data.count > 4_000,
+              let html = String(data: data, encoding: .utf8) else { return nil }
+        return html
     }
 }

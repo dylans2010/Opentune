@@ -40,12 +40,14 @@
   containers and to sheets and covers presented from those roots. A new scrolling screen inside a `RoutedStack` needs nothing;
   a screen presented in its own window or UIKit host applies the modifier to its scrolling container. Bottom edge effects are
   left to the system.
-- The player has one options menu (header ellipsis: sleep, speed, song actions). The header carries a
-  segmented `PlayerView.Pane` picker (Now Playing / Lyrics / Queue) — that is the only way the panes are
-  switched, so the bottom row belongs to playback: AirPlay, Music Haptics, **DJ in the centre** (starts a
-  session when off, opens the DJ controls when on, and shows the real speaking indicator), Volume and Track
-  Info. A live DJ chip under the title opens the same controls. The lyrics pane is immersive: header plus
-  lyrics, with only the compact Sing controls and lyric utilities shown when relevant.
+- The player has one options menu (header ellipsis: sleep, speed, song actions). Its arrangement is flat:
+  header (close, playback source, ellipsis), the artwork, the primary artist credit in large type, the title row
+  (explicit badge, artists, dislike/like), then the playback dock — a flat seek bar with elapsed/remaining time,
+  the transport row, and a bottom row of Lyrics / **DJ** / Queue, evenly spaced. The bottom row switches panes;
+  AirPlay ("Speakers & AirPlay" opens the route picker), Volume, Music Haptics and Track Info live in the options
+  menu. The DJ starts a session when off, opens the DJ controls when on and shows the real speaking indicator. A
+  live DJ chip under the title opens the same controls. Tapping any lyric line seeks to it (and starts playback when
+  paused); the lyrics pane keeps the thumbnail header, the floating translate control and the compact Sing controls.
 - The DJ is a library entry as well as a player control: `DJLibraryCard` sits at the top of the Library's
   Playlists tab (only while the search field is empty), reads like a playlist card, turns the session on with
   one tap, and — once on — keeps "Change It Up" (`DJSession.regenerate()`, a new direction and queue) and
@@ -119,9 +121,10 @@
 - Appearance → Tab Bar → "Show Tab Labels" persists `AppearanceStore.showTabLabelsKey` (default on) and is applied by
   `OpenTuneTabLabel` in `RootView` as a `TabView` label: titles on draws `Label`, titles off draws only the icon and keeps
   the destination's accessibility label. The tab bar stays the system one.
-- Now Playing has no colour palette: `NowPlayingBackdrop` draws the actual artwork (a cached blurred copy for colour plus the
-  full-size image for structure) with a graduated scrim, and plays `MotionArtworkBackground` full bleed when a genuine
-  motion artwork exists. Never reintroduce dominant-colour/MeshGradient backgrounds or use the accent as the background.
+- Now Playing has no colour palette and no artwork wash: `NowPlayingBackdrop` is a dark neutral surface with a soft top
+  light and a legibility scrim, and only a genuine motion artwork plays behind it, dimmed under that scrim. Never draw the
+  cover (blurred or full size) behind the player, and never reintroduce dominant-colour/MeshGradient backgrounds or use the
+  accent as the background.
 
 ## OpenTune Transfer
 
@@ -232,7 +235,8 @@
   MusicKit exposes no public motion-artwork property in the current SDK. The remote provider reads the album page's
   `amp-ambient-video`/`squareVideoArtwork` record for its public `mvod.itunes.apple.com` HLS playlist, picks the largest
   square H.264 variant within `maximumRenderSide`, and downloads the whole fragmented MP4 (the playlist addresses one file
-  by byte ranges). It must never fetch only the `#EXT-X-MAP` init segment — that has no frames — and
+  by byte ranges). The page is fetched with a browser user agent, and discovery reports found / absent / failed separately,
+  so a page that could not be read is never written to the negative cache and is retried on the next lookup. It must never fetch only the `#EXT-X-MAP` init segment — that has no frames — and
   `MotionArtworkProcessor.isMotionVideo` gates every asset before it is stored or presented, so a still is never reported
   as animated artwork. A page without an animation, or a transport failure, is not the same thing: failures are never
   written to the negative cache. `MotionArtworkView` pauses when covered (`.motionArtworkCovered`), for Reduce Motion, Low Power
