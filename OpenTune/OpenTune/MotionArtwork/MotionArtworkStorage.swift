@@ -264,27 +264,56 @@ struct MotionArtworkRemoteProvider: MotionArtworkProvider {
     let source = MotionArtworkSource.remote
     let requiresNetwork = true
 
+    private struct Variant {
+        let url: URL
+        let side: Int
+        let isAVC: Bool
+    }
+
+    private struct Segment {
+        let url: URL
+        let offset: Int64?
+        let length: Int64?
+    }
+
+    private struct PlaylistSegments {
+        let initialization: Segment?
+        let media: [Segment]
+    }
+
     func asset(for request: MotionArtworkRequest) async -> MotionArtworkAsset? {
         guard let identifier = Self.cacheIdentifier(for: request) else { return nil }
         let key = MotionArtworkPolicy.cacheKey(source: .remote, identifier: identifier)
         let cache = MotionArtworkCache.shared
         if let cached = await cache.asset(forKey: key, source: .remote) { return cached }
         if await cache.isKnownMissing(key) { return nil }
+        guard !Task.isCancelled else { return nil }
 
-        guard let albumURL = await Self.findAppleMusicAlbumURL(for: request) else {
+        guard let playlistURL = await Self.findAnimationPlaylist(for: request) else {
+            // The album genuinely has no published animation.
             await cache.recordMissing(key)
             return nil
         }
-        guard let masterPlaylistURL = await Self.fetchSquareMotionPlaylistURL(from: albumURL) else {
+        guard let downloaded = await Self.downloadAnimation(from: playlistURL) else {
+            // A network or transport failure is not evidence that the album has
+            // no animation, so it is never written to the negative cache.
+            return nil
+        }
+        guard await MotionArtworkProcessor.isMotionVideo(downloaded.video) else {
+            try? FileManager.default.removeItem(at: downloaded.video)
+            try? FileManager.default.removeItem(at: downloaded.preview)
             await cache.recordMissing(key)
             return nil
         }
-        guard let mp4URL = await Self.resolveMP4URL(fromMasterPlaylist: masterPlaylistURL) else {
-            return nil
-        }
-
-        return await Self.downloadAndCache(mp4URL: mp4URL, forKey: key, cache: cache)
+        return await cache.store(
+            videoAt: downloaded.video,
+            previewAt: downloaded.preview,
+            forKey: key,
+            source: .remote
+        )
     }
+
+    // MARK: - Discovery
 
     private static func cacheIdentifier(for request: MotionArtworkRequest) -> String? {
         if let artist = request.artist, let album = request.albumName,
@@ -302,16 +331,60 @@ struct MotionArtworkRemoteProvider: MotionArtworkProvider {
         return request.keys.first(where: { $0.hasPrefix("albumname:") || $0.hasPrefix("album:") })
     }
 
+    /// Resolves the album's published motion-artwork playlist.
+    ///
+    /// Apple exposes motion artwork for an album through the album page's own
+    /// ambient-video element and its serialised artwork record. There is no
+    /// public MusicKit property for it (see `ProviderLimitations` in the docs),
+    /// so the page markup is the only authorised source; nothing is invented or
+    /// constructed when the page does not publish one.
+    private static func findAnimationPlaylist(for request: MotionArtworkRequest) async -> URL? {
+        guard let albumPage = await findAppleMusicAlbumURL(for: request) else { return nil }
+        guard let html = await fetchText(albumPage) else { return nil }
+        for raw in candidatePlaylistStrings(in: html) {
+            guard let url = URL(string: raw) else { continue }
+            if !(await variants(in: url)).isEmpty { return url }
+        }
+        return nil
+    }
+
+    private static func candidatePlaylistStrings(in html: String) -> [String] {
+        var found: [String] = []
+
+        func collect(_ pattern: String) {
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) else { return }
+            for match in regex.matches(in: html, range: NSRange(html.startIndex..., in: html)) {
+                guard match.numberOfRanges > 1, let range = Range(match.range(at: 1), in: html) else { continue }
+                let raw = String(html[range]).replacingOccurrences(of: "\\/", with: "/")
+                if !found.contains(raw) { found.append(raw) }
+            }
+        }
+
+        // The element the page renders for the album cover's ambient video.
+        collect(#"<amp-ambient-video[^>]+src="(https://mvod\.itunes\.apple\.com/[^"]+\.m3u8)""#)
+        // The serialised square video artwork record.
+        collect(#""squareVideoArtwork"[\s\S]{0,400}?"video"\s*:\s*"(https://mvod\.itunes\.apple\.com/[^"]+\.m3u8)""#)
+        // Any remaining animation record on the page, in document order.
+        collect(#""video"\s*:\s*"(https://mvod\.itunes\.apple\.com/[^"]+\.m3u8)""#)
+        return found
+    }
+
     private static func findAppleMusicAlbumURL(for request: MotionArtworkRequest) async -> URL? {
         let artist = request.artist ?? ""
         let primaryArtist = MotionArtworkPolicy.primaryArtist(artist)
         guard !primaryArtist.isEmpty else { return nil }
 
         if let album = request.albumName {
-            let normAlbum = MotionArtworkPolicy.normalize(album)
-            if !normAlbum.isEmpty,
-               let url = await searchITunes(term: "\(primaryArtist) \(normAlbum)", entity: "album", expectedArtist: primaryArtist, expectedTitle: normAlbum, titleKey: "collectionName") {
-                return url
+            for term in [album, MotionArtworkPolicy.normalize(album)] where !MotionArtworkPolicy.normalize(term).isEmpty {
+                if let url = await searchITunes(
+                    term: "\(primaryArtist) \(term)",
+                    entity: "album",
+                    expectedArtist: primaryArtist,
+                    expectedTitle: MotionArtworkPolicy.normalize(album),
+                    titleKey: "collectionName"
+                ) {
+                    return url
+                }
             }
         }
 
@@ -319,7 +392,13 @@ struct MotionArtworkRemoteProvider: MotionArtworkProvider {
             let cleanTitle = TrackNameCleaner.clean(title: title, artist: artist).title
             let normTitle = MotionArtworkPolicy.normalize(cleanTitle)
             if !normTitle.isEmpty,
-               let url = await searchITunes(term: "\(primaryArtist) \(normTitle)", entity: "song", expectedArtist: primaryArtist, expectedTitle: normTitle, titleKey: "trackName") {
+               let url = await searchITunes(
+                term: "\(primaryArtist) \(cleanTitle)",
+                entity: "song",
+                expectedArtist: primaryArtist,
+                expectedTitle: normTitle,
+                titleKey: "trackName"
+               ) {
                 return url
             }
         }
@@ -363,77 +442,97 @@ struct MotionArtworkRemoteProvider: MotionArtworkProvider {
         return nil
     }
 
-    private static func fetchSquareMotionPlaylistURL(from albumURL: URL) async -> URL? {
-        var urlRequest = URLRequest(url: albumURL, timeoutInterval: 10)
-        urlRequest.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
-        guard let (data, response) = try? await OpenTuneNetwork.apiSession.data(for: urlRequest),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let html = String(data: data, encoding: .utf8) else { return nil }
+    // MARK: - Playlists
 
-        let patterns = [
-            #"\"squareVideoArtwork\"[^}]*?\"video\":\"(https://mvod\.itunes\.apple\.com/[^\"]+\.m3u8)\""#,
-            #"<amp-ambient-video[^>]+src=\"(https://mvod\.itunes\.apple\.com/[^\"]+\.m3u8)\""#,
-            #"\"video\":\"(https://mvod\.itunes\.apple\.com/[^\"]+\.m3u8)\""#
-        ]
-        for pattern in patterns {
-            if let regex = try? NSRegularExpression(pattern: pattern),
-               let match = regex.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
-               let range = Range(match.range(at: 1), in: html) {
-                let raw = String(html[range]).replacingOccurrences(of: "\\/", with: "/")
-                if let url = URL(string: raw) { return url }
-            }
-        }
-        return nil
-    }
-
-    private static func resolveMP4URL(fromMasterPlaylist masterURL: URL) async -> URL? {
-        var request = URLRequest(url: masterURL, timeoutInterval: 8)
-        guard let (data, response) = try? await OpenTuneNetwork.apiSession.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let text = String(data: data, encoding: .utf8) else { return nil }
-
-        struct Variant {
-            let side: Int
-            let isAVC: Bool
-            let url: URL
-        }
-
+    private static func variants(in masterURL: URL) async -> [Variant] {
+        guard let text = await fetchText(masterURL) else { return [] }
         var variants: [Variant] = []
         let lines = text.components(separatedBy: .newlines)
         for index in lines.indices {
             let line = lines[index].trimmingCharacters(in: .whitespaces)
-            guard line.hasPrefix("#EXT-X-STREAM-INF:") else { continue }
-            guard index + 1 < lines.count else { continue }
+            guard line.hasPrefix("#EXT-X-STREAM-INF:"), index + 1 < lines.count else { continue }
             let nextLine = lines[index + 1].trimmingCharacters(in: .whitespaces)
             guard !nextLine.isEmpty, !nextLine.hasPrefix("#"),
-                  let variantURL = URL(string: nextLine, relativeTo: masterURL)?.absoluteURL else { continue }
-            let side = parseSquareResolution(from: line) ?? 0
-            let isAVC = line.contains("avc1")
-            variants.append(Variant(side: side, isAVC: isAVC, url: variantURL))
+                  let url = URL(string: nextLine, relativeTo: masterURL)?.absoluteURL,
+                  let side = squareResolution(in: line) else { continue }
+            variants.append(Variant(url: url, side: side, isAVC: line.contains("avc1")))
         }
-
-        let capped = variants.filter { $0.side > 0 && $0.side <= MotionArtworkPolicy.maximumRenderSide }
-        let pool = capped.isEmpty ? variants : capped
-        guard let chosen = pool.max(by: { lhs, rhs in
-            if lhs.side != rhs.side { return lhs.side < rhs.side }
-            return !lhs.isAVC && rhs.isAVC
-        }) else { return nil }
-
-        request = URLRequest(url: chosen.url, timeoutInterval: 8)
-        guard let (variantData, variantResponse) = try? await OpenTuneNetwork.apiSession.data(for: request),
-              (variantResponse as? HTTPURLResponse)?.statusCode == 200,
-              let variantText = String(data: variantData, encoding: .utf8) else { return nil }
-
-        if let regex = try? NSRegularExpression(pattern: #"#EXT-X-MAP:URI=\"([^\"]+)\""#),
-           let match = regex.firstMatch(in: variantText, range: NSRange(variantText.startIndex..., in: variantText)),
-           let range = Range(match.range(at: 1), in: variantText) {
-            let uri = String(variantText[range])
-            return URL(string: uri, relativeTo: chosen.url)?.absoluteURL
-        }
-        return nil
+        return variants
     }
 
-    private static func parseSquareResolution(from line: String) -> Int? {
+    /// Picks the largest square variant that still renders within the policy
+    /// limit, preferring H.264 so every supported device can decode it.
+    private static func bestVariant(_ variants: [Variant]) -> Variant? {
+        let capped = variants.filter { $0.side <= MotionArtworkPolicy.maximumRenderSide }
+        let pool = capped.isEmpty ? variants : capped
+        return pool.max { lhs, rhs in
+            if lhs.side != rhs.side { return lhs.side < rhs.side }
+            return !lhs.isAVC && rhs.isAVC
+        }
+    }
+
+    private static func parseSegments(_ text: String, baseURL: URL) -> PlaylistSegments {
+        var initialization: Segment?
+        var media: [Segment] = []
+        var pendingRange: (offset: Int64?, length: Int64?)?
+        var pendingIsMap = false
+
+        for rawLine in text.components(separatedBy: .newlines) {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty { continue }
+            if line.hasPrefix("#EXT-X-MAP:") {
+                let (uri, range) = attributes(in: line)
+                guard let uri, let url = URL(string: uri, relativeTo: baseURL)?.absoluteURL else { continue }
+                initialization = Segment(url: url, offset: range?.offset, length: range?.length)
+                pendingIsMap = false
+                continue
+            }
+            if line.hasPrefix("#EXT-X-STREAM-INF:") {
+                // A nested media playlist is not expected here.
+                continue
+            }
+            if line.hasPrefix("#EXT-X-BYTERANGE:") {
+                pendingRange = byteRange(String(line.dropFirst("#EXT-X-BYTERANGE:".count)))
+                continue
+            }
+            if line.hasPrefix("#") {
+                pendingIsMap = false
+                continue
+            }
+            guard !pendingIsMap, let url = URL(string: line, relativeTo: baseURL)?.absoluteURL else {
+                pendingRange = nil
+                continue
+            }
+            media.append(Segment(url: url, offset: pendingRange?.offset, length: pendingRange?.length))
+            pendingRange = nil
+        }
+        return PlaylistSegments(initialization: initialization, media: media)
+    }
+
+    private static func attributes(in line: String) -> (uri: String?, range: (offset: Int64?, length: Int64?)?) {
+        var uri: String?
+        var range: (offset: Int64?, length: Int64?)?
+        guard let regex = try? NSRegularExpression(pattern: #"([A-Z0-9-]+)=("[^"]*"|[^,]*)"#) else { return (nil, nil) }
+        for match in regex.matches(in: line, range: NSRange(line.startIndex..., in: line)) {
+            guard match.numberOfRanges > 2,
+                  let keyRange = Range(match.range(at: 1), in: line),
+                  let valueRange = Range(match.range(at: 2), in: line) else { continue }
+            let key = String(line[keyRange])
+            let value = String(line[valueRange]).trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+            if key == "URI" { uri = value }
+            if key == "BYTERANGE" { range = byteRange(value) }
+        }
+        return (uri, range)
+    }
+
+    private static func byteRange(_ value: String) -> (offset: Int64?, length: Int64?)? {
+        let parts = value.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false)
+        guard let length = Int64(parts[0].trimmingCharacters(in: .whitespaces)) else { return nil }
+        let offset = parts.count > 1 ? Int64(parts[1].trimmingCharacters(in: .whitespaces)) : nil
+        return (offset, length)
+    }
+
+    private static func squareResolution(in line: String) -> Int? {
         guard let regex = try? NSRegularExpression(pattern: #"RESOLUTION=(\d+)x(\d+)"#),
               let match = regex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
               let wRange = Range(match.range(at: 1), in: line),
@@ -444,24 +543,69 @@ struct MotionArtworkRemoteProvider: MotionArtworkProvider {
         return width
     }
 
-    private static func downloadAndCache(mp4URL: URL, forKey key: String, cache: MotionArtworkCache) async -> MotionArtworkAsset? {
-        let request = URLRequest(url: mp4URL, timeoutInterval: 20)
-        guard let (downloadedURL, response) = try? await OpenTuneNetwork.apiSession.download(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+    // MARK: - Download
+
+    /// Fetches the selected variant in full. Apple's playlists point at one
+    /// fragmented MP4 addressed by byte ranges, so the resource is fetched once
+    /// when every part shares a file; otherwise the parts are appended in order.
+    private static func downloadAnimation(from masterURL: URL) async -> (video: URL, preview: URL)? {
+        guard let variant = bestVariant(await variants(in: masterURL)),
+              let text = await fetchText(variant.url) else { return nil }
+        let segments = parseSegments(text, baseURL: variant.url)
+        guard !segments.media.isEmpty else { return nil }
 
         let token = UUID().uuidString
-        let tempDir = FileManager.default.temporaryDirectory
-        let tempVideo = tempDir.appendingPathComponent("motion-remote-\(token).mp4")
-        let tempPreview = tempDir.appendingPathComponent("motion-remote-\(token).jpg")
+        let directory = FileManager.default.temporaryDirectory
+        let video = directory.appendingPathComponent("motion-hls-\(token).mp4")
+        let preview = directory.appendingPathComponent("motion-hls-\(token).jpg")
+        guard FileManager.default.createFile(atPath: video.path, contents: nil),
+              let handle = try? FileHandle(forWritingTo: video) else { return nil }
+
         do {
-            try FileManager.default.moveItem(at: downloadedURL, to: tempVideo)
-            try await MotionArtworkProcessor.writePreview(of: tempVideo, to: tempPreview)
-            return await cache.store(videoAt: tempVideo, previewAt: tempPreview, forKey: key, source: .remote)
+            let parts = ([segments.initialization].compactMap { $0 }) + segments.media
+            let uniqueURLs = Set(parts.map(\.url))
+            if uniqueURLs.count == 1, let url = uniqueURLs.first {
+                guard let data = await fetchData(url) else { throw MotionArtworkError.unreadable }
+                try handle.write(contentsOf: data)
+            } else {
+                for part in parts {
+                    guard !Task.isCancelled else { throw CancellationError() }
+                    guard let data = await fetchData(part.url, offset: part.offset, length: part.length) else {
+                        throw MotionArtworkError.unreadable
+                    }
+                    try handle.write(contentsOf: data)
+                }
+            }
+            try handle.close()
         } catch {
-            try? FileManager.default.removeItem(at: downloadedURL)
-            try? FileManager.default.removeItem(at: tempVideo)
-            try? FileManager.default.removeItem(at: tempPreview)
+            try? handle.close()
+            try? FileManager.default.removeItem(at: video)
             return nil
         }
+
+        do {
+            try await MotionArtworkProcessor.writePreview(of: video, to: preview)
+        } catch {
+            try? FileManager.default.removeItem(at: video)
+            return nil
+        }
+        return (video, preview)
+    }
+
+    private static func fetchData(_ url: URL, offset: Int64? = nil, length: Int64? = nil) async -> Data? {
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        if let offset, let length {
+            request.setValue("bytes=\(offset)-\(offset + length - 1)", forHTTPHeaderField: "Range")
+        }
+        guard let (data, response) = try? await OpenTuneNetwork.apiSession.data(for: request),
+              let http = response as? HTTPURLResponse,
+              (200...299).contains(http.statusCode),
+              !data.isEmpty else { return nil }
+        return data
+    }
+
+    private static func fetchText(_ url: URL) async -> String? {
+        guard let data = await fetchData(url) else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 }

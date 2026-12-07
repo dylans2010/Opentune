@@ -245,17 +245,13 @@ struct DownloadsSettingsView: View {
             }
             return job.bytesWritten > 0 ? "\(transferred) downloaded…" : "Downloading…"
         case .paused:
-            return job.pausedByUser ? "Paused" : (job.lastError ?? "Waiting for connection…")
+            return job.pausedByUser ? "Paused" : (job.failureCategory?.userMessage ?? "Waiting for connection…")
         case .verifying:
             return "Verifying audio file…"
         case .completed:
             return "Downloaded"
         case .failed:
-            let title = job.failureCategory?.displayTitle ?? "Failed"
-            if let err = job.lastError, !err.isEmpty {
-                return "\(title) — \(err)"
-            }
-            return title
+            return job.failureCategory?.userMessage ?? "Download failed"
         case .cancelled:
             return "Cancelled"
         }

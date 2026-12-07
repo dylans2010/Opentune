@@ -402,7 +402,7 @@ public enum BackupSettingsCollector {
             wifiOnlyQuality: string("player.wifiOnlyQuality"),
             cellularQuality: string("player.cellularQuality"),
             effectsBypassed: bool("player.effectsBypassed"),
-            shuffleIncludeRecommendations: bool(IntelligentShuffleController.includeKey),
+            shuffleIncludeRecommendations: bool(SmartShuffleController.includeKey),
             audioEffects: blob(AudioEffectsProfile.self, key: "player.audioEffects"),
             transitionProfile: blob(TransitionProfile.self, key: "player.transitionProfile"),
             loudness: blob(LoudnessSettings.self, key: "player.loudness")
@@ -575,7 +575,7 @@ public enum BackupSettingsCollector {
                 applied += 1
             }
             if let include = playback.shuffleIncludeRecommendations {
-                IntelligentShuffleController.shared.includeRecommendations = include
+                SmartShuffleController.shared.includeRecommendations = include
                 applied += 1
             }
             if let effects = playback.audioEffects {

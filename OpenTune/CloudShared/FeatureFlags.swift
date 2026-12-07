@@ -75,7 +75,7 @@ enum FeatureFlags {
     static let recommendations = "com.OpenTunes.Recommendations.isEnabled"
     static let predictiveHome = "com.OpenTunes.PredictiveHome.isEnabled"
     static let musicMemory = "com.OpenTunes.MusicMemory.isEnabled"
-    static let intelligentShuffle = "com.OpenTunes.IntelligentShuffle.isEnabled"
+    static let smartShuffle = "com.OpenTune.SmartShuffle.isEnabled"
     static let dj = "com.OpenTunes.DJ.isEnabled"
     static let djVoice = "com.OpenTunes.DJVoice.isEnabled"
     static let moodStations = "com.OpenTunes.MoodStations.isEnabled"

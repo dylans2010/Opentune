@@ -35,6 +35,11 @@
 - Primary navigation is a genuine native `TabView` (`RootView`, one `Tab` per destination, `.tabViewStyle(.sidebarAdaptable)`, `.tabBarMinimizeBehavior(.onScrollDown)`, `.tint(AppTheme.accent)`). The three primary destinations are Home, Search and Library; Recently Played, Downloads, Statistics and Settings are hidden from the tab bar (`.defaultVisibility(.hidden, for: .tabBar)`) and live in the "Your Music" sidebar section on regular size class. Each tab keeps its own `RoutedStack`, so navigation history and scroll position survive switching. The Mini Player sits in `.tabViewBottomAccessory`. The old custom Liquid Glass capsule + separate circular Library control are gone — do not reintroduce them. Discover no longer exists as a destination — its content (DJ, Ask for Music, Mood Stations, mixes, Rediscover, Smart Collections, Offline Mix) lives in SearchView's empty-query browse state. Search focus is driven by a focus token (`focusSearch()`, via Cmd-F / `.openTuneFocusSearch` / deep links), not a cover. `SearchView`
   draws its own search field, keyboard-dismiss and close buttons (no `.searchable`), so it can always be left.
 - The Library search field uses `.navigationBarDrawer(displayMode: .always)` and is never applied conditionally.
+- The system top scroll edge blur is off app-wide: `.openTuneScrollEdgeEffects()` (`DesignSystem/ScrollEdgeEffects.swift`)
+  is applied once at `RoutedStack`, `RootView` and `PlayerView`, and SwiftUI carries it to descendant `List`/`ScrollView`/`Form`
+  containers and to sheets and covers presented from those roots. A new scrolling screen inside a `RoutedStack` needs nothing;
+  a screen presented in its own window or UIKit host applies the modifier to its scrolling container. Bottom edge effects are
+  left to the system.
 - The player has one options menu (header ellipsis: sleep, speed, song actions). The header carries a
   segmented `PlayerView.Pane` picker (Now Playing / Lyrics / Queue) — that is the only way the panes are
   switched, so the bottom row belongs to playback: AirPlay, Music Haptics, **DJ in the centre** (starts a
@@ -111,6 +116,12 @@
 
 - The accent lives in `AccentStore` (`@Observable`); `AppTheme.accent` / `textAccent` read it, so any view body that
   uses them updates as soon as `AccentStore.shared.select(_:)` runs. Don't cache the accent in a stored property.
+- Appearance → Tab Bar → "Show Tab Labels" persists `AppearanceStore.showTabLabelsKey` (default on) and is applied by
+  `OpenTuneTabLabel` in `RootView` as a `TabView` label: titles on draws `Label`, titles off draws only the icon and keeps
+  the destination's accessibility label. The tab bar stays the system one.
+- Now Playing has no colour palette: `NowPlayingBackdrop` draws the actual artwork (a cached blurred copy for colour plus the
+  full-size image for structure) with a graduated scrim, and plays `MotionArtworkBackground` full bleed when a genuine
+  motion artwork exists. Never reintroduce dominant-colour/MeshGradient backgrounds or use the accent as the background.
 
 ## OpenTune Transfer
 
@@ -216,9 +227,15 @@
 
 ## Motion Artwork
 
-- `MotionArtworkManager` resolves user-supplied loops (`Application Support/OpenTune/MotionArtwork/`) and embedded
-  video in imported files. MusicKit exposes no public motion-artwork property in the current SDK, so there is no
-  Apple Music provider. `MotionArtworkView` pauses when covered (`.motionArtworkCovered`), for Reduce Motion, Low Power
+- `MotionArtworkManager` resolves user-supplied loops (`Application Support/OpenTune/MotionArtwork/`), embedded
+  video in imported files, and album animation published on the Apple Music album page (`MotionArtworkRemoteProvider`).
+  MusicKit exposes no public motion-artwork property in the current SDK. The remote provider reads the album page's
+  `amp-ambient-video`/`squareVideoArtwork` record for its public `mvod.itunes.apple.com` HLS playlist, picks the largest
+  square H.264 variant within `maximumRenderSide`, and downloads the whole fragmented MP4 (the playlist addresses one file
+  by byte ranges). It must never fetch only the `#EXT-X-MAP` init segment — that has no frames — and
+  `MotionArtworkProcessor.isMotionVideo` gates every asset before it is stored or presented, so a still is never reported
+  as animated artwork. A page without an animation, or a transport failure, is not the same thing: failures are never
+  written to the negative cache. `MotionArtworkView` pauses when covered (`.motionArtworkCovered`), for Reduce Motion, Low Power
   Mode and thermal pressure; the system Now Playing entry uses `MPMediaItemAnimatedArtwork` (1x1 key).
 
 ## Feature flags

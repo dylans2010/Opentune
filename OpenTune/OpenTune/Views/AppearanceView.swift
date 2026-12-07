@@ -9,6 +9,7 @@ enum SettingsDestination: Hashable {
     case general
     case appearance
     case playback
+    case smartShuffle
     case downloads
     case library
     case lyrics
@@ -111,6 +112,11 @@ struct AppearanceView: View {
             Section("Music") {
                 NavigationLink(value: SettingsDestination.playback) {
                     FeatureTitleLabel("Playback", systemImage: "play.fill", flag: FeatureFlags.playbackEngine)
+                }
+                if FeatureFlags.isEnabled(FeatureFlags.smartShuffle) {
+                    NavigationLink(value: SettingsDestination.smartShuffle) {
+                        FeatureTitleLabel("Smart Shuffle", systemImage: "shuffle", flag: FeatureFlags.smartShuffle)
+                    }
                 }
                 NavigationLink(value: SettingsDestination.downloads) {
                     FeatureTitleLabel("Downloads & Storage", systemImage: "arrow.down.circle", flag: FeatureFlags.downloads)
@@ -217,6 +223,7 @@ struct SettingsDestinationView: View {
         case .general: GeneralSettingsView()
         case .appearance: AppearanceCustomizationView()
         case .playback: PlaybackSettingsView()
+        case .smartShuffle: SmartShuffleSettingsView()
         case .downloads: DownloadsSettingsView()
         case .library: LibrarySettingsView()
         case .lyrics: LyricsSettingsView()
@@ -289,6 +296,7 @@ struct AppReadability: ViewModifier {
 
 struct AppearanceCustomizationView: View {
     @AppStorage("appearance.artworkColors") private var artworkColors = true
+    @AppStorage(AppearanceStore.showTabLabelsKey) private var showTabLabels = true
     @AppStorage("player.animatedBackground") private var animatedBackgrounds = true
     @AppStorage("appearance.carNowPlayingView") private var carNowPlayingViewEnabled = false
     @AppStorage(Haptics.enabledKey) private var hapticsEnabled = true
@@ -314,6 +322,7 @@ struct AppearanceCustomizationView: View {
             accentColorSection
             appIconSection
             artworkAndSurfacesSection
+            tabBarSection
             backdropAndTintSection
             typographyAndLayoutSection
             nowPlayingTogglesSection
@@ -430,6 +439,20 @@ struct AppearanceCustomizationView: View {
                     Text(style.displayName).tag(style)
                 }
             }
+        }
+    }
+
+    /// Labels under the tab bar icons are a genuine `TabView` label style:
+    /// the tab bar itself stays the system one, and the icons keep their
+    /// accessibility titles when the text is hidden.
+    @ViewBuilder
+    private var tabBarSection: some View {
+        Section {
+            Toggle("Show Tab Labels", isOn: $showTabLabels)
+        } header: {
+            Text("Tab Bar")
+        } footer: {
+            Text("Shows the names of Home, Search and Your Library beneath their icons.")
         }
     }
 

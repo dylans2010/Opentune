@@ -193,6 +193,23 @@ final class MacLibrary: ObservableObject {
         refresh()
     }
 
+    /// Conservative per-device playlist download removal: a file is deleted
+    /// only when no other playlist still references it and it is not the
+    /// current track. Mac has no download-association registry, so every
+    /// other playlist is treated as an active association.
+    func removeDownloads(forPlaylist playlistId: String, excluding currentVideoId: String? = nil) {
+        guard let playlist = playlists.first(where: { $0.id == playlistId }) else { return }
+        let otherIds = Set(
+            playlists
+                .filter { $0.id != playlistId }
+                .flatMap { $0.songs.map(\.videoId) }
+        )
+        let removable = playlist.songs
+            .map(\.videoId)
+            .filter { downloadedIds.contains($0) && !otherIds.contains($0) && $0 != currentVideoId }
+        for id in removable { removeDownload(id) }
+    }
+
     func downloadAll(_ songs: [Song]) {
         for song in songs where !song.isLocalTrack && !isDownloaded(song) {
             download(song)

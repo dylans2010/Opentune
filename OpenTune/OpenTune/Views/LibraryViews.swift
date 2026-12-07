@@ -12,7 +12,6 @@ struct LibraryView: View {
     @EnvironmentObject private var openShare: OpenShareCenter
     @ObservedObject private var downloadObserver = DownloadProgressObserver.shared
     @ObservedObject private var offlineMixes = OfflineMixStore.shared
-    @ObservedObject private var djSession = DJSession.shared
     @Environment(\.openRoute) private var openRoute
     @Environment(\.openSettings) private var openSettings
     @Environment(\.openLibraryDestination) private var openLibraryDestination
@@ -25,6 +24,8 @@ struct LibraryView: View {
     @AppStorage("library.sortAscending") private var sortAscending = true
 
     @State private var searchText = ""
+    @State private var allTopID: String?
+    @State private var allScrolling = false
     @State private var isSelecting = false
     @State private var selectedIds: Set<String> = []
     @State private var pendingPlaylistDeletion: LocalPlaylist?
@@ -34,7 +35,6 @@ struct LibraryView: View {
     @State private var newFolderName = ""
     @State private var activeSheet: LibrarySheet?
 
-    @State private var showMessages = false
     @State private var showAudioImporter = false
     @State private var showBackupExporter = false
     @State private var showBackupImporter = false
@@ -80,6 +80,7 @@ struct LibraryView: View {
     }
 
     enum Tab: String, CaseIterable, Identifiable {
+        case all = "All"
         case playlists = "Playlists"
         case liked = "Liked Songs"
         case songs = "Songs"
@@ -94,7 +95,38 @@ struct LibraryView: View {
         var id: String { rawValue }
 
         static var displayedTabs: [Tab] {
-            [.playlists, .liked, .songs, .albums, .artists, .downloads, .recents, .statistics]
+            [.all, .playlists, .liked, .songs, .albums, .artists, .downloads, .recents, .statistics]
+        }
+
+        /// Display name. The raw value stays "Statistics" so a tab persisted
+        /// by an older build still resolves to the same screen.
+        var title: String {
+            switch self {
+            case .statistics: return "Rewind"
+            default: return rawValue
+            }
+        }
+
+        /// SF Symbol shown in the chip for the sections that are visually set
+        /// apart from the rest of the library.
+        var chipSymbol: String? {
+            switch self {
+            case .all: return "square.stack.3d.up.fill"
+            case .liked: return "heart.fill"
+            case .downloads: return "arrow.down.circle.fill"
+            case .statistics: return "chart.bar.fill"
+            default: return nil
+            }
+        }
+
+        var chipTint: Color? {
+            switch self {
+            case .all: return AppTheme.accent
+            case .liked: return Color(red: 0.93, green: 0.29, blue: 0.48)
+            case .downloads: return Color(red: 0.16, green: 0.50, blue: 0.94)
+            case .statistics: return Color(red: 0.55, green: 0.35, blue: 0.92)
+            default: return nil
+            }
         }
 
         var supportsSongSelection: Bool {
@@ -181,16 +213,6 @@ struct LibraryView: View {
         .navigationTitle("Library")
         .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search your library")
         .toolbar { toolbarContent }
-        .fullScreenCover(isPresented: $showMessages) {
-            RoutedStack {
-                SocialDestinationView(destination: .messages)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Done") { showMessages = false }
-                        }
-                    }
-            }
-        }
         .onChange(of: tabRaw) {
             isSelecting = false
             selectedIds.removeAll()
@@ -331,12 +353,13 @@ struct LibraryView: View {
         ToolbarItemGroup(placement: .navigationBarTrailing) {
             Button {
                 Haptics.selection()
-                showMessages = true
+                activeSheet = .djConfig
             } label: {
-                Image(systemName: "bubble.left.and.bubble.right")
-                    .accessibilityLabel("Messages")
+                Image(systemName: "sparkles")
+                    .accessibilityLabel("DJ")
+                    .accessibilityHint("Opens DJ controls")
             }
-            .accessibilityIdentifier("library-messages")
+            .accessibilityIdentifier("library-dj")
 
             if currentTab.supportsSongSelection {
                 Button {
@@ -460,7 +483,12 @@ struct LibraryView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: AppSpacing.xs) {
                     ForEach(Tab.displayedTabs) { tab in
-                        FilterChip(title: tab.rawValue, isSelected: currentTab == tab || (tab == .recents && currentTab == .recentlyPlayed)) {
+                        FilterChip(
+                            title: tab.title,
+                            systemImage: tab.chipSymbol,
+                            tint: tab.chipTint,
+                            isSelected: currentTab == tab || (tab == .recents && currentTab == .recentlyPlayed)
+                        ) {
                             tabRaw = tab.rawValue
                             withAnimation(.easeInOut(duration: 0.2)) {
                                 proxy.scrollTo(tab.id, anchor: .center)
@@ -480,11 +508,147 @@ struct LibraryView: View {
         }
     }
 
+    /// One item in the "All" tab: a song or a playlist, with the date it was
+    /// added to the library.
+    private enum AllEntry: Identifiable {
+        case song(Song, Date)
+        case playlist(LocalPlaylist)
+
+        var id: String {
+            switch self {
+            case .song(let song, _): return "song-\(song.videoId)"
+            case .playlist(let playlist): return "playlist-\(playlist.id)"
+            }
+        }
+
+        var date: Date {
+            switch self {
+            case .song(_, let date): return date
+            case .playlist(let playlist): return playlist.createdAt
+            }
+        }
+    }
+
+    /// Everything in the library except Liked Songs, newest first.
+    private var allEntries: [AllEntry] {
+        let liked = library.likedIds
+        var entries: [AllEntry] = library.allLibrarySongs
+            .filter { !liked.contains($0.videoId) }
+            .map { AllEntry.song($0, library.dateAdded(for: $0.videoId) ?? .distantPast) }
+        entries.append(contentsOf: library.playlists.map(AllEntry.playlist))
+        return entries.sorted { lhs, rhs in
+            lhs.date == rhs.date ? lhs.id < rhs.id : lhs.date > rhs.date
+        }
+    }
+
+    private var allView: some View {
+        let entries = allEntries
+        let songs = entries.compactMap { entry -> Song? in
+            if case .song(let song, _) = entry { return song }
+            return nil
+        }
+        return Group {
+            if entries.isEmpty {
+                ScrollView {
+                    EmptyState(
+                        systemImage: "square.stack.3d.up",
+                        title: "Your library is empty",
+                        message: "Songs and playlists you add show up here, newest first."
+                    )
+                    .padding(.top, AppSpacing.xxl)
+                }
+                .bottomScrollClearance()
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        ForEach(entries) { entry in
+                            switch entry {
+                            case .song(let song, _):
+                                SongRow(song: song) {
+                                    if let index = songs.firstIndex(where: { $0.videoId == song.videoId }) {
+                                        player.play(songs, from: index)
+                                    } else {
+                                        player.play([song])
+                                    }
+                                }
+                            case .playlist(let playlist):
+                                Button {
+                                    Haptics.selection()
+                                    openRoute?(.playlist(id: playlist.id))
+                                } label: {
+                                    HStack(spacing: AppSpacing.sm) {
+                                        PlaylistCover(playlist: playlist)
+                                            .frame(width: 50, height: 50)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(playlist.name)
+                                                .font(.body.weight(.medium))
+                                                .foregroundStyle(AppTheme.primaryText)
+                                                .lineLimit(1)
+                                            Text(songCount(playlist.covers.count))
+                                                .font(.subheadline)
+                                                .foregroundStyle(AppTheme.subtle)
+                                        }
+                                        Spacer(minLength: 0)
+                                        Image(systemName: "chevron.forward")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(AppTheme.subtle)
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .scrollTargetLayout()
+                    .padding(.horizontal, AppSpacing.md)
+                    .padding(.vertical, AppSpacing.sm)
+                }
+                .scrollPosition(id: $allTopID, anchor: .top)
+                .onScrollPhaseChange { _, phase in
+                    withAnimation(.easeInOut(duration: 0.18)) { allScrolling = phase.isScrolling }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if allScrolling, let text = allTopDateText {
+                        Text(text)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(AppTheme.primaryText)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .liquidGlass(in: Capsule())
+                            .padding(.top, AppSpacing.xs)
+                            .padding(.trailing, AppSpacing.md)
+                            .transition(.opacity)
+                            .accessibilityLabel("Added in \(text)")
+                    }
+                }
+                .bottomScrollClearance()
+            }
+        }
+    }
+
+    /// The month and year of the row at the top of the "All" list, e.g.
+    /// "Jun 2019". Playlists use their creation date.
+    private var allTopDateText: String? {
+        guard let allTopID, let entry = allEntries.first(where: { $0.id == allTopID }) else { return nil }
+        guard entry.date != .distantPast else { return nil }
+        return entry.date.formatted(.dateTime.month(.abbreviated).year())
+    }
+
     @ViewBuilder
     private var contentArea: some View {
         switch currentTab {
+        case .all:
+            allView
         case .statistics:
-            StatisticsView()
+            VStack(spacing: 0) {
+                LibraryTabBanner(
+                    title: "Rewind",
+                    subtitle: "Your listening, in review",
+                    systemImage: "chart.bar.fill",
+                    colors: [Color(red: 0.45, green: 0.29, blue: 0.86), Color(red: 0.28, green: 0.16, blue: 0.55)]
+                )
+                StatisticsView()
+            }
         case .playlists:
             playlistsView
         case .songs:
@@ -498,16 +662,32 @@ struct LibraryView: View {
         case .artists:
             artistsView
         case .liked, .favorites:
-            songSectionView(
-                songs: memoizedSongs("liked") { filteredAndSorted(library.liked) },
-                emptySystemImage: searchText.isEmpty ? "heart" : "magnifyingglass",
-                emptyTitle: searchText.isEmpty ? "No liked songs yet" : "No matching liked songs",
-                emptyMessage: searchText.isEmpty
-                    ? "Tap the heart in the player to keep a song here."
-                    : "Try a different song, artist, or album."
-            )
+            VStack(spacing: 0) {
+                LibraryTabBanner(
+                    title: "Liked Songs",
+                    subtitle: songCount(library.liked.count) + " you keep close",
+                    systemImage: "heart.fill",
+                    colors: [Color(red: 0.88, green: 0.24, blue: 0.45), Color(red: 0.55, green: 0.10, blue: 0.34)]
+                )
+                songSectionView(
+                    songs: memoizedSongs("liked") { filteredAndSorted(library.liked) },
+                    emptySystemImage: searchText.isEmpty ? "heart" : "magnifyingglass",
+                    emptyTitle: searchText.isEmpty ? "No liked songs yet" : "No matching liked songs",
+                    emptyMessage: searchText.isEmpty
+                        ? "Tap the heart in the player to keep a song here."
+                        : "Try a different song, artist, or album."
+                )
+            }
         case .downloads:
-            downloadsView
+            VStack(spacing: 0) {
+                LibraryTabBanner(
+                    title: "Downloads",
+                    subtitle: songCount(library.downloads.count) + " available offline",
+                    systemImage: "arrow.down.circle.fill",
+                    colors: [Color(red: 0.13, green: 0.45, blue: 0.88), Color(red: 0.07, green: 0.24, blue: 0.55)]
+                )
+                downloadsView
+            }
         case .recents, .recentlyPlayed:
             recentlyPlayedView
         }
@@ -530,13 +710,6 @@ struct LibraryView: View {
             if isGrid {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: AppSpacing.md) {
-                        if searchText.isEmpty {
-                            DJLibraryCard(session: djSession) {
-                                activeSheet = .djConfig
-                            }
-                            .padding(.horizontal, AppSpacing.md)
-                        }
-
                         if !pinnedPlaylists.isEmpty {
                             playlistGridSection("Pinned", playlists: pinnedPlaylists)
                         }
@@ -591,17 +764,6 @@ struct LibraryView: View {
                 .bottomScrollClearance()
             } else {
                 List {
-                    if searchText.isEmpty {
-                        Section {
-                            DJLibraryCard(session: djSession) {
-                                activeSheet = .djConfig
-                            }
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets(top: AppSpacing.xxs, leading: 0, bottom: AppSpacing.sm, trailing: 0))
-                            .listRowSeparator(.hidden)
-                        }
-                    }
-
                     if !pinnedPlaylists.isEmpty {
                         Section {
                             ForEach(pinnedPlaylists) { playlist in
@@ -978,7 +1140,7 @@ struct LibraryView: View {
                                             Label("Play Recent Tracks", systemImage: "play.fill")
                                         }
                                         Button {
-                                            player.play(collection.songs.shuffled(), from: 0)
+                                            ShuffleModePresenter.shared.activate(for: player, songs: collection.songs)
                                         } label: {
                                             Label("Shuffle Recent Tracks", systemImage: "shuffle")
                                         }
@@ -1624,15 +1786,13 @@ struct LibraryView: View {
                 "\(job.song.artist) • Downloading…"
             }
         case .paused:
-            job.pausedByUser ? "\(job.song.artist) • Paused" : (job.lastError ?? "Waiting for connection…")
+            job.pausedByUser
+                ? "\(job.song.artist) • Paused"
+                : (job.failureCategory?.userMessage ?? "Waiting for connection…")
         case .verifying:
             "\(job.song.artist) • Verifying audio…"
         case .failed:
-            if let category = job.failureCategory {
-                job.lastError.map { "\(category.displayTitle) — \($0)" } ?? category.displayTitle
-            } else {
-                job.lastError ?? "Download failed"
-            }
+            job.failureCategory?.userMessage ?? "Download failed"
         case .completed:
             "Downloaded"
         case .cancelled:
@@ -1789,7 +1949,7 @@ struct ImportedListView: View {
 
                     Button {
                         Haptics.impact(.light)
-                        player.play(songs.shuffled())
+                        ShuffleModePresenter.shared.activate(for: player, songs: songs)
                     } label: {
                         Label("Shuffle", systemImage: "shuffle")
                             .frame(maxWidth: .infinity)
@@ -2044,7 +2204,7 @@ struct ImportedListView: View {
 
             Button {
                 Haptics.impact(.light)
-                player.play(songs.shuffled())
+                ShuffleModePresenter.shared.activate(for: player, songs: songs)
             } label: {
                 Label("Shuffle", systemImage: "shuffle")
                     .frame(maxWidth: .infinity)
@@ -2301,6 +2461,9 @@ struct DetailHeader<Cover: View>: View {
     var onPlay: () -> Void
     var onShuffle: () -> Void
     var onDownload: (() -> Void)? = nil
+    var onRemoveDownloads: (() -> Void)? = nil
+
+    @State private var confirmRemoveDownloads = false
 
     var body: some View {
         VStack(spacing: AppSpacing.md) {
@@ -2344,9 +2507,15 @@ struct DetailHeader<Cover: View>: View {
                     IconActionButton(
                         title: allDownloaded ? "Downloaded" : "Download",
                         systemImage: allDownloaded ? "checkmark" : "arrow.down",
-                        action: onDownload
+                        action: {
+                            if allDownloaded, onRemoveDownloads != nil {
+                                confirmRemoveDownloads = true
+                            } else {
+                                onDownload()
+                            }
+                        }
                     )
-                    .disabled(allDownloaded)
+                    .accessibilityHint(allDownloaded && onRemoveDownloads != nil ? "Removes this playlist's downloads from this device" : "")
                 } else {
                     Color.clear
                         .frame(width: IconActionButton.regularSize, height: IconActionButton.regularSize)
@@ -2357,6 +2526,12 @@ struct DetailHeader<Cover: View>: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, AppSpacing.sm)
+        .alert("Remove Downloaded Playlist?", isPresented: $confirmRemoveDownloads) {
+            Button("Remove Downloads", role: .destructive) { onRemoveDownloads?() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Downloaded songs from this playlist will be removed from this device. The playlist will remain in your library.")
+        }
     }
 }
 
@@ -2861,7 +3036,7 @@ struct LocalCollectionDetailView: View {
                 allDownloaded: !songs.isEmpty && songs.allSatisfy { library.isDownloaded($0) },
                 isEmpty: songs.isEmpty,
                 onPlay: { player.play(songs) },
-                onShuffle: { player.play(songs.shuffled()) },
+                onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: songs) },
                 onDownload: { library.downloadAll(songs) }
             )
             .listRowBackground(Color.clear)
@@ -2952,8 +3127,9 @@ struct LocalPlaylistView: View {
                         allDownloaded: !p.songs.isEmpty && p.songs.allSatisfy { library.isDownloaded($0) },
                         isEmpty: p.songs.isEmpty,
                         onPlay: { player.play(p.songs) },
-                        onShuffle: { player.play(p.songs.shuffled()) },
-                        onDownload: { library.downloadAll(p.songs, batchTitle: p.name) }
+                        onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: p.songs) },
+                        onDownload: { library.downloadPlaylist(p) },
+                        onRemoveDownloads: { library.removeDownloads(forPlaylist: p.id, excluding: player.current.map { [$0.videoId] } ?? []) }
                     )
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -3238,7 +3414,7 @@ struct AutomaticCollectionDetailView: View {
                 allDownloaded: !collection.songs.isEmpty && collection.songs.allSatisfy { library.isDownloaded($0) },
                 isEmpty: collection.songs.isEmpty,
                 onPlay: { player.play(collection.songs) },
-                onShuffle: { player.play(collection.songs.shuffled()) },
+                onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: collection.songs) },
                 onDownload: { library.downloadAll(collection.songs, batchTitle: collection.title) }
             )
             .listRowBackground(Color.clear)
@@ -3793,135 +3969,6 @@ struct LibraryStorageSheet: View {
 }
 
 
-// MARK: - DJ card
-
-/// The DJ as a first-class library entry, sitting above the playlists.
-///
-/// A compact Library entry: one tap starts the DJ, and an active session
-/// exposes only its direction, regenerate and end actions.
-private struct DJLibraryCard: View {
-    @ObservedObject var session: DJSession
-    @ObservedObject private var voice = DJVoicePlaybackCoordinator.shared
-    var onOpenControls: () -> Void
-
-    private var isActive: Bool { session.isActive }
-    private var isStarting: Bool { session.isGenerating && !session.isActive }
-
-    var body: some View {
-        VStack(spacing: AppSpacing.sm) {
-            Button(action: primaryAction) {
-                HStack(spacing: AppSpacing.sm) {
-                    cover
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Text("DJ")
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(AppTheme.primaryText)
-                            if isActive, voice.voiceState == .speaking {
-                                DJVoiceSpeakingIndicator()
-                            }
-                        }
-                        Text(isStarting ? "Getting your session ready…" : isActive ? session.direction.title : "Start a personalized radio session")
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.subtle)
-                            .lineLimit(1)
-                    }
-
-                    Spacer(minLength: 0)
-
-                    trailingControl
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            if isActive {
-                activeControls
-            } else if let message = session.message {
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.subtle)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(AppSpacing.sm)
-        .intelligenceCard(cornerRadius: AppRadius.lg)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("library-dj-card")
-    }
-
-    private var cover: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous)
-                .fill(AppTheme.intelligenceGradient)
-            Image(systemName: "sparkles")
-                .font(.system(size: 23, weight: .bold))
-                .foregroundStyle(.white)
-        }
-        .frame(width: 48, height: 48)
-        .overlay {
-            RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.6)
-        }
-        .accessibilityHidden(true)
-    }
-
-
-    @ViewBuilder
-    private var trailingControl: some View {
-        if isStarting {
-            ProgressView()
-                .controlSize(.small)
-        } else if isActive {
-            Image(systemName: "chevron.forward")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(AppTheme.subtle)
-        } else {
-            Image(systemName: "play.circle.fill")
-                .font(.system(size: 30))
-                .foregroundStyle(AppTheme.textAccent)
-        }
-    }
-
-    private var activeControls: some View {
-        HStack(spacing: AppSpacing.xs) {
-            Button {
-                Haptics.impact(.light)
-                session.regenerate()
-            } label: {
-                Label("Change It Up", systemImage: "arrow.triangle.2.circlepath")
-                    .font(.caption.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 40)
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .disabled(session.isGenerating)
-
-            Button(role: .destructive) {
-                Haptics.impact(.light)
-                session.stop()
-            } label: {
-                Label("End", systemImage: "stop.fill")
-                    .font(.caption.weight(.semibold))
-                    .frame(minWidth: 44, minHeight: 40)
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .accessibilityLabel("End DJ session")
-        }
-    }
-
-    private func primaryAction() {
-        Haptics.selection()
-        if isActive {
-            onOpenControls()
-        } else {
-            session.start()
-        }
-    }
-}
-
 struct LikedSongsView: View {
     @PlayerHandle private var player
     @EnvironmentObject private var library: Library
@@ -3948,7 +3995,7 @@ struct LikedSongsView: View {
                 showsDownload: false,
                 isEmpty: songs.isEmpty,
                 onPlay: { player.play(songs) },
-                onShuffle: { player.play(songs.shuffled()) }
+                onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: songs) }
             )
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
@@ -3981,5 +4028,43 @@ struct LikedSongsView: View {
     private static func duration(of songs: [Song]) -> String {
         let total = songs.reduce(Int64(0)) { $0 + $1.durationMs }
         return total > 0 ? formatTime(Double(total) / 1_000) : ""
+    }
+}
+
+/// Header card that sets the themed sections (Liked Songs, Downloads,
+/// Statistics) apart from the plain list tabs.
+private struct LibraryTabBanner: View {
+    let title: LocalizedStringKey
+    let subtitle: String
+    let systemImage: String
+    let colors: [Color]
+
+    var body: some View {
+        HStack(spacing: AppSpacing.sm) {
+            Image(systemName: systemImage)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(AppSpacing.sm)
+        .background(
+            LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
+        )
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.top, AppSpacing.xs)
+        .padding(.bottom, AppSpacing.xxs)
     }
 }

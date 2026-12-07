@@ -262,7 +262,7 @@ struct NowPlayingCarView: View {
 
         return HStack {
             secondaryButton("shuffle", active: player.shuffled, label: "Shuffle", id: "car-now-playing-shuffle") {
-                player.toggleShuffle()
+                ShuffleModePresenter.shared.activate(for: player)
             }
 
             Spacer()

@@ -100,6 +100,135 @@ public enum DownloadValidator {
     }
 }
 
+/// Pure mapping from provider/extraction messages and HTTP statuses to a
+/// download failure category. It exists so the same warning is not reported as
+/// "network error" on one path and "unknown" on another, and so permanent
+/// access restrictions never enter the retry loop.
+public enum DownloadErrorClassifier {
+    public struct Verdict: Sendable, Equatable {
+        public var category: DownloadFailureCategory
+        public var message: String
+        public var isRetryable: Bool
+        public var shouldPauseForConnectivity: Bool
+        public var retryAfter: TimeInterval?
+
+        public init(
+            category: DownloadFailureCategory,
+            message: String,
+            isRetryable: Bool,
+            shouldPauseForConnectivity: Bool = false,
+            retryAfter: TimeInterval? = nil
+        ) {
+            self.category = category
+            self.message = message
+            self.isRetryable = isRetryable
+            self.shouldPauseForConnectivity = shouldPauseForConnectivity
+            self.retryAfter = retryAfter
+        }
+    }
+
+    /// Classifies an HTTP status, preferring a provider message when one is
+    /// available because 403 can mean either an expired URL or a restriction.
+    public static func classify(status: Int, message: String? = nil) -> Verdict? {
+        if let message, let verdict = classify(message: message) { return verdict }
+        switch status {
+        case 401, 407:
+            return Verdict(category: .authenticationRequired, message: DownloadFailureCategory.authenticationRequired.userMessage, isRetryable: false)
+        case 404:
+            return Verdict(category: .recordingNotFound, message: DownloadFailureCategory.recordingNotFound.userMessage, isRetryable: false)
+        case 410:
+            return Verdict(category: .expiredAuthorization, message: DownloadFailureCategory.expiredAuthorization.userMessage, isRetryable: true)
+        case 415:
+            return Verdict(category: .unsupportedFormat, message: DownloadFailureCategory.unsupportedFormat.userMessage, isRetryable: false)
+        case 422:
+            return Verdict(category: .invalidMedia, message: DownloadFailureCategory.invalidMedia.userMessage, isRetryable: true)
+        case 429:
+            return Verdict(category: .rateLimited, message: "The provider is limiting downloads right now.", isRetryable: true)
+        case 403:
+            return Verdict(category: .expiredStream, message: "The download link expired. Retrying will request a fresh one.", isRetryable: true)
+        default:
+            return nil
+        }
+    }
+
+    /// Classifies a provider or extraction message. Matching is anchored on
+    /// phrases the providers actually emit; an unrecognised message returns
+    /// `nil` so the caller keeps its own fallback.
+    public static func classify(message: String) -> Verdict? {
+        let text = message.lowercased()
+        guard !text.isEmpty else { return nil }
+
+        // Sign-in and bot checks must be tested before age wording: the
+        // provider's "sign in to confirm your age" is an auth prompt, not a
+        // permanent restriction.
+        let authentication = [
+            "sign in to confirm", "sign in to continue", "you need to sign in", "login required",
+            "not a bot", "confirm you're not a bot", "authentication required", "cookies",
+            "please sign in", "account sign-in"
+        ]
+        if authentication.contains(where: { text.contains($0) }) {
+            return Verdict(category: .authenticationRequired, message: DownloadFailureCategory.authenticationRequired.userMessage, isRetryable: false)
+        }
+
+        let restricted = [
+            "may be inappropriate", "inappropriate for some users", "age-restricted", "age restricted",
+            "age verification", "content warning", "restricted by the", "not available to minors",
+            "violates community guidelines"
+        ]
+        if restricted.contains(where: { text.contains($0) }) {
+            return Verdict(category: .contentRestricted, message: DownloadFailureCategory.contentRestricted.userMessage, isRetryable: false)
+        }
+
+        let regional = [
+            "not available in your country", "not available in your region", "blocked in your country",
+            "not available in this country", "not available where you are", "geo restricted", "geoblocked"
+        ]
+        if regional.contains(where: { text.contains($0) }) {
+            return Verdict(category: .contentUnavailable, message: "This recording isn't available in your region.", isRetryable: false)
+        }
+
+        let downloadBlocked = [
+            "download not permitted", "downloads are not permitted", "not permitted to download",
+            "cannot be downloaded", "downloading is disabled", "download disabled"
+        ]
+        if downloadBlocked.contains(where: { text.contains($0) }) {
+            return Verdict(category: .downloadNotPermitted, message: DownloadFailureCategory.downloadNotPermitted.userMessage, isRetryable: false)
+        }
+
+        let unavailable = [
+            "video unavailable", "this video is unavailable", "no longer available", "has been removed",
+            "account associated with this video has been terminated", "private video"
+        ]
+        if unavailable.contains(where: { text.contains($0) }) {
+            return Verdict(category: .contentUnavailable, message: DownloadFailureCategory.contentUnavailable.userMessage, isRetryable: false)
+        }
+
+        let notFound = ["video not found", "no such video", "does not exist", "unable to find", "not found"]
+        if notFound.contains(where: { text.contains($0) }) {
+            return Verdict(category: .recordingNotFound, message: DownloadFailureCategory.recordingNotFound.userMessage, isRetryable: false)
+        }
+
+        let unsupported = [
+            "unsupported format", "format not available", "no supported format", "unsupported codec",
+            "requested format is not available", "no stream this phone can play"
+        ]
+        if unsupported.contains(where: { text.contains($0) }) {
+            return Verdict(category: .unsupportedFormat, message: DownloadFailureCategory.unsupportedFormat.userMessage, isRetryable: false)
+        }
+
+        if text.contains("rate limit") || text.contains("too many requests") || text.contains("throttl") {
+            return Verdict(category: .rateLimited, message: "The provider is limiting downloads right now.", isRetryable: true)
+        }
+
+        let expired = ["expired", "url signature", "signature expired", "token expired", "stale url"]
+        if expired.contains(where: { text.contains($0) }) {
+            return Verdict(category: .expiredAuthorization, message: DownloadFailureCategory.expiredAuthorization.userMessage, isRetryable: true)
+        }
+
+        return nil
+    }
+}
+
 public enum DownloadRecoveryManager {
     public struct Classification: Sendable {
         public var category: DownloadFailureCategory
@@ -153,9 +282,18 @@ public enum DownloadRecoveryManager {
                     retryAfter: nil
                 )
             case let .unplayable(reason):
+                if let verdict = DownloadErrorClassifier.classify(message: reason) {
+                    return Classification(
+                        category: verdict.category,
+                        message: verdict.message,
+                        isRetryable: verdict.isRetryable,
+                        shouldPauseForConnectivity: verdict.shouldPauseForConnectivity,
+                        retryAfter: verdict.retryAfter
+                    )
+                }
                 return Classification(
                     category: .unsupportedStream,
-                    message: reason.isEmpty ? "This track cannot be downloaded." : reason,
+                    message: "This recording can't be saved offline right now.",
                     isRetryable: false,
                     shouldPauseForConnectivity: false,
                     retryAfter: nil
@@ -182,18 +320,18 @@ public enum DownloadRecoveryManager {
                     retryAfter: seconds
                 )
             case let .badResponse(code):
-                if code == 403 || code == 410 {
+                if let verdict = DownloadErrorClassifier.classify(status: code) {
                     return Classification(
-                        category: .expiredStream,
-                        message: "Media stream expired (HTTP \(code)).",
-                        isRetryable: true,
-                        shouldPauseForConnectivity: false,
-                        retryAfter: nil
+                        category: verdict.category,
+                        message: verdict.message,
+                        isRetryable: verdict.isRetryable,
+                        shouldPauseForConnectivity: verdict.shouldPauseForConnectivity,
+                        retryAfter: verdict.retryAfter
                     )
                 }
                 return Classification(
                     category: .serverError,
-                    message: failure.description,
+                    message: "The download service is unavailable right now.",
                     isRetryable: RetryPolicy.download.isRetryable(status: code),
                     shouldPauseForConnectivity: false,
                     retryAfter: nil
@@ -225,10 +363,19 @@ public enum DownloadRecoveryManager {
             }
         }
 
+        if let verdict = DownloadErrorClassifier.classify(message: error.localizedDescription) {
+            return Classification(
+                category: verdict.category,
+                message: verdict.message,
+                isRetryable: verdict.isRetryable,
+                shouldPauseForConnectivity: verdict.shouldPauseForConnectivity,
+                retryAfter: verdict.retryAfter
+            )
+        }
         let retryable = RetryPolicy.download.isRetryable(error: error)
         return Classification(
             category: .unknown,
-            message: error.localizedDescription.isEmpty ? "The download could not be completed." : error.localizedDescription,
+            message: "The download couldn't be completed. Try again later.",
             isRetryable: retryable,
             shouldPauseForConnectivity: false,
             retryAfter: nil
@@ -252,7 +399,7 @@ public enum SongDownloader {
         public var description: String {
             switch self {
             case .notAFile: return "This song can't be saved offline on this device."
-            case let .badResponse(code): return "The download stopped (HTTP \(code))."
+            case .badResponse: return "The download stopped unexpectedly."
             case let .rateLimited(seconds): return seconds.map { "The download was throttled (wait \(Int($0))s)." } ?? "The download was throttled."
             case .empty: return "The download came back empty."
             case let .incomplete(written, expected):

@@ -1433,7 +1433,7 @@ struct ArtworkCustomizerView: View {
                                         .scaleEffect(1.2)
                                         .frame(width: 42, height: 42)
 
-                                        if backgroundColors.count > 1 {
+                                        if backgroundColors.count > 1, backgroundColors.indices.contains(index) {
                                             Button(role: .destructive) {
                                                 recordUndoSnapshot()
                                                 backgroundColors.remove(at: index)

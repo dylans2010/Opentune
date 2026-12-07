@@ -333,12 +333,121 @@ public final class LibraryStore: @unchecked Sendable {
         return result
     }
 
+    // MARK: - Playlist identity & duplicates
+
+    /// Removes every duplicate playlist, keeping one complete copy per
+    /// identity, and returns the copies that were deleted so their custom
+    /// artwork files can be cleaned up by the caller.
+    @discardableResult
+    public func removeDuplicatePlaylists() -> [LocalPlaylist] {
+        queue.sync {
+            let removed = dedupePlaylistsLocked()
+            if !removed.isEmpty { save() }
+            return removed
+        }
+    }
+
+    /// Merges playlists that share a `playlistKey` or a content signature
+    /// (same name and same tracks). Older libraries can contain copies made by
+    /// sync before identities existed; this collapse keeps one of them.
+    private func dedupePlaylistsLocked() -> [LocalPlaylist] {
+        var kept: [LocalPlaylist] = []
+        var indexByKey: [String: Int] = [:]
+        var indexBySignature: [String: Int] = [:]
+        var removed: [LocalPlaylist] = []
+
+        for playlist in doc.playlists {
+            if let index = indexByKey[playlist.playlistKey] {
+                mergeDuplicateLocked(playlist, intoIndex: index, kept: &kept)
+                if let signature = playlist.identitySignature { indexBySignature[signature] = index }
+                removed.append(playlist)
+                continue
+            }
+            if let signature = playlist.identitySignature, let index = indexBySignature[signature] {
+                mergeDuplicateLocked(playlist, intoIndex: index, kept: &kept)
+                indexByKey[playlist.playlistKey] = index
+                removed.append(playlist)
+                continue
+            }
+            let index = kept.count
+            kept.append(playlist)
+            indexByKey[playlist.playlistKey] = index
+            if let signature = playlist.identitySignature { indexBySignature[signature] = index }
+        }
+
+        guard !removed.isEmpty else { return [] }
+        doc.playlists = kept
+        return removed
+    }
+
+    private func mergeDuplicateLocked(_ duplicate: LocalPlaylist, intoIndex index: Int, kept: inout [LocalPlaylist]) {
+        guard kept.indices.contains(index) else { return }
+        var seen = Set(kept[index].songs.map(\.videoId))
+        for song in duplicate.songs where seen.insert(song.videoId).inserted {
+            kept[index].songs.append(song)
+        }
+        if duplicate.updatedAt > kept[index].updatedAt {
+            kept[index].name = duplicate.name
+            kept[index].description = duplicate.description ?? kept[index].description
+        }
+        kept[index].createdAt = min(kept[index].createdAt, duplicate.createdAt)
+        kept[index].updatedAt = max(kept[index].updatedAt, duplicate.updatedAt)
+        kept[index].isPinned = kept[index].isPinned || duplicate.isPinned
+        kept[index].folderId = kept[index].folderId ?? duplicate.folderId
+        kept[index].customArtworkPath = kept[index].customArtworkPath ?? duplicate.customArtworkPath
+        kept[index].transferID = kept[index].transferID ?? duplicate.transferID
+    }
+
+    /// Index of a local playlist that is the same playlist as `playlist` but
+    /// stored under a different record id (another device's copy).
+    private func duplicateIndexLocked(for playlist: LocalPlaylist) -> Int? {
+        if let index = doc.playlists.firstIndex(where: { $0.playlistKey == playlist.playlistKey }) {
+            return index
+        }
+        if let signature = playlist.identitySignature,
+           let index = doc.playlists.firstIndex(where: { $0.identitySignature == signature }) {
+            return index
+        }
+        return nil
+    }
+
+    /// Folds a playlist from sync into an existing local record instead of
+    /// inserting a second copy of it.
+    private func mergeRemotePlaylistLocked(_ playlist: LocalPlaylist, intoIndex index: Int) {
+        guard doc.playlists.indices.contains(index) else { return }
+        let localWasNewer = doc.playlists[index].updatedAt > playlist.updatedAt
+        if !localWasNewer {
+            if !playlist.name.isEmpty { doc.playlists[index].name = playlist.name }
+            doc.playlists[index].description = playlist.description ?? doc.playlists[index].description
+            doc.playlists[index].customArtworkPath = playlist.customArtworkPath ?? doc.playlists[index].customArtworkPath
+            doc.playlists[index].folderId = playlist.folderId ?? doc.playlists[index].folderId
+        }
+        if !playlist.playlistKey.hasPrefix("plk-") {
+            doc.playlists[index].playlistKey = playlist.playlistKey
+        }
+        doc.playlists[index].updatedAt = max(doc.playlists[index].updatedAt, playlist.updatedAt)
+        doc.playlists[index].createdAt = min(doc.playlists[index].createdAt, playlist.createdAt)
+        doc.playlists[index].isPinned = doc.playlists[index].isPinned || playlist.isPinned
+        doc.playlists[index].transferID = doc.playlists[index].transferID ?? playlist.transferID
+        var seen = Set(doc.playlists[index].songs.map(\.videoId))
+        for song in playlist.songs where seen.insert(song.videoId).inserted {
+            doc.playlists[index].songs.append(song)
+        }
+    }
+
     @discardableResult
     public func createPlaylist(_ name: String, at date: Date = Date()) -> String {
         let id = "pl-" + UUID().uuidString.prefix(8).lowercased()
+        let key = PlaylistIdentity.makeKey()
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         queue.sync {
-            doc.playlists.insert(LocalPlaylist(id: id, name: clean.isEmpty ? "New playlist" : clean, songs: [], createdAt: date), at: 0)
+            doc.playlists.insert(
+                LocalPlaylist(
+                    id: id, name: clean.isEmpty ? "New playlist" : clean, songs: [], createdAt: date,
+                    playlistKey: key
+                ),
+                at: 0
+            )
             save()
         }
         return id
@@ -378,6 +487,8 @@ public final class LibraryStore: @unchecked Sendable {
             let newId = "pl-" + UUID().uuidString.prefix(8).lowercased()
             let cleanName = newName?.trimmingCharacters(in: .whitespacesAndNewlines)
             let resolvedName = (cleanName?.isEmpty == false) ? cleanName! : "\(source.name) Copy"
+            // An intentional copy is its own playlist, so it gets its own
+            // identity: dedupe must never collapse a duplicate the user asked for.
             let copy = LocalPlaylist(
                 id: newId,
                 name: resolvedName,
@@ -385,7 +496,8 @@ public final class LibraryStore: @unchecked Sendable {
                 createdAt: date,
                 description: source.description,
                 folderId: source.folderId,
-                customArtworkPath: source.customArtworkPath
+                customArtworkPath: source.customArtworkPath,
+                playlistKey: PlaylistIdentity.makeKey()
             )
             doc.playlists.insert(copy, at: 0)
             save()
@@ -408,12 +520,17 @@ public final class LibraryStore: @unchecked Sendable {
             if let index = doc.playlists.firstIndex(where: { $0.id == playlist.id }) {
                 guard playlist.updatedAt > doc.playlists[index].updatedAt else { return false }
                 doc.playlists[index] = playlist
+            } else if let index = duplicateIndexLocked(for: playlist) {
+                // The same playlist from another device under a different local
+                // id: fold it into the existing record instead of adding a copy.
+                mergeRemotePlaylistLocked(playlist, intoIndex: index)
             } else {
                 doc.playlists.insert(playlist, at: 0)
             }
             for song in playlist.songs {
                 recordAddedIfNeeded(song.videoId, at: playlist.updatedAt)
             }
+            _ = dedupePlaylistsLocked()
             save()
             return true
         }
@@ -496,22 +613,41 @@ public final class LibraryStore: @unchecked Sendable {
         _ name: String, description: String?, songs: [Song], folderId: String?, transferID: String? = nil, at date: Date = Date()
     ) -> String {
         let id = "pl-" + UUID().uuidString.prefix(8).lowercased()
+        let key = PlaylistIdentity.makeKey()
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedName = clean.isEmpty ? "New playlist" : clean
         let cleanDescription = description?.trimmingCharacters(in: .whitespacesAndNewlines)
-        queue.sync {
+        return queue.sync {
             let folder = folderId.flatMap { fid in doc.folders.contains(where: { $0.id == fid }) ? fid : nil }
+            // A retried sync or a re-run transfer hands us the same name and
+            // tracks again. Return the existing playlist instead of inserting a
+            // second identical one.
+            if let signature = PlaylistIdentity.signature(name: resolvedName, songIds: songs.map(\.videoId)),
+               let index = doc.playlists.firstIndex(where: { $0.identitySignature == signature }) {
+                var changed = false
+                if doc.playlists[index].folderId == nil, let folder {
+                    doc.playlists[index].folderId = folder
+                    changed = true
+                }
+                if doc.playlists[index].transferID == nil, let transferID {
+                    doc.playlists[index].transferID = transferID
+                    changed = true
+                }
+                if changed { save() }
+                return doc.playlists[index].id
+            }
             doc.playlists.insert(
                 LocalPlaylist(
-                    id: id, name: clean.isEmpty ? "New playlist" : clean, songs: songs, createdAt: date,
+                    id: id, name: resolvedName, songs: songs, createdAt: date,
                     description: (cleanDescription?.isEmpty == false) ? cleanDescription : nil, folderId: folder,
-                    transferID: transferID
+                    transferID: transferID, playlistKey: key
                 ),
                 at: 0
             )
             for song in songs { recordAddedIfNeeded(song.videoId, at: date) }
             save()
+            return id
         }
-        return id
     }
 
     @discardableResult
@@ -1059,8 +1195,12 @@ public final class LibraryStore: @unchecked Sendable {
             let songsById = Dictionary(syncDoc.songs.map { ($0.videoId, $0) }, uniquingKeysWith: { first, _ in first })
 
             var existingPlaylistIndexById: [String: Int] = [:]
+            var existingPlaylistIndexByKey: [String: Int] = [:]
+            var existingPlaylistIndexBySignature: [String: Int] = [:]
             for (idx, playlist) in doc.playlists.enumerated() {
                 existingPlaylistIndexById[playlist.id] = idx
+                existingPlaylistIndexByKey[playlist.playlistKey] = idx
+                if let signature = playlist.identitySignature { existingPlaylistIndexBySignature[signature] = idx }
             }
 
             for remotePlaylist in syncDoc.playlists {
@@ -1090,6 +1230,17 @@ public final class LibraryStore: @unchecked Sendable {
                     if let transferID = remotePlaylist.transferID {
                         doc.playlists[idx].transferID = transferID
                     }
+                } else if let idx = existingPlaylistIndexByKey[remotePlaylist.playlistKey]
+                            ?? PlaylistIdentity.signature(name: remotePlaylist.name, songIds: remotePlaylist.songIds)
+                                .flatMap({ existingPlaylistIndexBySignature[$0] }) {
+                    // The same playlist arrived under a different record id (a
+                    // second device's copy). Merge into the local record; never
+                    // insert a duplicate.
+                    mergeRemoteSyncPlaylistLocked(
+                        remotePlaylist, songs: resolvedSongs, folder: folder,
+                        intoIndex: idx, key: remotePlaylist.playlistKey
+                    )
+                    existingPlaylistIndexById[remotePlaylist.id] = idx
                 } else {
                     let localPlaylist = LocalPlaylist(
                         id: remotePlaylist.id,
@@ -1100,10 +1251,16 @@ public final class LibraryStore: @unchecked Sendable {
                         description: remotePlaylist.description,
                         folderId: folder,
                         customArtworkPath: remotePlaylist.customArtworkPath,
-                        transferID: remotePlaylist.transferID
+                        transferID: remotePlaylist.transferID,
+                        playlistKey: remotePlaylist.playlistKey
                     )
                     doc.playlists.append(localPlaylist)
-                    existingPlaylistIndexById[remotePlaylist.id] = doc.playlists.count - 1
+                    let newIndex = doc.playlists.count - 1
+                    existingPlaylistIndexById[remotePlaylist.id] = newIndex
+                    existingPlaylistIndexByKey[localPlaylist.playlistKey] = newIndex
+                    if let signature = localPlaylist.identitySignature {
+                        existingPlaylistIndexBySignature[signature] = newIndex
+                    }
                 }
             }
 
@@ -1116,7 +1273,42 @@ public final class LibraryStore: @unchecked Sendable {
                 }
             }
 
+            // A merge can still meet two records that describe one playlist
+            // (older data without keys). Collapse them before saving.
+            _ = dedupePlaylistsLocked()
             save()
+        }
+    }
+
+    /// Folds a playlist from a sync document into an existing local record
+    /// that represents the same playlist under a different record id.
+    private func mergeRemoteSyncPlaylistLocked(
+        _ remote: LibraryPlaylist,
+        songs: [Song],
+        folder: String?,
+        intoIndex index: Int,
+        key: String
+    ) {
+        guard doc.playlists.indices.contains(index) else { return }
+        let localWasNewer = doc.playlists[index].updatedAt > remote.updatedAt
+        if !localWasNewer {
+            if !remote.name.isEmpty { doc.playlists[index].name = remote.name }
+            doc.playlists[index].description = remote.description ?? doc.playlists[index].description
+            doc.playlists[index].updatedAt = remote.updatedAt
+        }
+        // Adopt the shared key so later merges match this record directly.
+        if !key.hasPrefix("plk-") { doc.playlists[index].playlistKey = key }
+        if let folder { doc.playlists[index].folderId = folder }
+        if doc.playlists[index].customArtworkPath == nil, let artwork = remote.customArtworkPath {
+            doc.playlists[index].customArtworkPath = artwork
+        }
+        if doc.playlists[index].transferID == nil, let transferID = remote.transferID {
+            doc.playlists[index].transferID = transferID
+        }
+        doc.playlists[index].createdAt = min(doc.playlists[index].createdAt, remote.createdAt)
+        var seen = Set(doc.playlists[index].songs.map(\.videoId))
+        for song in songs where seen.insert(song.videoId).inserted {
+            doc.playlists[index].songs.append(song)
         }
     }
 

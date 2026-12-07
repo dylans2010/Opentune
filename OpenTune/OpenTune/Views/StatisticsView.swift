@@ -78,7 +78,7 @@ struct StatisticsView: View {
                 }
             }
             if let since = headline.trackedSince {
-                Text("Statistics since \(since.formatted(date: .abbreviated, time: .omitted))")
+                Text("Rewind since \(since.formatted(date: .abbreviated, time: .omitted))")
                     .font(.caption)
                     .foregroundStyle(AppTheme.subtle)
             }

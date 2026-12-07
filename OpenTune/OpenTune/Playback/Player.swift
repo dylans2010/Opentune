@@ -189,6 +189,10 @@ final class Player: ObservableObject {
     let status = NowPlayingStatus()
     private var statusCancellables: Set<AnyCancellable> = []
     @Published private(set) var error: String?
+    /// Set when playback was asked for a track that is not downloaded while
+    /// the device is offline. The UI presents the "No Internet" alert and
+    /// clears this when the listener dismisses it.
+    @Published var offlineBlockedSong: Song?
     @Published private(set) var lyrics: Lyrics?
     @Published private(set) var lyricsLoading = false
     @Published private(set) var diagnostics = AudioDiagnostics()
@@ -1584,9 +1588,29 @@ final class Player: ObservableObject {
         }
     }
 
+    /// Applies a chosen shuffle mode immediately without interrupting the
+    /// playing song. Used by the Shuffle Mode sheet; plain `toggleShuffle()`
+    /// stays the toggle for ordinary shuffle controls.
+    func selectShuffleMode(_ mode: ShuffleMode, enable: Bool = true) {
+        guard current != nil else { return }
+        let effective = FeatureFlags.isEnabled(FeatureFlags.smartShuffle) ? mode : .standard
+        let changed = shuffleMode != effective
+        if changed { shuffleMode = effective }
+        if enable {
+            if !shuffled {
+                toggleShuffle()
+            } else if !changed {
+                reshuffleUpcoming()
+            }
+        }
+    }
+
     func toggleShuffle() {
         guard current != nil else { return }
-        if !queueState.isShuffled, shuffleMode == .intelligent, let order = intelligentShuffleOrder {
+        if !queueState.isShuffled,
+           FeatureFlags.isEnabled(FeatureFlags.smartShuffle),
+           shuffleMode == .intelligent,
+           let order = intelligentShuffleOrder {
             queueState.shuffleUpcoming(ordered: order(automaticUpcoming, current))
         } else {
             queueState.toggleShuffle()
@@ -1596,7 +1620,9 @@ final class Player: ObservableObject {
 
     func reshuffleUpcoming() {
         guard current != nil, queueState.isShuffled else { return }
-        if shuffleMode == .intelligent, let order = intelligentShuffleOrder {
+        if FeatureFlags.isEnabled(FeatureFlags.smartShuffle),
+           shuffleMode == .intelligent,
+           let order = intelligentShuffleOrder {
             queueState.shuffleUpcoming(ordered: order(automaticUpcoming, current))
         } else {
             queueState.shuffleUpcoming(ordered: automaticUpcoming.shuffled())
@@ -2015,12 +2041,32 @@ final class Player: ObservableObject {
         prefetchingVideoId = nil
     }
 
+    /// A track can start with no network only when it is already on disk.
+    private func canStartWithoutNetwork(_ song: Song) -> Bool {
+        if song.isLocalTrack || library.isDownloaded(song) { return true }
+        return !ConnectionStatusMonitor.shared.isOffline
+    }
+
     private func load(autoplay play: Bool = true, seekTo initialPosition: Double? = nil, resetRecovery: Bool = true) {
         // Library playback always wins the audio session: a live station must
         // not keep streaming underneath the song.
         RadioPlaybackManager.shared.stop()
         radioSuspended = false
         guard let song = current else { return }
+        // A stream that is not on disk cannot start without a network. Stop
+        // here and let the UI explain it instead of leaving a spinner that
+        // never resolves. Downloaded and imported tracks are unaffected.
+        if !canStartWithoutNetwork(song) {
+            offlineBlockedSong = song
+            error = nil
+            streamNeedsReload = false
+            isBuffering = false
+            if isPlaying || player.rate != 0 { pause() }
+            isPlaying = false
+            syncNowPlayingState()
+            return
+        }
+        offlineBlockedSong = nil
         prefetchedVideoId = nil
         prefetchAttemptedVideoId = nil
         radioPrefetchAttemptedEntryId = nil

@@ -16,7 +16,7 @@ enum IntelligenceBootstrap {
         guard !started else { return }
         started = true
         MusicMemoryManager.shared.start()
-        IntelligentShuffleController.shared.attach(player: player)
+        SmartShuffleController.shared.attach(player: player, library: library)
         RediscoverStore.shared.attach(library: library)
         MoodStationManager.shared.attach(library: library, player: player)
         DJSession.shared.attach(library: library, player: player)
@@ -44,6 +44,7 @@ enum IntelligenceBootstrap {
                 background = .invalid
             }
         }
+        SmartShuffleController.shared.flushPortableState()
         Task {
             await MusicMemoryStore.shared.flush()
             if background != .invalid {

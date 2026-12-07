@@ -920,7 +920,9 @@ public actor DownloadManager {
     }
 
     public func retryFailed() async {
-        let failed = await jobStore.all().filter { $0.state == .failed }
+        // Permanent restrictions are not retried in bulk; the user can retry
+        // one explicitly (for example after signing in) from the job's menu.
+        let failed = await jobStore.all().filter { $0.state == .failed && $0.failureCategory?.isPermanent != true }
         guard !failed.isEmpty else { return }
         let now = Date()
         var updated: [DownloadJob] = []
@@ -1076,6 +1078,17 @@ public actor DownloadManager {
                 job.attempts += 1
                 job.failureCategory = info.category
                 job.lastError = info.message
+                if info.category.isPermanent {
+                    // A content/auth/format restriction will not change on a
+                    // retry: fail once, with an accurate message, instead of
+                    // burning attempts and backing off.
+                    job.state = .failed
+                    await updateJob(job, immediate: true)
+                    return
+                }
+                if info.category == .expiredStream || info.category == .expiredAuthorization {
+                    await Innertube.shared.reportStreamBlocked(job.videoId)
+                }
                 if info.isRetryable, job.attempts < Self.maxAttemptsPerJob {
                     await updateJob(job)
                     await backoff(forAttempt: job.attempts, retryAfter: info.retryAfter)
@@ -1209,8 +1222,16 @@ public actor DownloadManager {
                 job.attempts += 1
                 job.failureCategory = info.category
                 job.lastError = info.message
-                if info.category == .expiredStream {
+                if info.category == .expiredStream || info.category == .expiredAuthorization {
                     await Innertube.shared.reportStreamBlocked(videoId)
+                }
+                if info.category.isPermanent {
+                    if info.category.invalidatesPartialFile {
+                        try? FileManager.default.removeItem(at: destination)
+                    }
+                    job.state = .failed
+                    await updateJob(job, immediate: true)
+                    return
                 }
                 if info.isRetryable, job.attempts < Self.maxAttemptsPerJob {
                     await updateJob(job)
@@ -1505,6 +1526,14 @@ public actor DownloadManager {
                 job.attempts += 1
                 job.failureCategory = info.category
                 job.lastError = info.message
+                if info.category.isPermanent {
+                    job.state = .failed
+                    await updateJob(job, immediate: true)
+                    continue
+                }
+                if info.category == .expiredStream || info.category == .expiredAuthorization {
+                    await Innertube.shared.reportStreamBlocked(job.videoId)
+                }
                 if info.isRetryable, job.attempts < Self.maxAttemptsPerJob {
                     await updateJob(job)
                     // Transient failure (rate limit, server error): likely to
@@ -1788,7 +1817,7 @@ public actor DownloadManager {
               job.transferTaskIdentifier == taskIdentifier else { return }
         if let urlError = error as? URLError, urlError.code == .cancelled { return }
         let info = DownloadRecoveryManager.classify(error)
-        if info.category == .expiredStream {
+        if info.category == .expiredStream || info.category == .expiredAuthorization {
             await Innertube.shared.reportStreamBlocked(videoId)
         }
         job.attempts += 1
@@ -1800,6 +1829,9 @@ public actor DownloadManager {
         if info.shouldPauseForConnectivity {
             job.state = .paused
             job.pausedByUser = false
+            await updateJob(job, immediate: true)
+        } else if info.category.isPermanent {
+            job.state = .failed
             await updateJob(job, immediate: true)
         } else if info.isRetryable, job.attempts < Self.maxAttemptsPerJob {
             job.state = .queued

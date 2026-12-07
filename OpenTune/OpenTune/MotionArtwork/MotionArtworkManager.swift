@@ -133,9 +133,17 @@ final class MotionArtworkManager: ObservableObject {
         })
     }
 
+    /// Warms the resolved-asset cache for the track that is about to play so the
+    /// animation is already on disk when it becomes current. Resolution only:
+    /// no playback resources exist until a presenter asks for them.
+    func preload(next song: Song?) async {
+        guard let song else { return }
+        _ = await asset(for: MotionArtworkRequest(song: song))
+    }
+
     func asset(for request: MotionArtworkRequest) async -> MotionArtworkAsset? {
         let preference = preference
-        guard animatedBackgroundEnabled, preference.isEnabled,
+        guard FeatureFlags.isEnabled(FeatureFlags.motionArtwork), animatedBackgroundEnabled, preference.isEnabled,
               !request.keys.isEmpty || request.localFileName != nil || (request.title != nil && request.artist != nil) else { return nil }
         let id = request.id
         switch resolved[id] {
@@ -225,7 +233,10 @@ final class MotionArtworkManager: ObservableObject {
     func nowPlayingAnimatedArtworkInfo(for song: Song) -> [String: Any] {
         nowPlayingSong = song
         let key = MPNowPlayingInfoProperty1x1AnimatedArtwork
-        guard animatedBackgroundEnabled, preference.isEnabled, MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.contains(key) else { return [:] }
+        guard FeatureFlags.isEnabled(FeatureFlags.motionArtwork),
+              animatedBackgroundEnabled,
+              preference.isEnabled,
+              MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.contains(key) else { return [:] }
         let request = MotionArtworkRequest(song: song)
         switch resolved[request.id] {
         case .found(let asset):

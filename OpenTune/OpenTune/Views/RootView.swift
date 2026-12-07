@@ -37,12 +37,14 @@ struct RootView: View {
     @AppStorage("transfer.onboardingShown") private var transferOnboardingShown = false
     @AppStorage("general.restoreSession") private var restoreSession = true
     @AppStorage("appearance.colorScheme") private var colorSchemeSetting = "system"
+    @AppStorage(AppearanceStore.showTabLabelsKey) private var showTabLabels = true
     @State private var selectedTab: AppTab
     @State private var searchFocusToken = 0
     @State private var didRestoreSession = false
     @State private var activeSheet: RootSheet?
     @State private var playerCover: PlayerCover?
     @State private var showsOnboarding = !OnLaunchBoardState.hasSeenOnboarding
+    @State private var connection = ConnectionStatusMonitor.shared
 
     private enum PlayerCover: String, Identifiable {
         case nowPlaying, lyrics
@@ -96,7 +98,22 @@ struct RootView: View {
     }
 
     var body: some View {
-        rootPresentedContent
+        // The connection chip sits at the very bottom; the tab content is
+        // lifted by its height so the bar and mini player stay readable and
+        // the chip is never behind the tab bar.
+        ZStack(alignment: .bottom) {
+            rootPresentedContent
+                .padding(.bottom, connection.showsStatus ? 46 : 0)
+
+            if connection.showsStatus {
+                ConnectionStatusAlert(phase: connection.phase)
+                    .padding(.horizontal, AppSpacing.md)
+                    .padding(.bottom, 6)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy(duration: 0.28), value: connection.phase)
+        .offlinePlaybackAlert(player: player)
             .background(AppTheme.background.ignoresSafeArea())
             .background {
                 HardwareKeyboardBridge(
@@ -133,6 +150,7 @@ struct RootView: View {
                 focusSearch(query: note.userInfo?["query"] as? String)
             }
             .task {
+                connection.start()
                 await performInitialSetup()
             }
     }
@@ -141,11 +159,16 @@ struct RootView: View {
         OnLaunchBoard(isPresented: $showsOnboarding) {
             tabContent
         }
+        // One root setting for the whole app: no system top scroll edge blur in
+        // any tab, pushed destination, sheet or full-screen cover.
+        .openTuneScrollEdgeEffects()
         .motionArtworkCovered(showsOnboarding || activeSheet != nil || playerCover != nil)
         .sheet(item: rootSheetPresentation) { sheet in rootSheet(sheet) }
+        .shuffleModeSheet(suppressed: playerCover != nil)
         .fullScreenCover(item: $playerCover) { presentation in
             PlayerView(initialPane: presentation == .lyrics ? .lyrics : .cover)
                 .sheet(item: playerPairingPresentation) { sheet in rootSheet(sheet) }
+                .shuffleModeSheet()
         }
         .onChange(of: openShare.presentation?.id) { _, newID in
             if newID != nil, let presentation = openShare.presentation {
@@ -179,16 +202,22 @@ struct RootView: View {
         // state lives in each tab's own RoutedStack, kept alive by the tab
         // bar controller once visited.
         TabView(selection: $selectedTab) {
-            Tab(AppTab.home.title, systemImage: AppTab.home.systemImage, value: .home) {
+            Tab(value: AppTab.home) {
                 RoutedStack { HomeView() }
+            } label: {
+                OpenTuneTabLabel(tab: .home, showsTitle: showTabLabels)
             }
-            Tab(AppTab.search.title, systemImage: AppTab.search.systemImage, value: .search) {
+            Tab(value: AppTab.search) {
                 RoutedStack {
                     SearchView(focusToken: searchFocusToken, isActive: selectedTab == .search)
                 }
+            } label: {
+                OpenTuneTabLabel(tab: .search, showsTitle: showTabLabels)
             }
-            Tab(AppTab.library.title, systemImage: AppTab.library.systemImage, value: .library) {
+            Tab(value: AppTab.library) {
                 RoutedStack { LibraryView() }
+            } label: {
+                OpenTuneTabLabel(tab: .library, showsTitle: showTabLabels)
             }
         }
         .tabViewStyle(.sidebarAdaptable)
@@ -198,11 +227,18 @@ struct RootView: View {
                 openRadio: { station in activeSheet = .radio(station) }
             )
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
+        // The bar keeps its full size. `.onScrollDown` collapsed the tab bar
+        // on scroll and pulled the accessory down with it, which is what made
+        // the mini player cover the tab labels. It must never shrink.
+        .tabBarMinimizeBehavior(.never)
         .tint(AppTheme.accent)
     }
 
     private func performInitialSetup() async {
+        // Repair a library that ended up with the same playlist more than
+        // once (sync could insert a second copy of a playlist another device
+        // had already created). Always runs on app start; cheap when clean.
+        library.hasMultipleSamePlaylists()
         await NetworkMonitor.shared.start()
         if !transferOnboardingShown {
             transferOnboardingShown = true
@@ -243,12 +279,14 @@ struct RootView: View {
             .presentationDragIndicator(.visible)
         case .transfer(let presentation):
             OpenShareTransferView(configuration: openShare.configuration, source: presentation.source)
+                .openTuneScrollEdgeEffects()
                 .presentationDragIndicator(.visible)
         case .onboarding:
             TransferOnboardingSheet {
                 activeSheet = nil
                 openShare.present()
             }
+            .openTuneScrollEdgeEffects()
             .presentationDragIndicator(.visible)
         case .pairing(let requestID):
             DevicePairRequestView(requestID: requestID)
@@ -307,10 +345,28 @@ struct RootView: View {
     }
 }
 
+/// A native tab item label. With titles on, SwiftUI draws the icon and text as
+/// the system tab bar does. With titles off, only the icon is drawn, but the
+/// accessibility label keeps the destination's name for VoiceOver.
+private struct OpenTuneTabLabel: View {
+    let tab: AppTab
+    let showsTitle: Bool
+
+    var body: some View {
+        if showsTitle {
+            Label(tab.title, systemImage: tab.systemImage)
+        } else {
+            Image(systemName: tab.systemImage)
+                .accessibilityLabel(Text(tab.title))
+        }
+    }
+}
+
 private struct FloatingMiniPlayer: View {
     @EnvironmentObject private var status: NowPlayingStatus
     @ObservedObject private var radio = RadioPlaybackManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var accessoryHeight: CGFloat = 58
     let openPlayer: () -> Void
     let openRadio: (RadioStation) -> Void
 
@@ -335,6 +391,13 @@ private struct FloatingMiniPlayer: View {
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: isVisible)
         .frame(maxWidth: 480)
         .frame(maxWidth: .infinity)
+        // A fixed-height strip that sits directly on top of the tab bar.
+        // Without it the capsule grows with Dynamic Type and its glass merges
+        // into the tab bar, hiding Home/Search/Library underneath the player.
+        .frame(height: min(accessoryHeight, 72))
+        .padding(.horizontal, AppSpacing.xxs)
+        .padding(.bottom, 2)
+        .clipped()
     }
 }
 
@@ -374,9 +437,8 @@ struct MiniPlayer: View {
                 HStack(spacing: AppSpacing.sm) {
                     ZStack(alignment: .leading) {
                         HStack(spacing: AppSpacing.sm) {
-                            Artwork(url: song.thumbnailUrl, size: Art.row, corner: 19)
+                            Artwork(url: song.thumbnailUrl, size: Art.row, corner: 9)
                                 .frame(width: 38, height: 38)
-                                .clipShape(Circle())
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(song.title)

@@ -130,7 +130,7 @@ struct CollectionView: View {
             isEmpty: page.songs.isEmpty,
             playTint: artworkColors ? AppTheme.adaptiveTint(from: headerTint) : AppTheme.accent,
             onPlay: { player.play(page.songs) },
-            onShuffle: { player.play(page.songs.shuffled()) },
+            onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: page.songs, source: nil) },
             onDownload: {
                 library.downloadAll(page.songs, batchTitle: page.title.isEmpty ? initialTitle : page.title)
                 downloadedAllBanner = true
@@ -444,9 +444,11 @@ struct ArtistView: View {
             HStack(alignment: .center, spacing: AppSpacing.sm) {
                 SectionTitle(title: "Top Songs")
                 if let more = page.moreSongsBrowseId {
+                    // The artist's full song list, not a collection page: it
+                    // has no hero cover and every row keeps its own artwork.
                     Button("See All") {
                         Haptics.selection()
-                        openRoute?(.collection(browseId: more, title: page.name))
+                        openRoute?(.artistSongs(name: page.name ?? "Top Songs", browseId: more))
                     }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppTheme.textAccent)
@@ -480,9 +482,11 @@ struct ArtistView: View {
             HStack(alignment: .center, spacing: AppSpacing.sm) {
                 SectionTitle(title: shelf.title, strapline: shelf.strapline)
                 if let more = shelf.moreBrowseId {
+                    // Shelves list albums and playlists, not tracks; open the
+                    // shelf page so every release is shown.
                     Button("See All") {
                         Haptics.selection()
-                        openRoute?(.collection(browseId: more, title: shelf.title))
+                        openRoute?(.shelf(browseId: more, title: shelf.title))
                     }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppTheme.textAccent)
@@ -539,7 +543,7 @@ struct ArtistView: View {
         let tint = artworkColors ? AppTheme.adaptiveTint(from: headerTint) : AppTheme.accent
         return HStack(spacing: AppSpacing.lg) {
             IconActionButton(title: "Shuffle", systemImage: "shuffle", compact: true) {
-                player.play(page.songs.shuffled())
+                ShuffleModePresenter.shared.activate(for: player, songs: page.songs, source: nil)
             }
             .disabled(page.songs.isEmpty)
 
@@ -781,5 +785,197 @@ private struct ArtistBackdropBoost: View {
         }
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.45), value: tint)
+    }
+}
+
+/// An artist's full song list (the "See All" behind Top Songs).
+///
+/// It deliberately has no hero cover: the songs are the content, so each row
+/// carries its own artwork. A collection page for this browse id parses to an
+/// empty track list, which is what used to leave the page blank.
+struct ArtistSongsView: View {
+    @PlayerHandle private var player
+    @Environment(\.openRoute) private var openRoute
+
+    let name: String
+    let browseId: String
+
+    @State private var songs: [Song] = []
+    @State private var loading = false
+    @State private var structuredError: StructuredNetworkError?
+
+    var body: some View {
+        Group {
+            if songs.isEmpty {
+                if loading {
+                    LoadingState(message: "Loading songs…")
+                } else if let structuredError {
+                    if structuredError == .offline {
+                        OfflineState { Task { await load() } }
+                    } else {
+                        ErrorState(message: structuredError.userMessage) { Task { await load() } }
+                    }
+                } else {
+                    EmptyState(
+                        systemImage: "music.note.list",
+                        title: "No songs",
+                        message: "This artist doesn't have any playable songs here."
+                    )
+                }
+            } else {
+                List {
+                    Section {
+                        ForEach(songs.indexed) { entry in
+                            let index = entry.index
+                            let song = entry.song
+                            SongRow(
+                                song: song,
+                                subtitle: song.albumName?.isEmpty == false ? song.albumName : song.artist
+                            ) {
+                                player.play(songs, from: index)
+                            }
+                            .listRowBackground(Color.clear)
+                        }
+                    } header: {
+                        HStack(spacing: AppSpacing.sm) {
+                            Button {
+                                Haptics.impact(.light)
+                                player.play(songs)
+                            } label: {
+                                Label("Play", systemImage: "play.fill")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .liquidGlassButton(prominent: true)
+
+                            Button {
+                                Haptics.impact(.light)
+                                ShuffleModePresenter.shared.activate(for: player, songs: songs)
+                            } label: {
+                                Label("Shuffle", systemImage: "shuffle")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .liquidGlassButton(prominent: false)
+                        }
+                        .textCase(nil)
+                        .padding(.vertical, AppSpacing.xs)
+                    }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+            }
+        }
+        .navigationTitle(name.isEmpty ? "Songs" : name)
+        .navigationBarTitleDisplayMode(.inline)
+        .bottomScrollClearance()
+        .task {
+            if songs.isEmpty { await load() }
+        }
+    }
+
+    private func load() async {
+        guard !loading else { return }
+        loading = true
+        defer { loading = false }
+        guard await NetworkMonitor.shared.isOnline else {
+            structuredError = .offline
+            return
+        }
+        do {
+            let page = try await MusicRepository.playlistAllTracks(browseId)
+            songs = page.songs
+            structuredError = nil
+        } catch {
+            structuredError = StructuredNetworkError.from(error)
+        }
+    }
+}
+
+/// A browse page whose content is albums or playlists rather than tracks.
+///
+/// Artist shelves ("Albums", "Singles and EPs") open here. Parsing those pages
+/// as collections produced an empty song list and a "No tracks available"
+/// message even though the page lists every release.
+struct CollectionShelfView: View {
+    let browseId: String
+    var initialTitle: String?
+
+    @Environment(\.openRoute) private var openRoute
+
+    @State private var items: [ShelfItem] = []
+    @State private var loading = false
+    @State private var structuredError: StructuredNetworkError?
+
+    private var columns: [GridItem] {
+        [GridItem(.adaptive(minimum: 150), spacing: AppSpacing.md)]
+    }
+
+    var body: some View {
+        ScrollView {
+            if items.isEmpty {
+                if loading {
+                    LoadingState(message: "Loading…")
+                        .padding(.top, 80)
+                } else if let structuredError {
+                    if structuredError == .offline {
+                        OfflineState { Task { await load() } }
+                            .padding(.top, 80)
+                    } else {
+                        ErrorState(message: structuredError.userMessage) { Task { await load() } }
+                            .padding(.top, 80)
+                    }
+                } else {
+                    EmptyState(
+                        systemImage: "square.stack",
+                        title: "Nothing here yet",
+                        message: "This page doesn't list any albums or playlists."
+                    )
+                    .padding(.top, 80)
+                }
+            } else {
+                LazyVGrid(columns: columns, alignment: .leading, spacing: AppSpacing.lg) {
+                    ForEach(items) { item in
+                        Button {
+                            Haptics.selection()
+                            if let id = item.browseId {
+                                openRoute?(.of(browseId: id, title: item.title))
+                            }
+                        } label: {
+                            MediaCard(
+                                title: item.title,
+                                subtitle: item.subtitle,
+                                thumbnailUrl: item.thumbnailUrl,
+                                explicit: item.explicit,
+                                isCircle: BrowseType.of(item.browseId ?? "") == .artist,
+                                width: nil
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(AppSpacing.md)
+            }
+        }
+        .navigationTitle(initialTitle ?? "")
+        .navigationBarTitleDisplayMode(.inline)
+        .bottomScrollClearance()
+        .task {
+            if items.isEmpty { await load() }
+        }
+    }
+
+    private func load() async {
+        guard !loading else { return }
+        loading = true
+        defer { loading = false }
+        guard await NetworkMonitor.shared.isOnline else {
+            structuredError = .offline
+            return
+        }
+        do {
+            items = try await MusicRepository.browseItems(browseId)
+            structuredError = nil
+        } catch {
+            structuredError = StructuredNetworkError.from(error)
+        }
     }
 }

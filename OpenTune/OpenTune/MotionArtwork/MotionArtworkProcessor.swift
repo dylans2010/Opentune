@@ -76,6 +76,20 @@ enum MotionArtworkProcessor {
         }
     }
 
+    /// True only when the file really contains a moving video of usable size.
+    /// A still image, a partial download, or an HLS header with no media
+    /// segments never qualifies, so static artwork can never be classified as
+    /// animated artwork.
+    static func isMotionVideo(_ url: URL) async -> Bool {
+        let asset = AVURLAsset(url: url)
+        guard let tracks = try? await asset.loadTracks(withMediaType: .video), let track = tracks.first else { return false }
+        guard let duration = try? await asset.load(.duration),
+              MotionArtworkPolicy.loopDuration(assetSeconds: duration.seconds) != nil else { return false }
+        guard let (size, rate) = try? await track.load(.naturalSize, .nominalFrameRate),
+              rate > 0 else { return false }
+        return min(abs(size.width), abs(size.height)) >= Double(MotionArtworkPolicy.minimumRenderSide)
+    }
+
     static func hasVideoTrack(_ url: URL) async -> Bool? {
         guard let tracks = try? await AVURLAsset(url: url).loadTracks(withMediaType: .video) else { return nil }
         return !tracks.isEmpty

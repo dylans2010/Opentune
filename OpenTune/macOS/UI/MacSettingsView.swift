@@ -12,6 +12,7 @@ struct MacSettingsView: View {
     private enum SettingsTab: String, CaseIterable, Identifiable {
         case general = "General"
         case playback = "Playback"
+        case smartShuffle = "Smart Shuffle"
         case appearance = "Appearance"
         case djVoice = "DJ Voice"
         case deviceSync = "Device Sync"
@@ -44,6 +45,12 @@ struct MacSettingsView: View {
                     Label("Playback", systemImage: "play.circle")
                 }
                 .tag(SettingsTab.playback)
+
+            MacSmartShuffleSettingsTab()
+                .tabItem {
+                    Label("Smart Shuffle", systemImage: "shuffle")
+                }
+                .tag(SettingsTab.smartShuffle)
 
             MacAppearanceSettingsTab()
                 .tabItem {

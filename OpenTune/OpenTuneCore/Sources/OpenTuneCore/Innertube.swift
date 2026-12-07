@@ -638,6 +638,12 @@ public enum MusicRepository {
         return resolved
     }
 
+    /// Albums and playlists from a browse page without a track list (an
+    /// artist's Albums / Singles and EPs "See All").
+    public static func browseItems(_ browseId: String) async throws -> [ShelfItem] {
+        InnertubeParser.parseBrowseItems(try await Innertube.shared.browse(browseId))
+    }
+
     public static func cachedArtist(_ browseId: String, allowStale: Bool = true) async -> (page: ArtistPage, isFresh: Bool)? {
         await CatalogCache.shared.cachedArtist(browseId, allowStale: allowStale)
     }

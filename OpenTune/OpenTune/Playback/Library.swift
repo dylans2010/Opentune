@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import OpenTuneCore
+import UIKit
 import os
 
 @MainActor
@@ -46,6 +47,10 @@ final class Library: ObservableObject {
     private var cachedFreshCandidates: [Song] = []
     private var cachedPersonalizedMixes: [IntelligentMix] = []
     private var lastPersonalizedRefresh: Date?
+    /// Device-local record of which download requested each file. Downloads are
+    /// physical, per-device assets, so this file never syncs.
+    private var downloadAssociations = DownloadAssociationRegistry()
+    private let downloadAssociationsURL: URL
 
     init() {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -58,9 +63,12 @@ final class Library: ObservableObject {
         playlistArtworkDirectory = dir.appendingPathComponent("PlaylistArtwork", isDirectory: true)
         try? FileManager.default.createDirectory(at: importedArtworkDirectory, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: playlistArtworkDirectory, withIntermediateDirectories: true)
+        downloadAssociationsURL = dir.appendingPathComponent("download-associations.json")
+        downloadAssociations = DownloadAssociationRegistry.load(from: downloadAssociationsURL)
 
         downloadManager = DownloadManager.instance(for: store)
         refresh(derivedDelay: .milliseconds(80), triggerSpotlight: false)
+        adoptLegacyDownloadOwnership()
         DownloadProgressObserver.shared.attach(library: self, manager: downloadManager)
 
         Task(priority: .utility) { [weak self] in
@@ -156,10 +164,37 @@ final class Library: ObservableObject {
 
     @discardableResult
     func createPlaylist(_ name: String, with song: Song? = nil) -> String {
+        // Never make a second playlist that is identical to one that already
+        // exists: repeated sync/transfer work used to produce exact copies.
+        if let song,
+           let existing = playlists.first(where: {
+               $0.identitySignature == PlaylistIdentity.signature(name: name, songIds: [song.videoId])
+           }) {
+            return existing.id
+        }
         let id = store.createPlaylist(name)
         if let song { store.addToPlaylist(id, song) }
         refresh()
         return id
+    }
+
+    /// Repairs a library that accumulated the same playlist more than once
+    /// (device sync and account sync could each insert their own copy of a
+    /// playlist the other device had already created). Keeps one complete
+    /// copy per playlist, deletes the rest and their unused artwork, and
+    /// returns `true` when anything was removed.
+    ///
+    /// Runs on every app start and is idempotent: when there is nothing to
+    /// repair it only walks the playlist list once.
+    @discardableResult
+    func hasMultipleSamePlaylists() -> Bool {
+        let removed = store.removeDuplicatePlaylists()
+        guard !removed.isEmpty else { return false }
+        for playlist in removed {
+            removePlaylistArtworkIfUnused(playlist.customArtworkPath)
+        }
+        refresh()
+        return true
     }
 
     func renamePlaylist(_ id: String, to name: String) {
@@ -302,6 +337,8 @@ final class Library: ObservableObject {
     func removeDownloads(_ videoIds: [String]) {
         guard !videoIds.isEmpty else { return }
         store.removeDownloads(videoIds: Set(videoIds))
+        downloadAssociations.prune(to: downloadedIds.subtracting(videoIds))
+        saveDownloadAssociations()
         refresh()
         IntelligentDownloadCoordinator.shared.noteRemovedDownloads(videoIds)
         Task { await downloadManager.cancelAndRemove(videoIds) }
@@ -360,6 +397,7 @@ final class Library: ObservableObject {
 
     func download(_ song: Song) {
         guard !song.isLocalTrack, !isDownloaded(song) else { return }
+        recordDownloadOwner(.song(song.videoId), videoIds: [song.videoId])
         IntelligentDownloadCoordinator.shared.noteManualDownloads([song.videoId])
         Task { await downloadManager.enqueue(song) }
     }
@@ -382,19 +420,134 @@ final class Library: ObservableObject {
 
     func removeDownload(_ videoId: String) {
         store.removeDownload(videoId)
+        downloadAssociations.prune(to: downloadedIds.subtracting([videoId]))
+        saveDownloadAssociations()
         refresh()
         IntelligentDownloadCoordinator.shared.noteRemovedDownloads([videoId])
         Task { await downloadManager.cancelAndRemove([videoId]) }
     }
 
-    func downloadAll(_ songs: [Song], batchTitle: String? = nil, origin: DownloadOrigin = .manual) {
+    // MARK: - Collection download removal
+
+    /// Removes the playlist's local downloads without touching the playlist
+    /// itself or any file another collection, an individual download or an
+    /// Intelligent Download still owns.
+    func removeDownloads(forPlaylist playlistId: String, excluding protectedVideoIds: Set<String> = []) {
+        guard let playlist = playlistsById[playlistId] else { return }
+        let ids = playlist.songs.map(\.videoId)
+        var removable: [String] = []
+        let owner = DownloadOwner.playlist(playlistId).key
+        // A unique playlist name is the identity older download buttons used
+        // (they passed only `batchTitle`). Two playlists sharing a name are
+        // ambiguous, so their files stay protected.
+        let legacyOwner: String? = playlists.filter {
+            $0.name.compare(playlist.name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        }.count == 1 ? DownloadOwner.collection(playlist.name).key : nil
+        for videoId in ids where downloadedIds.contains(videoId) && !protectedVideoIds.contains(videoId) {
+            downloadAssociations.remove(owner, forVideoIds: [videoId])
+            if let legacyOwner {
+                downloadAssociations.remove(legacyOwner, forVideoIds: [videoId])
+            }
+            if remainingOwners(for: videoId, excludingPlaylist: playlistId).isEmpty {
+                removable.append(videoId)
+            }
+        }
+        downloadAssociations.prune(to: downloadedIds.subtracting(removable))
+        saveDownloadAssociations()
+        guard !removable.isEmpty else {
+            refresh()
+            return
+        }
+        removeDownloads(removable)
+    }
+
+    /// True when every eligible song in the playlist has a validated local
+    /// file. The playlist download button uses this instead of a UI boolean.
+    func isPlaylistFullyDownloaded(_ playlist: LocalPlaylist) -> Bool {
+        let ids = playlist.songs.map(\.videoId).filter { !$0.isEmpty }
+        guard !ids.isEmpty else { return false }
+        return ids.allSatisfy { downloadedIds.contains($0) }
+    }
+
+    /// Every association that still needs this file after one playlist's
+    /// association is removed. Legacy records with no association are treated
+    /// as individual downloads, which keeps them safe.
+    private func remainingOwners(for videoId: String, excludingPlaylist playlistId: String) -> Set<String> {
+        var owners = downloadAssociations.owners(for: videoId).filter {
+            $0 != DownloadOwner.playlist(playlistId).key
+        }
+        if owners.isEmpty, !downloadAssociations.contains(videoId) {
+            // Downloaded before associations existed (or by an older build):
+            // assume it was an individual download rather than deleting it.
+            owners.insert(DownloadOwner.song(videoId).key)
+        }
+        if downloads.first(where: { $0.song.videoId == videoId })?.origin == .automatic {
+            owners.insert("intelligent-downloads")
+        }
+        for other in playlists where other.id != playlistId && isPlaylistFullyDownloaded(other) {
+            if other.songs.contains(where: { $0.videoId == videoId }) {
+                owners.insert(DownloadOwner.playlist(other.id).key)
+            }
+        }
+        return owners
+    }
+
+    private func recordDownloadOwner(_ owner: DownloadOwner, videoIds: [String]) {
+        downloadAssociations.add(owner.key, forVideoIds: videoIds)
+        saveDownloadAssociations()
+    }
+
+    /// Existing downloads predate the association file. Register them as
+    /// individual downloads once, so no future collection removal can delete a
+    /// file whose origin is unknown.
+    private func adoptLegacyDownloadOwnership() {
+        guard !downloadedIds.isEmpty else { return }
+        var changed = false
+        for videoId in downloadedIds where !downloadAssociations.contains(videoId) {
+            downloadAssociations.add(DownloadOwner.song(videoId).key, forVideoIds: [videoId])
+            changed = true
+        }
+        if changed { saveDownloadAssociations() }
+    }
+
+    private func saveDownloadAssociations() {
+        downloadAssociations.save(to: downloadAssociationsURL)
+    }
+
+    /// Downloads a collection. `owner` records why this file exists on the
+    /// device (a playlist, album or other collection) so removing one collection
+    /// later never deletes a file another collection still needs.
+    func downloadAll(
+        _ songs: [Song],
+        batchTitle: String? = nil,
+        origin: DownloadOrigin = .manual,
+        owner: DownloadOwner? = nil
+    ) {
         guard !songs.isEmpty else { return }
+        if let owner {
+            recordDownloadOwner(owner, videoIds: songs.map(\.videoId))
+        } else if let batchTitle, !batchTitle.isEmpty {
+            // Older call sites pass only the collection's name. Record it as a
+            // collection owner so a later confirmed removal can identify it.
+            recordDownloadOwner(.collection(batchTitle), videoIds: songs.map(\.videoId))
+        }
         if origin == .manual {
             IntelligentDownloadCoordinator.shared.noteManualDownloads(songs.map(\.videoId))
         }
         Task {
             await downloadManager.enqueueAll(songs, batchTitle: batchTitle, priority: origin == .automatic ? .low : .normal, origin: origin)
         }
+    }
+
+    /// Downloads a playlist and records the playlist as the reason for every
+    /// file, which is what makes confirmed removal safe later.
+    func downloadPlaylist(_ playlist: LocalPlaylist) {
+        downloadAll(
+            playlist.songs,
+            batchTitle: playlist.name,
+            origin: .manual,
+            owner: .playlist(playlist.id)
+        )
     }
 
     struct OfflineSources: Sendable {
@@ -1128,13 +1281,22 @@ final class Library: ObservableObject {
 
     private func scheduleDerivedRefresh(after delay: Duration) {
         derivedRefreshTask?.cancel()
+        // Collections, mixes and statistics are rebuilt off the main actor.
+        // Defer them further (and drop to background QoS) when the app is not
+        // in front or the device is in Low Power Mode: this is the heaviest
+        // work a library edit triggers, and it must not burn battery or heat
+        // while the user is not looking at it.
+        let isConstrained = ProcessInfo.processInfo.isLowPowerModeEnabled
+            || UIApplication.shared.applicationState != .active
+        let effectiveDelay: Duration = isConstrained ? .seconds(4) : delay
+        let priority: TaskPriority = isConstrained ? .utility : .userInitiated
         derivedRefreshTask = Task { [weak self, store] in
-            if delay > .zero { try? await Task.sleep(for: delay) }
+            if effectiveDelay > .zero { try? await Task.sleep(for: effectiveDelay) }
             guard !Task.isCancelled, let self else { return }
             let fresh = self.cachedFreshCandidates
             let recommended = self.recommendedSongs
             let personalized = self.cachedPersonalizedMixes
-            let derived = await Task.detached(priority: .userInitiated) {
+            let derived = await Task.detached(priority: priority) {
                 let filteredFresh = RecommendationEngine.filterNewRecommendations(fresh, excluding: store)
                 return (
                     collections: RecommendationEngine.generateCollections(from: store),
@@ -1200,5 +1362,101 @@ extension Library {
     func setSongs(_ songs: [Song], forPlaylist id: String) {
         store.setPlaylistSongs(id, songs)
         refresh()
+    }
+}
+
+// MARK: - Download associations
+
+/// Why a local audio file exists on this device. Downloads are physical,
+/// device-specific assets, so these owners are never synchronized.
+enum DownloadOwner: Hashable, Sendable {
+    case song(String)
+    case playlist(String)
+    case album(String)
+    case collection(String)
+
+    var key: String {
+        switch self {
+        case .song(let id): return "song:\(id)"
+        case .playlist(let id): return "playlist:\(id)"
+        case .album(let id): return "album:\(id)"
+        case .collection(let id): return "collection:\(id)"
+        }
+    }
+}
+
+/// Device-local registry of download associations, persisted beside the
+/// library. Decoding is additive: an older or newer file without a field still
+/// loads, and an unreadable file starts empty (the adoption pass then treats
+/// existing downloads as individual, which is the safe default).
+struct DownloadAssociationRegistry: Codable, Equatable, Sendable {
+    static let schemaVersion = 1
+
+    var schemaVersion: Int
+    private var ownersByVideoId: [String: [String]]
+
+    init() {
+        schemaVersion = Self.schemaVersion
+        ownersByVideoId = [:]
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? Self.schemaVersion
+        ownersByVideoId = try container.decodeIfPresent([String: [String]].self, forKey: .ownersByVideoId) ?? [:]
+    }
+
+    func contains(_ videoId: String) -> Bool {
+        !(ownersByVideoId[videoId] ?? []).isEmpty
+    }
+
+    func owners(for videoId: String) -> Set<String> {
+        Set(ownersByVideoId[videoId] ?? [])
+    }
+
+    mutating func add(_ owner: String, forVideoIds videoIds: [String]) {
+        guard !owner.isEmpty else { return }
+        for videoId in videoIds where !videoId.isEmpty {
+            var owners = ownersByVideoId[videoId] ?? []
+            if !owners.contains(owner) {
+                owners.append(owner)
+                ownersByVideoId[videoId] = owners
+            }
+        }
+    }
+
+    mutating func remove(_ owner: String, forVideoIds videoIds: [String]) {
+        for videoId in videoIds {
+            guard var owners = ownersByVideoId[videoId] else { continue }
+            owners.removeAll { $0 == owner }
+            if owners.isEmpty {
+                ownersByVideoId.removeValue(forKey: videoId)
+            } else {
+                ownersByVideoId[videoId] = owners
+            }
+        }
+    }
+
+    mutating func prune(to keep: Set<String>) {
+        ownersByVideoId = ownersByVideoId.filter { keep.contains($0.key) }
+    }
+
+    static func load(from url: URL) -> DownloadAssociationRegistry {
+        guard let data = try? Data(contentsOf: url), !data.isEmpty,
+              let registry = try? JSONDecoder().decode(DownloadAssociationRegistry.self, from: data) else {
+            return DownloadAssociationRegistry()
+        }
+        return registry
+    }
+
+    func save(to url: URL) {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(self) else { return }
+        try? FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try? data.write(to: url, options: .atomic)
     }
 }

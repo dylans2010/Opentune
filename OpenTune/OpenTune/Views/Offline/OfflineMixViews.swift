@@ -247,27 +247,9 @@ struct OfflineMixView: View {
             }
 
             HStack(spacing: AppSpacing.lg) {
-                Menu {
-                    Button {
-                        shuffle(mix.songs, mode: .standard)
-                    } label: {
-                        Label(ShuffleMode.standard.title, systemImage: "shuffle")
-                    }
-                    Button {
-                        shuffle(mix.songs, mode: .intelligent)
-                    } label: {
-                        Label(ShuffleMode.intelligent.title, systemImage: "sparkles")
-                    }
-                } label: {
-                    Image(systemName: "shuffle")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(AppTheme.primaryText)
-                        .frame(width: IconActionButton.regularSize, height: IconActionButton.regularSize)
-                        .contentShape(Circle())
-                        .liquidGlass(in: Circle(), interactive: true)
+                IconActionButton(title: "Shuffle", systemImage: "shuffle", compact: true) {
+                    shuffle(mix.songs)
                 }
-                .accessibilityLabel("Shuffle")
-                .accessibilityHint("Choose Standard or Intelligent Shuffle")
 
                 IconActionButton(title: "Play", systemImage: "play.fill", prominent: true) {
                     play(mix.songs, from: 0)
@@ -300,22 +282,14 @@ struct OfflineMixView: View {
         player.play(available, from: start)
     }
 
-    private func shuffle(_ songs: [Song], mode: ShuffleMode) {
+    private func shuffle(_ songs: [Song]) {
         let available = store.playable(songs)
         guard !available.isEmpty else {
             toast = String(localized: "These downloads are no longer on this device.")
             store.refresh(force: true)
             return
         }
-        switch mode {
-        case .standard:
-            player.play(available.shuffled())
-        case .intelligent:
-            Task {
-                let ordered = await store.intelligentOrder(available)
-                player.play(ordered)
-            }
-        }
+        ShuffleModePresenter.shared.activate(for: player, songs: available, source: nil)
     }
 
     private func select(_ next: OfflineMixKind) {

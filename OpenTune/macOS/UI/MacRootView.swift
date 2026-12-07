@@ -113,9 +113,11 @@ struct MacRootView: View {
             .hidden()
         }
         .onAppear {
+            MacSmartShuffleController.shared.attach(player: player, library: library)
             MacAccentStore.shared.reloadFromDefaults()
             MacPairingSheetPresenter.shared.start(syncManager: syncManager)
         }
+        .macShuffleModeSheet()
     }
 
     // MARK: - Sidebar
@@ -522,7 +524,7 @@ private struct MacBottomPlayerBar: View {
     private var transportControls: some View {
         HStack(spacing: MacSpacing.md) {
             Button {
-                player.toggleShuffle()
+                MacShuffleModePresenter.shared.activate(for: player)
             } label: {
                 Image(systemName: "shuffle")
                     .font(.system(size: 13, weight: .medium))

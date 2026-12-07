@@ -320,7 +320,7 @@ struct MacPlayerView: View {
     private var transportSection: some View {
         HStack(spacing: MacSpacing.lg) {
             Button {
-                player.cycleShuffle()
+                MacShuffleModePresenter.shared.activate(for: player)
             } label: {
                 Image(systemName: "shuffle")
                     .font(.system(size: 16, weight: .semibold))

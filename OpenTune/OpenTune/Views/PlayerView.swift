@@ -20,13 +20,12 @@ struct PlayerView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
-    @AppStorage("player.background") private var background = "artwork"
     @AppStorage("player.animatedBackground") private var animatedBackground = true
     @AppStorage("appearance.carNowPlayingView") private var carNowPlayingViewEnabled = false
 
     @State private var pane: Pane
     @State private var scrub: Double?
-    @State private var artworkPalette: PlayerArtworkPalette?
+    @State private var motionBackdropActive = false
     @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.30, dampingFraction: 0.88)))
     private var dismissalDrag: CGFloat = 0
     @State private var activeSheet: PlayerSheet?
@@ -89,12 +88,10 @@ struct PlayerView: View {
 
     private var artworkURL: String? { player.current?.thumbnailUrl }
 
-    private var currentPalette: PlayerArtworkPalette? {
-        guard artworkPalette?.url == artworkURL else { return nil }
-        return artworkPalette
-    }
-
-    private var activeTint: Color { currentPalette?.control ?? .white }
+    /// Controls are tinted with the app accent. The screen background is the
+    /// artwork itself (`NowPlayingBackdrop`); no extracted colour palette is
+    /// ever used behind the player.
+    private var activeTint: Color { AppTheme.accent }
     private var playerChromeVisible: Bool { pane != .lyrics || playerControlsVisible }
     private var carNowPlayingActive: Bool { carNowPlayingViewEnabled }
 
@@ -113,18 +110,25 @@ struct PlayerView: View {
             if carNowPlayingActive {
                 Color.black
             } else {
-                PlayerBackdrop(
+                NowPlayingBackdrop(
+                    song: player.current,
                     artworkURL: artworkURL,
-                    primary: currentPalette?.primary,
-                    style: background,
-                    animated: animatedBackground
+                    animated: animatedBackground,
+                    motionActive: $motionBackdropActive
                 )
             }
         }
+        .openTuneScrollEdgeEffects()
+        // The player is the top-most presentation of its own backdrop; the
+        // covered flag that pauses animations behind it never applies here.
+        .motionArtworkCovered(false)
         .offset(y: reduceMotion ? 0 : dismissalDrag)
         .adaptiveAnimation(.spring(response: 0.38, dampingFraction: 0.92), value: pane, reduceMotion: reduceMotion)
-        .task(id: artworkURL) { await loadArtworkPalette(for: artworkURL) }
-        .task(id: player.current?.videoId) { NowPlayingSnapshot.current = player.current }
+        .task(id: player.current?.videoId) {
+            NowPlayingSnapshot.current = player.current
+            motionBackdropActive = false
+            await MotionArtworkManager.shared.preload(next: player.upNext.first)
+        }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .audioSettings:
@@ -180,6 +184,7 @@ struct PlayerView: View {
         .environment(\.openRoute) { route in
             activeSheet = .route(route)
         }
+        .offlinePlaybackAlert(player: player)
         .preferredColorScheme(.dark)
     }
 
@@ -206,24 +211,27 @@ struct PlayerView: View {
 
     private var playerHeader: some View {
         ZStack {
-            if !djSession.isActive, let source = player.playbackSource, source != .dj {
-                PlaybackSourceButton(source: source) {
-                    dismiss()
+            Group {
+                if motionBackdropActive, pane == .cover, let song = player.current {
+                    // The animated arrangement centres the song title instead
+                    // of the playback source chip.
+                    Text(song.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.92))
+                        .lineLimit(1)
+                        .transition(.opacity)
+                } else if !djSession.isActive, let source = player.playbackSource, source != .dj {
+                    PlaybackSourceButton(source: source) {
+                        dismiss()
+                    }
                 }
-                .padding(.horizontal, 52)
             }
+            .padding(.horizontal, 58)
 
             HStack(spacing: AppSpacing.xs) {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 20, weight: .medium))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+                headerButton("chevron.down", label: "Close player", id: "now-playing-close") {
+                    dismiss()
                 }
-                .buttonStyle(PlayerPressButtonStyle())
-                .accessibilityLabel("Close player")
-                .accessibilityIdentifier("now-playing-close")
 
                 Spacer(minLength: 0)
 
@@ -249,6 +257,25 @@ struct PlayerView: View {
         )
     }
 
+    private func headerButton(
+        _ symbol: String,
+        label: LocalizedStringKey,
+        id: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 42, height: 42)
+                .contentShape(Circle())
+        }
+        .buttonStyle(PlayerPressButtonStyle())
+        .liquidGlass(in: Circle(), interactive: true)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(id)
+    }
+
     private var portraitBody: some View {
         GeometryReader { geometry in
             let tight = geometry.size.height < 680
@@ -267,7 +294,11 @@ struct PlayerView: View {
                     if dynamicTypeSize.isAccessibilitySize {
                         ScrollView {
                             VStack(spacing: 16) {
-                                coverPane.aspectRatio(1, contentMode: .fit)
+                                if motionBackdropActive {
+                                    Color.clear.frame(height: 60)
+                                } else {
+                                    coverPane.aspectRatio(1, contentMode: .fit)
+                                }
                                 if playerChromeVisible {
                                     lyricPreview
                                     titleRow
@@ -276,8 +307,16 @@ struct PlayerView: View {
                             }
                         }
                     } else {
-                        coverPane
-                            .layoutPriority(1)
+                        if motionBackdropActive {
+                            // The motion artwork is the background itself, so
+                            // the interface leaves it the top of the screen and
+                            // settles onto the scrim below.
+                            Spacer(minLength: tight ? 12 : 28)
+                                .transition(.opacity)
+                        } else {
+                            coverPane
+                                .layoutPriority(1)
+                        }
                         if playerChromeVisible {
                             lyricPreview
                                 .frame(height: tight ? 40 : 76, alignment: .leading)
@@ -304,6 +343,9 @@ struct PlayerView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .padding(.bottom, tight ? 0 : 7)
         }
+        // The interface settles from the square artwork arrangement into the
+        // full-bleed animated one (and back) as a song's artwork is resolved.
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.38), value: motionBackdropActive)
     }
 
     private var compactBody: some View {
@@ -412,21 +454,6 @@ struct PlayerView: View {
         }
     }
 
-    private func loadArtworkPalette(for url: String?) async {
-        guard let url else {
-            artworkPalette = nil
-            return
-        }
-        async let primary = ArtworkColorExtractor.shared.surfaceColor(forArtwork: url)
-        async let highlight = ArtworkColorExtractor.shared.dominantColor(forArtwork: url)
-        let (surface, vivid) = await (primary, highlight)
-        guard !Task.isCancelled, artworkURL == url else { return }
-        let palette = PlayerArtworkPalette(url: url, primary: surface, highlight: vivid)
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.42)) {
-            artworkPalette = palette
-        }
-    }
-
     private func shareURL(for song: Song) -> URL? {
         guard !song.isLocalTrack else { return nil }
         return URL(string: "https://music.youtube.com/watch?v=\(song.videoId)")
@@ -472,7 +499,7 @@ struct PlayerView: View {
                 Menu {
                     Button {
                         Haptics.selection()
-                        player.toggleShuffle()
+                        ShuffleModePresenter.shared.activate(for: player)
                     } label: {
                         Label(player.shuffled ? "Shuffle · \(player.shuffleMode.title)" : "Shuffle", systemImage: "shuffle")
                     }
@@ -625,10 +652,8 @@ struct PlayerView: View {
                             Label("Music Haptics", systemImage: "apple.haptics.and.music.note")
                         }
                     }
-                    if background != "amoled" {
-                        Toggle(isOn: $animatedBackground) {
-                            Label("Animated Backdrop", systemImage: "sparkles.tv")
-                        }
+                    Toggle(isOn: $animatedBackground) {
+                        Label("Motion Artwork Backdrop", systemImage: "sparkles.tv")
                     }
                 } label: {
                     Label("Audio & Device", systemImage: "waveform")
@@ -688,9 +713,10 @@ struct PlayerView: View {
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(Color.white.opacity(0.92))
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+                .foregroundStyle(Color.white)
+                .frame(width: 42, height: 42)
+                .contentShape(Circle())
+                .liquidGlass(in: Circle(), interactive: true)
         }
         .accessibilityLabel("Player options")
         .accessibilityValue(sleepIsOn ? Text("Sleep timer on") : Text("Sleep timer off"))
@@ -700,15 +726,19 @@ struct PlayerView: View {
     private var coverPane: some View {
         GeometryReader { geo in
             let side = max(0, min(geo.size.width, geo.size.height))
-            MotionArtworkView(song: player.current, staticURL: player.current?.thumbnailUrl, size: Art.player, corner: 16)
+            // The square shows the still artwork only. Motion artwork is the
+            // backdrop itself (`MotionArtworkBackground`): it must never be
+            // demoted to a small video inside an artwork container, and two
+            // presenters would fight over which one is allowed to play.
+            Artwork(url: player.current?.thumbnailUrl, size: Art.player, corner: 12)
                 .frame(width: side, height: side)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5)
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .shadow(color: activeTint.opacity(0.28), radius: 24, y: 10)
-                .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .shadow(color: .black.opacity(0.34), radius: 22, y: 12)
+                .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) {
@@ -841,7 +871,7 @@ struct PlayerView: View {
             transportButton("shuffle", size: 19, label: "Shuffle", id: "now-playing-shuffle",
                             tint: player.shuffled ? activeTint : .white,
                             value: player.shuffled ? player.shuffleMode.title : String(localized: "Off")) {
-                player.toggleShuffle()
+                ShuffleModePresenter.shared.activate(for: player)
             }
             .frame(maxWidth: .infinity)
             transportButton("backward.fill", size: 31, label: "Previous track", id: "now-playing-previous-track") {
@@ -962,30 +992,58 @@ struct PlayerView: View {
         }
     }
 
+    /// Secondary controls stay symbol-only and evenly spaced, as in the
+    /// reference layout: lyrics, haptics, output devices, queue and DJ.
     private var bottomBar: some View {
-        HStack(spacing: AppSpacing.md) {
-            airPlayControl
-
+        HStack(spacing: 0) {
+            lyricsButton
+                .frame(maxWidth: .infinity)
             hapticsButton
-
-            Button {
-                pane = pane == .lyrics ? .cover : .lyrics
-            } label: {
-                Image(systemName: "text.quote")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(PlayerPressButtonStyle())
-            .accessibilityLabel("Lyrics")
-            .accessibilityValue(pane == .lyrics ? Text("On") : Text("Off"))
-            .accessibilityHint("Shows or hides lyrics")
-            .accessibilityIdentifier("now-playing-lyrics")
-
+                .frame(maxWidth: .infinity)
+            airPlayControl
+                .frame(maxWidth: .infinity)
+            queueButton
+                .frame(maxWidth: .infinity)
             djButton
+                .frame(maxWidth: .infinity)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private var lyricsButton: some View {
+        Button {
+            Haptics.selection()
+            pane = pane == .lyrics ? .cover : .lyrics
+        } label: {
+            Image(systemName: pane == .lyrics ? "quote.bubble.fill" : "quote.bubble")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PlayerPressButtonStyle())
+        .accessibilityLabel("Lyrics")
+        .accessibilityValue(pane == .lyrics ? Text("On") : Text("Off"))
+        .accessibilityHint("Shows or hides lyrics")
+        .accessibilityIdentifier("now-playing-lyrics")
+    }
+
+    private var queueButton: some View {
+        Button {
+            Haptics.selection()
+            pane = .queue
+        } label: {
+            Image(systemName: "list.bullet")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PlayerPressButtonStyle())
+        .accessibilityLabel("Queue")
+        .accessibilityValue(pane == .queue ? Text("On") : Text("Off"))
+        .accessibilityHint("Shows the queue")
+        .accessibilityIdentifier("now-playing-queue")
     }
 
     private var airPlayControl: some View {
@@ -1070,23 +1128,6 @@ struct PlayerAddToPlaylistButton: View {
         .buttonStyle(PlayerPressButtonStyle())
         .accessibilityLabel("Add to Playlist")
         .accessibilityIdentifier(identifier)
-    }
-}
-
-private struct PlayerArtworkPalette {
-    let url: String
-    let primary: Color?
-    let highlight: Color?
-
-    var control: Color {
-        let choices = [primary, highlight].compactMap { $0 }
-        for color in choices {
-            var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0
-            guard UIColor(color).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: nil),
-                  saturation > 0.16 else { continue }
-            return Color(hue: Double(hue), saturation: Double(min(saturation * 0.82, 0.56)), brightness: 0.96)
-        }
-        return .white
     }
 }
 
@@ -1176,16 +1217,15 @@ private struct PlayerSeekBar: View {
                 player.seek(to: target)
             }
 
-            if isScrubbing {
-                HStack {
-                    Text(formatTime(activePosition))
-                    Spacer()
-                    Text("-" + formatTime(max(0, duration - activePosition)))
-                }
-                .font(.caption.monospacedDigit())
-                .accessibilityHidden(true)
-                .foregroundStyle(Color.white)
+            HStack(spacing: 0) {
+                Text(formatTime(activePosition))
+                Spacer()
+                Text("-" + formatTime(max(0, duration - activePosition)))
             }
+            .font(.caption2.monospacedDigit())
+            .accessibilityHidden(true)
+            .foregroundStyle(Color.white.opacity(isScrubbing ? 0.95 : 0.70))
+            .adaptiveAnimation(.easeOut(duration: 0.2), value: isScrubbing, reduceMotion: reduceMotion)
         }
     }
 
@@ -1203,149 +1243,6 @@ enum PlaybackSpeed {
     static func label(_ value: Float) -> String {
         let text = value == value.rounded() ? String(format: "%.0f", value) : String(format: "%g", value)
         return text + "×"
-    }
-}
-
-private struct PlayerBackdrop: View {
-    let artworkURL: String?
-    let primary: Color?
-    let style: String
-    let animated: Bool
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.scenePhase) private var scenePhase
-
-    @State private var image: UIImage?
-    @State private var imageURL: String?
-    @State private var drifting = false
-
-    private var moves: Bool {
-        animated && !reduceMotion && scenePhase == .active && !ProcessInfo.processInfo.isLowPowerModeEnabled
-    }
-
-    private var tintStrength: Double {
-        // Scale around default 0.6 so default is already vivid (1.0),
-        // while still responding to the Appearance tint intensity slider.
-        let intensity = AppearanceStore.shared.backdropTintIntensity
-        return min(1.25, max(0.35, 0.35 + (intensity / 0.6) * 0.65))
-    }
-
-    private func scaledArtworkColor(_ color: Color?, brightness: CGFloat, fallback: Color) -> Color {
-        guard let color else { return fallback }
-        var red: CGFloat = 0
-        var green: CGFloat = 0
-        var blue: CGFloat = 0
-        var alpha: CGFloat = 0
-        guard UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return fallback }
-        return Color(
-            .sRGB,
-            red: min(1, red * brightness),
-            green: min(1, green * brightness),
-            blue: min(1, blue * brightness),
-            opacity: alpha
-        )
-    }
-
-    var body: some View {
-        let strength = tintStrength
-        let baseTop = scaledArtworkColor(primary, brightness: 1.0, fallback: Color(white: 0.16))
-        let baseMid = scaledArtworkColor(primary, brightness: 0.62, fallback: Color(white: 0.10))
-        let baseBottom = scaledArtworkColor(primary, brightness: 0.30, fallback: Color(white: 0.04))
-        let glowPrimary = scaledArtworkColor(primary, brightness: 1.18, fallback: baseTop)
-        let glowSecondary = scaledArtworkColor(primary, brightness: 0.58, fallback: baseMid)
-
-        ZStack {
-            if style == "amoled" || reduceTransparency {
-                Color.black
-            } else {
-                Color(white: 0.03)
-
-                if style == "artwork", imageURL == artworkURL, let image {
-                    Color.clear
-                        .overlay {
-                            Image(uiImage: image)
-                                .resizable()
-                                .interpolation(.high)
-                                .scaledToFill()
-                                .scaleEffect(drifting ? 1.24 : 1.12)
-                                .saturation(1.45)
-                                .contrast(1.08)
-                        }
-                        .clipped()
-                        .opacity(0.55)
-                        .transition(.opacity)
-                }
-
-                LinearGradient(
-                    stops: [
-                        .init(color: baseTop.opacity(min(1.0, 0.88 * strength)), location: 0.0),
-                        .init(color: baseMid.opacity(min(1.0, 0.78 * strength)), location: 0.48),
-                        .init(color: baseBottom.opacity(min(1.0, 0.90 * strength)), location: 1.0)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-
-                RadialGradient(
-                    colors: [
-                        glowPrimary.opacity(min(0.85, 0.56 * strength)),
-                        glowPrimary.opacity(min(0.45, 0.22 * strength)),
-                        .clear
-                    ],
-                    center: drifting ? UnitPoint(x: 0.24, y: 0.22) : UnitPoint(x: 0.34, y: 0.28),
-                    startRadius: 20,
-                    endRadius: 420
-                )
-
-                RadialGradient(
-                    colors: [
-                        glowSecondary.opacity(min(0.85, 0.54 * strength)),
-                        glowSecondary.opacity(min(0.45, 0.20 * strength)),
-                        .clear
-                    ],
-                    center: drifting ? UnitPoint(x: 0.78, y: 0.66) : UnitPoint(x: 0.66, y: 0.56),
-                    startRadius: 20,
-                    endRadius: 380
-                )
-
-                // Subtle contrast scrim so white titles, lyrics, and controls stay crisp
-                // without washing out the artwork colors.
-                LinearGradient(
-                    stops: [
-                        .init(color: Color.black.opacity(0.14), location: 0.0),
-                        .init(color: Color.black.opacity(0.16), location: 0.52),
-                        .init(color: Color.black.opacity(0.40), location: 1.0)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
-        }
-        .ignoresSafeArea()
-        .task(id: [style, artworkURL ?? "", String(reduceTransparency)]) {
-            guard style == "artwork", !reduceTransparency else {
-                image = nil
-                return
-            }
-            let url = artworkURL
-            let blurred = await BlurredArtworkCache.shared.image(for: url)
-            guard !Task.isCancelled else { return }
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.6)) {
-                image = blurred
-                imageURL = url
-            }
-        }
-        .onAppear { setDrifting(moves) }
-        .onChange(of: moves) { _, moves in setDrifting(moves) }
-    }
-
-    private func setDrifting(_ on: Bool) {
-        if on {
-            withAnimation(.easeInOut(duration: 12).repeatForever(autoreverses: true)) { drifting = true }
-        } else {
-            withAnimation(.easeOut(duration: 0.3)) { drifting = false }
-        }
     }
 }
 
@@ -1397,7 +1294,13 @@ struct QueuePane: View {
                             .listRowSeparatorTint(Color.white.opacity(0.08))
                         }
                         .onDelete { localOffsets in
-                            let mapped = IndexSet(localOffsets.map { manuallyQueued[$0].offset })
+                            // The queue can change between the list snapshot and
+                            // the delete callback (autoplay appends, another
+                            // scene edits it); a stale local offset must never
+                            // index past the array.
+                            let mapped = IndexSet(localOffsets.compactMap {
+                                manuallyQueued.indices.contains($0) ? manuallyQueued[$0].offset : nil
+                            })
                             Haptics.impact(.light)
                             player.remove(at: mapped)
                         }
@@ -1449,7 +1352,9 @@ struct QueuePane: View {
                             .listRowSeparatorTint(Color.white.opacity(0.08))
                         }
                         .onDelete { localOffsets in
-                            let mapped = IndexSet(localOffsets.map { autoplayUpcoming[$0].offset })
+                            let mapped = IndexSet(localOffsets.compactMap {
+                                autoplayUpcoming.indices.contains($0) ? autoplayUpcoming[$0].offset : nil
+                            })
                             Haptics.impact(.light)
                             player.remove(at: mapped)
                         }
@@ -1868,6 +1773,8 @@ private struct PlayerRouteSheet: View {
                 case .radio: RadioBrowseView()
                 case let .radioStation(station): RadioNowPlayingView(station: station)
                 case let .concerts(artistName, artistId): ConcertsView(artistName: artistName, artistId: artistId)
+                case let .artistSongs(name, browseId): ArtistSongsView(name: name, browseId: browseId)
+                case let .shelf(browseId, title): CollectionShelfView(browseId: browseId, initialTitle: title)
                 }
             }
             .toolbar {

@@ -116,8 +116,8 @@ public enum ShuffleMode: String, Codable, CaseIterable, Sendable, Identifiable {
 
     public var title: String {
         switch self {
-        case .standard: return "Standard Shuffle"
-        case .intelligent: return "Intelligent Shuffle"
+        case .standard: return "Shuffle"
+        case .intelligent: return "Smart Shuffle"
         }
     }
 }

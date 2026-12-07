@@ -128,51 +128,48 @@ struct MacLyricsView: View {
     private func lyricRow(index: Int, line: LyricLine) -> some View {
         let isCurrent = hasSyncedTimestamps && index == activeIndex
         let isPast = hasSyncedTimestamps && activeIndex >= 0 && index < activeIndex
+        let isUpcoming = hasSyncedTimestamps && activeIndex >= 0 && index > activeIndex
         let isHovered = hoveredIndex == index
         let displayText = line.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "•••" : line.text
 
-        Button {
+        // No button: a click on a lyric must never seek playback. The row is
+        // informational, exactly like the iOS surface.
+        HStack(alignment: .firstTextBaseline, spacing: MacSpacing.xs) {
             if hasSyncedTimestamps {
-                player.seek(to: Double(line.startMs) / 1000.0)
+                Text(formatTimestamp(ms: line.startMs))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(isCurrent ? MacTheme.accent : MacTheme.tertiaryText)
+                    .frame(width: 38, alignment: .leading)
+                    .opacity(isHovered || isCurrent ? 1 : 0.45)
             }
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: MacSpacing.xs) {
-                if hasSyncedTimestamps {
-                    Text(formatTimestamp(ms: line.startMs))
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(isCurrent ? MacTheme.accent : MacTheme.tertiaryText)
-                        .frame(width: 38, alignment: .leading)
-                        .opacity(isHovered || isCurrent ? 1 : 0.45)
-                }
 
-                Text(displayText)
-                    .font(isCurrent ? .title3.weight(.bold) : .title3.weight(.medium))
-                    .foregroundStyle(
-                        isCurrent
-                            ? MacTheme.primaryText
-                            : (isPast ? MacTheme.subtle.opacity(0.65) : MacTheme.subtle)
-                    )
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.horizontal, MacSpacing.sm)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: MacRadius.sm, style: .continuous)
-                    .fill(
-                        isCurrent
-                            ? MacTheme.accent.opacity(0.14)
-                            : (isHovered ? MacTheme.elevatedSurface.opacity(0.55) : Color.clear)
-                    )
-            )
-            .contentShape(Rectangle())
+            Text(displayText)
+                .font(isCurrent ? .title3.weight(.bold) : (isPast ? .title3.weight(.regular) : .title3.weight(.medium)))
+                .foregroundStyle(
+                    isCurrent
+                        ? MacTheme.primaryText
+                        : (isPast ? MacTheme.subtle.opacity(0.65) : MacTheme.subtle.opacity(0.75))
+                )
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(.plain)
-        .disabled(!hasSyncedTimestamps)
+        .padding(.horizontal, MacSpacing.sm)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: MacRadius.sm, style: .continuous)
+                .fill(
+                    isCurrent
+                        ? MacTheme.accent.opacity(0.14)
+                        : (isHovered && !isUpcoming ? MacTheme.elevatedSurface.opacity(0.55) : Color.clear)
+                )
+        )
+        .contentShape(Rectangle())
         .onHover { hovering in
             hoveredIndex = hovering ? index : nil
         }
         .animation(.easeOut(duration: 0.18), value: isCurrent)
+        .opacity(isUpcoming ? 0.9 : 1)
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
 
     private func plainLyricsView(_ text: String) -> some View {

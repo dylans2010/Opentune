@@ -241,7 +241,7 @@ struct MacHomeView: View {
                         icon: mix.icon,
                         coverURL: mix.songs.first?.thumbnailUrl,
                         onPlay: {
-                            player.playAll(mix.songs.shuffled())
+                            MacShuffleModePresenter.shared.activate(for: player, songs: mix.songs)
                         }
                     )
                 }

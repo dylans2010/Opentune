@@ -53,22 +53,12 @@ struct LyricsPane: View {
 
     @State private var isUserScrolling = false
     @State private var didRevealControlsForDrag = false
-    @State private var isSearching = false
-    @State private var searchQuery = ""
-    @State private var cachedMatchingIndices: Set<Int> = []
-    @State private var showOffsetControls = false
     @State private var isImportingLRC = false
     @State private var importErrorMessage: String?
     @State private var showReportDialog = false
     @State private var showReportConfirmation = false
     @State private var reportMessage = ""
     @State private var showSingSheet = false
-    @State private var sectionPick: SectionPick?
-
-    private enum SectionPick: Equatable {
-        case first
-        case last(first: Int)
-    }
 
     @State private var translated: TranslatedLyrics?
     @State private var translationStatus: TranslationStatus = .idle
@@ -175,9 +165,6 @@ struct LyricsPane: View {
     }
 
     private static let instrumentalGapThresholdMs: Int64 = 4_000
-    private static let minOffsetMs: Int64 = -2_000
-    private static let maxOffsetMs: Int64 = 2_000
-    private static let offsetStepMs: Int64 = 250
 
     private var fontSize: LyricsFontSize {
         LyricsFontSize(rawValue: fontSizeRaw) ?? .medium
@@ -206,24 +193,6 @@ struct LyricsPane: View {
                     .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
 
-            if controlsVisible, isSearching, player.lyrics != nil {
-                searchBar
-                    .padding(.bottom, AppSpacing.xs)
-                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-            }
-
-            if controlsVisible, showOffsetControls, case .synced = player.lyrics {
-                offsetAdjustmentBar
-                    .padding(.bottom, AppSpacing.xs)
-                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-            }
-
-            if controlsVisible, sectionPick != nil, case .synced = player.lyrics {
-                sectionPickBar
-                    .padding(.bottom, AppSpacing.xs)
-                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-            }
-
             lyricsContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .bottomTrailing) {
@@ -232,17 +201,10 @@ struct LyricsPane: View {
                             SingVocalLevelControl(onOpenSingSettings: { showSingSheet = true })
                                 .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
                         }
-                        if controlsVisible { lyricsOptions }
                     }
                 }
         }
         .fontDesign(.default)
-        .onChange(of: searchQuery) { recomputeSearchMatches() }
-        .onChange(of: isSearching) { recomputeSearchMatches() }
-        .onChange(of: player.lyrics) {
-            recomputeSearchMatches()
-            sectionPick = nil
-        }
         .overlay(alignment: .top) {
             if showReportConfirmation {
                 reportConfirmationBanner
@@ -271,25 +233,15 @@ struct LyricsPane: View {
             titleVisibility: .visible
         ) {
             Button("Wrong Song or Artist") { openVersionPicker() }
-            if case .synced = player.lyrics {
-                Button("Lyrics Out of Sync") {
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                        showOffsetControls = true
-                    }
-                    showBanner(String(localized: "Use the timing controls to shift the lyrics. The offset is saved for this song."))
-                }
-            }
             Button("Missing or Incomplete Lyrics") {
                 if let url = URL(string: "https://lrclib.net") { openURL(url) }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Lyrics come from LRCLIB, a free community database. Pick another version, fix the timing here, or correct the lyrics on LRCLIB.")
+            Text("Lyrics come from LRCLIB, a free community database. Pick another version or correct the lyrics on LRCLIB.")
         }
         .onChange(of: player.current?.videoId) {
             isUserScrolling = false
-            searchQuery = ""
-            isSearching = false
             translated = nil
             translationStatus = .idle
             candidates = []
@@ -367,171 +319,6 @@ struct LyricsPane: View {
         .padding(.bottom, verticalSizeClass == .compact ? 4 : 12)
     }
 
-    private var lyricsOptions: some View {
-        Menu {
-            Picker("Text Size", selection: $fontSizeRaw) {
-                ForEach(LyricsFontSize.allCases) { size in
-                    Text(size.displayName).tag(size.rawValue)
-                }
-            }
-
-            Button {
-                Haptics.selection()
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                    isSearching.toggle()
-                    if !isSearching {
-                        searchQuery = ""
-                    }
-                }
-            } label: {
-                Label(isSearching ? "Close Search" : "Search Lyrics", systemImage: "magnifyingglass")
-            }
-
-            if case .synced = player.lyrics {
-                Button {
-                    Haptics.selection()
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                        showOffsetControls.toggle()
-                    }
-                } label: {
-                    Label("Adjust Synchronization", systemImage: "timer")
-                }
-                Button {
-                    Haptics.selection()
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                        sectionPick = sectionPick == nil ? .first : nil
-                    }
-                } label: {
-                    Label("Repeat Lines…", systemImage: "repeat.1")
-                }
-                if player.repeatSection != nil {
-                    Button(role: .destructive) {
-                        player.clearRepeatSection()
-                    } label: {
-                        Label("Stop Repeating Lines", systemImage: "xmark.circle")
-                    }
-                }
-            }
-
-            Picker("Translation", selection: Binding(
-                get: { manager.translationMode },
-                set: { mode in
-                    manager.translationMode = mode
-                    refreshTranslation()
-                }
-            )) {
-                ForEach(LyricsTranslationMode.allCases, id: \.self) { mode in
-                    Text(translationModeName(mode)).tag(mode)
-                }
-            }
-
-            Picker("Translation Language", selection: Binding(
-                get: { manager.preferredTargetLanguage?.minimalIdentifier ?? "" },
-                set: { code in
-                    manager.preferredTargetLanguage = code.isEmpty ? nil : Locale.Language(identifier: code)
-                    refreshTranslation()
-                }
-            )) {
-                ForEach(Self.translationLanguageCodes, id: \.self) { code in
-                    Text(translationLanguageName(for: code)).tag(code)
-                }
-            }
-
-            if translationStatus == .translating && translationActive {
-                Label("Translating…", systemImage: "hourglass")
-                    .foregroundStyle(.secondary)
-            }
-
-            Divider()
-
-            Button {
-                showSingSheet = true
-            } label: {
-                Label("Sing Settings…", systemImage: "music.mic")
-            }
-
-            Button {
-                openVersionPicker()
-            } label: {
-                Label("Choose Different Version", systemImage: "rectangle.stack")
-            }
-            Button {
-                showLyricsInfoSheet = true
-            } label: {
-                Label("About These Lyrics", systemImage: "info.circle")
-            }
-            Button {
-                appliedCandidate = nil
-                player.refreshLyrics()
-            } label: {
-                Label("Refresh Lyrics", systemImage: "arrow.clockwise")
-            }
-            Button {
-                isImportingLRC = true
-            } label: {
-                Label("Import .lrc File", systemImage: "doc.badge.plus")
-            }
-        } label: {
-            Image(systemName: "ellipsis.circle")
-                .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.68))
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .accessibilityLabel("Lyrics options")
-        .accessibilityValue(Text("Text size \(fontSize.displayName)"))
-    }
-
-    private var sectionPickBar: some View {
-        HStack(spacing: AppSpacing.sm) {
-            Image(systemName: "repeat.1")
-                .foregroundStyle(AppTheme.textAccent)
-                .accessibilityHidden(true)
-            Text(sectionPick == .first ? "Tap the first line to repeat" : "Tap the last line to repeat")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(AppTheme.primaryText)
-            Spacer()
-            Button("Cancel") {
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { sectionPick = nil }
-            }
-            .font(.subheadline.weight(.semibold))
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .padding(.horizontal, AppSpacing.sm)
-        .padding(.vertical, AppSpacing.xs)
-        .liquidGlass(in: Capsule(), interactive: false)
-    }
-
-    private func pickSectionLine(_ index: Int, lines: [LyricLine]) {
-        switch sectionPick {
-        case .none:
-            return
-        case .first:
-            Haptics.selection()
-            sectionPick = .last(first: index)
-        case let .last(first):
-            let range = SectionRepeat.section(
-                fromLineStarts: lines.map { Double($0.startMs) / 1000 },
-                lineEnds: lines.map { Double($0.words?.last?.endMs ?? $0.endMs) / 1000 },
-                first: first,
-                last: index,
-                duration: player.duration
-            )
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { sectionPick = nil }
-            guard let range else { return }
-            Haptics.notification(.success)
-            player.setRepeatSection(range, enabled: true)
-        }
-    }
-
-    private func lineIsInSection(_ index: Int, line: LyricLine) -> Bool {
-        if case let .last(first) = sectionPick { return index == first }
-        guard let section = player.repeatSection else { return false }
-        let start = Double(line.startMs) / 1000
-        return start >= section.lowerBound - 0.05 && start < section.upperBound - 0.05
-    }
-
     private var showSingControl: Bool {
         switch player.singState {
         case .notSeparated:
@@ -539,108 +326,6 @@ struct LyricsPane: View {
         default:
             return true
         }
-    }
-
-    private var searchBar: some View {
-        HStack(spacing: AppSpacing.xs) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(AppTheme.subtle)
-                .font(.subheadline)
-
-            TextField("Search in lyrics…", text: $searchQuery)
-                .textFieldStyle(.plain)
-                .font(.subheadline)
-                .foregroundStyle(AppTheme.primaryText)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-                .accessibilityLabel("Search lyrics")
-
-            if !searchQuery.isEmpty {
-                if let lyrics = player.lyrics {
-                    let matchCount = lyrics.search(searchQuery).count
-                    Text("\(matchCount)")
-                        .font(.caption.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(AppTheme.subtle)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(AppTheme.elevatedSurface, in: Capsule())
-                        .accessibilityLabel("\(matchCount) matching lines")
-                }
-
-                Button {
-                    searchQuery = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(AppTheme.subtle)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel("Clear search")
-            }
-        }
-        .padding(.horizontal, AppSpacing.sm)
-        .padding(.vertical, AppSpacing.xs)
-        .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
-    }
-
-    private var offsetAdjustmentBar: some View {
-        let currentOffset = player.lyricOffsetMs
-        return HStack(spacing: AppSpacing.sm) {
-            Button {
-                let next = max(Self.minOffsetMs, currentOffset - Self.offsetStepMs)
-                Haptics.selection()
-                player.setLyricOffset(next)
-            } label: {
-                Label("-0.25s", systemImage: "minus")
-                    .labelStyle(.iconOnly)
-                    .font(.subheadline.weight(.bold))
-                    .frame(width: 44, height: 44)
-            }
-            .disabled(currentOffset <= Self.minOffsetMs)
-            .liquidGlassButton(prominent: false)
-            .accessibilityLabel("Shift lyrics 0.25 seconds earlier")
-
-            VStack(spacing: 2) {
-                Text("Sync Offset")
-                    .font(.caption2)
-                    .foregroundStyle(AppTheme.subtle)
-                Text(formattedOffset(currentOffset))
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(currentOffset == 0 ? AppTheme.primaryText : AppTheme.textAccent)
-            }
-            .frame(minWidth: 84)
-            .accessibilityElement(children: .combine)
-
-            Button {
-                let next = min(Self.maxOffsetMs, currentOffset + Self.offsetStepMs)
-                Haptics.selection()
-                player.setLyricOffset(next)
-            } label: {
-                Label("+0.25s", systemImage: "plus")
-                    .labelStyle(.iconOnly)
-                    .font(.subheadline.weight(.bold))
-                    .frame(width: 44, height: 44)
-            }
-            .disabled(currentOffset >= Self.maxOffsetMs)
-            .liquidGlassButton(prominent: false)
-            .accessibilityLabel("Shift lyrics 0.25 seconds later")
-
-            if currentOffset != 0 {
-                Spacer(minLength: AppSpacing.xs)
-                Button("Reset") {
-                    Haptics.selection()
-                    player.setLyricOffset(0)
-                }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(AppTheme.textAccent)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-                .accessibilityLabel("Reset sync offset to zero")
-            }
-        }
-        .padding(.horizontal, AppSpacing.sm)
-        .padding(.vertical, AppSpacing.xs)
-        .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
     }
 
     @ViewBuilder
@@ -659,22 +344,10 @@ struct LyricsPane: View {
         }
     }
 
-    private func recomputeSearchMatches() {
-        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard isSearching, !trimmed.isEmpty, let lyrics = player.lyrics else {
-            if !cachedMatchingIndices.isEmpty { cachedMatchingIndices = [] }
-            return
-        }
-        cachedMatchingIndices = Set(lyrics.search(trimmed))
-    }
-
     private func syncedLyricsView(lines: [LyricLine], source: String) -> some View {
         ProgressReader { progress in
             let positionMs = Int64(progress.position * 1000)
             let active = lines.activeIndex(positionMs)
-            let trimmedQuery = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-            let matchingIndices = cachedMatchingIndices
-            let hasActiveFilter = isSearching && !trimmedQuery.isEmpty
 
             ZStack(alignment: .bottom) {
             ScrollViewReader { proxy in
@@ -704,31 +377,9 @@ struct LyricsPane: View {
                                 isActive: index == active,
                                 isPast: index < active,
                                 distanceFromActive: abs(index - active),
-                                positionMs: positionMs,
-                                searchQuery: trimmedQuery,
-                                isSearchMatch: matchingIndices.contains(index),
-                                hasActiveFilter: hasActiveFilter
+                                positionMs: positionMs
                             )
-                            .overlay(alignment: .leading) {
-                                if lineIsInSection(index, line: line) {
-                                    Capsule()
-                                        .fill(artworkTint)
-                                        .frame(width: 3)
-                                        .offset(x: -AppSpacing.xs)
-                                        .accessibilityHidden(true)
-                                }
-                            }
                             .id(index)
-                            .accessibilityAddTraits(lineIsInSection(index, line: line) ? [.isButton, .isSelected] : .isButton)
-                            .onTapGesture {
-                                if sectionPick != nil {
-                                    pickSectionLine(index, lines: lines)
-                                    return
-                                }
-                                Haptics.selection()
-                                isUserScrolling = false
-                                player.seek(to: Double(line.startMs) / 1000)
-                            }
                         }
 
                         attributionFooter()
@@ -740,25 +391,30 @@ struct LyricsPane: View {
                 }
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 8)
-                        .onChanged { value in
+                        .onChanged { _ in
                             if !isUserScrolling {
                                 isUserScrolling = true
                             }
-                            if value.translation.height < -8, !didRevealControlsForDrag {
+                            // Manual browsing reveals the controls at once and
+                            // suspends automatic scrolling. The drag never
+                            // changes playback or the queue.
+                            if !didRevealControlsForDrag {
                                 didRevealControlsForDrag = true
                                 onUserScrollUp?()
                             }
                         }
                         .onEnded { _ in didRevealControlsForDrag = false }
                 )
-                .onChange(of: active) { _, newActive in
-                    guard !isUserScrolling, !hasActiveFilter else { return }
-                    scrollToLine(max(newActive, 0), with: proxy)
-                }
-                .onChange(of: matchingIndices) { _, matches in
-                    if let firstMatch = matches.sorted().first {
-                        scrollToLine(firstMatch, with: proxy)
+                .simultaneousGesture(
+                    TapGesture().onEnded {
+                        // A plain tap only reveals the controls. Tapping a lyric
+                        // must never seek, change track, or move the reader.
+                        onUserScrollUp?()
                     }
+                )
+                .onChange(of: active) { _, newActive in
+                    guard !isUserScrolling else { return }
+                    scrollToLine(max(newActive, 0), with: proxy)
                 }
                 .onAppear {
                     if active >= 0 {
@@ -766,21 +422,17 @@ struct LyricsPane: View {
                     }
                 }
                 .overlay(alignment: .bottomLeading) {
-                    if controlsVisible, isUserScrolling && active >= 0 {
+                    if controlsVisible, isUserScrolling, active >= 0 {
                         Button {
                             Haptics.selection()
                             isUserScrolling = false
                             scrollToLine(active, with: proxy)
                         } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "arrow.up.to.line")
-                                    .font(.system(size: 10, weight: .semibold))
-                                Text("Jump to Line")
-                                    .font(.caption2.weight(.semibold))
-                            }
-                            .foregroundStyle(Color.white.opacity(0.92))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
+                            Image(systemName: "arrow.up.to.line")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Color.white.opacity(0.92))
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .liquidGlass(
@@ -818,42 +470,29 @@ struct LyricsPane: View {
         isActive: Bool,
         isPast: Bool,
         distanceFromActive: Int,
-        positionMs: Int64,
-        searchQuery: String,
-        isSearchMatch: Bool,
-        hasActiveFilter: Bool
+        positionMs: Int64
     ) -> some View {
         let lineWeight: Font.Weight = {
-            if hasActiveFilter && isSearchMatch { return .bold }
             if isActive { return .bold }
-            return isPast ? .regular : .semibold
+            // Upcoming lines stay readable but recede: the active lyric is the
+            // only fully bright, fully weighted line on the surface.
+            return isPast ? .semibold : .semibold
         }()
 
         let baseOpacity: Double = {
-            if hasActiveFilter {
-                return isSearchMatch ? 1.0 : 0.22
-            }
             if isActive { return 1.0 }
+            // While the listener browses by hand every line stays legible.
             if accessibilityContrast == .increased || isUserScrolling {
-                return isPast ? 0.62 : 0.78
+                return isPast ? 0.80 : 0.88
             }
-            if distanceFromActive == 1 { return isPast ? 0.38 : 0.50 }
-            if distanceFromActive == 2 { return isPast ? 0.25 : 0.36 }
-            return isPast ? 0.16 : 0.24
-        }()
-
-        let blurRadius: CGFloat = {
-            if reduceMotion || accessibilityContrast == .increased || isUserScrolling || hasActiveFilter || !isPast {
-                return 0
-            }
-            if distanceFromActive == 1 { return 0.7 }
-            if distanceFromActive == 2 { return 0.95 }
-            return 1.2
+            if distanceFromActive == 1 { return isPast ? 0.52 : 0.58 }
+            if distanceFromActive == 2 { return isPast ? 0.38 : 0.44 }
+            return isPast ? 0.24 : 0.32
         }()
 
         let lineScale: CGFloat = {
-            if reduceMotion || isUserScrolling || hasActiveFilter || isActive { return 1.0 }
-            return isPast ? 0.965 : 0.985
+            if reduceMotion || isUserScrolling || isActive { return 1.0 }
+            return isPast ? 0.985 : 0.992
         }()
 
         let lineTranslation = translationActive ? translationText(at: index) : nil
@@ -867,15 +506,14 @@ struct LyricsPane: View {
         )
 
         Group {
-            if hasActiveFilter && isSearchMatch {
-                highlightedText(mainText, query: searchQuery)
-                    .font(syncedFont(weight: lineWeight))
-            } else if showWordSync, let words = line.words, !words.isEmpty {
+            if showWordSync, let words = line.words, !words.isEmpty {
                 wordMaskedText(words: words, positionMs: positionMs)
                     .font(syncedFont(weight: lineWeight))
             } else {
                 Text(mainText)
                     .font(syncedFont(weight: lineWeight))
+                    // Every line is white so it reads over the artwork; the
+                    // hierarchy comes from weight and opacity alone.
                     .foregroundStyle(Color.white)
                     .contentTransition(.opacity)
             }
@@ -895,14 +533,12 @@ struct LyricsPane: View {
         .contentShape(Rectangle())
         .opacity(baseOpacity)
         .scaleEffect(lineScale, anchor: .leading)
-        .blur(radius: blurRadius)
         .adaptiveAnimation(.spring(response: 0.42, dampingFraction: 0.90), value: focusState, reduceMotion: reduceMotion)
         // Animate layout and text updates smoothly as translations arrive or change.
         .adaptiveAnimation(.spring(response: 0.44, dampingFraction: 0.88).delay(translationDelay), value: lineTranslation, reduceMotion: reduceMotion)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: [mainText, translationDisplayMode == .originalAndTranslated ? lineTranslation : nil].compactMap { $0 }.joined(separator: ". ")))
-        .accessibilityHint("Double-tap to jump to this line")
-        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 
     /// Real word timestamps drive a mask that fills each word from the leading
@@ -942,20 +578,11 @@ struct LyricsPane: View {
     }
 
     private func plainLyricsView(text: String, source: String) -> some View {
-        let trimmedQuery = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let lines = text.components(separatedBy: .newlines)
 
         return ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: AppSpacing.md) {
-                if isSearching && !trimmedQuery.isEmpty {
-                    plainLyricsRows(lines) { line, _ in
-                        highlightedText(line, query: trimmedQuery)
-                            .font(plainFont)
-                            .tracking(-0.2)
-                            .lineSpacing(5)
-                            .opacity(line.localizedCaseInsensitiveContains(trimmedQuery) || line.isEmpty ? 1.0 : 0.3)
-                    }
-                } else if translationDisplayMode == .translatedOnly && translationActive {
+                if translationDisplayMode == .translatedOnly && translationActive {
                     plainLyricsRows(lines) { line, index in
                         let lineTranslation = translationText(at: index)
                         let delay = reduceMotion ? 0 : min(Double(index), 10) * 0.02
@@ -1006,13 +633,18 @@ struct LyricsPane: View {
         }
         .simultaneousGesture(
             DragGesture(minimumDistance: 8)
-                .onChanged { value in
-                    if value.translation.height < -8, !didRevealControlsForDrag {
+                .onChanged { _ in
+                    if !didRevealControlsForDrag {
                         didRevealControlsForDrag = true
                         onUserScrollUp?()
                     }
                 }
                 .onEnded { _ in didRevealControlsForDrag = false }
+        )
+        .simultaneousGesture(
+            TapGesture().onEnded {
+                onUserScrollUp?()
+            }
         )
     }
 
@@ -1307,33 +939,6 @@ struct LyricsPane: View {
                 proxy.scrollTo(target, anchor: .center)
             }
         }
-    }
-
-    private func highlightedText(_ sourceText: String, query: String) -> Text {
-        guard !query.isEmpty else {
-            return Text(sourceText).foregroundColor(AppTheme.primaryText)
-        }
-        typealias Foreground = AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute
-        typealias Background = AttributeScopes.SwiftUIAttributes.BackgroundColorAttribute
-        var attributed = AttributedString(sourceText)
-        attributed[Foreground.self] = AppTheme.primaryText
-
-        var searchStart = attributed.startIndex
-        while searchStart < attributed.endIndex,
-              let range = attributed[searchStart...].range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) {
-            attributed[range][Foreground.self] = AppTheme.textAccent
-            attributed[range][Background.self] = AppTheme.accent.opacity(0.22)
-            searchStart = range.upperBound
-        }
-        return Text(attributed)
-    }
-
-    private func formattedOffset(_ offsetMs: Int64) -> String {
-        let seconds = Double(offsetMs) / 1000.0
-        if offsetMs == 0 {
-            return "0.00s"
-        }
-        return String(format: "%+.2fs", seconds)
     }
 
     private func handleFileImport(_ result: Result<[URL], Error>) {

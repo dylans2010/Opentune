@@ -38,6 +38,11 @@ enum Route: Hashable {
     case radio
     case radioStation(RadioStation)
     case concerts(artistName: String, artistId: String?)
+    /// An artist's full Top Songs list. It is a plain song list with a cover
+    /// per row, not a collection page with a hero cover.
+    case artistSongs(name: String, browseId: String)
+    /// A browse page that lists albums or playlists (shelf "See All").
+    case shelf(browseId: String, title: String)
 
     static func of(browseId: String, title: String? = nil) -> Route {
         BrowseType.of(browseId) == .artist ? .artist(browseId: browseId) : .collection(browseId: browseId, title: title)
@@ -765,25 +770,35 @@ struct MosaicGridLayout: Layout {
 
 struct FilterChip: View {
     let title: String
+    var systemImage: String? = nil
+    var tint: Color? = nil
     var isSelected: Bool
     var action: () -> Void
+
+    private var highlight: Color { tint ?? AppTheme.accent }
 
     var body: some View {
         Button {
             Haptics.selection()
             action()
         } label: {
-            Text(LocalizedStringKey(title))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(isSelected ? AppTheme.textAccent : AppTheme.primaryText)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 7)
-                .frame(minHeight: 44)
-                .liquidGlass(
-                    in: Capsule(),
-                    tint: isSelected ? AppTheme.accent.opacity(0.24) : nil,
-                    interactive: true
-                )
+            HStack(spacing: 5) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.caption.weight(.bold))
+                }
+                Text(LocalizedStringKey(title))
+                    .font(.subheadline.weight(.semibold))
+            }
+            .foregroundStyle(isSelected ? highlight : AppTheme.primaryText)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .frame(minHeight: 44)
+            .liquidGlass(
+                in: Capsule(),
+                tint: isSelected ? highlight.opacity(0.24) : nil,
+                interactive: true
+            )
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -1070,6 +1085,8 @@ struct RoutedStack<Content: View>: View {
                     case .radio: RadioBrowseView()
                     case let .radioStation(station): RadioNowPlayingView(station: station)
                     case let .concerts(artistName, artistId): ConcertsView(artistName: artistName, artistId: artistId)
+                    case let .artistSongs(name, browseId): ArtistSongsView(name: name, browseId: browseId)
+                    case let .shelf(browseId, title): CollectionShelfView(browseId: browseId, initialTitle: title)
                     }
                 }
                 .navigationDestination(for: SettingsDestination.self) { destination in
@@ -1091,6 +1108,10 @@ struct RoutedStack<Content: View>: View {
                     }
                 }
         }
+        // The single place that removes the system top scroll edge blur for
+        // every tab root and every pushed destination, including destinations
+        // supplied by local packages.
+        .openTuneScrollEdgeEffects()
         .environment(\.openRoute) { path.append($0) }
         .environment(\.openSettings) { path.append(SettingsDestination.hub) }
         .environment(\.openLibraryDestination) { path.append($0) }

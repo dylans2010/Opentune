@@ -192,7 +192,7 @@ struct TrackCollectionDetailView: View {
                 allDownloaded: !songs.isEmpty && songs.allSatisfy { library.isDownloaded($0) },
                 isEmpty: songs.isEmpty,
                 onPlay: { player.play(songs) },
-                onShuffle: { player.play(songs.shuffled()) },
+                onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: songs, source: nil) },
                 onDownload: { library.downloadAll(songs) }
             )
             .listRowBackground(Color.clear)

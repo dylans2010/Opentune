@@ -130,6 +130,9 @@ public struct LibraryPlaylist: Codable, Hashable, Identifiable, Sendable {
     public var folderId: String?
     public var customArtworkPath: String?
     public var transferID: String?
+    /// Stable identity shared by both devices, so the same playlist is merged
+    /// instead of duplicated when the two libraries meet.
+    public var playlistKey: String
 
     public init(
         id: String,
@@ -140,7 +143,8 @@ public struct LibraryPlaylist: Codable, Hashable, Identifiable, Sendable {
         updatedAt: Date = Date(),
         folderId: String? = nil,
         customArtworkPath: String? = nil,
-        transferID: String? = nil
+        transferID: String? = nil,
+        playlistKey: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -151,10 +155,11 @@ public struct LibraryPlaylist: Codable, Hashable, Identifiable, Sendable {
         self.folderId = folderId
         self.customArtworkPath = customArtworkPath
         self.transferID = transferID
+        self.playlistKey = playlistKey ?? PlaylistIdentity.legacyKey(for: id)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, description, songIds, createdAt, updatedAt, folderId, customArtworkPath, transferID
+        case id, name, description, songIds, createdAt, updatedAt, folderId, customArtworkPath, transferID, playlistKey
     }
 
     public init(from decoder: Decoder) throws {
@@ -169,6 +174,18 @@ public struct LibraryPlaylist: Codable, Hashable, Identifiable, Sendable {
         folderId = try c.decodeIfPresent(String.self, forKey: .folderId)
         customArtworkPath = try c.decodeIfPresent(String.self, forKey: .customArtworkPath)
         transferID = try c.decodeIfPresent(String.self, forKey: .transferID)
+        let storedKey = try c.decodeIfPresent(String.self, forKey: .playlistKey)
+        playlistKey = storedKey.flatMap { $0.isEmpty ? nil : $0 } ?? PlaylistIdentity.legacyKey(for: id)
+    }
+
+    /// Identity used while merging two documents: the content signature when
+    /// the playlist has tracks (so copies created before keys existed still
+    /// match), otherwise its stable key.
+    public var mergeIdentity: String {
+        if let signature = PlaylistIdentity.signature(name: name, songIds: songIds) {
+            return "sig:\(signature)"
+        }
+        return "key:\(playlistKey)"
     }
 }
 
@@ -211,7 +228,8 @@ public struct LibraryDocument: Codable, Hashable, Sendable {
                 updatedAt: playlist.updatedAt,
                 folderId: playlist.folderId,
                 customArtworkPath: playlist.customArtworkPath,
-                transferID: playlist.transferID
+                transferID: playlist.transferID,
+                playlistKey: playlist.playlistKey
             )
         }
         self.likedIds = snapshot.liked.map(\.videoId)
@@ -421,7 +439,7 @@ public enum LibrarySyncMerger {
         var merged: [LibraryPlaylist] = []
         var indexByID: [String: Int] = [:]
 
-        for playlist in local {
+        for playlist in local + remote {
             if let existingIndex = indexByID[playlist.id] {
                 merged[existingIndex] = mergePlaylist(merged[existingIndex], with: playlist)
             } else {
@@ -430,16 +448,27 @@ public enum LibrarySyncMerger {
             }
         }
 
-        for playlist in remote {
-            if let existingIndex = indexByID[playlist.id] {
-                merged[existingIndex] = mergePlaylist(merged[existingIndex], with: playlist)
+        return collapseDuplicatePlaylists(merged)
+    }
+
+    /// Two devices can hold the same playlist under different record ids (each
+    /// created it locally before syncing). Those copies share a content
+    /// identity, so the merged document keeps one of them.
+    private static func collapseDuplicatePlaylists(_ playlists: [LibraryPlaylist]) -> [LibraryPlaylist] {
+        var kept: [LibraryPlaylist] = []
+        var indexByIdentity: [String: Int] = [:]
+
+        for playlist in playlists {
+            let identity = playlist.mergeIdentity
+            if let index = indexByIdentity[identity] {
+                kept[index] = mergePlaylist(kept[index], with: playlist)
             } else {
-                indexByID[playlist.id] = merged.count
-                merged.append(playlist)
+                indexByIdentity[identity] = kept.count
+                kept.append(playlist)
             }
         }
 
-        return merged
+        return kept
     }
 
     private static func mergePlaylist(_ local: LibraryPlaylist, with remote: LibraryPlaylist) -> LibraryPlaylist {
@@ -466,7 +495,8 @@ public enum LibrarySyncMerger {
             customArtworkPath: remoteIsNewer
                 ? (remote.customArtworkPath ?? local.customArtworkPath)
                 : (local.customArtworkPath ?? remote.customArtworkPath),
-            transferID: local.transferID ?? remote.transferID
+            transferID: local.transferID ?? remote.transferID,
+            playlistKey: local.playlistKey.hasPrefix("plk-") ? remote.playlistKey : local.playlistKey
         )
     }
 

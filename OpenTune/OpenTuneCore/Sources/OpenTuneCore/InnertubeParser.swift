@@ -103,6 +103,19 @@ public enum InnertubeParser {
         return items.isEmpty ? nil : HomeShelf(title: title.isEmpty ? "For you" : title, items: items)
     }
 
+    /// Albums, singles and playlists from a browse page that carries no track
+    /// list — for example an artist's "See All" for an Albums shelf. Without
+    /// this, those pages parsed as an empty collection and showed "No tracks
+    /// available" even though they list albums.
+    public static func parseBrowseItems(_ root: JSON) -> [ShelfItem] {
+        var seen = Set<String>()
+        return root.collect("musicTwoRowItemRenderer").compactMap { twoRowItem($0) }
+            .filter { item in
+                guard let key = item.browseId ?? item.videoId else { return false }
+                return seen.insert(key).inserted
+            }
+    }
+
     public static func parseArtist(_ response: JSON) -> ArtistPage {
         let sections = response.o("contents").o("singleColumnBrowseResultsRenderer").a("tabs")?.first
             .o("tabRenderer").o("content").o("sectionListRenderer").a("contents") ?? []

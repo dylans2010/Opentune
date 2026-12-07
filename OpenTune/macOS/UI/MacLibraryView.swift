@@ -127,7 +127,7 @@ struct MacLibraryView: View {
                         .buttonStyle(MacGlassButtonStyle(prominent: true))
 
                         Button {
-                            player.playAll(filteredSongs.shuffled())
+                            MacShuffleModePresenter.shared.activate(for: player, songs: filteredSongs)
                         } label: {
                             Label("Shuffle", systemImage: "shuffle")
                         }

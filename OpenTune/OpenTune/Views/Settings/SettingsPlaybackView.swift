@@ -4,19 +4,13 @@ import SwiftUI
 struct PlaybackSettingsView: View {
     @EnvironmentObject private var player: Player
 
-    @AppStorage("player.background") private var playerBackground = "artwork"
     @AppStorage("player.defaultSleepMinutes") private var defaultSleepMinutes = 0
 
     @State private var showingResetConfirmation = false
 
     var body: some View {
         Form {
-            Section("Player") {
-                Picker("Player background", selection: $playerBackground) {
-                    Text("Artwork blur").tag("artwork")
-                    Text("Gradient").tag("gradient")
-                }
-
+            Section {
                 Toggle("Autoplay similar songs", isOn: $player.autoplay)
 
                 Picker(selection: $player.afterPlaylistMode) {
@@ -154,16 +148,10 @@ struct PlaybackSettingsView: View {
         }
         .navigationTitle("Playback")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            if playerBackground == "amoled" {
-                playerBackground = "artwork"
-            }
-        }
     }
 
     private func resetPlayback() {
         player.resetPlaybackDefaults()
-        playerBackground = "artwork"
         defaultSleepMinutes = 0
         Haptics.notification(.success)
     }

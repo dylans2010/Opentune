@@ -231,6 +231,8 @@ public struct SettingsRegistry: Sendable {
         SettingDescriptor(key: "player.cellularQuality", type: .string),
         SettingDescriptor(key: "player.effectsBypassed", type: .bool, defaultValue: .bool(false)),
         SettingDescriptor(key: "player.shuffleIncludeRecommendations", type: .bool, defaultValue: .bool(false)),
+        SettingDescriptor(key: "smartShuffle.preferences", type: .string),
+        SettingDescriptor(key: "smartShuffle.state", type: .string),
         // Hardware-attached stream output: device scope, never uploaded.
         SettingDescriptor(key: "audio.outputDeviceID", type: .string, scope: .device, syncPolicy: .localOnly),
 

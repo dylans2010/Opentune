@@ -31,6 +31,43 @@ public struct SkipRecord: Codable, Hashable, Sendable {
     }
 }
 
+/// Identity rules shared by every path that can create or receive a playlist.
+///
+/// A playlist carries a `playlistKey` that is stable across devices, so the
+/// same playlist arriving through device sync, account sync or a repeated
+/// transfer can be recognised instead of being inserted a second time. Older
+/// documents have no key, so `signature(name:songIds:)` — the normalised name
+/// plus the exact track set — is the fallback that still catches copies made
+/// before keys existed.
+public enum PlaylistIdentity {
+    /// A new, globally unique playlist identity.
+    public static func makeKey() -> String {
+        "pkey-" + UUID().uuidString.prefix(12).lowercased()
+    }
+
+    /// Identity for a playlist stored before keys existed. It is derived from
+    /// the record id, so it stays the same every time the document is decoded.
+    public static func legacyKey(for id: String) -> String {
+        "plk-\(id)"
+    }
+
+    /// Content identity: normalised name plus the unique track ids in a
+    /// stable order. Returns `nil` for an empty playlist — two empty playlists
+    /// with the same name are never treated as copies.
+    public static func signature(name: String, songIds: some Sequence<String>) -> String? {
+        var seen = Set<String>()
+        var ids: [String] = []
+        for id in songIds where !id.isEmpty {
+            if seen.insert(id).inserted { ids.append(id) }
+        }
+        guard !ids.isEmpty else { return nil }
+        let cleanName = name
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        return cleanName + "\u{1F}" + ids.sorted().joined(separator: ",")
+    }
+}
+
 public struct LocalPlaylist: Codable, Hashable, Identifiable, Sendable {
     public var id: String
     public var name: String
@@ -44,6 +81,10 @@ public struct LocalPlaylist: Codable, Hashable, Identifiable, Sendable {
     public var customArtworkPath: String?
     public var transferID: String?
     public var isPinned: Bool
+    /// Stable, device-independent identity. Two devices that ended up with
+    /// the same playlist share it, so merging updates one record instead of
+    /// adding a copy.
+    public var playlistKey: String
 
     public init(
         id: String,
@@ -55,7 +96,8 @@ public struct LocalPlaylist: Codable, Hashable, Identifiable, Sendable {
         folderId: String? = nil,
         customArtworkPath: String? = nil,
         transferID: String? = nil,
-        isPinned: Bool = false
+        isPinned: Bool = false,
+        playlistKey: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -67,10 +109,11 @@ public struct LocalPlaylist: Codable, Hashable, Identifiable, Sendable {
         self.customArtworkPath = customArtworkPath
         self.transferID = transferID
         self.isPinned = isPinned
+        self.playlistKey = playlistKey ?? PlaylistIdentity.legacyKey(for: id)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, songs, createdAt, updatedAt, description, folderId, customArtworkPath, transferID, isPinned
+        case id, name, songs, createdAt, updatedAt, description, folderId, customArtworkPath, transferID, isPinned, playlistKey
     }
 
     public init(from decoder: Decoder) throws {
@@ -85,6 +128,10 @@ public struct LocalPlaylist: Codable, Hashable, Identifiable, Sendable {
         customArtworkPath = try c.decodeIfPresent(String.self, forKey: .customArtworkPath)
         transferID = try c.decodeIfPresent(String.self, forKey: .transferID)
         isPinned = try c.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
+        // Additive field: a library written before playlist identities keeps
+        // loading, with a stable key derived from its record id.
+        let storedKey = try c.decodeIfPresent(String.self, forKey: .playlistKey)
+        playlistKey = storedKey.flatMap { $0.isEmpty ? nil : $0 } ?? PlaylistIdentity.legacyKey(for: id)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -99,6 +146,13 @@ public struct LocalPlaylist: Codable, Hashable, Identifiable, Sendable {
         try c.encodeIfPresent(customArtworkPath, forKey: .customArtworkPath)
         try c.encodeIfPresent(transferID, forKey: .transferID)
         try c.encode(isPinned, forKey: .isPinned)
+        try c.encode(playlistKey, forKey: .playlistKey)
+    }
+
+    /// Content identity used to recognise copies that were made before
+    /// playlist keys existed (or by a path that did not carry one).
+    public var identitySignature: String? {
+        PlaylistIdentity.signature(name: name, songIds: songs.map(\.videoId))
     }
 
     public var covers: [String] {

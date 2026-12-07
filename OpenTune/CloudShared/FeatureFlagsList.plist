@@ -218,14 +218,14 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.IntelligentShuffle.isEnabled</key>
+	<key>com.OpenTune.SmartShuffle.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
 		<key>IsEnabled</key>
 		<true/>
 		<key>SupportedPlatform</key>
-		<string>iOS</string>
+		<string>Both</string>
 	</dict>
 	<key>com.OpenTunes.Library.isEnabled</key>
 	<dict>

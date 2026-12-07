@@ -110,6 +110,10 @@ final class AccentStore: @unchecked Sendable {
 final class AppearanceStore: @unchecked Sendable {
     static let shared = AppearanceStore()
 
+    /// Persisted preference behind Appearance → Tab Bar → Show Tab Labels.
+    /// Defaults to on; the tab bar itself stays the system one either way.
+    static let showTabLabelsKey = "appearance.showTabLabels"
+
     enum ThemeMode: String, CaseIterable, Identifiable, Codable, Sendable {
         case system
         case light

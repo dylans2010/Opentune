@@ -650,7 +650,7 @@ struct HomeView: View {
 
     private func shuffleCard(_ target: HomeCardTarget) {
         guard !target.songs.isEmpty else { return }
-        player.play(target.songs.shuffled())
+        ShuffleModePresenter.shared.activate(for: player, songs: target.songs, source: nil)
     }
 
     private func playNextCard(_ target: HomeCardTarget) {
@@ -758,7 +758,7 @@ struct HomeView: View {
                             Label("Play Recent Tracks", systemImage: "play.fill")
                         }
                         Button {
-                            player.play(collection.songs.shuffled(), from: 0)
+                            ShuffleModePresenter.shared.activate(for: player, songs: collection.songs, source: nil)
                         } label: {
                             Label("Shuffle Recent Tracks", systemImage: "shuffle")
                         }
@@ -1020,7 +1020,7 @@ struct RecentCollectionSheet: View {
 
                         Button {
                             Haptics.selection()
-                            player.play(collection.songs.shuffled(), from: 0)
+                            ShuffleModePresenter.shared.activate(for: player, songs: collection.songs, source: nil)
                             dismiss()
                         } label: {
                             Label("Shuffle", systemImage: "shuffle")

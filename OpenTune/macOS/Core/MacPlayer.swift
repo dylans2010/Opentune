@@ -335,6 +335,50 @@ final class MacPlayer: ObservableObject {
     func playNext(_ song: Song) { enqueueNext(song) }
     func enqueue(_ song: Song) { enqueueLater(song) }
     func toggleShuffle() { cycleShuffle() }
+
+    /// Set by `MacSmartShuffleController` while Smart Shuffle is available.
+    var smartShuffleOrder: (@MainActor (_ songs: [Song], _ current: Song?) -> [Song])?
+
+    func selectShuffleMode(_ mode: ShuffleMode) {
+        let effective = FeatureFlags.isEnabled(FeatureFlags.smartShuffle) ? mode : .standard
+        shuffleMode = effective
+        if !isShuffled {
+            if effective == .intelligent, let order = smartShuffleOrder {
+                queueState.shuffleUpcoming(ordered: order(automaticUpcomingSongs, current))
+            } else {
+                queueState.toggleShuffle()
+            }
+            isShuffled = queueState.isShuffled
+        } else {
+            reshuffleSmartShuffle()
+        }
+        syncQueuePublished()
+    }
+
+    func reshuffleSmartShuffle() {
+        guard isShuffled, current != nil else { return }
+        let songs = automaticUpcomingSongs
+        guard !songs.isEmpty else { return }
+        if shuffleMode == .intelligent,
+           FeatureFlags.isEnabled(FeatureFlags.smartShuffle),
+           let order = smartShuffleOrder {
+            queueState.shuffleUpcoming(ordered: order(songs, current))
+        } else {
+            queueState.shuffleUpcoming(ordered: songs.shuffled())
+        }
+        isShuffled = queueState.isShuffled
+        syncQueuePublished()
+    }
+
+    private var automaticUpcomingSongs: [Song] {
+        let playingId = queueState.currentEntry?.id
+        let index = queueState.index
+        return queueState.entries.enumerated().compactMap { offset, entry in
+            if entry.id == playingId { return nil }
+            if offset > index && entry.isManual { return nil }
+            return entry.song
+        }
+    }
     func cycleRepeatMode() { cycleRepeat() }
 
     func jumpToQueueIndex(_ index: Int) {
@@ -374,7 +418,7 @@ final class MacPlayer: ObservableObject {
         queueState.toggleShuffle()
         isShuffled = queueState.isShuffled
         // Enabling this switch selects standard shuffle. Turning it off must not
-        // silently clear an Intelligent Shuffle mode chosen elsewhere.
+        // silently clear a Smart Shuffle mode chosen elsewhere.
         if isShuffled { shuffleMode = .standard }
         syncQueuePublished()
     }

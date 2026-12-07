@@ -13,24 +13,13 @@ extension View {
     }
 }
 
+/// An album-artwork tile that plays genuine motion artwork when one exists and
+/// shows the static artwork otherwise. It never fabricates movement.
 struct MotionArtworkView: View {
     private let request: MotionArtworkRequest?
     private let staticURL: String?
     private let size: Int
     private let corner: CGFloat
-
-    @ObservedObject private var manager = MotionArtworkManager.shared
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.motionArtworkCovered) private var covered
-    @AppStorage(MotionArtworkPreference.storageKey) private var storedPreference = MotionArtworkPreference.standard.rawValue
-    @AppStorage("player.animatedBackground") private var animatedBackground = true
-    @State private var presenter = UUID()
-    @State private var asset: MotionArtworkAsset?
-    @State private var playback: MotionArtworkPlayback?
-    @State private var holdsPlayback = false
-    @State private var isVisible = false
-    @State private var isReady = false
 
     init(song: Song?, staticURL: String?, size: Int = Art.player, corner: CGFloat = AppRadius.xl) {
         request = song.map(MotionArtworkRequest.init(song:))
@@ -55,6 +44,71 @@ struct MotionArtworkView: View {
         self.corner = corner
     }
 
+    var body: some View {
+        MotionArtworkSurface(
+            request: request,
+            staticURL: staticURL,
+            size: size,
+            corner: corner,
+            fullBleed: false,
+            onActive: nil
+        )
+    }
+}
+
+/// Full-bleed motion artwork for the Now Playing backdrop. The clip fills the
+/// screen and fades into the playback surfaces instead of sitting inside an
+/// artwork container, and reports when a genuine animation is really on screen
+/// so the layout can switch to the animated arrangement.
+struct MotionArtworkBackground: View {
+    let song: Song?
+    @Binding var active: Bool
+
+    @State private var isActive = false
+
+    var body: some View {
+        MotionArtworkSurface(
+            request: song.map(MotionArtworkRequest.init(song:)),
+            staticURL: nil,
+            size: Art.player,
+            corner: 0,
+            fullBleed: true,
+            onActive: { isActive = $0 }
+        )
+        .onChange(of: isActive) { _, next in
+            if active != next { active = next }
+        }
+        .onDisappear {
+            isActive = false
+            if active { active = false }
+        }
+    }
+}
+
+/// The shared playback machine behind `MotionArtworkView` and
+/// `MotionArtworkBackground`: resolve the asset, own one playback per asset,
+/// and apply the visibility/system-condition policy.
+private struct MotionArtworkSurface: View {
+    let request: MotionArtworkRequest?
+    let staticURL: String?
+    let size: Int
+    let corner: CGFloat
+    let fullBleed: Bool
+    let onActive: ((Bool) -> Void)?
+
+    @ObservedObject private var manager = MotionArtworkManager.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.motionArtworkCovered) private var covered
+    @AppStorage(MotionArtworkPreference.storageKey) private var storedPreference = MotionArtworkPreference.standard.rawValue
+    @AppStorage("player.animatedBackground") private var animatedBackground = true
+    @State private var presenter = UUID()
+    @State private var asset: MotionArtworkAsset?
+    @State private var playback: MotionArtworkPlayback?
+    @State private var holdsPlayback = false
+    @State private var isVisible = false
+    @State private var isReady = false
+
     private enum Phase: Hashable {
         case idle
         case paused(String)
@@ -71,6 +125,11 @@ struct MotionArtworkView: View {
 
     private var isEnabled: Bool {
         preference.isEnabled && animatedBackground
+    }
+
+    private var isPlayingPhase: Bool {
+        if case .playing = phase { return true }
+        return false
     }
 
     private var phase: Phase {
@@ -92,7 +151,9 @@ struct MotionArtworkView: View {
 
     var body: some View {
         ZStack {
-            Artwork(url: staticURL, size: size, corner: corner)
+            if !fullBleed {
+                Artwork(url: staticURL, size: size, corner: corner)
+            }
             if let playback {
                 MotionArtworkLayerView(player: playback.player) { ready in
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { isReady = ready }
@@ -101,6 +162,7 @@ struct MotionArtworkView: View {
                 .opacity(isReady ? 1 : 0)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+                .modifier(BackdropFade(enabled: fullBleed))
             }
         }
         .onAppear {
@@ -115,6 +177,7 @@ struct MotionArtworkView: View {
             holdsPlayback = false
             playback = nil
             isReady = false
+            onActive?(false)
         }
         .onChange(of: covered) { _, isCovered in
             if isCovered {
@@ -133,12 +196,18 @@ struct MotionArtworkView: View {
         .onChange(of: phase, initial: true) { _, next in
             apply(next)
         }
+        .onChange(of: isReady) { _, _ in
+            reportActive()
+        }
     }
 
     private func apply(_ phase: Phase) {
         switch phase {
         case .idle:
-            guard holdsPlayback else { return }
+            guard holdsPlayback else {
+                reportActive()
+                return
+            }
             holdsPlayback = false
             manager.releasePlayback(owner: presenter)
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
@@ -147,7 +216,10 @@ struct MotionArtworkView: View {
                 if !holdsPlayback { playback = nil }
             }
         case .paused, .playing:
-            guard let asset else { return }
+            guard let asset else {
+                reportActive()
+                return
+            }
             if !holdsPlayback || playback?.assetID != asset.id {
                 let next = manager.acquirePlayback(for: asset, owner: presenter, pixelSide: size)
                 if next !== playback {
@@ -161,6 +233,36 @@ struct MotionArtworkView: View {
             } else {
                 playback?.setPlaying(false)
             }
+        }
+        reportActive()
+    }
+
+    private func reportActive() {
+        onActive?(isReady && isPlayingPhase && playback != nil)
+    }
+}
+
+/// A full-bleed clip fades out before the playback controls so the artwork
+/// meets the interface instead of ending on a hard edge.
+private struct BackdropFade: ViewModifier {
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.mask {
+                LinearGradient(
+                    stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black, location: 0.58),
+                        .init(color: .black.opacity(0.35), location: 0.82),
+                        .init(color: .clear, location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+        } else {
+            content
         }
     }
 }

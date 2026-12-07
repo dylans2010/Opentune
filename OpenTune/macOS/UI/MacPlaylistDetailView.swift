@@ -15,9 +15,14 @@ struct MacPlaylistDetailView: View {
     @State private var renameText = ""
     @State private var showDeleteConfirm = false
     @State private var shareMode: MacSocialShareMode?
+    @State private var confirmRemovePlaylistDownloads = false
 
     private var currentPlaylist: LocalPlaylist {
         library.playlists.first(where: { $0.id == playlist.id }) ?? playlist
+    }
+
+    private var playlistDownloaded: Bool {
+        !currentPlaylist.songs.isEmpty && currentPlaylist.songs.allSatisfy { library.isDownloaded($0) }
     }
 
     private var filteredSongs: [Song] {
@@ -85,6 +90,17 @@ struct MacPlaylistDetailView: View {
         .sheet(item: $shareMode) { mode in
             MacSocialShareComposerSheet(item: .playlist(currentPlaylist), mode: mode)
         }
+        .alert("Remove Downloaded Playlist?", isPresented: $confirmRemovePlaylistDownloads) {
+            Button("Remove Downloads", role: .destructive) {
+                library.removeDownloads(
+                    forPlaylist: currentPlaylist.id,
+                    excluding: player.current?.videoId
+                )
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Downloaded songs from this playlist will be removed from this device. The playlist will remain in your library.")
+        }
     }
 
     // MARK: - Header
@@ -126,7 +142,7 @@ struct MacPlaylistDetailView: View {
                         .disabled(currentPlaylist.songs.isEmpty)
 
                         Button {
-                            player.playAll(currentPlaylist.songs.shuffled())
+                            MacShuffleModePresenter.shared.activate(for: player, songs: currentPlaylist.songs)
                         } label: {
                             Label("Shuffle", systemImage: "shuffle")
                         }
@@ -134,9 +150,16 @@ struct MacPlaylistDetailView: View {
                         .disabled(currentPlaylist.songs.isEmpty)
 
                         Button {
-                            library.downloadAll(currentPlaylist.songs)
+                            if playlistDownloaded {
+                                confirmRemovePlaylistDownloads = true
+                            } else {
+                                library.downloadAll(currentPlaylist.songs)
+                            }
                         } label: {
-                            Label("Download", systemImage: "arrow.down.circle")
+                            Label(
+                                playlistDownloaded ? "Downloaded" : "Download",
+                                systemImage: playlistDownloaded ? "checkmark.circle.fill" : "arrow.down.circle"
+                            )
                         }
                         .buttonStyle(MacGlassButtonStyle())
                         .disabled(currentPlaylist.songs.isEmpty)

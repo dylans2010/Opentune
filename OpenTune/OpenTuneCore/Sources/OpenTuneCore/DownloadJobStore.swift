@@ -41,6 +41,18 @@ public enum DownloadFailureCategory: String, Codable, Hashable, Sendable {
     case serverError
     case persistenceFailed
     case unknown
+    // Content, authorization and format failures. These are deliberately
+    // distinct from extraction/network errors: a restricted recording needs a
+    // different user message and a different retry decision.
+    case authenticationRequired
+    case contentUnavailable
+    case contentRestricted
+    case downloadNotPermitted
+    case recordingNotFound
+    case invalidMedia
+    case expiredAuthorization
+    case unsupportedFormat
+    case cancelled
 
     public var displayTitle: String {
         switch self {
@@ -54,6 +66,65 @@ public enum DownloadFailureCategory: String, Codable, Hashable, Sendable {
         case .serverError: return "Service Unavailable"
         case .persistenceFailed: return "Disk Write Failed"
         case .unknown: return "Download Failed"
+        case .authenticationRequired: return "Sign-In Required"
+        case .contentUnavailable: return "Content Unavailable"
+        case .contentRestricted: return "Content Restricted"
+        case .downloadNotPermitted: return "Download Not Permitted"
+        case .recordingNotFound: return "Recording Not Found"
+        case .invalidMedia: return "Invalid Media"
+        case .expiredAuthorization: return "Media Link Expired"
+        case .unsupportedFormat: return "Unsupported Format"
+        case .cancelled: return "Download Cancelled"
+        }
+    }
+
+    /// A concise sentence safe to show in place of a provider error. It never
+    /// includes raw HTTP bodies, stack traces or extraction internals.
+    public var userMessage: String {
+        switch self {
+        case .authenticationRequired:
+            return "This recording needs a signed-in session before it can be downloaded."
+        case .contentUnavailable:
+            return "This recording isn't available from the provider right now."
+        case .contentRestricted:
+            return "This recording is restricted by the provider and can't be downloaded."
+        case .downloadNotPermitted:
+            return "The provider doesn't allow this recording to be downloaded."
+        case .recordingNotFound:
+            return "The provider couldn't find this recording."
+        case .invalidMedia:
+            return "The provider returned something that isn't valid audio."
+        case .expiredAuthorization:
+            return "The download link expired before it finished. Retrying will request a fresh one."
+        case .unsupportedFormat:
+            return "This recording isn't offered in a format this device can save offline."
+        case .cancelled:
+            return "The download was cancelled."
+        default:
+            return "The download couldn't be completed."
+        }
+    }
+
+    /// Permanent failures are not retried automatically: retrying an access
+    /// restriction only loops. A manual retry is still allowed, for example
+    /// after the listener signs in.
+    public var isPermanent: Bool {
+        switch self {
+        case .contentRestricted, .downloadNotPermitted, .recordingNotFound, .unsupportedFormat:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Files that may exist from an interrupted attempt are safe to discard for
+    /// these categories.
+    public var invalidatesPartialFile: Bool {
+        switch self {
+        case .invalidMedia, .corruptedAudio, .unsupportedFormat, .contentRestricted, .downloadNotPermitted:
+            return true
+        default:
+            return false
         }
     }
 }

@@ -93,13 +93,19 @@ final class AppPlaybackBridge: PlaybackControlling {
         }
         let pool = library.allLibrarySongs.isEmpty ? library.liked : library.allLibrarySongs
         guard !pool.isEmpty else { return false }
-        player.play(pool.shuffled())
+        player.play(pool)
+        player.selectShuffleMode(player.shuffleMode, enable: true)
         return true
     }
 
     func playPlaylist(id: String, shuffle: Bool = false) -> Bool {
         guard let player, let playlist = library?.playlist(id), !playlist.songs.isEmpty else { return false }
-        player.play(shuffle ? playlist.songs.shuffled() : playlist.songs)
+        if shuffle {
+            player.play(playlist.songs)
+            player.selectShuffleMode(player.shuffleMode, enable: true)
+        } else {
+            player.play(playlist.songs)
+        }
         return true
     }
 

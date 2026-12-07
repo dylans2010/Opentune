@@ -295,7 +295,7 @@ struct UserMusicChoicesShelfView: View {
                         Label("Play Collection", systemImage: "play.fill")
                     }
                     Button {
-                        player.play(collection.songs.shuffled())
+                        ShuffleModePresenter.shared.activate(for: player, songs: collection.songs)
                     } label: {
                         Label("Shuffle Collection", systemImage: "shuffle")
                     }
