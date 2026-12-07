@@ -58,6 +58,7 @@ struct OpenTuneApp: App {
         registerLyricsBackgroundRefresh(library: library)
         AppPlaybackBridge.shared.register(player: player, library: library)
         IntelligenceBootstrap.start(library: library, player: player)
+        Task { @MainActor in await AudioExperienceService.shared.start() }
         RecommendationsCoordinator.shared.start(library: library)
         AudioBootstrap.start(library: library, player: player)
         ListeningStatisticsManager.shared.start(library: library)

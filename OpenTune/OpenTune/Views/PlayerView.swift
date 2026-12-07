@@ -11,6 +11,7 @@ struct PlayerView: View {
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var haptics: MusicHapticsManager
     @EnvironmentObject private var socialCenter: SocialCenter
+    @ObservedObject private var audioExperience = AudioExperienceService.shared
     @ObservedObject private var djSession = DJSession.shared
     @ObservedObject private var voiceCoordinator = DJVoicePlaybackCoordinator.shared
     @Environment(\.dismiss) private var dismiss
@@ -123,6 +124,7 @@ struct PlayerView: View {
         .offset(y: reduceMotion ? 0 : dismissalDrag)
         .adaptiveAnimation(.spring(response: 0.38, dampingFraction: 0.92), value: pane, reduceMotion: reduceMotion)
         .task(id: artworkURL) { await loadArtworkPalette(for: artworkURL) }
+        .task(id: player.current?.videoId) { NowPlayingSnapshot.current = player.current }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .audioSettings:
@@ -733,6 +735,8 @@ struct PlayerView: View {
                         SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: .callout)
                     }
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+
+                    AudioExperienceBadge(song: song)
 
                     HStack(spacing: AppSpacing.xxs) {
                         PlayerAddToPlaylistButton(tint: activeTint) {

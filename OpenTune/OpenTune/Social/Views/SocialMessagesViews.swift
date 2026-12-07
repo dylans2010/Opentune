@@ -757,6 +757,7 @@ struct SocialConversationView: View {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(AppTheme.subtle)
                     }
+                    .accessibilityLabel("Cancel reply")
                 }
                 .padding(.horizontal)
             } else if editingMessage != nil {
@@ -772,6 +773,7 @@ struct SocialConversationView: View {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(AppTheme.subtle)
                     }
+                    .accessibilityLabel("Cancel editing")
                 }
                 .padding(.horizontal)
             }

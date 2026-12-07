@@ -2,6 +2,15 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>com.OpenTune.AudioExperienceService.isEnabled</key>
+	<dict>
+		<key>DevelopmentPhase</key>
+		<string>Internal</string>
+		<key>IsEnabled</key>
+		<true/>
+		<key>SupportedPlatform</key>
+		<string>Both</string>
+	</dict>
 	<key>com.OpenTunes.AccountSync.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>

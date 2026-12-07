@@ -87,6 +87,7 @@ enum FeatureFlags {
     static let storageManagement = "com.OpenTunes.StorageManagement.isEnabled"
     static let concerts = "com.OpenTunes.Concerts.isEnabled"
     static let socialFeatures = "com.OpenTunes.SocialFeatures.isEnabled"
+    static let audioExperienceService = "com.OpenTune.AudioExperienceService.isEnabled"
     static let socialMessages = "com.OpenTunes.SocialMessages.isEnabled"
     static let socialFriends = "com.OpenTunes.SocialFriends.isEnabled"
     static let socialSharedPlaylists = "com.OpenTunes.SocialSharedPlaylists.isEnabled"

@@ -494,6 +494,7 @@ struct GeneratePlaylistView: View {
                 }
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Change cover art")
 
             VStack(alignment: .leading, spacing: 3) {
                 if let summary = result?.summary, !summary.isEmpty {

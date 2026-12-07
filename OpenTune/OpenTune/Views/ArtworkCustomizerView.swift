@@ -1077,6 +1077,7 @@ struct ArtworkCustomizerView: View {
                     Image(systemName: "trash")
                 }
                 .buttonStyle(.bordered)
+                .accessibilityLabel("Delete label")
             }
 
             HStack(spacing: AppSpacing.md) {
@@ -1131,6 +1132,7 @@ struct ArtworkCustomizerView: View {
                     Image(systemName: "trash")
                 }
                 .buttonStyle(.bordered)
+                .accessibilityLabel("Delete sticker")
             }
 
             HStack(spacing: AppSpacing.md) {
@@ -1188,6 +1190,7 @@ struct ArtworkCustomizerView: View {
                     Image(systemName: "trash")
                 }
                 .buttonStyle(.bordered)
+                .accessibilityLabel("Delete image")
             }
 
             HStack(spacing: AppSpacing.md) {

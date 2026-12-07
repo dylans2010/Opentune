@@ -26,6 +26,7 @@ enum SettingsDestination: Hashable {
     case djVoice
     case transitionStudio
     case audioEffects
+    case audioExperience
     case intelligentDownloads
     case openShareExport
     case openShareSync
@@ -125,6 +126,9 @@ struct AppearanceView: View {
                 }
                 NavigationLink(value: SettingsDestination.haptics) {
                     FeatureTitleLabel("Haptics", systemImage: "waveform", flag: FeatureFlags.musicHaptics)
+                }
+                NavigationLink(value: SettingsDestination.audioExperience) {
+                    FeatureTitleLabel("Audio Experience", systemImage: "waveform.and.mic", flag: FeatureFlags.audioExperienceService)
                 }
                 NavigationLink(value: SettingsDestination.musicMemory) {
                     FeatureTitleLabel("Music Memory", systemImage: "brain", flag: FeatureFlags.musicMemory)
@@ -230,6 +234,7 @@ struct SettingsDestinationView: View {
         case .djVoice: DJCustomizeVoiceView()
         case .transitionStudio: TransitionStudioView()
         case .audioEffects: AudioEffectsView()
+        case .audioExperience: AudioExperienceSettingsScreen()
         case .intelligentDownloads: IntelligentDownloadsSettingsView()
         case .openShareExport: OpenShareExportView(configuration: openShare.configuration)
         case .openShareSync: OpenShareSyncView(configuration: openShare.configuration)

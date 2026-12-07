@@ -9,6 +9,8 @@ packages:
     path: OpenTuneCore
   OpenShareSDK:
     path: OpenShareSDK
+  AudioExperienceKit:
+    path: AudioExperienceKit
   RecommendationKit:
     path: RecommendationKit
   OpenSocialKit:
@@ -74,6 +76,10 @@ targets:
         product: OpenShare
       - package: OpenShareSDK
         product: OpenShareApple
+      - package: AudioExperienceKit
+        product: AudioExperienceKit
+      - package: AudioExperienceKit
+        product: AudioExperienceUI
       - target: OpenTuneShare
       - sdk: AppIntents.framework
     settings:
@@ -221,6 +227,10 @@ targets:
         product: OpenShare
       - package: OpenShareSDK
         product: OpenShareApple
+      - package: AudioExperienceKit
+        product: AudioExperienceKit
+      - package: AudioExperienceKit
+        product: AudioExperienceUI
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.opentune.mac
