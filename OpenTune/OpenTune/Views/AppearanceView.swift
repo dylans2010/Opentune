@@ -20,6 +20,7 @@ enum SettingsDestination: Hashable {
     case privacy
     case about
     case diagnostics
+    case performance
     case openShareHistory
     case licenses
     case providerPrivacy
@@ -174,6 +175,9 @@ struct AppearanceView: View {
                 NavigationLink(value: SettingsDestination.cacheStorage) {
                     Label("Cache & Storage", systemImage: "internaldrive")
                 }
+                NavigationLink(value: SettingsDestination.performance) {
+                    Label("Performance", systemImage: "gauge.with.dots.needle.67percent")
+                }
                 NavigationLink(value: SettingsDestination.privacy) {
                     Label("Privacy", systemImage: "hand.raised")
                 }
@@ -235,6 +239,7 @@ struct SettingsDestinationView: View {
         case .privacy: PrivacySettingsView()
         case .about: AboutSettingsView()
         case .diagnostics: DiagnosticsSettingsView()
+        case .performance: PerformanceSettingsView()
         case .openShareHistory: OpenShareHistoryView(configuration: openShare.configuration)
         case .licenses: OpenSourceLicensesView()
         case .providerPrivacy: ProviderPrivacyView()

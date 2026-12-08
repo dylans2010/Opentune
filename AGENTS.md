@@ -211,7 +211,9 @@
 - Diagnostics: `PerformanceMonitor` (signposts, subsystem `com.opentune.ios.performance`), a bounded event log in
   `Caches/OpenTune/Performance/events.json`, `PerformanceRegressionDetector` against the budgets in
   `ResourceBudgets.swift`. Event messages are fixed vocabulary plus numbers — never song, user or URL data.
-  Settings → Diagnostics shows the live snapshot.
+  Settings → Diagnostics shows the live snapshot; Settings → Performance (`PerformanceSettingsView`,
+  `SettingsDestination.performance`) is the user-facing page. Both read only `AppPerformanceSystem.shared.snapshot()`
+  and show "Not measured yet" rather than a placeholder value.
 - Realtime audio never touches the coordinator. `AudioEnginePlayer` only reports engine start/stop and recoveries
   from the main actor.
 
