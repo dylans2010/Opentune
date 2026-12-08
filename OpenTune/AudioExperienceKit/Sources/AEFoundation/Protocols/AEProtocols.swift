@@ -1,8 +1,5 @@
 import Foundation
 
-// MARK: - Cache
-
-/// Minimal async cache contract used by the SDK and implemented by the host.
 public protocol AECacheStore: Sendable {
     func data(forKey key: String) async throws(AEError) -> Data?
     func setData(_ data: Data, forKey key: String) async throws(AEError)
@@ -10,16 +7,12 @@ public protocol AECacheStore: Sendable {
     func totalBytes() async -> Int64
 }
 
-// MARK: - Separation
-
-/// Host-provided source separation. The SDK never ships or duplicates an ML pipeline.
 public protocol AESourceSeparatorProvider: Sendable {
     var modelIdentifier: String { get }
     var modelVersion: String { get }
     var availableStemRoles: [String] { get }
     var requiresExplicitConsent: Bool { get }
 
-    /// Separates `url` into stems written into `destination`, reporting normalized progress.
     func separate(
         url: URL,
         requestedStems: [String],
@@ -28,9 +21,6 @@ public protocol AESourceSeparatorProvider: Sendable {
     ) async throws(AEError) -> [String: URL]
 }
 
-// MARK: - Hardware
-
-/// A truthful description of the current output route.
 public struct AEHardwareRoute: Codable, Sendable, Hashable, Identifiable {
     public enum Transport: String, Codable, Sendable, Hashable {
         case builtInSpeaker
@@ -74,7 +64,6 @@ public struct AEHardwareRoute: Codable, Sendable, Hashable, Identifiable {
     public var channelCount: Int
     public var isExclusive: Bool
     public var supportsHardwareVolume: Bool
-    /// Codec reported by the platform for wireless routes, when the OS exposes it.
     public var transportCodec: String?
 
     public init(
@@ -104,19 +93,14 @@ public struct AEHardwareRoute: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Hardware discovery and control.
 public protocol AEHardwareProvider: Sendable {
     func currentRoute() async -> AEHardwareRoute?
     func availableRoutes() async -> [AEHardwareRoute]
-    /// Requests a nominal rate change on macOS. Returns the resulting rate.
     @discardableResult
     func requestSampleRate(_ sampleRate: Double) async throws(AEError) -> Double
     func setExclusiveAccess(_ enabled: Bool) async throws(AEError)
 }
 
-// MARK: - Host bridge
-
-/// Host callbacks. All methods are fire-and-forget; the SDK never blocks audio on them.
 public protocol AEHostBridge: Sendable {
     func nowPlayingDidChange(_ track: AETrackDescriptor?) async
     func signalPathDidChange(_ report: AESignalPathReport) async
@@ -131,13 +115,9 @@ public extension AEHostBridge {
     func log(_ event: AEDiagnosticEvent) async {}
 }
 
-/// Optional host library hooks so the SDK can read metadata without importing the host.
 public protocol AEHostLibraryHook: Sendable {
-    /// Absolute locations of playable originals for a track identifier.
     func localURLs(forTrackID trackID: String) async -> [URL]
-    /// A stable content identity for the track, when the host already computed one.
     func contentIdentifier(forTrackID trackID: String) async -> String?
-    /// Lyrics lines with superclock timing, when the host has them.
     func synchronizedLyrics(forTrackID trackID: String) async -> [AETimedLyricLine]
 }
 
@@ -147,7 +127,6 @@ public extension AEHostLibraryHook {
     func synchronizedLyrics(forTrackID trackID: String) async -> [AETimedLyricLine] { [] }
 }
 
-/// One timed lyric line shared between the host and the SDK.
 public struct AETimedLyricLine: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var text: String

@@ -3,9 +3,6 @@ import Foundation
 import OpenTuneCore
 import SwiftUI
 
-/// macOS Smart Shuffle integration. It reuses the same Core manager and
-/// pipeline as iOS, so preferences and learned state stay portable, while mac
-/// playback keeps its own queue and player.
 @MainActor
 final class MacSmartShuffleController: ObservableObject {
     static let shared = MacSmartShuffleController()
@@ -21,9 +18,6 @@ final class MacSmartShuffleController: ObservableObject {
     private var terminateObserver: NSObjectProtocol?
     private var defaultsObserver: NSObjectProtocol?
 
-    /// Same synchronized key the iOS controller writes, so learned state and
-    /// preferences travel between the account's devices through the existing
-    /// cloud-settings pipeline.
     private static let portableStateKey = "smartShuffle.state"
 
     private init() {}
@@ -109,11 +103,7 @@ final class MacSmartShuffleController: ObservableObject {
         }
     }
 
-    /// Cloud settings arrive through UserDefaults; re-read so a preference or
-    /// learned change made on another device reaches this player.
     private func reloadSynchronizedPreferences() {
-        // Learned state and preferences are separate keys; restore the state
-        // first so a device that only learned new signals still picks it up.
         restorePortableState()
         guard let text = UserDefaults.standard.string(forKey: SmartShuffleControllerKeys.preferences),
               let data = text.data(using: .utf8),
@@ -202,8 +192,6 @@ final class MacSmartShuffleController: ObservableObject {
 enum SmartShuffleControllerKeys {
     static let preferences = "smartShuffle.preferences"
 }
-
-// MARK: - Shuffle Mode sheet (macOS)
 
 @MainActor
 final class MacShuffleModePresenter: ObservableObject {

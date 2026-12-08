@@ -1,15 +1,11 @@
 import Foundation
 
-/// Transport used by `CloudSyncEngine`. Implemented by the trusted backend
-/// client; replaced with an in-memory double in tests.
 public protocol CloudSyncTransport: Sendable {
     func pullChanges(cursor: String?, limit: Int) async throws -> SyncChangePage
     func pushOperations(_ operations: [SyncPushOperation]) async throws -> SyncPushReceipt
     func status() async throws -> SyncStatusResponse
 }
 
-/// Applies an accepted remote change to the relevant local subsystem.
-/// Settings, playlists, library and intelligence each provide an applier.
 public protocol CloudChangeApplying: Sendable {
     func applyRemoteChange(_ change: SyncChange) async throws
 }
@@ -47,12 +43,6 @@ public struct SyncReport: Sendable, Equatable {
     public var duration: TimeInterval { finishedAt.timeIntervalSince(startedAt) }
 }
 
-/// Central, per-account synchronization engine.
-///
-/// Push before pull: local changes reach the cloud first, then the merged
-/// result is reproduced locally. Every page is checkpointed, so an interrupted
-/// sync resumes instead of restarting. Concurrent `syncNow()` calls share one
-/// task, so a foreground event and a timer cannot run two syncs at once.
 public actor CloudSyncEngine {
     public enum Status: Sendable, Equatable {
         case idle
@@ -91,8 +81,6 @@ public actor CloudSyncEngine {
         self.pageSize = max(1, pageSize)
     }
 
-    /// Queues a local change for the next sync. Returns immediately; the
-    /// change is durable.
     public func enqueue(
         category: SyncCategory,
         recordID: String,
@@ -114,7 +102,6 @@ public actor CloudSyncEngine {
         await outbox.pendingCount
     }
 
-    /// Runs one complete push+pull cycle. Concurrent callers await the same run.
     @discardableResult
     public func syncNow() async throws -> SyncReport {
         if let runningTask {
@@ -128,8 +115,6 @@ public actor CloudSyncEngine {
         return try await task.value
     }
 
-    /// Retries transient failures with exponential backoff. Permanent errors
-    /// (authentication, validation) are surfaced immediately.
     @discardableResult
     public func syncWithRetry(maxAttempts: Int = 4) async throws -> SyncReport {
         var attempt = 1
@@ -145,8 +130,6 @@ public actor CloudSyncEngine {
             }
         }
     }
-
-    // MARK: - Cycle
 
     private func performSync() async throws -> SyncReport {
         status = .syncing
@@ -167,7 +150,6 @@ public actor CloudSyncEngine {
     }
 
     private func push(report: inout SyncReport) async throws {
-        // The backend accepts at most 50 atomic operations per batch.
         let operations = await outbox.pending(limit: min(pageSize, 50))
         guard !operations.isEmpty else { return }
 
@@ -186,8 +168,6 @@ public actor CloudSyncEngine {
         try await outbox.acknowledge(acceptedIDs)
         try await outbox.discard(rejectedIDs)
 
-        // A rejected mutation is a permanent outcome (validation or
-        // authorization), reported rather than retried forever.
         report.pushed += acceptedIDs.count
         report.rejected += rejectedIDs.count
         if acceptedIDs.isEmpty && rejectedIDs.isEmpty {
@@ -214,7 +194,6 @@ public actor CloudSyncEngine {
             do {
                 page = try await transport.pullChanges(cursor: cursor, limit: pageSize)
             } catch let error as CloudError {
-                // Keep the cursor of the last fully applied page.
                 try await checkpoints.update {
                     $0.cursor = cursor
                     $0.lastPullAt = Date()
@@ -265,7 +244,6 @@ public actor CloudSyncEngine {
             if page.serverRevision > checkpoint.serverRevision {
                 checkpoint.serverRevision = page.serverRevision
             }
-            // Checkpoint after every page: an interruption resumes from here.
             let appliedCursor = cursor
             let appliedSequence = checkpoint.lastAppliedSequence
             let serverRevision = checkpoint.serverRevision
@@ -291,7 +269,6 @@ public actor CloudSyncEngine {
     }
 }
 
-/// Adapts the HTTP sync routes to `CloudSyncTransport`.
 public struct HTTPCloudSyncTransport: CloudSyncTransport {
     private let client: CloudAPIClient
 

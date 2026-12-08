@@ -5,7 +5,6 @@
 extern "C" {
 #endif
 
-/// One early reflection produced by the image-source model.
 typedef struct {
     double delay_seconds;
     double azimuth_deg;
@@ -16,7 +15,6 @@ typedef struct {
 
 typedef struct ae_image_source ae_image_source;
 
-/// Shoebox image-source model. `maximum_order` limits the mirror order (1...3).
 ae_image_source *ae_image_source_create(
     double width_meters,
     double depth_meters,
@@ -24,7 +22,6 @@ ae_image_source *ae_image_source_create(
     int maximum_order
 );
 void ae_image_source_destroy(ae_image_source *model);
-/// Generates early reflections sorted by delay. Returns the number written, or -1 on invalid input.
 int ae_image_source_generate(
     const ae_image_source *model,
     double source_x,
@@ -38,8 +35,6 @@ int ae_image_source_generate(
     int capacity
 );
 
-// ── Feedback delay network ─────────────────────────────────────────────────
-
 typedef struct ae_fdn_reverb ae_fdn_reverb;
 
 ae_fdn_reverb *ae_fdn_reverb_create(
@@ -52,7 +47,6 @@ ae_fdn_reverb *ae_fdn_reverb_create(
 );
 void ae_fdn_reverb_destroy(ae_fdn_reverb *reverb);
 void ae_fdn_reverb_reset(ae_fdn_reverb *reverb);
-/// Adds the late reverberation (wet only) of a stereo input.
 void ae_fdn_reverb_process(
     ae_fdn_reverb *reverb,
     const double *left_in,
@@ -63,7 +57,7 @@ void ae_fdn_reverb_process(
 );
 
 #ifdef __cplusplus
-} // extern "C"
+}
 #endif
 
-#endif // AE_ACOUSTICS_FDN_H
+#endif

@@ -130,8 +130,6 @@ public struct LibraryPlaylist: Codable, Hashable, Identifiable, Sendable {
     public var folderId: String?
     public var customArtworkPath: String?
     public var transferID: String?
-    /// Stable identity shared by both devices, so the same playlist is merged
-    /// instead of duplicated when the two libraries meet.
     public var playlistKey: String
 
     public init(
@@ -178,9 +176,6 @@ public struct LibraryPlaylist: Codable, Hashable, Identifiable, Sendable {
         playlistKey = storedKey.flatMap { $0.isEmpty ? nil : $0 } ?? PlaylistIdentity.legacyKey(for: id)
     }
 
-    /// Identity used while merging two documents: the content signature when
-    /// the playlist has tracks (so copies created before keys existed still
-    /// match), otherwise its stable key.
     public var mergeIdentity: String {
         if let signature = PlaylistIdentity.signature(name: name, songIds: songIds) {
             return "sig:\(signature)"
@@ -275,7 +270,6 @@ public struct SyncPayload: Codable, Sendable {
 
 public enum SyncWireMessage: Codable, Sendable {
     case hello(deviceID: String, name: String, platform: SyncDevicePlatform, protocolVersion: Int)
-    /// X25519 public key + stable request ID. No secret ever travels in the clear.
     case pairRequest(
         requestID: String,
         deviceID: String,
@@ -284,7 +278,6 @@ public enum SyncWireMessage: Codable, Sendable {
         publicKey: Data,
         protocolVersion: Int
     )
-    /// Sent before either user approves, so both screens can show the same code.
     case pairChallenge(
         requestID: String,
         deviceID: String,
@@ -311,8 +304,6 @@ public enum SyncAuth {
         token(for: Data(deviceID.utf8), sharedSecret: sharedSecret)
     }
 
-    /// HMAC over the actual message bytes, not just the device ID, so a captured
-    /// token cannot be replayed against different content.
     public static func token(for payload: Data, sharedSecret: String) -> String {
         guard !sharedSecret.isEmpty else { return "" }
         let key = SymmetricKey(data: Data(sharedSecret.utf8))
@@ -451,9 +442,6 @@ public enum LibrarySyncMerger {
         return collapseDuplicatePlaylists(merged)
     }
 
-    /// Two devices can hold the same playlist under different record ids (each
-    /// created it locally before syncing). Those copies share a content
-    /// identity, so the merged document keeps one of them.
     private static func collapseDuplicatePlaylists(_ playlists: [LibraryPlaylist]) -> [LibraryPlaylist] {
         var kept: [LibraryPlaylist] = []
         var indexByIdentity: [String: Int] = [:]

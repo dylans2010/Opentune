@@ -2,8 +2,6 @@ import OpenTuneCore
 import RecommendationKit
 import SwiftUI
 
-/// One Quick Picks card that came from RecommendationKit, with the
-/// package identity needed to report what the user did with it.
 struct KitQuickPickOutcome {
     var recommendationID: String
     var song: Song
@@ -39,14 +37,11 @@ struct HomeView: View {
     @State private var showingAllRecentlyPlayed = false
 
     @State private var recentlyPlayedEntries: [RecentlyPlayedEntry] = []
-    /// Sections planned by RecommendationKit and filled from real data.
     @State private var feedShelves: [HomeFeedShelf] = []
     @State private var heavyRotationSongs: [Song] = []
     @State private var topTrackItems: [ShelfItem] = []
     @State private var recommendedItems: [ShelfItem] = []
 
-    // Predictive Home (slice A): restored from the Discovery cache at startup,
-    // refreshed async off the main actor, never regenerated on every appear.
     @State private var predictions: [PredictiveHomeSuggestion] = []
     @State private var frequentItems: [FrequentHomeItem] = []
     @State private var prominentSuggestionId: String?
@@ -55,10 +50,6 @@ struct HomeView: View {
     @State private var selectedMixDetail: TrackCollectionSelection?
     @State private var selectedRediscoverKind: RediscoverCollectionKind?
 
-    /// Song cards already shown in the predictive carousel / Frequent grid.
-    /// Top Tracks and Recommended below exclude these so Home shows no
-    /// visible duplicates. Recently Played is a factual chronological record
-    /// and remote shelves are server content, so both stay untouched.
     private var shownPredictiveVideoIds: Set<String> {
         var ids = Set<String>()
         for suggestion in predictions where suggestion.kind == .song {
@@ -70,7 +61,6 @@ struct HomeView: View {
         return ids
     }
 
-    /// Artwork of the prominent carousel card; drives the dynamic backdrop.
     private var prominentArtworkURL: String? {
         let id = prominentSuggestionId ?? predictions.first?.id
         return predictions.first { $0.id == id }?.thumbnailUrl ?? predictions.first?.thumbnailUrl
@@ -91,18 +81,11 @@ struct HomeView: View {
         rebuildFeedShelves()
     }
 
-    /// Runs the section catalog against the library, the listening history and
-    /// the catalogue already fetched for Home. Every section is real data: the
-    /// resolver drops any section it cannot fill from the minimum upward.
     private func rebuildFeedShelves() {
         guard personalizationEnabled else {
             if !feedShelves.isEmpty { feedShelves = [] }
             return
         }
-        // Only what the predictive carousel and Frequent grid already showed
-        // is excluded: those are the two surfaces directly above the feed.
-        // Everything else is fair game, so catalogue-led sections such as New
-        // Releases For You can still be filled.
         let inputs = HomeFeedInputs(
             liked: library.liked,
             recent: library.recent,
@@ -124,9 +107,6 @@ struct HomeView: View {
         }
     }
 
-    /// How many recommendation shelves Home features at once. The catalog holds
-    /// over a hundred sections; this is how many fit before the feed becomes
-    /// endless.
     private let feedSectionLimit = 24
 
     private static func topTracks(from history: [PlayRecord]) -> [Song] {
@@ -461,8 +441,6 @@ struct HomeView: View {
         open(item, in: shelf.items, songs: songs.isEmpty ? nil : songs, sourceTitle: shelf.title)
     }
 
-    /// Songs started from a Home card are attributed to what the card is; a
-    /// single song has no collection of its own, so it is attributed to Home.
     private func homeSource(for target: HomeCardTarget) -> PlaybackSource {
         .named(target.kind == .song ? String(localized: "Home") : target.title, icon: "house.fill")
     }
@@ -523,13 +501,6 @@ struct HomeView: View {
         }
     }
 
-    // MARK: - Predictive Home
-
-    /// Regenerates the carousel + Frequent grid off the main actor.
-    /// Throttled to 15 minutes unless forced; a newer call supersedes an
-    /// older one via the generation counter, so obsolete results are dropped
-    /// instead of flashing in. The cached payload stays on screen until the
-    /// fresh one is ready, then swaps in with a single animation.
     private func refreshPredictions(force: Bool = false) async {
         let now = Date()
         if !force, let last = lastPredictionRefresh,
@@ -594,9 +565,6 @@ struct HomeView: View {
         )
     }
 
-    /// Quick Picks served by RecommendationKit, behind the engine's own
-    /// cards: opening a Kit card reports the outcome that closes the
-    /// learning loop, and empty Kit results leave the grid unchanged.
     private func loadKitQuickPicks() async {
         guard UserMusicRecommendationManager.shared.isEnabled else {
             kitQuickPicks = []
@@ -728,7 +696,6 @@ struct HomeView: View {
     private func playNextCard(_ target: HomeCardTarget) {
         guard !target.songs.isEmpty else { return }
         guard player.current != nil else { return player.play(target.songs, source: homeSource(for: target)) }
-        // Queue in reverse so the collection plays in order after the current track.
         for song in target.songs.reversed() { player.playNext(song) }
     }
 

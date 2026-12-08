@@ -319,7 +319,7 @@ void addWithDelay(
     }
 }
 
-} // namespace
+}
 
 struct ae_dsp_graph {
     GraphState state;
@@ -456,13 +456,11 @@ int ae_graph_compile(ae_dsp_graph *graph) {
         }
     }
 
-    // Topological order over nodes (edges to OUTPUT do not affect indegree).
     std::vector<int> indegree(static_cast<size_t>(nodeCount), 0);
     std::vector<std::vector<int>> outgoing(static_cast<size_t>(nodeCount));
     for (const EdgeConfig &edge : state.edges) {
         if (edge.to == AE_GRAPH_OUTPUT) { continue; }
         if (edge.from == AE_GRAPH_INPUT) {
-            // The graph input is a source; it does not create a dependency.
             continue;
         }
         ++indegree[static_cast<size_t>(edge.to)];
@@ -485,7 +483,6 @@ int ae_graph_compile(ae_dsp_graph *graph) {
     if (static_cast<int>(order.size()) != nodeCount) { delete plan; return -1; }
     plan->order = order;
 
-    // Arrival latency and per-edge PDC delays.
     std::vector<int> arrival(static_cast<size_t>(nodeCount), 0);
     for (int index : order) {
         int maximumArrival = 0;

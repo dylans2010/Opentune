@@ -78,7 +78,7 @@ int primeNear(int value) {
     return best;
 }
 
-} // namespace
+}
 
 struct ae_image_source {
     ImageSourceState state;
@@ -162,8 +162,6 @@ int ae_image_source_generate(
     return count;
 }
 
-// ── FDN ─────────────────────────────────────────────────────────────────────
-
 struct ae_fdn_reverb {
     FDNState state;
 };
@@ -221,7 +219,6 @@ void ae_fdn_reverb_reset(ae_fdn_reverb *reverb) {
 }
 
 namespace {
-// Normalized 8x8 Hadamard matrix (orthogonal, unitary).
 double hadamardSign(int row, int column) {
     int value = row & column;
     int parity = 0;
@@ -247,7 +244,6 @@ void ae_fdn_reverb_process(
         const double inputL = left_in[frame];
         const double inputR = right_in[frame];
 
-        // Pre-delay.
         const int preRead = (state.preDelayIndex + 1) % state.preDelayLength;
         const double delayedL = state.preDelayL[preRead];
         const double delayedR = state.preDelayR[preRead];
@@ -265,7 +261,6 @@ void ae_fdn_reverb_process(
                 readIndex = (readIndex + modulation + state.length[line] * 2) % state.length[line];
             }
             const double value = state.delay[line][static_cast<size_t>(readIndex)];
-            // High-frequency damping via a one-pole lowpass; damping 0 is a passthrough.
             state.lowState[line] += (1.0 - state.damping[line]) * (value - state.lowState[line]);
             taps[line] = state.lowState[line] * state.feedback[line];
         }

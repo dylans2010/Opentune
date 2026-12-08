@@ -2,14 +2,9 @@ import Combine
 import Foundation
 @preconcurrency import FirebaseDatabase
 
-// MARK: - Group Discovery Configuration & Recap Types
-
-/// Preferences guiding a Group Discovery session's recommendation generation.
 public struct GroupDiscoveryPreferences: Codable, Sendable, Hashable {
     public var seedGenres: [String]
-    /// Controls novelty vs familiarity (`0.0...1.0`).
     public var discoveryIntensity: Double
-    /// Controls preference for shared group anchors (`0.0...1.0`).
     public var familiarityBalance: Double
     public var targetQueueSize: Int
 
@@ -28,11 +23,9 @@ public struct GroupDiscoveryPreferences: Codable, Sendable, Hashable {
     }
 }
 
-/// Pair of participants with high voting agreement during a Group Discovery session.
 public struct GroupDiscoveryVoterMatch: Codable, Sendable, Hashable {
     public var userIdA: String
     public var userIdB: String
-    /// Fraction of mutually voted tracks where both users voted positively (`0.0...1.0`).
     public var agreementRate: Double
     public var sharedLikedCount: Int
 
@@ -49,8 +42,6 @@ public struct GroupDiscoveryVoterMatch: Codable, Sendable, Hashable {
     }
 }
 
-/// Rich post-session recap combining the persisted `GroupDiscoveryRecap` with voter matches
-/// and explored genres.
 public struct GroupDiscoveryRecapDetails: Codable, Sendable, Hashable {
     public var summary: GroupDiscoveryRecap
     public var approvedTracks: [SocialTrackRef]
@@ -70,7 +61,6 @@ public struct GroupDiscoveryRecapDetails: Codable, Sendable, Hashable {
     }
 }
 
-/// Snapshot returned when a participant chooses to continue exploring solo after a group session.
 public struct IndividualDiscoveryContinuation: Sendable, Hashable {
     public var sourceSessionId: String
     public var preferences: GroupDiscoveryPreferences
@@ -90,14 +80,7 @@ public struct IndividualDiscoveryContinuation: Sendable, Hashable {
     }
 }
 
-// MARK: - Pure Group Discovery Ranker
-
-/// Pure, deterministic real-time ranking engine for Group Discovery queues.
-/// Combines live participant votes, skip signals, previously rejected track IDs,
-/// artist diversity penalties, and per-participant fairness balancing.
 public enum GroupDiscoveryRanker: Sendable {
-
-    /// Tunable weights for real-time queue re-ranking.
     public struct RankingConfig: Sendable, Hashable {
         public var likeWeight: Double
         public var saveWeight: Double
@@ -105,7 +88,6 @@ public enum GroupDiscoveryRanker: Sendable {
         public var skipPenalty: Double
         public var artistRepeatPenalty: Double
         public var fairnessStrength: Double
-        /// Optional participant UID allowed to dominate queue weighting when explicitly configured.
         public var dominantUserId: String?
 
         public init(
@@ -127,15 +109,6 @@ public enum GroupDiscoveryRanker: Sendable {
         }
     }
 
-    /// Re-ranks candidate `GroupDiscoveryTrack` items in real time.
-    ///
-    /// - Parameters:
-    ///   - tracks: Candidate discovery tracks with their live vote maps.
-    ///   - skipCounts: Map of `trackId -> number of skips`.
-    ///   - rejectedTrackIds: Track IDs explicitly rejected (filtered out from unplayed queue).
-    ///   - participantIds: Active participant UIDs used for fairness normalization.
-    ///   - config: Ranking weights and optional dominant-listener override.
-    /// - Returns: Ranked tracks with unplayed, non-rejected tracks ordered first and already-played tracks preserved at the tail.
     public static func rank(
         tracks: [GroupDiscoveryTrack],
         skipCounts: [String: Int] = [:],
@@ -156,7 +129,6 @@ public enum GroupDiscoveryRanker: Sendable {
             }
         }
 
-        // Seed contributor exposure counts from already-played tracks so fairness carries across the session.
         var contributorExposure: [String: Int] = Dictionary(
             uniqueKeysWithValues: participantIds.map { ($0, 0) }
         )
@@ -166,7 +138,6 @@ public enum GroupDiscoveryRanker: Sendable {
             }
         }
 
-        // Compute base utility score for each candidate from recommendation score + votes + skips.
         func baseUtility(for item: GroupDiscoveryTrack) -> Double {
             var score = item.recommendation.score
             for vote in item.votes.values {
@@ -189,8 +160,6 @@ public enum GroupDiscoveryRanker: Sendable {
             return score
         }
 
-        // Greedy diversity + fairness selection so artist repetition and contributor dominance
-        // are penalized dynamically at each queue slot.
         var remaining = candidates
         var ordered: [GroupDiscoveryTrack] = []
         var artistOccurrences: [String: Int] = [:]
@@ -204,7 +173,6 @@ public enum GroupDiscoveryRanker: Sendable {
             for (index, item) in remaining.enumerated() {
                 var utility = baseUtility(for: item)
 
-                // Artist diversity penalty: penalize repeated artists and back-to-back repeats.
                 let artistKey = item.recommendation.track.artist
                     .trimmingCharacters(in: .whitespacesAndNewlines)
                     .lowercased()
@@ -218,7 +186,6 @@ public enum GroupDiscoveryRanker: Sendable {
                     }
                 }
 
-                // Participant fairness adjustment (skipped when a dominant user is explicitly configured).
                 if config.dominantUserId == nil, !item.recommendation.contributorUserIds.isEmpty {
                     let avgExposure = item.recommendation.contributorUserIds
                         .map { Double(contributorExposure[$0, default: 0]) }
@@ -252,7 +219,6 @@ public enum GroupDiscoveryRanker: Sendable {
         return ordered + sortedPlayed
     }
 
-    /// Returns tracks that achieved net positive approval from the group.
     public static func approvedTracks(from tracks: [GroupDiscoveryTrack]) -> [SocialTrackRef] {
         tracks
             .compactMap { item -> (SocialTrackRef, Int, Int)? in
@@ -270,8 +236,6 @@ public enum GroupDiscoveryRanker: Sendable {
             .map(\.0)
     }
 
-    /// Builds a complete `GroupDiscoveryRecapDetails` from the session's tracks, votes,
-    /// and participant taste summaries.
     public static func buildRecap(
         session: GroupDiscoverySession,
         participantTastes: [String: SocialTasteSummary] = [:],
@@ -284,7 +248,6 @@ public enum GroupDiscoveryRanker: Sendable {
         }
         let exploredCount = session.tracks.filter { $0.playedAt != nil || !$0.votes.isEmpty }.count
 
-        // Compute top voter agreement matches across all participant pairs.
         let voters = Array(Set(session.participantIds + session.tracks.flatMap { $0.votes.keys })).sorted()
         var matches: [GroupDiscoveryVoterMatch] = []
         if voters.count >= 2 {
@@ -321,7 +284,6 @@ public enum GroupDiscoveryRanker: Sendable {
             return lhs.agreementRate > rhs.agreementRate
         }
 
-        // Collect explored genres grounded in seed genres and participating taste summaries.
         var genreWeightSums: [String: Double] = [:]
         var canonicalDisplay: [String: String] = [:]
         for seed in seedGenres {
@@ -360,10 +322,6 @@ public enum GroupDiscoveryRanker: Sendable {
     }
 }
 
-// MARK: - Group Discovery Service (RTDB-backed)
-
-/// Interactive real-time Group Discovery session coordinator backed by Firebase Realtime Database
-/// at `discoverySessions/{sessionID}` (`metadata`, `participants`, `recommendations`, `votes`).
 @MainActor
 public final class GroupDiscoveryService: ObservableObject {
     @Published public private(set) var activeSession: GroupDiscoverySession?
@@ -434,10 +392,6 @@ public final class GroupDiscoveryService: ObservableObject {
         recomputeRankedTracks()
     }
 
-    // MARK: - Session Lifecycle
-
-    /// Creates a new Group Discovery session in RTDB under `discoverySessions/{sessionID}`,
-    /// writes the host's minimal taste summary, and starts observing live updates.
     public func createSession(
         title: String,
         preferences: GroupDiscoveryPreferences = GroupDiscoveryPreferences()
@@ -494,8 +448,6 @@ public final class GroupDiscoveryService: ObservableObject {
         return session
     }
 
-    /// Joins an existing Group Discovery session, uploads the current user's minimal taste summary,
-    /// and begins observing real-time changes.
     public func joinSession(sessionId: String) async throws -> GroupDiscoverySession {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let database = try bootstrap.database()
@@ -537,7 +489,6 @@ public final class GroupDiscoveryService: ObservableObject {
         return session
     }
 
-    /// Updates discovery preferences (seed genres, discovery intensity, familiarity balance).
     public func updatePreferences(_ newPreferences: GroupDiscoveryPreferences) async throws {
         guard let session = activeSession else {
             throw SocialError.sessionNotFound("No active discovery session.")
@@ -557,10 +508,6 @@ public final class GroupDiscoveryService: ObservableObject {
         self.activeSession?.familiarityBalance = newPreferences.familiarityBalance
     }
 
-    // MARK: - Recommendation Generation & Real-Time Voting
-
-    /// Generates a shared recommendation queue via `SocialRecommendationBridge` using all
-    /// participating taste summaries and the session's discovery preferences.
     @discardableResult
     public func generateRecommendations(limit: Int? = nil) async throws -> [GroupDiscoveryTrack] {
         guard let session = activeSession else {
@@ -580,7 +527,6 @@ public final class GroupDiscoveryService: ObservableObject {
             summaries = [local]
         }
 
-        // Inject seed genres as lightweight guidance on copies of the taste summaries when configured.
         let seededSummaries: [SocialTasteSummary] = summaries.map { summary in
             guard !preferences.seedGenres.isEmpty else { return summary }
             var copy = summary
@@ -622,7 +568,6 @@ public final class GroupDiscoveryService: ObservableObject {
         return self.rankedTracks
     }
 
-    /// Submits a positive (`.like`, `.save`) or negative (`.pass`) vote for a track in real time.
     public func vote(trackId: String, vote: GroupDiscoveryTrack.Vote) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         guard let session = activeSession else {
@@ -641,7 +586,6 @@ public final class GroupDiscoveryService: ObservableObject {
 
         liveVotesByTrack[trackId, default: [:]][user.uid] = vote
 
-        // If every active participant passed on the track, add it to rejectedTrackIds.
         let trackVotes = liveVotesByTrack[trackId] ?? [:]
         let activeCount = max(1, session.participantIds.count)
         let passCount = trackVotes.values.filter { $0 == .pass }.count
@@ -657,7 +601,6 @@ public final class GroupDiscoveryService: ObservableObject {
         recomputeRankedTracks()
     }
 
-    /// Records a skip signal on a track, marks it played, and immediately re-ranks the remaining queue.
     public func skipTrack(trackId: String) async throws {
         _ = try authService.requireAuthenticatedUser(allowAnonymous: false)
         guard let session = activeSession else {
@@ -682,9 +625,6 @@ public final class GroupDiscoveryService: ObservableObject {
         recomputeRankedTracks()
     }
 
-    // MARK: - Saving, Exporting, Recap & Solo Continuation
-
-    /// Saves a single discovered track to the user's local library.
     public func saveTrack(_ track: SocialTrackRef) async throws {
         guard let libraryBridge else {
             throw SocialError.unconfigured(reason: "SocialLibraryBridge is not configured.")
@@ -692,7 +632,6 @@ public final class GroupDiscoveryService: ObservableObject {
         try await libraryBridge.addTracksToLibrary([track])
     }
 
-    /// Saves all collectively approved tracks from the current session to the user's local library.
     @discardableResult
     public func saveApprovedTracks() async throws -> [SocialTrackRef] {
         guard let libraryBridge else {
@@ -704,7 +643,6 @@ public final class GroupDiscoveryService: ObservableObject {
         return approved
     }
 
-    /// Generates a local playlist from the session's collectively approved tracks via `SocialLibraryBridge`.
     @discardableResult
     public func exportDiscoveryPlaylist(title: String? = nil) async throws -> String {
         guard let libraryBridge else {
@@ -724,7 +662,6 @@ public final class GroupDiscoveryService: ObservableObject {
         )
     }
 
-    /// Computes a `GroupDiscoveryRecapDetails` snapshot for the current session.
     public func buildRecap() -> GroupDiscoveryRecapDetails? {
         guard var session = activeSession else { return nil }
         session.tracks = rankedTracks
@@ -737,8 +674,6 @@ public final class GroupDiscoveryService: ObservableObject {
         return recap
     }
 
-    /// Ends the active discovery session, persists the final `GroupDiscoveryRecap` in RTDB,
-    /// and tears down live listeners.
     @discardableResult
     public func endSession() async throws -> GroupDiscoveryRecapDetails? {
         guard let session = activeSession else { return nil }
@@ -760,7 +695,6 @@ public final class GroupDiscoveryService: ObservableObject {
         return recapDetails
     }
 
-    /// Leaves the current discovery session and tears down its RTDB observers.
     public func leaveSession() async {
         if let sessionId = activeSession?.id {
             await listenerRegistry.removeScope(Self.scopeKey(for: sessionId))
@@ -774,9 +708,6 @@ public final class GroupDiscoveryService: ObservableObject {
         rankedTracks = []
     }
 
-    /// Leaves the group session and returns an `IndividualDiscoveryContinuation` containing the
-    /// approved tracks, remaining ranked queue, and preferences so the user can continue solo.
-    /// Optionally queues the remaining tracks on `SocialPlaybackBridge`.
     public func continueIndividually(queueOnPlaybackBridge: Bool = false) async throws -> IndividualDiscoveryContinuation {
         guard let session = activeSession else {
             throw SocialError.sessionNotFound("No active discovery session to continue from.")
@@ -800,8 +731,6 @@ public final class GroupDiscoveryService: ObservableObject {
         await leaveSession()
         return continuation
     }
-
-    // MARK: - Private RTDB Observation & Helpers
 
     private static func scopeKey(for sessionId: String) -> String {
         "discovery:\(sessionId)"
@@ -924,8 +853,6 @@ public final class GroupDiscoveryService: ObservableObject {
         return try? FirestoreCodableHelpers.makeJSONDecoder().decode(T.self, from: data)
     }
 }
-
-// MARK: - Internal RTDB Metadata Record
 
 private struct SessionMetadataRecord: Codable, Sendable {
     var id: String

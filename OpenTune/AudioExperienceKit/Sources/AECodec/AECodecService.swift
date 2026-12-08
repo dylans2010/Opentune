@@ -2,7 +2,6 @@ import Foundation
 import AEFoundation
 import AEFormat
 
-/// Integrity report for one native container.
 public struct AEContainerVerification: Codable, Sendable, Hashable {
     public var streamCount: Int
     public var masterFrameCount: Int
@@ -38,7 +37,6 @@ public struct AEContainerVerification: Codable, Sendable, Hashable {
     }
 }
 
-/// Small async entry point over the codec tier.
 public actor AECodecService {
     private let engine = AEConversionEngine()
 
@@ -83,8 +81,6 @@ public actor AECodecService {
         engine.convertStream(source: source, destination: destination, options: options)
     }
 
-    /// Verifies a native container without knowing its source PCM: frame structure, AELC CRC,
-    /// decoder output length and Merkle tree.
     public func verify(_ url: URL) throws(AEError) -> AEContainerVerification {
         let data: Data
         do {
@@ -125,7 +121,6 @@ public actor AECodecService {
         )
     }
 
-    /// Bit-exact verification of a native container against the PCM that produced it.
     public func verify(
         containerAt url: URL,
         against source: AEIntegerPCM

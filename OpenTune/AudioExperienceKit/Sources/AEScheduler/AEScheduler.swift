@@ -4,10 +4,6 @@ import AEIntelligence
 import AEOptimization
 import AEPersistence
 
-/// The host-facing background optimization scheduler.
-///
-/// It owns the persistent queue, applies thermal/power policy, and drains optimization jobs with the
-/// production runner unless the host injects its own.
 public actor AELibraryScheduler {
     public struct Status: Codable, Sendable, Hashable {
         public var queue: AEQueueStatus
@@ -62,7 +58,6 @@ public actor AELibraryScheduler {
         worker = AEIncrementalOptimizationWorker(queue: queue, governor: governor, runner: resolvedRunner)
     }
 
-    /// Recovers stale claims and runs one bounded drain pass. Safe to call on launch and on BGTask.
     @discardableResult
     public func start(maximumJobs: Int = 8, now: Date = Date()) async -> AEWorkerRunSummary {
         isRunning = true
@@ -131,7 +126,6 @@ public actor AELibraryScheduler {
         )
     }
 
-    /// Builds the optimization environment from the governor snapshot.
     public func environment() -> AEOptimizationEnvironment {
         let snapshot = governor.snapshot()
         return AEOptimizationEnvironment(

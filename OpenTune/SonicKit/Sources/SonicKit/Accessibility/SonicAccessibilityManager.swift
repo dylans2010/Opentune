@@ -5,11 +5,8 @@ import UIKit
 import AppKit
 #endif
 
-/// Whether sounds should play at all, and how strongly, given the person's
-/// preference and the system's accessibility settings.
 @MainActor
 public final class SonicAccessibilityManager {
-    /// The persistent preference for the onboarding's sound; on unless set to false.
     public static let onboardingSoundPreferenceKey = "com.OpenTune.SonicKit.OnboardingSound.isEnabled"
 
     private let defaults: UserDefaults
@@ -43,9 +40,6 @@ public final class SonicAccessibilityManager {
         #endif
     }
 
-    /// Gentle when motion is reduced — by the system or by the animation
-    /// itself — and when a screen reader is speaking, so sound never competes
-    /// with it.
     public func intensity(animationReducesMotion: Bool = false) -> SonicIntensity {
         animationReducesMotion || prefersReducedMotion || isScreenReaderRunning ? .gentle : .full
     }

@@ -23,9 +23,6 @@ final class DJSession: ObservableObject {
     @Published private(set) var restorableDirection: DJDirection?
     @Published private(set) var restorablePicks: [DJPick] = []
 
-    /// A previous session whose queue survived relaunch: the player queue is gone, but the
-    /// direction and the picks that were still queued are persisted. Offered as an explicit
-    /// "resume" — never auto-played, so a relaunch never interrupts anything.
     var hasRestorableSession: Bool { !isActive && !restorablePicks.isEmpty }
     @Published var showsExplanations: Bool = UserDefaults.standard.object(forKey: DJSession.explanationsKey) as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsExplanations, forKey: Self.explanationsKey) }
@@ -71,9 +68,6 @@ final class DJSession: ObservableObject {
     func attach(library: Library, player: Player) {
         self.library = library
         self.player = player
-        // Live radio owns the audio output. If a session was already running,
-        // end it instead of letting a stale DJ queue keep the ambient state on
-        // or silently replace the station behind the listener.
         radioObserver = RadioPlaybackManager.shared.$station
             .compactMap { $0 }
             .sink { [weak self] _ in
@@ -101,15 +95,12 @@ final class DJSession: ObservableObject {
             self.direction = state.direction
             self.mode = state.direction.mode
             self.variation = state.variation
-            // Only offer a resume for a recent session; a week-old queue is stale taste.
             guard !state.picks.isEmpty, Date().timeIntervalSince(state.savedAt) < 7 * 86_400 else { return }
             self.restorableDirection = state.direction
             self.restorablePicks = state.picks
         }
     }
 
-    /// Replays a restored session: the persisted picks become the new queue, with their
-    /// explanations, so the session continues where it left off instead of starting over.
     func resumeRestoredSession() {
         guard !isActive, let player, !restorablePicks.isEmpty else { return }
         let picks = restorablePicks
@@ -332,8 +323,6 @@ final class DJSession: ObservableObject {
         persistState()
     }
 
-    /// A truthful explanation built from the same signals that ranked the pick:
-    /// the stored reason, whether the catalogue knew the song, and the mode.
     func explanation(for song: Song) -> String? {
         guard let pick = picks[song.videoId] else { return nil }
         var parts = [pick.reason.text]
@@ -569,8 +558,6 @@ final class DJSession: ObservableObject {
             if player.queue.isEmpty, !isGenerating { run(.direction(direction), mode: .extend) }
             return
         }
-        // A song the listener chose after the session started does not end DJ:
-        // the new song becomes the current point and DJ replenishes after it.
         if !sessionIds.contains(playing.videoId) {
             sessionIds.insert(playing.videoId)
         }
@@ -602,7 +589,6 @@ final class DJSession: ObservableObject {
 
     private func persistState() {
         var storedPicks = upcoming.compactMap { picks[$0.videoId] }
-        // Keep the song that was playing at the head of the restored queue.
         if let current, let pick = picks[current.videoId], !storedPicks.contains(where: { $0.id == pick.id }) {
             storedPicks.insert(pick, at: 0)
         }

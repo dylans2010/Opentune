@@ -15,11 +15,6 @@ public actor SingStemCache: FeatureCacheParticipant {
         var lastUsedAt: Date
     }
 
-    /// 2: the Sing repair — 6144-point FFT via Bluestein, reflect-padded
-    /// STFT, Nyquist bin dropped (dim_f 3072), fp16 model I/O, whole-track
-    /// peak normalization. The old pipeline never produced a stem (it
-    /// threw before inference), so no v1 stems can exist in the wild, but
-    /// the revision must move with the DSP anyway.
     public static let pipelineRevision = 2
 
     private static let maxTotalBytes: Int64 = 2 * 1024 * 1024 * 1024
@@ -158,8 +153,6 @@ public actor SingStemCache: FeatureCacheParticipant {
             total -= size
         }
     }
-
-    // MARK: - Feature cache
 
     public nonisolated var cacheID: String { "sing.stems" }
     public nonisolated var cacheDisplayName: String { "Sing Stems" }

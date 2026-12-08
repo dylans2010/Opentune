@@ -70,14 +70,12 @@ describe("Cloud Storage Security Rules", () => {
     await assertSucceeds(getBytes(ref(bob, "avatars/alice/profile.png")));
     await assertFails(getBytes(ref(unauthedStorage(), "avatars/alice/profile.png")));
 
-    // Cross-user overwrite denied
     await assertFails(
       uploadBytes(ref(bob, "avatars/alice/profile.png"), smallPng, {
         contentType: "image/png",
       })
     );
 
-    // Oversized (> 5 MB) denied
     const oversized = new Uint8Array(5 * 1024 * 1024 + 1);
     await assertFails(
       uploadBytes(ref(alice, "avatars/alice/huge.png"), oversized, {

@@ -1,11 +1,5 @@
 import Foundation
 
-/// Portable RecommendationKit intelligence.
-///
-/// Only values that mean the same thing on every platform are stored here:
-/// affinity maps, ranking weights, exposure history and the event checkpoint
-/// that produced them. Native, device-bound model artifacts are never
-/// uploaded; they are rebuilt from this state on the destination device.
 public struct RecommendationProfile: Codable, Sendable, Equatable {
     public static let currentSchemaVersion = 1
 
@@ -89,7 +83,6 @@ public struct RecommendationProfile: Codable, Sendable, Equatable {
         processedEventIDs = try c.decodeIfPresent([String].self, forKey: .processedEventIDs) ?? []
     }
 
-    /// Merges two portable profiles without discarding newer evidence.
     public static func merge(current: RecommendationProfile, incoming: RecommendationProfile) -> RecommendationProfile {
         guard current.accountID == incoming.accountID else { return current }
         var merged = current.revision >= incoming.revision ? current : incoming

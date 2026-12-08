@@ -1,10 +1,6 @@
 import OpenTuneCore
 import SwiftUI
 
-// MARK: - Shared card target
-
-/// The destination a Home card opens or plays, derived from either a
-/// predictive suggestion or a Frequently Accessed item.
 struct HomeCardTarget: Hashable, Sendable {
     enum Kind: String, Hashable, Sendable {
         case song
@@ -30,8 +26,6 @@ struct HomeCardTarget: Hashable, Sendable {
     var songs: [Song]
 }
 
-/// The actions a Home card offers. Implemented by HomeView, which owns the
-/// player, the library and navigation.
 struct HomeCardActions {
     var play: (HomeCardTarget) -> Void
     var shuffle: (HomeCardTarget) -> Void
@@ -81,8 +75,6 @@ extension FrequentHomeItem {
 }
 
 extension View {
-    /// Play / Shuffle / Play Next / Add to Library / Download, limited to
-    /// the actions that make sense for the target's kind.
     func homeCardContextMenu(target: HomeCardTarget, actions: HomeCardActions) -> some View {
         contextMenu {
             Button { actions.play(target) } label: {
@@ -114,8 +106,6 @@ extension View {
     }
 }
 
-// MARK: - Predictive carousel
-
 struct PredictiveSuggestionCard: View {
     let target: HomeCardTarget
     var actions: HomeCardActions
@@ -123,9 +113,6 @@ struct PredictiveSuggestionCard: View {
     var isProminent: Bool = true
     var width: CGFloat = 272
 
-    /// Card width that grows with Dynamic Type so headline text keeps room
-    /// at accessibility sizes; capped so the carousel still peeks the next
-    /// card on wide screens.
     @ScaledMetric(relativeTo: .headline) private var scaledWidth: CGFloat = 272
     private var cardWidth: CGFloat { min(max(width, scaledWidth), 340) }
     @State private var tint: Color?
@@ -293,8 +280,6 @@ struct PredictiveCarouselSection: View {
     }
 }
 
-// MARK: - Quick Picks grid
-
 struct FrequentAccessCell: View {
     let target: HomeCardTarget
     var actions: HomeCardActions
@@ -385,14 +370,11 @@ struct FrequentAccessGrid: View {
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
-    /// Two columns on iPhone; three on iPad so cells don't stretch across
-    /// the full regular-width content area.
     private var columns: [GridItem] {
         let count = horizontalSizeClass == .regular ? 3 : 2
         return Array(repeating: GridItem(.flexible(), spacing: 8), count: count)
     }
 
-    /// Quick Picks shows albums and artists only, with at most one slot per artist.
     private var displayedItems: [FrequentHomeItem] {
         var seenArtists = Set<String>()
         return items.filter { item in
@@ -420,10 +402,6 @@ struct FrequentAccessGrid: View {
     }
 }
 
-// MARK: - Detail sheets for card destinations
-
-/// A mix / album / collection opened from a Home card, shown as a sheet with
-/// the shared track-collection detail view.
 struct TrackCollectionSheet: View {
     @Environment(\.dismiss) private var dismiss
 

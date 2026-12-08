@@ -5,10 +5,6 @@ import AEFoundation
 import AVFoundation
 import CAERuntime
 
-/// The Apple output path: a single `AVAudioEngine` with one source node fed by lock-free rings.
-///
-/// The host never creates a second engine. The render block performs no allocation and no locking;
-/// decoded audio is pushed into the rings from the decoder thread, and the block consumes it.
 public final class AERealtimeAudioOutput: @unchecked Sendable {
     private let engine = AVAudioEngine()
     private let format: AVAudioFormat
@@ -42,7 +38,6 @@ public final class AERealtimeAudioOutput: @unchecked Sendable {
         for ring in rings { ae_ring_f32_destroy(ring) }
     }
 
-    /// Queues planar float samples. Returns the number of frames fully accepted by every channel.
     @discardableResult
     public func enqueue(planar: [[Float]]) -> Int {
         guard !planar.isEmpty else { return 0 }
@@ -76,7 +71,6 @@ public final class AERealtimeAudioOutput: @unchecked Sendable {
         rings.map { Int(ae_ring_f32_available($0)) }.min() ?? 0
     }
 
-    /// Attaches the source node once. The caller holds `lock`.
     private func installSourceNodeIfNeeded() {
         guard sourceNode == nil else { return }
         let channels = rings
@@ -118,9 +112,6 @@ public final class AERealtimeAudioOutput: @unchecked Sendable {
     }
 
     #if os(macOS)
-    /// Starts the same graph in AVAudioEngine's offline manual-rendering mode.
-    ///
-    /// This exists so the Apple output path can be rendered and verified without audio hardware.
     public func startManualRendering(maximumFrameCount: AVAudioFrameCount = 1_024) throws(AEError) {
         lock.lock()
         defer { lock.unlock() }
@@ -138,7 +129,6 @@ public final class AERealtimeAudioOutput: @unchecked Sendable {
         }
     }
 
-    /// Pulls one block through the graph in manual-rendering mode.
     public func renderOffline(frames: AVAudioFrameCount) throws(AEError) -> AVAudioPCMBuffer {
         lock.lock()
         defer { lock.unlock() }
@@ -175,7 +165,6 @@ public final class AERealtimeAudioOutput: @unchecked Sendable {
 
     public var isRunning: Bool { engine.isRunning }
 
-    /// The nominal hardware rate of the current output, when the engine exposes it.
     public var outputSampleRate: Double {
         engine.outputNode.outputFormat(forBus: 0).sampleRate
     }

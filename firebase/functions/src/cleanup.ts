@@ -9,14 +9,13 @@ import {
   storageAdmin,
 } from "./common";
 
-const SESSION_MAX_IDLE_MS = 24 * 60 * 60 * 1000; // 24 hours
+const SESSION_MAX_IDLE_MS = 24 * 60 * 60 * 1000;
 
 export const cleanupExpiredSessions = onSchedule("every 1 hours", async () => {
   const nowMs = Date.now();
   const database = rtdb();
   const firestore = db();
 
-  // 1. Clean up expired or stale RTDB listening sessions.
   const sessionsSnap = await database.ref("sessions").get();
   if (sessionsSnap.exists()) {
     const removals: Record<string, null> = {};
@@ -43,7 +42,6 @@ export const cleanupExpiredSessions = onSchedule("every 1 hours", async () => {
     }
   }
 
-  // 2. Clean up expired or stale RTDB discovery sessions.
   const discoverySnap = await database.ref("discoverySessions").get();
   if (discoverySnap.exists()) {
     const removals: Record<string, null> = {};
@@ -67,7 +65,6 @@ export const cleanupExpiredSessions = onSchedule("every 1 hours", async () => {
     }
   }
 
-  // 3. Mark expired pending Firestore invitations as expired (bounded batch).
   const expiredInvitations = await firestore
     .collection("invitations")
     .where("status", "==", "pending")
@@ -119,7 +116,6 @@ export const deleteUserAccountData = onCall<DeleteUserAccountDataInput>(
     const database = rtdb();
     const userRef = firestore.collection("users").doc(uid);
 
-    // 1. Release reserved username if any.
     const userSnap = await userRef.get();
     const usernameLower = userSnap.exists
       ? (userSnap.get("usernameLower") as string | undefined)
@@ -132,7 +128,6 @@ export const deleteUserAccountData = onCall<DeleteUserAccountDataInput>(
       }
     }
 
-    // 2. Delete friendships containing uid.
     const friendshipsSnap = await firestore
       .collection("friendships")
       .where("memberIDs", "array-contains", uid)
@@ -145,7 +140,6 @@ export const deleteUserAccountData = onCall<DeleteUserAccountDataInput>(
       await batch.commit();
     }
 
-    // 3. Delete sent and received friend requests.
     const [sentReqs, receivedReqs] = await Promise.all([
       firestore.collection("friendRequests").where("fromUserID", "==", uid).get(),
       firestore.collection("friendRequests").where("toUserID", "==", uid).get(),
@@ -158,7 +152,6 @@ export const deleteUserAccountData = onCall<DeleteUserAccountDataInput>(
       await batch.commit();
     }
 
-    // 4. Remove memberships from playlists, rooms, and conversations.
     const [playlistsSnap, roomsSnap, conversationsSnap] = await Promise.all([
       firestore.collection("playlists").where("memberIDs", "array-contains", uid).get(),
       firestore.collection("rooms").where("memberIDs", "array-contains", uid).get(),
@@ -191,7 +184,6 @@ export const deleteUserAccountData = onCall<DeleteUserAccountDataInput>(
     }
     await membershipBatch.commit();
 
-    // 5. Delete blocks, notifications, and user profile subcollections.
     const blocksParentRef = firestore.collection("blocks").doc(uid);
     const notificationsParentRef = firestore.collection("notifications").doc(uid);
 
@@ -209,19 +201,16 @@ export const deleteUserAccountData = onCall<DeleteUserAccountDataInput>(
       firestore.collection("moderationRateLimits").doc(uid).delete().catch(() => undefined),
     ]);
 
-    // 6. Clean up RTDB presence and listening status.
     await Promise.all([
       database.ref(`presence/${uid}`).remove().catch(() => undefined),
       database.ref(`listeningStatus/${uid}`).remove().catch(() => undefined),
     ]);
 
-    // 7. Delete user avatar files in Cloud Storage.
     await storageAdmin()
       .bucket()
       .deleteFiles({ prefix: `avatars/${uid}/` })
       .catch(() => undefined);
 
-    // 8. Delete the Firebase Auth user record last.
     await authAdmin().deleteUser(uid);
 
     return { deleted: true, uid };

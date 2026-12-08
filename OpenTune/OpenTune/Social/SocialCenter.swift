@@ -8,8 +8,6 @@ extension Notification.Name {
     static let openTuneOpenSocialDestination = Notification.Name("com.opentune.openSocialDestination")
 }
 
-/// App-level `@MainActor` coordinator owning `SocialEcosystem`, wiring OpenTune's bridges,
-/// forwarding lifecycle/deep-link/push events, and synchronizing live state for iOS SwiftUI views.
 @MainActor
 final class SocialCenter: ObservableObject {
     let ecosystem: SocialEcosystem
@@ -21,7 +19,6 @@ final class SocialCenter: ObservableObject {
     @Published private(set) var incomingListenAlongRequests: [ListenAlongRequest] = []
     @Published var pendingDeepLink: SocialDestination?
     @Published var activeErrorMessage: String?
-    /// The real outcome of the last SharePlay activation attempt, for the UI.
     @Published var sharePlayMessage: String?
 
     @Published var incognitoListening: Bool {
@@ -60,7 +57,6 @@ final class SocialCenter: ObservableObject {
         )
         self.ecosystem = SocialEcosystem(bridges: bridges)
 
-        // Forward ecosystem and child ObservableObject services so SwiftUI views observing SocialCenter stay reactive.
         let publishers: [AnyPublisher<Void, Never>] = [
             ecosystem.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
             ecosystem.authService.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
@@ -90,7 +86,6 @@ final class SocialCenter: ObservableObject {
         sharedPlaylistState.session != nil || ecosystem.sharePlayService.isSharePlayActive
     }
 
-    /// Starts the social ecosystem, attaches bridges, observes live streams, and coordinates with `LocalSyncManager`.
     func start(localSync: LocalSyncManager? = nil) async {
         if let localSync {
             self.localSync = localSync
@@ -141,12 +136,9 @@ final class SocialCenter: ObservableObject {
         do {
             try await ecosystem.notificationService.registerAPNsDeviceToken(deviceToken)
         } catch {
-            // Non-fatal: APNs registration may fail in simulator or when unconfigured.
         }
     }
 
-    /// Parses and handles `opentune://social/...` and `https://opentune.app/social/...` URLs.
-    /// Returns `true` if the URL belonged to the social subsystem.
     @discardableResult
     func handle(url: URL) -> Bool {
         guard let link = ecosystem.deepLinkParser.parse(url) else {
@@ -158,9 +150,6 @@ final class SocialCenter: ObservableObject {
         return true
     }
 
-    /// Starts a SharePlay listening session for whatever is playing and returns
-    /// the outcome to show. Activation is reported honestly: a disabled or
-    /// cancelled attempt is never presented as a running session.
     @discardableResult
     func startSharePlayFromPlayer() async -> String? {
         let activity = OpenTuneListeningActivity(
@@ -192,8 +181,6 @@ final class SocialCenter: ObservableObject {
     func clearError() {
         activeErrorMessage = nil
     }
-
-    // MARK: - Private Subscriptions & Authority Coordination
 
     private func subscribeToActorStreams() {
         for task in streamTasks { task.cancel() }
@@ -252,7 +239,6 @@ final class SocialCenter: ObservableObject {
             .store(in: &cancellables)
     }
 
-    /// Prevents `LocalSyncManager` (LAN Device Sync) from fighting with live Shared Playlists or SharePlay.
     private func reconcileLocalSyncAuthority() {
         guard let localSync else { return }
         if isInLiveSocialSession {
@@ -309,8 +295,6 @@ final class SocialCenter: ObservableObject {
         }
         ecosystem.musicDropService.updateFriendUserIds(ecosystem.friendshipService.friendIds)
         ecosystem.musicDropService.updateBlockedUserIds(ecosystem.moderationService.blockedUserIds)
-        // Music Drop delivery runs through Firestore, so the inbox must be listening whenever an
-        // account is signed in — not only while the user is on the Music Drop screen.
         ecosystem.musicDropService.startRelayInbox()
 
         let privacy = ecosystem.privacyService.settings

@@ -25,7 +25,6 @@ public enum AEInterruptionReason: String, Sendable, Hashable {
     }
 }
 
-/// Typed lifecycle events the playback host must react to.
 public enum AEAudioInterruptionEvent: Sendable, Hashable {
     case began(reason: AEInterruptionReason)
     case ended(shouldResume: Bool)
@@ -37,8 +36,6 @@ public enum AEAudioInterruptionEvent: Sendable, Hashable {
     case enteredForeground
 }
 
-/// Bridges platform audio interruptions, route changes, media-services resets and sleep/wake into one
-/// event stream. It never resumes playback on its own; the host decides.
 public final class AudioInterruptionController: @unchecked Sendable {
     private let lock = NSLock()
     private let monitor = OutputRouteMonitor()

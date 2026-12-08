@@ -1,13 +1,5 @@
 import Foundation
 
-// MARK: - Station
-
-/// A single internet radio station as served by the Radio Browser directory.
-///
-/// The directory is loosely typed: the same field may arrive as a number or a
-/// string, tags may be an array or a comma separated string, and boolean flags
-/// may be 0/1, true/false or "true"/"false". Decoding is deliberately
-/// defensive and silently drops entries that cannot be played.
 public struct RadioStation: Codable, Hashable, Identifiable, Sendable {
     public var id: String
     public var name: String
@@ -141,8 +133,6 @@ public struct RadioStation: Codable, Hashable, Identifiable, Sendable {
         try container.encodeIfPresent(lastCheckTime.map(RadioDates.string), forKey: .lastCheckTime)
     }
 
-    /// Returns a usable http(s) URL or nil. Used both when decoding and before
-    /// handing a station to the player.
     public static func supportedStreamURL(_ raw: String?) -> URL? {
         guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty,
               let url = URL(string: raw),
@@ -153,8 +143,6 @@ public struct RadioStation: Codable, Hashable, Identifiable, Sendable {
         return url
     }
 
-    /// Decodes a Radio Browser station list, dropping entries that cannot be
-    /// played and removing duplicate ids while keeping the first occurrence.
     public static func decodeStations(from data: Data) throws -> [RadioStation] {
         let decoder = JSONDecoder()
         if let direct = try? decoder.decode([RadioStation].self, from: data) {
@@ -202,9 +190,6 @@ public struct RadioStation: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
-// MARK: - Facets
-
-/// A tag/country/language entry with its station count.
 public struct RadioFacet: Codable, Hashable, Sendable, Identifiable {
     public var name: String
     public var count: Int
@@ -234,7 +219,6 @@ public struct RadioFacet: Codable, Hashable, Sendable, Identifiable {
         try container.encode(count, forKey: .stationcount)
     }
 
-    /// Decodes a facet list, removing blank names and duplicate tags.
     public static func decodeFacets(from data: Data) throws -> [RadioFacet] {
         let decoder = JSONDecoder()
         if let direct = try? decoder.decode([RadioFacet].self, from: data) {
@@ -262,8 +246,6 @@ public struct RadioFacet: Codable, Hashable, Sendable, Identifiable {
         return normalized(facets)
     }
 
-    /// Filters blank/duplicate names and sorts by station count descending,
-    /// keeping the input order for equal counts.
     public static func normalized(_ facets: [RadioFacet]) -> [RadioFacet] {
         var seen = Set<String>()
         var unique: [RadioFacet] = []
@@ -283,10 +265,6 @@ public struct RadioFacet: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
-// MARK: - Filter
-
-/// Query parameters for a station search. All text fields are trimmed; empty
-/// values are omitted from the request.
 public struct RadioFilter: Sendable, Hashable {
     public var search: String?
     public var tag: String?
@@ -348,8 +326,6 @@ public struct RadioFilter: Sendable, Hashable {
     }
 }
 
-// MARK: - Errors
-
 public enum RadioCatalogError: LocalizedError, Sendable, Equatable {
     case offline
     case invalidResponse
@@ -384,8 +360,6 @@ public enum RadioCatalogError: LocalizedError, Sendable, Equatable {
     }
 }
 
-// MARK: - Stream probe
-
 public struct RadioStreamProbe: Codable, Hashable, Sendable {
     public var reachable: Bool
     public var contentType: String?
@@ -407,8 +381,6 @@ public struct RadioStreamProbe: Codable, Hashable, Sendable {
 }
 
 public enum RadioStreamContentType {
-    /// Content types a player can actually open. Icecast/Shoutcast servers
-    /// occasionally append a charset parameter, so matching is prefix based.
     public static let supported: [String] = [
         "audio/mpeg",
         "audio/aac",
@@ -434,8 +406,6 @@ public enum RadioStreamContentType {
         return supported.contains(type)
     }
 }
-
-// MARK: - Date helpers
 
 enum RadioDates {
     static func parse(_ raw: String?) -> Date? {
@@ -463,8 +433,6 @@ enum RadioDates {
         return formatter.string(from: date)
     }
 }
-
-// MARK: - Defensive decoding helpers
 
 extension KeyedDecodingContainer {
     func radioString(_ key: Key) -> String? {

@@ -1,46 +1,23 @@
-//===--- GlassFrame.swift - GlassIntroKit -----------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// The glass the first pictures share, as one outline: a stretch of the
-/// word, the mark growing from a point and melting into its center symbol,
-/// the lens, and the graph's wires, beads, and nodes. Drawn as one piece so
-/// whatever overlaps reads as a single piece of glass.
 nonisolated struct GlassFrame {
-    /// The stretch of the word still shown, as progress through the writing.
     var from: Double = 0
     var through: Double = 0
-    /// How far the view has travelled after the word.
     var travel: CGSize = .zero
-    /// The mark's outline: where it is, how far it has grown from the pen's
-    /// point to the full body, and how far its detail has opened.
     var markCenter: CGPoint?
     var markGrowth: Double = 0
     var apertureOpening: Double = 0
-    /// How far the mark has melted into its center symbol, and that
-    /// symbol's size.
     var morph: Double = 0
     var centerScale: CGFloat = 1
-    /// The lens that opens over the scene, centered where the mark is, or
-    /// at `orbCenter` once the symbol has gone.
     var orbDiameter: CGFloat = 0
     var orbCenter: CGPoint?
-    /// The graph page's wires and the beads on them.
     var wires: [Path] = []
     var beads: [CGPoint] = []
-    /// Each bead's diameter; a bead past the end of this list is full size.
     var beadDiameters: [CGFloat] = []
-    /// The graph page's nodes, in the same glass as the wires and beads so
-    /// a bead swells into its node as one piece.
     var nodes: [(rect: CGRect, cornerRadius: CGFloat)] = []
 
     static func written(through progress: Double) -> GlassFrame {
@@ -49,8 +26,6 @@ nonisolated struct GlassFrame {
 }
 
 nonisolated extension GlassFrame {
-    /// The outline, with the word laid out by `layout` and the mark in a
-    /// square of `markDimension`.
     func path(layout: HelloLayout, markDimension: CGFloat, context: IntroContext) -> Path {
         let frame = self
         let markOutline = context.markOutline
@@ -72,9 +47,6 @@ nonisolated extension GlassFrame {
             let diameter = point + (full - point) * frame.markGrowth
             let scale = max(diameter / full, 0.001)
             let side = markDimension
-            // The mark draws in and its detail closes as the center symbol
-            // swells out of it; both are one piece of glass while they
-            // overlap.
             let morph = centerGlyph == nil ? 0 : frame.morph
             let shrink = Ease.smoother(morph / 0.75)
             let grow = Ease.smoother((morph - 0.2) / 0.8)

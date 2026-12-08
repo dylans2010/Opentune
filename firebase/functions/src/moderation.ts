@@ -26,7 +26,7 @@ const ALLOWED_REASONS = new Set([
 ]);
 
 const MAX_REPORTS_PER_WINDOW = 5;
-const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
+const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
 
 interface SubmitModerationReportInput {
   targetType: string;
@@ -205,7 +205,6 @@ export const banRoomMember = onCall<BanRoomMemberInput>(
       });
     });
 
-    // Remove banned user from RTDB activeRooms presence and activity.
     const database = rtdb();
     await Promise.all([
       database

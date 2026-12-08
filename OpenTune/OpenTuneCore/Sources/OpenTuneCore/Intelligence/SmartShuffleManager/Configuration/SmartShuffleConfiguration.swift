@@ -1,8 +1,5 @@
 import Foundation
 
-/// Ranking weights in one place. Components that have no data for a candidate
-/// are removed from the denominator, so an un-analysed track is never punished
-/// as if it had a bad BPM.
 public struct SmartShuffleWeights: Hashable, Sendable {
     public var personalization: Double
     public var discoveryFit: Double
@@ -52,9 +49,6 @@ public struct SmartShuffleWeights: Hashable, Sendable {
         self.exploration = exploration
     }
 
-    /// A user who turns discovery up gets more discovery and less raw
-    /// familiarity; turning transition compatibility down removes its weight
-    /// instead of leaving it as a no-op term.
     public static func forPreferences(_ preferences: SmartShufflePreferences) -> SmartShuffleWeights {
         var weights = SmartShuffleWeights.base
         let discovery = preferences.discovery
@@ -69,8 +63,6 @@ public struct SmartShuffleWeights: Hashable, Sendable {
     }
 }
 
-/// Small, explicit scheduling constants shared by the pipeline and the
-/// diversity scheduler.
 public enum SmartShuffleConfiguration {
     public static let maximumCandidatePool = 4_000
     public static let diversityLookahead = 12

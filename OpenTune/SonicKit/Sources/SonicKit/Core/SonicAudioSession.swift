@@ -3,43 +3,23 @@ import AVFoundation
 import CoreAudio
 #endif
 
-/// What the app's audio session owner allows a sound to do.
 public enum SonicSessionGrant: Sendable, Equatable {
-    /// Nothing else of the app's is playing: play at full level.
     case exclusive
-    /// The app's music is playing: play quietly underneath it and leave it alone.
     case mixedWithPlayback
-    /// Stay silent.
     case denied
 }
 
-/// Implemented by whoever owns the app's shared audio session.
-///
-/// SonicKit never configures or activates `AVAudioSession` itself. Before the
-/// first sound of a session it asks the owner, which makes any change it sees
-/// fit and says how to play; after the last sound it tells the owner, which
-/// puts back whatever it changed.
-///
-/// `beginSonicPlayback()` can be called again before `endSonicPlayback()`, when
-/// an experience restarts; a second call must not stack a second change.
 @MainActor
 public protocol SonicAudioSessionCoordinating: AnyObject {
     func beginSonicPlayback() -> SonicSessionGrant
     func endSonicPlayback()
 }
 
-/// SonicKit's view of the system's audio state: the owner's permission, the
-/// hardware rate to synthesize at, and the interruptions and route losses that
-/// should silence it.
 @MainActor
 public final class SonicAudioSession {
-    /// The app's audio session owner. Without one, sounds play in whatever
-    /// session the app already has.
     public weak var coordinator: (any SonicAudioSessionCoordinating)?
 
-    /// Another app or a call took the audio: stop at once.
     var onInterruption: (() -> Void)?
-    /// The output the sound was playing through went away.
     var onOutputLost: (() -> Void)?
 
     private var observers: [any NSObjectProtocol] = []
@@ -65,7 +45,6 @@ public final class SonicAudioSession {
         coordinator?.endSonicPlayback()
     }
 
-    /// Whether the system volume is all the way down, where it can be known.
     public var isOutputMuted: Bool {
         #if os(macOS)
         false
@@ -74,7 +53,6 @@ public final class SonicAudioSession {
         #endif
     }
 
-    /// The rate the output hardware runs at, read without changing anything.
     public var hardwareSampleRate: Double {
         #if os(macOS)
         var device = AudioDeviceID(0)

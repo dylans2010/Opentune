@@ -7,9 +7,6 @@ import AEHardware
 @testable import AEPlayback
 
 final class PlaybackTests: XCTestCase {
-
-    // MARK: Helpers
-
     private func sine(frequency: Double, seconds: Double, sampleRate: Double, amplitude: Double = 0.2) -> [Double] {
         let count = Int(seconds * sampleRate)
         return (0..<count).map { index in
@@ -38,8 +35,6 @@ final class PlaybackTests: XCTestCase {
     private func decibels(_ ratio: Double) -> Double {
         ratio > 0 ? 20 * log10(ratio) : -200
     }
-
-    // MARK: Original Audio
 
     func testOriginalAudioIsBitIdentical() throws {
         let source = pcm(planes: [sine(frequency: 440, seconds: 0.5, sampleRate: 44_100), sine(frequency: 660, seconds: 0.5, sampleRate: 44_100)])
@@ -98,8 +93,6 @@ final class PlaybackTests: XCTestCase {
         XCTAssertTrue(rendered.isBitIdentical(to: source))
     }
 
-    // MARK: Dual deck
-
     func testEqualPowerCrossfadeKeepsConstantPower() {
         let frames = 20_000
         let fade = 20_000
@@ -155,7 +148,6 @@ final class PlaybackTests: XCTestCase {
     func testBassSwapKeepsLowEnergyContinuous() {
         let frames = 30_000
         let low = (0..<frames).map { 0.3 * sin(2 * .pi * 60 * Double($0) / 48_000) }
-        // A very high tone on both decks should not disturb the low band measurement.
         let settings = AEDualDeckSettings(
             sampleRate: 48_000,
             crossfadeSeconds: Double(frames) / 48_000,
@@ -216,7 +208,6 @@ final class PlaybackTests: XCTestCase {
             frames: frames
         )
 
-        // Measure 1 kHz band energy after the attack has settled.
         func midBandRMS(_ channels: [[Double]]) -> Double {
             var state = AEBiquadState()
             var second = AEBiquadState()
@@ -233,8 +224,6 @@ final class PlaybackTests: XCTestCase {
         XCTAssertGreaterThan(abs(decibels(duckedLevel / cleanLevel)), 5.0, "Ducking did not attenuate the mid band")
         XCTAssertFalse(ducked.duckGainCurve.isEmpty)
     }
-
-    // MARK: Host behavior
 
     func testSeekAndPositionAreAccurate() async throws {
         let source = pcm(planes: [sine(frequency: 440, seconds: 1, sampleRate: 44_100), sine(frequency: 440, seconds: 1, sampleRate: 44_100)])
@@ -279,8 +268,6 @@ final class PlaybackTests: XCTestCase {
         XCTAssertEqual(adaptiveReport.fidelity, .enhancedAudioExperience)
         XCTAssertTrue(adaptiveReport.nodes.contains { $0.id == "limiter" })
     }
-
-    // MARK: Watchdog
 
     func testQualityShedderStepsDownUnderPressure() async {
         let shedder = GracefulQualityShedder(minimumStepInterval: 0)

@@ -1,20 +1,11 @@
-//===--- MarkMotionTests.swift - GlassIntroKit ------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 import Testing
 @testable import GlassIntroKit
 
-/// The word at rest, standing in for the greeting picture: it offers the
-/// word to carry on from.
 private struct WordProbe: IntroMotion {
     let context: IntroContext
     var settleTime: Double { 0 }
@@ -34,13 +25,10 @@ private struct WordProbe: IntroMotion {
     }
 }
 
-/// The mark in glass: how it comes in from the word and from the seed, and
-/// that both leave it the same.
 @Suite struct MarkMotionTests {
     private let canvas = IntroCanvas(size: CGSize(width: 1200, height: 800), bodyDiameterRatio: 0.76)
     private let interaction = IntroInteraction()
 
-    /// A context whose mark cuts a small square out of its body.
     private var context: IntroContext {
         IntroContext(
             canvas: canvas,
@@ -95,7 +83,6 @@ private struct WordProbe: IntroMotion {
         #expect(abs(bounds.midY - seed.center.y) < 0.01)
         #expect(abs(bounds.width - seed.diameter) < 0.01)
         #expect(abs(bounds.height - seed.diameter) < 0.01)
-        // A plain round body: nothing cut out of it yet.
         #expect(piece.path.contains(seed.center))
     }
 
@@ -173,10 +160,6 @@ private struct WordProbe: IntroMotion {
         #expect(MarkBloom.pulse(at: MarkBloom.end) == 0)
     }
 
-    // MARK: Continuity
-
-    /// The player turning from the word to the mark at `turn`, then on to a
-    /// picture that shares nothing with it at `leave`, if given.
     private func player(leaving leave: Double?) -> WelcomePlayer {
         let context = context
         var player = WelcomePlayer(resting: WordProbe(context: context))

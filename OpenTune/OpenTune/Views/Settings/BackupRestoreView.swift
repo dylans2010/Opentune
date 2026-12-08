@@ -2,40 +2,9 @@ import OpenShare
 import SwiftUI
 import UniformTypeIdentifiers
 
-// MARK: - Backup engine seam
-//
-// ENGINE STATE (2026-12-01, wiring slice): the UI talks to the Core engine
-// through `BackupEngine`, implemented by `OpenTuneBackupEngine`
-// (`OpenTuneBackupEngine.swift`) over `BackupExporter` +
-// `BackupManifestValidator` + `BackupArchiveReader` + `BackupImporter`.
-// The manifest contract is writer A's — format `"opentune.backup"`,
-// version/exportedAt/sourceDevice/settings/playlists/audio — and each of
-// `BackupManifest`, `BackupSettingsSnapshot` (Core) and
-// `BackupImportedIdentity` is declared exactly once in OpenTuneCore.
-// The Core settings snapshot covers the same allowlist as
-// `BackupSettingsCollector`; the adapter converts between the two
-// same-named snapshot types (see the adapter file) and never renames them.
-//
-// The contract the UI relies on (from the launch progress doc):
-// - The ZIP is `OpenTune-Backup-<yyyy-MM-dd-HHmm>.zip` and holds a versioned
-//   JSON manifest, `settings.json` (see `BackupSettingsSnapshot`), the
-//   library JSON, and — only when the user opts in — audio payload entries.
-// - The engine stays Core-pure: it takes encoded JSON in and returns encoded
-//   JSON out. The app layer owns the settings allowlist, so the UI encodes
-//   the snapshot with `JSONEncoder` and applies the returned settings JSON
-//   with `BackupSettingsCollector`.
-// - Progress is phased (collecting → writing → sharing on export;
-//   validating → importing → done on import) and the running task is
-//   cancellable; the engine honours cancellation between phases, and the
-//   synchronous ZIP write runs on a background thread (see the adapter).
-// - Per-file failures are reported, never fatal to unrelated items.
-
-/// One step of a backup job, reported by the engine as it runs.
 public struct BackupProgressEvent: Sendable, Equatable {
     public var phase: BackupPhase
-    /// Overall progress, 0...1.
     public var fraction: Double
-    /// The file or item currently being handled, if any.
     public var currentItem: String?
     public init(phase: BackupPhase, fraction: Double, currentItem: String? = nil) {
         self.phase = phase
@@ -64,10 +33,6 @@ public enum BackupPhase: Sendable, Equatable {
     }
 }
 
-/// Merge keeps what is already in this library and adds the backup's
-/// playlists and songs; Replace deletes the current library first.
-/// The choice applies to the library only — settings in the backup always
-/// replace the matching settings on this device.
 public enum BackupImportMode: String, Sendable, CaseIterable, Identifiable {
     case merge
     case replace
@@ -88,7 +53,6 @@ public enum BackupImportMode: String, Sendable, CaseIterable, Identifiable {
     }
 }
 
-/// What the engine found inside a backup file, shown before import starts.
 public struct BackupInspection: Sendable, Equatable {
     public var createdAt: Date
     public var appVersion: String?
@@ -112,7 +76,6 @@ public struct BackupInspection: Sendable, Equatable {
     }
 }
 
-/// One item the import could not restore. Reported, never fatal.
 public struct BackupFailedItem: Sendable, Equatable, Identifiable {
     public let id = UUID()
     public var name: String
@@ -123,15 +86,11 @@ public struct BackupFailedItem: Sendable, Equatable, Identifiable {
     }
 }
 
-/// The engine's own import result. The view model applies the returned
-/// settings JSON through `BackupSettingsCollector` and merges both reports.
 public struct BackupImportReport: Sendable, Equatable {
     public var replacedLibrary: Bool
     public var importedPlaylists: Int
     public var importedTracks: Int
     public var skippedTracks: Int
-    /// The backup's `settings.json`, if it had one. `nil` means the backup
-    /// carried no settings (for example an older backup).
     public var settingsJSON: Data?
     public var failedItems: [BackupFailedItem]
     public init(
@@ -167,24 +126,14 @@ public enum BackupEngineError: Error, LocalizedError {
     }
 }
 
-/// The backup engine contract (manifest, ZIP, validation, import).
-/// Implemented by `OpenTuneBackupEngine` over the Core engine slices; the
-/// UI only talks to this protocol, so the engine can land without UI changes.
 public protocol BackupEngine: Sendable {
-    /// Builds `OpenTune-Backup-<date>.zip` from the given JSON payloads and
-    /// returns the finished file (in the temporary directory). Calls
-    /// `onProgress` with phased progress; honours task cancellation.
     func createBackup(
         settingsJSON: Data,
         libraryJSON: Data,
         includeAudio: Bool,
         onProgress: @escaping @Sendable (BackupProgressEvent) -> Void
     ) async throws -> URL
-    /// Reads and validates the manifest inside a backup ZIP without
-    /// changing anything.
     func inspectBackup(at url: URL) async throws -> BackupInspection
-    /// Validates, extracts and applies a backup. Returns the engine's
-    /// report plus the backup's `settings.json` for the UI to apply.
     func importBackup(
         at url: URL,
         mode: BackupImportMode,
@@ -192,32 +141,21 @@ public protocol BackupEngine: Sendable {
     ) async throws -> BackupImportReport
 }
 
-/// The real engine, wired up. `configure(library:)` hands the adapter the
-/// live library before any export/import (the view model does this from the
-/// `Library` it already holds); without it the engine reports
-/// `libraryUnavailable` instead of pretending to work.
 public enum BackupEngineProvider {
     public static let shared: any BackupEngine = OpenTuneBackupEngine()
 
-    /// Internal: `Library` is an app-internal type, so this can't be public.
     @MainActor
     static func configure(library: Library) {
         (shared as? OpenTuneBackupEngine)?.configure(library: library)
     }
 }
 
-// MARK: - Estimate
-
 struct BackupEstimate: Equatable {
-    /// Settings + library JSON, plus manifest overhead — the metadata-only size.
     var metadataBytes: Int64
-    /// Downloaded audio on this device (the payload the toggle adds).
     var audioBytes: Int64
     var playlistCount: Int
     var likedCount: Int
 }
-
-// MARK: - View model
 
 @MainActor
 final class BackupRestoreViewModel: ObservableObject {
@@ -241,8 +179,6 @@ final class BackupRestoreViewModel: ObservableObject {
 
     private var job: Task<Void, Never>?
 
-    /// Non-isolated entry point for the engine's progress callback: hops
-    /// back to the main actor before touching published state.
     nonisolated func reportProgress(_ event: BackupProgressEvent) {
         Task { @MainActor [weak self] in self?.progress = event }
     }
@@ -272,9 +208,6 @@ final class BackupRestoreViewModel: ObservableObject {
         flow = .idle
     }
 
-    /// Computes the size estimate from the real library and settings.
-    /// Metadata size is exact (the same bytes that go into the ZIP);
-    /// audio size is the downloaded-audio total on this device.
     func refreshEstimate(library: Library, openShareStorage: OpenShareStorage?) async {
         let (snapshot, _) = await BackupSettingsCollector.collect(openShareStorage: openShareStorage)
         let settingsJSON = (try? JSONEncoder().encode(snapshot)) ?? Data()
@@ -318,8 +251,6 @@ final class BackupRestoreViewModel: ObservableObject {
         }
     }
 
-    /// Copies the picked file into the temporary directory (so the later
-    /// import step does not need the security-scoped URL) and inspects it.
     func pickImport(fileURL: URL) {
         guard !isBusy else { return }
         job = Task {
@@ -390,8 +321,6 @@ final class BackupRestoreViewModel: ObservableObject {
     }
 }
 
-// MARK: - View
-
 struct BackupRestoreView: View {
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var player: Player
@@ -456,8 +385,6 @@ struct BackupRestoreView: View {
             Text("This deletes every playlist, liked song and downloaded record on this device, then restores exactly what is in the backup. This cannot be undone.")
         }
     }
-
-    // MARK: Export
 
     private var exportSection: some View {
         Section {
@@ -559,8 +486,6 @@ struct BackupRestoreView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-
-    // MARK: Import
 
     private var importSection: some View {
         Section {
@@ -713,8 +638,6 @@ struct BackupRestoreView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // MARK: What's included
-
     private var whatsIncludedSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
@@ -746,8 +669,6 @@ struct BackupRestoreView: View {
         return "OpenTune-Backup-\(formatter.string(from: Date())).zip"
     }
 }
-
-// MARK: - FileDocument for saving a finished ZIP
 
 struct BackupZipFileDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.zip] }

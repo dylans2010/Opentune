@@ -4,18 +4,6 @@ import AEFormat
 import AEIntelligence
 import Foundation
 
-// AEOptimization — deterministic, verifiable per-recording optimization.
-//
-// The engine never decides that a track is "optimized" on its own. It compiles a plan, measures
-// what it can, and hands the result to `VerificationGate`, which only reports `.optimized` when
-// every required gate actually ran and passed.
-
-// MARK: - Processing steps
-
-/// One immutable, serialisable step in a resolved processing plan.
-///
-/// Steps are data, not live graph nodes: the playback host compiles them against the current
-/// hardware. A step that the build cannot execute is never emitted.
 public struct AEProcessingStep: Codable, Sendable, Hashable, Identifiable {
     public enum Kind: String, Codable, Sendable, Hashable, CaseIterable {
         case loudnessGain
@@ -93,10 +81,6 @@ public struct AEProcessingStep: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-// MARK: - Loudness record
-
-/// A serialisable snapshot of a loudness decision. Keeping the numbers rather than the planner type
-/// makes profiles stable across SDK versions.
 public struct AELoudnessRecord: Codable, Sendable, Hashable {
     public var targetLUFS: Double
     public var trackLUFS: Double
@@ -128,9 +112,6 @@ public struct AELoudnessRecord: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Profile
-
-/// The persisted optimization profile for one recording.
 public struct AEOptimizationProfile: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -183,8 +164,6 @@ public struct AEOptimizationProfile: Codable, Sendable, Hashable, Identifiable {
         self.createdAt = createdAt
     }
 
-    /// Canonical bytes that the digest covers. Deliberately excludes `profileDigest` and
-    /// `createdAt` so re-running the same plan on the same inputs is deterministic.
     fileprivate func digestInput() -> AEOptimizationProfileDigestInput {
         AEOptimizationProfileDigestInput(
             schemaVersion: schemaVersion,
@@ -228,7 +207,6 @@ public struct AEOptimizationProfile: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// The exact bytes covered by `profileDigest`.
 private struct AEOptimizationProfileDigestInput: Codable {
     var schemaVersion: Int
     var trackID: String
@@ -243,10 +221,6 @@ private struct AEOptimizationProfileDigestInput: Codable {
     var invalidationKey: String
 }
 
-/// A processing step as it participates in the profile digest.
-///
-/// The step's `id` is a local identity for UI and host editing, not a property of the sound. Two
-/// profiles built from identical evidence must seal to the same digest, so the UUID is excluded.
 private struct AEOptimizationProfileDigestStep: Codable {
     var kind: AEProcessingStep.Kind
     var name: String
@@ -279,9 +253,6 @@ private struct AEOptimizationProfileDigestStep: Codable {
     }
 }
 
-// MARK: - Sidecar link
-
-/// The lightweight non-destructive artifact written next to a source file.
 public struct AEOptimizationSidecar: Codable, Sendable, Hashable {
     public var schemaVersion: Int
     public var contentDigest: String

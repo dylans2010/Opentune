@@ -1,21 +1,3 @@
-// CNativeRecommendations.c — native C scoring core for OpenTune recommendations.
-//
-// LOCAL ONLY: pure computation. No file I/O, no networking, no globals
-// holding user data. All state lives in caller buffers or in scratch
-// allocated and freed inside `cnative_rank_candidates`. Nothing here ever
-// sees a song title, an id, or listening history, and nothing computed here
-// ever leaves the device.
-//
-// Algorithm: each candidate gets a base score (weighted affinity + recency
-// + play count + seed similarity + liked/downloaded boosts - skip penalty
-// - duration mismatch). The ranked order is then built greedily: repeatedly
-// pick the highest remaining score, subtracting a diversity penalty for
-// candidates sharing the last picked artist (-consecutive_artist) and for
-// each earlier pick by the same artist (-repeat_artist each). Greedy
-// selection is O(n^2) with n <= 4096; real inputs are tens of songs.
-// Deterministic: no randomness, no clock, no I/O; ties break to the lower
-// input index because selection scans in order with a strict `>` test.
-
 #include "CNativeRecommendations/CNativeRecommendations.h"
 
 #include <math.h>
@@ -91,10 +73,6 @@ static int cnative_seed_valid(const CNativeSeedFeatures *seed) {
     return 1;
 }
 
-// The seed-match bonus scales with how much the seed's artist/genre is
-// actually liked (0.5 when unknown, up to 1.0 when affinity is 1), and by
-// 1.5 when the seed itself is liked: continuing a loved seed's artist
-// matters more than continuing an unknown one.
 static double cnative_seed_factor(double seed_affinity, int32_t seed_liked) {
     double positive = seed_affinity > 0.0 ? seed_affinity : 0.0;
     double factor = 0.5 + 0.5 * positive;
@@ -123,9 +101,6 @@ static double cnative_base_score(
     }
     score -= weights->skip_penalty * candidate->skip_penalty;
     if (candidate->duration_seconds > 0.0 && seed->duration_seconds > 0.0) {
-        // Length fit is relative to the seed: a track within 4 minutes of
-        // the seed's length pays nothing; further away it pays up to the
-        // full duration_mismatch weight. Unknown lengths pay nothing.
         double difference = fabs(candidate->duration_seconds - seed->duration_seconds);
         double ratio = difference / 240.0;
         if (ratio > 1.0) {
@@ -214,8 +189,6 @@ CNativeRecommendationsStatus cnative_rank_candidates(
                     break;
                 }
             }
-            // Strict `>`: on an exact tie the earlier input index wins,
-            // which keeps the ranking deterministic.
             if (best == count || adjusted > best_adjusted) {
                 best = i;
                 best_adjusted = adjusted;

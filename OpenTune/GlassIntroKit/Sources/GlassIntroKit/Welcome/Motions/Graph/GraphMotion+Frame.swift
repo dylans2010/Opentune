@@ -1,13 +1,6 @@
-//===--- GraphMotion+Frame.swift - GlassIntroKit ----------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
@@ -17,8 +10,6 @@ nonisolated extension GraphMotion {
         let graph = reveal.frame(at: time)
         var frame = IntroFrame()
 
-        // The lens, wires, beads, and nodes are one piece of glass, so a bead
-        // swells into its node and a wire runs out of the point as liquid.
         var glass = GlassFrame()
         glass.orbDiameter = graph.orbDiameter
         glass.orbCenter = reveal.center
@@ -36,8 +27,6 @@ nonisolated extension GraphMotion {
             frame.glass = [GlassPiece(id: "main", path: outline)]
         }
 
-        // The lens's glass comes back in while its rim is still past the
-        // canvas's edges.
         if heldPose != nil {
             frame.glassOpacity = Ease.easeOut(time / GraphReveal.glassInDuration)
         }
@@ -56,8 +45,6 @@ nonisolated extension GraphMotion {
         return frame
     }
 
-    /// The scene held still behind the closing lens, which at the start is
-    /// wide enough to show the whole canvas, as the scene page leaves it.
     private func scene(for graph: GraphFrame) -> SceneSprite? {
         guard let pose = heldPose, let lens = graph.lensDiameter, graph.sceneOpacity > 0 else {
             return nil

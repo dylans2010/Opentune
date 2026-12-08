@@ -1,10 +1,5 @@
 import Foundation
 
-/// The SDK-wide superclock: an exact integer timebase that represents every supported audio rate
-/// and common video/lyric frame rates without rounding.
-///
-/// `282_240_000 = 2^? · …` is divisible by 44.1 k, 48 k, 88.2 k, 96 k, 176.4 k, 192 k, 352.8 k and
-/// 384 kHz, and by 24, 25, 30 and 60 fps.
 public enum AESuperclock {
     public static let rate: Int64 = 282_240_000
 
@@ -27,7 +22,6 @@ public enum AESuperclock {
         return Int64((Double(ticks) / Double(rate) * sampleRate).rounded())
     }
 
-    /// Exact ticks per sample at a supported rate, when the rate divides the superclock.
     public static func exactTicksPerSample(sampleRate: Double) -> Int64? {
         guard sampleRate > 0 else { return nil }
         let denominator = Int64((sampleRate * 1000).rounded())
@@ -36,7 +30,6 @@ public enum AESuperclock {
     }
 }
 
-/// A position inside a source, expressed in frames at the source sample rate.
 public struct AESampleTime: Codable, Sendable, Hashable, Comparable {
     public var frames: Int64
     public var sampleRate: Double
@@ -66,7 +59,6 @@ public struct AESampleTime: Codable, Sendable, Hashable, Comparable {
     public static func < (lhs: AESampleTime, rhs: AESampleTime) -> Bool { lhs.seconds < rhs.seconds }
 }
 
-/// Time signature metadata that never guesses without a confidence value.
 public struct AETimeSignature: Codable, Sendable, Hashable {
     public var beatsPerBar: Int
     public var beatUnit: Int

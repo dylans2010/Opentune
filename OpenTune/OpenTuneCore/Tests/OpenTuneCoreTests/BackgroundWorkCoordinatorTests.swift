@@ -10,7 +10,6 @@ import Testing
 
     await scheduler.schedule(key: "mix", lane: .visibleUI, priority: .visibleContent) {
         signal.yield("original")
-        // A dependency can finish after its caller was cancelled.
         await Task.detached { for await _ in gate { break } }.value
     }
     #expect(await iterator.next() == "original")

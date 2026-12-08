@@ -1,10 +1,5 @@
 import SwiftUI
 
-/// Platform-specific chrome for the settings hierarchy.
-///
-/// iOS uses a grouped list inside the host's navigation stack; macOS uses the same sections in a
-/// scrollable form with a wider content column. The section content is shared, so there is exactly
-/// one implementation of every control.
 public struct AESettingsPlatformContainer<Content: View>: View {
     private let content: Content
 

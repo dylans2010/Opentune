@@ -1,20 +1,11 @@
-//===--- TransitionContinuityTests.swift - GlassIntroKit --------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 import Testing
 @testable import GlassIntroKit
 
-/// Every picture after every other, turned as soon as allowed and long
-/// after: the picture never jumps, and every outline stays finite.
 @Suite struct TransitionContinuityTests {
     nonisolated static let pairs: [(GlassIntroPage.Visual, GlassIntroPage.Visual)] = GlassIntroPage.Visual.allCases.flatMap { first in
         GlassIntroPage.Visual.allCases.map { (first, $0) }

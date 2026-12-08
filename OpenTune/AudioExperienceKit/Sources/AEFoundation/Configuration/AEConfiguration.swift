@@ -1,9 +1,5 @@
 import Foundation
 
-/// The complete, versioned Audio Experience configuration.
-///
-/// Decoding is additive: every field is optional on the wire so new releases can add settings
-/// without invalidating an existing user's stored preferences.
 public struct AEConfiguration: Codable, Sendable, Equatable {
     public static let currentSchemaVersion = 1
 
@@ -87,8 +83,6 @@ public struct AEConfiguration: Codable, Sendable, Equatable {
         hardware = try c.decodeIfPresent(Hardware.self, forKey: .hardware) ?? Hardware()
     }
 
-    // MARK: Immersive
-
     public struct Immersive: Codable, Sendable, Equatable {
         public var isEnabled = true
         public var stereoImmersive = false
@@ -119,8 +113,6 @@ public struct AEConfiguration: Codable, Sendable, Equatable {
             hrtfProfileID = try c.decodeIfPresent(String.self, forKey: .hrtfProfileID)
         }
     }
-
-    // MARK: Adaptive
 
     public struct Adaptive: Codable, Sendable, Equatable {
         public var isEnabled = true
@@ -174,8 +166,6 @@ public struct AEConfiguration: Codable, Sendable, Equatable {
             headphoneTargetProfileID = try c.decodeIfPresent(String.self, forKey: .headphoneTargetProfileID)
         }
     }
-
-    // MARK: Acoustics
 
     public struct Acoustics: Codable, Sendable, Equatable {
         public var isEnabled = false
@@ -232,8 +222,6 @@ public struct AEConfiguration: Codable, Sendable, Equatable {
             customRoom = try c.decodeIfPresent(RoomSize.self, forKey: .customRoom)
         }
     }
-
-    // MARK: Quality
 
     public struct Quality: Codable, Sendable, Equatable {
         public var preferOriginalAudio = false
@@ -294,8 +282,6 @@ public struct AEConfiguration: Codable, Sendable, Equatable {
         }
     }
 
-    // MARK: Studio
-
     public struct Studio: Codable, Sendable, Equatable {
         public var preferNativeStems = true
         public var automaticEstimatedStems = false
@@ -316,8 +302,6 @@ public struct AEConfiguration: Codable, Sendable, Equatable {
             stemCacheQuotaBytes = try c.decodeIfPresent(Int64.self, forKey: .stemCacheQuotaBytes) ?? 4 * 1024 * 1024 * 1024
         }
     }
-
-    // MARK: Intelligence
 
     public struct Intelligence: Codable, Sendable, Equatable {
         public var automaticAnalysis = true
@@ -341,8 +325,6 @@ public struct AEConfiguration: Codable, Sendable, Equatable {
             shareWithIntelligentShuffle = try c.decodeIfPresent(Bool.self, forKey: .shareWithIntelligentShuffle) ?? true
         }
     }
-
-    // MARK: Optimization
 
     public struct Optimization: Codable, Sendable, Equatable {
         public var isSchedulerEnabled = true
@@ -381,8 +363,6 @@ public struct AEConfiguration: Codable, Sendable, Equatable {
         }
     }
 
-    // MARK: Storage
-
     public struct Storage: Codable, Sendable, Equatable {
         public var cacheQuotaBytes: Int64 = 8 * 1024 * 1024 * 1024
         public var analysisQuotaBytes: Int64 = 2 * 1024 * 1024 * 1024
@@ -397,8 +377,6 @@ public struct AEConfiguration: Codable, Sendable, Equatable {
             keepNativeContainers = try c.decodeIfPresent(Bool.self, forKey: .keepNativeContainers) ?? true
         }
     }
-
-    // MARK: Hardware
 
     public struct Hardware: Codable, Sendable, Equatable {
         public var isRateMatchingEnabled = false
@@ -416,8 +394,6 @@ public struct AEConfiguration: Codable, Sendable, Equatable {
             rememberedProfiles = try c.decodeIfPresent([String: String].self, forKey: .rememberedProfiles) ?? [:]
         }
     }
-
-    // MARK: Derived
 
     public var dspConfiguration: AEDSPConfiguration {
         AEDSPConfiguration(

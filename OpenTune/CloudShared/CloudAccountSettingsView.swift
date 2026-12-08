@@ -1,8 +1,6 @@
 import OpenTunesCloudKit
 import SwiftUI
 
-/// Settings destination for account synchronization. Signed-out and failure
-/// states are explicit; the ready state is the real Cloud Sync screen.
 public struct CloudAccountSettingsView: View {
     @ObservedObject private var services: CloudAccountServices
 
@@ -53,8 +51,6 @@ public struct CloudAccountSettingsView: View {
     }
 }
 
-/// Explicit Manage Devices destination that does not require the full Cloud
-/// Sync screen to be open.
 public struct ManageDevicesDestinationView: View {
     @ObservedObject private var services: CloudAccountServices
 

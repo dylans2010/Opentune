@@ -1,10 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// Sample-accurate multi-stem mixer.
-///
-/// One playhead drives every stem, so stems never drift relative to each other or to the master.
-/// The mixer is a control-thread object; call it only from one task at a time.
 public final class MultiStemSyncMixer: @unchecked Sendable {
     public let sampleRate: Double
     public let stems: [AEStudioStem]
@@ -85,8 +81,6 @@ public final class MultiStemSyncMixer: @unchecked Sendable {
             throw AEError(code: .invalidArgument, message: "Seek frame \(frame) outside the stem length.")
         }
         playheadFrame = frame
-        // A seek is a discontinuity, so faders jump to their current targets rather than ramping
-        // from wherever they were before the seek.
         for stem in stems {
             if let setting = settings[stem.id] {
                 strips[stem.id]?.resetSmoothing(to: setting.linearGain, pan: setting.pan)
@@ -94,7 +88,6 @@ public final class MultiStemSyncMixer: @unchecked Sendable {
         }
     }
 
-    /// Which stems are audible under the current solo/mute rules.
     public var audibleStemIDs: [String] {
         let anySolo = settings.values.contains { $0.isSoloed && $0.isEnabled }
         return stems.compactMap { stem in
@@ -104,7 +97,6 @@ public final class MultiStemSyncMixer: @unchecked Sendable {
         }
     }
 
-    /// Renders the next block and advances the shared playhead.
     public func render(frames: Int) throws(AEError) -> [[Double]] {
         guard frames > 0 else { return [[], []] }
         let count = min(frames, max(0, frameCount - playheadFrame))
@@ -117,7 +109,6 @@ public final class MultiStemSyncMixer: @unchecked Sendable {
         return [left, right]
     }
 
-    /// Renders a region starting at `startFrame` without changing the playhead.
     public func renderRange(startFrame: Int, frames: Int) throws(AEError) -> [[Double]] {
         guard startFrame >= 0, frames >= 0, startFrame <= frameCount else {
             throw AEError(code: .invalidArgument, message: "renderRange outside the stem length.")
@@ -129,7 +120,6 @@ public final class MultiStemSyncMixer: @unchecked Sendable {
         return output
     }
 
-    /// Renders the whole mix deterministically from frame zero.
     public func renderAll() throws(AEError) -> [[Double]] {
         playheadFrame = 0
         for stem in stems {

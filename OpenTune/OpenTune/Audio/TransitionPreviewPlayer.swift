@@ -23,12 +23,6 @@ final class TransitionPreviewPlayer: ObservableObject {
     private var incomingLoader: StreamResourceLoader?
     private var previewTask: Task<Void, Never>?
 
-    /// Previews the transition the automatic system would actually execute for a
-    /// pair: the resolved profile (override / preset / generated / global) planned
-    /// with the real cached analysis, or the plain fallback when no analysis is
-    /// cached. Never fabricates analysis. Uses sample-accurate premix when both
-    /// tracks are local with matching format, and falls back to a two-player
-    /// AVPlayer preview for streamed or mismatched-format pairs.
     func playAutomatic(outgoing: Song, incoming: Song, profile: TransitionProfile, player: Player) {
         stop()
         token += 1

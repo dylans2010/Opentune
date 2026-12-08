@@ -1,14 +1,9 @@
 import Foundation
 
-/// Portable, account-level Smart Shuffle state. It contains only learned
-/// preferences and short lists of avoid rules/exposures, never raw audio or a
-/// listening log, so it can be restored on a second device.
 public struct SmartShuffleLearnedState: Codable, Equatable, Sendable {
     public var avoidedSongIds: Set<String>
     public var avoidedArtistKeys: Set<String>
     public var rejectedSongIds: Set<String>
-    /// Recently recommended external songs, with when they were offered. Used
-    /// to avoid re-serving the same suggestion every queue build.
     public var exposedRecommendationIds: [String: Date]
     public var skipCounts: [String: Int]
     public var completionCounts: [String: Int]
@@ -51,8 +46,6 @@ public struct SmartShuffleLearnedState: Codable, Equatable, Sendable {
         )
     }
 
-    /// Bounds every set so the synced document stays small on a device that has
-    /// been shuffling for years.
     public mutating func trim(now: Date = Date()) {
         if avoidedSongIds.count > 500 { avoidedSongIds = Set(avoidedSongIds.suffix(500)) }
         if avoidedArtistKeys.count > 200 { avoidedArtistKeys = Set(avoidedArtistKeys.suffix(200)) }
@@ -79,7 +72,6 @@ public struct SmartShuffleLearnedState: Codable, Equatable, Sendable {
     }
 }
 
-/// Everything Smart Shuffle needs to keep across launches and devices.
 public struct SmartShufflePortableState: Codable, Equatable, Sendable {
     public static let schemaVersion = 1
 

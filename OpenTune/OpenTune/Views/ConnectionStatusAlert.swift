@@ -1,9 +1,6 @@
 import OpenTuneCore
 import SwiftUI
 
-/// App-wide connection state for the bottom status chip and for playback
-/// decisions. It observes `NetworkMonitor`, so there is exactly one source of
-/// truth for "are we online".
 @MainActor
 @Observable
 final class ConnectionStatusMonitor {
@@ -23,8 +20,6 @@ final class ConnectionStatusMonitor {
     private var restoreTask: Task<Void, Never>?
     private var wasOffline = false
 
-    /// True while the device has no usable network. Playback uses this to
-    /// refuse a track that is not on disk instead of spinning forever.
     var isOffline: Bool { !isConnected }
 
     var showsStatus: Bool { phase != .online }
@@ -64,14 +59,10 @@ final class ConnectionStatusMonitor {
             return
         }
 
-        // Low Data Mode is the system's own signal that the connection is
-        // constrained; it is the only public indication of a path that is too
-        // slow for reliable streaming.
         phase = status.isConstrained ? .slow : .online
     }
 }
 
-/// The small chip that sits at the bottom of the app, above the tab bar.
 struct ConnectionStatusAlert: View {
     let phase: ConnectionStatusMonitor.Phase
 
@@ -102,24 +93,29 @@ struct ConnectionStatusAlert: View {
         }
     }
 
+    static let reservedHeight: CGFloat = 40
+
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: systemImage)
-                .font(.footnote.weight(.bold))
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 22, height: 22)
+                .background(tint.gradient, in: Circle())
+                .symbolEffect(.pulse, options: .repeating, isActive: phase == .offline || phase == .slow)
+                .symbolEffect(.bounce, value: phase == .restored)
+                .contentTransition(.symbolEffect(.replace))
             Text(title)
                 .font(.footnote.weight(.semibold))
+                .foregroundStyle(.primary)
                 .lineLimit(1)
+                .contentTransition(.opacity)
         }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(tint, in: Capsule(style: .continuous))
-        .overlay {
-            Capsule(style: .continuous)
-                .strokeBorder(.white.opacity(0.20), lineWidth: 0.5)
-        }
-        .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
-        .frame(minHeight: 36)
+        .padding(.leading, 6)
+        .padding(.trailing, 14)
+        .padding(.vertical, 6)
+        .glassEffect(.regular.tint(tint.opacity(0.18)), in: Capsule(style: .continuous))
+        .shadow(color: tint.opacity(0.25), radius: 12, y: 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(title))
         .accessibilityAddTraits(.isStaticText)
@@ -128,8 +124,6 @@ struct ConnectionStatusAlert: View {
 }
 
 extension View {
-    /// The "No Internet" alert shown when playback is asked to start a track
-    /// that is not on disk while the device is offline.
     func offlinePlaybackAlert(player: Player) -> some View {
         alert(
             "No Internet",

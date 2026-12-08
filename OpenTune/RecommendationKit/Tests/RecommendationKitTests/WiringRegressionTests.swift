@@ -2,12 +2,6 @@ import Foundation
 import Testing
 @testable import RecommendationKit
 
-// Regression coverage for the subsystem-wiring pass: each test exercises
-// the production execution path (ContinuousLearningSystem ingest → the
-// learning/graph/session subsystems, retrieval with the relationship
-// graph, the orchestrator's policy shaping and predictions), not the
-// subsystems called in isolation.
-
 private let base = Date(timeIntervalSince1970: 1_800_000_000)
 
 private func wiredItem(
@@ -72,13 +66,10 @@ struct WiringRegressionTests {
         let session = UUID()
         let first = ListeningEvent.completed(item: a, sessionID: session, at: base)
         await system.learn(first)
-        // A bus replay carries the identical event id.
         await system.learn(first)
 
         let profile = await system.learning.snapshot()
         #expect(profile.playCounts[a.id] == 1)
-        // The graph saw the event exactly once: two passes would double
-        // the co-occurrence observations.
         let edges = await system.graph.edges(from: a.id, kind: .genreRelation)
         for edge in edges {
             #expect(edge.observations == 1)
@@ -93,8 +84,6 @@ struct WiringRegressionTests {
         defer { storage.delete() }
         let a = wiredItem("graph-a", artist: "ga")
         let b = wiredItem("graph-b", artist: "gb")
-        // b is resolvable by id but never appears in the library listing,
-        // so only the graph path can bring it into the candidate set.
         let catalog = BypassCatalog(items: [a, b], library: [a])
         let system = RecommendationOrchestrator(
             catalog: catalog,
@@ -159,7 +148,6 @@ struct WiringRegressionTests {
                 )
             )
         }
-        // A different session id closes the first one.
         let other = wiredItem("session-other", artist: "other-artist")
         await system.learn(
             ListeningEvent.completed(item: other, sessionID: UUID(), at: base.addingTimeInterval(1_000))
@@ -169,7 +157,6 @@ struct WiringRegressionTests {
         #expect(summaries.contains { $0.sessionID == session && $0.trackCount == 3 })
         let profile = await system.learning.snapshot()
         let observations = profile.artists.entries[tracks[0].artistKey]?.observations ?? 0
-        // 3 completion observations plus the consolidation pass (>= 4).
         #expect(observations >= 4, "observations=\(observations) summaries=\(summaries.map { ($0.trackCount, $0.completionRate) })")
     }
 
@@ -185,8 +172,6 @@ struct WiringRegressionTests {
         )
         #expect(cosine > 0)
 
-        // The orchestrator's feature path consumes the embedding: the
-        // .similarity feature is non-zero even with disjoint keys.
         let storage = WiredStorage(tag: "emb")
         defer { storage.delete() }
         let system = RecommendationOrchestrator(
@@ -270,16 +255,12 @@ struct WiringRegressionTests {
         let served = await system.recommend(consumer: .home, context: context)
         #expect(served.generatedAt == generated.generatedAt)
 
-        // Any new learning bumps the profile revision, which makes the
-        // prepared bundle invalid rather than serving stale predictions.
         await system.handle(
             ListeningEvent.completed(item: tracks[0], sessionID: UUID(), at: base.addingTimeInterval(400))
         )
         let after = await system.recommend(consumer: .home, context: context)
         #expect(after.generatedAt != served.generatedAt)
 
-        // A request with a different exclusion set must never be
-        // answered by a bundle prepared for another one.
         await system.prepare(consumers: [.home], context: context)
         let blocked = await system.recommend(
             consumer: .home,
@@ -323,9 +304,6 @@ struct WiringRegressionTests {
         await first.learn(replay)
         await first.flush()
 
-        // A fresh process would build a fresh orchestrator on the same
-        // storage; the persisted replay window must protect the profile
-        // from the event being learned a second time.
         let second = RecommendationOrchestrator(catalog: catalog, storage: storage, scopeIdentifier: "replay")
         await second.start()
         await second.learn(replay)
@@ -336,9 +314,6 @@ struct WiringRegressionTests {
     }
 }
 
-/// Catalog that resolves items by id with bounded listings that exclude
-/// chosen items, so a candidate can only arrive through a specific
-/// production source.
 private actor BypassCatalog: RecommendationCatalog {
     private var byID: [String: MusicItem]
     private var library: [MusicItem]

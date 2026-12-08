@@ -1,18 +1,5 @@
 import Foundation
 
-// MARK: - Voice profile types
-//
-// The profile is the listener's durable DJ voice setup: which voice speaks,
-// how it sounds, and how much it talks. The voice-model toggle
-// ("Use Voice Model for DJ", key `djvoice.useVoiceModel`) is deliberately
-// NOT part of the profile — it is a global DJ setting owned by slice A,
-// default OFF, and the DJ works without the model.
-//
-// No user-facing string in this file names the model: profile names and
-// descriptions use generic copy only.
-
-// MARK: - Personality
-
 public enum DJPersonality: String, Codable, CaseIterable, Sendable {
     case natural, energetic, relaxed, lateNight, professional, radioHost, minimal, conversational, discovery, humorous, enthusiastic, informative, custom
 
@@ -35,8 +22,6 @@ public enum DJPersonality: String, Codable, CaseIterable, Sendable {
     }
 }
 
-// MARK: - Processing
-
 public enum DJVoiceProcessingPreset: String, Codable, CaseIterable, Sendable {
     case natural, warm, clear, deep, bright, soft, studio, broadcast, radio, lateNight, custom
 
@@ -56,8 +41,6 @@ public enum DJVoiceProcessingPreset: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    /// The processing values a preset stands for. `.custom` has no fixed
-    /// values — the profile's own `processing` is used as-is.
     public func config() -> DJVoiceProcessingConfig? {
         switch self {
         case .natural: return .default
@@ -125,9 +108,6 @@ public struct DJVoiceProcessingConfig: Codable, Hashable, Sendable {
         )
     }
 
-    /// Deterministic fingerprint of the processing values, used as part of
-    /// the synthesis request's cache key. Two configs with the same values
-    /// produce the same fingerprint.
     public func fingerprint() -> String {
         let parts = [
             "pitch", DJVoiceProfile.formatted(pitchSemitones),
@@ -144,8 +124,6 @@ public struct DJVoiceProcessingConfig: Codable, Hashable, Sendable {
     }
 }
 
-// MARK: - Commentary
-
 public enum DJCommentaryFrequency: String, Codable, CaseIterable, Sendable {
     case off, minimal, balanced, frequent, adaptive
 
@@ -159,7 +137,6 @@ public enum DJCommentaryFrequency: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    /// One step towards silence. `.off` stays `.off`.
     public func steppedDown() -> DJCommentaryFrequency {
         switch self {
         case .off: return .off
@@ -170,7 +147,6 @@ public enum DJCommentaryFrequency: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    /// One step towards more commentary. `.frequent` stays `.frequent`.
     public func steppedUp() -> DJCommentaryFrequency {
         switch self {
         case .off: return .minimal
@@ -194,8 +170,6 @@ public enum DJCommentaryLength: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    /// One step shorter. `.brief` stays `.brief`; `.adaptive` resolves to
-    /// `.standard` before stepping.
     public func steppedDown() -> DJCommentaryLength {
         switch self {
         case .brief: return .brief
@@ -205,8 +179,6 @@ public enum DJCommentaryLength: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    /// One step longer. `.detailed` stays `.detailed`; `.adaptive`
-    /// resolves to `.standard` before stepping.
     public func steppedUp() -> DJCommentaryLength {
         switch self {
         case .brief: return .standard
@@ -241,8 +213,6 @@ public enum DJCommentaryCategory: String, Codable, CaseIterable, Sendable {
     }
 }
 
-// MARK: - Profile
-
 public struct DJVoiceProfile: Codable, Hashable, Sendable, Identifiable {
     public static let maxCustomInstructionsLength = 1_000
     public static let defaultVoiceId = DJVoiceCatalog.defaultVoiceId
@@ -253,9 +223,6 @@ public struct DJVoiceProfile: Codable, Hashable, Sendable, Identifiable {
     public var engine: DJVoiceEngineKind
     public var language: String
     public var personality: DJPersonality
-    /// Free-form style guidance from the listener, at most 1,000
-    /// characters. It steers phrasing only — it is never spoken aloud and
-    /// never overrides safety or factuality rules.
     public var customInstructions: String
     public var speechRate: Double
     public var processingPreset: DJVoiceProcessingPreset
@@ -280,10 +247,6 @@ public struct DJVoiceProfile: Codable, Hashable, Sendable, Identifiable {
         name: String,
         voiceId: String = DJVoiceCatalog.defaultVoiceId,
         engine: DJVoiceEngineKind = .kokoroMLX,
-        // Accepted for source compatibility with memberwise construction.
-        // It is never stored as given: the profile language always follows
-        // its voice, so profile language and voice language can never
-        // disagree.
         language: String? = nil,
         personality: DJPersonality = .natural,
         customInstructions: String = "",
@@ -307,13 +270,9 @@ public struct DJVoiceProfile: Codable, Hashable, Sendable, Identifiable {
     ) {
         self.id = id
         self.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Unknown voice ids fall back to the default voice; the profile
-        // language always follows its voice so the two can never disagree.
         let resolvedVoiceId = DJVoiceCatalog.contains(id: voiceId) ? voiceId : DJVoiceCatalog.defaultVoiceId
         self.voiceId = resolvedVoiceId
         self.engine = engine
-        // The language is derived from the voice, never set independently,
-        // so profile language and voice language can never disagree.
         self.language = DJVoiceCatalog.language(forVoiceId: resolvedVoiceId) ?? "en-US"
         self.personality = personality
         self.customInstructions = Self.clampedInstructions(customInstructions)
@@ -336,14 +295,10 @@ public struct DJVoiceProfile: Codable, Hashable, Sendable, Identifiable {
         self.updatedAt = updatedAt
     }
 
-    /// The profile a fresh install starts with.
     public static var `default`: DJVoiceProfile { builtInPresets[0] }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        // Enums are decoded from their raw string so an unknown raw value
-        // from a newer version falls back to the default instead of
-        // failing the whole profile.
         let engineRaw = try c.decodeIfPresent(String.self, forKey: .engine)
         let personalityRaw = try c.decodeIfPresent(String.self, forKey: .personality)
         let presetRaw = try c.decodeIfPresent(String.self, forKey: .processingPreset)
@@ -386,18 +341,10 @@ public struct DJVoiceProfile: Codable, Hashable, Sendable, Identifiable {
         return String(trimmed.prefix(maxCustomInstructionsLength))
     }
 
-    /// Stable two-decimal formatting for fingerprints. Locale-independent
-    /// so the same values always produce the same fingerprint.
     static func formatted(_ value: Double) -> String {
         String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), value)
     }
 
-    // MARK: - Built-in presets
-
-    /// The eight built-in presets. Each has a fixed id so the active
-    /// profile reference survives across launches, and genuinely distinct
-    /// values: a different voice, personality, speech rate, frequency,
-    /// length, processing preset, volume/ducking and category set.
     public static let builtInPresets: [DJVoiceProfile] = [
         DJVoiceProfile(
             id: UUID(uuidString: "00000000-0000-4000-8000-000000000001") ?? UUID(),

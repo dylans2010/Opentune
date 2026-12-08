@@ -1,9 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// Minimal radix-2 complex FFT used by spatial filter design and the stereo up-mixer.
-///
-/// The transform is iterative, allocates only at construction, and is deterministic.
 public struct AEComplexFFT: Sendable {
     public let size: Int
     private let cosine: [Double]
@@ -38,7 +35,6 @@ public struct AEComplexFFT: Sendable {
         self.reversal = reversal
     }
 
-    /// In-place complex transform. `inverse` applies the 1/N scale.
     public func transform(real: inout [Double], imaginary: inout [Double], inverse: Bool = false) {
         precondition(real.count == size && imaginary.count == size)
         for index in 0..<size {
@@ -84,7 +80,6 @@ public struct AEComplexFFT: Sendable {
         }
     }
 
-    /// Magnitude spectrum of a real signal padded/truncated to the FFT size.
     public func magnitude(of signal: [Double]) -> [Double] {
         var real = [Double](repeating: 0, count: size)
         var imaginary = [Double](repeating: 0, count: size)
@@ -96,7 +91,6 @@ public struct AEComplexFFT: Sendable {
         }
     }
 
-    /// Real impulse response from a one-sided (Hermitian) complex response of length `size/2+1`.
     public func impulseResponse(real: [Double], imaginary: [Double]) -> [Double] {
         precondition(real.count >= size / 2 + 1 && imaginary.count >= size / 2 + 1)
         var spectrumReal = [Double](repeating: 0, count: size)
@@ -114,8 +108,6 @@ public struct AEComplexFFT: Sendable {
     }
 }
 
-// MARK: - Window helpers
-
 public enum AEWindow {
     public static func hann(_ count: Int) -> [Double] {
         guard count > 1 else { return [1] }
@@ -124,7 +116,6 @@ public enum AEWindow {
         }
     }
 
-    /// Hann with a periodic denominator, suitable for COLA overlap-add at 75 % overlap.
     public static func periodicHann(_ count: Int) -> [Double] {
         guard count > 1 else { return [1] }
         return (0..<count).map { index in

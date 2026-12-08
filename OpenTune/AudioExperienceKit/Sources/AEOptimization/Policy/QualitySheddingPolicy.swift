@@ -3,10 +3,6 @@ import AEIntelligence
 import AEDSP
 import Foundation
 
-/// The deterministic quality ladder used when the render thread approaches its budget.
-///
-/// Shedding is strictly ordered and never changes in the middle of a quantum. Level 0 is full
-/// quality; each step removes optional work before any audible failure can occur.
 public enum AEResourcePressure: Int, Codable, Sendable, CaseIterable, Comparable, Hashable {
     case nominal = 0
     case elevated = 1
@@ -18,16 +14,13 @@ public enum AEResourcePressure: Int, Codable, Sendable, CaseIterable, Comparable
     }
 }
 
-/// The processing complexity that is allowed at a given shed level.
 public struct AEDSPQualityPlan: Codable, Sendable, Hashable {
-    /// 0 = full quality; 1...4 follow the documented ladder.
     public var shedLevel: Int
     public var oversamplingFactor: Int
     public var isLinearPhaseEQ: Bool
     public var hoaOrder: Int
     public var isAcousticRoomEnabled: Bool
     public var isStereoImmersiveEnabled: Bool
-    /// When true nothing but gain staging is allowed on the path.
     public var isStereoSafePassthrough: Bool
     public var reasons: [String]
 
@@ -59,7 +52,6 @@ public struct AEDSPQualityPlan: Codable, Sendable, Hashable {
 }
 
 public enum QualitySheddingPolicy {
-    /// Full-quality defaults before any pressure is applied.
     public static let fullQuality = AEDSPQualityPlan(
         shedLevel: 0,
         oversamplingFactor: 4,
@@ -71,7 +63,6 @@ public enum QualitySheddingPolicy {
         reasons: []
     )
 
-    /// Steps the ladder. Only expected to be called once per pressure change.
     public static func plan(level requestedLevel: Int) -> AEDSPQualityPlan {
         let level = min(max(requestedLevel, 0), 4)
         var plan = fullQuality
@@ -121,12 +112,10 @@ public enum QualitySheddingPolicy {
         }
     }
 
-    /// Applies one more step to an existing plan, never skipping a rung.
     public static func stepDown(from plan: AEDSPQualityPlan) -> AEDSPQualityPlan {
         self.plan(level: plan.shedLevel + 1)
     }
 
-    /// Maps an observed render budget to pressure. Uses the p95 render fraction.
     public static func pressure(renderFraction95th: Double, underruns: Int) -> AEResourcePressure {
         if underruns > 0 || renderFraction95th > 0.9 { return .critical }
         if renderFraction95th > 0.7 { return .serious }

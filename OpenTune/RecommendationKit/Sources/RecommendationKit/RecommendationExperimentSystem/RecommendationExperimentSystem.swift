@@ -1,11 +1,5 @@
 import Foundation
 
-/// Compares two strategies on the same chronological holdout and only
-/// recommends activating a change when it measurably improves ranking
-/// without regressing any tracked metric. A difference is only treated as
-/// real when there are enough paired examples and a sign test over the
-/// per-example deltas is significant; an aggregate delta on its own can
-/// be noise.
 public struct RecommendationExperimentSystem: Sendable {
     public struct Comparison: Hashable, Sendable {
         public var baseline: EvaluationResult
@@ -13,10 +7,7 @@ public struct RecommendationExperimentSystem: Sendable {
         public var improvements: [String: Double]
         public var shouldActivate: Bool
         public var reason: String
-        /// Paired examples the significance test ran on.
         public var sampleCount: Int
-        /// One-sided sign-test p-value for the strongest improving
-        /// metric, when per-example data was available.
         public var pValue: Double?
     }
 
@@ -115,8 +106,6 @@ public struct RecommendationExperimentSystem: Sendable {
         )
     }
 
-    /// Per-example metric deltas for metrics present in both results, aligned
-    /// by example position. Empty when either side lacks per-example data.
     static func pairedDeltas(
         baseline: EvaluationResult,
         candidate: EvaluationResult
@@ -130,8 +119,6 @@ public struct RecommendationExperimentSystem: Sendable {
         return deltas
     }
 
-    /// Exact one-sided sign-test p-value: P(X >= `atLeast` | n, p = 0.5),
-    /// computed in log space so large samples do not overflow.
     static func binomialTail(_ atLeast: Int, _ n: Int) -> Double {
         guard n > 0 else { return 1 }
         let lower = min(max(atLeast, 0), n)

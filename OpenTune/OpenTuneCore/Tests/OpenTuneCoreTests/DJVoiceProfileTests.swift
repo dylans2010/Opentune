@@ -2,35 +2,6 @@ import Foundation
 import Testing
 @testable import OpenTuneCore
 
-// DJVoice profile tests (slice E, 2026-12-03; reconciled to the landed
-// DJVoiceProfile.swift, DJVoiceProfileManager.swift and DJVoiceFeedback.swift
-// the same day).
-//
-// Landed API (verified by reading the sources; see KOKORO-DJ-VOICE-PROGRESS.md
-// for the remaining gaps):
-// - DJVoiceProfile: init requires `name:`; pitch/gain/EQ/compression/reverb
-//   live on the nested `processing: DJVoiceProcessingConfig` (eqLowDb /
-//   eqMidDb / eqHighDb, compressionRatio default 2), NOT as flat profile
-//   fields. `enabledCategories` (not a disabled set) gates commentary.
-//   Unknown voice ids fall back to the default voice; `language` is derived
-//   from the voice. `DJVoiceProfile.default` is builtInPresets[0].
-// - DJVoiceProfileManager is @MainActor, persists to Application Support +
-//   UserDefaults, and its favorites/recents are VOICE ids, not profiles:
-//   `favoriteVoiceIds: Set<String>`, `recentlyUsedVoiceIds: [String]`.
-//   Manager tests below are @MainActor + .serialized because they share
-//   that on-disk store.
-// - DJVoiceFeedback is `DJVoiceFeedback.applying(_:to:)` / `.overlay(for:)`
-//   over DJVoiceFeedbackAction; there is no per-voice rate/gain feedback type.
-// - The "Use Voice Model for DJ" toggle has NO Core constant: it is
-//   @AppStorage("djvoice.useVoiceModel") in the DJ settings views. The
-//   toggle test below pins its OFF default through that key.
-//
-// BLOCKED (missing declaration, referenced by the shipped Core code):
-// DJVoiceEngineKind has no `enum` declaration anywhere in the repo yet, so
-// the Core package does not compile until slice A lands it. The engine test
-// below asserts the brief's three cases (kokoroMLX/kokoroCoreML/appleSpeech)
-// and must be revisited if slice A lands different cases.
-
 @Test func djVoiceProfileDefaultsAreInRangeAndSane() throws {
     let profile = DJVoiceProfile.default
     #expect(profile.name == "OpenTune Default")
@@ -156,9 +127,6 @@ import Testing
     #expect(throws: (any Error).self) {
         try JSONDecoder().decode(DJVoiceProfileStoreDocument.self, from: Data("not json".utf8))
     }
-    // The manager catches that throw and restores built-ins; there is no
-    // injectable store URL, so the manager-level fallback itself has no
-    // direct unit test — it is a Mac-gate/manual check.
 }
 
 @Test func djVoiceBuiltInPresetsAreDistinctAndValid() throws {
@@ -218,8 +186,6 @@ import Testing
         #expect(decoded == category)
     }
     #expect(Set(DJCommentaryCategory.allCases.map(\.rawValue)).count == DJCommentaryCategory.allCases.count)
-    // BLOCKED: DJVoiceEngineKind has no declaration in the repo yet (see the
-    // header). Re-check this once slice A lands it.
     #expect(DJVoiceEngineKind.allCases.count == 3)
     #expect(Set(DJVoiceEngineKind.allCases) == [.kokoroMLX, .kokoroCoreML, .appleSpeech])
 }
@@ -302,8 +268,6 @@ import Testing
     #expect(DJVoiceFeedbackAction.talkLess.title == "Talk less")
     #expect(DJVoiceFeedbackAction.muteDJ.title == "Mute DJ voice")
 }
-
-// MARK: - Manager (shared on-disk store: @MainActor, serialized)
 
 @Suite(.serialized)
 @MainActor
@@ -414,17 +378,10 @@ struct DJVoiceManagerTests {
     }
 
     @Test func djVoiceModelToggleDefaultsOff() throws {
-        // The toggle is @AppStorage("djvoice.useVoiceModel") in the DJ
-        // settings views (default `= false`); there is no Core-level
-        // toggle constant. This pins the OFF default through the key the
-        // views actually read. Dylan's decision (2026-12-03): the model is
-        // an ON-DEMAND download and OPTIONAL — DJ works without it.
         #expect(UserDefaults.standard.bool(forKey: "djvoice.useVoiceModel") == false)
     }
 
     @Test func djVoicePureLogicNeedsNoModelInstalled() throws {
-        // Model-absent behavior: with the toggle OFF and no engine or
-        // download anywhere in scope, the whole pure-logic layer works.
         #expect(UserDefaults.standard.bool(forKey: "djvoice.useVoiceModel") == false)
         #expect(DJVoiceCatalog.entry(for: "zf_xiaobei")?.language == "zh-CN")
         let manager = DJVoiceProfileManager()

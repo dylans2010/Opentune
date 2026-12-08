@@ -51,7 +51,7 @@ interface CachedJwks {
   fetchedAtMs: number;
 }
 
-const JWKS_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+const JWKS_CACHE_TTL_MS = 60 * 60 * 1000;
 const CLOCK_SKEW_SECONDS = 60;
 const jwksCache = new Map<string, CachedJwks>();
 
@@ -147,7 +147,6 @@ async function findSigningKey(domain: string, kid: string): Promise<JwkEntry> {
     return match;
   }
 
-  // Refresh once in case Auth0 rotated signing keys.
   const refreshedKeys = await fetchJwks(domain, true);
   const refreshedMatch = refreshedKeys.find((k) => k.kid === kid && k.kty === "RSA");
   if (!refreshedMatch) {
@@ -267,7 +266,6 @@ function optionalHttpUrl(value: unknown): string | undefined {
       return str;
     }
   } catch {
-    // Ignore malformed URLs from identity provider profile fields.
   }
   return undefined;
 }

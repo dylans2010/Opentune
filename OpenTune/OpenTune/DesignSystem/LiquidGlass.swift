@@ -29,9 +29,7 @@ final class AccentStore: @unchecked Sendable {
     private(set) var preset: AppTheme.AccentPreset
     private(set) var useCustomColor: Bool
     private(set) var customHex: String
-    /// Appearance → Accent Color → Match Songs Color.
     private(set) var matchSongColor: Bool
-    /// The artwork colour of the playing song, resolved by `SongColorAccent`.
     private(set) var songColor: Color?
 
     private static let useCustomKey = "appearance.useCustomAccent"
@@ -110,8 +108,6 @@ final class AccentStore: @unchecked Sendable {
         NotificationCenter.default.post(name: .openTuneAccentChanged, object: nil)
     }
 
-    /// Called by `SongColorAccent` whenever the playing song, and so its
-    /// artwork, changes.
     @MainActor
     func updateSongColor(_ color: Color?) {
         guard songColor != color else { return }
@@ -120,10 +116,6 @@ final class AccentStore: @unchecked Sendable {
         NotificationCenter.default.post(name: .openTuneAccentChanged, object: nil)
     }
 
-    /// The cover's own colour, kept as it is: a white sleeve gives a pale
-    /// accent and a green one gives green. Only a near-black cover is lifted, so
-    /// the tint never disappears into the dark interface; saturation is never
-    /// invented, which is what used to turn white artwork pink.
     private static func accentColor(from color: Color) -> Color {
         var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 1
         guard UIColor(color).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) else {
@@ -170,8 +162,6 @@ final class AccentStore: @unchecked Sendable {
 final class AppearanceStore: @unchecked Sendable {
     static let shared = AppearanceStore()
 
-    /// Persisted preference behind Appearance → Tab Bar → Show Tab Labels.
-    /// Defaults to on; the tab bar itself stays the system one either way.
     static let showTabLabelsKey = "appearance.showTabLabels"
 
     enum ThemeMode: String, CaseIterable, Identifiable, Codable, Sendable {
@@ -925,8 +915,94 @@ actor ArtworkColorExtractor {
         return result
     }
 
-    /// A coverage-weighted surface color preserves dominant dark/neutral areas;
-    /// the vivid palette is reserved for small controls and highlights.
+    func colorPlaylistViewBackdrop(_ coverURLs: [String]) async -> Color? {
+        let urls = Array(coverURLs.prefix(4))
+        guard !urls.isEmpty else { return nil }
+        let key = urls.joined(separator: "|") + "|playlist-backdrop"
+        if let cached = cachedColor(for: key) { return cached }
+        var images: [UIImage] = []
+        await withTaskGroup(of: UIImage?.self) { group in
+            for string in urls {
+                group.addTask {
+                    guard let url = Optional(string).artworkAt(Art.row) else { return nil }
+                    return await ArtworkCache.shared.image(for: url, maxPixelSize: Art.row, priority: .visibleContent)
+                }
+            }
+            for await image in group { if let image { images.append(image) } }
+        }
+        guard !images.isEmpty else { return nil }
+        let color = await Task.detached(priority: .utility) { Self.blendedTint(images) }.value
+        guard let color else { return nil }
+        cache.setObject(color, forKey: key as NSString)
+        return Color(uiColor: color)
+    }
+
+    func playlistCoverColor(fileURL: URL) async -> Color? {
+        let key = fileURL.path + "|\((try? fileURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate?.timeIntervalSince1970) ?? 0)|playlist-cover"
+        if let cached = cachedColor(for: key) { return cached }
+        let color = await Task.detached(priority: .utility) { () -> UIColor? in
+            guard let image = UIImage(contentsOfFile: fileURL.path) else { return nil }
+            return Self.blendedTint([image])
+        }.value
+        guard let color else { return nil }
+        cache.setObject(color, forKey: key as NSString)
+        return Color(uiColor: color)
+    }
+
+    nonisolated static func blendedTint(_ images: [UIImage]) -> UIColor? {
+        let bins = 18
+        var weight = [CGFloat](repeating: 0, count: bins)
+        var red = [CGFloat](repeating: 0, count: bins)
+        var green = [CGFloat](repeating: 0, count: bins)
+        var blue = [CGFloat](repeating: 0, count: bins)
+        var meanR: CGFloat = 0, meanG: CGFloat = 0, meanB: CGFloat = 0, meanCount: CGFloat = 0
+        var vivid: CGFloat = 0
+        for image in images {
+            let pixels = sampledRGBPixels(from: image)
+            guard !pixels.isEmpty else { continue }
+            var imageWeights: [(bin: Int, w: CGFloat, r: CGFloat, g: CGFloat, b: CGFloat)] = []
+            var imageTotal: CGFloat = 0
+            for pixel in pixels {
+                meanR += pixel.r; meanG += pixel.g; meanB += pixel.b; meanCount += 1
+                let color = UIColor(red: pixel.r, green: pixel.g, blue: pixel.b, alpha: 1)
+                var h: CGFloat = 0, sat: CGFloat = 0, bri: CGFloat = 0, a: CGFloat = 0
+                guard color.getHue(&h, saturation: &sat, brightness: &bri, alpha: &a), bri > 0.1, bri < 0.98, sat > 0.12 else { continue }
+                let w = sat * sat * (0.4 + bri)
+                imageWeights.append((min(bins - 1, Int(h * CGFloat(bins))), w, pixel.r, pixel.g, pixel.b))
+                imageTotal += w
+            }
+            guard imageTotal > 0 else { continue }
+            vivid += min(1, imageTotal / CGFloat(pixels.count) * 4)
+            for item in imageWeights {
+                let share = item.w / imageTotal
+                weight[item.bin] += share
+                red[item.bin] += item.r * share
+                green[item.bin] += item.g * share
+                blue[item.bin] += item.b * share
+            }
+        }
+        guard meanCount > 0 else { return nil }
+        let neutral = UIColor(red: meanR / meanCount, green: meanG / meanCount, blue: meanB / meanCount, alpha: 1)
+        guard vivid / CGFloat(max(images.count, 1)) > 0.08 else { return neutral }
+        var best = 0
+        var bestScore: CGFloat = -1
+        for index in 0..<bins {
+            let score = weight[index] + 0.5 * (weight[(index + bins - 1) % bins] + weight[(index + 1) % bins])
+            if score > bestScore { bestScore = score; best = index }
+        }
+        var w: CGFloat = 0, r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
+        for offset in -1...1 {
+            let index = (best + offset + bins) % bins
+            let factor: CGFloat = offset == 0 ? 1 : 0.5
+            w += weight[index] * factor
+            r += red[index] * factor
+            g += green[index] * factor
+            b += blue[index] * factor
+        }
+        guard w > 0 else { return neutral }
+        return UIColor(red: r / w, green: g / w, blue: b / w, alpha: 1)
+    }
+
     func surfaceColor(forArtwork urlString: String?) async -> Color? {
         guard let url = urlString.artworkAt(Art.row) else { return nil }
         let key = url.absoluteString + "|player-surface"
@@ -958,10 +1034,6 @@ actor ArtworkColorExtractor {
         return color
     }
 
-    /// Secondary/complementary palette color for the same artwork, cached and
-    /// persisted under the same key with a "|secondary" suffix, so it shares
-    /// the dominant color's in-memory and `ArtworkCache` persistence. Returns
-    /// nil when no color distinct enough from the dominant color exists.
     func secondaryColor(forArtwork urlString: String?) async -> Color? {
         guard let url = urlString.artworkAt(Art.row) else { return nil }
         let cacheKey = url.absoluteString + "|secondary"
@@ -1072,8 +1144,6 @@ actor ArtworkColorExtractor {
         return UIColor(red: rSum / count, green: gSum / count, blue: bSum / count, alpha: 1.0)
     }
 
-    /// Downsamples to 24x24 and returns the opaque RGB pixels. Shared by the
-    /// dominant and secondary palette extraction so both score the same data.
     private nonisolated static func sampledRGBPixels(from image: UIImage) -> [(r: CGFloat, g: CGFloat, b: CGFloat)] {
         guard let cgImage = image.cgImage else { return [] }
 

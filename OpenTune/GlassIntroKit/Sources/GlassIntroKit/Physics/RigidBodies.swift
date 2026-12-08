@@ -1,32 +1,16 @@
-//===--- RigidBodies.swift - GlassIntroKit ----------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import CoreGraphics
 import simd
 
-/// A small 2D rigid-body solver for the welcome's physics page, after the
-/// method of Box2D: convex polygons collide by separating axes with
-/// clipped contact points, and contacts are solved with sequential
-/// impulses, Coulomb friction, and restitution. A rounded tile is the
-/// polygon that follows its corner arcs, so it rests and rolls on the
-/// outline that is drawn.
-///
-/// Units are points and seconds, with y pointing down.
 nonisolated struct RigidBodies: Sendable {
     struct Body: Sendable {
         var position: SIMD2<Double>
         var angle: Double
         var velocity: SIMD2<Double> = .zero
         var angularVelocity: Double = 0
-        /// The outline about the body's center, unturned, in order around it.
         let vertices: [SIMD2<Double>]
         let inverseMass: Double
         let inverseInertia: Double
@@ -51,16 +35,12 @@ nonisolated struct RigidBodies: Sendable {
                 inverseMass = 0
                 inverseInertia = 0
             } else {
-                // Density chosen so a node weighs about one unit per square
-                // point; only the ratios matter.
                 let mass = size.x * size.y
                 inverseMass = 1 / mass
                 inverseInertia = 12 / (mass * (size.x * size.x + size.y * size.y))
             }
         }
 
-        /// A rectangle with each corner's quarter circle followed in four
-        /// segments.
         private static func outline(size: SIMD2<Double>, radius: Double) -> [SIMD2<Double>] {
             let half = size / 2
             let r = min(max(radius, 0), min(half.x, half.y))
@@ -91,12 +71,10 @@ nonisolated struct RigidBodies: Sendable {
         }
     }
 
-    /// An impact worth showing: where, when, and how hard.
     struct Impact: Sendable {
         let time: Double
         let point: SIMD2<Double>
         let normal: SIMD2<Double>
-        /// 0 for a touch, 1 for a hard landing.
         let strength: Double
     }
 
@@ -113,9 +91,6 @@ nonisolated struct RigidBodies: Sendable {
 
     var bodies: [Body]
     let gravity: SIMD2<Double>
-    /// What a rounded tile loses rolling and moving through air, each a
-    /// fraction a second; without it a tile with big corners rolls on like
-    /// a wheel.
     var angularDamping = 2.5
     var linearDamping = 0.15
     private(set) var time = 0.0
@@ -163,8 +138,6 @@ nonisolated struct RigidBodies: Sendable {
         time += dt
     }
 
-    // MARK: Solving
-
     private mutating func prepare(_ arbiter: inout (a: Int, b: Int, contacts: [Contact]), dt: Double) {
         let a = bodies[arbiter.a]
         let b = bodies[arbiter.b]
@@ -187,9 +160,7 @@ nonisolated struct RigidBodies: Sendable {
             contact.tangentMass = 1 / (a.inverseMass + b.inverseMass
                 + a.inverseInertia * (simd_dot(r1, r1) - rt1 * rt1)
                 + b.inverseInertia * (simd_dot(r2, r2) - rt2 * rt2))
-            // Push apart what overlaps beyond a small slop.
             contact.bias = -0.2 / dt * min(0, contact.separation + 0.4)
-            // Bounce back what arrives fast enough.
             let approach = simd_dot(Self.relativeVelocity(a, b, r1, r2), n)
             if approach < -80 {
                 contact.bias = max(contact.bias, -restitution * approach)
@@ -200,7 +171,6 @@ nonisolated struct RigidBodies: Sendable {
             }
             arbiter.contacts[index] = contact
         }
-        // Remember hard arrivals, once per pair while they settle.
         if hardest > 160, let contact = hardestContact {
             let key = arbiter.a * 64 + arbiter.b
             if time - (lastImpact[key] ?? -1) > 0.18 {
@@ -266,10 +236,6 @@ nonisolated struct RigidBodies: Sendable {
         a.x * b.y - a.y * b.x
     }
 
-    // MARK: Collision
-
-    /// Contacts between two convex polygons, the normal pointing from `a`
-    /// to `b`.
     private static func collide(_ a: Body, _ b: Body) -> [Contact] {
         let polygonA = Polygon(a.worldVertices())
         let polygonB = Polygon(b.worldVertices())
@@ -282,8 +248,6 @@ nonisolated struct RigidBodies: Sendable {
             return []
         }
 
-        // The reference face is the one that separates best, preferring
-        // `a`'s so the choice does not flicker between nearly equal faces.
         let flip = separationB > separationA + 0.05
         let reference = flip ? polygonB : polygonA
         let incident = flip ? polygonA : polygonB
@@ -294,8 +258,6 @@ nonisolated struct RigidBodies: Sendable {
         let tangent = simd_normalize(v2 - v1)
         let normal = reference.normals[edge]
 
-        // The incident edge: the one facing most against the reference
-        // normal.
         var incidentEdge = 0
         var lowest = Double.infinity
         for index in incident.normals.indices {
@@ -325,7 +287,6 @@ nonisolated struct RigidBodies: Sendable {
             let separation = simd_dot(normal, point) - front
             if separation <= 0 {
                 contacts.append(Contact(
-                    // Halfway between the two surfaces.
                     position: point - normal * (separation / 2),
                     normal: flip ? -normal : normal,
                     separation: separation
@@ -337,8 +298,6 @@ nonisolated struct RigidBodies: Sendable {
 
     private struct Polygon {
         let vertices: [SIMD2<Double>]
-        /// Each edge's outward normal, edge `i` running from vertex `i` to
-        /// the next.
         let normals: [SIMD2<Double>]
 
         init(_ vertices: [SIMD2<Double>]) {
@@ -355,7 +314,6 @@ nonisolated struct RigidBodies: Sendable {
         }
     }
 
-    /// The edge of `a` along which `b` lies furthest out, and how far.
     private static func maxSeparation(_ a: Polygon, _ b: Polygon) -> (Int, Double) {
         var best = 0
         var bestSeparation = -Double.infinity

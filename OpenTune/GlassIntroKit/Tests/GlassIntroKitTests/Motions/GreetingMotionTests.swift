@@ -1,13 +1,6 @@
-//===--- GreetingMotionTests.swift - GlassIntroKit --------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 import Testing
@@ -76,7 +69,6 @@ import Testing
         let layout = HelloLayout.resting(in: context.canvas)
         #expect(abs(bounds.midX - layout.restingFrame.midX) < layout.restingFrame.width * 0.1)
         #expect(abs(bounds.midY - layout.restingFrame.midY) < layout.restingFrame.height * 0.2)
-        // Later frames, while another picture gathers it, stay the same.
         let later = motion.frame(at: motion.settleTime + 2, interaction: IntroInteraction())
         #expect(later.glass.first?.path.boundingRect == bounds)
         if case .word = motion.handoff(at: motion.settleTime, interaction: IntroInteraction()) {} else {

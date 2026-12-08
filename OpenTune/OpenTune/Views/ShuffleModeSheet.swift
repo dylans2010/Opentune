@@ -1,8 +1,6 @@
 import OpenTuneCore
 import SwiftUI
 
-/// The shuffle-mode selector. Deliberately small: advanced choices live in
-/// Settings, so this sheet stays a one-tap decision.
 struct ShuffleModeSheet: View {
     @ObservedObject private var presenter = ShuffleModePresenter.shared
     @Environment(\.dismiss) private var dismiss

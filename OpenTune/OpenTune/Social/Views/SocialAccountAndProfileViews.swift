@@ -3,8 +3,6 @@ import OpenSocialKit
 import OpenTuneCore
 import SwiftUI
 
-// MARK: - Account & Auth View
-
 struct SocialAccountView: View {
     @EnvironmentObject private var socialCenter: SocialCenter
     @EnvironmentObject private var authManager: OpenAuthManager
@@ -242,8 +240,6 @@ struct SocialAccountView: View {
                 }
                 statusMessage = "Profile updated."
             } catch {
-                // The edit is already persisted locally: report the sync state
-                // instead of an error, and never restore the previous values.
                 if ecosystem.profileService.hasPendingLocalEdit {
                     statusMessage = "Saved on this device. We'll sync it when the connection is back."
                 } else {
@@ -274,8 +270,6 @@ struct SocialAccountView: View {
         }
     }
 }
-
-// MARK: - Public / Friend Profile Viewer
 
 struct SocialProfileView: View {
     @EnvironmentObject private var socialCenter: SocialCenter

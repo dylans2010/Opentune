@@ -2,20 +2,12 @@ import Accelerate
 import AVFoundation
 import Synchronization
 
-/// The part of the engine the audio thread runs: a fixed table of voices, each
-/// a finished buffer with the moment it starts, mixed into the output.
-///
-/// The render path takes no locks, allocates nothing and logs nothing. A slot
-/// is handed between the threads through its atomic `state`: the main thread
-/// fills a free slot and arms it; from then on only the render thread touches
-/// it, until it marks the slot finished and the main thread takes it back.
 final class SonicRenderCore: @unchecked Sendable {
     private struct Slot: ~Copyable {
         let state = Atomic<UInt8>(SonicRenderCore.free)
         var left: UnsafePointer<Float>?
         var right: UnsafePointer<Float>?
         var frames = 0
-        /// The next frame to play; negative until the voice has started.
         var position = -1
         var startHostTime: UInt64 = 0
         var delayFrames = 0
@@ -30,16 +22,12 @@ final class SonicRenderCore: @unchecked Sendable {
     private static let finished: UInt8 = 2
 
     static let capacity = 32
-    /// A voice that joins part-way through is brought up over this many frames.
     private static let rampFrames: Float = 480
 
     private let slots: UnsafeMutablePointer<Slot>
     private let sampleRate: Double
     private let secondsPerHostTick: Double
-    /// Whether start times come from the render timestamp's host time. Offline
-    /// rendering has no host clock and counts frames instead.
     private let usesHostTime: Bool
-    /// Voices of this generation or older are faded out and dropped.
     let fadeGeneration = Atomic<UInt32>(0)
     let fadeFrames = Atomic<UInt32>(4800)
 
@@ -58,10 +46,6 @@ final class SonicRenderCore: @unchecked Sendable {
         slots.deallocate()
     }
 
-    // MARK: Main thread
-
-    /// Arms a free slot with `storage`, which the caller keeps alive until the
-    /// slot is reclaimed. Returns the slot, or `nil` if every slot is in use.
     func arm(_ storage: SonicPCMStorage, startHostTime: UInt64, delayFrames: Int, gain: Float, generation: UInt32) -> Int? {
         for index in 0..<Self.capacity where slots[index].state.load(ordering: .acquiring) == Self.free {
             slots[index].left = UnsafePointer(storage.left)
@@ -80,7 +64,6 @@ final class SonicRenderCore: @unchecked Sendable {
         return nil
     }
 
-    /// Takes back every slot the render thread has finished with.
     func reclaim(_ release: (Int) -> Void) {
         for index in 0..<Self.capacity where slots[index].state.load(ordering: .acquiring) == Self.finished {
             slots[index].left = nil
@@ -90,7 +73,6 @@ final class SonicRenderCore: @unchecked Sendable {
         }
     }
 
-    /// Frees every slot. Only while nothing is rendering.
     func reset() {
         for index in 0..<Self.capacity {
             slots[index].left = nil
@@ -103,10 +85,6 @@ final class SonicRenderCore: @unchecked Sendable {
         (0..<Self.capacity).count { slots[$0].state.load(ordering: .relaxed) == Self.armed }
     }
 
-    // MARK: Render thread
-
-    /// Mixes every armed voice into `left` and `right`. Returns whether the
-    /// output is silent.
     func render(
         hostTime: UInt64,
         hostTimeValid: Bool,
@@ -139,8 +117,6 @@ final class SonicRenderCore: @unchecked Sendable {
                         if offset >= frameCount { continue }
                         slots[index].position = 0
                     } else {
-                        // Late: join where the sound would be by now, so it
-                        // stays in step with what it accompanies.
                         let late = Int(Double(hostTime - start) * secondsPerHostTick * sampleRate)
                         slots[index].position = late
                         if late > 64 { slots[index].rampIn = 0 }
@@ -187,8 +163,6 @@ final class SonicRenderCore: @unchecked Sendable {
         }
 
         guard !silent else { return true }
-        // Overlapping voices are mastered to leave headroom; this only acts
-        // if they still add up past the knee.
         var peakLeft: Float = 0
         var peakRight: Float = 0
         vDSP_maxmgv(left, 1, &peakLeft, vDSP_Length(frameCount))
@@ -203,11 +177,6 @@ final class SonicRenderCore: @unchecked Sendable {
     }
 }
 
-/// Plays finished buffers at exact moments on the audio clock.
-///
-/// One `AVAudioSourceNode` feeds the engine's main mixer. The engine is built
-/// when the first sound is scheduled and released by `shutdown()`; nothing of
-/// the app's music pipeline is involved.
 @MainActor
 public final class SonicEngine {
     public let sampleRate: Double
@@ -225,8 +194,6 @@ public final class SonicEngine {
         self.init(sampleRate: sampleRate, manualRendering: false)
     }
 
-    /// With `manualRendering` the engine renders into memory instead of to the
-    /// hardware, and start times count frames from the first render.
     init(sampleRate: Double, manualRendering: Bool, synchronizer: AnimationSynchronizer = AnimationSynchronizer()) {
         self.sampleRate = sampleRate
         self.synchronizer = synchronizer
@@ -240,7 +207,6 @@ public final class SonicEngine {
 
     public var isRunning: Bool { engine?.isRunning ?? false }
 
-    /// How long after a sample is rendered it is heard: larger over Bluetooth.
     public var outputLatency: TimeInterval {
         guard let engine, !isManualRendering else { return 0 }
         return engine.outputNode.presentationLatency
@@ -251,15 +217,12 @@ public final class SonicEngine {
         return core.activeCount > 0
     }
 
-    /// Builds the engine if needed and starts it.
     public func start() throws {
         if let engine, engine.isRunning { return }
         let engine = try self.engine ?? buildEngine()
         try engine.start()
     }
 
-    /// Plays `storage` starting at `hostTime` on the audio clock. A time
-    /// already past joins the sound part-way through rather than delaying it.
     @discardableResult
     public func schedule(_ storage: SonicPCMStorage, atHostTime hostTime: UInt64, gain: Float = 1) -> Bool {
         guard storage.sampleRate == sampleRate, storage.frameCount > 0 else { return false }
@@ -277,22 +240,18 @@ public final class SonicEngine {
         return true
     }
 
-    /// Fades out everything scheduled so far, started or not. Sounds scheduled
-    /// afterwards are unaffected.
     public func fadeOut(over duration: TimeInterval) {
         core.fadeFrames.store(UInt32(max(duration * sampleRate, 1)), ordering: .relaxed)
         core.fadeGeneration.store(generation, ordering: .relaxed)
         generation &+= 1
     }
 
-    /// Stops rendering at once and drops every voice. The engine stays built.
     public func stop() {
         engine?.stop()
         core.reset()
         retained = [SonicPCMStorage?](repeating: nil, count: SonicRenderCore.capacity)
     }
 
-    /// Stops and releases the engine and everything it holds.
     public func shutdown() {
         stop()
         if let configurationObserver {
@@ -306,7 +265,6 @@ public final class SonicEngine {
         engine = nil
     }
 
-    /// Renders the next `frameCount` frames into memory. Manual rendering only.
     func renderOffline(frameCount: Int) throws -> SonicBuffer {
         guard isManualRendering else { throw SonicEngineError.notManualRendering }
         try start()
@@ -336,7 +294,6 @@ public final class SonicEngine {
         }
         let node = Self.makeSourceNode(core: core, format: format)
         engine.attach(node)
-        // The mixer converts if the hardware runs at another rate.
         engine.connect(node, to: engine.mainMixerNode, format: format)
         engine.prepare()
         configurationObserver = NotificationCenter.default.addObserver(
@@ -353,8 +310,6 @@ public final class SonicEngine {
         return engine
     }
 
-    /// A route or format change stops the engine. Voices keep their start
-    /// times, so restarting picks each of them up where it should be by now.
     private func handleConfigurationChange() {
         guard let engine, !engine.isRunning, hasActiveVoices else { return }
         try? engine.start()
@@ -364,8 +319,6 @@ public final class SonicEngine {
         core.reclaim { retained[$0] = nil }
     }
 
-    /// Built outside the main actor: the block runs on the audio thread, and a
-    /// closure formed in main-actor code would trap there.
     private nonisolated static func makeSourceNode(core: SonicRenderCore, format: AVAudioFormat) -> AVAudioSourceNode {
         AVAudioSourceNode(format: format) { isSilence, timestamp, frameCount, audioBufferList in
             let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)

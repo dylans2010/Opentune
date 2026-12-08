@@ -1,7 +1,6 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
-/// One selectable playback device, built only from registered and live data.
 public struct PlaybackDeviceOption: Identifiable, Hashable, Sendable {
     public var id: DeviceID
     public var name: String
@@ -30,8 +29,6 @@ public struct PlaybackDeviceOption: Identifiable, Hashable, Sendable {
     }
 }
 
-/// Builds device options from the account's registered devices and live
-/// playback snapshots. No synthetic or hardcoded devices are ever listed.
 public enum PlaybackDeviceOptions {
     public static func make(
         devices: [RegisteredDevice],
@@ -66,7 +63,6 @@ public enum PlaybackDeviceOptions {
     }
 }
 
-/// Compact native destination picker for Now Playing.
 public struct PlaybackDevicePicker: View {
     public let options: [PlaybackDeviceOption]
     public let onSelect: @Sendable (DeviceID) -> Void

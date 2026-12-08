@@ -63,7 +63,6 @@ public enum LyricsTranslationPriority: Int, Sendable, CaseIterable {
     case other = 7
 }
 
-/// Observable state of library-wide translation preparation for one song.
 public enum TranslationPreparationState: String, Sendable {
     case translated
     case queued
@@ -75,7 +74,6 @@ public enum TranslationPreparationState: String, Sendable {
     case notPrepared
 }
 
-/// Point-in-time progress of library-wide translation preparation.
 public struct TranslationPreparationSnapshot: Sendable, Equatable {
     public var pending: Int
     public var active: Int
@@ -122,9 +120,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
     public static let providerRevision = 1
     static let cacheFormatVersion = 1
 
-    /// Every provider identifier a stored translation may legitimately carry.
-    /// Entries written by either engine must read back; restricting reads to
-    /// one provider silently orphaned every Foundation Models result.
     private static let supportedProviders: Set<String> = [providerIdentifier, modelProviderIdentifier]
 
     public var translationMode: LyricsTranslationMode {
@@ -210,15 +205,13 @@ public final class LyricsTranslationManager: @unchecked Sendable {
     private var activeCount = 0
     private var sequence = 0
 
-    // Library-wide preparation state. `backlog` is the persistent, prioritized
-    // work list behind the 50-entry pending queue: jobs sit here until a slot
-    // frees up, survive restarts (persisted to disk), and resume on launch.
     private var backlog: [PersistedPreparationJob] = []
     private var failedJobs: [JobKey: FailedRecord] = [:]
     private var completedThisSession = 0
     private var lastPreparationRun: Date?
     private var isFeedingBacklog = false
     private var isBacklogFeedPaused = false
+    private var userInitiatedRunActive = false
     private var idleContinuations: [CheckedContinuation<Void, Never>] = []
     private var diskIndex: [JobKey: TranslationIndexEntry] = [:]
     private var defaultsObserver: NSObjectProtocol?
@@ -230,19 +223,10 @@ public final class LyricsTranslationManager: @unchecked Sendable {
     private static let backlogFileName = "translation-preparation-jobs.json"
     private static let indexFileName = "translation-index.json"
 
-    /// How many translations run at once. Both engines are on-device and
-    /// CPU/Neural Engine bound, so several parallel jobs fill the pipeline
-    /// without thrashing; the old value of 2 left most of the device idle and
-    /// made a large library crawl.
     public static let defaultConcurrency = 20
 
-    /// How many backlog jobs have their lyrics fetched and validated at once.
-    /// Resolving lyrics is I/O bound and used to run strictly one job at a
-    /// time, which throttled the whole library far below the translation
-    /// concurrency the device was capable of.
     private static let preparationPrefetchWidth = 24
 
-    /// The in-memory queue cap. Preparation tops it up in batches.
     private static let pendingQueueLimit = 120
 
     private struct TranslationIndexEntry: Codable, Sendable {
@@ -262,20 +246,9 @@ public final class LyricsTranslationManager: @unchecked Sendable {
     private struct FailedRecord: Sendable {
         var reason: PreparationFailureReason
         var date: Date
+        var sourceLanguage: String? = nil
     }
 
-    /// One unfinished library-preparation job, persisted so it resumes after
-    /// a restart instead of being forgotten. Carries the song identity only —
-    /// lyrics are re-fetched (and re-validated) when the job runs, so a stale
-    /// job can never translate lyrics that have since changed.
-    ///
-    /// A job stays in this list until its translation is actually stored
-    /// (or it terminates for a reason that will not change: no lyrics, same
-    /// language, a language pair with no on-device assets). `state` records
-    /// whether the job has been handed to the in-memory queue yet, so a job
-    /// that was being worked on when the app was killed, the device shut down
-    /// or the listener pressed "Cancel translations" is retried rather than
-    /// lost — the waiting count a user sees is exactly the work left to do.
     private struct PersistedPreparationJob: Codable, Sendable {
         enum State: String, Codable, Sendable {
             case queued
@@ -312,8 +285,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             self.state = state
         }
 
-        /// Jobs written by an older build have no `state`; they were all
-        /// unfinished work, so they come back as `.queued`.
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             videoId = try c.decode(String.self, forKey: .videoId)
@@ -355,12 +326,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         self.languageDetector = languageDetector ?? Self.makeDefaultDetector()
         self.userDefaults = userDefaults
         self.maxConcurrentTranslations = max(1, maxConcurrentTranslations)
-        // Resume unfinished library preparation from the previous run. A job
-        // that was mid-translation when the app was killed, the device shut
-        // down or the run was cancelled was persisted as `.running`; it is
-        // still unfinished work, so it goes back to the front of the queue
-        // instead of being dropped — the remaining count survives an
-        // interruption.
         var resumed = loadPersistedBacklog()
         var resetInterrupted = false
         for index in resumed.indices where resumed[index].state != .queued {
@@ -373,10 +338,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         if resetInterrupted { persistBacklog() }
         self.lastKnownTargetLanguage = userDefaults.string(forKey: Self.preferredTargetLanguageDefaultsKey) ?? ""
         self.lastKnownEngine = userDefaults.string(forKey: Self.translationEngineDefaultsKey) ?? ""
-        // Settings and the lyrics menu write these keys through @AppStorage,
-        // bypassing this type's property setters, so watch UserDefaults
-        // directly: an engine change invalidates cached availability, and a
-        // target-language change re-targets pending preparation work.
         self.defaultsObserver = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: userDefaults, queue: nil
         ) { [weak self] _ in
@@ -431,11 +392,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         return await task.value
     }
 
-    /// The listener asked for this translation by hand. It starts
-    /// immediately on the caller's task: it does not wait in the preparation
-    /// queue, does not yield to background-work policy, and does not depend
-    /// on automatic translation being switched on. Observers are always
-    /// notified, so the lyrics view picks up the result (or its absence).
     public func translateNow(_ lyrics: Lyrics, for song: Song, target: Locale.Language? = nil) async -> TranslatedLyrics? {
         let target = target ?? effectiveTargetLanguage()
         var result = await cachedTranslation(for: song, target: target)
@@ -479,10 +435,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         case full
     }
 
-    /// Lock-guarded core of the pending queue. Returns `.duplicate` when the
-    /// job is already queued or running and `.full` when the 50-entry pending
-    /// cap is reached, so callers with a persistent backlog can keep the job
-    /// instead of silently dropping it.
     private func enqueue(
         song: Song,
         lyrics: Lyrics,
@@ -504,19 +456,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         }
     }
 
-    // MARK: - Library-wide translation preparation
-
-    /// Prepares translations for a prioritized, already-deduplicated-by-tier
-    /// inventory of the library: currently playing, upcoming queue, frequently
-    /// played, Liked, recently played, downloaded, recently added, then the
-    /// rest. For each song: a valid cached translation is kept as-is, a song
-    /// whose lyrics are already in the target language is skipped, and
-    /// anything missing is added to the persistent backlog, which feeds the
-    /// bounded pending queue progressively as slots free up. Playback always
-    /// has priority: non-now-playing work only runs while
-    /// `shouldAllowHeavyBackgroundAI()` allows it, and unfinished jobs persist
-    /// across restarts. Nothing is ever re-translated while its lyrics hash
-    /// still matches, and no lyrics or translations are fabricated.
     public func prepareLibrary(
         _ tiers: [(priority: LyricsTranslationPriority, songs: [Song])],
         target: Locale.Language? = nil
@@ -530,12 +469,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         )
     }
 
-    /// Enqueues and translates ALL songs in the provided library tiers that
-    /// do not yet have a valid cached translation for the target language.
-    /// Intended for explicit user-initiated library preparation from Lyrics
-    /// settings: bypasses the 2,000-entry startup cap, clears prior transient
-    /// failures so they are retried, and runs immediately without waiting on
-    /// background-AI throttling.
     public func translateAllLibraryLyrics(
         _ tiers: [(priority: LyricsTranslationPriority, songs: [Song])],
         target: Locale.Language? = nil
@@ -546,6 +479,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             failedJobs = failedJobs.filter { key, record in
                 key.target != targetCode || record.reason == .assetsUnavailable
             }
+            userInitiatedRunActive = true
         }
         await prepareLibrary(
             tiers,
@@ -554,10 +488,40 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             bypassAutomaticCheck: true,
             userInitiated: true
         )
+        await waitUntilIdle()
+        lock.withLock { userInitiatedRunActive = false }
+        postPreparationChange()
     }
 
-    /// Resumes any persisted library preparation backlog whenever the app
-    /// becomes active and iOS permits execution.
+    public func translatedSongIds(target: Locale.Language) -> Set<String> {
+        let code = target.minimalIdentifier
+        let ttl = CachePolicy.translation.ttl
+        return lock.withLock {
+            Set(diskIndex.values.lazy
+                .filter { $0.target == code && Date().timeIntervalSince($0.cachedAt) <= ttl }
+                .map(\.recordingId))
+        }
+    }
+
+    public func languagesNeedingDownload(target: Locale.Language) -> [Locale.Language] {
+        let code = target.minimalIdentifier
+        let sources = lock.withLock {
+            Set(failedJobs.compactMap { key, record in
+                key.target == code && record.reason == .assetsUnavailable ? record.sourceLanguage : nil
+            })
+        }
+        return sources.sorted().map { Locale.Language(identifier: $0) }
+    }
+
+    public func retryMissingLanguageJobs(target: Locale.Language) {
+        let code = target.minimalIdentifier
+        lock.withLock {
+            failedJobs = failedJobs.filter { key, record in key.target != code || record.reason != .assetsUnavailable }
+            availabilityCache.removeAll()
+        }
+        postPreparationChange()
+    }
+
     public func resumePendingPreparationIfNeeded() {
         let hasBacklog = lock.withLock {
             isBacklogFeedPaused = false
@@ -569,9 +533,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         }
     }
 
-    /// Runs library translation inside a `BGProcessingTask`, preparing any
-    /// remaining library songs and suspending until the batch completes or the
-    /// task is cancelled/expired.
     public func runBackgroundLibraryTranslation(
         _ tiers: [(priority: LyricsTranslationPriority, songs: [Song])],
         target: Locale.Language? = nil
@@ -601,7 +562,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         let resolvedTarget = target ?? effectiveTargetLanguage()
         let targetCode = resolvedTarget.minimalIdentifier
         lock.withLock { isBacklogFeedPaused = false }
-        // Highest priority wins: the first tier that names a song owns it.
         var seen = Set<String>()
         let (knownKeys, recentFailures) = lock.withLock { () -> (Set<JobKey>, [JobKey: FailedRecord]) in
             var keys = Set(pending.map(\.key))
@@ -620,13 +580,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
                    Date().timeIntervalSince(failed.date) < Self.failedRetryInterval {
                     continue
                 }
-                // Cheap check only, and only for songs the index already
-                // knows: no index entry means there is definitely nothing to
-                // reuse, so the job goes straight into the work list. Calling
-                // the validating lookup for every song cost two file reads per
-                // song on a cold run and dominated the whole preparation.
-                // The job itself fetches and re-validates before translating,
-                // so nothing is re-translated while its hash still matches.
                 let indexed = lock.withLock { diskIndex[key] }
                 if let indexed, Date().timeIntervalSince(indexed.cachedAt) <= CachePolicy.translation.ttl,
                    await cachedTranslationAgainstCachedLyrics(for: song, target: resolvedTarget) != nil {
@@ -660,14 +613,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         await feedQueueFromBacklog(userInitiated: userInitiated)
     }
 
-    /// Event hook for the moments a song enters the library: a new song is
-    /// added, an Open Share import lands, a playlist is generated, a download
-    /// finishes, or lyrics are imported/corrected by hand. Call sites live
-    /// outside this file (Library, OpenShareCenter, DownloadManager,
-    /// LyricsPane); this is the single entry point they share so preparation
-    /// stays deduplicated and persistent. The job validates the cache and the
-    /// lyrics hash before translating, so re-importing unchanged lyrics is a
-    /// no-op.
     public func enqueuePreparation(
         for songs: [Song],
         priority: LyricsTranslationPriority,
@@ -676,10 +621,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         await prepareLibrary([(priority: priority, songs: songs)], target: target)
     }
 
-    /// A completed download is an explicit request to have its lyrics ready
-    /// offline, even when general background translation is disabled. The
-    /// downloaded priority still respects the normal background-AI gate for
-    /// other queued work.
     public func enqueueDownloadedPreparation(for song: Song, target: Locale.Language? = nil) async {
         await prepareLibrary(
             [(priority: .downloaded, songs: [song])],
@@ -690,10 +631,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         )
     }
 
-    /// Resumes unfinished preparation work after a restart, a target-language
-    /// change, or a period where heavy background AI was not allowed. Jobs
-    /// that already have a valid cached translation, or whose lyrics are
-    /// already in the target language, are dropped without translating.
     public func resumePersistedJobs() async {
         guard isAutomaticTranslationEnabled else { return }
         lock.withLock { isBacklogFeedPaused = false }
@@ -773,10 +710,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
 
     public func preparationSnapshot() -> TranslationPreparationSnapshot {
         lock.withLock {
-            // Waiting means work that has not started yet: backlog jobs still
-            // marked `.queued` plus the jobs sitting in the in-memory queue.
-            // Running jobs stay in the backlog for crash safety, so they are
-            // counted once, through `pending`, and shown as "Translating now".
             let waiting = backlog.reduce(0) { total, job in
                 total + (job.state == .queued ? 1 : 0)
             }
@@ -792,21 +725,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         }
     }
 
-    /// Moves persistent backlog jobs into the bounded pending queue while
-    /// there is room. Each job fetches (or reuses cached) lyrics first, drops
-    /// out when the lyrics are already in the target language, and only then
-    /// hands off to the pending queue — so a job whose translation is already
-    /// valid never translates again.
-    ///
-    /// Jobs are prepared in small concurrent batches: resolving lyrics is
-    /// I/O bound (a network fetch for songs whose lyrics aren't cached yet),
-    /// so preparing them one at a time throttled the library far below the
-    /// translation concurrency the device can sustain.
-    ///
-    /// A job is marked `.running` and persisted *before* it enters the
-    /// in-memory queue, and is only removed once its translation is stored (or
-    /// it terminates for good). An interruption therefore costs nothing: the
-    /// next launch resumes exactly the jobs that were not finished.
     private func feedQueueFromBacklog(userInitiated: Bool = false) async {
         let feedGeneration = lock.withLock { () -> Int? in
             if isFeedingBacklog || isBacklogFeedPaused { return nil }
@@ -839,11 +757,8 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             guard !batch.isEmpty else { return }
             persistBacklog()
 
-            // Heavy background AI stays gated for ordinary library work, but a
-            // song the listener just downloaded or just started playing is
-            // user-initiated work and runs now.
             let mayRunBackgroundWork: Bool
-            if userInitiated {
+            if userInitiated || lock.withLock({ userInitiatedRunActive }) {
                 mayRunBackgroundWork = true
             } else {
                 mayRunBackgroundWork = await BackgroundWorkCoordinator.shared.shouldAllowHeavyBackgroundAI()
@@ -866,6 +781,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             }
 
             var stoppedForRoom = false
+            var deferredByPolicy = 0
             for job in batch {
                 let key = JobKey(recordingId: job.videoId, target: job.target)
                 guard isCurrentFeedGeneration(feedGeneration) else {
@@ -876,6 +792,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
                 let jobPriority = LyricsTranslationPriority(rawValue: job.priority) ?? .recent
                 if !mayRunBackgroundWork && !urgentPriorities.contains(jobPriority) {
                     requeueBacklogJob(key)
+                    deferredByPolicy += 1
                     continue
                 }
                 let priority = LyricsTranslationPriority(rawValue: job.priority) ?? .recent
@@ -904,12 +821,8 @@ public final class LyricsTranslationManager: @unchecked Sendable {
                 }
                 switch enqueue(song: song, lyrics: lyrics, target: target, priority: priority) {
                 case .enqueued:
-                    // Stays in the backlog as `.running` until its translation
-                    // is stored; `drain` removes it then.
                     drain()
                 case .duplicate:
-                    // Already queued or in flight under the same key: its own
-                    // completion owns the backlog entry.
                     continue
                 case .full:
                     stoppedForRoom = true
@@ -925,6 +838,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
                 })
                 return
             }
+            if deferredByPolicy == batch.count { return }
         }
     }
 
@@ -938,7 +852,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         }
     }
 
-    /// Puts jobs that were handed out but not started back in the queue.
     private func requeueBacklogJobs(_ jobs: [PersistedPreparationJob]) {
         guard !jobs.isEmpty else { return }
         let ids = Set(jobs.map { "\($0.videoId)\u{1F}\($0.target)" })
@@ -958,8 +871,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         }
     }
 
-    /// Clears the running flag on one job so it is retried next time, used
-    /// when a translation was cancelled or interrupted rather than finished.
     private func requeueBacklogJob(_ key: JobKey) {
         let changed = lock.withLock { () -> Bool in
             guard let index = backlog.firstIndex(where: { $0.videoId == key.recordingId && $0.target == key.target }),
@@ -987,9 +898,9 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         }
     }
 
-    private func recordFailure(key: JobKey, reason: PreparationFailureReason) {
+    private func recordFailure(key: JobKey, reason: PreparationFailureReason, source: Locale.Language? = nil) {
         lock.withLock {
-            failedJobs[key] = FailedRecord(reason: reason, date: Date())
+            failedJobs[key] = FailedRecord(reason: reason, date: Date(), sourceLanguage: source?.minimalIdentifier)
         }
         postPreparationChange()
     }
@@ -1038,19 +949,12 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         Task { await self.retargetPreparation(to: currentTarget) }
     }
 
-    /// A target-language change does not invalidate stored translations (they
-    /// are keyed per target), but pending work for the old target is dropped
-    /// and unfinished backlog jobs are re-targeted, so preparation resumes
-    /// for the language the user actually wants. In-flight jobs finish for
-    /// their original target; their results stay valid cache entries.
     private func retargetPreparation(to targetCode: String) async {
         let newTarget = targetCode.isEmpty ? effectiveTargetLanguage() : Locale.Language(identifier: targetCode)
         lock.withLock {
             pending.removeAll { $0.key.target != newTarget.minimalIdentifier }
             for index in backlog.indices {
                 backlog[index].target = newTarget.minimalIdentifier
-                // Work handed out for the old language is unfinished for the
-                // new one, so it goes back in the queue.
                 backlog[index].state = .queued
             }
             var seen = Set<String>()
@@ -1104,10 +1008,8 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         pending.removeAll()
         backlogFeedGeneration += 1
         isBacklogFeedPaused = true
+        userInitiatedRunActive = false
         let tasks = Array(inFlight.values)
-        // Cancelling keeps the work: every job that was in flight goes back to
-        // the persistent queue, so the next run continues with exactly the
-        // songs that were not translated yet instead of starting over.
         for index in backlog.indices where backlog[index].state != .queued {
             backlog[index].state = .queued
         }
@@ -1144,11 +1046,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         return status
     }
 
-    /// Whether a translation of these lyrics can actually be put on screen:
-    /// one is already stored, or the lyrics are in another language than the
-    /// target and the current engine supports that pair on this device.
-    /// Lyrics already in the target language, an unsupported pair and missing
-    /// on-device assets all answer `false`.
     public func canDisplayTranslation(of lyrics: Lyrics, for song: Song, target: Locale.Language) async -> Bool {
         let source = languageDetector.dominantLanguage(for: Self.detectionSample(from: lyrics))
         if let source, source.minimalIdentifier == target.minimalIdentifier { return false }
@@ -1163,21 +1060,12 @@ public final class LyricsTranslationManager: @unchecked Sendable {
 
     public func cachedTranslation(for song: Song, target: Locale.Language) async -> TranslatedLyrics? {
         guard let entry = readEntry(recordingId: song.videoId, target: target.minimalIdentifier) else { return nil }
-        // Validate against current lyrics when obtainable so stale
-        // translations for updated lyrics aren't served. When offline or when
-        // LyricsCache has evicted the source lyrics, fall back to the persisted
-        // entry on disk so cached translations remain immediately available.
         if let lyrics = await lyrics(for: song) {
             guard entry.lyricsHash == Self.lyricsHash(for: lyrics.fullText) else { return nil }
         }
         return entry.translatedLyrics
     }
 
-    /// Cheap variant used by library-wide preparation: validates only against
-    /// lyrics already in the cache and returns nil (without a network fetch)
-    /// when they aren't there. The preparation job itself fetches and
-    /// re-validates before translating, so nothing is re-translated while its
-    /// hash still matches.
     private func cachedTranslationAgainstCachedLyrics(for song: Song, target: Locale.Language) async -> TranslatedLyrics? {
         let key = JobKey(recordingId: song.videoId, target: target.minimalIdentifier)
         if let indexed = lock.withLock({ diskIndex[key] }) {
@@ -1187,8 +1075,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             if let hit = lock.withLock({ memoryCache[key] }) {
                 return hit.translatedLyrics
             }
-            // Index confirms a fresh entry exists on disk with matching lyrics hash;
-            // readEntry will load and return it only if needed.
         }
         guard let entry = readEntry(recordingId: song.videoId, target: target.minimalIdentifier) else { return nil }
         guard let lyrics = await lyricsCache.get(videoId: song.videoId) else { return nil }
@@ -1293,7 +1179,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         let song = next.song
         let lyrics = next.lyrics
         let target = next.target
-        let jobPriority: BackgroundWorkPriority = next.priority == .nowPlaying ? .userRequested : .aiAndTranslation
+        let jobPriority: BackgroundWorkPriority = next.priority == .nowPlaying || userInitiatedRunActive ? .userRequested : .aiAndTranslation
         let task = Task<TranslatedLyrics?, Never> { [weak self] in
             guard let self else { return nil }
             let result = await BackgroundWorkCoordinator.shared.run(lane: .lyrics, priority: jobPriority) {
@@ -1303,10 +1189,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
                 self.activeCount -= 1
                 self.inFlight[key] = nil
             }
-            // The backlog entry is removed only now, when the work is really
-            // done (a stored translation or a terminal failure). A cancelled or
-            // interrupted job goes back to `.queued` so it is retried and the
-            // remaining count stays honest.
             let finished = Task.isCancelled
                 ? false
                 : (self.readEntry(recordingId: key.recordingId, target: key.target) != nil
@@ -1318,9 +1200,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             }
             self.postPreparationChange()
             self.drain()
-            // Keep the bounded queue fed from the persistent backlog so
-            // library-wide preparation progresses one slot at a time instead
-            // of stalling after the first batch.
             Task { await self.feedQueueFromBacklog() }
             self.notifyIdleIfNeeded()
             return result
@@ -1362,11 +1241,12 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         let sample = lyrics.lineTexts.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.prefix(8).joined(separator: "\n")
         guard await availability(for: source, target: target, sample: sample) == .supported else {
             guard !Task.isCancelled else { return nil }
-            // Honest terminal state for preparation: the language pair has no
-            // on-device assets, so re-queueing would just burn battery. The
-            // job is skipped for 24h; it is not an error in the lyrics, and
-            // the interactive path still reports the real availability.
-            recordFailure(key: JobKey(recordingId: song.videoId, target: target.minimalIdentifier), reason: .assetsUnavailable)
+            recordFailure(key: JobKey(recordingId: song.videoId, target: target.minimalIdentifier), reason: .assetsUnavailable, source: source)
+            return nil
+        }
+        if let source, await translator.needsLanguageDownload(from: source, to: target) {
+            guard !Task.isCancelled else { return nil }
+            recordFailure(key: JobKey(recordingId: song.videoId, target: target.minimalIdentifier), reason: .assetsUnavailable, source: source)
             return nil
         }
 
@@ -1561,11 +1441,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
               entry.formatVersion == Self.cacheFormatVersion,
               entry.recordingId == recordingId,
               entry.targetLanguage == target,
-              // Cache bug fix: reads used to require provider
-              // "apple-translation", so every result written by the
-              // on-device-models engine ("apple-foundation-models") — and
-              // either side of a ".fastest" race — was written and then
-              // never read back. Accept every provider this app writes.
               Self.supportedProviders.contains(entry.provider),
               !entry.lines.isEmpty else {
             if indexedFile != nil {
@@ -1576,9 +1451,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             return nil
         }
         if Self.isExpired(entry) {
-            // Past the 180-day stale horizon the entry is deleted, not
-            // served; past the 60-day TTL it is simply not served and the
-            // next translation overwrites it.
             if Self.isBeyondStaleHorizon(entry) {
                 try? FileManager.default.removeItem(at: url)
                 _ = lock.withLock { diskIndex.removeValue(forKey: key) }
@@ -1603,8 +1475,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         return entry
     }
 
-    /// `CachePolicy.translation`: fresh for 60 days, stale (re-translate,
-    /// do not serve) after that, deleted after 180 days.
     private static func isExpired(_ entry: CachedLyricsTranslation) -> Bool {
         Date().timeIntervalSince(entry.cachedAt) > CachePolicy.translation.ttl
     }
@@ -1694,13 +1564,8 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         var totalBytes: Int64 = 0
         var dated: [(url: URL, date: Date)] = []
         var removedFileNames = Set<String>()
-        // Entries are written atomically at translation time, so the file
-        // modification date is a faithful proxy for `cachedAt`: drop anything
-        // past the 180-day stale horizon even if nobody reads it again.
         let staleCutoff = Date().addingTimeInterval(-CachePolicy.translation.staleTTL)
         for url in urls {
-            // The persisted preparation backlog and cache index are metadata,
-            // not cached translations: pruning must never delete them.
             guard !Self.isMetadataFile(url) else { continue }
             let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
             let date = values?.contentModificationDate ?? .distantPast
@@ -1762,15 +1627,16 @@ public final class LyricsTranslationManager: @unchecked Sendable {
 }
 
 public protocol LyricsTranslator: Sendable {
-    /// Identifier written into the cache alongside a result, so a stored
-    /// translation can be read back regardless of which engine produced it.
     var providerIdentifier: String { get }
     func translate(lines: [String], from source: Locale.Language?, to target: Locale.Language) async throws -> [String]
     func availability(sample: String, from source: Locale.Language?, to target: Locale.Language) async -> LyricsTranslationAvailability
+    func needsLanguageDownload(from source: Locale.Language, to target: Locale.Language) async -> Bool
 }
 
 public extension LyricsTranslator {
     var providerIdentifier: String { LyricsTranslationManager.providerIdentifier }
+
+    func needsLanguageDownload(from source: Locale.Language, to target: Locale.Language) async -> Bool { false }
 
     func translateReportingProvider(
         lines: [String], from source: Locale.Language?, to target: Locale.Language
@@ -1795,6 +1661,18 @@ final class RoutedLyricsTranslator: LyricsTranslator, @unchecked Sendable {
     }
 
     private var engine: LyricsTranslationEngine { LyricsTranslationManager.engine(in: userDefaults) }
+
+    func needsLanguageDownload(from source: Locale.Language, to target: Locale.Language) async -> Bool {
+        switch engine {
+        case .appleTranslation:
+            return await apple.needsLanguageDownload(from: source, to: target)
+        case .onDeviceModels:
+            return false
+        case .fastest:
+            guard await apple.needsLanguageDownload(from: source, to: target) else { return false }
+            return await model.availability(sample: "", from: source, to: target) != .supported
+        }
+    }
 
     func translate(lines: [String], from source: Locale.Language?, to target: Locale.Language) async throws -> [String] {
         try await translateReportingProvider(lines: lines, from: source, to: target).lines
@@ -1925,6 +1803,10 @@ private final class AppleLyricsTranslator: LyricsTranslator, @unchecked Sendable
         }
         guard byIndex.count == lines.count else { throw LyricsTranslationError.invalidResult }
         return lines.indices.map { byIndex[$0] ?? "" }
+    }
+
+    func needsLanguageDownload(from source: Locale.Language, to target: Locale.Language) async -> Bool {
+        await LanguageAvailability().status(from: source, to: target) == .supported
     }
 
     func availability(sample: String, from source: Locale.Language?, to target: Locale.Language) async -> LyricsTranslationAvailability {

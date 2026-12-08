@@ -1,8 +1,6 @@
 import Foundation
 
-/// Firebase Realtime Database configuration for live presence and playback.
 public struct FirebaseRealtimeConfiguration: Sendable {
-    /// e.g. `https://opentune-social-app-default-rtdb.firebaseio.com`
     public var databaseURL: URL
 
     public init(databaseURL: URL) {
@@ -10,7 +8,6 @@ public struct FirebaseRealtimeConfiguration: Sendable {
     }
 }
 
-/// A decoded Realtime Database value that can be merged across patch events.
 public enum RealtimeValue: Codable, Sendable, Equatable {
     case null
     case bool(Bool)
@@ -48,13 +45,11 @@ public enum RealtimeValue: Codable, Sendable, Equatable {
         }
     }
 
-    /// Applies an RTDB `put` event at a relative slash path.
     public func putting(_ value: RealtimeValue, atRelativePath path: String) -> RealtimeValue {
         let components = path.split(separator: "/").map(String.init).filter { !$0.isEmpty }
         return Self.insert(value, at: components, into: self)
     }
 
-    /// Applies an RTDB `patch` event (each key is replaced, siblings kept).
     public func patching(with object: [String: RealtimeValue]) -> RealtimeValue {
         guard case .object(var existing) = self else {
             return .object(object)
@@ -79,11 +74,6 @@ public enum RealtimeValue: Codable, Sendable, Equatable {
     }
 }
 
-/// Direct, authenticated Realtime Database access.
-///
-/// Writes and reads use the Firebase ID token; security rules enforce account
-/// isolation. Live state uses the REST event stream so no polling loop is
-/// needed and no Firebase SDK dependency is added to the package.
 public actor FirebaseRealtimeClient {
     private let configuration: FirebaseRealtimeConfiguration
     private let tokenProvider: any CloudTokenProviding
@@ -98,8 +88,6 @@ public actor FirebaseRealtimeClient {
         self.tokenProvider = tokenProvider
         self.session = session
     }
-
-    // MARK: - REST
 
     public func set<T: Encodable>(_ value: T, at path: String) async throws {
         let data = try CloudCoding.encode(value)
@@ -116,7 +104,6 @@ public actor FirebaseRealtimeClient {
         return try CloudCoding.decode(type, from: data)
     }
 
-    /// Live updates for one path. Finishes when the caller cancels the stream.
     public func changes(at path: String) -> AsyncThrowingStream<RealtimeValue, Error> {
         AsyncThrowingStream { continuation in
             let task = Task { [configuration, tokenProvider, session] in
@@ -174,8 +161,6 @@ public actor FirebaseRealtimeClient {
         var path: String?
         var data: RealtimeValue?
     }
-
-    // MARK: - Transport
 
     private func read(path: String) async throws -> Data {
         var request = try Self.request(configuration: configuration, path: path)

@@ -10,7 +10,6 @@ struct TransitionStudioView: View {
     @State private var editsPair = false
     @State private var showingSavePreset = false
     @State private var presetName = ""
-    /// Only the basic controls show until the listener asks for the rest.
     @AppStorage("automix.showsAdvanced") private var showsAdvanced = false
 
     private var outgoing: Song? { player.current }
@@ -54,10 +53,6 @@ struct TransitionStudioView: View {
         incomingAnalysis?.durationSeconds ?? incoming.map { Double($0.durationMs) / 1000 } ?? 0
     }
 
-    /// What actually governs the current pair, in precedence order: pair override,
-    /// designated automatic preset, automatically generated profile, global
-    /// default. Editing a pair writes an override, which is why the timeline and
-    /// preview below use `planProfile` rather than the raw edited profile.
     private var resolution: AutomaticTransitionResolution {
         store.resolveProfile(outgoing: outgoing?.videoId, incoming: incoming?.videoId, default: player.transitionProfile)
     }
@@ -77,8 +72,6 @@ struct TransitionStudioView: View {
 
     var body: some View {
         Form {
-            // The everyday controls: what the next blend looks like, whether
-            // AutoMix is on, a preset and how long the crossfade is.
             timelineSection
             basicSection
             presetSection
@@ -119,7 +112,6 @@ struct TransitionStudioView: View {
             if let outgoing { _ = await analysis.lookup(outgoing.videoId) }
             if let incoming { _ = await analysis.lookup(incoming.videoId) }
             editsPair = pairOverride != nil
-            // A pair that is being edited keeps its controls in view.
             if editsPair { showsAdvanced = true }
         }
         .onDisappear { preview.stop() }
@@ -247,9 +239,6 @@ struct TransitionStudioView: View {
                 if preview.isPlaying || preview.isPreparing {
                     preview.stop()
                 } else {
-                    // Previews the transition the automatic system would really
-                    // execute for this pair (resolved profile + real cached
-                    // analysis), not just the stored global settings.
                     preview.playAutomatic(outgoing: outgoing, incoming: incoming, profile: planProfile, player: player)
                 }
             } label: {

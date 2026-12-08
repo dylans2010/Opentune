@@ -1,10 +1,5 @@
 import Foundation
 
-/// Client for device registration and management.
-///
-/// Device registration happens on the trusted backend, which derives the
-/// account from the validated session; a client can never register a device on
-/// another account by changing an identifier.
 public actor DeviceRegistryService {
     private let accountID: OpenTunesUserID
     private let client: CloudAPIClient
@@ -66,8 +61,6 @@ public actor DeviceRegistryService {
         return response.device
     }
 
-    /// Signs out one device. The backend revokes its session so its writes and
-    /// remote commands are rejected, not merely hidden in the UI.
     public func revoke(_ deviceID: DeviceID) async throws {
         let request = CloudAPIRequest(
             method: .post,

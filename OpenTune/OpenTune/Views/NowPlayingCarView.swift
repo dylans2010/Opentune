@@ -37,8 +37,6 @@ struct NowPlayingCarView: View {
         .accessibilityIdentifier("car-now-playing-view")
     }
 
-    // MARK: - Backdrop
-
     private var backdrop: some View {
         ZStack {
             Color.black
@@ -78,8 +76,6 @@ struct NowPlayingCarView: View {
         blurredArtwork = image
         dominantTint = tintColor
     }
-
-    // MARK: - Header
 
     private var header: some View {
         ZStack {
@@ -121,8 +117,6 @@ struct NowPlayingCarView: View {
         }
     }
 
-    // MARK: - Layouts
-
     private var portraitBody: some View {
         VStack(spacing: AppSpacing.lg) {
             Spacer(minLength: AppSpacing.xs)
@@ -154,8 +148,6 @@ struct NowPlayingCarView: View {
         .padding(.vertical, AppSpacing.md)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-
-    // MARK: - Artwork & Metadata
 
     private func artwork(side: CGFloat) -> some View {
         Artwork(url: artworkURL, size: Art.player, corner: AppRadius.xl)
@@ -192,8 +184,6 @@ struct NowPlayingCarView: View {
         }
         .frame(maxWidth: .infinity, alignment: alignment == .center ? .center : .leading)
     }
-
-    // MARK: - Unified Controls Dock
 
     private var controlsDock: some View {
         VStack(spacing: AppSpacing.md) {
@@ -315,8 +305,6 @@ struct NowPlayingCarView: View {
         .accessibilityIdentifier(id)
     }
 }
-
-// MARK: - Progress Bar
 
 private struct CarProgressBar: View {
     @PlayerHandle private var player

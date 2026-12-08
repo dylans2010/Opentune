@@ -1,10 +1,5 @@
 import Foundation
 
-/// Uploads durable listening events to the account's cloud pipeline.
-///
-/// The ingestor owns durability and deduplication; the uploader only marks an
-/// event delivered once the backend has accepted it or reported it as a
-/// duplicate (both mean the account already has it).
 public actor ListeningEventUploader {
     private let accountID: OpenTunesUserID
     private let deviceID: DeviceID
@@ -23,7 +18,6 @@ public actor ListeningEventUploader {
         self.client = client
     }
 
-    /// Uploads one batch. Returns the number of events the account now owns.
     @discardableResult
     public func uploadPending(limit: Int = 200) async throws -> Int {
         let events = await ingestor.pendingEvents(limit: limit)

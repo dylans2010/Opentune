@@ -1,9 +1,5 @@
 import Foundation
 
-/// The scoring pipeline: eligibility, personalized and contextual scoring,
-/// audio/transition terms, repetition penalties, controlled exploration and
-/// finally diversity scheduling. Every term is normalized to 0...1 and a
-/// component with no real data is removed from the weighted average.
 public enum SmartShuffleRankingPipeline {
     public static func rank(_ request: SmartShuffleRequest) -> SmartShuffleResult {
         let preferences = request.preferences.normalized(for: request.context)
@@ -51,8 +47,6 @@ public enum SmartShuffleRankingPipeline {
         )
     }
 
-    // MARK: Eligibility
-
     private static func isEligible(
         _ candidate: SmartShuffleCandidate,
         request: SmartShuffleRequest,
@@ -69,8 +63,6 @@ public enum SmartShuffleRankingPipeline {
         if preferences.offlineOnly, !available { return false }
 
         if candidate.origin.isExternal {
-            // External songs are an explicit opt-in and never enter a playlist
-            // the user asked to keep intact.
             if !preferences.allowExternalDiscovery { return false }
             if preferences.playlistOnly { return false }
         }
@@ -81,8 +73,6 @@ public enum SmartShuffleRankingPipeline {
         }
         return true
     }
-
-    // MARK: Scoring
 
     private static func score(
         _ candidate: SmartShuffleCandidate,
@@ -164,8 +154,6 @@ public enum SmartShuffleRankingPipeline {
         return SmartShuffleRankedCandidate(candidate: candidate, score: breakdown, reasons: reasons)
     }
 
-    /// Session adaptation: the opening of a sitting leans slightly familiar and
-    /// opens up after completions, while early skips pull it back to comfort.
     static func effectiveDiscovery(_ preferences: SmartShufflePreferences, request: SmartShuffleRequest) -> Double {
         var discovery = preferences.discovery
         if preferences.sessionAdaptation > 0 {
@@ -201,18 +189,12 @@ public enum SmartShuffleRankingPipeline {
         return penalty.clamped01
     }
 
-    /// Same-recording key, so a duplicate entry and an alternate copy collapse
-    /// to the best-scoring one before the queue is built.
     static func recordingKey(_ song: Song) -> String {
         LibraryDuplicates.key(for: song)
     }
 }
 
-// MARK: - Request helpers
-
 public extension SmartShuffleRequest {
-    /// A one-line description of what the queue is built from, used in
-    /// diagnostics and never shown as a fabricated reason.
     var summary: String {
         "\(candidates.count) candidates, \(context.source.rawValue)"
     }

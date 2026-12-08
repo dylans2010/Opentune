@@ -1,7 +1,6 @@
 import SwiftUI
 import AudioExperienceKit
 
-/// One-tap access to the mode, immersive, Original Audio and room settings.
 public struct AEQuickControlsPopover: View {
     @Binding private var mode: AEProcessingMode
     @Binding private var isImmersiveEnabled: Bool

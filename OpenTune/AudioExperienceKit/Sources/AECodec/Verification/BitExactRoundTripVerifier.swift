@@ -2,7 +2,6 @@ import Foundation
 import AEFoundation
 import AEFormat
 
-/// The result of a full encode → container → decode verification.
 public struct AERoundTripReport: Codable, Sendable, Hashable {
     public var sourceFrames: Int
     public var decodedFrames: Int
@@ -35,10 +34,7 @@ public struct AERoundTripReport: Codable, Sendable, Hashable {
     public var isBitExact: Bool { diff.isBitIdentical && decodedFrames == sourceFrames }
 }
 
-/// Proves that AELC is bit-exact for a given buffer rather than assuming it.
 public enum BitExactRoundTripVerifier {
-
-    /// Encodes and decodes in memory and compares the result sample for sample.
     public static func verify(
         _ pcm: AEIntegerPCM,
         profile: AELCProfile = .balanced
@@ -62,7 +58,6 @@ public enum BitExactRoundTripVerifier {
         )
     }
 
-    /// Verifies that a native container decodes back to the PCM that produced it.
     public static func verifyContainer(
         _ data: Data,
         against source: AEIntegerPCM

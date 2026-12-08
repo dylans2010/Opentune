@@ -3,8 +3,6 @@ import Foundation
 import AEFoundation
  import AESpatial
 
-/// The room engine must report a decay measured from the impulse response it actually renders,
-/// not the preset table that was used to tune the feedback matrix.
 final class RT60MeasurementTests: XCTestCase {
     func testMeasuredDecayTracksTheRenderedTail() throws {
         let engine = AERoomAcousticsEngine()
@@ -22,7 +20,6 @@ final class RT60MeasurementTests: XCTestCase {
     func testDecayEstimatorRejectsSilenceAndTracksKnownTimeConstant() {
         XCTAssertNil(AERoomAcousticsEngine.decaySeconds(samples: [Float](repeating: 0, count: 4_096), sampleRate: 48_000))
 
-        // A synthetic exponential decay with RT60 = 1.0 s, sampled at 48 kHz.
         let sampleRate = 48_000.0
         let samples = (0..<48_000).map { index -> Float in
             Float(exp(-6.907_755 * Double(index) / sampleRate))

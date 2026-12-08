@@ -1,12 +1,5 @@
 import Foundation
 
-/// Restores the source spectral envelope after a WSOLA pitch shift.
-///
-/// WSOLA moves every partial by the transposition ratio, so formants move with the pitch. This stage
-/// estimates the smooth spectral envelope of the source and of the shifted result per overlap frame
-/// (real cepstrum, low-quefrency liftering), then applies the source-to-result envelope ratio as a
-/// zero-phase gain. Harmonics keep their new pitch while the resonances return to their original
-/// frequencies. Unity transposition is never processed.
 enum FormantPreserver {
     private static let frameSize = 2_048
     private static let hop = 512
@@ -25,8 +18,6 @@ enum FormantPreserver {
         let window = hann(count: frameSize)
         var position = 0
         while position + frameSize <= count {
-            // The kernel's output is not guaranteed to have the input's exact length; align by
-            // relative time so the envelope comparison follows the same part of the sound.
             let sourceStart = min(
                 max(0, input.count - frameSize),
                 Int(Double(position) / Double(count) * Double(input.count))
@@ -46,7 +37,6 @@ enum FormantPreserver {
             }
             position += hop
         }
-        // Tail frames are copied unchanged; there is no earlier frame to borrow an envelope from.
         if position < count {
             for index in position..<count {
                 result[index] += Double(output[index]) * 1e-9
@@ -61,8 +51,6 @@ enum FormantPreserver {
         return outputPlane
     }
 
-    /// Whole-signal envelope correction. It needs no time alignment and is used whenever the file
-    /// fits in one FFT; the frame path below remains for long programme material.
     private static func globalPreserve(input: [Float], output: [Float]) -> [Float]? {
         var size = 1
         let needed = max(input.count, output.count)
@@ -107,14 +95,12 @@ enum FormantPreserver {
         return time.prefix(frameSize).map(\.re)
     }
 
-    /// Smooth log-magnitude envelope of a block, for verification and diagnostics.
     static func spectralEnvelope(of samples: [Float]) -> [Double]? {
         let window = hann(count: samples.count)
         guard let spectrum = fft(zip(samples, window).map { Double($0) * $1 }) else { return nil }
         return envelope(spectrum)
     }
 
-    /// Smooth log-magnitude envelope from the real cepstrum.
     private static func envelope(_ spectrum: [Complex]) -> [Double] {
         let count = spectrum.count
         var logMagnitude = [Complex](repeating: Complex(0, 0), count: count)
@@ -130,8 +116,6 @@ enum FormantPreserver {
         guard let smoothed else { return [Double](repeating: 1, count: count) }
         return smoothed.map { exp($0.re) }
     }
-
-    // MARK: FFT
 
     struct Complex {
         var re: Double
@@ -160,7 +144,6 @@ enum FormantPreserver {
     private static func transform(_ input: [Complex], inverse: Bool) -> [Complex] {
         let count = input.count
         var values = input
-        // Bit-reversal permutation.
         var j = 0
         for i in 1..<count {
             var bit = count >> 1

@@ -1,6 +1,5 @@
 import Foundation
 
-/// 36-bin harmonic pitch class profile (three bins per semitone) and its 12-bin fold-down.
 public struct ChromaExtractor: Sendable {
     public let binsPerSemitone: Int
     public let minimumFrequency: Double
@@ -21,7 +20,6 @@ public struct ChromaExtractor: Sendable {
 
     public var binCount: Int { 12 * binsPerSemitone }
 
-    /// Builds a 36-bin HPCP for one frame.
     public func profile(spectrogram: AESpectrogram, frame: Int, tuningCents: Double = 0) -> [Double] {
         var hpcp = [Double](repeating: 0, count: binCount)
         let binWidth = spectrogram.sampleRate / Double((spectrogram.binCount - 1) * 2)
@@ -35,8 +33,6 @@ public struct ChromaExtractor: Sendable {
             let midi = AEMusicTheory.midiNote(forFrequency: frequency, reference: referenceFrequency)
                 - tuningCents / 100
             let pitchClass = (midi.truncatingRemainder(dividingBy: 12) + 12).truncatingRemainder(dividingBy: 12)
-            // Center the pitch class in the middle of its group of bins so the Gaussian does not
-            // wrap most of a tone's energy into the neighbouring semitone.
             let center = pitchClass * Double(binsPerSemitone) + halfBin
             let magnitude = Double(spectrogram.magnitude(frame: frame, bin: bin))
             let power = magnitude * magnitude
@@ -56,7 +52,6 @@ public struct ChromaExtractor: Sendable {
         return hpcp
     }
 
-    /// Averages the profile over a frame range, skipping near-silent frames.
     public func averageProfile(spectrogram: AESpectrogram, from startFrame: Int, to endFrame: Int, tuningCents: Double = 0) -> [Double] {
         var sum = [Double](repeating: 0, count: binCount)
         var frames = 0
@@ -80,7 +75,6 @@ public struct ChromaExtractor: Sendable {
         return sum
     }
 
-    /// Folds a 36-bin HPCP into 12 pitch classes.
     public func fold(_ profile: [Double]) -> [Double] {
         var result = [Double](repeating: 0, count: 12)
         for (index, value) in profile.enumerated() {
@@ -92,7 +86,6 @@ public struct ChromaExtractor: Sendable {
         return result
     }
 
-    /// Per-frame chroma (12 bins) used by structure and chord analysis.
     public func chromaSequence(spectrogram: AESpectrogram, tuningCents: Double = 0) -> [[Double]] {
         (0..<spectrogram.frameCount).map { fold(profile(spectrogram: spectrogram, frame: $0, tuningCents: tuningCents)) }
     }

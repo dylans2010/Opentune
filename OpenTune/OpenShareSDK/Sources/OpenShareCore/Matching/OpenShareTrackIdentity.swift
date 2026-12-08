@@ -198,7 +198,6 @@ package struct OpenShareSourceLoader: Sendable {
         var reported = Self.count(metadata, "expectedTotal")
         let skipped = (Self.count(metadata, "skippedEpisodes") ?? 0) + (Self.count(metadata, "skippedUnavailable") ?? 0)
         var possiblyTruncated = Self.flag(metadata, "possiblyTruncated")
-        // Sync and merge read Spotify's public page only; its transfer continuation is not a public page.
         let canPage = provider.capabilities.contains(.batches) && !(provider is SpotifyEmbedProvider)
         var nextOffset = canPage ? Self.count(metadata, "nextBatchOffset").flatMap { $0 > 0 ? $0 : nil } : nil
         var reason: String?

@@ -13,10 +13,6 @@ enum OnLaunchBoardState {
     }
 }
 
-/// First-launch and on-demand onboarding experience powered by `GlassIntroKit`.
-///
-/// Wraps the root application view so the Liquid Glass mark and welcome pages
-/// play seamlessly over the app and dissolve directly into it when finished.
 struct OnLaunchBoard<Content: View>: View {
     @Binding private var isPresented: Bool
     private let content: Content
@@ -97,7 +93,6 @@ struct OnLaunchBoard<Content: View>: View {
             playsLaunchAnimation: false,
             storage: OnLaunchBoardState.storage
         )
-        // The intro reports its own timeline; the sound is scheduled from it.
         intro.onEvent = { OnboardingSoundDirector.shared.handle($0) }
         return intro
     }

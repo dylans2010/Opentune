@@ -1,8 +1,5 @@
 import Foundation
 
-// MARK: - FFT
-
-/// Iterative radix-2 complex FFT with precomputed twiddles. Magnitude only, no external deps.
 public struct AEComplexFFT: Sendable {
     public let size: Int
     private let cosTable: [Double]
@@ -36,7 +33,6 @@ public struct AEComplexFFT: Sendable {
         self.reversed = reversed
     }
 
-    /// In-place forward transform of a real signal. `imag` must be zero-initialized.
     public func forward(real: inout [Double], imag: inout [Double]) {
         let n = size
         for index in 0..<n {
@@ -84,7 +80,6 @@ public struct AEComplexFFT: Sendable {
     }
 }
 
-/// Hann-windowed STFT.
 public struct AESTFT: Sendable {
     public let fftSize: Int
     public let hopSize: Int
@@ -113,7 +108,6 @@ public struct AESTFT: Sendable {
         return max(0, (count - fftSize) / hopSize + 1)
     }
 
-    /// Flattened magnitude spectrogram in `[frame * binCount + bin]` order.
     public func spectrogram(_ samples: [Float]) -> AESpectrogram {
         let frames = frameCount(forSampleCount: samples.count)
         guard frames > 0 else {
@@ -188,13 +182,6 @@ public struct AESpectrogram: Sendable {
     }
 }
 
-// MARK: - Log-frequency / CQT-style transform
-
-/// A high-resolution log-frequency spectrum derived from a zero-padded STFT.
-///
-/// This is a spectral re-sampling of an FFT, not a time-domain constant-Q kernel bank; the class
-/// name and documentation say so. It is deterministic and accurate enough for chroma, tuning and
-/// harmonic analysis at the resolution used here.
 public struct AELogFrequencyTransform: Sendable {
     public let minimumFrequency: Double
     public let maximumFrequency: Double
@@ -211,7 +198,6 @@ public struct AELogFrequencyTransform: Sendable {
         }
     }
 
-    /// Interpolates a magnitude spectrum at the log-frequency centers.
     public func project(magnitudes: [Double], sampleRate: Double, fftSize: Int) -> [Double] {
         guard !magnitudes.isEmpty, fftSize > 0 else { return [] }
         let binWidth = sampleRate / Double(fftSize)

@@ -159,8 +159,6 @@ struct CreatePlaylistView: View {
                     ForEach(recommendations) { song in
                         recommendationRow(song, added: selectedIds.contains(song.videoId))
                     }
-                    // Only the not-yet-added suggestions count toward the
-                    // "Add all" label and action.
                     let remaining = recommendations.filter { !selectedIds.contains($0.videoId) }
                     if !remaining.isEmpty {
                         Button {

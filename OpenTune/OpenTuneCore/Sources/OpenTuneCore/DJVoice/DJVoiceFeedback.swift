@@ -1,23 +1,5 @@
 import Foundation
 
-// MARK: - DJ voice feedback
-//
-// Voice-specific feedback: what the listener thought of the DJ's talking.
-// Two paths, kept clearly separate:
-//
-// 1. Permanent — `applying(_:to:)` returns a copy of the profile with the
-//    feedback baked in. The caller saves that copy as the profile, so the
-//    change lasts across sessions.
-//
-// 2. Session-only — `overlay(for:)` returns a `DJVoiceSessionOverlay`,
-//    temporary state the session holds in memory. It is never persisted;
-//    applying it to a profile with `applying(to:)` yields the effective
-//    profile for this session only, and the stored profile is untouched.
-//
-// Neither path invents a new setting: every adjustment is a nudge to
-// values the profile already owns (frequency, length, enabled categories,
-// greeting/summary and speak flags).
-
 public enum DJVoiceFeedbackAction: String, Codable, CaseIterable, Sendable {
     case talkLess
     case talkMore
@@ -43,11 +25,6 @@ public enum DJVoiceFeedbackAction: String, Codable, CaseIterable, Sendable {
 }
 
 public enum DJVoiceFeedback {
-
-    // MARK: - Permanent path
-
-    /// Returns a copy of `profile` with `action` applied durably. The
-    /// caller persists the returned profile.
     public static func applying(_ action: DJVoiceFeedbackAction, to profile: DJVoiceProfile) -> DJVoiceProfile {
         var updated = profile
         switch action {
@@ -69,8 +46,6 @@ public enum DJVoiceFeedback {
             updated.commentaryFrequency = profile.commentaryFrequency.steppedDown()
             updated.enabledCategories.subtract([.milestone])
         case .skipCommentary:
-            // Skipping one commentary is session-only by nature; as a
-            // permanent change the closest honest equivalent is silence.
             updated.commentaryFrequency = .off
         case .muteDJ:
             updated.commentaryFrequency = .off
@@ -84,11 +59,6 @@ public enum DJVoiceFeedback {
         return updated
     }
 
-    // MARK: - Session-only path
-
-    /// Returns a temporary overlay for `action`. Nothing here is
-    /// persisted; the session applies it to the profile in memory and
-    /// discards it when the session ends.
     public static func overlay(for action: DJVoiceFeedbackAction) -> DJVoiceSessionOverlay {
         switch action {
         case .talkLess:
@@ -111,24 +81,12 @@ public enum DJVoiceFeedback {
     }
 }
 
-/// Temporary, in-memory adjustments to a profile for one DJ session. Never
-/// persisted and never written back to the profile store.
 public struct DJVoiceSessionOverlay: Sendable, Equatable {
-    /// -1 talks less for this session, +1 talks more, 0 leaves frequency
-    /// alone. Applied as steps, so it composes with the stored frequency.
     public var frequencyStep: Int
-    /// -1 shortens intros for this session, +1 adds detail, 0 leaves
-    /// length alone.
     public var lengthStep: Int
-    /// Extra categories enabled for this session only.
     public var extraCategories: Set<DJCommentaryCategory>
-    /// Categories silenced for this session only.
     public var disabledCategories: Set<DJCommentaryCategory>
-    /// When `true`, the whole DJ voice stays silent for this session.
     public var muted: Bool
-    /// When `true`, the next commentary is skipped once, then the flag is
-    /// cleared by the session (the overlay itself is a value — the session
-    /// owns clearing it).
     public var skipNextCommentary: Bool
 
     public init(
@@ -152,8 +110,6 @@ public struct DJVoiceSessionOverlay: Sendable, Equatable {
             && !muted && !skipNextCommentary
     }
 
-    /// The effective profile for this session: the stored profile with
-    /// the overlay applied. The stored profile is never modified.
     public func applying(to profile: DJVoiceProfile) -> DJVoiceProfile {
         var effective = profile
         if muted {

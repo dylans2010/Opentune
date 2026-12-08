@@ -1,7 +1,6 @@
 import Foundation
 import ZIPFoundation
 
-/// One finding from manifest validation.
 public struct BackupValidationIssue: Sendable, Equatable {
     public enum Severity: String, Sendable {
         case fatal
@@ -9,10 +8,8 @@ public struct BackupValidationIssue: Sendable, Equatable {
     }
 
     public var severity: Severity
-    /// Stable machine-readable code, e.g. `unsupportedVersion`.
     public var code: String
     public var message: String
-    /// Archive-relative path the issue is about, if any.
     public var entryPath: String?
 
     public init(severity: Severity, code: String, message: String, entryPath: String? = nil) {
@@ -23,23 +20,11 @@ public struct BackupValidationIssue: Sendable, Equatable {
     }
 }
 
-/// Structured result of validating a backup ZIP.
-///
-/// `isValid` is false when any fatal issue is present; in that case the
-/// importer must refuse the backup. Warnings never block an import — the
-/// offending entry, key or track is skipped and logged instead.
 public struct BackupValidationReport: Sendable {
-    /// The decoded manifest, when it could be read at all.
     public var manifest: BackupManifest?
     public var issues: [BackupValidationIssue]
-    /// Central-directory entry count observed in the archive.
     public var archiveEntryCount: Int
-    /// Songs found in `library.json` during the deep check (nil when the
-    /// deep check did not run, e.g. the manifest itself was fatal).
     public var librarySongCount: Int?
-    /// Tracks in the manifest / `library.json` that failed per-track
-    /// validation and will be skipped at import (never a reason to fail the
-    /// whole restore).
     public var skippedTrackCount: Int
 
     public init(
@@ -61,40 +46,13 @@ public struct BackupValidationReport: Sendable {
     public var warnings: [BackupValidationIssue] { issues.filter { $0.severity == .warning } }
 }
 
-/// Validates a backup ZIP against the manifest contract in
-/// ``BackupManifest`` (format `opentune.backup`, version 1) before any write
-/// happens.
-///
-/// Two stages:
-/// 1. `validateArchive` — opens the ZIP read-only, reads `manifest.json`,
-///    checks the format identifier and version via `BackupManifest.validated()`,
-///    and checks the manifest's claimed entries against the central directory
-///    (audio entries and playlist artwork must exist with matching sizes).
-///    `library.json` is required; `settings.json` is a warning when missing
-///    (the settings payload also lives inside the manifest). No bytes are
-///    extracted to the library; the manifest is read through a scratch temp
-///    file that is deleted afterwards.
-/// 2. `validateExtracted` — after ``BackupArchiveReader`` has extracted the
-///    backup into a caller-owned temp dir, deep-checks the extracted
-///    `library.json` (and `settings.json` when present) track by track:
-///    malformed tracks are counted as skipped warnings, never fatals.
-///
-/// A missing manifest, a wrong format identifier, an unsupported version, a
-/// local track without a dedup identity, or a missing `library.json` is
-/// fatal. A missing or size-mismatched audio/artwork entry, an unlisted
-/// file, and a bad individual track are warnings — the track is skipped and
-/// logged, never a reason to fail the whole restore.
 public enum BackupManifestValidator {
-
-    /// Root entry names of the backup layout (see `BackupArchiveWriter`).
     public static let manifestEntryPath = "manifest.json"
     public static let settingsEntryPath = "settings.json"
     public static let libraryEntryPath = "library.json"
     public static let artworkEntryPrefix = "artwork/"
     public static let audioEntryPrefix = "audio/"
 
-    /// Maximum manifest size read into memory (1 MiB — a manifest is small
-    /// metadata; anything larger is not a manifest we trust).
     public static let maxManifestBytes: Int64 = 1 * 1024 * 1024
 
     public enum Failure: Error, LocalizedError {
@@ -111,9 +69,6 @@ public enum BackupManifestValidator {
         }
     }
 
-    /// Decodes a manifest. The writer encodes dates as ISO-8601, so that
-    /// strategy is tried first; a seconds-since-epoch fallback keeps older
-    /// hand-written manifests readable.
     public static func decodeManifest(from data: Data) -> BackupManifest? {
         let isoDecoder = JSONDecoder()
         isoDecoder.dateDecodingStrategy = .iso8601
@@ -121,15 +76,6 @@ public enum BackupManifestValidator {
         return try? JSONDecoder().decode(BackupManifest.self, from: data)
     }
 
-    /// Stage 1: validate the manifest and the entry list of the archive at
-    /// `archiveURL` without extracting anything into the library.
-    ///
-    /// - Parameters:
-    ///   - archiveURL: The backup ZIP. Opened read-only, never modified.
-    ///   - limits: Security limits, shared with ``ZipAudioArchive``; the
-    ///     entry-count and per-entry size caps are enforced here too.
-    ///   - shouldCancel: Checked between stages; aborts with
-    ///     ``Failure/cancelled``.
     public static func validateArchive(
         at archiveURL: URL,
         limits: ZipAudioArchive.Limits = .default,
@@ -176,7 +122,6 @@ public enum BackupManifestValidator {
         }
         if shouldCancel() { throw Failure.cancelled }
 
-        // The manifest itself is required: without it this is not a backup.
         guard let manifestEntry = archiveEntries[manifestEntryPath] else {
             issues.append(BackupValidationIssue(
                 severity: .fatal, code: "missingManifest",
@@ -214,8 +159,6 @@ public enum BackupManifestValidator {
             return BackupValidationReport(issues: issues, archiveEntryCount: archiveEntryCount)
         }
 
-        // Format + version, via the manifest's own rule: wrong format or a
-        // version other than current is fatal; unknown *fields* are fine.
         do {
             try manifest.validated()
         } catch let error as BackupManifestError {
@@ -247,15 +190,12 @@ public enum BackupManifestValidator {
             ))
         }
 
-        // Required file: the whole-library document.
         if archiveEntries[libraryEntryPath] == nil {
             issues.append(BackupValidationIssue(
                 severity: .fatal, code: "missingLibrary",
                 message: "The archive has no library.json."
             ))
         }
-        // Optional file: the settings payload also lives inside the manifest,
-        // so a missing settings.json only loses the standalone copy.
         if archiveEntries[settingsEntryPath] == nil {
             issues.append(BackupValidationIssue(
                 severity: .warning, code: "missingSettings",
@@ -263,9 +203,6 @@ public enum BackupManifestValidator {
             ))
         }
 
-        // Integrity: every audio entry the manifest claims must exist with
-        // the declared byte size; a missing or mismatched one only loses
-        // that track (warning, never fatal).
         var claimedPaths: Set<String> = [manifestEntryPath, settingsEntryPath, libraryEntryPath]
         for audio in manifest.audio {
             claimedPaths.insert(audio.archivePath)
@@ -285,7 +222,6 @@ public enum BackupManifestValidator {
                 ))
             }
         }
-        // Playlist artwork, same rule: a missing file only loses the art.
         for playlist in manifest.playlists {
             guard let artwork = playlist.artworkEntry else { continue }
             claimedPaths.insert(artwork)
@@ -305,8 +241,6 @@ public enum BackupManifestValidator {
                 ))
             }
         }
-        // Per-track check on the manifest's own playlists: a song without an
-        // id or title can't be restored and is skipped, never fatal.
         var skippedTracks = 0
         for playlist in manifest.playlists {
             for song in playlist.songs where song.videoId.isEmpty || song.title.isEmpty {
@@ -319,8 +253,6 @@ public enum BackupManifestValidator {
                 message: "\(skippedTracks) song\(skippedTracks == 1 ? "" : "s") in the manifest have no usable id or title and will be skipped."
             ))
         }
-        // Recognized backup files the manifest doesn't claim are warned
-        // about; anything else in the archive is ignored silently.
         for path in archiveEntries.keys where !claimedPaths.contains(path) && isRecognizedBackupPath(path) {
             issues.append(BackupValidationIssue(
                 severity: .warning, code: "entryUnlisted",
@@ -335,11 +267,6 @@ public enum BackupManifestValidator {
         )
     }
 
-    /// Stage 2: deep-check an already-extracted backup (see
-    /// ``BackupArchiveReader``). Validates `library.json` track by track,
-    /// verifies extracted audio/artwork sizes on disk against the manifest,
-    /// and checks `settings.json` decodes. Bad tracks are warnings counted
-    /// in `skippedTrackCount`; they are skipped at import, never fatal.
     public static func validateExtracted(_ extracted: ExtractedBackup) -> BackupValidationReport {
         var issues: [BackupValidationIssue] = []
         var songCount: Int?
@@ -371,7 +298,6 @@ public enum BackupManifestValidator {
             ))
         }
 
-        // On-disk sizes of the extracted payload files vs the manifest.
         if let manifest = extracted.manifest {
             var audioByPath: [String: BackupArchiveReader.ExtractedEntry] = [:]
             for file in extracted.audioFiles { audioByPath[file.archivePath] = file }
@@ -403,9 +329,6 @@ public enum BackupManifestValidator {
         if let settingsURL = extracted.settingsURL {
             if let data = try? Data(contentsOf: settingsURL),
                decodeSettings(from: data) != nil {
-                // Structurally fine; per-key tolerance is built into the
-                // snapshot's own decoding (unknown keys ignored, bad values
-                // fall back to nil).
             } else {
                 issues.append(BackupValidationIssue(
                     severity: .warning, code: "settingsMalformed",
@@ -421,22 +344,15 @@ public enum BackupManifestValidator {
         )
     }
 
-    /// Decodes a `settings.json` snapshot. The snapshot has no dates, so a
-    /// plain decoder is enough.
     public static func decodeSettings(from data: Data) -> BackupSettingsSnapshot? {
         try? JSONDecoder().decode(BackupSettingsSnapshot.self, from: data)
     }
 
-    /// A path the backup format owns. Unlisted files under these paths are
-    /// warned about; anything else in the archive is ignored silently.
     static func isRecognizedBackupPath(_ path: String) -> Bool {
         path == manifestEntryPath || path == settingsEntryPath || path == libraryEntryPath
             || path.hasPrefix(artworkEntryPrefix) || path.hasPrefix(audioEntryPrefix)
     }
 
-    /// Reads one small entry (the manifest) through a scratch temp file,
-    /// deleted afterwards. Uses the file-based extract API so CRC validation
-    /// still applies.
     private static func readEntry(_ entry: Entry, from archive: Archive) throws -> Data {
         let scratch = FileManager.default.temporaryDirectory
             .appendingPathComponent("opentune-manifest-\(UUID().uuidString)", isDirectory: true)

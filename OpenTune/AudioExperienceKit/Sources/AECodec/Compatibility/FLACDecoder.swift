@@ -1,8 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// Reads the FLAC STREAMINFO block. Decoding itself is performed by `AppleLosslessDecoder` through
-/// the platform's ExtAudioFile converter, which is the path verified bit-exactly by tests.
 public enum FLACDecoder {
     public struct StreamInfo: Sendable, Hashable {
         public var sampleRate: Double

@@ -1,6 +1,5 @@
 import Foundation
 
-/// Derives mix-in/mix-out, vocal and phrase cues from measured beats, bars and sections.
 public struct DJCuePointGenerator: Sendable {
     public init() {}
 
@@ -33,14 +32,12 @@ public struct DJCuePointGenerator: Sendable {
             min(1, max(0, base * 0.6 + confidence * 0.4))
         }
 
-        // Mix-in: first bar after the intro, or the first downbeat after 10 % of the track.
         if sections.count >= 2, let mixIn = nearestDownbeat(to: sections[1].startSeconds) {
             cues.append(AEDJCuePoint(kind: .mixIn, timeSeconds: mixIn, bar: barNumber(for: mixIn), confidence: playbackConfidence(sections[1].confidence)))
         } else if let first = downbeats.first(where: { $0 > duration * 0.1 }) {
             cues.append(AEDJCuePoint(kind: .mixIn, timeSeconds: first, bar: barNumber(for: first), confidence: playbackConfidence(0.3)))
         }
 
-        // Mix-out: last structural boundary.
         if sections.count >= 2, let mixOut = nearestDownbeat(to: sections[sections.count - 1].startSeconds) {
             cues.append(AEDJCuePoint(kind: .mixOut, timeSeconds: mixOut, bar: barNumber(for: mixOut), confidence: playbackConfidence(sections[sections.count - 1].confidence)))
         }
@@ -56,7 +53,6 @@ public struct DJCuePointGenerator: Sendable {
             }
         }
 
-        // Peak drop: start of the highest-energy section (only when the difference is meaningful).
         if sections.count >= 2, let loudest = sections.max(by: { $0.energy < $1.energy }) {
             let sortedEnergy = sections.map(\.energy).sorted()
             let median = sortedEnergy[sortedEnergy.count / 2]
@@ -66,7 +62,6 @@ public struct DJCuePointGenerator: Sendable {
             }
         }
 
-        // Loopable phrases inside sections that are long enough for 8 or 16 bars.
         let bar = estimatedBarSeconds()
         guard bar > 0.2 else { return cues.sorted { $0.timeSeconds < $1.timeSeconds } }
         for section in sections {
@@ -87,7 +82,6 @@ public struct DJCuePointGenerator: Sendable {
             }
         }
 
-        // Deduplicate identical (kind, time) pairs and keep chronological order.
         var seen = Set<String>()
         return cues
             .sorted { $0.timeSeconds < $1.timeSeconds }

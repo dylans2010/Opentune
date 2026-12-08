@@ -1,37 +1,5 @@
 import Foundation
 
-// MARK: - Localized DJ voice templates
-//
-// One complete template table per catalog language, keyed by BCP 47 tag.
-// Every sentence shape `DJVoiceScriptGenerator` builds has one entry in
-// every language: greeting by hour, session intro, song intro lead, artist
-// discovery, favorite song, late-night, energetic/relaxed transition, song
-// transition, genre switch, session summary, memory sentences, and thanks.
-// Placeholders (`{song}`, `{mode}`, `{count}`, `{elapsed}`, `{artist1}`,
-// `{artist2}`, `{fromSong}`, `{toSong}`, `{fromGenre}`, `{toGenre}`,
-// `{title}`, `{artist}`, `{album}`, `{year}`, `{greeting}`) are filled
-// from the same inputs the English builders use: the song line, the
-// listening mode, Music Memory aggregates, and the hour of day.
-//
-// These are genuine templates written in each language — not machine
-// translations of the English ones. No translation service exists
-// on-device for this, and none is called: the tables below are the
-// localization. They stay factually neutral (no invented stats) and
-// structurally parallel to the English templates.
-//
-// Two inputs are deliberately NOT templated here and are omitted from
-// non-English scripts instead of being substituted in English (see
-// `DJVoiceScriptGenerator`): the pick's reason text and
-// `DJEngine.elapsedText`, both of which are generated in English by
-// `DJEngine`. Localizing those inputs belongs to the engine, not to this
-// table — a non-English script never speaks English words through a
-// non-English voice. Elapsed durations are recomputed from the raw dates
-// with the per-language unit templates below, so memory sentences stay
-// localized. Song titles, artist names, album names and genre names are
-// data, not template text, and pass through unchanged in every language.
-//
-// No user-facing string here names the model.
-
 public struct DJVoiceLanguageTemplates: Sendable {
     public var greetingMorning: String
     public var greetingAfternoon: String
@@ -103,14 +71,9 @@ public struct DJVoiceLanguageTemplates: Sendable {
     public var songLineAlbumYear: String
     public var songLineAlbum: String
     public var songLineYear: String
-    /// Localized mode names, keyed by `DJListeningMode.rawValue`.
     public var modeTitles: [String: String]
-    /// Sentence terminator appended by the generator: "." everywhere
-    /// except Japanese and Mandarin, which use "。".
     public var terminator: String
 
-    /// Every template string in the table, for completeness checks: no
-    /// entry may be empty, and no entry may name the model.
     public var allTemplateStrings: [String] {
         [
             greetingMorning, greetingAfternoon, greetingEvening,
@@ -142,9 +105,6 @@ public struct DJVoiceLanguageTemplates: Sendable {
         }
     }
 
-    /// Localized elapsed duration for a whole-day count, using the same
-    /// buckets as `DJEngine.elapsedText`: days under two weeks, weeks
-    /// under two months, months under a year, then years.
     public func elapsedText(days: Int) -> String {
         let count = max(0, days)
         if count < 14 {
@@ -163,15 +123,10 @@ public struct DJVoiceLanguageTemplates: Sendable {
         return Self.formatted(years == 1 ? elapsedYearSingular : elapsedYearPlural, ["count": "\(years)"])
     }
 
-    /// The localized name for a listening mode. Falls back to the
-    /// mode's own title only when the table has no entry, which never
-    /// happens for a complete table.
     public func modeTitle(for mode: DJListeningMode) -> String {
         modeTitles[mode.rawValue] ?? mode.title
     }
 
-    /// Replaces `{key}` placeholders with the given values. Values are
-    /// data (song titles, artist names, counts), never template text.
     public static func formatted(_ template: String, _ values: [String: String]) -> String {
         var result = template
         for (key, value) in values {
@@ -182,9 +137,6 @@ public struct DJVoiceLanguageTemplates: Sendable {
 }
 
 public enum DJVoiceLocalizedTemplates {
-    /// The complete table for a catalog language, or `nil` for an
-    /// unknown/unsupported tag. Never falls back to another language:
-    /// a missing table means the generator stays silent.
     public static func templates(for language: String) -> DJVoiceLanguageTemplates? {
         switch language {
         case "en-US": return englishUS
@@ -200,8 +152,6 @@ public enum DJVoiceLocalizedTemplates {
         }
     }
 }
-
-// MARK: - English (v1 strings, verbatim)
 
 extension DJVoiceLocalizedTemplates {
     static let englishUS = DJVoiceLanguageTemplates(
@@ -283,10 +233,7 @@ extension DJVoiceLocalizedTemplates {
         terminator: "."
     )
 
-    /// British English uses the same templates as American English.
     static let englishGB = englishUS
-
-    // MARK: - Spanish
 
     static let spanish = DJVoiceLanguageTemplates(
         greetingMorning: "Buenos días",
@@ -367,8 +314,6 @@ extension DJVoiceLocalizedTemplates {
         terminator: "."
     )
 
-    // MARK: - French
-
     static let french = DJVoiceLanguageTemplates(
         greetingMorning: "Bonjour",
         greetingAfternoon: "Bon après-midi",
@@ -447,8 +392,6 @@ extension DJVoiceLocalizedTemplates {
         ],
         terminator: "."
     )
-
-    // MARK: - Hindi
 
     static let hindi = DJVoiceLanguageTemplates(
         greetingMorning: "सुप्रभात",
@@ -531,7 +474,6 @@ extension DJVoiceLocalizedTemplates {
 }
 
 extension DJVoiceLocalizedTemplates {
-    // MARK: - Italian
 
     static let italian = DJVoiceLanguageTemplates(
         greetingMorning: "Buongiorno",
@@ -612,8 +554,6 @@ extension DJVoiceLocalizedTemplates {
         terminator: "."
     )
 
-    // MARK: - Japanese
-
     static let japanese = DJVoiceLanguageTemplates(
         greetingMorning: "おはようございます",
         greetingAfternoon: "こんにちは",
@@ -693,8 +633,6 @@ extension DJVoiceLocalizedTemplates {
         terminator: "。"
     )
 
-    // MARK: - Mandarin
-
     static let mandarin = DJVoiceLanguageTemplates(
         greetingMorning: "早上好",
         greetingAfternoon: "下午好",
@@ -773,8 +711,6 @@ extension DJVoiceLocalizedTemplates {
         ],
         terminator: "。"
     )
-
-    // MARK: - Brazilian Portuguese
 
     static let portuguese = DJVoiceLanguageTemplates(
         greetingMorning: "Bom dia",

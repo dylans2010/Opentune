@@ -2,10 +2,7 @@ import Foundation
 import AEFoundation
 import CAECodec
 
-/// Lossless AELC v1 decoding.
 public enum AELCDecoder {
-
-    /// One-shot decode of a complete AELC stream.
     public static func decode(
         _ data: Data,
         channelLayout: AEChannelLayout? = nil,
@@ -76,12 +73,6 @@ public enum AELCDecoder {
     }
 }
 
-// MARK: - Incremental decoding
-
-/// Streaming AELC decoder for packets arriving out of a container or network transport.
-///
-/// This type is safe to hand between threads; access is serialized with a lock and never runs on an
-/// audio thread. Decoded audio is copied out into caller-owned planes.
 public final class AELCIncrementalDecoder: @unchecked Sendable {
     private let lock = NSLock()
     private var handle: OpaquePointer?
@@ -93,7 +84,6 @@ public final class AELCIncrementalDecoder: @unchecked Sendable {
         if let handle { ae_aelc_decoder_destroy(handle) }
     }
 
-    /// Appends encoded bytes. Every complete frame is decoded immediately.
     public func feed(_ data: Data) throws(AEError) {
         lock.lock()
         defer { lock.unlock() }
@@ -120,14 +110,12 @@ public final class AELCIncrementalDecoder: @unchecked Sendable {
         }
     }
 
-    /// Stream metadata once the 20-byte header has been fed.
     public var streamInfo: AELCStreamInfo? {
         lock.lock()
         defer { lock.unlock() }
         return info
     }
 
-    /// Number of decoded frames ready to read.
     public var framesAvailable: Int64 {
         lock.lock()
         defer { lock.unlock() }
@@ -135,7 +123,6 @@ public final class AELCIncrementalDecoder: @unchecked Sendable {
         return ae_aelc_decoder_frames_available(handle)
     }
 
-    /// Copies up to `requestFrames` frames into the supplied planes.
     @discardableResult
     public func read(into planes: inout [[Int32]], requestFrames: Int) throws(AEError) -> Int64 {
         lock.lock()
@@ -161,7 +148,6 @@ public final class AELCIncrementalDecoder: @unchecked Sendable {
         return read
     }
 
-    /// Seeks within the fed stream. Requires the complete stream to be present.
     public func seek(toFrame frame: Int64) throws(AEError) {
         lock.lock()
         defer { lock.unlock() }

@@ -34,28 +34,6 @@ public enum SingModelCatalog {
         conversionStatus: "Core ML artifact not built yet — run tools/sing/convert-scnet-to-coreml.py on a Mac, host the .mlpackage, then record its files and SHA-256 here and in tools/sing/models.json."
     )
 
-    /// UVR MDX-Net Voc FT — the only downloadable Sing model.
-    ///
-    /// DSP contract, verified against the publisher's own export docs
-    /// (gyoom/UVR-MDX-CoreML `README.md` + `export/export_mdx_coreml.py` +
-    /// `export/README.md`, 2026-12-01), not guessed from the ONNX:
-    /// - STFT lives outside the graph; the .mlpackage is the learned core.
-    /// - Periodic Hann window, `center=True` reflect padding, unnormalized
-    ///   STFT, **Nyquist bin dropped**: dim_f = n_fft / 2 = 3072.
-    /// - I/O `[1, 4, 3072, 256]`, complex-as-channels
-    ///   `[L_re, L_im, R_re, R_im]`, row-major.
-    /// - Feature names `"input"` / `"output"` (the export script's
-    ///   `IN_NAME` / `OUT_NAME`); real **fp16** I/O, mlprogram, iOS 16+.
-    /// - Output is the vocal spectrogram; instrumental = mix − vocals.
-    /// - Compute units are a load-time choice; the publisher's default is
-    ///   `.all` (ANE → GPU → CPU) for this plain conv U-Net.
-    /// - The mix is normalized before the STFT (the reference pipeline
-    ///   normalizes the mix); the engine divides by the whole-track peak
-    ///   and multiplies it back after the iSTFT, so the stems come out at
-    ///   the original level.
-    /// Still owed on Dylan's Mac: confirm the feature names/shapes against
-    /// the downloaded .mlmodel's own descriptions, and listen to both stems
-    /// on a real track (see tools/sing/README.md "Mac gate").
     public static let uvrmdxVocFT: SingModelDescriptor = {
         let base = "https://huggingface.co/gyoom/UVR-MDX-CoreML/resolve/main/UVR-MDX-NET-Voc_FT.mlpackage"
         return SingModelDescriptor(

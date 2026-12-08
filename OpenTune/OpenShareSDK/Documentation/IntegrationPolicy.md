@@ -73,6 +73,14 @@ The policy is reflected in what is and is not public.
 `package` is Swift's package-level access: visible to every module of the OpenShareSDK package
 (`OpenShareCore`, `OpenShare`, `OpenShareApple`, the tests) and to nothing outside it.
 
+## Runtime enforcement
+
+`OpenShareIntegrationGuard` decides where the headless transfer calls may run. Inside an `.app` or
+`.appex` bundle they throw `OpenShareError.unsupportedOperation` with the policy message; in
+command-line tools and test runners they work as before. An app therefore has no public path that
+runs a transfer without Open Share's screens. `OpenShareManager` and `.openShare(_:)` are the
+supported way to present those screens from any app — see [Adding Open Share to any app](OpenShareManager.md).
+
 ## Where the headless API fits
 
 `OpenShareClient` has public methods that run transfers without an interface:

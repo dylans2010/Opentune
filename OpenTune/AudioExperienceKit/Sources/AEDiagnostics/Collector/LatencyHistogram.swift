@@ -1,13 +1,7 @@
 import Foundation
 import AEFoundation
 
-/// Fixed-bucket latency histogram for render callback durations.
-///
-/// Buckets are linear at 16 µs resolution up to 1 ms and then exponential, which is where
-/// render-time outliers actually live. Percentiles interpolate inside the containing bucket; they
-/// are estimates with at most one bucket width of error, never invented measurements.
 public struct AELatencyHistogram: Codable, Sendable, Hashable {
-    /// Inclusive upper bounds in microseconds. The final bucket is open-ended.
     public static let defaultUpperBounds: [Double] = {
         var bounds: [Double] = []
         for index in 1...64 { bounds.append(Double(index) * 16) }
@@ -55,12 +49,10 @@ public struct AELatencyHistogram: Codable, Sendable, Hashable {
         totalCount > 0 ? sum / Double(totalCount) : nil
     }
 
-    /// The percentile in microseconds, or `nil` when nothing was recorded.
     public func percentile(_ fraction: Double) -> Double? {
         guard totalCount > 0 else { return nil }
         let clamped = min(max(fraction, 0), 1)
         let rank = clamped * Double(totalCount)
-        // Nearest-rank semantics: rank 0 still returns the smallest observed value.
         let target = max(1, Int(rank.rounded(.up)))
         var cumulative = 0
         for (index, count) in counts.enumerated() {
@@ -77,7 +69,6 @@ public struct AELatencyHistogram: Codable, Sendable, Hashable {
         return maximumObserved
     }
 
-    /// A compact, human-readable summary for diagnostics.
     public func summary() -> String {
         guard totalCount > 0 else { return "no render samples" }
         let p50 = percentile(0.50).map { String(format: "%.0f", $0) } ?? "—"

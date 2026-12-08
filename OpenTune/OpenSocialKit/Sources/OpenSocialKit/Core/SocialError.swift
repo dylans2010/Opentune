@@ -1,6 +1,5 @@
 import Foundation
 
-/// Comprehensive typed error domain for OpenSocialKit operations.
 public enum SocialError: Error, LocalizedError, Sendable, Equatable {
     case unconfigured(reason: String)
     case unauthenticated
@@ -80,7 +79,6 @@ public enum SocialError: Error, LocalizedError, Sendable, Equatable {
         }
     }
 
-    /// Indicates whether an operation failing with this error is generally safe to retry.
     public var isRetryable: Bool {
         switch self {
         case .networkUnavailable, .rateLimited, .conflict:

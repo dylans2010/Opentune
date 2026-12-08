@@ -104,8 +104,6 @@ struct MacHomeView: View {
         .navigationTitle("Home")
     }
 
-    // MARK: - Header
-
     private var headerSection: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 4) {
@@ -151,8 +149,6 @@ struct MacHomeView: View {
         .macGlassCard(cornerRadius: MacRadius.lg)
     }
 
-    // MARK: - Quick Picks
-
     private var quickPicksSection: some View {
         VStack(alignment: .leading, spacing: MacSpacing.sm) {
             HStack {
@@ -182,8 +178,6 @@ struct MacHomeView: View {
         }
     }
 
-    // MARK: - Recently Played
-
     private var recentlyPlayedSection: some View {
         VStack(alignment: .leading, spacing: MacSpacing.sm) {
             Text("Recently Played")
@@ -202,8 +196,6 @@ struct MacHomeView: View {
             }
         }
     }
-
-    // MARK: - Playlists
 
     private var playlistsSection: some View {
         VStack(alignment: .leading, spacing: MacSpacing.sm) {
@@ -226,8 +218,6 @@ struct MacHomeView: View {
         }
     }
 
-    // MARK: - Personalized Mixes
-
     private var mixesSection: some View {
         VStack(alignment: .leading, spacing: MacSpacing.sm) {
             Text("Personalized Mixes")
@@ -249,8 +239,6 @@ struct MacHomeView: View {
         }
     }
 }
-
-// MARK: - Supporting Cards
 
 private struct MacQuickPickCard: View {
     @EnvironmentObject private var library: MacLibrary

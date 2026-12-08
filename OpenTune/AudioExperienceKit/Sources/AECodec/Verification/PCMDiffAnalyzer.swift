@@ -1,7 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// Sample-exact comparison statistics between two integer PCM buffers.
 public struct AEPCMDiff: Codable, Sendable, Hashable {
     public var isBitIdentical: Bool
     public var maximumAbsoluteDelta: Int64
@@ -52,7 +51,6 @@ public struct AEPCMDiff: Codable, Sendable, Hashable {
     }
 }
 
-/// Compares decoded PCM against the source it came from. Never rounds differences away.
 public enum PCMDiffAnalyzer {
 
     public static func compare(_ a: AEIntegerPCM, _ b: AEIntegerPCM) -> AEPCMDiff {
@@ -118,7 +116,6 @@ public enum PCMDiffAnalyzer {
         )
     }
 
-    /// Convenience for test and CLI output: compares two encoded PCM byte blocks.
     public static func compare(
         _ a: AEIntegerPCM,
         _ b: AEIntegerPCM,

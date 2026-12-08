@@ -66,11 +66,6 @@ struct ListeningCalendarView: View {
         return 0.25 + 0.75 * min(1, ratio)
     }
 
-    /// Day numbers sit on an accent fill whose opacity tracks activity, so neither
-    /// white nor label text reads at every strength, accent and mode: with the
-    /// default crimson accent in light mode white is only 2.2:1 at mid strength
-    /// (label text is 9.5:1), while at full strength in dark mode label text wins
-    /// again. Resolve the actual blended fill and use whichever reads better.
     private func dayNumberColor(strength: Double, isFuture: Bool) -> Color {
         if isFuture { return AppTheme.tertiaryText }
         let traits = UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light)

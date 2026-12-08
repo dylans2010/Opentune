@@ -1,10 +1,5 @@
 import Foundation
 
-/// Builds a minimal, byte-exact HDF5 v0 file with the SOFA free-field HRIR structure.
-///
-/// This exercises the SDK's HDF5 subset reader without shipping a third-party dataset. It is a
-/// deliberately small writer: superblock v0, v1 object headers, symbol-table groups, v1 attributes,
-/// contiguous float32 datasets.
 struct SOFAFixtureBuilder {
     var directions: Int = 4
     var taps: Int = 8
@@ -17,7 +12,6 @@ struct SOFAFixtureBuilder {
 
     mutating func build() -> Data {
         bytes = Array(repeating: 0, count: 96)
-        // Superblock v0.
         write([0x89, 0x48, 0x44, 0x46, 0x0D, 0x0A, 0x1A, 0x0A], at: 0)
         bytes[8] = 0
         bytes[9] = 0
@@ -32,8 +26,6 @@ struct SOFAFixtureBuilder {
 
         let rootHeaderOffset = bytes.count
         patches.append((64, UInt64(rootHeaderOffset)))
-        // Root object header: two attributes then the symbol table message. Message payloads begin
-        // after the 16-byte header, each preceded by an 8-byte message header.
         let rootSymbolTableOffset = bytes.count + 16 + (8 + 72) + (8 + 64) + 8
         append(objectHeader(messages: [
             (0x000C, stringAttributeMessage(name: "SOFAConventions", value: "SimpleFreeFieldHRIR")),
@@ -51,7 +43,6 @@ struct SOFAFixtureBuilder {
         patches.append((rootHeapOffset + 24, UInt64(rootHeapOffset + 32)))
         _ = rootHeapDataOffset
 
-        // Data group.
         let dataHeaderOffset = bytes.count
         let dataSymbolTableOffset = bytes.count + 16 + 8
         append(objectHeader(messages: [(0x0011, symbolTablePayload(btree: 0, heap: 0))]))
@@ -64,7 +55,6 @@ struct SOFAFixtureBuilder {
         patches.append((dataSymbolTableOffset + 8, UInt64(dataHeapOffset)))
         patches.append((dataHeapOffset + 24, UInt64(dataHeapOffset + 32)))
 
-        // IR dataset.
         let irHeaderOffset = bytes.count
         let irDataOffset = bytes.count + 128
         append(datasetObjectHeader(
@@ -77,7 +67,6 @@ struct SOFAFixtureBuilder {
         let irOffset = irDataOffset
         appendFloat32Data(startOffset: irOffset)
 
-        // SamplingRate dataset.
         let samplingHeaderOffset = bytes.count
         let samplingDataOffset = bytes.count + 128
         append(datasetObjectHeader(
@@ -89,7 +78,6 @@ struct SOFAFixtureBuilder {
         patches.append((dataBtreeOffset + 48, UInt64(samplingHeaderOffset)))
         appendFloat32([sampleRate], at: samplingDataOffset)
 
-        // SourcePosition group.
         let sourceHeaderOffset = bytes.count
         let sourceSymbolTableOffset = bytes.count + 16 + 8
         append(objectHeader(messages: [(0x0011, symbolTablePayload(btree: 0, heap: 0))]))
@@ -114,7 +102,6 @@ struct SOFAFixtureBuilder {
         let positions = fixturePositions()
         appendFloat32(positions, at: sourceDataOffset)
 
-        // Patch the root group's children.
         patches.append((rootBtreeOffset + 32, UInt64(dataHeaderOffset)))
         patches.append((rootBtreeOffset + 48, UInt64(sourceHeaderOffset)))
 
@@ -128,10 +115,7 @@ struct SOFAFixtureBuilder {
         return data
     }
 
-    // MARK: Content
-
     private func fixturePositions() -> [Float] {
-        // SOFA convection: azimuth (degrees, counter-clockwise positive), elevation, radius.
         let base: [(Float, Float, Float)] = [
             (0, 0, 1),
             (90, 0, 1),
@@ -160,8 +144,6 @@ struct SOFAFixtureBuilder {
         }
         appendFloat32(values, at: startOffset)
     }
-
-    // MARK: Writers
 
     private mutating func append(_ newBytes: [UInt8]) {
         bytes.append(contentsOf: newBytes)

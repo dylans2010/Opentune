@@ -34,8 +34,6 @@ static void ae_dec_set_error(ae_aelc_decoder *decoder, const char *message) {
     snprintf(decoder->error, sizeof(decoder->error), "%s", message == NULL ? "unknown error" : message);
 }
 
-/* ── Frame decoding ───────────────────────────────────────────────────────── */
-
 static int ae_decode_verbatim(const uint8_t *payload, size_t size, int count, int sampleBits, int64_t *out) {
     if (sampleBits < 1 || sampleBits > 62) { return -1; }
     ae_bit_reader reader;
@@ -117,7 +115,6 @@ static int ae_decode_subframe(const uint8_t *frame,
         (void)partitionExp;
     }
 
-    /* Undo the wasted-LSB shift using multiplication (defined for negative values). */
     if (shift > 0) {
         const int64_t scale = (int64_t)1 << shift;
         for (int i = 0; i < frames; ++i) { transformed[i] *= scale; }
@@ -212,8 +209,6 @@ static int ae_decode_frame(const uint8_t *frame,
     return AE_AELC_OK;
 }
 
-/* ── One-shot decode ──────────────────────────────────────────────────────── */
-
 int ae_aelc_decode(const uint8_t *data,
                    size_t size,
                    int32_t *const *out_planes,
@@ -289,8 +284,6 @@ int ae_aelc_inspect(const uint8_t *data,
     if (stream_crc != NULL) { *stream_crc = crc; }
     return AE_AELC_OK;
 }
-
-/* ── Incremental decoder ──────────────────────────────────────────────────── */
 
 ae_aelc_decoder *ae_aelc_decoder_create(void) {
     ae_aelc_decoder *decoder = (ae_aelc_decoder *)calloc(1, sizeof(ae_aelc_decoder));

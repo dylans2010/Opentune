@@ -1,14 +1,3 @@
-// Thin application integration boundary for RecommendationKit.
-//
-// This file only connects OpenTune to the package: it maps `Song` into
-// `RecommendationKit.MusicItem`, forwards real listening events, and
-// resolves recommended ids back to catalog songs. It contains no taste
-// logic, no ranking and no model training — those live in the package.
-//
-// One `RecommendationKit.MusicRecommendationsSystem` is created per app
-// launch for the local profile. No listening history or learned state is
-// sent anywhere; the package has no network client of its own.
-
 import AVFoundation
 import Combine
 import Foundation
@@ -16,14 +5,6 @@ import OpenTuneCore
 import RecommendationKit
 import SwiftUI
 
-// MARK: - Catalog adapter
-
-/// Maps the app's catalog/library into the package's provider protocol.
-///
-/// It resolves items back to real `Song` values through the existing
-/// catalog paths only (`MusicRepository.radio(after:)` and
-/// `MusicCatalogSearch`), never through invented identifiers. The
-/// main-actor state it starts from is snapshotted once at launch.
 final class OpenTuneRecommendationCatalog: RecommendationCatalog, @unchecked Sendable {
     private let store: LibraryStore
     private var downloadedIDs: Set<String>
@@ -51,8 +32,6 @@ final class OpenTuneRecommendationCatalog: RecommendationCatalog, @unchecked Sen
         lock.withLock { songsByItemID[id] ?? knownSongs[id] }
     }
 
-    /// Re-reads the library's liked/downloaded flags so a card never
-    /// shows a flag that was snapshotted at launch.
     func refreshFlags(downloaded: Set<String>, liked: Set<String>) {
         lock.withLock {
             downloadedIDs = downloaded
@@ -92,8 +71,6 @@ final class OpenTuneRecommendationCatalog: RecommendationCatalog, @unchecked Sen
         )
     }
 
-    /// Parses the catalog's "3:45" / "1:02:03" duration text; 0 when the
-    /// catalog does not expose a duration (never a guessed value).
     static func seconds(from durationText: String?) -> Double {
         guard let durationText else { return 0 }
         let parts = durationText.split(separator: ":").compactMap { Double($0) }
@@ -146,11 +123,6 @@ final class OpenTuneRecommendationCatalog: RecommendationCatalog, @unchecked Sen
             .map { item(for: $0) }
     }
 
-    /// Authorized local audio for on-device acoustic analysis: only
-    /// files the user already downloaded or imported, never a stream
-    /// fetch. Only a bounded head window is decoded (analysis samples
-    /// that window), and DRM-protected content cannot be decoded and
-    /// simply reports "unavailable".
     func audioSamples(for id: String) async -> RecommendationKit.RecommendationAudioSamples? {
         let url: URL? = await MainActor.run { [weak libraryRef] in
             libraryRef?.offline(id)?.url
@@ -204,15 +176,6 @@ struct OpenTuneRecommendationStorage: RecommendationStorageLocation {
     var cacheRoot: URL { OpenTuneCacheLocations.disposableRoot }
 }
 
-// MARK: - Manager
-
-/// The single application boundary between OpenTune and
-/// RecommendationKit.
-///
-/// Responsibilities: create the package system, forward real listening
-/// events, expose typed recommendations to existing consumers, and
-/// forward observed recommendation outcomes. It contains no learning or
-/// ranking logic of its own.
 @MainActor
 final class UserMusicRecommendationManager: ObservableObject {
     static let shared = UserMusicRecommendationManager()
@@ -223,16 +186,7 @@ final class UserMusicRecommendationManager: ObservableObject {
     private var started = false
     private weak var library: Library?
     private var cancellables: Set<AnyCancellable> = []
-    /// The recommendation served for each item, so the player's
-    /// completion or skip can be recorded as that recommendation's
-    /// outcome.
     private var served: [String: (recommendationID: String, objective: RecommendationKit.RecommendationObjective)] = [:]
-    /// Continuation stitching for the package's session attribution: the
-    /// Core bus emits exactly one `ListeningSession` per track, while the
-    /// package's session tracker and relationship graph need the tracks
-    /// of one listening stretch to share a session id. Tracks that start
-    /// within `groupGapSeconds` of the previous one join its group;
-    /// anything later begins a fresh session.
     private var listeningGroup = UUID()
     private var lastListenEnd: Date?
     private static let groupGapSeconds: TimeInterval = 5 * 60
@@ -254,32 +208,22 @@ final class UserMusicRecommendationManager: ObservableObject {
         return listeningGroup
     }
 
-    /// One recommendation resolved back to a catalog song, keeping the
-    /// package's identity so a consumer can report what happened to it.
     struct Recommendation: Sendable {
         var song: Song
         var objective: RecommendationKit.RecommendationObjective
         var result: RecommendationKit.RecommendationResult
     }
 
-    /// Whether the package is serving this launch. Consumers use it to
-    /// keep the legacy path while the package has no state.
     var isEnabled: Bool { system != nil }
 
     private init() {}
 
-    /// Starts the package for this launch. Cheap: it creates the system,
-    /// loads persisted learning state, and subscribes to the listening
-    /// event bus; all real work is deferred until a request or event.
     func start(library: Library) {
         guard !started else { return }
         started = true
         let adapter = OpenTuneRecommendationCatalog(library: library)
         catalog = adapter
         self.library = library
-        // Library changes (like, download, import, history clear) are
-        // catalog changes: the result cache must not serve a bundle that
-        // was built against the old catalog.
         library.objectWillChange
             .debounce(for: .seconds(2), scheduler: RunLoop.main)
             .sink { [weak self] _ in
@@ -306,7 +250,6 @@ final class UserMusicRecommendationManager: ObservableObject {
         }
     }
 
-    /// Forwards one real listening event into continuous learning.
     private func handle(_ event: OpenTuneCore.ListeningEvent) async {
         switch event {
         case let .session(session):
@@ -342,11 +285,6 @@ final class UserMusicRecommendationManager: ObservableObject {
         case .stopped, .replaced:
             kind = .playbackAbandoned
         }
-        // A shuffled/automatic play is not an explicit choice, so the
-        // generic completion signal must not teach as strongly as a chosen
-        // one. The session id is threaded through, so events of one
-        // playback session share one session and transitions are
-        // learnable.
         let origin: RecommendationKit.ListeningEventOrigin = session.wasShuffled ? .automatic : .user
         let servedEntry = served.removeValue(forKey: session.song.videoId)
         let event = RecommendationKit.ListeningEvent(
@@ -366,8 +304,6 @@ final class UserMusicRecommendationManager: ObservableObject {
         )
         await system.handle(event)
 
-        // A completed or skipped recommendation teaches through its own
-        // outcome, not only through the listening event.
         if let servedEntry {
             let outcome: RecommendationKit.RecommendationFeedback.Outcome
             switch session.endReason {
@@ -389,8 +325,6 @@ final class UserMusicRecommendationManager: ObservableObject {
         }
     }
 
-    /// Typed recommendations for one existing consumer. Every returned
-    /// song resolves to a real catalog song through the adapter.
     func recommendations(
         for consumer: RecommendationKit.RecommendationConsumer,
         seed: Song? = nil,
@@ -407,10 +341,6 @@ final class UserMusicRecommendationManager: ObservableObject {
         ).map(\.song)
     }
 
-    /// Typed recommendations for one consumer: each entry keeps the
-    /// package's result (id, score, confidence, explanation, model
-    /// version) so the consumer can report the outcome and the learning
-    /// loop can be closed.
     func recommendationResults(
         for consumer: RecommendationKit.RecommendationConsumer,
         seed: Song? = nil,
@@ -533,8 +463,6 @@ final class UserMusicRecommendationManager: ObservableObject {
         await recordOutcome(for: song, outcome: liked ? .favorited : .rejected)
     }
 
-    /// Records an observed outcome (selected, completed, skipped,
-    /// rejected) for a recommendation the UI showed.
     func recordOutcome(for item: Song, outcome: RecommendationKit.RecommendationFeedback.Outcome) async {
         guard let servedEntry = served.removeValue(forKey: item.videoId) else { return }
         await recordOutcome(
@@ -545,15 +473,11 @@ final class UserMusicRecommendationManager: ObservableObject {
         )
     }
 
-    /// Removes all RecommendationKit learning for the local scope. The
-    /// package also clears its replay window, models, feedback and caches.
     func deleteAllLearning() async {
         served.removeAll()
         await system?.deleteAllLearning()
     }
 
-    /// Records an observed outcome (selected, completed, skipped,
-    /// rejected) for a recommendation the UI showed.
     func recordOutcome(
         recommendationID: String,
         item: Song,
@@ -561,8 +485,6 @@ final class UserMusicRecommendationManager: ObservableObject {
         outcome: RecommendationKit.RecommendationFeedback.Outcome
     ) async {
         guard let system else { return }
-        // The model version that actually ranked the recommendation, so
-        // stale feedback is detectable instead of being attributed to 0.
         let modelVersion = await system.activeModel(for: objective).version
         let feedback = RecommendationKit.RecommendationFeedback(
             recommendationID: recommendationID,
@@ -571,8 +493,6 @@ final class UserMusicRecommendationManager: ObservableObject {
             outcome: outcome,
             modelVersion: modelVersion
         )
-        // No per-outcome full-profile flush here: the profile is flushed
-        // in batch on background (see `OpenTuneApp`), not per interaction.
         await system.recordFeedback(feedback)
     }
 

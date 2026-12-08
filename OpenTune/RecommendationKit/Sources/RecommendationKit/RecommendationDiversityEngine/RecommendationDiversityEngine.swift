@@ -1,12 +1,5 @@
 import Foundation
 
-/// Applies diversity constraints to the ranked list: artist, album and
-/// genre repetition are penalised, and recently recommended tracks are
-/// pushed down. It never forces diversity beyond the user's explicit
-/// intent: a `.similar` request keeps its narrow selection. A relevance
-/// floor keeps a genuinely strong track from being displaced by mediocre
-/// but diverse ones, and the same implementation produces both the order
-/// and the adjusted score, so `Ranked.score` stays order-determining.
 public struct RecommendationDiversityEngine: Sendable {
     public struct Weights: Sendable, Hashable {
         public var artist: Double
@@ -23,18 +16,11 @@ public struct RecommendationDiversityEngine: Sendable {
 
         public static let none = Weights(artist: 0, album: 0, genre: 0, track: 0)
 
-        /// The weights used for a narrow (`.similar`) selection.
         public static let narrow = Weights(artist: 0.6, album: 0.4, genre: 0.2, track: 1)
     }
 
-    /// The default strength of the diversity pass: a relevance floor of
-    /// 25% of the strongest candidate score. It is a designed total, not
-    /// a per-call tuning value.
     public static let defaultRelevanceFloor = 0.25
 
-    /// The diversity strength below which a `.similar` policy is treated
-    /// as intentionally narrow. It matches the narrow default policy
-    /// strength, rather than an unrelated magic number.
     public static let narrowPolicyStrength = 0.2
 
     public init() {}
@@ -44,9 +30,6 @@ public struct RecommendationDiversityEngine: Sendable {
         var adjusted: Double
     }
 
-    /// Reorders the ranked list. The returned items carry their original
-    /// (pre-diversity) scores; use `rerankWithScores` when the final,
-    /// order-determining score is needed.
     public func rerank(
         _ ranked: [RecommendationRankingEngine.Ranked],
         limit: Int,
@@ -65,9 +48,6 @@ public struct RecommendationDiversityEngine: Sendable {
         ).map(\.ranked)
     }
 
-    /// Reorders the ranked list and returns the adjusted, order-determining
-    /// score for every result: the score after the single diversity pass,
-    /// bounded below by the relevance floor.
     public func rerankWithScores(
         _ ranked: [RecommendationRankingEngine.Ranked],
         limit: Int,
@@ -135,8 +115,6 @@ public struct RecommendationDiversityEngine: Sendable {
                 }
                 if !candidate.item.albumKey.isEmpty,
                    !sequentialAlbumKeys.contains(candidate.item.albumKey) {
-                    // A learned album run keeps its tracks adjacent (the
-                    // user demonstrably plays that album in order).
                     penalty += Double(albumCounts[candidate.item.albumKey, default: 0]) * weights.album
                 }
                 if !candidate.item.genreKey.isEmpty {

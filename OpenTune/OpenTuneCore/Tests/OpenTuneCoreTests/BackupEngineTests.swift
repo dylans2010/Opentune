@@ -3,9 +3,6 @@ import Testing
 import ZIPFoundation
 @testable import OpenTuneCore
 
-/// Engine tests for the Backup & Restore launch slice:
-/// manifest encode/decode round-trip + validation, settings-snapshot
-/// clamping, and archive creation via ZIPFoundation.
 struct BackupEngineTests {
 
     private func sampleManifest() -> BackupManifest {
@@ -61,8 +58,6 @@ struct BackupEngineTests {
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode(BackupManifest.self, from: data)
     }
-
-    // MARK: - Manifest
 
     @Test func manifestRoundTripPreservesPayload() throws {
         let manifest = sampleManifest()
@@ -134,8 +129,6 @@ struct BackupEngineTests {
         #expect(throws: BackupManifestError.self) { try manifest.validated() }
     }
 
-    // MARK: - Settings snapshot
-
     @Test func snapshotClampsNumericsAndValidatesEnums() throws {
         let json = """
         {
@@ -169,13 +162,8 @@ struct BackupEngineTests {
         #expect(snapshot.library.sortField == "title")
         #expect(snapshot.privacy.recordHistory == false)
         #expect(snapshot.dj.showExplanations == true)
-        // The excluded `player.eq*` keys are ignored: no equalizer group exists.
     }
 
-    /// The old unshipped schema mistyped three fields (`playback.background`
-    /// as `Bool`, `lyrics.fontSize` and `haptics.audioReactiveStrength` as
-    /// numbers). A backup carrying the old types must still restore
-    /// everything else — the mistyped values drop to `nil`, nothing fails.
     @Test func snapshotToleratesOldMistypedValues() throws {
         let json = """
         {
@@ -229,8 +217,6 @@ struct BackupEngineTests {
         #expect(identity?.normalizedArtist == "some artist")
     }
 
-    // MARK: - Archive writer
-
     @Test func archiveFileNameFormat() {
         let epoch = Date(timeIntervalSince1970: 0)
         #expect(BackupArchiveWriter.fileName(for: epoch) == "OpenTune-Backup-1970-01-01-0000.zip")
@@ -244,7 +230,6 @@ struct BackupEngineTests {
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: temp) }
 
-        // Fake artwork + audio payloads on disk.
         let artworkURL = temp.appendingPathComponent("a1b2c3d4.jpg")
         try Data(repeating: 0xFF, count: 1234).write(to: artworkURL)
         let audioURL = temp.appendingPathComponent("my-song.mp3")
@@ -275,7 +260,6 @@ struct BackupEngineTests {
         #expect(paths.contains("artwork/a1b2c3d4.jpg"))
         #expect(paths.contains("audio/local-12345678.mp3"))
 
-        // The stored manifest decodes and validates.
         guard let manifestEntry = archive["manifest.json"] else {
             Issue.record("manifest.json missing from archive")
             return
@@ -309,7 +293,6 @@ struct BackupEngineTests {
                 to: temp
             )
         }
-        // No partial archive left behind.
         let leftovers = (try? FileManager.default.contentsOfDirectory(at: temp, includingPropertiesForKeys: nil)) ?? []
         #expect(leftovers.filter { $0.pathExtension == "zip" }.isEmpty)
     }
@@ -330,8 +313,6 @@ struct BackupEngineTests {
             )
         }
     }
-
-    // MARK: - Exporter
 
     private func exporterStore(in temp: URL) throws -> LibraryStore {
         let store = LibraryStore(directory: temp.appendingPathComponent("library", isDirectory: true))
@@ -440,7 +421,6 @@ struct BackupEngineTests {
         defer { try? FileManager.default.removeItem(at: temp) }
 
         let store = try exporterStore(in: temp)
-        // No Imported/ file for this track: the export must still succeed.
         let local = Song(videoId: "local-deadbeef", title: "Gone", artist: "B", durationText: "1:00", localFileName: "gone.mp3")
         _ = store.createPlaylist("Broken", description: nil, songs: [local], folderId: nil)
 

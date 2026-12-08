@@ -1,19 +1,9 @@
-//===--- OpeningRingShapes.swift - GlassIntroKit ----------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// A ring traced from angle zero through `progress` of a turn, clockwise on
-/// screen. Drawn from the same angle as `OpeningRingTip`, so the two always
-/// meet.
 nonisolated struct OpeningRingArc: Shape {
     var progress: Double
 
@@ -44,8 +34,6 @@ nonisolated struct OpeningRingArc: Shape {
     }
 }
 
-/// The point at the leading end of a `OpeningRingArc`. Absent until the ring
-/// starts to draw.
 nonisolated struct OpeningRingTip: Shape {
     var progress: Double
     let diameter: CGFloat
@@ -71,9 +59,6 @@ nonisolated struct OpeningRingTip: Shape {
 }
 
 extension Animation {
-    /// The construction drawing's curve: a measured start and a crisp,
-    /// unhurried finish, like a line drawn with a steady hand. It leaves at
-    /// about the speed a landing point arrives, so the handover never stalls.
     nonisolated static func openingDrawing(duration: Double) -> Animation {
         .timingCurve(0.4, 0.1, 0.2, 1, duration: duration)
     }

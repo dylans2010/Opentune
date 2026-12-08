@@ -6,8 +6,6 @@ import AEFoundation
 #if canImport(AVFoundation) && os(macOS)
 import AVFoundation
 
-/// Exercises the real AVAudioEngine output graph in offline manual-rendering mode. This is the Apple
-/// output path itself (source node → mixer → output), not a stand-in buffer.
 final class RealtimeOutputTests: XCTestCase {
     func testManualRenderingDeliversEnqueuedAudio() throws {
         let output = try AERealtimeAudioOutput(sampleRate: 48_000, channelCount: 2, ringCapacity: 16_384)

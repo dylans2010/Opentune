@@ -1,10 +1,6 @@
 import OpenTuneCore
 import SwiftUI
 
-/// The floating Sing control that lives in the lyrics pane.
-/// Shows a compact Liquid Glass button when Sing is off, and expands into
-/// a vertical vocal-level slider with the mic + sparkles icon pinned at the
-/// bottom when Sing is active.
 struct SingVocalLevelControl: View {
     @EnvironmentObject private var player: Player
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

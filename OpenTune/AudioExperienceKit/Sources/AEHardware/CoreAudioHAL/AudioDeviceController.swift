@@ -12,9 +12,6 @@ import CoreAudio
 import AVFoundation
 #endif
 
-// MARK: - Device information
-
-/// A snapshot of one Core Audio output device.
 public struct AudioDeviceInfo: Sendable, Hashable, Identifiable {
     public var id: UInt32
     public var name: String
@@ -61,17 +58,8 @@ public struct AudioDeviceInfo: Sendable, Hashable, Identifiable {
     }
 }
 
-// MARK: - Controller
-
-/// Output-device inspection and control.
-///
-/// On macOS this drives the Core Audio HAL directly. On iOS the platform owns the output route, so
-/// the controller reports the `AVAudioSession` route and refuses rate/exclusive control. On other
-/// platforms it reports no hardware.
 public final class AudioDeviceController: @unchecked Sendable {
     public init() {}
-
-    // MARK: Cross-platform route
 
     public func currentRoute() -> AEHardwareRoute? {
         #if os(macOS)
@@ -94,9 +82,6 @@ public final class AudioDeviceController: @unchecked Sendable {
         #endif
     }
 
-    // MARK: Rate matching
-
-    /// Requests the device's nominal sample rate and verifies that it took effect.
     @discardableResult
     public func requestSampleRate(_ sampleRate: Double) throws(AEError) -> Double {
         #if os(macOS)
@@ -111,8 +96,6 @@ public final class AudioDeviceController: @unchecked Sendable {
         throw .capability("iOS manages the output sample rate; an app cannot change it per track.")
         #endif
     }
-
-    // MARK: Exclusive access
 
     public func setExclusiveAccess(_ enabled: Bool) throws(AEError) {
         #if os(macOS)
@@ -137,7 +120,6 @@ public final class AudioDeviceController: @unchecked Sendable {
         #endif
     }
 
-    /// Releases exclusive access. Safe to call repeatedly and from any teardown path.
     public func releaseExclusiveAccess() {
         #if os(macOS)
         hogMode.release()
@@ -146,8 +128,6 @@ public final class AudioDeviceController: @unchecked Sendable {
 
     #if os(macOS)
     public let hogMode = HogModeManager()
-
-    // MARK: Device enumeration
 
     public static func defaultOutputDeviceID() -> AudioDeviceID? {
         var address = Self.address(kAudioHardwarePropertyDefaultOutputDevice)
@@ -226,8 +206,6 @@ public final class AudioDeviceController: @unchecked Sendable {
         }
         return readBack
     }
-
-    // MARK: HAL helpers
 
     static func address(
         _ selector: AudioObjectPropertySelector,
@@ -342,8 +320,6 @@ public final class AudioDeviceController: @unchecked Sendable {
 
     #else
 
-    // MARK: Non-macOS stubs
-
     public func outputDevices() -> [AudioDeviceInfo] { [] }
     public func info(for device: UInt32) -> AudioDeviceInfo? { nil }
     public func route(for device: UInt32) -> AEHardwareRoute? { nil }
@@ -388,13 +364,7 @@ public final class AudioDeviceController: @unchecked Sendable {
     #endif
 }
 
-// MARK: - Hog mode
-
 #if os(macOS)
-/// Safe exclusive (hog) access for an external DAC.
-///
-/// The process PID is written to `kAudioDevicePropertyHogMode` and verified. Release is attempted
-/// on deactivate, deinit, sleep and termination so the device is never left locked.
 public final class HogModeManager: @unchecked Sendable {
     private let lock = NSLock()
     private var deviceID: AudioDeviceID?
@@ -485,7 +455,6 @@ public final class HogModeManager: @unchecked Sendable {
     }
 }
 #else
-/// Exclusive device access is a macOS capability. On other platforms every call reports that.
 public final class HogModeManager: @unchecked Sendable {
     public init() {}
     public var isHeld: Bool { false }

@@ -2,11 +2,7 @@ import OpenShare
 import OpenTuneCore
 import SwiftUI
 
-/// Full credits for a song: every credited artist, the release details, the
 /// label and copyright published with the track, its contributors, and the
-/// source it came from.
-///
-/// Fields the source does not publish are omitted rather than filled in.
 struct SongCreditsView: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -171,7 +167,6 @@ struct SongCreditsView: View {
     }
 }
 
-/// Reads and memoises the credits YouTube publishes in a track description.
 actor SongCreditsResolver {
     static let shared = SongCreditsResolver()
 

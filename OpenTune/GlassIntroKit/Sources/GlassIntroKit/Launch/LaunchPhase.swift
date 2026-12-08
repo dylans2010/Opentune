@@ -1,20 +1,9 @@
-//===--- LaunchPhase.swift - GlassIntroKit ----------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// The launch sequence: a tinted stage fills the window while its
-/// construction drawing plays, the stage shrinks into the round mark over
-/// the frosted content, the window toolbar returns while the mark rests,
-/// and the mark travels to where the app shows it.
 nonisolated enum LaunchPresentationPhase: Int, CaseIterable, Sendable {
     case background
     case construction
@@ -28,23 +17,16 @@ nonisolated enum LaunchPresentationPhase: Int, CaseIterable, Sendable {
 nonisolated struct LaunchWorkspacePresentation: Equatable, Sendable {
     let phase: LaunchPresentationPhase
     let reducesMotion: Bool
-    /// With Reduce Transparency on, nothing behind the window shows
-    /// through: the mark rests on a solid surface instead of frosted glass.
     var reducesTransparency = false
 
-    /// The solid surface that hides the workspace until the stage closes.
     var workspaceCoverOpacity: Double {
         phase.rawValue >= LaunchPresentationPhase.logo.rawValue ? 0 : 1
     }
 
-    /// Whether the surface the mark rests on is solid rather than frosted
-    /// glass.
     var restsOnSolidSurface: Bool {
         reducesTransparency
     }
 
-    /// The surface the mark rests on, frosted glass or solid: the workspace
-    /// is already in place beneath it, and it clears as the mark dissolves.
     var frostedGlassOpacity: Double {
         guard !reducesMotion else {
             return 0
@@ -52,9 +34,6 @@ nonisolated struct LaunchWorkspacePresentation: Equatable, Sendable {
         return phase == .logo || phase == .settling ? 1 : 0
     }
 
-    /// The window's title and toolbar stay out of the way while the intro
-    /// plays, and return under the frosted glass, before the app is
-    /// revealed, so the app's layout has settled by then.
     var hidesWindowChrome: Bool {
         let returns: LaunchPresentationPhase = reducesMotion ? .handoff : .settling
         return phase.rawValue < returns.rawValue
@@ -84,7 +63,6 @@ nonisolated struct LaunchWorkspacePresentation: Equatable, Sendable {
 }
 
 nonisolated extension OpeningStageProperties {
-    /// The values the live sequence has reached by the end of `phase`.
     static func settled(at phase: LaunchPresentationPhase) -> Self {
         guard phase != .background else {
             return Self()

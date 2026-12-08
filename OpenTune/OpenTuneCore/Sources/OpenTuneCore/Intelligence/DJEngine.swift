@@ -210,8 +210,6 @@ public struct DJDirection: Codable, Hashable, Sendable {
     public var avoidGenres: [String]
     public var queries: [String]
     public var usedModel: Bool
-    /// The listening mode this direction belongs to. Older persisted sessions
-    /// decode as `.forYou`, which is exactly the behaviour they were created with.
     public var mode: DJListeningMode
 
     public init(
@@ -271,9 +269,6 @@ public struct DJPick: Codable, Hashable, Sendable, Identifiable {
     public var song: Song
     public var reason: DJReason
     public var isNew: Bool
-    /// A bounded, advisory estimate of how strongly the real ranking signals
-    /// support this pick. It never changes the queue order; the session uses it
-    /// to describe a pick honestly as a strong match or an exploratory choice.
     public var confidence: Double
 
     public var id: String { song.videoId }
@@ -815,7 +810,6 @@ public enum DJEngine {
             score += feedback.score(song)
             score += (preferences.familiarity - 0.5) * (isKnown ? 0.18 : -0.18)
 
-            // Catalog source quality: radio recommendations from a seed track are stronger than raw search hits.
             if case let .radio(radioSeed) = candidate.source {
                 score += 0.08
                 if radioSeed.videoId == current?.videoId || radioSeed.videoId == direction.seed?.videoId {
@@ -823,7 +817,6 @@ public enum DJEngine {
                 }
             }
 
-            // Penalize unwanted derivative uploads unless explicitly requested.
             if !allowVariants, unwantedVariantTerms.contains(where: { IntelligenceText.contains($0, inPadded: paddedText) }) {
                 score -= 0.4
             }
@@ -842,7 +835,6 @@ public enum DJEngine {
                 let target = preferences.targetEnergy(for: direction.mode)
                 score += (1 - min(1, abs(candAnalysis.energy - target))) * 0.16
 
-                // Energy & tempo continuity from the anchor track.
                 if let afterAnalysis {
                     let energyDiff = abs(candAnalysis.energy - afterAnalysis.energy)
                     let continuityWeight = (intent.action == .moreLikeThis || direction.mode == .focus || direction.mode == .chill) ? 0.16 : 0.08

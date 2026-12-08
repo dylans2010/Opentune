@@ -3,7 +3,6 @@ import AEIntelligence
 import AEDSP
 import Foundation
 
-/// Everything the governor is allowed to consider. No hidden sensor access.
 public struct AEGovernorSnapshot: Codable, Sendable, Hashable {
     public enum Thermal: String, Codable, Sendable, CaseIterable, Hashable {
         case nominal
@@ -41,7 +40,6 @@ public struct AEGovernorSnapshot: Codable, Sendable, Hashable {
     public static let unrestricted = AEGovernorSnapshot()
 }
 
-/// The scheduler's decision for one job class.
 public struct AEGovernorDecision: Codable, Sendable, Hashable {
     public enum Action: String, Codable, Sendable, Hashable {
         case run
@@ -64,11 +62,8 @@ public struct AEGovernorDecision: Codable, Sendable, Hashable {
     }
 }
 
-/// Thermal, battery and storage governor for background analysis and stem work.
 public enum ThermalPowerPolicy {
-    /// Cache writes stop below this free-space floor.
     public static let minimumFreeDiskBytes: Int64 = 1_000_000_000
-    /// Background work is deferred below this battery level when unplugged.
     public static let minimumBatteryLevel = 0.20
 
     public static func decide(snapshot: AEGovernorSnapshot) -> AEGovernorDecision {
@@ -130,7 +125,6 @@ public enum ThermalPowerPolicy {
         return AEGovernorDecision(action: .run, allowsHeavyWork: true, reasons: reasons)
     }
 
-    /// Maps a `ProcessInfo` thermal state string without importing Foundation's enum everywhere.
     public static func thermalState(rawValue: Int) -> AEGovernorSnapshot.Thermal {
         switch rawValue {
         case 1: .fair

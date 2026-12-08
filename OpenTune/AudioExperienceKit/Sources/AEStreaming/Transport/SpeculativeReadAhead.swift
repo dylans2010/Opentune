@@ -1,8 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// Bounded read-ahead planner. It hands out at most `maximumInFlight` byte ranges within a fixed
-/// window ahead of the playback position, so a slow link never triggers unbounded buffering.
 public actor AESpeculativeReadAhead {
     public struct Request: Sendable, Hashable {
         public var id: UInt64
@@ -46,7 +44,6 @@ public actor AESpeculativeReadAhead {
         inFlight.removeAll()
     }
 
-    /// Returns the next range to fetch, or nil when the window is full or the resource is complete.
     public func nextRequest() -> Request? {
         guard !cancelled, inFlight.count < maximumInFlight else { return nil }
         if let totalLength, position >= totalLength { return nil }

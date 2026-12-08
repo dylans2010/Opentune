@@ -164,8 +164,6 @@ final class LocalSyncManager: ObservableObject {
         return discoveredPeers.filter { !pairedIDs.contains($0.deviceID) }
     }
 
-    // MARK: - Private
-
     private func bindTransport() {
         transport.$discoveredPeers
             .assign(to: &$discoveredPeers)

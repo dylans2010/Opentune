@@ -2,12 +2,6 @@ import Foundation
 import SQLite3
 import AEFoundation
 
-// MARK: - Records
-
-/// One recording's cached analysis and optimization metadata.
-///
-/// Profile payloads are stored opaquely (`Data`) plus a schema/state string so this tier never has
-/// to depend on the optimization engine's evolving profile type.
 public struct AECatalogTrackRecord: Sendable, Codable, Hashable {
     public var contentSHA256: String
     public var trackID: String
@@ -36,7 +30,6 @@ public struct AECatalogTrackRecord: Sendable, Codable, Hashable {
     }
 }
 
-/// A durable optimization/analysis job.
 public struct AECatalogQueueItem: Sendable, Codable, Hashable, Identifiable {
     public enum State: String, Sendable, Codable, Hashable {
         case pending
@@ -78,12 +71,6 @@ public struct AECatalogQueueItem: Sendable, Codable, Hashable, Identifiable {
     }
 }
 
-// MARK: - Catalog
-
-/// A versioned SQLite (WAL) catalog for recording metadata and a deduplicated job queue.
-///
-/// All statements use bound parameters. The store is an actor so concurrent callers are serialized
-/// onto one connection; no `DispatchQueue.sync` or blocking locks are involved.
 public actor AECatalogStore {
     public let directory: URL
     public let databaseURL: URL
@@ -136,8 +123,6 @@ public actor AECatalogStore {
         ),
     ]
 
-    /// Opens (and migrates) the catalog. `migrateThrough` exists so tests and downgrade tooling can
-    /// stop at an older schema without hand-writing SQL.
     public init(
         directory: URL,
         migrateThrough targetVersion: Int = AECatalogStore.latestSchemaVersion
@@ -174,20 +159,12 @@ public actor AECatalogStore {
         }
     }
 
-    /// Closes the connection; safe to call before reopening the same directory.
-    ///
-    /// There is deliberately no `deinit` close: Swift 6 forbids touching the non-Sendable SQLite
-    /// handle from a nonisolated deinit. Callers own the lifetime and call `close()`.
-    /// Reopening the same directory while an old handle is still open is safe (SQLite serializes
-    /// writers with the busy timeout) but wastes a connection.
     public func close() {
         if let db {
             sqlite3_close_v2(db)
             self.db = nil
         }
     }
-
-    // MARK: Introspection
 
     public func schemaVersion() throws(AEError) -> Int {
         try scalarInt("SELECT COALESCE(MAX(version), 0) FROM schema_migrations;")
@@ -217,8 +194,6 @@ public actor AECatalogStore {
         }
         return try scalarInt("SELECT COUNT(*) FROM queue;")
     }
-
-    // MARK: Tracks
 
     public func upsertTrack(_ record: AECatalogTrackRecord) throws(AEError) {
         let handle = try connection()
@@ -260,7 +235,6 @@ public actor AECatalogStore {
         return Self.track(from: statement)
     }
 
-    /// Tracks that still need analysis, oldest update first, with a hard bound.
     public func tracksNeedingAnalysis(limit: Int = 256) throws(AEError) -> [AECatalogTrackRecord] {
         guard limit > 0 else { return [] }
         let handle = try connection()
@@ -333,9 +307,6 @@ public actor AECatalogStore {
         try stepDone(statement, context: "removing a catalog track")
     }
 
-    // MARK: Queue
-
-    /// Enqueues a job. A repeated `dedupeKey` returns the existing row's id instead of adding one.
     @discardableResult
     public func enqueue(
         kind: String,
@@ -379,7 +350,6 @@ public actor AECatalogStore {
         return Self.queueItem(from: statement)
     }
 
-    /// Atomically claims the highest-priority runnable job.
     public func claimNext(now: Date = Date()) throws(AEError) -> AECatalogQueueItem? {
         let handle = try connection()
         try begin(handle)
@@ -421,8 +391,6 @@ public actor AECatalogStore {
         try stepDone(statement, context: "completing a job")
     }
 
-    /// Records a failure and applies exponential backoff. The job becomes `.failed` once
-    /// `attempts` reaches `maxAttempts`.
     @discardableResult
     public func fail(
         id: Int64,
@@ -478,7 +446,6 @@ public actor AECatalogStore {
         try stepDone(statement, context: "requeuing a job")
     }
 
-    /// Startup recovery: jobs claimed by a previous process are made runnable again.
     public func recoverClaims(olderThan seconds: Double = 0, now: Date = Date()) throws(AEError) -> Int {
         let handle = try connection()
         let cutoff = now.addingTimeInterval(-max(0, seconds))
@@ -501,7 +468,6 @@ public actor AECatalogStore {
         try stepDone(statement, context: "removing a job")
     }
 
-    /// Removes orphan temp files left by interrupted catalog writes and checkpoints the WAL.
     @discardableResult
     public func recoverJournal() throws(AEError) -> Int {
         let handle = try connection()
@@ -517,7 +483,6 @@ public actor AECatalogStore {
         return removed
     }
 
-    /// Runs `PRAGMA integrity_check` and returns the raw verdict.
     public func integrityCheck() throws(AEError) -> String {
         let handle = try connection()
         var statement: OpaquePointer?
@@ -541,8 +506,6 @@ public actor AECatalogStore {
         }
         return total
     }
-
-    // MARK: Internals
 
     private static let queueSelect = """
         SELECT id, kind, priority, payload, dedupe_key, attempts, next_attempt_at, state, COALESCE(last_error, '')

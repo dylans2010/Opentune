@@ -4,9 +4,6 @@ import AEIntelligence
 import AEOptimization
 import AEPersistence
 
-// MARK: - Job payload
-
-/// The payload of an optimization job. Stored as canonical JSON in the queue.
 public struct AEOptimizationJobPayload: Codable, Sendable {
     public var track: AETrackDescriptor
     public var intelligence: AEMusicalIntelligence?
@@ -42,17 +39,10 @@ public struct AEOptimizationJobPayload: Codable, Sendable {
     }
 }
 
-// MARK: - Runner protocol
-
-/// A unit of background work the queue can execute. The production runner optimizes a recording;
-/// tests inject a stub.
 public protocol AEScheduledJobRunner: Sendable {
     func run(_ job: AECatalogQueueItem) async throws(AEError)
 }
 
-// MARK: - Production runner
-
-/// Runs an optimization job through `AEOptimizationEngine` and stores the profile in the catalog.
 public struct AEOptimizationJobRunner: AEScheduledJobRunner {
     private let engine: AEOptimizationEngine
     private let catalog: AECatalogStore?
@@ -100,7 +90,6 @@ public struct AEOptimizationJobRunner: AEScheduledJobRunner {
         }
     }
 
-    /// A stable, human-readable token used in the catalog and in the UI.
     public static func stateToken(_ state: AEOptimizationState) -> String {
         switch state {
         case .notAnalyzed: "notAnalyzed"
@@ -116,9 +105,6 @@ public struct AEOptimizationJobRunner: AEScheduledJobRunner {
     }
 }
 
-// MARK: - Worker
-
-/// The result of one drain pass.
 public struct AEWorkerRunSummary: Codable, Sendable, Hashable {
     public var completed: Int
     public var failed: Int
@@ -133,7 +119,6 @@ public struct AEWorkerRunSummary: Codable, Sendable, Hashable {
     }
 }
 
-/// Drains the persistent queue under the thermal/battery governor.
 public actor AEIncrementalOptimizationWorker {
     private let queue: PersistentDeduplicatedQueue
     private let governor: ThermalBatteryGovernor
@@ -151,7 +136,6 @@ public actor AEIncrementalOptimizationWorker {
         self.runner = runner
     }
 
-    /// Processes up to `maximumJobs` runnable jobs. Stops immediately when the governor defers work.
     public func drain(maximumJobs: Int = 8, now: Date = Date()) async -> AEWorkerRunSummary {
         let decision = governor.decision()
         guard decision.action == .run else {

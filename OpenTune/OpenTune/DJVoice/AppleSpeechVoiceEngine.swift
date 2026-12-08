@@ -2,19 +2,6 @@ import AVFoundation
 import Foundation
 import OpenTuneCore
 
-// MARK: - Apple Speech fallback engine
-//
-// Offline render via `AVSpeechSynthesizer.write(_:toBufferCallback:)` —
-// no live playback coupling, no network, no download. This is the engine
-// the DJ uses whenever the optional voice model is absent or off, so the
-// DJ always works.
-//
-// Completion gotcha (verified 2026-12-03, arraypress/swift-tts CLAUDE.md):
-// `write` delivers a zero-length buffer at the end of *every* stretch, not
-// only at the end, so completion is driven by the delegate's `didFinish`,
-// never by an empty buffer. Buffers are accumulated across empty buffers
-// and `didCancel` surfaces as `.cancelled`.
-
 final class AppleSpeechVoiceEngine: DJVoiceEngine, @unchecked Sendable {
     var kind: DJVoiceEngineKind { .appleSpeech }
 
@@ -48,8 +35,6 @@ final class AppleSpeechVoiceEngine: DJVoiceEngine, @unchecked Sendable {
             let url = FileManager.default.temporaryDirectory
                 .appendingPathComponent("djvoice-apple-\(UUID().uuidString).wav")
             let duration = try DJVoiceWAVWriter.write(samples: samples, sampleRate: sampleRate, to: url)
-            // No model version for the system voice; the empty version keeps
-            // its cache keys distinct from neural renders.
             return DJVoiceAudio(
                 fileURL: url, duration: duration, sampleRate: sampleRate,
                 voiceId: voice.identifier, engineKind: .appleSpeech,
@@ -70,11 +55,6 @@ final class AppleSpeechVoiceEngine: DJVoiceEngine, @unchecked Sendable {
         }
     }
 
-    // MARK: - Voice selection
-
-    /// Best system voice for a BCP 47 tag, preferring premium/enhanced
-    /// quality. Returns `nil` when no voice covers the language — the
-    /// caller reports that honestly instead of speaking the wrong language.
     static func voice(forLanguage language: String, preferredVoiceId: String? = nil) -> AVSpeechSynthesisVoice? {
         if let preferredVoiceId,
            let exactVoice = AVSpeechSynthesisVoice(identifier: preferredVoiceId),
@@ -107,12 +87,6 @@ final class AppleSpeechVoiceEngine: DJVoiceEngine, @unchecked Sendable {
         }
     }
 
-    // MARK: - Buffer conversion
-
-    /// Concatenates rendered buffers into Float32 mono samples at the
-    /// voice's natural sample rate. Synthesizer buffers are frequently
-    /// Int16, so anything that is not already Float32 mono goes through
-    /// `AVAudioConverter`.
     static func floatSamples(from buffers: [AVAudioPCMBuffer]) throws -> ([Float], Double) {
         guard let first = buffers.first else {
             throw DJVoiceError.generationFailed("The system voice produced no audio.")
@@ -162,8 +136,6 @@ final class AppleSpeechVoiceEngine: DJVoiceEngine, @unchecked Sendable {
         return (samples, sampleRate)
     }
 
-    // MARK: - Cancellation state
-
     private func isCancelled() -> Bool {
         lock.lock()
         defer { lock.unlock() }
@@ -195,29 +167,10 @@ final class AppleSpeechVoiceEngine: DJVoiceEngine, @unchecked Sendable {
     }
 }
 
-// MARK: - Main-actor render bridge
-//
-// `AVSpeechSynthesizer.write(_:toBufferCallback:)` delivers the rendered
-// buffers and the `didFinish` delegate call, and its completion is driven by
-// `didFinish` (a zero-length buffer arrives at the end of every stretch, so
-// the buffer stream cannot signal the end).
-//
-// The buffers must therefore be stored synchronously from the callback: this
-// bridge used to hop every buffer onto the main actor with a `Task`, which
-// let `didFinish` resume the render before a single buffer had landed — the
-// engine then failed with "the system voice produced no audio" and the DJ
-// stayed silent for every line.
-
-/// `AVAudioPCMBuffer` is thread-safe once rendered, so the rendered
-/// buffers can cross from the main-actor render bridge back to the
-/// engine's background task.
 private struct RenderedSpeechBuffers: @unchecked Sendable {
     let buffers: [AVAudioPCMBuffer]
 }
 
-/// Thread-safe collection of the buffers the synthesizer hands back. The
-/// callback may run on a queue other than the main one, so appends are
-/// guarded instead of isolated.
 private final class SpeechBufferSink: @unchecked Sendable {
     private let lock = NSLock()
     private var buffers: [AVAudioPCMBuffer] = []
@@ -250,12 +203,7 @@ private final class AppleSpeechRenderer: NSObject, @preconcurrency AVSpeechSynth
     private var watchdogTask: Task<Void, Never>?
 
     func render(utterance: AVSpeechUtterance) async throws -> RenderedSpeechBuffers {
-        // Music owns the shared audio session; an offline render must not
-        // reconfigure or duck it.
         synthesizer.usesApplicationAudioSession = false
-        // A render whose `didFinish` never arrives (no usable voice, an
-        // interrupted synthesizer) must fail instead of leaving the DJ
-        // "generating" for the rest of the session.
         watchdogTask?.cancel()
         watchdogTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(20))
@@ -274,8 +222,6 @@ private final class AppleSpeechRenderer: NSObject, @preconcurrency AVSpeechSynth
         }
     }
 
-    /// Stops the render and always resumes the awaiting task: a cancelled
-    /// request that never resumed left the DJ stuck in "generating".
     func cancel() {
         synthesizer.stopSpeaking(at: .immediate)
         finish(.cancelled)
@@ -287,9 +233,6 @@ private final class AppleSpeechRenderer: NSObject, @preconcurrency AVSpeechSynth
             complete(with: error)
             return
         }
-        // Some systems deliver the last buffer just after `didFinish`. Wait
-        // for the sink to stop growing (never more than half a second) so the
-        // tail of the line is never lost.
         settleTask?.cancel()
         settleTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -333,11 +276,7 @@ private final class AppleSpeechRenderer: NSObject, @preconcurrency AVSpeechSynth
     }
 }
 
-// MARK: - WAV writer (shared by both engines)
-
 enum DJVoiceWAVWriter {
-    /// Writes Float32 mono samples to a `.wav` file. Returns the duration
-    /// in seconds. The file is a plain PCM WAV any player in the app can read.
     static func write(samples: [Float], sampleRate: Double, to url: URL) throws -> TimeInterval {
         guard sampleRate > 0, !samples.isEmpty else {
             throw DJVoiceError.generationFailed("No audio to write.")

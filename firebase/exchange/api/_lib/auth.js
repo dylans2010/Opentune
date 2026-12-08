@@ -1,5 +1,3 @@
-// Request authentication and account/device/session authorization.
-
 const { admin, auth, db } = require("./admin");
 const { ApiError, bearerToken, deviceHeader } = require("./http");
 const { isValidDeviceID, isValidOpenTunesUserID } = require("./util");
@@ -20,7 +18,6 @@ async function requireFirebaseUser(req) {
   }
 }
 
-/** Resolves the permanent account from the verified Firebase UID mapping. */
 async function accountForFirebaseUID(firebaseUID) {
   const mapping = await db().doc(`firebaseUIDs/${firebaseUID}`).get();
   if (!mapping.exists) return null;
@@ -56,7 +53,6 @@ async function requireDevice(req, accountID) {
   return { deviceID: header, device: data };
 }
 
-/** Full guard for account-scoped data routes. */
 async function requireAuthorizedDevice(req) {
   const { accountID, account, firebaseUID } = await requireAccount(req);
   const { deviceID, device } = await requireDevice(req, accountID);
@@ -64,8 +60,6 @@ async function requireAuthorizedDevice(req) {
   return { accountID, account, firebaseUID, deviceID, device };
 }
 
-// Device activity is throttled: at most one write every five minutes, so a
-// long sync session does not turn into a write per request.
 async function touchDevice(accountID, deviceID, device) {
   const last = device && device.lastActivityAt;
   const lastMs = last && typeof last.toDate === "function" ? last.toDate().getTime() : 0;
@@ -75,7 +69,6 @@ async function touchDevice(accountID, deviceID, device) {
       lastActivityAt: admin.firestore.FieldValue.serverTimestamp(),
     });
   } catch {
-    // Activity timestamps are best-effort and must not fail a request.
   }
 }
 

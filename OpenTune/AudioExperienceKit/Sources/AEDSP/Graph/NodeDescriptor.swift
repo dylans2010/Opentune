@@ -1,12 +1,6 @@
 import AEFoundation
 import Foundation
 
-// MARK: - Node kinds
-
-/// Every node kind the render-graph compiler understands.
-///
-/// A kind is executable only when its kernel exists in this build; `AERenderGraphCompiler` reports
-/// a typed error for anything it cannot honestly run.
 public enum AENodeKind: String, Codable, Sendable, CaseIterable, Hashable {
     case source
     case gain
@@ -42,7 +36,6 @@ public enum AENodeKind: String, Codable, Sendable, CaseIterable, Hashable {
         }
     }
 
-    /// Kinds that alter samples. Structural kinds never do.
     public var isProcessing: Bool {
         switch self {
         case .source, .splitter, .merger, .gain: false
@@ -51,9 +44,6 @@ public enum AENodeKind: String, Codable, Sendable, CaseIterable, Hashable {
     }
 }
 
-// MARK: - Node parameters
-
-/// Stereo-linked compressor settings.
 public struct AECompressorParameters: Codable, Sendable, Hashable {
     public var thresholdDB: Double
     public var ratio: Double
@@ -92,7 +82,6 @@ public struct AECompressorParameters: Codable, Sendable, Hashable {
     public var isEffective: Bool { thresholdDB < 0 && ratio > 1.001 }
 }
 
-/// Four-band Linkwitz-Riley crossover with per-band make-up gains.
 public struct AECrossoverParameters: Codable, Sendable, Hashable {
     public var lowFrequency: Double
     public var midFrequency: Double
@@ -127,9 +116,6 @@ public struct AECrossoverParameters: Codable, Sendable, Hashable {
     }
 }
 
-/// Stereo object spatialisation: two virtual objects are encoded into an HOA soundfield and
-/// decoded to the configured speaker layout. This is speaker decoding, not HRTF binaural
-/// rendering; `AESpatial` owns measured-HRTF rendering.
 public struct AESpatialNodeParameters: Codable, Sendable, Hashable {
     public var azimuthDegrees: Double
     public var elevationDegrees: Double
@@ -168,12 +154,10 @@ public struct AESpatialNodeParameters: Codable, Sendable, Hashable {
     }
 }
 
-/// One stem inside a `stemMixer` node.
 public struct AEStemMix: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var name: String
     public var gainDB: Double
-    /// -1 hard left ... +1 hard right.
     public var pan: Double
     public var isMuted: Bool
     public var isSoloed: Bool
@@ -197,9 +181,6 @@ public struct AEStemMix: Codable, Sendable, Hashable, Identifiable {
     public var linearGain: Double { isMuted ? 0 : pow(10, min(max(gainDB, -60), 6) / 20) }
 }
 
-// MARK: - Node descriptor
-
-/// A single immutable node in a render graph description.
 public struct AENodeDescriptor: Sendable, Hashable, Identifiable {
     public var id: Int
     public var name: String
@@ -221,7 +202,6 @@ public struct AENodeDescriptor: Sendable, Hashable, Identifiable {
     public var delayMilliseconds: Double
     public var resampleInputRate: Double
     public var resampleOutputRate: Double
-    /// Latency the kernel adds beyond what the compiler can query directly.
     public var declaredLatencyFrames: Int
 
     public init(
@@ -271,9 +251,6 @@ public struct AENodeDescriptor: Sendable, Hashable, Identifiable {
     }
 }
 
-// MARK: - Endpoints and edges
-
-/// One end of a graph edge.
 public enum AEGraphEndpoint: Hashable, Sendable {
     case input
     case node(Int)
@@ -290,9 +267,6 @@ public struct AEGraphEdge: Hashable, Sendable {
     }
 }
 
-// MARK: - Description
-
-/// A complete, immutable render-graph description.
 public struct AERenderGraphDescription: Sendable, Hashable {
     public var sampleRate: Double
     public var maximumBlockFrames: Int
@@ -335,7 +309,6 @@ public struct AERenderGraphDescription: Sendable, Hashable {
         edges.filter { $0.from == endpoint }
     }
 
-    /// Validates identity, endpoint shape, channel agreement, connectivity and acyclicity.
     public func validated() throws(AEError) -> AERenderGraphDescription {
         guard sampleRate >= 8_000, sampleRate <= 768_000 else {
             throw .invalid("Sample rate \(sampleRate) Hz is outside the supported range.")
@@ -409,7 +382,6 @@ public struct AERenderGraphDescription: Sendable, Hashable {
             throw .invalid("A render graph must have exactly one edge to the output (found \(outputCount)).")
         }
 
-        // Channel agreement per edge.
         for edge in edges {
             let destinationChannels: Int?
             switch edge.to {
@@ -436,7 +408,6 @@ public struct AERenderGraphDescription: Sendable, Hashable {
             }
         }
 
-        // Reachability from the input.
         var reached = Set<Int>()
         var frontier: [AEGraphEndpoint] = [.input]
         while let endpoint = frontier.popLast() {
@@ -450,7 +421,6 @@ public struct AERenderGraphDescription: Sendable, Hashable {
             throw .invalid("Node \(node.id) is not reachable from the graph input.")
         }
 
-        // Acyclicity via Kahn's algorithm.
         var indegree: [Int: Int] = [:]
         for node in nodes { indegree[node.id] = 0 }
         for edge in edges {
@@ -476,7 +446,6 @@ public struct AERenderGraphDescription: Sendable, Hashable {
         return self
     }
 
-    /// Topological order of node ids (stable for equal indegrees).
     public func topologicalOrder() throws(AEError) -> [Int] {
         var indegree: [Int: Int] = [:]
         for node in nodes { indegree[node.id] = 0 }
@@ -502,8 +471,6 @@ public struct AERenderGraphDescription: Sendable, Hashable {
         }
         return order
     }
-
-    // MARK: Builder conveniences
 
     public static func linearChain(
         sampleRate: Double,

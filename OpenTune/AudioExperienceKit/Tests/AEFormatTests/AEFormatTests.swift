@@ -4,9 +4,6 @@ import AEFoundation
 @testable import AEFormat
 
 final class AEFormatTests: XCTestCase {
-
-    // MARK: Fixtures
-
     private func makeStream(id: UInt16 = 1, codec: String = "AELC", role: AEStreamRole = .master) -> AEStreamInfo {
         AEStreamInfo(
             streamID: id,
@@ -178,8 +175,6 @@ final class AEFormatTests: XCTestCase {
         return writer.data
     }
 
-    // MARK: Superblock
-
     func testSuperblockByteLayout() throws {
         let header = AESuperblockHeader(
             layoutProfile: .archival,
@@ -235,7 +230,6 @@ final class AEFormatTests: XCTestCase {
         badMagic[0] = 0x00
         XCTAssertThrowsError(try AESuperblockHeader.decode(from: badMagic))
 
-        // Recompute the CRC after tampering so the deeper validation is exercised.
         var reserved = Data(AESuperblockHeader().encoded())
         reserved[0x38] = 0x01
         let crc = AECRC32C.checksum(Data(reserved.prefix(0x3C)))
@@ -252,8 +246,6 @@ final class AEFormatTests: XCTestCase {
             XCTAssertEqual((error as? AEError)?.code, .unsupportedFormat)
         }
     }
-
-    // MARK: Round trip
 
     func testFullContainerRoundTrip() throws {
         let writer = try makeWriter()
@@ -329,8 +321,6 @@ final class AEFormatTests: XCTestCase {
         XCTAssertNil(reader.packet(forStream: 2, frame: 0))
     }
 
-    // MARK: Framing and validation
-
     func testUnknownAncillaryIsSkippedAndCriticalIsRejected() throws {
         let ancillary = makeChunk(fourCC: "zxcv", payload: Data([1, 2, 3]))
         let valid = try makeMinimalContainer(extraChunks: [ancillary])
@@ -357,7 +347,6 @@ final class AEFormatTests: XCTestCase {
 
     func testFlippedBitFailsCRC() throws {
         var data = try makeWriter().encoded()
-        // Flip a byte inside the MDAT payload, not the footer.
         let mdatOffset = try XCTUnwrap(
             (try AEContainerReader(data: data)).contents.chunkIndex.first { $0.fourCC == AEFourCC.mdat }?.byteOffset
         )
@@ -378,8 +367,6 @@ final class AEFormatTests: XCTestCase {
         let brokenReport = AEContainerSanitizer.inspect(broken)
         XCTAssertFalse(brokenReport.isFullyValid)
     }
-
-    // MARK: Merkle
 
     func testMerkleTamperDetection() throws {
         let payloads = [Data([1, 2, 3]), Data([4, 5, 6]), Data([7, 8, 9]), Data([10])]
@@ -403,8 +390,6 @@ final class AEFormatTests: XCTestCase {
         XCTAssertThrowsError(try AEMerkleChunkVerifier.decode(rootTampered))
     }
 
-    // MARK: Reed-Solomon
-
     func testReedSolomonRecoversUpToParityCountShards() throws {
         let source = Data((0..<20_000).map { UInt8(($0 * 31) % 251) })
         let region = try AERSFECodec.protect(data: source, parityShardCount: 4, rangeStart: 0, preferredShardSize: 1024)
@@ -425,7 +410,6 @@ final class AEFormatTests: XCTestCase {
             shards.append(region.parity.subdata(in: start..<(start + Int(region.shardSize))))
         }
 
-        // Drop three data shards and one parity shard.
         shards[2] = nil
         shards[7] = nil
         shards[19] = nil
@@ -433,7 +417,6 @@ final class AEFormatTests: XCTestCase {
         let recovered = try AERSFECodec.recover(shards: shards, region: region)
         XCTAssertEqual(recovered, source)
 
-        // Five erasures exceeds the four parity shards.
         var tooMany: [Data?] = shards
         tooMany[0] = nil
         tooMany[5] = nil
@@ -444,7 +427,6 @@ final class AEFormatTests: XCTestCase {
         var data = try makeWriter(fecParity: 4).encoded()
         let reader = try AEContainerReader(data: data)
         let mdat = try XCTUnwrap(reader.contents.chunkIndex.first { $0.fourCC == AEFourCC.mdat })
-        // Corrupt a contiguous burst inside the MDAT payload.
         let start = Int(mdat.byteOffset) + AEChunkHeader.headerByteCount + 8
         for offset in start..<(start + 120) { data[offset] ^= 0xA5 }
 
@@ -453,8 +435,6 @@ final class AEFormatTests: XCTestCase {
         let repairedReader = try AEContainerReader(data: repaired.data)
         XCTAssertEqual(repairedReader.contents.packets.count, 3)
     }
-
-    // MARK: Caps
 
     func testArtworkAndMetadataCaps() throws {
         let oversized = AEArtworkDescriptor(
@@ -509,8 +489,6 @@ final class AEFormatTests: XCTestCase {
         XCTAssertEqual(reader.contents.metadata.count, 4)
         XCTAssertTrue(reader.contents.merkleVerified)
     }
-
-    // MARK: Chunk codecs
 
     func testProvenanceRoundTripPreservesHonesty() throws {
         let provenance = makeProvenance()

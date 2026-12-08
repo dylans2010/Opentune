@@ -98,8 +98,6 @@ struct LibraryView: View {
             [.all, .playlists, .liked, .songs, .albums, .artists, .downloads, .recents, .statistics]
         }
 
-        /// Display name. The raw value stays "Statistics" so a tab persisted
-        /// by an older build still resolves to the same screen.
         var title: String {
             switch self {
             case .statistics: return "Rewind"
@@ -107,8 +105,6 @@ struct LibraryView: View {
             }
         }
 
-        /// SF Symbol shown in the chip for the sections that are visually set
-        /// apart from the rest of the library.
         var chipSymbol: String? {
             switch self {
             case .all: return "square.stack.3d.up.fill"
@@ -174,8 +170,6 @@ struct LibraryView: View {
         var id: String { rawValue }
     }
 
-    /// What Now Playing names as the origin of songs started from the tab
-    /// that is showing.
     private var librarySource: PlaybackSource {
         switch currentTab {
         case .liked, .favorites:
@@ -206,9 +200,10 @@ struct LibraryView: View {
     }
 
     private var supportedAudioTypes: [UTType] {
-        var types: [UTType] = [.audio, .mp3, .mpeg4Audio, .wav, .aiff, .zip]
-        if let flac = UTType(filenameExtension: "flac") { types.append(flac) }
-        if let aac = UTType(filenameExtension: "aac") { types.append(aac) }
+        var types: [UTType] = [.audio, .mp3, .mpeg4Audio, .wav, .aiff, .zip, .movie, .mpeg4Movie, .quickTimeMovie, .audiovisualContent]
+        for ext in ["flac", "aac", "ogg", "opus", "m4v", "alac", "caf", "aifc"] {
+            if let type = UTType(filenameExtension: ext) { types.append(type) }
+        }
         return types
     }
 
@@ -444,11 +439,6 @@ struct LibraryView: View {
                     } label: {
                         Label("Imported", systemImage: "square.and.arrow.down.fill")
                     }
-                    Button {
-                        showAudioImporter = true
-                    } label: {
-                        Label("Import Audio Files or ZIP", systemImage: "square.and.arrow.down")
-                    }
                 } label: {
                     Label("Browse & Import", systemImage: "square.and.arrow.down")
                 }
@@ -514,16 +504,12 @@ struct LibraryView: View {
                 .padding(.horizontal, AppSpacing.md)
                 .padding(.vertical, AppSpacing.xs)
                 .onAppear {
-                    // A persisted tab (e.g. Statistics) can start off-screen;
-                    // bring the selected chip into view on launch.
                     proxy.scrollTo(currentTab.id, anchor: .center)
                 }
             }
         }
     }
 
-    /// One item in the "All" tab: a song or a playlist, with the date it was
-    /// added to the library.
     private enum AllEntry: Identifiable {
         case song(Song, Date)
         case playlist(LocalPlaylist)
@@ -543,7 +529,6 @@ struct LibraryView: View {
         }
     }
 
-    /// Everything in the library except Liked Songs, newest first.
     private var allEntries: [AllEntry] {
         let liked = library.likedIds
         var entries: [AllEntry] = library.allLibrarySongs
@@ -640,8 +625,6 @@ struct LibraryView: View {
         }
     }
 
-    /// The month and year of the row at the top of the "All" list, e.g.
-    /// "Jun 2019". Playlists use their creation date.
     private var allTopDateText: String? {
         guard let allTopID, let entry = allEntries.first(where: { $0.id == allTopID }) else { return nil }
         guard entry.date != .distantPast else { return nil }
@@ -685,7 +668,6 @@ struct LibraryView: View {
 
     private var playlistsView: some View {
         let filteredPlaylists = self.filteredPlaylists
-        // Pinned playlists surface at the top regardless of their folder.
         let pinnedPlaylists = filteredPlaylists.filter(\.isPinned)
         let rootPlaylists = filteredPlaylists.filter { playlist in
             !playlist.isPinned && (playlist.folderId == nil || !library.folders.contains(where: { $0.id == playlist.folderId }))
@@ -1905,9 +1887,10 @@ struct ImportedListView: View {
     }
 
     private var supportedAudioTypes: [UTType] {
-        var types: [UTType] = [.audio, .mp3, .mpeg4Audio, .wav, .aiff, .zip]
-        if let flac = UTType(filenameExtension: "flac") { types.append(flac) }
-        if let aac = UTType(filenameExtension: "aac") { types.append(aac) }
+        var types: [UTType] = [.audio, .mp3, .mpeg4Audio, .wav, .aiff, .zip, .movie, .mpeg4Movie, .quickTimeMovie, .audiovisualContent]
+        for ext in ["flac", "aac", "ogg", "opus", "m4v", "alac", "caf", "aifc"] {
+            if let type = UTType(filenameExtension: ext) { types.append(type) }
+        }
         return types
     }
 
@@ -1918,9 +1901,9 @@ struct ImportedListView: View {
             if songs.isEmpty {
                 EmptyState(
                     systemImage: "waveform.badge.plus",
-                    title: "No imported music",
-                    message: "Import MP3, M4A, WAV, FLAC, or AAC files — or a ZIP archive of them — from the Files app to play them offline.",
-                    actionTitle: "Import Audio Files"
+                    title: "No imported media",
+                    message: "Import any audio file (MP3, M4A, WAV, FLAC, AAC…), MP4 or MOV videos, or a ZIP archive of them from the Files app to play them offline.",
+                    actionTitle: "Import Media"
                 ) {
                     showAudioImporter = true
                 }
@@ -2012,6 +1995,14 @@ struct ImportedListView: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showAudioImporter = true
+                } label: {
+                    Label("Import Media", systemImage: "square.and.arrow.down")
+                }
+                .accessibilityIdentifier("imported-import-media")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     SortBySection(sortFieldRaw: $sortFieldRaw, sortAscending: $sortAscending)
                 } label: {
@@ -2051,7 +2042,7 @@ struct ImportedListView: View {
                     }
                     if importedCount > 0 {
                         Haptics.notification(.success)
-                        statusMessage = "Imported \(importedCount) audio \(importedCount == 1 ? "file" : "files")."
+                        statusMessage = "Imported \(importedCount) \(importedCount == 1 ? "file" : "files")."
                     }
                 }
             case .failure(let error):
@@ -2223,9 +2214,8 @@ struct ImportedListView: View {
                 }
                 if importedCount > 0 {
                     Haptics.notification(.success)
-                    statusBanner = "Imported \(importedCount) audio \(importedCount == 1 ? "file" : "files")."
+                    statusBanner = "Imported \(importedCount) \(importedCount == 1 ? "file" : "files")."
                 } else if startedZipImport {
-                    // The ZIP progress sheet is the feedback; no toast needed.
                 }
             }
         case .failure(let error):
@@ -2558,23 +2548,6 @@ struct IconActionButton: View {
     }
 }
 
-/// Playlist-only backdrop boost (Library slice F+G).
-///
-/// `ArtworkBackdrop` in `LiquidGlass.swift` is shared by every detail view
-/// and is intentionally restrained (max 50% opacity, fading to 8%); that file
-/// is outside this slice, so the playlist prominence lives here instead: an
-/// extra artwork-tinted gradient layered *in front of* the shared backdrop
-/// (applied as a background before `.artworkBackdrop`, so it composites over
-/// it), running from the top behind the header/artwork/metadata/primary
-/// controls down into the upper track list and blending gradually to zero —
-/// no abrupt small-colored-header-to-black transition.
-///
-/// The tint comes from the same cached `ArtworkColorExtractor` the shared
-/// backdrop uses (in-memory + persisted palette), so this adds no extra
-/// image analysis during rendering; when artwork changes, the custom cover,
-/// generated cover or collage changes, the `task(id:)` below re-extracts.
-/// Missing artwork (or artwork colours off) yields no tint and both layers
-/// fall back to the plain app background.
 struct PlaylistBackdropBoost: View {
     let tint: Color?
 
@@ -2614,19 +2587,38 @@ private struct PlaylistBackdropModifier: ViewModifier {
     }
 }
 
-extension View {
-    /// Playlist-detail backdrop: the shared `ArtworkBackdrop` plus the
-    /// playlist-only prominence boost above. Use in playlist/collection
-    /// detail views instead of `.artworkBackdrop` directly.
-    func playlistBackdrop(_ artworkURL: String?) -> some View {
-        modifier(PlaylistBackdropModifier(artworkURL: artworkURL))
+private struct LocalPlaylistBackdropModifier: ViewModifier {
+    let playlist: LocalPlaylist?
+
+    @AppStorage("appearance.artworkColors") private var artworkColors = true
+    @State private var tint: Color?
+
+    private var key: String {
+        guard let playlist else { return "" }
+        return Library.customArtworkURL(for: playlist)?.path ?? PlaylistBackdrop.automaticCoverTiles(for: playlist).prefix(4).joined(separator: "|")
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .background { PlaylistBackdropBoost(tint: artworkColors ? tint.map(PlaylistHeroHeader.pageTint) : nil) }
+            .artworkBackdrop(playlist.flatMap { Library.customArtworkURL(for: $0)?.absoluteString })
+            .task(id: key) {
+                guard let playlist else { return }
+                tint = await PlaylistBackdrop.colorPlaylistViewBackdrop(for: playlist)
+            }
     }
 }
 
-/// Progress + summary sheet for a ZIP archive import, driven by
-/// `Library.zipImportProgress`. Stays on screen (no swipe dismiss) while the
-/// import runs; the Done button only appears once it is finished, cancelled
-/// or failed.
+extension View {
+    func playlistBackdrop(_ artworkURL: String?) -> some View {
+        modifier(PlaylistBackdropModifier(artworkURL: artworkURL))
+    }
+
+    func localPlaylistBackdrop(_ playlist: LocalPlaylist?) -> some View {
+        modifier(LocalPlaylistBackdropModifier(playlist: playlist))
+    }
+}
+
 struct ZipImportProgressSheet: View {
     let progress: Library.ZipImportProgress
     var onCancel: () -> Void
@@ -2726,7 +2718,6 @@ private func totalLengthText(_ songs: [Song]) -> String {
     return formatTime(Double(totalMs) / 1000)
 }
 
-/// The playlist length as the header reads it: "45m", "1h 12m", "2h 37m".
 private func compactLengthText(_ songs: [Song]) -> String {
     let totalSeconds = songs.reduce(Int64(0)) { $0 + $1.durationMs } / 1000
     guard totalSeconds > 0 else { return "" }
@@ -2738,16 +2729,6 @@ private func compactLengthText(_ songs: [Song]) -> String {
     return minutes > 0 ? "\(minutes)m" : "<1m"
 }
 
-/// Edit a playlist's details and its song list.
-///
-/// The song list is edited against a local draft (`draftSongs`): reordering,
-/// single/bulk deletes and bulk moves only mutate the draft, and the store is
-/// written exactly once on Save (`Library.setSongs`, one write + one refresh);
-/// Cancel discards the draft without touching the library. Row taps never
-/// play — they toggle selection — and no `SongMenu` is shown, so editing
-/// cannot touch `Player` state. Selection and reorder are index-based
-/// (`songs.indexed` per-occurrence ids) so duplicated songs are handled
-/// occurrence-by-occurrence instead of all occurrences at once.
 struct PlaylistEditSheet: View {
     @EnvironmentObject private var library: Library
     @Environment(\.dismiss) private var dismiss
@@ -2762,7 +2743,6 @@ struct PlaylistEditSheet: View {
     @State private var undoStack: [[Song]] = []
     @State private var redoStack: [[Song]] = []
 
-    /// Snapshot cap, mirroring the queue-undo pattern (`Player.saveUndoSnapshot`).
     private static let undoLimit = 50
 
     init(playlist: LocalPlaylist) {
@@ -2887,9 +2867,6 @@ struct PlaylistEditSheet: View {
         }
     }
 
-    /// Snapshot the draft before a mutation and clear the redo stack, mirroring
-    /// the queue-undo snapshot pattern. No `UndoManager`: the stacks hold plain
-    /// `[Song]` snapshots and both are discarded with the draft on Save/Cancel.
     private func recordUndo() {
         undoStack.append(draftSongs)
         if undoStack.count > Self.undoLimit {
@@ -2939,10 +2916,6 @@ struct PlaylistEditSheet: View {
         selectedIndices.removeAll()
     }
 
-    /// Move every selected song as one block to the top (or bottom), computed
-    /// by index math on the draft and applied as a single full-array change —
-    /// never a loop of single moves, so `reorderPlaylist`'s same-set/count
-    /// guard stays satisfied at Save time.
     private func moveSelected(toTop: Bool) {
         guard !selectedIndices.isEmpty else { return }
         recordUndo()
@@ -2958,9 +2931,6 @@ struct PlaylistEditSheet: View {
     }
 }
 
-/// Bulk bar for the Edit Playlist sheet: move the selection as a block to the
-/// top or bottom, or remove it. Same Liquid Glass treatment as
-/// `BulkActionBar`; the bar only appears while a selection exists.
 private struct PlaylistEditBulkBar: View {
     var selectedCount: Int
     var onMoveToTop: () -> Void
@@ -3083,15 +3053,9 @@ struct LocalCollectionDetailView: View {
     }
 }
 
-/// The playlist's own header row: the name, the creator, the length and the
-/// play controls, laid over the page backdrop's artwork. The artwork itself is
-/// not drawn here — `PlaylistBackdrop` owns it — so the header cannot seam
-/// against the songs and the artwork stays put when the rows move.
 struct PlaylistHeroHeader: View {
     let playlist: LocalPlaylist
-    /// The artwork the page is built from (used by the backdrop and the tint).
     var artworkURL: String?
-    /// The collage's height, agreed with the backdrop so both line up.
     var heroHeight: CGFloat
     var creatorName: String?
     var allDownloaded = false
@@ -3106,8 +3070,6 @@ struct PlaylistHeroHeader: View {
     @ObservedObject private var downloadObserver = DownloadProgressObserver.shared
     @State private var confirmRemoveDownloads = false
 
-    /// A playlist-wide download fraction while the songs are coming down, so the
-    /// circle shows real progress instead of a static arrow.
     private var downloadProgress: Double? {
         guard !allDownloaded else { return nil }
         let active = playlist.songs.compactMap { downloadObserver.job(for: $0.videoId) }.filter { job in
@@ -3125,15 +3087,11 @@ struct PlaylistHeroHeader: View {
         return duration.isEmpty ? songCount(playlist.songs.count) : duration
     }
 
-    /// The artwork the page is built from: a custom cover first, then the
-    /// playlist's own collage material.
     static func artworkURL(for playlist: LocalPlaylist) -> String? {
         if let custom = Library.customArtworkURL(for: playlist) { return custom.absoluteString }
         return playlist.covers.first
     }
 
-    /// The collage's colour, darkened enough for white text and for the page
-    /// below it to fade from it into black.
     static func pageTint(from colour: Color) -> Color {
         var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 1
         guard UIColor(colour).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) else {
@@ -3153,9 +3111,6 @@ struct PlaylistHeroHeader: View {
             metadata
         }
         .frame(height: heroHeight + 54)
-        // The only reader of the scroll offset on the page: the backdrop uses
-        // it to follow the content, so artwork, melt and page colour move as
-        // one during a pull, a bounce or a flick.
         .background {
             GeometryReader { proxy in
                 Color.clear
@@ -3287,28 +3242,18 @@ struct PlaylistHeroHeader: View {
     }
 }
 
-/// The playlist's artwork and the colour it becomes, drawn behind the whole
-/// page instead of as a row.
-///
-/// That is what keeps the surface seamless: the strip starts at the page's own
-/// top edge and follows the scroll offset, so a pull stretches it rather than
-/// revealing what is behind it; the melt, the chrome scrim and the page gradient
-/// are derived from the same offset and the same height, so artwork, gradient
-/// and background cannot drift apart at any scroll position.
 struct PlaylistBackdrop: View {
     let playlist: LocalPlaylist
     var artworkURL: String?
-    /// The collage's height, agreed with the header row.
     var heroHeight: CGFloat
-    /// Positive while the page is pulled down, negative once it scrolls up.
     var scrollOffset: CGFloat
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tint = Color.black
 
-    /// One tile per album first, so the mosaic does not repeat the same sleeve
-    /// when the playlist holds several songs from one record.
-    private var covers: [String] {
+    private var covers: [String] { Self.automaticCoverTiles(for: playlist) }
+
+    static func automaticCoverTiles(for playlist: LocalPlaylist) -> [String] {
         var seenAlbums = Set<String>()
         var seenURLs = Set<String>()
         var tiles: [String] = []
@@ -3318,8 +3263,6 @@ struct PlaylistBackdrop: View {
             tiles.append(url)
             if tiles.count == 4 { return tiles }
         }
-        // Fewer than four records: fill the mosaic from the songs themselves so
-        // it stays whole and honest about what the playlist holds.
         for song in playlist.songs where tiles.count < 4 {
             guard let url = song.thumbnailUrl, seenURLs.insert(url).inserted else { continue }
             tiles.append(url)
@@ -3334,12 +3277,9 @@ struct PlaylistBackdrop: View {
             let pull = max(0, scrollOffset)
             let shift = min(0, scrollOffset)
             let stripHeight = heroHeight + pull
-            // The artwork's lower edge, in the space the whole page is drawn in.
             let edge = stripHeight + shift
 
             ZStack(alignment: .top) {
-                // The page is the artwork's colour from top to bottom; the
-                // artwork melts into it and one shade darkens both.
                 tint
 
                 collage
@@ -3348,11 +3288,6 @@ struct PlaylistBackdrop: View {
                     .clipped()
                     .offset(y: shift)
 
-                // A single shade for the whole page, anchored to the artwork's
-                // edge: it starts inside the artwork, passes the edge at the
-                // same value and slope, carries on behind the title and the
-                // play controls and reaches black under the songs. Nothing
-                // starts or stops at the edge, so there is no line to see.
                 LinearGradient(
                     stops: Self.shadeStops(edge: edge, hero: heroHeight, height: height),
                     startPoint: .top,
@@ -3363,9 +3298,8 @@ struct PlaylistBackdrop: View {
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
-        .task(id: artworkURL) {
-            guard let artworkURL,
-                  let colour = await ArtworkColorExtractor.shared.surfaceColor(forArtwork: artworkURL) else {
+        .task(id: backdropKey) {
+            guard let colour = await colorPlaylistViewBackdrop() else {
                 tint = .black
                 return
             }
@@ -3375,6 +3309,23 @@ struct PlaylistBackdrop: View {
                 tint = next
             }
         }
+    }
+
+    private var backdropKey: String {
+        Library.customArtworkURL(for: playlist)?.path ?? covers.joined(separator: "|")
+    }
+
+    private func colorPlaylistViewBackdrop() async -> Color? {
+        await Self.colorPlaylistViewBackdrop(for: playlist)
+    }
+
+    static func colorPlaylistViewBackdrop(for playlist: LocalPlaylist) async -> Color? {
+        if let custom = Library.customArtworkURL(for: playlist) {
+            return await ArtworkColorExtractor.shared.playlistCoverColor(fileURL: custom)
+        }
+        let tiles = automaticCoverTiles(for: playlist)
+        guard !tiles.isEmpty else { return nil }
+        return await ArtworkColorExtractor.shared.colorPlaylistViewBackdrop(tiles.count >= 4 ? Array(tiles.prefix(4)) : [tiles[0]])
     }
 
     @ViewBuilder
@@ -3400,8 +3351,6 @@ struct PlaylistBackdrop: View {
         .accessibilityHidden(true)
     }
 
-    /// The artwork keeps its own look at the top and is the page colour by its
-    /// lower edge, which is where the page gradient takes over.
     private var meltGradient: some View {
         LinearGradient(
             stops: [
@@ -3415,9 +3364,6 @@ struct PlaylistBackdrop: View {
         )
     }
 
-    /// How dark the page is at a distance from the artwork's lower edge,
-    /// measured in artwork heights (negative is inside the artwork). Smooth
-    /// through zero: the value and the slope are the same on both sides.
     private static let shadeCurve: [(distance: CGFloat, opacity: CGFloat)] = [
         (-0.45, 0), (-0.2, 0.12), (0, 0.3), (0.2, 0.5), (0.45, 0.74), (0.75, 0.92), (1.1, 1)
     ]
@@ -3433,9 +3379,6 @@ struct PlaylistBackdrop: View {
         return last.opacity
     }
 
-    /// The shade sampled down the page. Sampling (rather than placing the
-    /// curve's own stops) keeps it exact while the edge is above the screen or
-    /// pulled far below it.
     private static func shadeStops(edge: CGFloat, hero: CGFloat, height: CGFloat) -> [Gradient.Stop] {
         let samples = 40
         return (0...samples).map { index in
@@ -3445,8 +3388,6 @@ struct PlaylistBackdrop: View {
         }
     }
 
-    /// Keeps the back button, the ellipsis and the search field readable over a
-    /// bright cover.
     private var chromeScrim: some View {
         LinearGradient(
             colors: [Color.black.opacity(0.32), .clear],
@@ -3457,9 +3398,6 @@ struct PlaylistBackdrop: View {
     }
 }
 
-/// The compact row of the reference: artwork, title, explicit badge and artist,
-/// then the song's own menu. Duration, download state and the library action
-/// stay reachable through that menu and the accessibility label.
 struct PlaylistSongRow: View {
     @EnvironmentObject private var status: NowPlayingStatus
     @EnvironmentObject private var library: Library
@@ -3565,8 +3503,6 @@ struct PlaylistSongRow: View {
     }
 }
 
-/// The playlist's own search: a compact glass capsule under the chrome that
-/// filters the songs in place rather than a large native search screen.
 struct PlaylistSearchField: View {
     @Binding var text: String
     var onFocusChange: (Bool) -> Void = { _ in }
@@ -3629,13 +3565,8 @@ struct LocalPlaylistView: View {
     @State private var isSelecting = false
     @State private var selectedIds: Set<String> = []
     @State private var searchText = ""
-    /// The page width and the header's scroll offset, so the header row and the
-    /// backdrop agree on where the artwork is at every frame.
     @State private var pageWidth: CGFloat = 393
     @State private var scrollOffset: CGFloat = 0
-    /// The search field is hidden, even at the top: pulling the page down past
-    /// its resting top reveals it, and it goes away again once the list
-    /// scrolls into the songs. Coming back to the top does not bring it back.
     @State private var searchRevealed = false
     @State private var searchFocused = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -3644,9 +3575,6 @@ struct LocalPlaylistView: View {
         searchRevealed || searchFocused || !searchText.isEmpty
     }
 
-    /// Where the list is relative to its resting top. Only a deliberate pull
-    /// reveals and only real scrolling hides; everything between leaves the
-    /// field as it is, so it cannot flicker during a bounce.
     private enum ScrollZone {
         case pulled, resting, away
 
@@ -3807,9 +3735,6 @@ struct LocalPlaylistView: View {
                 }
                 .ignoresSafeArea(edges: .top)
                 .scrollDismissesKeyboard(.immediately)
-                // The list's real offset from its resting top (a pull is
-                // negative). Only a change of zone reaches the state, not
-                // every scrolled point.
                 .onScrollGeometryChange(for: ScrollZone.self) { geometry in
                     ScrollZone(distance: geometry.contentOffset.y + geometry.contentInsets.top)
                 } action: { _, zone in
@@ -3819,9 +3744,6 @@ struct LocalPlaylistView: View {
                     case .resting: break
                     }
                 }
-                // Directly under the floating back and ellipsis controls, one
-                // toolbar step below the safe area. It stays mounted and only
-                // fades and lifts, so nothing in the list moves when it goes.
                 .overlay(alignment: .top) {
                     PlaylistSearchField(text: $searchText) { searchFocused = $0 }
                         .padding(.horizontal, AppSpacing.md)
@@ -3963,7 +3885,16 @@ struct LocalPlaylistView: View {
                 )
             }
         }
-        .playlistBackdrop(library.playlist(id).flatMap(Self.backdropArtwork))
+        .localPlaylistBackdrop(library.playlist(id))
+        .screenshotShareContext(library.playlist(id).map { p in
+            .playlist(
+                title: p.name,
+                owner: socialCenter.currentUser?.displayName.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "You"),
+                coverURL: PlaylistBackdrop.automaticCoverTiles(for: p).first,
+                customCover: Library.customArtworkURL(for: p),
+                songs: p.songs
+            )
+        })
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .export:
@@ -3998,10 +3929,6 @@ struct LocalPlaylistView: View {
         return songs.filter {
             FuzzyMatcher.matches(query: searchText, in: [$0.title, $0.artist, $0.albumName ?? ""])
         }
-    }
-
-    private static func backdropArtwork(_ playlist: LocalPlaylist) -> String? {
-        Library.customArtworkURL(for: playlist)?.absoluteString ?? playlist.covers.first
     }
 
 }
@@ -4094,8 +4021,6 @@ struct BulkPlaylistPicker: View {
 
                 ForEach(library.playlists) { playlist in
                     Button {
-                        // One write + one refresh for the whole selection, not
-                        // one write per song.
                         library.add(songs, to: playlist.id)
                         Haptics.notification(.success)
                         onComplete()

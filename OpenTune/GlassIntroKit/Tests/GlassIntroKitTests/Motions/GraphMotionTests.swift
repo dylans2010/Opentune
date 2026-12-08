@@ -1,20 +1,11 @@
-//===--- GraphMotionTests.swift - GlassIntroKit -----------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 import Testing
 @testable import GlassIntroKit
 
-/// The live scene at rest, as the page before the graph leaves it: the
-/// whole canvas, one level past the last sweep, the cube held at a yaw.
 private struct RestingSceneProbe: IntroMotion {
     let context: IntroContext
     let yaw: Float
@@ -79,11 +70,9 @@ private struct RestingSceneProbe: IntroMotion {
     @Test func timesFollowTheReveal() {
         let context = Self.context()
         let direct = Self.fromScene(context)
-        // The default graph has two columns.
         let end = GraphReveal.nodeStart(column: 1) + GraphReveal.nodeSettle
         #expect(direct.settleTime == end)
         #expect(direct.textTime == GraphReveal.textStart)
-        // From the seed the scene's closing is skipped.
         let seeded = Self.fromSeed(context)
         #expect(abs(seeded.settleTime - (end - GraphReveal.shrinkStart)) < 1e-9)
         #expect(abs(seeded.textTime - (GraphReveal.textStart - GraphReveal.shrinkStart)) < 1e-9)
@@ -111,8 +100,6 @@ private struct RestingSceneProbe: IntroMotion {
             Issue.record("expected the scene to be on screen")
             return
         }
-        // Exactly what the scene page leaves: the whole canvas, one level
-        // past the last sweep, the cube where it was held.
         let covering = context.canvas.coveringDiameter(around: context.canvas.graphicCenter)
         #expect(scene.lensDiameter.map { $0 >= covering } ?? true)
         #expect(scene.level == Float(SceneReveal.firstLevel + SceneReveal.sweepCount))
@@ -181,12 +168,9 @@ private struct RestingSceneProbe: IntroMotion {
         }
         #expect(rest.nodes.count == 3 && rest.wires.count == 3 && rest.beads.count == 4)
         #expect(rest.orbDiameter == 0 && rest.lensDiameter == nil)
-        // Whenever the page turns, it offers where the graph is by then, which
-        // settles on from the spring's last ripple.
         for (node, settled) in zip(rest.nodes, later.nodes) {
             #expect(abs(node.rect.width - settled.rect.width) < 1.5 && abs(node.rect.midX - settled.rect.midX) < 1.5)
         }
-        // The picture a turn leaves is the graph that is offered.
         let seeded = Self.fromSeed(Self.context())
         guard case .graph(let seededRest) = seeded.handoff(at: seeded.settleTime, interaction: interaction) else {
             Issue.record("expected the graph to be offered at rest from the seed too")
@@ -207,7 +191,6 @@ private struct RestingSceneProbe: IntroMotion {
         let canvas = context.canvas
         for motion in [Self.fromScene(context), Self.fromSeed(context)] {
             let check = ContinuityCheck(canvas: canvas) { motion.frame(at: $0, interaction: IntroInteraction()) }
-            // Past the settle too, as a later picture collapses it.
             let faults = await check.faults(from: 0, to: motion.settleTime + 1.5)
             #expect(faults.isEmpty, "\(size): \(faults.prefix(4))")
         }

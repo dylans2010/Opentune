@@ -1,19 +1,10 @@
 import Foundation
 
-/// The canonical pipeline identity. Compatibility is checked against these
-/// constants, never against the model's own values, so a model built for a
-/// different feature schema or pipeline cannot be activated.
 public enum RecommendationPipeline {
-    /// The feature order and meaning the current pipeline produces.
     public static let featureVersion = "features-v1"
-    /// The current scoring/ranking pipeline generation.
     public static let pipelineVersion = ModelVersionDescriptor.currentPipelineVersion
 }
 
-/// The identity and compatibility of one model version. A model is only
-/// activated when its feature schema and objective match the current
-/// pipeline; otherwise it is rejected rather than used on incompatible
-/// inputs.
 public struct ModelVersionDescriptor: Hashable, Codable, Sendable {
     public static let currentPipelineVersion = 1
 
@@ -72,8 +63,6 @@ public enum ModelVersioningSystem {
     ) -> ModelCompatibility {
         if model.objective != expectedObjective { return .wrongObjective }
         if model.featureVersion != expectedFeatureVersion { return .wrongFeatureSchema }
-        // Compares the model's own pipeline generation with the expected
-        // one, so a model built by a different pipeline is rejected.
         if model.pipelineVersion != expectedPipelineVersion { return .wrongPipelineVersion }
         if model.weights.count != RecommendationFeatureVector.count { return .corruptWeights }
         let finite = model.weights.allSatisfy {
@@ -87,8 +76,6 @@ public enum ModelVersioningSystem {
             && candidate.trainedExamples >= current.trainedExamples
     }
 
-    /// The newest compatible model in a list, preferring more trained
-    /// examples on equal versions (stable deterministic choice).
     public static func best(
         in models: [PersonalizationModel],
         objective: RecommendationObjective,

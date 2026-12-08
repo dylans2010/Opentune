@@ -1,42 +1,18 @@
 import Foundation
 
-/// Versioned manifest for an OpenTune backup archive (`manifest.json`).
-///
-/// The manifest is the archive's table of contents and the restore payload
-/// for playlists and settings. It sits alongside `settings.json` (the same
-/// `BackupSettingsSnapshot`, written out separately for tooling/human
-/// readability) and `library.json` (the whole-library document from
-/// `LibraryStore.exportBackup()` — its schema is additive-only and is NOT
-/// modified here).
-///
-/// Decoding is additive per repo convention: every field after `format` and
-/// `version` uses `decodeIfPresent`, and unknown fields are tolerated, so a
-/// backup written by a newer app version still decodes here (the importer
-/// then rejects it explicitly via `validated()` instead of crashing on an
-/// unknown key).
 public struct BackupManifest: Codable, Sendable {
-
-    /// Format identifier stamped in every manifest.
     public static let formatIdentifier = "opentune.backup"
-    /// The only manifest version this engine writes or accepts.
     public static let currentVersion = 1
 
     public var format: String
     public var version: Int
-    /// The exporting app's marketing version (e.g. "1.4.2"), informational.
     public var appVersion: String
     public var exportedAt: Date
     public var sourceDevice: BackupSourceDevice
-    /// The settings payload (also written as `settings.json`).
     public var settings: BackupSettingsSnapshot
-    /// The playlist payload. `library.json` still carries the full library
-    /// document; this is the restore source for playlists.
     public var playlists: [BackupPlaylist]
-    /// Bundled audio files, present only when the caller requested audio.
-    /// Empty for a metadata-only backup.
     public var audio: [BackupAudioEntry]
 
-    /// True when the backup bundles audio files.
     public var includesAudio: Bool { !audio.isEmpty }
 
     public init(
@@ -77,10 +53,6 @@ public struct BackupManifest: Codable, Sendable {
         )
     }
 
-    /// Rejects a manifest this engine cannot restore: wrong format, or a
-    /// version newer than `currentVersion` (forward-incompatible by design —
-    /// a newer format may carry fields whose meaning this build cannot know).
-    /// Unknown *fields* are tolerated; an unknown *version* is not.
     public func validated() throws {
         guard format == Self.formatIdentifier else {
             throw BackupManifestError.unsupportedFormat(format)
@@ -106,14 +78,9 @@ public enum BackupManifestError: Error, Sendable {
     case invalidEntry(String)
 }
 
-/// Source-device info for provenance only. Model and OS — never identifiers:
-/// no device name, serial, UDID, account or advertising id may ever be added.
 public struct BackupSourceDevice: Codable, Hashable, Sendable {
-    /// e.g. "iPhone 13 Pro".
     public var model: String
-    /// e.g. "iOS".
     public var osName: String
-    /// e.g. "26.1".
     public var osVersion: String
 
     public init(model: String = "unknown", osName: String = "unknown", osVersion: String = "unknown") {
@@ -134,19 +101,13 @@ public struct BackupSourceDevice: Codable, Hashable, Sendable {
     }
 }
 
-/// One playlist in the backup. `sourcePlaylistId` is the id on the exporting
-/// device (playlist ids are 8-char UUID prefixes); the importer mints new ids
-/// and keeps this only as a provenance link. `transferID` is deliberately
-/// dropped — it belongs to the retired transfer stack, not to a restore.
 public struct BackupPlaylist: Codable, Hashable, Sendable {
     public var sourcePlaylistId: String
     public var name: String
     public var description: String?
     public var folder: BackupPlaylistFolder?
     public var createdAt: Date
-    /// Ordered songs — full `Song` values, mapped to `BackupSong`.
     public var songs: [BackupSong]
-    /// Archive path of the custom artwork JPEG, e.g. `artwork/<id>.jpg`.
     public var artworkEntry: String?
     public var artworkByteSize: Int64?
 
@@ -170,9 +131,6 @@ public struct BackupPlaylist: Codable, Hashable, Sendable {
         self.artworkByteSize = artworkByteSize
     }
 
-    /// Maps a live playlist. Songs are mapped without ISRCs; the exporter
-    /// should rebuild `songs` with `BackupSong(song:isrc:)` after resolving
-    /// ISRCs via `ISRCResolver` where available.
     public init(_ playlist: LocalPlaylist, folder: PlaylistFolder?, artworkEntry: String? = nil, artworkByteSize: Int64? = nil) {
         self.init(
             sourcePlaylistId: playlist.id,
@@ -215,18 +173,6 @@ public struct BackupPlaylistFolder: Codable, Hashable, Sendable {
     }
 }
 
-/// One track inside a backed-up playlist.
-///
-/// Identity rules (from the library/export audit):
-/// - Streamed tracks are identified by `videoId` and re-resolve from the
-///   catalogue on import; the fallback metadata below is what the importer
-///   shows (and falls back to) if a re-resolve fails.
-/// - Local tracks use a device-local `videoId` (`local-<id>`) that CANNOT
-///   re-resolve. Their audio file must be bundled when audio is included,
-///   and `importedIdentity` carries the dedup fields for matching on import.
-/// - ISRC is NOT in the `Song` model; the exporter resolves it via
-///   `ISRCResolver` at export time when available and stores it explicitly.
-/// - `transferID` is dropped.
 public struct BackupSong: Codable, Hashable, Sendable {
     public var videoId: String
     public var title: String
@@ -241,21 +187,11 @@ public struct BackupSong: Codable, Hashable, Sendable {
     public var trackNumber: Int?
     public var discNumber: Int?
     public var genre: String?
-    /// HTTPS only — `file://` (or any non-HTTPS) thumbnail URLs are dropped
-    /// to `nil`, since a local path is meaningless on another device.
     public var thumbnailUrl: String?
-    /// Resolved at export time via `ISRCResolver` when available.
     public var isrc: String?
-    /// File name under `Imported/` for local tracks, e.g. `song.mp3`.
-    /// Downloaded streamed audio is never bundled (it re-downloads by
-    /// `videoId`), so streamed tracks never carry this.
     public var localFileName: String?
-    /// Dedup identity for local tracks. Required for every local track
-    /// (enforced by `BackupManifest.validated()`).
     public var importedIdentity: BackupImportedIdentity?
 
-    /// A local track is one whose `videoId` is device-local (`local-<id>`)
-    /// or which references a file under `Imported/`.
     public var isLocalTrack: Bool { videoId.hasPrefix("local-") || localFileName != nil }
 
     public init(
@@ -296,8 +232,6 @@ public struct BackupSong: Codable, Hashable, Sendable {
         self.importedIdentity = importedIdentity
     }
 
-    /// Maps a live `Song`. Pass the export-time ISRC (from `ISRCResolver`)
-    /// and, for local tracks, the identity built from the `Imported/` file.
     public init(_ song: Song, isrc: String? = nil, importedIdentity: BackupImportedIdentity? = nil) {
         self.init(
             videoId: song.videoId,
@@ -349,23 +283,17 @@ public struct BackupSong: Codable, Hashable, Sendable {
         )
     }
 
-    /// Keeps only `https:` URLs; everything else (notably `file://`) is nil.
     static func httpsOnly(_ urlString: String) -> String? {
         guard let url = URL(string: urlString), url.scheme == "https", url.host != nil else { return nil }
         return urlString
     }
 }
 
-/// Dedup identity for a local track, whose `videoId` is device-local and
-/// cannot re-resolve on another device. Built by the exporter from the
-/// `Imported/` file and its `Song`.
 public struct BackupImportedIdentity: Codable, Hashable, Sendable {
     public var normalizedTitle: String
     public var normalizedArtist: String
     public var normalizedAlbum: String?
-    /// Duration in whole seconds, rounded.
     public var durationSeconds: Int
-    /// Size of the bundled audio file in bytes.
     public var byteSize: Int64
 
     public init(
@@ -382,8 +310,6 @@ public struct BackupImportedIdentity: Codable, Hashable, Sendable {
         self.byteSize = byteSize
     }
 
-    /// Builds the identity for a local track. Returns `nil` for streamed
-    /// tracks (they re-resolve by `videoId` and need no dedup identity).
     public static func make(for song: Song, byteSize: Int64) -> BackupImportedIdentity? {
         guard song.isLocalTrack else { return nil }
         return BackupImportedIdentity(
@@ -395,9 +321,6 @@ public struct BackupImportedIdentity: Codable, Hashable, Sendable {
         )
     }
 
-    /// Lowercase, trim, collapse internal whitespace. Deliberately light:
-    /// the importer compares these strings exactly, so both sides must agree
-    /// on this one function.
     public static func normalize(_ value: String) -> String {
         value
             .lowercased()
@@ -407,16 +330,10 @@ public struct BackupImportedIdentity: Codable, Hashable, Sendable {
     }
 }
 
-/// One audio file bundled in the archive. Only files from `Imported/` are
-/// ever listed here — downloaded streamed audio is excluded by the exporter
-/// (it re-downloads by `videoId` on import).
 public struct BackupAudioEntry: Codable, Hashable, Sendable {
-    /// Archive path, e.g. `audio/<videoId>.mp3`.
     public var archivePath: String
-    /// The track this file restores.
     public var videoId: String
     public var byteSize: Int64
-    /// Original file name under `Imported/`, for display/diagnostics.
     public var originalFileName: String?
 
     public init(archivePath: String, videoId: String, byteSize: Int64, originalFileName: String? = nil) {

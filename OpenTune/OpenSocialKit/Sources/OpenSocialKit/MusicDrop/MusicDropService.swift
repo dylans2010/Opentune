@@ -6,16 +6,10 @@ import os
 @preconcurrency import MultipeerConnectivity
 #endif
 
-// MARK: - Discoverability Convenience
-
 extension MusicDropDiscoverability {
-    /// Convenience alias matching `.everyoneNearby`.
     public static var everyone: MusicDropDiscoverability { .everyoneNearby }
 }
 
-// MARK: - MusicDrop Identity & Wire Envelope
-
-/// Local identity metadata advertised over Bonjour/MultipeerConnectivity discovery info.
 public struct MusicDropLocalIdentity: Codable, Sendable, Hashable {
     public var userId: String?
     public var displayName: String
@@ -43,7 +37,6 @@ public struct MusicDropLocalIdentity: Codable, Sendable, Hashable {
     }
 }
 
-/// Fine-grained classification of metadata/reference content shared over MusicDrop.
 /// MusicDrop strictly transfers metadata, links, and OpenShare references — never copyrighted audio files.
 public enum MusicDropContentKind: String, Codable, Sendable, Hashable {
     case song
@@ -56,7 +49,6 @@ public enum MusicDropContentKind: String, Codable, Sendable, Hashable {
     case groupDiscoveryInvite
 }
 
-/// Wire-level metadata envelope transmitted over encrypted `MCSession`.
 public struct MusicDropEnvelope: Codable, Sendable, Hashable {
     public static let currentSchemaVersion = 1
 
@@ -109,24 +101,12 @@ public struct MusicDropEnvelope: Codable, Sendable, Hashable {
     }
 }
 
-/// Control & payload messages exchanged over `MCSession`.
 private enum MusicDropWireMessage: Codable, Sendable {
     case offer(MusicDropEnvelope)
     case response(transferId: String, accepted: Bool)
     case cancel(transferId: String)
 }
 
-// MARK: - MusicDrop Service
-
-/// Native Apple `MultipeerConnectivity` nearby discovery and peer-to-peer metadata sharing service.
-///
-/// Security & Privacy Guarantees:
-/// - `serviceType = "opentune-drop"` with `MCEncryptionPreference.required`.
-/// - Defaults to `discoverability = .off`; never auto-advertises without explicit user opt-in.
-/// - Verifies sender identity metadata (`uid`, `displayName`, `username`) against block list
-///   and friend list before presenting any incoming transfer prompt.
-/// - Enforces explicit user approval (`acceptTransfer(_:)` / `declineTransfer(_:)`); never
-///   silently accepts incoming transfers.
 /// - Transfers only metadata, links, and OpenShare references — never copyrighted audio files.
 @MainActor
 public final class MusicDropService: ObservableObject {
@@ -143,12 +123,8 @@ public final class MusicDropService: ObservableObject {
     @Published public private(set) var transferHistory: [MusicDropTransfer] = []
     @Published public private(set) var lastError: SocialError?
 
-    /// Invoked after the user explicitly accepts an incoming transfer, delivering both the
-    /// `MusicDropTransfer` and its full `MusicDropEnvelope`.
     public var onTransferAccepted: (@MainActor (MusicDropTransfer, MusicDropEnvelope) -> Void)?
 
-    /// Firestore collection that relays transfer envelopes between accounts so Music Drop works
-    /// over the internet instead of only between devices on the same network.
     static let relayCollection = "musicDropTransfers"
 
     private let bootstrap = FirebaseBootstrap.shared
@@ -159,7 +135,6 @@ public final class MusicDropService: ObservableObject {
     private var blockedUserIds: Set<String> = []
     private var friendUserIds: Set<String> = []
 
-    /// Deduplication registry preventing duplicate processing of the same `transferId`.
     private var processedTransferIds: Set<String> = []
     private var envelopesByTransferId: [String: MusicDropEnvelope] = [:]
     private var expirationTask: Task<Void, Never>?
@@ -196,9 +171,6 @@ public final class MusicDropService: ObservableObject {
         self.init(localIdentity: MusicDropLocalIdentity(userId: userId, displayName: resolvedName, username: username))
     }
 
-    // MARK: - Identity, Privacy & Block List Controls
-
-    /// Updates local user identity metadata. Re-initializes advertising if currently active.
     public func updateLocalIdentity(_ identity: MusicDropLocalIdentity) {
         self.localIdentity = identity
         if discoverability != .off {
@@ -206,7 +178,6 @@ public final class MusicDropService: ObservableObject {
         }
     }
 
-    /// Updates the set of blocked user IDs; immediately prunes any blocked peers or pending transfers.
     public func updateBlockedUserIds(_ blocked: Set<String>) {
         self.blockedUserIds = blocked
         syncPolicyToProxy()
@@ -223,14 +194,11 @@ public final class MusicDropService: ObservableObject {
         refreshCurrentPendingTransfer()
     }
 
-    /// Updates the set of friend user IDs used when `discoverability == .friendsOnly`.
     public func updateFriendUserIds(_ friends: Set<String>) {
         self.friendUserIds = friends
         syncPolicyToProxy()
     }
 
-    /// Sets explicit MusicDrop discoverability (`.off`, `.friendsOnly`, `.everyoneNearby`).
-    /// Advertising starts ONLY when explicitly set to `.friendsOnly` or `.everyoneNearby`.
     public func setDiscoverability(_ mode: MusicDropDiscoverability) {
         guard discoverability != mode else { return }
         discoverability = mode
@@ -244,7 +212,6 @@ public final class MusicDropService: ObservableObject {
         }
     }
 
-    /// Starts scanning for nearby OpenTune devices participating in MusicDrop.
     public func startBrowsing() {
         #if canImport(MultipeerConnectivity)
         guard !isBrowsing else { return }
@@ -261,7 +228,6 @@ public final class MusicDropService: ObservableObject {
         #endif
     }
 
-    /// Stops scanning for nearby OpenTune devices.
     public func stopBrowsing() {
         #if canImport(MultipeerConnectivity)
         browser?.stopBrowsingForPeers()
@@ -272,7 +238,6 @@ public final class MusicDropService: ObservableObject {
         nearbyPeers.removeAll()
     }
 
-    /// Stops all advertising, browsing, and disconnects the active peer-to-peer session.
     public func stopAll() {
         setDiscoverability(.off)
         stopBrowsing()
@@ -290,9 +255,6 @@ public final class MusicDropService: ObservableObject {
         #endif
     }
 
-    // MARK: - Outgoing Transfers (Metadata & Links Only)
-
-    /// Shares a song metadata reference with a nearby peer.
     @discardableResult
     public func sendSong(
         _ track: SocialTrackRef,
@@ -316,7 +278,6 @@ public final class MusicDropService: ObservableObject {
         )
     }
 
-    /// Shares an album metadata reference with a nearby peer.
     @discardableResult
     public func sendAlbum(
         title: String,
@@ -346,7 +307,6 @@ public final class MusicDropService: ObservableObject {
         )
     }
 
-    /// Shares an artist metadata reference with a nearby peer.
     @discardableResult
     public func sendArtist(
         name: String,
@@ -374,7 +334,6 @@ public final class MusicDropService: ObservableObject {
         )
     }
 
-    /// Shares a playlist (metadata, track refs, or OpenShare link) with a nearby peer.
     @discardableResult
     public func sendPlaylist(
         title: String,
@@ -401,7 +360,6 @@ public final class MusicDropService: ObservableObject {
         )
     }
 
-    /// Shares a social invitation (Shared Playlist, Blend, Music Room, or Group Discovery) with a nearby peer.
     @discardableResult
     public func sendInvitation(
         _ invitation: SocialInvitation,
@@ -440,7 +398,6 @@ public final class MusicDropService: ObservableObject {
         )
     }
 
-    /// Core outgoing metadata transfer entry point.
     @discardableResult
     public func sendPayload(
         _ payload: MusicDropPayload,
@@ -491,8 +448,6 @@ public final class MusicDropService: ObservableObject {
            !recipientUid.isEmpty,
            let senderUid = localIdentity.userId,
            !senderUid.isEmpty {
-            // Backend delivery first: transfers reach the recipient over the internet and do not
-            // depend on either device being nearby.
             try await sendViaRelay(envelope, recipientUid: recipientUid)
             return activeOutgoingTransfers.first(where: { $0.id == transferId }) ?? transfer
         }
@@ -518,10 +473,6 @@ public final class MusicDropService: ObservableObject {
         #endif
     }
 
-    // MARK: - Firebase Relay (Internet Delivery)
-
-    /// Starts observing the signed-in user's Firestore inbox so Music Drop transfers arrive
-    /// over the internet, even when the sender is nowhere nearby.
     public func startRelayInbox() {
         guard relayInboxListener == nil else { return }
         guard let uid = localIdentity.userId, !uid.isEmpty else { return }
@@ -555,7 +506,6 @@ public final class MusicDropService: ObservableObject {
         }
     }
 
-    /// Stops the Firestore inbox and every outgoing decision observer.
     public func stopRelayInbox() {
         relayInboxListener?.remove()
         relayInboxListener = nil
@@ -662,9 +612,6 @@ public final class MusicDropService: ObservableObject {
         scheduleExpirationSweepIfNeeded()
     }
 
-    // MARK: - Explicit Incoming Transfer Approval & Cancellation
-
-    /// Explicitly accepts a pending incoming transfer after verifying it has not expired.
     @discardableResult
     public func acceptTransfer(_ transferId: String) async throws -> MusicDropTransfer {
         pruneExpiredTransfers()
@@ -694,7 +641,6 @@ public final class MusicDropService: ObservableObject {
         return transfer
     }
 
-    /// Explicitly declines a pending incoming transfer and notifies the sender.
     public func declineTransfer(_ transferId: String) async {
         guard let idx = pendingIncomingTransfers.firstIndex(where: { $0.id == transferId }) else { return }
         var transfer = pendingIncomingTransfers.remove(at: idx)
@@ -712,7 +658,6 @@ public final class MusicDropService: ObservableObject {
         await updateRelayStatus("declined", for: transferId)
     }
 
-    /// Cancels an active outgoing or pending incoming transfer.
     public func cancelTransfer(_ transferId: String) async {
         if let outIdx = activeOutgoingTransfers.firstIndex(where: { $0.id == transferId }) {
             var transfer = activeOutgoingTransfers.remove(at: outIdx)
@@ -733,7 +678,6 @@ public final class MusicDropService: ObservableObject {
         }
     }
 
-    /// Removes expired pending incoming and outgoing transfers and records them in history as `.failed`.
     public func pruneExpiredTransfers(now: Date = Date()) {
         var expiredIncoming: [MusicDropTransfer] = []
         pendingIncomingTransfers.removeAll { transfer in
@@ -767,12 +711,9 @@ public final class MusicDropService: ObservableObject {
         }
     }
 
-    /// Returns the full metadata envelope for a transfer if still retained in memory.
     public func envelope(forTransferId transferId: String) -> MusicDropEnvelope? {
         envelopesByTransferId[transferId]
     }
-
-    // MARK: - Private Advertising & Session Setup
 
     #if canImport(MultipeerConnectivity)
     private func ensureSessionReady() {
@@ -947,10 +888,8 @@ public final class MusicDropService: ObservableObject {
     }
 
     private func handleIncomingOffer(_ envelope: MusicDropEnvelope, from peerID: MCPeerID) {
-        // 1. Verify discoverability opt-in.
         guard discoverability != .off else { return }
 
-        // 2. Verify sender identity against block list and friends-only policy BEFORE presenting prompt.
         let senderUid = envelope.senderUserId ?? envelope.payload.senderUserId
         if let senderUid, blockedUserIds.contains(senderUid) {
             try? transmitWireMessage(.response(transferId: envelope.transferId, accepted: false), to: peerID)
@@ -963,7 +902,6 @@ public final class MusicDropService: ObservableObject {
             }
         }
 
-        // 3. Enforce duplicate transfer prevention and expiration check.
         guard !envelope.isExpired else { return }
         guard !processedTransferIds.contains(envelope.transferId) else { return }
         processedTransferIds.insert(envelope.transferId)
@@ -979,7 +917,6 @@ public final class MusicDropService: ObservableObject {
             lastSeenAt: Date()
         )
 
-        // 4. Present for EXPLICIT user approval (never silently accept).
         let incoming = MusicDropTransfer(
             id: envelope.transferId,
             peer: peer,
@@ -1039,13 +976,10 @@ public final class MusicDropService: ObservableObject {
     private func sanitizePeerDisplayName(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let fallback = trimmed.isEmpty ? "OpenTune" : trimmed
-        // MCPeerID displayName must be <= 63 UTF-8 bytes.
         let truncated = String(decoding: fallback.utf8.prefix(60), as: UTF8.self)
         return truncated.isEmpty ? "OpenTune" : truncated
     }
 }
-
-// MARK: - Multipeer Delegate Proxy
 
 #if canImport(MultipeerConnectivity)
 private struct MultipeerPolicyState: Sendable {
@@ -1054,8 +988,6 @@ private struct MultipeerPolicyState: Sendable {
     var friendUserIds: Set<String> = []
 }
 
-/// Thread-safe `NSObject` delegate bridge isolating `MultipeerConnectivity` callbacks
-/// from `@MainActor` `MusicDropService`.
 private final class MultipeerDelegateProxy: NSObject, @unchecked Sendable,
     MCSessionDelegate,
     MCNearbyServiceAdvertiserDelegate,
@@ -1096,8 +1028,6 @@ private final class MultipeerDelegateProxy: NSObject, @unchecked Sendable,
         }
     }
 
-    // MARK: MCNearbyServiceAdvertiserDelegate
-
     func advertiser(
         _ advertiser: MCNearbyServiceAdvertiser,
         didReceiveInvitationFromPeer peerID: MCPeerID,
@@ -1127,16 +1057,12 @@ private final class MultipeerDelegateProxy: NSObject, @unchecked Sendable,
             return
         }
 
-        // Accept encrypted transport connection only; the actual MusicDrop transfer still
-        // requires explicit user approval once the metadata envelope arrives.
         invitationHandler(true, session)
     }
 
     func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didNotStartAdvertisingPeer error: Error) {
         SocialLogger.sync.error("MusicDrop failed to start advertising: \(SocialLogger.redact(text: error.localizedDescription), privacy: .public)")
     }
-
-    // MARK: MCNearbyServiceBrowserDelegate
 
     func browser(
         _ browser: MCNearbyServiceBrowser,
@@ -1154,8 +1080,6 @@ private final class MultipeerDelegateProxy: NSObject, @unchecked Sendable,
         SocialLogger.sync.error("MusicDrop failed to start browsing: \(SocialLogger.redact(text: error.localizedDescription), privacy: .public)")
     }
 
-    // MARK: MCSessionDelegate
-
     func session(_ session: MCSession, peer peerID: MCPeerID, didChange state: MCSessionState) {
         onPeerStateChanged(peerID, state)
     }
@@ -1170,7 +1094,6 @@ private final class MultipeerDelegateProxy: NSObject, @unchecked Sendable,
         withName streamName: String,
         fromPeer peerID: MCPeerID
     ) {
-        // MusicDrop never streams raw audio files.
         stream.close()
     }
 
@@ -1180,7 +1103,6 @@ private final class MultipeerDelegateProxy: NSObject, @unchecked Sendable,
         fromPeer peerID: MCPeerID,
         with progress: Progress
     ) {
-        // MusicDrop transfers metadata/links only; cancel any unexpected file resource transfers.
         progress.cancel()
     }
 

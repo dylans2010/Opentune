@@ -1,19 +1,9 @@
-//===--- GraphLayout.swift - GlassIntroKit ----------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// Where a graph's nodes sit: in columns left to right, each node one
-/// column past the furthest node wired into it, each column centered on
-/// the picture's center, and the whole graph scaled down to fit.
 nonisolated struct GraphLayout: Sendable {
     struct Node: Sendable {
         let symbol: String
@@ -29,7 +19,6 @@ nonisolated struct GraphLayout: Sendable {
         }
     }
 
-    /// In the graph's own order; the first is where the wire comes in.
     let nodes: [Node]
     let links: [GlassIntroGraph.Link]
     let columnCount: Int
@@ -40,16 +29,12 @@ nonisolated struct GraphLayout: Sendable {
         links = graph.links
         let count = graph.nodes.count
 
-        // Each node one column past the furthest node wired into it; links
-        // only run forward, so one pass in order settles every column.
         var columns = [Int](repeating: 0, count: count)
         for link in graph.links.sorted(by: { $0.to < $1.to }) {
             columns[link.to] = max(columns[link.to], columns[link.from] + 1)
         }
         columnCount = (columns.max() ?? 0) + 1
 
-        // Within a column, nodes sit in the order of the nodes wired into
-        // them, so wires cross as little as they can.
         var rows = [Double](repeating: 0, count: count)
         var members = [[Int]](repeating: [], count: columnCount)
         for column in 0..<columnCount {
@@ -66,7 +51,6 @@ nonisolated struct GraphLayout: Sendable {
         }
         let rowCount = members.map(\.count).max() ?? 1
 
-        // Sized as the three-node graph was made, then scaled to fit.
         let compact = canvasSize.width < 640
         let baseNode = compact ? CGSize(width: 72, height: 46) : CGSize(width: 92, height: 56)
         let baseGap: CGFloat = compact ? 64 : 140
@@ -75,8 +59,6 @@ nonisolated struct GraphLayout: Sendable {
             width: canvasSize.width - (compact ? 48 : 160),
             height: canvasSize.height * (compact ? 0.42 : 0.46)
         )
-        // The gaps give way first, down to a third, then everything shrinks
-        // alike until the graph fits.
         func extent(_ count: Int, _ size: CGFloat, _ gap: CGFloat) -> CGFloat {
             CGFloat(count) * size + CGFloat(count - 1) * gap
         }
@@ -113,13 +95,10 @@ nonisolated struct GraphLayout: Sendable {
         nodes = placed
     }
 
-    /// The links that arrive at the nodes of `column`.
     func links(into column: Int) -> [GlassIntroGraph.Link] {
         links.filter { nodes[$0.to].column == column }
     }
 
-    /// The wire from one node's output to another's input, eased out of
-    /// the one and into the other.
     func wire(_ link: GlassIntroGraph.Link) -> Path {
         let output = nodes[link.from].output
         let input = nodes[link.to].input

@@ -85,7 +85,6 @@ export const createInvitation = onCall<CreateInvitationInput>(
     const firestore = db();
     const database = rtdb();
 
-    // Verify caller has permission to invite to the target resource.
     if (targetType === "playlist") {
       const playlistSnap = await firestore.collection("playlists").doc(targetID).get();
       if (!playlistSnap.exists) {
@@ -258,7 +257,6 @@ export const redeemInvitation = onCall<RedeemInvitationInput>(
         );
       }
 
-      // For rooms, ensure user is not banned.
       if (targetType === "room") {
         const banSnap = await tx.get(
           firestore.collection("rooms").doc(targetID).collection("bans").doc(uid)
@@ -316,7 +314,6 @@ export const redeemInvitation = onCall<RedeemInvitationInput>(
       return { targetType, targetID, role };
     });
 
-    // Grant RTDB presence/participant access for real-time targets.
     const database = rtdb();
     const now = Date.now();
     if (redeemed.targetType === "room") {

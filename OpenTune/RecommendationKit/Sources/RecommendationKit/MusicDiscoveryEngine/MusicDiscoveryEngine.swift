@@ -1,11 +1,5 @@
 import Foundation
 
-/// Finds unfamiliar music the user is likely to enjoy: related tracks of
-/// the artists they already love and unfamiliar tracks from their top
-/// genres, never random unfamiliar music just to raise a discovery
-/// statistic. Everything is resolved through the application catalog.
-/// Where the catalog exposes a release year, newer releases are offered
-/// first; a permanently rejected recommendation is never re-served.
 public struct MusicDiscoveryEngine: Sendable {
     public init() {}
 
@@ -46,10 +40,6 @@ public struct MusicDiscoveryEngine: Sendable {
             collected.append((.searchGenre, searched))
         }
 
-        // Prefer the freshest releases each source returned (missing
-        // release metadata sorts last, with the catalog id as the
-        // deterministic tie-break). This is catalog data, not a
-        // fabricated query hint.
         let ordered = collected.map { entry -> (source: CandidateSource, items: [MusicItem]) in
             let sorted = entry.items.sorted { lhs, rhs in
                 switch (lhs.releaseYear, rhs.releaseYear) {

@@ -1,9 +1,5 @@
 import Foundation
 
-/// Local persistence for the portable Smart Shuffle document. Writes are
-/// atomic, and a missing or unreadable file (first launch, a newer schema, a
-/// disk error) falls back to defaults instead of crashing or discarding the
-/// rest of the user's library.
 public struct SmartShuffleStorage: Sendable {
     public var url: URL?
     private let encoder: JSONEncoder

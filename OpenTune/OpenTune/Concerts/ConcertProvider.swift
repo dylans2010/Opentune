@@ -19,7 +19,6 @@ enum ConcertError: Error, Equatable {
     }
 }
 
-/// Concerts for one artist, sorted-ready and independent of the view.
 struct ConcertListing: Sendable {
     var artistName: String
     var concerts: [Concert]
@@ -30,9 +29,6 @@ protocol ConcertProviding: Sendable {
     func upcomingConcerts(for artistName: String) async throws -> [Concert]
 }
 
-/// MusicBrainz's open event search API. Requires no API key (only a descriptive
-/// User-Agent); when the service is unavailable the view reports the failure
-/// instead of inventing dates.
 actor MusicBrainzConcertProvider: ConcertProviding {
     static let shared = MusicBrainzConcertProvider()
 

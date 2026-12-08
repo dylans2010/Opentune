@@ -1,9 +1,6 @@
 import Foundation
 @preconcurrency import FirebaseDatabase
 
-// MARK: - Listening Status Visibility & Configuration
-
-/// Controls who can observe the user's real-time listening status.
 public enum ListeningStatusVisibility: String, Codable, Sendable, Hashable, CaseIterable {
     case everyone
     case friendsOnly
@@ -31,18 +28,12 @@ public enum ListeningStatusVisibility: String, Codable, Sendable, Hashable, Case
     }
 }
 
-/// Meaningful event signature used to suppress redundant/continuous progress writes to RTDB.
 private struct MeaningfulListeningSignature: Equatable, Sendable {
     var trackId: String?
     var isPlaying: Bool
     var activeSessionId: String?
 }
 
-// MARK: - ListeningStatusService
-
-/// Opt-in real-time Listening Status publisher & scoped friend observer backed by RTDB `listeningStatus/{uid}`.
-/// Writes strictly on meaningful state transitions (track change, play/pause, session started/ended) —
-/// never continuously on playback progress ticks.
 public actor ListeningStatusService {
     private let bootstrap: FirebaseBootstrap
     private let authService: SocialAuthService
@@ -80,10 +71,6 @@ public actor ListeningStatusService {
         self.diagnostics = diagnostics
     }
 
-    // MARK: - Privacy & Sharing Controls
-
-    /// Configures whether Listening Status broadcasting is opted in and who can view it.
-    /// Immediately clears RTDB `listeningStatus/{uid}` if broadcasting is no longer permitted.
     public func configure(
         isOptedIn: Bool,
         visibility: ListeningStatusVisibility,
@@ -98,7 +85,6 @@ public actor ListeningStatusService {
         }
     }
 
-    /// Toggles private/incognito listening. When enabled, immediately clears live status and suppresses all writes.
     public func setIncognitoEnabled(_ enabled: Bool) async {
         isIncognitoEnabled = enabled
         if enabled {
@@ -106,7 +92,6 @@ public actor ListeningStatusService {
         }
     }
 
-    /// Updates visibility. When set to `.nobody` or `.invisible`, immediately clears live status.
     public func setVisibility(_ newVisibility: ListeningStatusVisibility) async {
         visibility = newVisibility
         if !newVisibility.permitsBroadcast {
@@ -114,7 +99,6 @@ public actor ListeningStatusService {
         }
     }
 
-    /// Enables temporary activity sharing that automatically expires and clears RTDB after `duration`.
     public func enableTemporarySharing(
         duration: TimeInterval,
         visibility: ListeningStatusVisibility = .friendsOnly
@@ -137,7 +121,6 @@ public actor ListeningStatusService {
         }
     }
 
-    /// Cancels temporary sharing expiration and clears live status.
     public func disableTemporarySharing() async {
         expirationTask?.cancel()
         expirationTask = nil
@@ -146,7 +129,6 @@ public actor ListeningStatusService {
         await clearPublishedStatus()
     }
 
-    /// Indicates whether live Listening Status writes are currently allowed.
     public func canBroadcastNow() -> Bool {
         guard isOptedIn, !isIncognitoEnabled, visibility.permitsBroadcast else {
             return false
@@ -157,15 +139,10 @@ public actor ListeningStatusService {
         return true
     }
 
-    /// Returns the most recently published local listening status snapshot, if any.
     public func currentPublishedStatus() -> ListeningStatusSnapshot? {
         lastPublishedSnapshot
     }
 
-    // MARK: - Event-Driven Publishing (No Continuous Progress Writes)
-
-    /// Attaches to a `SocialPlaybackBridge` stream and publishes strictly on meaningful transitions
-    /// (track change or play/pause change). Continuous progress updates are ignored.
     public func attachToPlaybackBridge(_ bridge: any SocialPlaybackBridge) {
         playbackObserverTask?.cancel()
         let stream = bridge.playbackEvents()
@@ -177,14 +154,11 @@ public actor ListeningStatusService {
         }
     }
 
-    /// Detaches from the `SocialPlaybackBridge` stream.
     public func detachPlaybackBridge() {
         playbackObserverTask?.cancel()
         playbackObserverTask = nil
     }
 
-    /// Processes a playback event and writes to RTDB ONLY when track, play/pause state,
-    /// or active session ID meaningfully changed.
     public func handlePlaybackEvent(_ event: SocialPlaybackEvent) async {
         await publishIfMeaningful(
             track: event.currentTrack,
@@ -194,7 +168,6 @@ public actor ListeningStatusService {
         )
     }
 
-    /// Explicitly notifies Listening Status when a Shared Playlists session starts or ends.
     public func updateActiveSession(
         sessionId: String?,
         track: SocialTrackRef? = nil,
@@ -213,7 +186,6 @@ public actor ListeningStatusService {
         )
     }
 
-    /// Immediately removes `listeningStatus/{uid}` from RTDB.
     public func clearPublishedStatus() async {
         lastPublishedSignature = nil
         lastPublishedSnapshot = nil
@@ -229,10 +201,6 @@ public actor ListeningStatusService {
         await diagnostics.recordRTDBWrite()
     }
 
-    // MARK: - Scoped Friend Observation
-
-    /// Starts observing permitted friends' real-time listening statuses under `scope`.
-    /// Replaces any prior observers registered under the same `scope`.
     public func observeFriendsListeningStatus(
         friendUserIds: [String],
         scope: String = ListeningStatusService.defaultFriendsScope
@@ -260,14 +228,12 @@ public actor ListeningStatusService {
         }
     }
 
-    /// Stops observing friend listening statuses for `scope`.
     public func stopObservingFriends(scope: String = ListeningStatusService.defaultFriendsScope) async {
         await listenerRegistry.removeScope(scope)
         friendStatuses.removeAll()
         broadcastFriendStatuses()
     }
 
-    /// Fetches a single user's current listening status snapshot on demand.
     public func fetchListeningStatus(for userId: String) async throws -> ListeningStatusSnapshot? {
         let database = try await MainActor.run { try bootstrap.database() }
         let snapshot = try await database.reference(withPath: "listeningStatus/\(userId)").getData()
@@ -275,12 +241,10 @@ public actor ListeningStatusService {
         return RTDBCodec.decode(ListeningStatusSnapshot.self, from: snapshot)
     }
 
-    /// Returns the latest observed listening status map keyed by friend user ID.
     public func currentFriendStatuses() -> [String: ListeningStatusSnapshot] {
         friendStatuses
     }
 
-    /// Stream emitting friend listening status map updates.
     public func friendStatusStream() -> AsyncStream<[String: ListeningStatusSnapshot]> {
         let id = UUID()
         let current = friendStatuses
@@ -294,8 +258,6 @@ public actor ListeningStatusService {
             }
         }
     }
-
-    // MARK: - Private
 
     private func publishIfMeaningful(
         track: SocialTrackRef?,
@@ -316,7 +278,6 @@ public actor ListeningStatusService {
             activeSessionId: activeSessionId
         )
 
-        // Never write continuously on progress updates when track, play/pause, and session are unchanged.
         guard signature != lastPublishedSignature else {
             return
         }

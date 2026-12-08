@@ -408,16 +408,13 @@ private actor DJFakeCatalog: RecommendationCatalogSource {
         libraryIds: ["loyal", "skipped"], count: 6, now: djNow, seed: 42
     )
     let ids = picks.map(\.id)
-    // Duplicate upload of the same canonical song is deduplicated.
     #expect(!(ids.contains("exact") && ids.contains("exact-dup")))
-    // Exact decade + genre match ranks ahead of wrong decade and karaoke variant.
     if let exactIdx = ids.firstIndex(of: "exact"), let wrongIdx = ids.firstIndex(of: "wrong-dec") {
         #expect(exactIdx < wrongIdx)
     }
     if let exactIdx = ids.firstIndex(of: "exact"), let karaokeIdx = ids.firstIndex(of: "karaoke") {
         #expect(exactIdx < karaokeIdx)
     }
-    // Loyal completed track ranks ahead of heavily skipped track.
     if let loyalIdx = ids.firstIndex(of: "loyal"), let skippedIdx = ids.firstIndex(of: "skipped") {
         #expect(loyalIdx < skippedIdx)
     }
@@ -445,7 +442,6 @@ private actor DJFakeCatalog: RecommendationCatalogSource {
     )
     #expect(picks.map(\.id) == ["match"])
 
-    // Artist spacing over a 3-song window avoids A -> B -> A ping-pong when C is available.
     let a1 = djSong("a1", artist: "Artist A")
     let b1 = djSong("b1", artist: "Artist B")
     let c1 = djSong("c1", artist: "Artist C")

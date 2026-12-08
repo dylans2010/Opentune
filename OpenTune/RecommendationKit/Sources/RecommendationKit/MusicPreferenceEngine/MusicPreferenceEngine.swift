@@ -8,9 +8,6 @@ public enum PreferenceTimescale: String, Codable, Hashable, Sendable, CaseIterab
     case longTerm
 }
 
-/// Reads a preference at several timescales and merges them, so a single
-/// session cannot permanently overwrite established taste and an old
-/// favourite still counts when it is genuinely relevant.
 public enum MusicPreferenceEngine {
     public struct Preference: Hashable, Sendable {
         public var value: Double

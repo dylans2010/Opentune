@@ -2,9 +2,6 @@ import OpenTuneCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// DJ voice profiles: create, rename, duplicate, delete, select, reset, and
-/// import/export as versioned JSON. There is one source of truth — the
-/// profile manager — so these are the same profiles Customize Voice edits.
 struct DJVoiceProfilesView: View {
     @ObservedObject private var profileManager = DJVoiceProfileManager.shared
     @Environment(\.dismiss) private var dismiss
@@ -20,9 +17,6 @@ struct DJVoiceProfilesView: View {
     @State private var exportName = "DJ Voice Profile"
     @State private var importError: String?
     @State private var exportError: String?
-    /// A failed import whose voice is unknown: the typed error carries the
-    /// replacement voice id, and the raw file bytes so the import can be
-    /// retried with the voice swapped.
     @State private var unknownVoiceImport: (voiceId: String, fallbackVoiceId: String, data: Data)?
 
     private var catalog: [DJVoiceCatalogEntry] { DJVoiceCatalog.all }
@@ -169,8 +163,6 @@ struct DJVoiceProfilesView: View {
     }
 
 
-    // The alert/dialog presentation bindings live here so the body's
-    // modifier chain stays small enough to type-check quickly.
     private var renamePresented: Binding<Bool> {
         Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })
     }
@@ -191,8 +183,6 @@ struct DJVoiceProfilesView: View {
         Binding(get: { unknownVoiceImport != nil }, set: { if !$0 { unknownVoiceImport = nil } })
     }
 
-    // Extracted from the Sections body: keeping this row in its own
-    // ViewBuilder function keeps the list body type-checkable.
     private func profileRow(_ profile: DJVoiceProfile) -> some View {
                     HStack(spacing: AppSpacing.sm) {
                         Button {
@@ -277,8 +267,6 @@ struct DJVoiceProfilesView: View {
         }
     }
 
-    /// Retries the failed import with the unknown voice id swapped for the
-    /// replacement voice the import error offered.
     private func applyFallbackVoice() {
         guard let pending = unknownVoiceImport,
               let fallbackVoice,

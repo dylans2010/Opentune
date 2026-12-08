@@ -1,11 +1,6 @@
 import Foundation
 import AEFoundation
 
-// Diagnostics are exported as a **directory bundle**, not a ZIP archive. Foundation's public API
-// on all supported platforms has no archive writer, and writing a "zip" that is really a directory
-// would be misleading. Every file inside is JSON or JSON Lines, so the bundle is inspectable with
-// any text editor and can be compressed by the host if it wishes.
-
 public struct AEDiagnosticBundleFile: Codable, Sendable, Hashable {
     public var name: String
     public var byteCount: Int
@@ -62,9 +57,7 @@ public struct AEDiagnosticBundle: Sendable, Hashable {
     }
 }
 
-/// Writes a privacy-safe diagnostic bundle.
 public enum PrivacySafeDiagnosticBundleExporter {
-    /// Writes the bundle to `directory`, which must not already exist.
     public static func export(
         to directory: URL,
         events: [AEDiagnosticEvent],
@@ -181,8 +174,6 @@ public enum PrivacySafeDiagnosticBundleExporter {
         }
     }
 
-    // MARK: Documents
-
     private struct TelemetryDocument: Codable {
         var telemetry: AERealtimeTelemetry?
         var watchdog: AETelemetryDrain?
@@ -192,8 +183,6 @@ public enum PrivacySafeDiagnosticBundleExporter {
         var histogram: AELatencyHistogram?
         var summary: String?
     }
-
-    // MARK: Encoding
 
     private static func write(name: String, data: Data, in directory: URL) throws(AEError) -> AEDiagnosticBundleFile {
         let url = directory.appendingPathComponent(name)

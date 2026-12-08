@@ -65,12 +65,10 @@ private struct FixedLanguageDetector: LyricsLanguageDetector {
     #expect(firstResult?.lines[0].translated == "[en] Bonjour")
     #expect(firstResult?.lines[2].translated == "[en] Bonjour")
 
-    // Verify repeated lines were deduplicated before hitting the translator.
     let calls = await translator.state.calls()
     #expect(calls.count == 1)
     #expect(calls[0] == ["Bonjour", "Au revoir"])
 
-    // Simulate LyricsCache eviction + app restart with a fresh LyricsCache & manager.
     await lyricsCache.remove(videoId: song.videoId)
     let emptyLyricsCache = LyricsCache(directory: nil)
     let manager2 = LyricsTranslationManager(
@@ -85,7 +83,6 @@ private struct FixedLanguageDetector: LyricsLanguageDetector {
     #expect(offlineCached?.lines.count == 3)
     #expect(offlineCached?.lines[0].translated == "[en] Bonjour")
     #expect(offlineCached?.lines[1].translated == "[en] Au revoir")
-    // Ensure no extra translation call was made.
     #expect((await translator.state.calls()).count == 1)
 }
 
@@ -113,7 +110,6 @@ private struct FixedLanguageDetector: LyricsLanguageDetector {
     let initial = await manager.translatedLyrics(for: song, target: target)
     #expect(initial != nil)
 
-    // Update source lyrics to different text -> cached translation must invalidate.
     await lyricsCache.set(.plain("Adios mundo", source: "Test"), for: song.videoId)
     let invalidated = await manager.cachedTranslation(for: song, target: target)
     #expect(invalidated == nil)
@@ -147,7 +143,6 @@ private struct FixedLanguageDetector: LyricsLanguageDetector {
         lyricsCache: lyricsCache,
         userDefaults: defaults
     )
-    // Even if automatic translation is off, explicit user-initiated library translation runs.
     manager.isAutomaticTranslationEnabled = false
 
     await manager.translateAllLibraryLyrics([(.other, songs)], target: target)
@@ -162,7 +157,6 @@ private struct FixedLanguageDetector: LyricsLanguageDetector {
         .appendingPathComponent("translation-index.json")
     #expect(FileManager.default.fileExists(atPath: indexURL.path))
 
-    // Fresh manager instance reads from the persisted index + cache without re-translating.
     let reloaded = LyricsTranslationManager(
         baseDirectory: dir,
         translator: translator,

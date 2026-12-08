@@ -1,42 +1,22 @@
-//===--- LaunchSequenceView.swift - GlassIntroKit ---------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-// Modified for OpenTune: reports GlassIntroEvent through GlassIntro.onEvent.
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 #if os(macOS)
 import AppKit
 #endif
 
-/// The launch, drawn over the app's content: the cover that hides the
-/// content until the stage closes, the frosted glass the mark rests on,
-/// the stage itself, and the welcome when it plays.
-///
-/// The sequence reports its phase through `phase`, and the content takes
-/// its part from it, so the content is never rebuilt by the launch.
 struct LaunchSequenceView: View {
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
     @Environment(\.accessibilityReduceTransparency) private var accessibilityReduceTransparency
 
     let intro: GlassIntro
     let mode: LaunchSequenceMode
-    /// The window the launch plays in.
     let canvasSize: CGSize
-    /// Plays the welcome once the mark has formed, before the mark dissolves
-    /// over the app.
     let presentsWelcome: Bool
-    /// Incremented to skip the launch.
     let skipRequest: Int
     @Binding var phase: LaunchPresentationPhase
-    /// Whether the welcome is on screen, for the Skip button.
     @Binding var isWelcomePlaying: Bool
     let onCompletion: @MainActor () -> Void
 
@@ -45,7 +25,6 @@ struct LaunchSequenceView: View {
     @State private var hasCompleted = false
     @State private var isPresentingWelcome = false
     @State private var welcomeContinuation: CheckedContinuation<Void, Never>?
-    /// Whether the mark has come up, when the launch opens straight from it.
     @State private var isMarkShown: Bool
 
     init(
@@ -66,9 +45,6 @@ struct LaunchSequenceView: View {
         _phase = phase
         _isWelcomePlaying = isWelcomePlaying
         self.onCompletion = onCompletion
-        // Opening on the mark, the very first frame is already the closed
-        // stage, with the mark still to come up: the launch colour never
-        // shows.
         let opensOnMark = intro.opening == .mark
         _stage = State(initialValue: opensOnMark ? .settled(at: .logo) : OpeningStageProperties())
         _isMarkShown = State(initialValue: !opensOnMark)
@@ -90,7 +66,6 @@ struct LaunchSequenceView: View {
                     mark: intro.mark,
                     tint: intro.tint
                 )
-                // The welcome draws the mark itself while it plays.
                 .opacity(isPresentingWelcome || !isMarkShown ? 0 : 1)
                 .scaleEffect(isMarkShown ? 1 : 0.86)
             }
@@ -115,18 +90,12 @@ struct LaunchSequenceView: View {
             skipSequence()
         }
         .onDisappear {
-            // Gone before the welcome ended: it isn't recorded, and plays
-            // again the next time it would. The sequence's task is
-            // cancelled; the welcome it waits for lets it go.
             finishWelcome(.interrupted)
         }
     }
 
     @ViewBuilder
     private func coverAndGlass(_ presentation: LaunchWorkspacePresentation) -> some View {
-        // Clicks are held back here rather than with allowsHitTesting(false)
-        // on the content, which would keep a split view from receiving the
-        // title bar's safe area until the launch ends.
         if !presentation.isWorkspaceAvailable {
             Color.clear
                 .contentShape(.rect)
@@ -175,12 +144,8 @@ struct LaunchSequenceView: View {
                 try await openOnMark()
             }
 
-            // The mark rests on frosted glass for a moment before anything
-            // carries on.
             try await Task.sleep(for: .milliseconds(900))
             try Task.checkCancellation()
-            // The welcome plays here, over the full window, and hands the
-            // mark back where it found it.
             await presentWelcomeIfNeeded()
             try Task.checkCancellation()
             _ = advance(to: .settling)
@@ -188,8 +153,6 @@ struct LaunchSequenceView: View {
             try await Task.sleep(for: .milliseconds(220))
             try Task.checkCancellation()
             _ = advance(to: .handoffApproach)
-            // The mark and the frosted glass clear together, softly, and the
-            // app is handed over once they have actually gone.
             await animateStageUntilSettled(.timingCurve(0.3, 0, 0.15, 1, duration: 0.62), lasting: 0.62) {
                 $0.dissolvesMark = true
             }
@@ -206,8 +169,6 @@ struct LaunchSequenceView: View {
         }
     }
 
-    /// Starts on the closed stage: the mark comes up on the frosted glass,
-    /// the app already in place beneath it.
     private func openOnMark() async throws {
         var transaction = Transaction()
         transaction.disablesAnimations = true
@@ -236,10 +197,6 @@ struct LaunchSequenceView: View {
         }
     }
 
-    /// Animates the stage and returns once the animation has finished, or
-    /// a little after it should have: an animation's completion can be
-    /// late, or never come, while the app is in the background, and the
-    /// launch must not wait on it forever.
     private func animateStageUntilSettled(
         _ animation: Animation,
         lasting duration: Double,
@@ -278,7 +235,6 @@ struct LaunchSequenceView: View {
         completeSequence(reporting: .finished)
     }
 
-    /// Plays the welcome and returns once it has been continued past.
     private func presentWelcomeIfNeeded() async {
         guard presentsWelcome, !Task.isCancelled else {
             return
@@ -290,8 +246,6 @@ struct LaunchSequenceView: View {
         }
     }
 
-    /// Ends the welcome and records it as the outcome says: played through
-    /// or skipped, it does not return; interrupted, it plays again.
     private func finishWelcome(_ outcome: WelcomeOutcome) {
         guard isPresentingWelcome else {
             return
@@ -343,7 +297,6 @@ struct LaunchSequenceView: View {
 }
 
 #if os(macOS)
-/// Frosted glass that blurs the desktop behind the window.
 private struct LaunchBehindWindowGlass: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
@@ -357,9 +310,6 @@ private struct LaunchBehindWindowGlass: NSViewRepresentable {
 }
 #endif
 
-/// What the mark rests on: frosted glass, which is the blurred desktop
-/// behind the window on macOS and blurred content elsewhere, or with Reduce
-/// Transparency on, a solid surface.
 private struct LaunchFrostedGlass: View {
     let isSolid: Bool
     let solid: Color
@@ -379,7 +329,6 @@ private struct LaunchFrostedGlass: View {
     }
 }
 
-/// Resumes a continuation once, whichever of several callers comes first.
 @MainActor
 private final class Resumption {
     var continuation: CheckedContinuation<Void, Never>?

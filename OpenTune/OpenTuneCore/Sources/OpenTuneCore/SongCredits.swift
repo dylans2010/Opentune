@@ -1,12 +1,6 @@
 import Foundation
 
-/// Credits shown by the Now Playing "View Credits" sheet.
-///
-/// Every field comes from real source data: the library record for the song
-/// (title, artists, album, release year, genre, numbering, duration, explicit
-/// flag) plus, for catalogued uploads, the description YouTube publishes with
 /// the track (label, copyright and contributor lines). Nothing is invented: a
-/// field the source does not publish is simply absent and the view omits it.
 public struct SongCredits: Hashable, Sendable {
     public var videoId: String
     public var title: String
@@ -61,7 +55,6 @@ public struct SongCredits: Hashable, Sendable {
         self.artistId = artistId
     }
 
-    /// Every credited artist, primary names first, deduplicated case-insensitively.
     public var allArtists: [String] {
         var seen = Set<String>()
         var names: [String] = []
@@ -79,7 +72,6 @@ public struct SongCredits: Hashable, Sendable {
 }
 
 public extension SongCredits {
-    /// Fields YouTube publishes in a video description. Missing lines stay nil.
     struct PublishedCredits: Hashable, Sendable {
         public var recordLabel: String?
         public var copyright: String?
@@ -103,13 +95,6 @@ public extension SongCredits {
         }
     }
 
-    /// Parses the description lines YouTube publishes for art tracks, e.g.
-    ///
-    ///     Provided to YouTube by Sony Music Entertainment
-    ///     ℗ 1987 Sony Music Entertainment UK Limited
-    ///     Producer: Stock Aitken Waterman
-    ///
-    /// Lines are matched case-insensitively; anything unrecognised is ignored.
     static func publishedCredits(from description: String) -> PublishedCredits {
         var result = PublishedCredits()
         var producers: [String] = []

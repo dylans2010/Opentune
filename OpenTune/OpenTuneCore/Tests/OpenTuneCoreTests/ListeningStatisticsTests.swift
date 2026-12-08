@@ -355,7 +355,6 @@ private final class Workspace: @unchecked Sendable {
         let cutoff = date(2025, 3, 1)
         let partial = Array(history.dropLast())
         #expect(await store.importLegacyHistory(partial, before: cutoff, timeZone: utc) == partial.count)
-        // Simulate a crash after appending a batch, before checkpointing completion.
         for name in ["migration.json", "index.json"] {
             try FileManager.default.removeItem(at: workspace.data.appendingPathComponent(name))
         }

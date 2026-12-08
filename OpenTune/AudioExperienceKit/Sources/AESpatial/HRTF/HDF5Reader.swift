@@ -1,8 +1,6 @@
 import Foundation
 import AEFoundation
 
-// MARK: - Model
-
 struct HDF5Value: Sendable {
     var dimensions: [Int]
     var doubles: [Double]?
@@ -31,14 +29,6 @@ enum HDF5MessageType {
     static let symbolTable: UInt16 = 0x0011
 }
 
-// MARK: - Reader
-
-/// A bounds-checked reader for the HDF5 subset used by SOFA HRTF datasets.
-///
-/// Supported: superblock v0/v1/v2/v3, object headers v1/v2, symbol-table and link-message groups,
-/// v1/v3 attributes, contiguous and compact layouts, fixed-point, floating-point and fixed-length
-/// string datatypes. Anything outside that subset is rejected with a precise error instead of being
-/// guessed at.
 final class HDF5Reader {
     private let data: Data
     private let offsetSize: Int
@@ -86,8 +76,6 @@ final class HDF5Reader {
         }
     }
 
-    // MARK: Public lookup
-
     func dataset(at path: String) throws(AEError) -> HDF5Value {
         let address = try objectHeaderAddress(path: path)
         let messages = try messages(at: address)
@@ -117,8 +105,6 @@ final class HDF5Reader {
         }
         return address
     }
-
-    // MARK: Low-level integers
 
     private func byte(_ offset: Int) throws(AEError) -> UInt8 {
         guard offset >= 0, offset < data.count else {
@@ -157,8 +143,6 @@ final class HDF5Reader {
     private func address(_ offset: Int) throws(AEError) -> UInt64 { try uint(offset, size: offsetSize) }
     private func length(_ offset: Int) throws(AEError) -> UInt64 { try uint(offset, size: lengthSize) }
 
-    // MARK: Object headers
-
     private struct Message {
         var type: UInt16
         var data: [UInt8]
@@ -170,7 +154,6 @@ final class HDF5Reader {
             throw AEError(code: .malformedContainer, message: "HDF5 object header address out of bounds.")
         }
         if try byte(start) == 1, start + 16 <= data.count {
-            // v1: version, reserved, count, reference count, header size, padding.
             let count = Int(try uint(start + 2, size: 2))
             let size = Int(try uint(start + 8, size: 4))
             guard count <= 1_024, size >= 0, start + 16 + size <= data.count else {
@@ -179,7 +162,6 @@ final class HDF5Reader {
             return try parseMessages(from: start + 16, to: start + 16 + size, version: 1, expected: count)
         }
 
-        // v2: "OHDR".
         guard start + 6 <= data.count,
               try byte(start) == 0x4F, try byte(start + 1) == 0x48,
               try byte(start + 2) == 0x44, try byte(start + 3) == 0x52,
@@ -263,8 +245,6 @@ final class HDF5Reader {
         return value
     }
 
-    // MARK: Groups
-
     private func links(at address: UInt64) throws(AEError) -> [HDF5Link] {
         if let cached = linkCache[address] { return cached }
         let messages = try messages(at: address)
@@ -312,8 +292,6 @@ final class HDF5Reader {
             let child = try uint(entryStart + index * (offsetSize * 2) + offsetSize, size: offsetSize)
             if level == 0 {
                 let name = try localHeapString(heap: heap, offset: nameOffset)
-                // A real symbol-table group points at a SNOD; this reader's older synthetic fixtures
-                // point directly at the object header, which is still accepted.
                 if let symbolNode = try symbolTableNodeLinks(at: child, heap: heap) {
                     links.append(contentsOf: symbolNode)
                 } else {
@@ -326,8 +304,6 @@ final class HDF5Reader {
         return links
     }
 
-    /// Parses a symbol table node (`SNOD`) and returns its links, or nil when the address does not
-    /// name a SNOD (the synthetic fixtures use a direct object-header pointer instead).
     private func symbolTableNodeLinks(at address: UInt64, heap: UInt64) throws(AEError) -> [HDF5Link]? {
         let start = Int(address)
         guard start >= 0, start + 8 <= data.count,
@@ -418,7 +394,6 @@ final class HDF5Reader {
         guard let name = String(bytes: payload[cursor..<(cursor + nameLength)], encoding: .utf8) else { return nil }
         cursor += nameLength
         guard linkType == 0 else {
-            // Soft and external links cannot be resolved against a local file safely.
             return nil
         }
         guard cursor + offsetSize <= payload.count else {
@@ -427,8 +402,6 @@ final class HDF5Reader {
         let address = try uintIn(payload, cursor, size: offsetSize)
         return HDF5Link(name: name, objectHeaderAddress: address)
     }
-
-    // MARK: Datasets
 
     private func datasetValue(messages: [Message]) throws(AEError) -> HDF5Value {
         guard let dataspaceMessage = messages.first(where: { $0.type == HDF5MessageType.dataspace }),
@@ -490,14 +463,6 @@ final class HDF5Reader {
         throw AEError(code: .unsupportedFormat, message: "Unsupported HDF5 layout message version.")
     }
 
-    // MARK: Chunked storage
-
-    /// Reads a chunked dataset through its v1 chunk B-tree.
-    ///
-    /// HDF5 stores chunked datasets as independently addressed chunks indexed by a B-tree keyed on
-    /// the chunk's element offset. The key is `rank` little-endian 64-bit offsets, then the stored
-    /// byte count (4 bytes) and the filter mask (4 bytes). Only uncompressed chunks are accepted:
-    /// a filtered chunk is rejected rather than returned as if it were decoded.
     private func chunkedValues(
         layout: [UInt8],
         type: Datatype,
@@ -507,8 +472,6 @@ final class HDF5Reader {
         guard layout.count >= 3, layout[0] == 3, layout[1] == 2 else {
             throw AEError(code: .unsupportedFormat, message: "Unsupported HDF5 chunked layout version.")
         }
-        // The v3 layout counts the datatype-size dimension as one of its dimensions, so the chunk
-        // rank is one less than the stored dimensionality.
         let storedDimensionality = Int(layout[2])
         let rank = storedDimensionality - 1
         guard rank == dimensions.count, rank > 0, rank <= 32 else {
@@ -575,8 +538,6 @@ final class HDF5Reader {
         guard entries <= 4_096 else {
             throw AEError(code: .limitExceeded, message: "HDF5 chunk B-tree has too many entries.")
         }
-        // Keys carry one offset per stored layout dimension: the dataset axes plus the datatype-size
-        // axis, whose offset is always zero.
         let keySize = (rank + 1) * 8 + 8
         let nodeSize = 24 + entries * (keySize + offsetSize) + keySize
         guard start + nodeSize <= data.count else {
@@ -599,8 +560,6 @@ final class HDF5Reader {
                 continue
             }
 
-            // Key layout (HDF5 v1 chunk B-tree): stored byte count (4), filter mask (4), then the
-            // chunk's element offset on each axis (8 bytes each).
             let storedBytes = Int(try uint(keyStart, size: 4))
             let filterMask = try uint(keyStart + 4, size: 4)
             var chunkOffset: [Int] = []
@@ -716,8 +675,6 @@ final class HDF5Reader {
             throw AEError(code: .unsupportedFormat, message: "Unsupported HDF5 dataspace version \(version).")
         }
     }
-
-    // MARK: Datatypes
 
     private struct Datatype {
         enum Kind {
@@ -836,8 +793,6 @@ final class HDF5Reader {
         default: return Int64(bitPattern: value)
         }
     }
-
-    // MARK: Attributes
 
     private func attributeList(at address: UInt64) throws(AEError) -> [HDF5Attribute] {
         let messages = try messages(at: address)

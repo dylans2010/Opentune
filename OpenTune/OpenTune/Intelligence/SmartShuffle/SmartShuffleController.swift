@@ -2,10 +2,6 @@ import Combine
 import Foundation
 import OpenTuneCore
 
-/// App-side integration for Smart Shuffle. It gathers the real inputs the app
-/// owns (library, Music Memory, downloads, audio analyses, RecommendationKit
-/// scores), asks `SmartShuffleManager` to rank them, and feeds real playback
-/// events back. No taste logic lives here.
 @MainActor
 final class SmartShuffleController: ObservableObject {
     static let shared = SmartShuffleController()
@@ -34,8 +30,6 @@ final class SmartShuffleController: ObservableObject {
 
     private init() {}
 
-    // MARK: Lifecycle
-
     func attach(player: Player, library: Library) {
         self.player = player
         self.library = library
@@ -47,8 +41,6 @@ final class SmartShuffleController: ObservableObject {
         }
 
         cancellables.removeAll()
-        // A new list or a new track changes the context; the session follows
-        // the real player rather than a timer.
         player.objectWillChange
             .debounce(for: .milliseconds(400), scheduler: RunLoop.main)
             .sink { [weak self] in
@@ -95,8 +87,6 @@ final class SmartShuffleController: ObservableObject {
         return base.appendingPathComponent("SmartShuffle/state.json")
     }
 
-    // MARK: Preferences
-
     func updatePreferences(_ update: SmartShufflePreferences) {
         guard update != preferences else { return }
         preferences = update
@@ -136,11 +126,7 @@ final class SmartShuffleController: ObservableObject {
         rememberIncludeFlag()
     }
 
-    /// The cloud settings system writes UserDefaults; re-read when it does so a
-    /// preference changed on another device reaches this device's manager.
     private func reloadSynchronizedPreferences() {
-        // Learned state and preferences are separate keys; restore the state
-        // first so a device that only learned new signals still picks it up.
         restorePortableState()
         guard let text = UserDefaults.standard.string(forKey: Self.preferencesKey),
               let data = text.data(using: .utf8),
@@ -154,9 +140,6 @@ final class SmartShuffleController: ObservableObject {
         }
     }
 
-    /// Writes the portable Smart Shuffle document into the synchronized
-    /// settings key, so learning from this device reaches the account's other
-    /// devices through the existing cloud-settings pipeline.
     func flushPortableState() {
         guard let data = try? JSONEncoder().encode(manager.portableState()),
               let text = String(data: data, encoding: .utf8) else { return }
@@ -174,8 +157,6 @@ final class SmartShuffleController: ObservableObject {
     private func rememberIncludeFlag() {
         UserDefaults.standard.set(preferences.allowExternalDiscovery, forKey: Self.includeKey)
     }
-
-    // MARK: Ranking
 
     private func order(upcoming: [Song], current: Song?) -> [Song] {
         guard FeatureFlags.isEnabled(FeatureFlags.smartShuffle), let library else { return upcoming }
@@ -214,8 +195,6 @@ final class SmartShuffleController: ObservableObject {
         )
         guard !result.songs.isEmpty else { return upcoming }
         recommendationIds = Set(result.ranked.filter { $0.candidate.origin == .recommendation }.map(\.candidate.song.videoId))
-        // A song filtered for a real restriction (explicit, offline, playlist
-        // only) is intentionally left out of this shuffle.
         return result.songs
     }
 
@@ -290,8 +269,6 @@ final class SmartShuffleController: ObservableObject {
         return .other
     }
 
-    // MARK: Discovery
-
     private func playerStateChanged() {
         guard let player else { return }
         let id = player.current?.videoId
@@ -345,8 +322,6 @@ final class SmartShuffleController: ObservableObject {
         }
     }
 
-    /// Recommendations only ever join the playback queue; playlists are not
-    /// edited. Manual queue entries keep their order.
     private func insertRecommendations() {
         guard let player, player.shuffled, player.shuffleMode == .intelligent,
               preferences.allowExternalDiscovery,
@@ -382,8 +357,6 @@ final class SmartShuffleController: ObservableObject {
         recommendationIds = []
         if !offsets.isEmpty { player.remove(at: offsets) }
     }
-
-    // MARK: Feedback
 
     private func startFeedbackLoop() {
         feedbackTask?.cancel()
@@ -425,8 +398,6 @@ final class SmartShuffleController: ObservableObject {
         }
         manager.record(SmartShuffleFeedbackEvent(kind: kind, song: song, at: at))
         flushPortableState()
-        // Keep RecommendationKit's own feedback loop authoritative for taste
-        // when this song was one of its suggestions.
         if recommendationIds.contains(song.videoId) {
             Task {
                 await UserMusicRecommendationManager.shared.recordOutcome(
@@ -437,8 +408,6 @@ final class SmartShuffleController: ObservableObject {
         }
         if kind != .completed { refreshDiscovery() }
     }
-
-    // MARK: Diagnostics
 
     var diagnosticsSummary: String {
         manager.diagnosticsSnapshot().summary()

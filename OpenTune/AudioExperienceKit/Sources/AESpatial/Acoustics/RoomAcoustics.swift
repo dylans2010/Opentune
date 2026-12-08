@@ -2,7 +2,6 @@ import Foundation
 import AEFoundation
 import CAEDSP
 
-/// A room preset with physically meaningful dimensions and octave-band decay.
 public enum AERoomPreset: String, Codable, Sendable, Hashable, CaseIterable {
     case original
     case studio
@@ -36,7 +35,6 @@ public enum AERoomPreset: String, Codable, Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// RT60 in seconds for low / mid / high octave groups.
     public var rt60: (low: Double, mid: Double, high: Double) {
         switch self {
         case .original: (0, 0, 0)
@@ -64,12 +62,9 @@ public enum AERoomPreset: String, Codable, Sendable, Hashable, CaseIterable {
     public var isBypassed: Bool { self == .original }
 }
 
-/// Deterministic room acoustics: early reflections from an image-source model and late decay from a
-/// unitary feedback delay network.
 public struct AERoomAcousticsEngine: Sendable {
     public init() {}
 
-    /// Renders the early reflection taps for a source/listener pair.
     public func earlyReflections(
         room: AERoomPreset,
         source: AEPosition3D,
@@ -109,7 +104,6 @@ public struct AERoomAcousticsEngine: Sendable {
         }
     }
 
-    /// Renders the late reverb tail of a unit impulse. The output is wet only.
     public func renderLateTail(
         room: AERoomPreset,
         sampleRate: Double,
@@ -181,7 +175,6 @@ public struct AERoomAcousticsEngine: Sendable {
     }
 }
 
-/// RT60 measured from a rendered impulse response, not read from the preset table.
 public struct AERT60Measurement: Codable, Sendable, Hashable {
     public var lowSeconds: Double
     public var midSeconds: Double
@@ -197,7 +190,6 @@ public struct AERT60Measurement: Codable, Sendable, Hashable {
 }
 
 extension AERoomAcousticsEngine {
-    /// Measures the decay of the rendered tail with Schroeder backward integration and a T30 fit.
     public func measureRT60(
         room: AERoomPreset,
         sampleRate: Double = 48_000
@@ -223,7 +215,6 @@ extension AERoomAcousticsEngine {
         )
     }
 
-    /// RT60 estimated from a -5 dB to -25 dB linear fit of the backward-integrated energy.
     public static func decaySeconds(samples: [Float], sampleRate: Double) -> Double? {
         guard samples.count > 64, sampleRate > 0 else { return nil }
         var energy = [Double](repeating: 0, count: samples.count)
@@ -258,7 +249,6 @@ extension AERoomAcousticsEngine {
         return min(30, -60 / slope)
     }
 
-    /// RBJ band-pass biquad applied in place to isolate an octave group.
     static func bandpass(_ samples: [Float], sampleRate: Double, frequency: Double, q: Double = 1) -> [Float] {
         let w0 = 2 * Double.pi * frequency / sampleRate
         let alpha = sin(w0) / (2 * q)
@@ -282,7 +272,6 @@ extension AERoomAcousticsEngine {
     }
 }
 
-/// One early reflection from the image-source model.
 public struct AEEarlyReflection: Codable, Sendable, Hashable {
     public var delaySeconds: Double
     public var azimuthDegrees: Double

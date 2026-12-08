@@ -1,7 +1,6 @@
 import Combine
 import Foundation
 
-/// Lifecycle state of the `SocialEcosystem` coordinator.
 public enum SocialLifecycleState: Sendable, Equatable {
     case idle
     case starting
@@ -10,9 +9,6 @@ public enum SocialLifecycleState: Sendable, Equatable {
     case stopped
 }
 
-/// Unified dependency container & lifecycle coordinator for OpenSocialKit.
-/// Owns core infrastructure and all social domain services so both iOS and macOS
-/// host apps can access the entire social ecosystem cleanly from a single root object.
 @MainActor
 public final class SocialEcosystem: ObservableObject {
     @Published public private(set) var configurationState: SocialConfigurationState = .unconfigured(reason: "Not started")
@@ -20,7 +16,6 @@ public final class SocialEcosystem: ObservableObject {
     @Published public private(set) var lifecycleState: SocialLifecycleState = .idle
     @Published public private(set) var activeUserId: String?
 
-    // MARK: - Core Infrastructure
     public let bootstrap: FirebaseBootstrap
     public let authService: SocialAuthService
     public let listenerRegistry: ListenerRegistry
@@ -31,7 +26,6 @@ public final class SocialEcosystem: ObservableObject {
     public let retryPolicy: RetryPolicy
     public private(set) var bridges: SocialHostBridges
 
-    // MARK: - Domain Services
     public let deepLinkParser: SocialDeepLinkParser
     public let moderationService: ModerationService
     public let privacyService: PrivacyService
@@ -81,7 +75,6 @@ public final class SocialEcosystem: ObservableObject {
         self.clockSync = clockSync
         self.authService = authService
 
-        // Foundation social services
         let moderationService = ModerationService(
             bootstrap: bootstrap,
             authService: authService,
@@ -166,7 +159,6 @@ public final class SocialEcosystem: ObservableObject {
             moderationService: moderationService
         )
 
-        // Realtime playback & listening services
         let playbackSyncEngine = PlaybackSyncEngine(
             playbackBridge: bridges.playback,
             clockSync: clockSync,
@@ -199,7 +191,6 @@ public final class SocialEcosystem: ObservableObject {
             diagnostics: diagnostics
         )
 
-        // Collaborative & room services
         let collaborativePlaylistService = CollaborativePlaylistService(
             bootstrap: bootstrap,
             authService: authService,
@@ -218,7 +209,6 @@ public final class SocialEcosystem: ObservableObject {
             diagnostics: diagnostics
         )
 
-        // Intelligence & Apple ecosystem services
         let blendService = BlendService(
             bootstrap: bootstrap,
             authService: authService,
@@ -263,7 +253,6 @@ public final class SocialEcosystem: ObservableObject {
         self.sharePlayService = sharePlayService
         self.musicDropService = musicDropService
 
-        // Coordinate playback authority so SharePlay and Shared Playlists never conflict.
         sharePlayService.onSharePlayAuthorityChanged = { [weak self] isSharePlayActive in
             guard let self else { return }
             let sharedPlaylist = self.sharedPlaylistService
@@ -283,12 +272,9 @@ public final class SocialEcosystem: ObservableObject {
         }
     }
 
-    /// Updates the host-app integration bridges (e.g., if host services initialize lazily)
-    /// and propagates them to all domain services that hold bridge references.
     public func updateBridges(_ newBridges: SocialHostBridges) {
         self.bridges = newBridges
 
-        // MainActor services
         playlistSharingService.updateLibraryBridge(newBridges.library)
         blendService.updateBridges(
             recommendation: newBridges.recommendation,
@@ -301,7 +287,6 @@ public final class SocialEcosystem: ObservableObject {
         )
         sharePlayService.updatePlaybackBridge(newBridges.playback)
 
-        // Actor services & cache registration
         let syncEngine = self.playbackSyncEngine
         let sharedPlaylist = self.sharedPlaylistService
         let collaborativePlaylist = self.collaborativePlaylistService
@@ -322,8 +307,6 @@ public final class SocialEcosystem: ObservableObject {
         }
     }
 
-    /// Starts the social ecosystem: configures Firebase safely, registers cache hooks,
-    /// begins observing auth state, and starts server clock sync when configured.
     public func start(
         options: FirebaseBootstrapOptions = FirebaseBootstrapOptions(),
         bundle: Bundle = .main
@@ -351,8 +334,6 @@ public final class SocialEcosystem: ObservableObject {
         SocialLogger.ecosystem.info("SocialEcosystem started in state: \(state.summary, privacy: .public)")
     }
 
-    /// Called when the host app enters the background. Notifies presence & listening status,
-    /// tears down non-essential live listeners, and prunes expired disposable caches.
     public func handleBackground() async {
         guard lifecycleState == .running else { return }
         lifecycleState = .backgrounded
@@ -364,7 +345,6 @@ public final class SocialEcosystem: ObservableObject {
         SocialLogger.ecosystem.debug("SocialEcosystem transitioned to background")
     }
 
-    /// Called when the host app returns to the foreground. Resumes clock sync and presence if configured.
     public func handleForeground() async {
         guard lifecycleState == .backgrounded || lifecycleState == .running else { return }
         lifecycleState = .running
@@ -375,8 +355,6 @@ public final class SocialEcosystem: ObservableObject {
         SocialLogger.ecosystem.debug("SocialEcosystem transitioned to foreground")
     }
 
-    /// Signs out the current user, notifies presence & listening status, tears down all listeners
-    /// and active sessions, wipes account-local storage, and purges disposable caches.
     public func handleLogout(clearLocalData: Bool = true) async {
         let previousUid = activeUserId ?? authService.lastKnownUserId
 
@@ -420,8 +398,6 @@ public final class SocialEcosystem: ObservableObject {
         SocialLogger.ecosystem.info("SocialEcosystem completed logout cleanup")
     }
 
-    /// Cleanly transitions from the current account to a newly authenticated account,
-    /// tearing down all previous-account listeners and purging cross-account disposable cache.
     public func switchAccount(to newUser: SocialAuthUser) async {
         let previousUid = activeUserId
         if previousUid != newUser.uid {
@@ -445,7 +421,6 @@ public final class SocialEcosystem: ObservableObject {
         }
     }
 
-    /// Stops all listeners, active sessions, and background observation.
     public func stop() async {
         authObserverTask?.cancel()
         authObserverTask = nil
@@ -459,8 +434,6 @@ public final class SocialEcosystem: ObservableObject {
         await listenerRegistry.removeAll()
         lifecycleState = .stopped
     }
-
-    // MARK: - Private
 
     private func startObservingAuthChanges() {
         authObserverTask?.cancel()

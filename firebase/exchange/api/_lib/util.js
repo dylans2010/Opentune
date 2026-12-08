@@ -1,5 +1,3 @@
-// Shared utilities: deterministic ids, timestamps and validation.
-
 const crypto = require("node:crypto");
 
 const UUID_V4 =
@@ -25,10 +23,7 @@ function newSessionID() {
   return `ses_${crypto.randomUUID()}`;
 }
 
-// Swift's `.iso8601` decoder rejects fractional seconds, so every timestamp the
-// API emits is second-precision UTC.
 function iso(value) {
-  // Firestore returns Timestamp objects, which `new Date()` cannot parse.
   let date;
   if (value && typeof value.toDate === "function") {
     date = value.toDate();

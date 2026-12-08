@@ -1,8 +1,5 @@
 import Foundation
 
-/// The single error type crossing public API boundaries.
-///
-/// It is a struct so typed throws stay ergonomic and `Codable` for diagnostics exports.
 public struct AEError: Error, Sendable, Hashable, Codable, CustomStringConvertible, LocalizedError {
     public enum Code: String, Codable, Sendable, Hashable {
         case invalidArgument
@@ -65,7 +62,6 @@ public struct AEError: Error, Sendable, Hashable, Codable, CustomStringConvertib
     }
 }
 
-/// Resource ceilings applied to every untrusted input.
 public enum AELimits {
     public static let maximumChunkPayloadBytes = 512 * 1024 * 1024
     public static let maximumChunkCount = 4_096

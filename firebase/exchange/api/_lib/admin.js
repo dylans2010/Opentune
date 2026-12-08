@@ -1,9 +1,3 @@
-// Firebase Admin initialisation for the trusted Vercel API.
-//
-// Credentials are read only from server-side environment variables:
-//   FIREBASE_SERVICE_ACCOUNT  base64-encoded service account JSON (or raw JSON)
-//   FIREBASE_PROJECT_ID       optional; defaults to the OpenTunes project
-
 const admin = require("firebase-admin");
 
 let app = null;

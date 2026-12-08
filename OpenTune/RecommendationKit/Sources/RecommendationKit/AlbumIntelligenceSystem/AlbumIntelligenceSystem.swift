@@ -1,8 +1,5 @@
 import Foundation
 
-/// Album-level knowledge for one user, learned independently from track
-/// and artist affinity: an album repeatedly played through is a stronger
-/// signal than one track from it being liked.
 public struct AlbumIntelligence: Hashable, Sendable {
     public var key: String
     public var displayName: String
@@ -10,9 +7,6 @@ public struct AlbumIntelligence: Hashable, Sendable {
     public var affinity: Double
     public var confidence: Double
     public var observations: Int
-    /// How often this user played the album's tracks back to back, in
-    /// [0, 1]. Independent of `affinity`: a well-liked album can be
-    /// listened to in isolation, and a weaker one can be played through.
     public var sequentialStrength: Double
 
     public init(
@@ -60,9 +54,6 @@ public enum AlbumIntelligenceSystem {
         )
     }
 
-    /// Tracks the caller actually observed for one album, in the order
-    /// they were played. Only real album membership is used; the package
-    /// never guesses which track belongs to an album it was not told about.
     public static func sequentialTracks(
         albumKey: String,
         observed: [MusicItem],
@@ -77,9 +68,6 @@ public enum AlbumIntelligenceSystem {
             .map { $0 }
     }
 
-    /// Fraction of the user's observed album transitions that were
-    /// back-to-back within the album, in [0, 1]. 0 means the order is
-    /// unknown (no observed history), not that the album is unsequenced.
     public static func sequentialStrength(
         albumKey: String,
         observed: [MusicItem],
@@ -99,10 +87,6 @@ public enum AlbumIntelligenceSystem {
         return AffinityMath.clamp(Double(transitions) / Double(possible), 0, 1)
     }
 
-    /// Albums the user returns to, for album recommendations. Display
-    /// metadata comes from the catalog when the caller provides it;
-    /// otherwise the stored album key is shown as-is rather than a
-    /// fabricated name.
     public static func topAlbums(
         profile: UserMusicProfile,
         catalog: [MusicItem] = [],

@@ -1,10 +1,5 @@
 import Foundation
 
-// MARK: - Cartesian position
-
-/// A point in the SDK's canonical, listener-centred Cartesian frame.
-///
-/// +X points right, +Y up, −Z forward. Units are metres.
 public struct AEPosition3D: Codable, Sendable, Hashable {
     public var x: Double
     public var y: Double
@@ -21,12 +16,6 @@ public struct AEPosition3D: Codable, Sendable, Hashable {
     public var isFinite: Bool { x.isFinite && y.isFinite && z.isFinite }
 }
 
-// MARK: - Spherical position
-
-/// A direction and distance in the canonical frame.
-///
-/// Azimuth is 0° straight ahead (−Z), +90° to the right (+X), and spans (−180°, +180°].
-/// Elevation is −90° (below) … +90° (overhead). Distance is clamped to the supported 0.1…50 m.
 public struct AESphericalPosition: Codable, Sendable, Hashable {
     public static let minimumDistance = 0.1
     public static let maximumDistance = 50.0
@@ -88,10 +77,7 @@ extension AEPosition3D {
     }
 }
 
-// MARK: - Coordinate conversions
-
 public enum AECoordinates {
-    /// Wraps an angle into (−180, 180].
     public static func wrapDegrees(_ degrees: Double) -> Double {
         guard degrees.isFinite else { return 0 }
         var value = degrees.truncatingRemainder(dividingBy: 360)
@@ -100,7 +86,6 @@ public enum AECoordinates {
         return value
     }
 
-    /// Exact bijective conversion from spherical to Cartesian.
     public static func cartesian(from spherical: AESphericalPosition) -> AEPosition3D {
         let azimuth = spherical.azimuthDegrees * .pi / 180
         let elevation = spherical.elevationDegrees * .pi / 180
@@ -112,7 +97,6 @@ public enum AECoordinates {
         )
     }
 
-    /// Inverse conversion. A listener-centred zero vector is reported as straight ahead at 0.1 m.
     public static func spherical(from cartesian: AEPosition3D) -> AESphericalPosition {
         guard cartesian.isFinite else {
             return AESphericalPosition(azimuthDegrees: 0, elevationDegrees: 0, distanceMeters: 1)
@@ -134,8 +118,6 @@ public enum AECoordinates {
         )
     }
 
-    /// Rotates a direction around the listener's axes (yaw around up, pitch around right,
-    /// roll around forward), in degrees. Applied as yaw, then pitch, then roll.
     public static func rotated(_ position: AESphericalPosition, yaw: Double, pitch: Double, roll: Double) -> AESphericalPosition {
         var vector = cartesian(from: position)
         let yawRadians = yaw * .pi / 180
@@ -163,15 +145,9 @@ public enum AECoordinates {
     }
 }
 
-// MARK: - Distance and air modelling
-
-/// Physically motivated level model for objects around the listener.
 public struct AEDistanceModel: Codable, Sendable, Hashable {
-    /// Distance at which the level is the object's nominal gain (metres).
     public var referenceDistanceMeters: Double
-    /// Air absorption at 10 kHz for 10 m / 50 % relative humidity, in dB per metre.
     public var highFrequencyAbsorptionPerMeter: Double
-    /// Near-field interaural level boost strength for sources closer than 1 m (0…1).
     public var nearFieldStrength: Double
 
     public init(
@@ -184,7 +160,6 @@ public struct AEDistanceModel: Codable, Sendable, Hashable {
         self.nearFieldStrength = nearFieldStrength
     }
 
-    /// Broadband gain in dB, including inverse-distance rolloff and a capped near-field boost.
     public func gainDB(atDistance distance: Double) -> Double {
         let clamped = min(max(distance, AESphericalPosition.minimumDistance), AESphericalPosition.maximumDistance)
         let reference = max(referenceDistanceMeters, AESphericalPosition.minimumDistance)
@@ -195,7 +170,6 @@ public struct AEDistanceModel: Codable, Sendable, Hashable {
         return gain
     }
 
-    /// High-shelf attenuation applied by air absorption at a distance, in dB (negative).
     public func airAbsorptionDB(atDistance distance: Double) -> Double {
         let clamped = min(max(distance, 0), AESphericalPosition.maximumDistance)
         return -highFrequencyAbsorptionPerMeter * clamped

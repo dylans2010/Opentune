@@ -1,14 +1,10 @@
 import Foundation
 
-/// Local settings access used by the sync engine.
 public protocol SettingsLocalStore: Sendable {
     func readSettings(for keys: [String]) async -> [String: SettingValue]
     func applySettings(_ values: [String: SettingValue]) async
 }
 
-/// Reads and writes the registered keys from `UserDefaults`, which is where
-/// the app's `@AppStorage` preferences already live. Device-scoped keys are
-/// never read or written by this adapter.
 public struct UserDefaultsSettingsStore: SettingsLocalStore, @unchecked Sendable {
     private let defaults: UserDefaults
     private let registry: SettingsRegistry
@@ -75,7 +71,6 @@ public struct UserDefaultsSettingsStore: SettingsLocalStore, @unchecked Sendable
     }
 }
 
-/// Synchronizes the settings document with the account.
 public actor SettingsSyncService {
     public private(set) var document: SettingsDocument
 
@@ -114,20 +109,15 @@ public actor SettingsSyncService {
         self.lastPushedRevision = (try? CloudFileStore.load(Pushed.self, from: pushedRevisionURL))??.revision ?? -1
     }
 
-    /// `true` when local edits have not reached the cloud yet. A failed push is
-    /// therefore retried instead of being mistaken for a clean document.
     public var hasUnpushedChanges: Bool {
         document.revision.value > lastPushedRevision
     }
 
-    /// Pushes pending local settings if there are any. Safe to call often.
     public func flush() async throws {
         guard hasUnpushedChanges else { return }
         try await push()
     }
 
-    /// Captures local changes into the document (field-level revisions) so
-    /// they can be pushed without touching unrelated remote fields.
     public func captureLocalChanges() async throws -> Int {
         let keys = registry.synchronizableKeys(for: platform)
         let local = await store.readSettings(for: keys)
@@ -145,9 +135,6 @@ public actor SettingsSyncService {
         return changed
     }
 
-    /// Downloads the account document, merges it field by field, applies the
-    /// merged values locally and pushes the merged result when this device
-    /// contributed something.
     @discardableResult
     public func pullAndMerge() async throws -> SettingsDocument {
         let remote = try await fetchRemote()
@@ -197,7 +184,6 @@ public actor SettingsSyncService {
         try? CloudFileStore.save(Pushed(revision: lastPushedRevision), to: pushedRevisionURL)
     }
 
-    /// Handles a settings change delivered by the sync engine.
     public func applyRemoteDocument(_ data: Data) async throws -> Bool {
         let remote = try CloudCoding.decode(SettingsDocument.self, from: data)
         let merged = SettingsMergeEngine.merge(local: document, remote: remote)
@@ -230,7 +216,6 @@ public actor SettingsSyncService {
     }
 }
 
-/// Stable synchronization category and record identifiers.
 public enum SyncCategory: String, Codable, Sendable, CaseIterable {
     case settings
     case library

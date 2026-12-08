@@ -1,6 +1,5 @@
 import Foundation
 
-/// Every portable intelligence surface owned by the account.
 public enum IntelligenceSystem: String, Codable, Sendable, CaseIterable {
     case recommendationKit
     case musicMemory
@@ -12,11 +11,6 @@ public enum IntelligenceSystem: String, Codable, Sendable, CaseIterable {
     case moodStations
 }
 
-/// A versioned, compressed and checksummed intelligence artifact.
-///
-/// Snapshotting the underlying learned state — not the resulting songs — is
-/// what lets a new device continue from the established profile instead of
-/// behaving like a new listener.
 public struct IntelligenceSnapshotEnvelope: Codable, Hashable, Sendable, Equatable {
     public var accountID: OpenTunesUserID
     public var system: IntelligenceSystem
@@ -25,13 +19,9 @@ public struct IntelligenceSnapshotEnvelope: Codable, Hashable, Sendable, Equatab
     public var modelVersion: String
     public var revision: Int64
     public var createdAt: Date
-    /// SHA-256 of the *uncompressed* payload.
     public var checksum: String
-    /// `zlib` today; the field makes a future encoding a schema change.
     public var encoding: String
-    /// Declared compatibility tags, e.g. `["ios","macos","recommendation-kit-4"]`.
     public var compatibility: [String]
-    /// Compressed payload.
     public var payload: Data
 
     public init(
@@ -91,7 +81,6 @@ public enum IntelligenceSnapshotCodec {
         )
     }
 
-    /// Verifies integrity and encoding, then returns the original payload.
     public static func open(_ envelope: IntelligenceSnapshotEnvelope) throws -> Data {
         guard envelope.encoding == encoding else {
             throw CloudError.invalidPayload("Unsupported intelligence snapshot encoding.")
@@ -103,14 +92,11 @@ public enum IntelligenceSnapshotCodec {
         return raw
     }
 
-    /// `true` when a device with `schemaVersion` can read `envelope`.
     public static func isCompatible(_ envelope: IntelligenceSnapshotEnvelope, withSchema schemaVersion: Int) -> Bool {
         envelope.schemaVersion <= schemaVersion
     }
 }
 
-/// Where a snapshot should be stored. Large artifacts go to Cloud Storage
-/// instead of oversized Firestore documents.
 public struct IntelligenceSnapshotArtifact: Sendable, Equatable {
     public enum Storage: Sendable, Equatable {
         case inline(IntelligenceSnapshotEnvelope)
@@ -126,7 +112,6 @@ public struct IntelligenceSnapshotArtifact: Sendable, Equatable {
     }
 }
 
-/// Descriptor for a compressed artifact uploaded to Cloud Storage.
 public struct ObjectArtifact: Sendable, Hashable, Equatable {
     public var accountID: OpenTunesUserID
     public var path: String
@@ -153,7 +138,6 @@ public struct ObjectArtifact: Sendable, Hashable, Equatable {
 }
 
 public enum IntelligenceSnapshotPolicy {
-    /// Firestore documents must stay well under its 1 MiB limit.
     public static let maxInlineBytes = 700_000
 
     public static func plan(

@@ -2,12 +2,8 @@ import Foundation
 import OpenTuneCore
 import RecommendationKit
 
-/// Marks a local playlist tile inside a `ShelfItem` browse id, so Home can
-/// route it to the playlist instead of a catalogue browse page.
 let playlistTilePrefix = "local-playlist:"
 
-/// A Home section that RecommendationKit planned and the resolver filled with
-/// real items.
 struct HomeFeedShelf: Identifiable, Hashable {
     let id: String
     let title: String
@@ -15,8 +11,6 @@ struct HomeFeedShelf: Identifiable, Hashable {
     let items: [ShelfItem]
 }
 
-/// Everything the resolver is allowed to read. All of it is the listener's own
-/// data or catalogue content already fetched for Home; nothing is invented.
 struct HomeFeedInputs {
     var liked: [Song] = []
     var recent: [Song] = []
@@ -26,19 +20,12 @@ struct HomeFeedInputs {
     var savedArtists: [SavedArtist] = []
     var recommendations: [Song] = []
     var remoteShelves: [HomeShelf] = []
-    /// Songs already shown above the feed, so the feed never repeats them.
     var excludedVideoIds: Set<String> = []
 }
 
 enum HomeFeedSectionResolver {
-    /// Plans the catalog for these inputs and resolves every recipe it can
-    /// fill. Sections that cannot reach their minimum with real items are
-    /// dropped rather than padded.
     static func shelves(from inputs: HomeFeedInputs, limit: Int = 40) -> [HomeFeedShelf] {
         var builder = Builder(inputs: inputs)
-        // Plan the whole catalog first: sections that cannot be filled are
-        // dropped during resolution, so capping before resolving would lose
-        // shelves the user's data can support.
         let planned = HomeFeedPlanner.plan(
             HomeFeedSectionCatalog.catalog(for: builder.context),
             limit: HomeFeedSectionCatalog.catalog(for: builder.context).count
@@ -46,24 +33,18 @@ enum HomeFeedSectionResolver {
         return Array(builder.resolve(planned).prefix(limit))
     }
 
-    /// How many sections this listener's catalog offers in total, for
-    /// diagnostics and tests.
     static func availableSectionCount(for inputs: HomeFeedInputs) -> Int {
         let builder = Builder(inputs: inputs)
         return HomeFeedSectionCatalog.catalog(for: builder.context).count
     }
 }
 
-/// Songs that belong to one release, keyed by catalogue id when available and
-/// by name + artist otherwise.
 private struct AlbumGroup {
     var albumId: String?
     var name: String?
     var artist: String
     var songs: [Song]
 }
-
-// MARK: - Builder
 
 private struct Builder {
     let inputs: HomeFeedInputs
@@ -82,8 +63,6 @@ private struct Builder {
     private let now: Date
     private let calendar: Calendar
 
-    /// Everything already handed to an earlier section, so a long feed does not
-    /// repeat the same handful of songs in every shelf.
     private var usedVideoIds: Set<String>
     private var usedItemIds: Set<String>
 
@@ -237,8 +216,6 @@ private struct Builder {
         )
     }
 
-    // MARK: Resolve
-
     mutating func resolve(_ planned: [HomeFeedSectionDescriptor]) -> [HomeFeedShelf] {
         var shelves: [HomeFeedShelf] = []
         for descriptor in planned {
@@ -274,8 +251,6 @@ private struct Builder {
         }
         return out
     }
-
-    // MARK: Recipes
 
     private mutating func items(for recipe: HomeFeedRecipe) -> [ShelfItem] {
         switch recipe {
@@ -472,8 +447,6 @@ private struct Builder {
             return seededShuffle(fresh, seed: daySeed).map(songItem)
 
         case .popularInGenres:
-            // Genre comes from the user's own tagged tracks (imports, backups,
-            // synced libraries); catalogue rows carry no genre to check against.
             let genres = Set(allSongs.compactMap { $0.genre?.lowercased() }.filter { !$0.isEmpty })
             guard !genres.isEmpty else { return [] }
             return songsOrderedByPlays(
@@ -614,8 +587,6 @@ private struct Builder {
                 .map(songItem)
 
         case .playedBackToBack:
-            // A song the listener started again straight after it ended, read
-            // from consecutive plays of the same recording.
             var replays: [Song] = []
             var previousVideoId: String?
             for record in inputs.history.sorted(by: { $0.playedAt < $1.playedAt }) {
@@ -679,8 +650,6 @@ private struct Builder {
         }
     }
 
-    // MARK: Artist scoped
-
     private func artistSongs(named name: String, kind: HomeFeedArtistRecipe) -> [ShelfItem] {
         let lowered = name.lowercased()
 
@@ -722,9 +691,6 @@ private struct Builder {
         }
     }
 
-    /// Artists played in the same listening sessions as the given artists. A
-    /// session is a run of plays less than 45 minutes apart, so this similarity
-    /// signal always comes from the listener's own history.
     private func coListenedArtists(for names: [String], limit: Int) -> [String] {
         let seeds = Set(names.map { $0.lowercased() })
         guard !seeds.isEmpty else { return [] }
@@ -757,8 +723,6 @@ private struct Builder {
             .prefix(limit)
             .compactMap { display[$0.key] }
     }
-
-    // MARK: Helpers
 
     private var daySeed: Int {
         calendar.ordinality(of: .day, in: .year, for: now) ?? 1
@@ -818,9 +782,6 @@ private struct Builder {
         albumGroups(fromSongs: songs).compactMap { albumTile(for: $0) }
     }
 
-    /// Albums the listener actually owns, grouped by catalogue id when a song
-    /// carries one and by name + artist otherwise, so a library of catalogue
-    /// songs without album ids still produces real album shelves.
     private func albumGroups(fromSongs songs: [Song]) -> [AlbumGroup] {
         var groups: [String: AlbumGroup] = [:]
         var order: [String] = []
@@ -845,10 +806,6 @@ private struct Builder {
         return order.compactMap { groups[$0] }
     }
 
-    /// A tile that reads as an album is only produced when it really opens
-    /// that album (a browsable album id exists). Otherwise the tile is the
-    /// track itself with the album as its subtitle, so nothing labelled as an
-    /// album can lead anywhere other than the album.
     private func albumTile(for group: AlbumGroup) -> ShelfItem? {
         let ranked = songsOrderedByPlays(group.songs)
         let albumId = group.albumId.flatMap { BrowseType.of($0) == .album ? $0 : nil }
@@ -866,8 +823,6 @@ private struct Builder {
             )
         }
 
-        // No browsable album: show the track, album as the subtitle. Skip
-        // songs the feed already showed.
         guard let albumName, !albumName.isEmpty,
               let representative = ranked.first(where: { !usedVideoIds.contains($0.videoId) }) else {
             return nil
@@ -881,9 +836,6 @@ private struct Builder {
         )
     }
 
-    /// Releases only: album-type catalogue rows from shelves whose title names
-    /// new music. Playlist and song rows from the same shelf are ignored, so the
-    /// section really is albums, EPs and singles.
     private func catalogueReleases(type: HomeFeedReleaseType, shelfKeywords: [String]) -> [ShelfItem] {
         let keywords = shelfKeywords.map { $0.lowercased() }
         var releases: [ShelfItem] = []
@@ -901,8 +853,6 @@ private struct Builder {
         return releases.filter { releaseType(of: $0) == type }
     }
 
-    /// Albums, EPs and singles interleaved by the release type each catalogue
-    /// row declares, so singles are no longer dropped from the shelf.
     private func popularReleases() -> [ShelfItem] {
         let albums = remoteAlbums.filter { releaseType(of: $0) != .single }
         let singles = remoteAlbums.filter { releaseType(of: $0) == .single }
@@ -939,8 +889,6 @@ private struct Builder {
         }
     }
 
-    /// Whole words only, so "live" does not match "alive" and "remix" does not
-    /// match "premixed".
     private func titleTokens(_ title: String) -> Set<String> {
         var tokens = Set<String>()
         var current = ""
@@ -1033,8 +981,6 @@ private struct Builder {
     }
 
 }
-
-// MARK: - Deterministic shuffle
 
 private struct SplitMix64: RandomNumberGenerator {
     private var state: UInt64

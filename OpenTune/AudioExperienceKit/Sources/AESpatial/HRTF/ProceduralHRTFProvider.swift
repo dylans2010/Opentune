@@ -2,14 +2,6 @@ import Foundation
 import AEFoundation
 import CAEDSP
 
-// MARK: - Procedural HRTF
-
-/// A physically motivated synthetic HRTF provider.
-///
-/// The model combines a Woodworth spherical-head interaural time difference, a frequency-dependent
-/// head-shadow low-pass on the contralateral ear, a distance-gain term and an elevation-dependent
-/// pinna notch. Its provenance is explicitly `syntheticSphericalHead`: it is not a measurement and
-/// must never be presented as a personalised or measured HRTF.
 public struct AEProceduralHRTFProvider: Sendable {
     public static let headRadiusMeters = 0.0875
     public static let speedOfSound = 343.0
@@ -24,14 +16,12 @@ public struct AEProceduralHRTFProvider: Sendable {
         self.headRadiusMeters = headRadiusMeters
     }
 
-    /// Interaural time difference for an azimuth, in seconds (Woodworth's formula).
     public static func woodworthITD(azimuthDegrees: Double, headRadiusMeters: Double = headRadiusMeters) -> Double {
         let azimuthRadians = min(abs(azimuthDegrees), 90) * .pi / 180
         let extraPath = headRadiusMeters * (azimuthRadians + sin(azimuthRadians))
         return extraPath / speedOfSound
     }
 
-    /// A full sphere sampling: rings at elevation 0, ±30, ±60 and ±90 with even azimuth spacing.
     public static func defaultDirections(azimuthStep: Double = 15) -> [AESphericalPosition] {
         var directions: [AESphericalPosition] = []
         let elevations: [(Double, Int)] = [(0, 1), (30, 1), (-30, 1), (60, 1), (-60, 1), (90, 1), (-90, 1)]
@@ -86,7 +76,6 @@ public struct AEProceduralHRTFProvider: Sendable {
                     magnitude[bin] = max(1e-6, gain * notch)
                     phase[bin] = -2 * Double.pi * frequency * delaySeconds
                 }
-                // Build the complex response (magnitude · e^(j phase)), then IFFT to an impulse.
                 var real = [Double](repeating: 0, count: tapCount / 2 + 1)
                 var imaginary = [Double](repeating: 0, count: tapCount / 2 + 1)
                 for bin in 0...(tapCount / 2) {
@@ -94,7 +83,6 @@ public struct AEProceduralHRTFProvider: Sendable {
                     imaginary[bin] = magnitude[bin] * sin(phase[bin])
                 }
                 var impulse = fft.impulseResponse(real: real, imaginary: imaginary)
-                // Taper the tail so the IR has no rectangular truncation ripple.
                 for tap in 0..<tapCount {
                     let window: Double
                     let taperStart = Int(Double(tapCount) * 0.6)
@@ -128,19 +116,12 @@ public struct AEProceduralHRTFProvider: Sendable {
         return clamped * clamped * (3 - 2 * clamped)
     }
 
-    /// First-order head-shadow magnitude response with a smooth cutoff transition.
     private func headShadowGain(frequency: Double, cutoff: Double) -> Double {
         let ratio = frequency / max(cutoff, 100)
         return 1 / (1 + ratio * ratio).squareRoot()
     }
 }
 
-// MARK: - Anthropometric ITD scaling
-
-/// Scales measured HRIR interaural differences to a listener's head size.
-///
-/// This changes only the interaural delay and a mild level tilt; it never claims to personalise the
-/// spectral cues of a measured dataset.
 public struct AEITDAnthropometricScaler: Sendable {
     public var headRadiusMeters: Double
 
@@ -201,9 +182,6 @@ public struct AEITDAnthropometricScaler: Sendable {
     }
 }
 
-// MARK: - Headphone profiles
-
-/// A validated or user-supplied headphone correction profile.
 public struct AEHeadphoneTargetProfile: Codable, Sendable, Hashable, Identifiable {
     public enum Provenance: String, Codable, Sendable, CaseIterable, Hashable {
         case validatedMeasurement
@@ -218,7 +196,6 @@ public struct AEHeadphoneTargetProfile: Codable, Sendable, Hashable, Identifiabl
             }
         }
 
-        /// Only measurement-backed profiles may claim model-specific correction.
         public var permitsModelSpecificClaim: Bool { self == .validatedMeasurement }
     }
 

@@ -1,17 +1,7 @@
 import Foundation
 import AEFoundation
 
-// MARK: - Chunk payload codecs
-
-/// Binary encoders and decoders for every AEBF v1 payload type.
-///
-/// All payloads are compact little-endian binary; JSON is never used inside a container. Every
-/// count is validated against the remaining payload length before any allocation so a crafted file
-/// cannot force a huge allocation.
 public enum AEChunkCodec {
-
-    // MARK: Provenance
-
     public static func encodeProvenance(_ provenance: AESourceProvenance) throws(AEError) -> Data {
         var writer = AEBinaryWriter(capacity: 256)
         try AEChunkIO.string(&writer, provenance.sourceContainer)
@@ -76,8 +66,6 @@ public enum AEChunkCodec {
             notes: notes
         )
     }
-
-    // MARK: Streams
 
     public static func encodeStreams(_ streams: [AEStreamInfo]) throws(AEError) -> Data {
         guard streams.count <= AELimits.maximumStreamCount else {
@@ -144,8 +132,6 @@ public enum AEChunkCodec {
         return streams
     }
 
-    // MARK: Stems
-
     public static func encodeStems(_ stems: [AEStemDescriptor]) throws(AEError) -> Data {
         guard stems.count <= AELimits.maximumStemCount else {
             throw .limit("Stem count \(stems.count) exceeds \(AELimits.maximumStemCount).")
@@ -202,8 +188,6 @@ public enum AEChunkCodec {
         }
         return stems
     }
-
-    // MARK: Objects
 
     public static func encodeObjects(_ objects: [AESpatialObjectDescriptor]) throws(AEError) -> Data {
         guard objects.count <= AELimits.maximumObjectCount else {
@@ -267,8 +251,6 @@ public enum AEChunkCodec {
         }
         return objects
     }
-
-    // MARK: Automation
 
     public static func encodeAutomation(_ tracks: [AEObjectAutomation]) throws(AEError) -> Data {
         guard tracks.count <= AELimits.maximumObjectCount else { throw .limit("Too many automation tracks.") }
@@ -334,8 +316,6 @@ public enum AEChunkCodec {
         return tracks
     }
 
-    // MARK: Acoustics
-
     public static func encodeAcoustic(_ acoustic: AEAcousticEnvironment) throws(AEError) -> Data {
         var writer = AEBinaryWriter(capacity: 128)
         try AEChunkIO.string(&writer, acoustic.preset)
@@ -374,8 +354,6 @@ public enum AEChunkCodec {
             brirReference: brir.isEmpty ? nil : brir
         )
     }
-
-    // MARK: Loudness
 
     public static func encodeLoudness(_ loudness: AELoudnessDescriptor) throws(AEError) -> Data {
         var writer = AEBinaryWriter(capacity: 64 + loudness.shortTermEnvelope.count * 4)
@@ -426,8 +404,6 @@ public enum AEChunkCodec {
             shortTermEnvelope: envelope
         )
     }
-
-    // MARK: Analysis
 
     public static func encodeAnalysis(_ analysis: AEAnalysisPayload) throws(AEError) -> Data {
         var writer = AEBinaryWriter(capacity: 512 + analysis.beats.count * 8 + analysis.sections.count * 48)
@@ -596,8 +572,6 @@ public enum AEChunkCodec {
         )
     }
 
-    // MARK: Transition cues
-
     public static func encodeTransition(_ transition: AETransitionCueDescriptor) throws(AEError) -> Data {
         var writer = AEBinaryWriter(capacity: 64 + transition.vocalMaskIntervals.count * 8)
         var flags: UInt8 = 0
@@ -647,8 +621,6 @@ public enum AEChunkCodec {
         )
     }
 
-    // MARK: Lyrics
-
     public static func encodeLyrics(_ lines: [AETimedLyricLine]) throws(AEError) -> Data {
         guard lines.count <= 200_000 else { throw .limit("Too many lyric lines.") }
         var writer = AEBinaryWriter(capacity: 16 + lines.count * 32)
@@ -684,8 +656,6 @@ public enum AEChunkCodec {
         return lines
     }
 
-    // MARK: Artwork
-
     public static func encodeArtwork(_ artwork: AEArtworkDescriptor) throws(AEError) -> Data {
         guard artwork.data.count <= AELimits.maximumArtworkBytes else {
             throw .limit("Artwork exceeds \(AELimits.maximumArtworkBytes) bytes.")
@@ -711,8 +681,6 @@ public enum AEChunkCodec {
         let bytes = try reader.readData(length)
         return AEArtworkDescriptor(mimeType: mime, pixelWidth: width, pixelHeight: height, data: bytes)
     }
-
-    // MARK: Extensible metadata
 
     public static func encodeMetadata(_ metadata: [String: AEMetadataValue]) throws(AEError) -> Data {
         guard metadata.count <= 4_096 else { throw .limit("Too many metadata entries.") }
@@ -772,8 +740,6 @@ public enum AEChunkCodec {
         return metadata
     }
 
-    // MARK: Packets
-
     public static func encodePackets(_ packets: [AEAudioPacket]) throws(AEError) -> Data {
         guard packets.count <= 10_000_000 else { throw .limit("Too many packets.") }
         var total = 4
@@ -822,8 +788,6 @@ public enum AEChunkCodec {
         }
         return packets
     }
-
-    // MARK: Seek/TOC
 
     public static func encodeSeekTable(
         chunkIndex: [AEChunkIndexEntry],
@@ -881,8 +845,6 @@ public enum AEChunkCodec {
         }
         return (chunks, seeks)
     }
-
-    // MARK: Footer
 
     struct Footer: Sendable {
         var totalFileSize: UInt64

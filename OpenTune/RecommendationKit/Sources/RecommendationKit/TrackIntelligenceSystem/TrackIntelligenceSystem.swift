@@ -1,6 +1,5 @@
 import Foundation
 
-/// What the package knows about one track for one user, with provenance.
 public struct TrackIntelligence: Hashable, Sendable {
     public var item: MusicItem
     public var affinity: Double
@@ -31,9 +30,6 @@ public struct TrackIntelligence: Hashable, Sendable {
     }
 }
 
-/// Builds track intelligence from the learned profile. It never
-/// synthesizes a track: the `MusicItem` always comes from the catalog
-/// (or the local library) through the application provider.
 public enum TrackIntelligenceSystem {
     public static func describe(
         _ item: MusicItem,
@@ -58,8 +54,6 @@ public enum TrackIntelligenceSystem {
         )
     }
 
-    /// Tracks the user returns to that they have not played recently
-    /// (rediscovery pool), strongest first and deterministically ordered.
     public static func returnCandidates(
         profile: UserMusicProfile,
         minimumPlays: Int = 2,

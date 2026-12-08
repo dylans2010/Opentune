@@ -2,9 +2,6 @@ import AEFoundation
 import CAEDSP
 import Foundation
 
-// MARK: - Buffer
-
-/// A preallocated planar double buffer. All allocation happens at compile time.
 final class AEPlanarBuffer {
     let channelCount: Int
     let capacity: Int
@@ -50,9 +47,6 @@ final class AEPlanarBuffer {
     }
 }
 
-// MARK: - Edge delay
-
-/// A per-edge integer delay used for plugin-delay compensation.
 final class AEEdgeDelayLine {
     let channelCount: Int
     let delayFrames: Int
@@ -79,7 +73,6 @@ final class AEEdgeDelayLine {
         writeIndex.deallocate()
     }
 
-    /// Reads `frames` delayed samples and adds them into `destination`. No allocation, no locks.
     func add(
         source: UnsafePointer<UnsafePointer<Double>?>,
         frames: Int,
@@ -120,15 +113,10 @@ final class AEEdgeDelayLine {
     }
 }
 
-// MARK: - Runtime base
-
-/// One executable node. Subclasses allocate in `init` and never allocate while processing.
 class AENodeRuntime {
     let node: AENodeDescriptor
     let sampleRate: Double
     let maximumBlockFrames: Int
-    /// Runtime bypass. Set from the control thread between quanta; a published snapshot is the
-    /// preferred way to change processing while audio is running.
     var isBypassed: Bool
 
     init(node: AENodeDescriptor, sampleRate: Double, maximumBlockFrames: Int) throws(AEError) {
@@ -138,18 +126,14 @@ class AENodeRuntime {
         self.isBypassed = node.isBypassed
     }
 
-    /// Processes `input` into `output` for exactly `frames` frames. Must not allocate.
     func process(
         input: UnsafePointer<UnsafePointer<Double>?>,
         output: UnsafeMutablePointer<UnsafeMutablePointer<Double>?>,
         frames: Int
     ) {}
 
-    /// True when the kernel needs the graph block size to equal `maximumBlockFrames`.
     var requiresFixedBlock: Bool { false }
 }
-
-// MARK: - Pass-through
 
 final class AEPassThroughRuntime: AENodeRuntime {
     override func process(
@@ -165,8 +149,6 @@ final class AEPassThroughRuntime: AENodeRuntime {
         }
     }
 }
-
-// MARK: - Gain
 
 final class AEGainRuntime: AENodeRuntime {
     private var targetGain: Double
@@ -196,8 +178,6 @@ final class AEGainRuntime: AENodeRuntime {
         }
     }
 }
-
-// MARK: - Biquad
 
 final class AEBiquadRuntime: AENodeRuntime {
     private var cascades: [OpaquePointer?] = []
@@ -239,8 +219,6 @@ final class AEBiquadRuntime: AENodeRuntime {
     }
 }
 
-// MARK: - Limiter
-
 final class AELimiterRuntime: AENodeRuntime {
     private var limiter: OpaquePointer?
 
@@ -267,8 +245,6 @@ final class AELimiterRuntime: AENodeRuntime {
         ae_limiter_process(limiter, input, output, Int32(frames))
     }
 }
-
-// MARK: - Compressor
 
 final class AECompressorRuntime: AENodeRuntime {
     private var compressor: OpaquePointer?
@@ -299,8 +275,6 @@ final class AECompressorRuntime: AENodeRuntime {
         ae_compressor_process(compressor, input, output, Int32(frames))
     }
 }
-
-// MARK: - Convolver
 
 final class AEConvolverRuntime: AENodeRuntime {
     private var convolvers: [OpaquePointer?] = []
@@ -339,8 +313,6 @@ final class AEConvolverRuntime: AENodeRuntime {
         }
     }
 }
-
-// MARK: - Crossover
 
 final class AECrossoverRuntime: AENodeRuntime {
     private var crossovers: [OpaquePointer?] = []
@@ -396,11 +368,6 @@ final class AECrossoverRuntime: AENodeRuntime {
     }
 }
 
-// MARK: - Spatializer
-
-/// Encodes the stereo image as two objects into a first-to-third order HOA soundfield and
-/// decodes it to the configured speaker layout. This is speaker decoding, not HRTF binaural
-/// rendering; the spatial tier owns measured-HRTF rendering.
 final class AESpatializerRuntime: AENodeRuntime {
     private var decoder: OpaquePointer?
     private let channels: Int
@@ -474,8 +441,6 @@ final class AESpatializerRuntime: AENodeRuntime {
     }
 }
 
-// MARK: - Stem mixer
-
 final class AEStemMixerRuntime: AENodeRuntime {
     private let stemGainsLeft: [Double]
     private let stemGainsRight: [Double]
@@ -519,8 +484,6 @@ final class AEStemMixerRuntime: AENodeRuntime {
     }
 }
 
-// MARK: - Dither
-
 final class AEDitherRuntime: AENodeRuntime {
     private let bits: Int
     private let mode: AEDSPConfiguration.DitherMode
@@ -560,8 +523,6 @@ final class AEDitherRuntime: AENodeRuntime {
         }
     }
 }
-
-// MARK: - Delay
 
 final class AEDelayRuntime: AENodeRuntime {
     private let delayFrames: Int

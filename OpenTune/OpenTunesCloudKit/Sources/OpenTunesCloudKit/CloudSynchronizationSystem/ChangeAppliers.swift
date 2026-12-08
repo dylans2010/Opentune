@@ -1,6 +1,5 @@
 import Foundation
 
-/// Applies remote settings documents through the field-level merge engine.
 public struct SettingsChangeApplier: CloudChangeApplying {
     private let settingsSync: SettingsSyncService
 
@@ -16,8 +15,6 @@ public struct SettingsChangeApplier: CloudChangeApplying {
     }
 }
 
-/// Dispatches every remote change to all appliers. Each applier ignores the
-/// categories it does not own, so adding a subsystem never changes the others.
 public actor ChangeRouter: CloudChangeApplying {
     private var appliers: [any CloudChangeApplying] = []
 

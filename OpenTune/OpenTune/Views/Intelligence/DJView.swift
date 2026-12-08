@@ -1,10 +1,6 @@
 import OpenTuneCore
 import SwiftUI
 
-/// Compact DJ configuration and session control view: steers the automatic queue via
-/// natural-language instructions, manages the active session, and previews upcoming picks.
-/// Generation never touches the song that's playing — it only replaces or extends the
-/// automatic queue behind it.
 struct DJView: View {
     @ObservedObject private var session = DJSession.shared
     @ObservedObject private var voiceProfileManager = DJVoiceProfileManager.shared
@@ -66,9 +62,6 @@ struct DJView: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: session.isActive)
     }
 
-    // MARK: - DJ Voice
-
-    /// Compact voice strip with the live speaking indicator and mute control.
     private var voiceCard: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
             HStack(spacing: AppSpacing.sm) {
@@ -107,8 +100,6 @@ struct DJView: View {
         let voiceId = voiceProfileManager.activeProfile.voiceId
         return DJVoiceCatalog.entry(for: voiceId)?.displayName ?? voiceId
     }
-
-    // MARK: - Restore
 
     private var restoreBanner: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xs) {
@@ -151,8 +142,6 @@ struct DJView: View {
         .intelligenceCard()
     }
 
-    // MARK: - Modes
-
     private var modeStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: AppSpacing.xs) {
@@ -181,8 +170,6 @@ struct DJView: View {
         }
         .scrollClipDisabled()
     }
-
-    // MARK: - Direction Header
 
     private var directionHeader: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xs) {
@@ -256,8 +243,6 @@ struct DJView: View {
         return tags
     }
 
-    // MARK: - Message
-
     private func messageBanner(_ message: String) -> some View {
         HStack(alignment: .top, spacing: AppSpacing.sm) {
             Image(systemName: "info.circle")
@@ -283,8 +268,6 @@ struct DJView: View {
         .padding(AppSpacing.md)
         .intelligenceCard()
     }
-
-    // MARK: - Instruction composer
 
     private var instructionCard: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -359,8 +342,6 @@ struct DJView: View {
                 .strokeBorder(Color.blue.opacity(0.22), lineWidth: 0.8)
         }
     }
-
-    // MARK: - Feedback on the current song
 
     private var currentFeedbackCard: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xs) {
@@ -438,8 +419,6 @@ struct DJView: View {
         .padding(AppSpacing.sm)
         .intelligenceCard()
     }
-
-    // MARK: - Personalization
 
     private var personalizationCard: some View {
         DisclosureGroup(isExpanded: $showPersonalization) {
@@ -519,8 +498,6 @@ struct DJView: View {
         )
     }
 
-    // MARK: - Session actions
-
     private var feedbackSummary: String? {
         let feedback = session.feedback
         var parts: [String] = []
@@ -599,8 +576,6 @@ struct DJView: View {
         .intelligenceCard()
     }
 
-    // MARK: - Session controls
-
     private var sessionControls: some View {
         HStack(spacing: AppSpacing.sm) {
             Button {
@@ -620,8 +595,6 @@ struct DJView: View {
         .frame(maxWidth: 420)
         .frame(maxWidth: .infinity)
     }
-
-    // MARK: - About (idle state)
 
     private var aboutCard: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xs) {
@@ -673,10 +646,6 @@ struct DJControlSheet: View {
     }
 }
 
-/// Lays children out in centred rows, wrapping when a row runs out of width.
-/// The DJ direction tags (mood + genres + decade + artists) can be six chips at
-/// once, which a plain HStack clips off the sides — at large Dynamic Type sizes
-/// even three chips overflow.
 private struct CentredFlowLayout: Layout {
     var spacing: CGFloat = 8
 

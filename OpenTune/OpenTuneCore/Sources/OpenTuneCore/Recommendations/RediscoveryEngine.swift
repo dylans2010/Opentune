@@ -1,15 +1,5 @@
 import Foundation
 
-// Rediscovery recommendations: forgotten favourites, rediscover picks and
-// unplayed-library songs, taken straight from the local library signals.
-// This engine reuses RecommendationEngine.generateCollections — the same
-// signal logic behind the automatic collections (liked or played at least
-// twice but not played in 30 days; played at least once but not in 14 days;
-// never played) — and never rescans raw history itself. It needs a
-// LibraryStore; without one it has no local signals and returns an empty
-// result, never fabricated tracks. All picks are songs already in the
-// user's library, so every result is real by construction.
-
 public struct RediscoveryRecommendationEngine: MusicRecommendationEngine, Sendable {
     public var id: String { "rediscovery" }
     public var displayName: String { "Rediscover" }

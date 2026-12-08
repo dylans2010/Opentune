@@ -1,10 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// Reads and writes Core Audio Format (`.caf`) LPCM files.
-///
-/// Supported: linear PCM signed integer at 16/24/32-bit, packed, little- or big-endian, interleaved
-/// or non-interleaved. Compressed CAF (AAC, ALAC, IMA4) is identified and rejected honestly.
 public enum CAFCodec {
     private static let formatFlagFloat: UInt32 = 1 << 0
     private static let formatFlagBigEndian: UInt32 = 1 << 1
@@ -12,14 +8,12 @@ public enum CAFCodec {
     private static let formatFlagPacked: UInt32 = 1 << 3
     private static let formatFlagNonInterleaved: UInt32 = 1 << 5
 
-    // MARK: Decode
-
     public static func decode(_ data: Data, name: String = "audio.caf") throws(AEError) -> AEDecodedAudio {
         guard data.count >= 8 else { throw .malformed("CAF file is shorter than its header.") }
         var reader = try AEBigEndianReader(data: data)
         guard try reader.fourCC() == "caff" else { throw .malformed("Missing caff signature.") }
-        _ = try reader.u16() // version
-        _ = try reader.u16() // flags
+        _ = try reader.u16()
+        _ = try reader.u16()
 
         var formatID: String?
         var formatFlags: UInt32 = 0
@@ -155,8 +149,6 @@ public enum CAFCodec {
         return AEDecodedAudio(pcm: pcm, provenance: provenance, kind: .caf, metadata: metadata)
     }
 
-    // MARK: Encode
-
     public static func encode(_ audio: AEDecodedAudio, bitDepth: Int? = nil) throws(AEError) -> Data {
         let pcm = try convert(audio.pcm, bitDepth: bitDepth)
         let format = pcm.format
@@ -203,8 +195,6 @@ public enum CAFCodec {
         }
         return file.data
     }
-
-    // MARK: Helpers
 
     private static func convert(_ pcm: AEIntegerPCM, bitDepth: Int?) throws(AEError) -> AEIntegerPCM {
         guard let bitDepth, bitDepth != pcm.format.sampleFormat.bitDepth else { return pcm }

@@ -2,8 +2,6 @@ import OpenSocialKit
 import OpenTuneCore
 import SwiftUI
 
-// MARK: - Conversations List
-
 struct SocialMessagesView: View {
     @EnvironmentObject private var socialCenter: SocialCenter
     @Environment(\.openSocial) private var openSocial
@@ -203,8 +201,6 @@ struct SocialMessagesView: View {
         }
     }
 
-    /// The text shared by the "Share My ID" button: the account ID plus the public username
-    /// when the listener has set one.
     private func shareIdentityText(uid: String) -> String {
         var lines = ["Add me on OpenTune", "OpenTune ID: \(uid)"]
         if let username = ecosystem.profileService.currentProfile?.username, !username.isEmpty {
@@ -413,8 +409,6 @@ private struct NewConversationSheet: View {
         }
     }
 }
-
-// MARK: - Conversation Thread View
 
 struct SocialConversationView: View {
     @PlayerHandle private var player

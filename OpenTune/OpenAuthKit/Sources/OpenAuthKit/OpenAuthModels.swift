@@ -1,8 +1,6 @@
 import Foundation
 
-/// Authenticated OpenTunes user derived from Auth0 ID token claims and user profile.
 public struct OpenAuthUser: Codable, Sendable, Equatable, Hashable, Identifiable {
-    /// Auth0 subject identifier (`sub`).
     public let id: String
     public let email: String?
     public let name: String?
@@ -26,7 +24,6 @@ public struct OpenAuthUser: Codable, Sendable, Equatable, Hashable, Identifiable
         self.emailVerified = emailVerified
     }
 
-    /// Best-effort display name falling back from full name -> nickname -> email local part -> generic label.
     public var displayName: String {
         if let name = Self.trimmedNonEmpty(name) {
             return name
@@ -55,14 +52,12 @@ public struct OpenAuthUser: Codable, Sendable, Equatable, Hashable, Identifiable
     }
 }
 
-/// Current authentication lifecycle state for OpenAuthKit.
 public enum OpenAuthState: Sendable, Equatable {
     case signedOut
     case signingIn
     case signedIn(OpenAuthUser)
 }
 
-/// Errors produced by OpenAuthKit authentication and session operations.
 public enum OpenAuthError: LocalizedError, Sendable, Equatable {
     case missingConfiguration
     case cancelled

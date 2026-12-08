@@ -3,9 +3,6 @@ import Foundation
 import MapKit
 import Observation
 
-/// The listener's location for concert proximity. A live fix is preferred, but
-/// a manually entered city is always available so the artist page works
-/// without granting location permission.
 @MainActor
 @Observable
 final class ConcertLocationStore: NSObject, CLLocationManagerDelegate {
@@ -40,7 +37,6 @@ final class ConcertLocationStore: NSObject, CLLocationManagerDelegate {
         loadManualLocation()
     }
 
-    /// Asks for location the first time the listener chooses "Use My Location".
     func requestAuthorization() {
         lastError = nil
         didRequestAuthorization = true
@@ -68,8 +64,6 @@ final class ConcertLocationStore: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    /// Geocodes a manually entered city and stores it so proximity sorting
-    /// keeps working on later launches without another lookup.
     func setManualLocation(_ text: String) async -> Bool {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return false }
@@ -125,8 +119,6 @@ final class ConcertLocationStore: NSObject, CLLocationManagerDelegate {
             .filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
-
-    // MARK: CLLocationManagerDelegate
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let status = manager.authorizationStatus

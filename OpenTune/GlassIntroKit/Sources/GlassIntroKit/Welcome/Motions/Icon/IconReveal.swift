@@ -1,17 +1,9 @@
-//===--- IconReveal.swift - GlassIntroKit -----------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// One of the fallen nodes as it is drawn back in.
 nonisolated struct IconTileFrame: Identifiable, Sendable {
     let id: Int
     let symbol: String
@@ -23,48 +15,29 @@ nonisolated struct IconTileFrame: Identifiable, Sendable {
     let symbolOpacity: Double
 }
 
-/// The icon page in one frame.
 nonisolated struct IconFrame: Sendable {
     var tiles: [IconTileFrame] = []
-    /// The physics page's platform as it closes.
     var platformCenter: CGPoint = .zero
     var platformWidth: CGFloat = 0
-    /// The app icon the nodes are forged into.
     var iconCenter: CGPoint = .zero
     var iconSide: CGFloat = 0
     var iconSymbolOpacity: Double = 0
     var iconSymbolScale: CGFloat = 1
-    /// How far the icon has taken its shape: 0 is a circle, as the seed is,
-    /// and 1 the app icon's rounded square.
     var iconRoundness: Double = 1
-    /// The light polishing across the icon, as a fraction of the way across,
-    /// or nil when none is crossing.
     var sheen: Double?
-    /// The badge that says the app is ready to ship.
     var badgeCenter: CGPoint = .zero
     var badgeDiameter: CGFloat = 0
     var badgeSymbolOpacity: Double = 0
 
-    /// An app icon's corner radius for its side.
     static func iconCornerRadius(_ side: CGFloat) -> CGFloat {
         side * 0.2237
     }
 
-    /// The icon's corner radius as it is, between a circle and the app
-    /// icon's.
     var iconCorner: CGFloat {
         min(Ease.lerp(iconSide / 2, Self.iconCornerRadius(iconSide), iconRoundness), iconSide / 2)
     }
 }
 
-/// The icon page's movement. The platform closes, and the fallen nodes
-/// lift off it together, levelling as they gather at the center, where
-/// their glass flows into one piece again and settles into an app icon.
-/// A light polishes across it once, and a bead grows out of its corner into
-/// a badge: the app is built and ready to ship.
-///
-/// Coming from the seed instead, there are no nodes: the seed itself swells
-/// into the icon and the rest follows, a little sooner.
 nonisolated struct IconReveal: Sendable {
     static let platformDuration = 0.5
     static let gatherStart = 0.15
@@ -83,14 +56,8 @@ nonisolated struct IconReveal: Sendable {
     private let center: CGPoint
     private let iconSide: CGFloat
     private let start: PhysicsFrame
-    /// The seed's diameter when the icon swells out of the seed, or nil
-    /// when it forms from the gathered nodes.
     private let seedDiameter: CGFloat?
 
-    /// The icon formed from the fallen nodes.
-    /// - Parameters:
-    ///   - start: the physics page as it came to rest.
-    ///   - center: where the icon forms.
     init(canvasSize: CGSize, start: PhysicsFrame, center: CGPoint) {
         self.start = start
         self.center = center
@@ -98,7 +65,6 @@ nonisolated struct IconReveal: Sendable {
         seedDiameter = nil
     }
 
-    /// The icon swelled out of `seed`, which the nodes never touch.
     init(canvasSize: CGSize, seed: GlassSeed) {
         start = PhysicsFrame()
         center = seed.center
@@ -106,18 +72,14 @@ nonisolated struct IconReveal: Sendable {
         seedDiameter = seed.diameter
     }
 
-    /// How far into its own timeline the picture starts: nothing gathers
-    /// before the icon swells out of the seed.
     private var lead: Double {
         seedDiameter == nil ? 0 : Self.iconStart
     }
 
-    /// When the picture has come to rest.
     var settleTime: Double {
         Self.end - lead
     }
 
-    /// When the page's text comes in.
     var textTime: Double {
         Self.textStart - lead
     }
@@ -134,8 +96,6 @@ nonisolated struct IconReveal: Sendable {
         frame.platformCenter = start.platformCenter
         frame.platformWidth = start.platformWidth * CGFloat(1 - closing)
 
-        // The nodes gather, level, and shrink as they go, then melt into
-        // the icon.
         let melt = Ease.smoother((time - Self.meltStart) / Self.meltDuration)
         for (index, node) in start.nodes.enumerated() {
             let gather = Ease.smoother(
@@ -145,7 +105,6 @@ nonisolated struct IconReveal: Sendable {
             guard scale > 0.01 else {
                 continue
             }
-            // Level to the nearest whole turn, the short way round.
             let level = (node.angle / (2 * .pi)).rounded() * 2 * .pi
             frame.tiles.append(IconTileFrame(
                 id: index,
@@ -159,8 +118,6 @@ nonisolated struct IconReveal: Sendable {
             ))
         }
 
-        // The icon swells out of the gathered glass, or out of the seed, on
-        // a soft spring.
         frame.iconCenter = center
         let swell = CGFloat(Ease.spring(time - Self.iconStart, period: 1.0, damping: 0.78))
         let from = seedDiameter ?? 0
@@ -177,8 +134,6 @@ nonisolated struct IconReveal: Sendable {
             frame.sheen = Ease.smoother(sheen)
         }
 
-        // The badge grows out of the icon's top-right corner, a bead first,
-        // drifting a little outward as it swells.
         let badgeTime = time - Self.badgeStart
         if badgeTime > 0 {
             let growth = CGFloat(Ease.spring(badgeTime, period: 0.9, damping: 0.75))

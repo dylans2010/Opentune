@@ -1,16 +1,3 @@
-// RecommendationKit performance probe. Not a production target — run it
-// against the release build of the package:
-//
-//   cd OpenTune/RecommendationKit
-//   swift build -c release
-//   swiftc -O bench-probe.swift \
-//     -I .build/arm64-apple-macosx/release/Modules \
-//     -L .build/arm64-apple-macosx/release \
-//     -lRecommendationKit -lRecommendationNative -lRecommendationRankingCXX \
-//     -o /tmp/rkbench && /tmp/rkbench
-//
-// (Adjust the .build triple for the host. It prints one line per probe.)
-
 import Foundation
 import RecommendationKit
 
@@ -114,7 +101,6 @@ let restoreMs = await milliseconds {
 }
 print("restore snapshot in a fresh system: \(String(format: "%.2f", restoreMs)) ms")
 
-// Deterministic embedding similarity, 10k pairs.
 let embeddingMs = await milliseconds {
     let engine = MusicEmbeddingEngine()
     var vectors: [MusicEmbedding] = []

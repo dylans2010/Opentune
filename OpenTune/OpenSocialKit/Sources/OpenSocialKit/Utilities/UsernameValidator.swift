@@ -1,12 +1,10 @@
 import Foundation
 import Security
 
-/// Validates and normalizes OpenTune social usernames and generates opaque tokens.
 public enum UsernameValidator {
     public static let minLength = 3
     public static let maxLength = 24
 
-    /// Reserved handles that cannot be claimed by end users.
     public static let reservedUsernames: Set<String> = [
         "admin", "administrator", "support", "help", "opentune", "opensocial",
         "system", "root", "moderator", "mod", "staff", "official", "security",
@@ -15,7 +13,6 @@ public enum UsernameValidator {
         "sessions", "playlist", "playlists", "null", "undefined", "guest", "anonymous",
     ]
 
-    /// Normalizes raw user input by trimming whitespace, stripping leading `@`, and lowercasing.
     public static func normalize(_ raw: String) -> String {
         var trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.hasPrefix("@") {
@@ -24,7 +21,6 @@ public enum UsernameValidator {
         return trimmed.lowercased()
     }
 
-    /// Validates and returns the canonical normalized username, or throws `SocialError.invalidUsername`.
     @discardableResult
     public static func validate(_ raw: String) throws -> String {
         let normalized = normalize(raw)
@@ -54,7 +50,6 @@ public enum UsernameValidator {
         return normalized
     }
 
-    /// Generates a cryptographically secure URL-safe opaque token (e.g., for invitations or join codes).
     public static func generateOpaqueToken(byteCount: Int = 24) -> String {
         let count = max(8, byteCount)
         var bytes = [UInt8](repeating: 0, count: count)
@@ -71,7 +66,6 @@ public enum UsernameValidator {
             .replacingOccurrences(of: "=", with: "")
     }
 
-    /// Generates a short human-friendly uppercase alphanumeric join code (excluding ambiguous glyphs).
     public static func generateJoinCode(length: Int = 6) -> String {
         let alphabet = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
         let targetLength = max(4, length)

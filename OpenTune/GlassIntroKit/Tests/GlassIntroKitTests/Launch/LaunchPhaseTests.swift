@@ -1,13 +1,6 @@
-//===--- LaunchPhaseTests.swift - GlassIntroKit -----------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import Testing
 @testable import GlassIntroKit
@@ -44,16 +37,13 @@ import Testing
         for reducesMotion in [false, true] {
             for phase in LaunchPresentationPhase.allCases {
                 let presentation = LaunchWorkspacePresentation(phase: phase, reducesMotion: reducesMotion)
-                // It returns before the app is revealed and stays from then on.
                 let returned = phase.rawValue >= (reducesMotion ? LaunchPresentationPhase.handoff : .settling).rawValue
                 #expect(presentation.hidesWindowChrome == !returned)
             }
-            // The welcome plays in the logo phase, with the chrome hidden.
             #expect(LaunchWorkspacePresentation(phase: .logo, reducesMotion: reducesMotion).hidesWindowChrome)
         }
     }
 
-    /// Reduce Motion and Reduce Transparency, each alone and both together.
     @Test(arguments: [(false, false), (true, false), (false, true), (true, true)])
     func accessibilitySettingsCombine(reducesMotion: Bool, reducesTransparency: Bool) {
         for phase in LaunchPresentationPhase.allCases {
@@ -64,14 +54,9 @@ import Testing
             )
             let withoutTransparency = LaunchWorkspacePresentation(phase: phase, reducesMotion: reducesMotion)
 
-            // Reduce Transparency swaps the frosted glass for a solid surface...
             #expect(presentation.restsOnSolidSurface == reducesTransparency)
-            // ...shown exactly when the glass would have been; with Reduce
-            // Motion, neither shows.
             let showsSurface = !reducesMotion && (phase == .logo || phase == .settling)
             #expect(presentation.frostedGlassOpacity == (showsSurface ? 1 : 0))
-            // ...and changes nothing about when the app is covered, usable,
-            // or its window chrome hidden.
             #expect(presentation.workspaceCoverOpacity == withoutTransparency.workspaceCoverOpacity)
             #expect(presentation.workspaceOpacity == withoutTransparency.workspaceOpacity)
             #expect(presentation.isWorkspaceAvailable == withoutTransparency.isWorkspaceAvailable)

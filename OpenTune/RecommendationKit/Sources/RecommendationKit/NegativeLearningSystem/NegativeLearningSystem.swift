@@ -1,14 +1,8 @@
 import Foundation
 
-/// Learns what the user does not want. Only reliable evidence is used:
-/// repeated early skips, explicit dislikes, rejected recommendations and
-/// consistently rejected genres. Explicit exclusions always win over
-/// inferred ones, and a temporary rejection is never permanent.
 public struct NegativeLearningSystem: Sendable {
     public init() {}
 
-    /// Penalty in [0, 1] for a candidate. Zero means "no reliable
-    /// negative evidence", not "positive".
     public func penalty(
         for item: MusicItem,
         profile: UserMusicProfile,
@@ -40,8 +34,6 @@ public struct NegativeLearningSystem: Sendable {
         return AffinityMath.clamp(penalty, 0, 1)
     }
 
-    /// A candidate is excluded only for explicit exclusions or a
-    /// confident negative affinity, never for one skip.
     public func isExcluded(
         _ item: MusicItem,
         profile: UserMusicProfile,
@@ -57,9 +49,6 @@ public struct NegativeLearningSystem: Sendable {
         return candidates.contains { $0.0 <= -0.6 && $0.1 >= 0.5 }
     }
 
-    /// A rejection is temporary unless it has been observed enough times
-    /// to be confident: this is what keeps a bad session from blacklisting
-    /// a favourite.
     public func isPermanentRejection(
         _ item: MusicItem,
         profile: UserMusicProfile,

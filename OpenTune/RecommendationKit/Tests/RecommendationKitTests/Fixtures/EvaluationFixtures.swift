@@ -1,11 +1,6 @@
 import Foundation
 import RecommendationKit
 
-/// Deterministic evaluation examples used by the test suite. These are a
-/// fixed, hand-built fixture — not measurements of the live model and not
-/// benchmark numbers. Each example has one positive vector and two
-/// negatives; the positive is distinguishable by feature value alone so
-/// the expected metrics are known.
 enum EvaluationFixtures {
     static func vector(_ value: Double) -> RecommendationFeatureVector {
         RecommendationFeatureVector([(ScoringFeature.trackAffinity, value)])

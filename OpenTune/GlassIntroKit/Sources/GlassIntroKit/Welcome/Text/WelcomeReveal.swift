@@ -1,18 +1,9 @@
-//===--- WelcomeReveal.swift - GlassIntroKit --------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// The welcome's lines come into focus one after another, rising a little
-/// as they sharpen, and leave together.
 struct WelcomeReveal: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
@@ -35,16 +26,12 @@ struct WelcomeReveal: ViewModifier {
 }
 
 extension View {
-    /// Return continues from the page on screen only.
     @ViewBuilder
     func welcomeDefaultAction(_ isActive: Bool) -> some View {
-        // Preserve the button's identity throughout its reveal animation.
         keyboardShortcut(isActive ? .defaultAction : nil)
     }
 }
 
-/// Where the welcome is: a dot for each page, the current one drawn out
-/// into a short bar.
 struct WelcomePageDots: View {
     let current: Int
     let count: Int

@@ -1,8 +1,5 @@
 import Foundation
 
-// MARK: - Real-time telemetry
-
-/// A lock-free snapshot of the render callback's health.
 public struct AERealtimeTelemetry: Codable, Sendable, Hashable {
     public var renderTimeMicroseconds: Double
     public var peakRenderTimeMicroseconds: Double
@@ -11,9 +8,7 @@ public struct AERealtimeTelemetry: Codable, Sendable, Hashable {
     public var sampleRate: Double
     public var framesPerQuantum: Int
     public var activeNodeCount: Int
-    /// Fraction of the ring buffer currently filled, 0...1.
     public var ringBufferFill: Double
-    /// 0 = full quality, 1...4 = progressively shed optional processing.
     public var qualityShedLevel: Int
 
     public init(
@@ -49,9 +44,6 @@ public struct AERealtimeTelemetry: Codable, Sendable, Hashable {
     public var isWithinBudget: Bool { cpuFraction < 0.7 }
 }
 
-// MARK: - Progress
-
-/// Structured progress for long-running SDK work.
 public struct AEProgressUpdate: Codable, Sendable, Hashable, Identifiable {
     public enum Phase: String, Codable, Sendable, Hashable {
         case reading
@@ -93,9 +85,6 @@ public struct AEProgressUpdate: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-// MARK: - Diagnostics
-
-/// One privacy-safe structured log record.
 public struct AEDiagnosticEvent: Codable, Sendable, Hashable, Identifiable {
     public enum Level: String, Codable, Sendable, Hashable, CaseIterable {
         case debug
@@ -109,7 +98,6 @@ public struct AEDiagnosticEvent: Codable, Sendable, Hashable, Identifiable {
     public var level: Level
     public var subsystem: String
     public var message: String
-    /// File names and absolute paths must already be redacted by the caller.
     public var fields: [String: String]
 
     public init(
@@ -129,11 +117,6 @@ public struct AEDiagnosticEvent: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-// MARK: - Analysis summary
-
-/// Numeric analysis results shared with optimization, transitions and the UI.
-///
-/// Every field is measured; nothing is estimated when the measurement could not run.
 public struct AEAnalysisMetrics: Codable, Sendable, Hashable {
     public var integratedLUFS: Double?
     public var loudnessRangeLU: Double?
@@ -192,9 +175,6 @@ public struct AEAnalysisMetrics: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Storage report
-
-/// Byte counts per storage class, always separated into protected and evictable.
 public struct AEStorageReport: Codable, Sendable, Hashable {
     public var analysisBytes: Int64
     public var profileBytes: Int64

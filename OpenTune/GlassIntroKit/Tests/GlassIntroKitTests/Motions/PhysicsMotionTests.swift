@@ -1,20 +1,11 @@
-//===--- PhysicsMotionTests.swift - GlassIntroKit ---------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 import Testing
 @testable import GlassIntroKit
 
-/// The physics picture: where it starts from, what it offers at rest, and
-/// that its two ways in meet the pictures around them.
 @Suite struct PhysicsMotionTests {
     private let canvas = IntroCanvas(size: CGSize(width: 1200, height: 800), bodyDiameterRatio: 0.76)
     private let textTop: CGFloat = 560
@@ -33,7 +24,6 @@ import Testing
         )
     }
 
-    /// The graph, at rest, as the graph picture leaves it.
     private func restingGraph(_ context: IntroContext) -> GraphFrame {
         GraphReveal(
             canvasSize: canvas.size,
@@ -43,8 +33,6 @@ import Testing
         .frame(at: 100)
     }
 
-    /// The graph's picture at rest, drawn as the graph draws it: wires,
-    /// beads, and nodes in one piece of glass, and the nodes' symbols.
     private func graphPicture(_ graph: GraphFrame, context: IntroContext) -> IntroFrame {
         var glass = GlassFrame()
         glass.wires = graph.wires
@@ -111,7 +99,6 @@ import Testing
         let motion = fromSeed(context)
         let resting = PhysicsMotion.row(context.symbols, canvasSize: canvas.size, center: canvas.graphicCenter)
         let interaction = IntroInteraction()
-        // Where the growth ends, the nodes hang in their row.
         let released = motion.frame(at: PhysicsGrowth.duration, interaction: interaction)
         #expect(released.looseGlass.count == 3)
         for (piece, node) in zip(released.looseGlass, resting) {
@@ -119,11 +106,9 @@ import Testing
             #expect(abs(bounds.minX - node.rect.minX) < 0.01 && abs(bounds.maxY - node.rect.maxY) < 0.01)
             #expect(abs(bounds.width - node.rect.width) < 0.01 && abs(bounds.height - node.rect.height) < 0.01)
         }
-        // The release itself is invisible.
         let before = FrameRaster(motion.frame(at: PhysicsGrowth.duration - 0.0001, interaction: interaction), canvas: canvas)
         let after = FrameRaster(released, canvas: canvas)
         #expect(before.difference(from: after) < 0.0001)
-        // Mid growth the seed and the tiles share one glass.
         let middle = motion.frame(at: PhysicsGrowth.duration * 0.4, interaction: interaction)
         #expect(middle.glass.contains { $0.id == GlassSeed.pieceID })
         #expect(middle.glass.count > 1 && middle.looseGlass.isEmpty)
@@ -145,7 +130,6 @@ import Testing
         #expect(start.looseGlass.count == 3 && start.symbols.count == 3)
         let wanted = FrameRaster(graphPicture(graph, context: context), canvas: canvas)
         #expect(FrameRaster(start, canvas: canvas).difference(from: wanted) < 0.0001)
-        // The nodes keep their geometry, only their glass changes.
         for (piece, node) in zip(start.looseGlass, graph.nodes) {
             #expect(abs(piece.path.boundingRect.minX - node.rect.minX) < 0.01)
             #expect(abs(piece.path.boundingRect.width - node.rect.width) < 0.01)
@@ -162,14 +146,11 @@ import Testing
             #expect(line != nil && (line?.width ?? 0) > 100)
             let lineY = line?.center.y ?? 0
             #expect(abs(lineY - (textTop - PhysicsMotion.platformGap)) < 0.01)
-            // The nodes lie on the line, or on one another: none through it,
-            // and the lowest on it.
             let bottoms = frame.looseGlass.map(\.path.boundingRect).map(\.maxY)
             #expect(frame.looseGlass.allSatisfy { isFinite($0.path.boundingRect) })
             #expect(bottoms.allSatisfy { $0 < lineY + 3 }, "\(bottoms) on \(lineY)")
             #expect(abs((bottoms.max() ?? 0) - lineY) < 3, "\(bottoms) on \(lineY)")
             #expect(frame.particles.count < 3)
-            // Nothing moves any more.
             let later = motion.frame(at: motion.settleTime + 5, interaction: IntroInteraction())
             #expect(later.looseGlass.map(\.path.boundingRect) == frame.looseGlass.map(\.path.boundingRect))
             #expect(later.particles.isEmpty)

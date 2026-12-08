@@ -1,6 +1,5 @@
 import Foundation
 
-/// The track referenced by a cross-device playback state.
 public struct PlaybackTrack: Codable, Hashable, Sendable {
     public var id: String
     public var title: String
@@ -35,11 +34,6 @@ public enum PlaybackRepeatMode: String, Codable, Sendable, CaseIterable {
     case one
 }
 
-/// An authoritative playback snapshot written to the Realtime Database.
-///
-/// Position is written on meaningful changes and throttled progress, never per
-/// audio frame; readers extrapolate from `positionSeconds` and `updatedAt`
-/// while playing.
 public struct PlaybackSnapshot: Codable, Hashable, Sendable, Identifiable {
     public var deviceID: DeviceID
     public var deviceName: String
@@ -122,7 +116,6 @@ public struct PlaybackSnapshot: Codable, Hashable, Sendable, Identifiable {
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
     }
 
-    /// Position extrapolated to `date` without a network read every second.
     public func extrapolatedPosition(at date: Date) -> Double {
         let elapsed = max(0, date.timeIntervalSince(updatedAt))
         let raw = isPlaying ? positionSeconds + elapsed * playbackRate : positionSeconds
@@ -130,7 +123,6 @@ public struct PlaybackSnapshot: Codable, Hashable, Sendable, Identifiable {
         return min(max(0, raw), upperBound)
     }
 
-    /// A session with no update for a while is no longer shown as live.
     public func isStale(at date: Date = Date(), staleAfter: TimeInterval = 90) -> Bool {
         date.timeIntervalSince(updatedAt) > staleAfter
     }
@@ -141,7 +133,6 @@ public struct PlaybackSnapshot: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
-/// In-memory registry of the latest snapshot per device, merging by revision.
 public actor LivePlaybackRegistry {
     private var snapshots: [String: PlaybackSnapshot] = [:]
     private var ownership: [String: DeviceID] = [:]
@@ -183,7 +174,6 @@ public actor LivePlaybackRegistry {
             }
     }
 
-    /// The device currently owning playback: the newest playing device.
     public func owningDevice(at date: Date = Date(), staleAfter: TimeInterval = 90) -> DeviceID? {
         activeSnapshots(at: date, staleAfter: staleAfter).first(where: \.isPlaying)?.deviceID
     }

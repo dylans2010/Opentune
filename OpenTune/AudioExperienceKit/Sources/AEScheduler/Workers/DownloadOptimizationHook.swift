@@ -4,8 +4,6 @@ import AEIntelligence
 import AEOptimization
 import AEPersistence
 
-// MARK: - Host capabilities
-
 public protocol AEDownloadAnalyzing: Sendable {
     func analyze(url: URL, track: AETrackDescriptor) async throws(AEError) -> AEMusicalIntelligence
 }
@@ -21,8 +19,6 @@ public protocol AEDownloadStemProviding: Sendable {
 public protocol AEDownloadContainerPacking: Sendable {
     func packageContainer(for track: AETrackDescriptor, url: URL) async throws(AEError) -> URL
 }
-
-// MARK: - Report
 
 public enum AEDownloadStageName: String, Codable, Sendable, CaseIterable, Hashable {
     case validateFile
@@ -81,7 +77,6 @@ public struct AEDownloadOptimizationReport: Codable, Sendable, Hashable {
     public var trackID: String
     public var stages: [AEDownloadStageResult]
     public var state: AEOptimizationState
-    /// The download itself is never failed by optional post-processing.
     public var downloadSucceeded: Bool
     public var profileDigest: String?
     public var notes: [String]
@@ -107,12 +102,6 @@ public struct AEDownloadOptimizationReport: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Hook
-
-/// Runs the documented 12-stage pipeline after an authorized download completes.
-///
-/// Required stages can prevent the *optimization badge*, but never the download. Optional stage
-/// failures are recorded with the exact reason and the pipeline continues.
 public actor AEDownloadOptimizationHook {
     private let analyzer: (any AEDownloadAnalyzing)?
     private let optimizer: AEOptimizationEngine
@@ -162,7 +151,6 @@ public actor AEDownloadOptimizationHook {
             )
         }
 
-        // 1. Validate the downloaded file.
         let manager = FileManager.default
         guard manager.fileExists(atPath: url.path), manager.isReadableFile(atPath: url.path) else {
             stages.append(.init(name: .validateFile, outcome: .failed, isRequired: true, detail: "The downloaded file is missing or unreadable."))
@@ -175,7 +163,6 @@ public actor AEDownloadOptimizationHook {
         }
         stages.append(.init(name: .validateFile, outcome: .succeeded, isRequired: true, detail: "\(size) bytes"))
 
-        // 2. Content fingerprint.
         let digest: String
         do {
             digest = try AESHA256.fileDigest(at: url)
@@ -185,7 +172,6 @@ public actor AEDownloadOptimizationHook {
             return finish(state: .failed(reason: "Content digest failed."))
         }
 
-        // 3. Inspect the container/codec truthfully from magic bytes.
         let inspection = Self.inspectFile(url: url)
         stages.append(
             .init(
@@ -220,7 +206,6 @@ public actor AEDownloadOptimizationHook {
             isStream: false
         )
 
-        // 4. Analysis (required when automatic analysis is enabled).
         var intelligence: AEMusicalIntelligence?
         if configuration.intelligence.automaticAnalysis {
             if let analyzer {
@@ -237,8 +222,6 @@ public actor AEDownloadOptimizationHook {
             stages.append(.init(name: .analyze, outcome: .skipped, isRequired: false, detail: "Automatic analysis is disabled."))
         }
 
-        // 5. Compile and verify the profile. Optimization may proceed without analysis, but the
-        // verification gate will refuse `.optimized` when required evidence is missing.
         let resolvedPolicy = policy ?? AEOptimizationPolicy(configuration: configuration, environment: environment)
         var profile: AEOptimizationProfile?
         do {
@@ -256,7 +239,6 @@ public actor AEDownloadOptimizationHook {
             notes.append("Optimization failed without affecting the download: \(reason)")
         }
 
-        // 6. Transition metadata.
         if resolvedPolicy.requiresTransitionMetadata {
             let ready = profile?.transitionReady ?? false
             stages.append(.init(name: .transitionMetadata, outcome: ready ? .succeeded : .failed, isRequired: true, detail: ready ? "Beatgrid and cues ready" : "Transition metadata is incomplete"))
@@ -264,7 +246,6 @@ public actor AEDownloadOptimizationHook {
             stages.append(.init(name: .transitionMetadata, outcome: .skipped, isRequired: false, detail: "Transition optimization is disabled."))
         }
 
-        // 7. Lyrics (optional).
         if let lyrics {
             do {
                 try await lyrics.cacheLyrics(forTrackID: track.id)
@@ -276,7 +257,6 @@ public actor AEDownloadOptimizationHook {
             stages.append(.init(name: .lyrics, outcome: .skipped, isRequired: false))
         }
 
-        // 8. Stems (optional, only when the user enabled automatic stems).
         if configuration.studio.automaticEstimatedStems, let stems, let profile {
             do {
                 try await stems.generateStems(forTrackID: profile.trackID, url: url)
@@ -288,7 +268,6 @@ public actor AEDownloadOptimizationHook {
             stages.append(.init(name: .stems, outcome: .skipped, isRequired: false))
         }
 
-        // 9. Native container only when policy and provenance allow it.
         let shouldPack = resolvedPolicy.requiresNativeContainer
             || (configuration.quality.containerPolicy == .always && !provenance.isLossyOrigin)
         if shouldPack, let containerPacker, profile != nil {
@@ -305,14 +284,12 @@ public actor AEDownloadOptimizationHook {
             notes.append("Source is lossy; no lossless container was created automatically.")
         }
 
-        // 10. Verify artifacts.
         if let profile, !profile.profileDigest.isEmpty, profile.verification.passedRequired {
             stages.append(.init(name: .verifyArtifacts, outcome: .succeeded, isRequired: true, detail: profile.verification.summary))
         } else {
             stages.append(.init(name: .verifyArtifacts, outcome: .failed, isRequired: true, detail: profile?.verification.summary ?? "No profile"))
         }
 
-        // 11. Commit atomically to the catalog.
         if let catalog, let profile {
             do {
                 let profileData = try JSONEncoder().encode(profile)
@@ -335,7 +312,6 @@ public actor AEDownloadOptimizationHook {
             stages.append(.init(name: .commit, outcome: .skipped, isRequired: false, detail: "No catalog attached"))
         }
 
-        // 12. The badge is earned only when every required stage actually ran and passed.
         let requiredFailures = stages.filter { $0.isRequired && $0.outcome != .succeeded }
         let finalState: AEOptimizationState
         if let profile, requiredFailures.isEmpty, profile.verification.passedRequired {
@@ -359,8 +335,6 @@ public actor AEDownloadOptimizationHook {
         )
         return finish(state: finalState, digest: profile?.profileDigest)
     }
-
-    // MARK: Inspection
 
     private struct FileInspection {
         var container: String

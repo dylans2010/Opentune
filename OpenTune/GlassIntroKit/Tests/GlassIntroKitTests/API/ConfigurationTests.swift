@@ -1,13 +1,6 @@
-//===--- ConfigurationTests.swift - GlassIntroKit ---------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import Foundation
 import SwiftUI
@@ -26,7 +19,6 @@ import Testing
         #expect(own.finale == ["Have a", "good trip"])
         let none = GlassIntro(appName: "Orbit", pages: [], finale: [])
         #expect(none.finale.isEmpty)
-        // Without words, the ending goes straight to the mark in colour.
         let reveal = FinaleReveal(canvasSize: CGSize(width: 1200, height: 800), lines: none.finale)
         #expect(reveal.wordStarts.isEmpty && reveal.blackStart < 0.5)
     }

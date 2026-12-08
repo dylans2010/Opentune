@@ -2,8 +2,6 @@ import Foundation
 import Testing
 @testable import OpenTuneCore
 
-// MARK: - Helpers
-
 private func radioMakeStation(_ id: String, name: String? = nil) throws -> RadioStation {
     let url = try #require(URL(string: "https://example.com/stream/\(id)"))
     return RadioStation(id: id, name: name ?? "Station \(id)", streamURL: url)
@@ -15,8 +13,6 @@ private func radioMakeTemporaryDirectory() throws -> URL {
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url
 }
-
-// MARK: - Decoding
 
 @Test func radioStationsDecodeMixedTypesAndDropInvalidEntries() throws {
     let json = """
@@ -121,8 +117,6 @@ private func radioMakeTemporaryDirectory() throws -> URL {
     #expect(facets[1].count == 90)
 }
 
-// MARK: - Filter
-
 @Test func radioFilterBuildsExpectedQueryItems() throws {
     let filter = RadioFilter(
         search: " Jazz FM ",
@@ -159,8 +153,6 @@ private func radioMakeTemporaryDirectory() throws -> URL {
     #expect(RadioCacheKey.search(first) != RadioCacheKey.search(RadioFilter(limit: 21, offset: 10)))
 }
 
-// MARK: - Stream probe validation
-
 @Test func radioStreamContentTypeValidation() {
     #expect(RadioStreamContentType.isValid("audio/mpeg"))
     #expect(RadioStreamContentType.isValid("audio/aacp; charset=utf-8"))
@@ -173,8 +165,6 @@ private func radioMakeTemporaryDirectory() throws -> URL {
     #expect(!RadioStreamContentType.isValid(nil))
     #expect(!RadioStreamContentType.isValid(""))
 }
-
-// MARK: - Cache
 
 @Test func radioCacheHonoursTTLAndPersists() async throws {
     let directory = try radioMakeTemporaryDirectory()
@@ -194,7 +184,6 @@ private func radioMakeTemporaryDirectory() throws -> URL {
     #expect(staleFreshOnly == nil)
     #expect(staleAllowed?.map(\.id) == ["cache"])
 
-    // A new instance reads the JSON written by the first one.
     let reloaded = RadioCache(directory: directory)
     let persisted = await reloaded.load([RadioStation].self, key: "fresh", allowStale: false, now: now.addingTimeInterval(10))
     #expect(persisted?.map(\.id) == ["cache"])
@@ -222,8 +211,6 @@ private func radioMakeTemporaryDirectory() throws -> URL {
     #expect(metrics.displayName == "Radio")
     #expect(metrics.diskEntries == 0)
 }
-
-// MARK: - Favourites and recents
 
 @Test func radioFavoritesToggleAndPersist() async throws {
     let directory = try radioMakeTemporaryDirectory()

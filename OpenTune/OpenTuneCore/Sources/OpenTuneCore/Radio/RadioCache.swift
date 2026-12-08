@@ -1,7 +1,5 @@
 import Foundation
 
-/// Small JSON-on-disk cache owned by RadioService. Entries carry their own TTL
-/// so station lists (minutes) and facets (a day) can share one directory.
 actor RadioCache {
     struct Record<Value: Codable & Sendable>: Codable, Sendable {
         var storedAt: Date
@@ -31,8 +29,6 @@ actor RadioCache {
 
     var memoryCount: Int { memory.count }
 
-    /// Returns a cached value. Fresh entries are always returned; stale entries
-    /// only when allowStale is true (offline fallback).
     func load<Value: Codable & Sendable>(
         _ type: Value.Type = Value.self,
         key: String,

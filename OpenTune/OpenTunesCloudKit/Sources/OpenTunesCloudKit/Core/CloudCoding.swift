@@ -1,7 +1,6 @@
 import CryptoKit
 import Foundation
 
-/// Shared JSON coding and integrity helpers.
 public enum CloudCoding {
     public static func makeEncoder(sortedKeys: Bool = false) -> JSONEncoder {
         let encoder = JSONEncoder()
@@ -35,7 +34,6 @@ public enum CloudCoding {
     }
 }
 
-/// SHA-256 integrity digests for snapshots, documents and archives.
 public enum CloudDigest {
     public static func sha256Hex(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
@@ -46,7 +44,6 @@ public enum CloudDigest {
     }
 }
 
-/// zlib compression for larger account artifacts.
 public enum CloudCompression {
     public static func compress(_ data: Data) throws -> Data {
         do {
@@ -65,14 +62,12 @@ public enum CloudCompression {
     }
 }
 
-/// Stable, sortable identifiers for events and operations.
 public enum CloudUUID {
     public static func string() -> String {
         UUID().uuidString.lowercased()
     }
 }
 
-/// ISO-8601 string used for audit and diagnostic surfaces.
 public enum CloudDateFormatting {
     public static func iso8601(_ date: Date) -> String {
         let formatter = ISO8601DateFormatter()

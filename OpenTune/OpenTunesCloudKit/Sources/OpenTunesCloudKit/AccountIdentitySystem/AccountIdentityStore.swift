@@ -1,11 +1,5 @@
 import Foundation
 
-/// Persists account identities and the active account.
-///
-/// Identities are stored in Application Support (not a cache): resolving the
-/// permanent `OpenTunesUserID` is required before any account-scoped data can
-/// be read after a relaunch. The active-account marker lives in the Keychain so
-/// a local cache copied between accounts can never be silently adopted.
 public actor AccountIdentityStore {
     private static let activeAccountKeychainKey = "account.activeOpenTunesUserID"
     private static let identitiesFileName = "identities.json"
@@ -41,8 +35,6 @@ public actor AccountIdentityStore {
         return identity(for: id)
     }
 
-    /// Stores an identity and marks it active. The same account always keeps
-    /// its `OpenTunesUserID`; a newer profile only refreshes contact fields.
     public func store(_ identity: AccountIdentity, makeActive: Bool = true) throws {
         var document = load()
         if let existing = document[identity.openTunesUserID.rawValue] {
@@ -66,8 +58,6 @@ public actor AccountIdentityStore {
         }
     }
 
-    /// Signs an account out locally and deletes its cached synchronization
-    /// state. Cloud data is untouched.
     public func removeLocalAccount(_ accountID: OpenTunesUserID) throws {
         var document = load()
         document.removeValue(forKey: accountID.rawValue)

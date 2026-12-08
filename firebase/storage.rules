@@ -26,7 +26,6 @@ service firebase.storage {
         && request.resource.size <= maxBytes;
     }
 
-    // User profile avatars (owner write, image/* only, <= 5 MB)
     match /avatars/{userID}/{fileName} {
       allow read: if isSignedIn();
       allow create, update: if isSignedIn()
@@ -36,7 +35,6 @@ service firebase.storage {
         && request.auth.uid == userID;
     }
 
-    // Shared playlist artwork (authenticated non-anonymous write, image/* only, <= 8 MB)
     match /playlistArtwork/{playlistID}/{fileName} {
       allow read: if isSignedIn();
       allow create, update: if isNonAnonymous()
@@ -44,7 +42,6 @@ service firebase.storage {
       allow delete: if isNonAnonymous();
     }
 
-    // Room artwork (authenticated non-anonymous write, image/* only, <= 8 MB)
     match /roomArtwork/{roomID}/{fileName} {
       allow read: if isSignedIn();
       allow create, update: if isNonAnonymous()
@@ -52,7 +49,6 @@ service firebase.storage {
       allow delete: if isNonAnonymous();
     }
 
-    // Conversation image attachments (authenticated non-anonymous write, image/* only, <= 10 MB)
     match /conversationAttachments/{conversationID}/{messageID}/{fileName} {
       allow read: if isSignedIn();
       allow create, update: if isNonAnonymous()
@@ -60,7 +56,6 @@ service firebase.storage {
       allow delete: if isNonAnonymous();
     }
 
-    // Deny all other paths by default
     match /{allPaths=**} {
       allow read, write: if false;
     }

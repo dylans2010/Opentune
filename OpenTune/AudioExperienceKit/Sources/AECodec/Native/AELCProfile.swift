@@ -1,13 +1,9 @@
 import Foundation
 import AEFoundation
 
-/// Encoder effort and compression profile for AELC v1.
 public enum AELCProfile: Int32, Codable, Sendable, CaseIterable, Hashable {
-    /// Small blocks, fast decode. Suitable for live playback on constrained hardware.
     case fast = 0
-    /// 4096-sample blocks, LPC up to order 32. The general-purpose default.
     case balanced = 1
-    /// 8192-sample blocks plus the integer NLMS second stage and the rANS entropy backend.
     case archival = 2
 
     public var displayName: String {
@@ -21,7 +17,6 @@ public enum AELCProfile: Int32, Codable, Sendable, CaseIterable, Hashable {
     public var usesAdaptiveEntropyCoder: Bool { self == .archival }
 }
 
-/// Metadata reported by the AELC stream header.
 public struct AELCStreamInfo: Codable, Sendable, Hashable {
     public var channelCount: Int
     public var bitDepth: Int
@@ -46,7 +41,6 @@ public struct AELCStreamInfo: Codable, Sendable, Hashable {
     }
 }
 
-/// A complete encoded AELC bitstream.
 public struct AELCEncodedStream: Sendable {
     public var data: Data
     public var info: AELCStreamInfo
@@ -58,8 +52,6 @@ public struct AELCEncodedStream: Sendable {
 
     public var byteCount: Int { data.count }
 }
-
-// MARK: - Status mapping
 
 enum AELCStatus {
     static func throwIfNeeded(_ code: Int32, operation: String) throws(AEError) {
@@ -82,10 +74,6 @@ enum AELCStatus {
     }
 }
 
-// MARK: - Plane binding
-
-/// A single contiguous channel-major sample buffer used to hand stable per-channel pointers to the
-/// C codec without any pointer escaping or exclusive-access conflicts.
 struct AEPlanarBuffer {
     var samples: [Int32]
     let channelCount: Int

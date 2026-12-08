@@ -12,8 +12,6 @@
 #endif
 
 namespace {
-
-// ISO 226:2023 reference frequencies and their table values.
 constexpr int kTableCount = 29;
 constexpr double kFrequencies[kTableCount] = {
     20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500,
@@ -107,7 +105,7 @@ struct ProtectionState {
     }
 };
 
-} // namespace
+}
 
 double ae_iso226_spl_db(double frequency_hz, double phon_level) {
     if (!(frequency_hz > 0.0) || !std::isfinite(frequency_hz)) { return NAN; }
@@ -134,8 +132,6 @@ int ae_iso226_design_gains(
     }
     return count;
 }
-
-// ── Crossfeed ───────────────────────────────────────────────────────────────
 
 struct ae_crossfeed {
     CrossfeedState state;
@@ -216,8 +212,6 @@ void ae_crossfeed_process(
         right_out[frame] = r + bleedR * state.amount * 0.5;
     }
 }
-
-// ── Bass enhancer ───────────────────────────────────────────────────────────
 
 struct ae_bass_enhancer {
     BassState state;
@@ -304,8 +298,6 @@ void ae_bass_enhancer_process(
         offset += count;
     }
 }
-
-// ── Speaker protection ─────────────────────────────────────────────────────
 
 struct ae_speaker_protection {
     ProtectionState state;

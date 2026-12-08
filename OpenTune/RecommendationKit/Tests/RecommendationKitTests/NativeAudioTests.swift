@@ -3,14 +3,8 @@ import Testing
 @testable import RecommendationKit
 import RecommendationNative
 
-// Native execution verification (§74) and the audio-intelligence seam:
-// the C kernel must produce mathematically established values for known
-// signals, the cache contract must actually hit, and the catalog's
-// optional PCM seam must default to "unavailable", never to a guess.
-
 @Suite("Native and audio-intelligence verification")
 struct NativeAudioTests {
-    /// A deterministic full-scale sine at 440 Hz, 44.1 kHz, three seconds.
     private static func sine(
         frequency: Double = 440,
         sampleRate: Double = 44_100,
@@ -31,12 +25,8 @@ struct NativeAudioTests {
         let features = AudioIntelligenceEngine.analyse(samples: samples, sampleRate: 44_100)
         guard let features else { Issue.record("analysis returned nil"); return }
         #expect(features.analyzed_frames > 0)
-        // RMS of a full-scale sine is 1/sqrt(2) within the frame window.
         #expect(features.rms > 0.68 && features.rms < 0.73)
-        // The centroid of a pure tone sits at the tone frequency, within
-        // the documented DFT resolution.
         #expect(features.spectral_centroid_hz > 380 && features.spectral_centroid_hz < 520)
-        // Analysis is deterministic: the same input yields the same output.
         let again = AudioIntelligenceEngine.analyse(samples: samples, sampleRate: 44_100)
         #expect(again?.rms == features.rms)
         #expect(again?.spectral_flux == features.spectral_flux)
@@ -49,7 +39,6 @@ struct NativeAudioTests {
         guard let features else { Issue.record("analysis returned nil"); return }
         #expect(features.rms == 0)
         #expect(features.spectral_flux == 0)
-        // Zero tempo means "not estimable", which the struct documents.
         #expect(features.tempo_bpm == 0)
     }
 
@@ -61,8 +50,6 @@ struct NativeAudioTests {
             for: "track-1", version: "v1", samples: samples, sampleRate: 44_100
         )
         #expect(first != nil)
-        // Before the fix, the versioned lookup never matched the stored
-        // key and every read was a miss.
         let cachedByVersion = await engine.cachedFeatures(for: "track-1", version: "v1")
         #expect(cachedByVersion?.rms == first?.rms)
         let cachedAny = await engine.anyCachedFeatures(for: "track-1")
@@ -70,7 +57,6 @@ struct NativeAudioTests {
         let missing = await engine.anyCachedFeatures(for: "track-2")
         #expect(missing == nil)
         let analyzed = await engine.analyzedCount
-        // One analysis only: the second read must not re-analyse.
         _ = await engine.features(
             for: "track-1", version: "v1", samples: samples, sampleRate: 44_100
         )
@@ -94,7 +80,6 @@ struct NativeAudioTests {
             rk_l2_normalize($0.baseAddress, $0.count)
         }
         #expect(status != 0)
-        // The buffer must be left untouched by a rejected step.
         #expect(values[1...3].allSatisfy { $0 == 1 })
         let similarity = [1, 0, 0].withUnsafeBufferPointer { left in
             [0, 1, 0].withUnsafeBufferPointer { right in

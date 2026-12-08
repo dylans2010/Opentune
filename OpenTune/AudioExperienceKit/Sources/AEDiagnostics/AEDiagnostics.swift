@@ -1,10 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// The diagnostics façade consumed by the host app and the CLI.
-///
-/// Memory is bounded: events and telemetry snapshots are capped, and the oldest entries are
-/// dropped first. All methods are safe to call from any task; the actor serializes mutation.
 public actor AEDiagnosticsCenter {
     private var events: [AEDiagnosticEvent] = []
     private let eventCapacity: Int
@@ -15,8 +11,6 @@ public actor AEDiagnosticsCenter {
         self.eventCapacity = max(1, eventCapacity)
         drainer = AELockFreeTelemetryDrainer(capacity: snapshotCapacity)
     }
-
-    // MARK: Events
 
     public func record(_ event: AEDiagnosticEvent) {
         events.append(event)
@@ -41,15 +35,12 @@ public actor AEDiagnosticsCenter {
         )
     }
 
-    /// Most recent events, oldest first. `limit` is clamped to what is retained.
     public func recentEvents(limit: Int = 100) -> [AEDiagnosticEvent] {
         guard limit > 0 else { return [] }
         return Array(events.suffix(min(limit, events.count)))
     }
 
     public func eventCount() -> Int { events.count }
-
-    // MARK: Telemetry
 
     @discardableResult
     public func record(snapshot: AERealtimeTelemetry) -> AETelemetryDrain {
@@ -58,7 +49,6 @@ public actor AEDiagnosticsCenter {
         return drain
     }
 
-    /// Reads the runtime's atomic counters without appending a snapshot.
     @discardableResult
     public func drainTelemetry() -> AETelemetryDrain {
         let drain = drainer.drain()
@@ -74,9 +64,6 @@ public actor AEDiagnosticsCenter {
         drainer.histogram()
     }
 
-    // MARK: Export
-
-    /// Writes a privacy-safe directory bundle. The destination must not exist.
     public func export(
         to directory: URL,
         capabilities: AECapabilityMatrix = AECapabilityMatrix(),
@@ -97,8 +84,6 @@ public actor AEDiagnosticsCenter {
             redaction: redaction
         )
     }
-
-    // MARK: Lifecycle
 
     public func reset() {
         events.removeAll(keepingCapacity: true)

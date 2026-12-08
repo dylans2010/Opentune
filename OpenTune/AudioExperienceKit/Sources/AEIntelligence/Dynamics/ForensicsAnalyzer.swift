@@ -1,7 +1,5 @@
 import Foundation
 
-/// Mastering forensics: clipping, inter-sample peaks, DC offset, correlation and a clearly labelled
-/// high-frequency shelf heuristic.
 public struct ForensicsAnalyzer: Sendable {
     public var clippingThreshold: Float
     public var minimumClippingRun: Int
@@ -35,7 +33,6 @@ public struct ForensicsAnalyzer: Sendable {
 
         let dcOffset = totalSamples > 0 ? dcSum / Double(totalSamples) : 0
 
-        // Inter-sample peak density: oversampled samples above full scale per second.
         var ispCount = 0
         if let first = channels.first, sampleRate > 0 {
             let limit = min(first.count, Int(sampleRate * 30))
@@ -46,7 +43,6 @@ public struct ForensicsAnalyzer: Sendable {
             ispCount = seconds > 0 ? Int(Double(ispCount) / seconds) : 0
         }
 
-        // Stereo correlation and histogram.
         var correlationMean: Double?
         var histogram: [Int] = []
         if channels.count >= 2 {
@@ -94,8 +90,6 @@ public struct ForensicsAnalyzer: Sendable {
         )
     }
 
-    /// A spectral heuristic only: finds an unusually sharp high-frequency cutoff. It never asserts
-    /// that a file is lossy, and it is suppressed when the source simply lacks high-frequency content.
     public func shelfHeuristic(spectrogram: AESpectrogram) -> AELossyShelfHeuristic? {
         guard spectrogram.frameCount > 1 else { return nil }
         let stride = max(1, spectrogram.frameCount / 50)
@@ -119,7 +113,6 @@ public struct ForensicsAnalyzer: Sendable {
         let reference = average[lowBin..<highBin].max() ?? 0
         guard reference > 0 else { return nil }
 
-        // Highest bin above 1 % of the in-band maximum.
         var highest = lowBin
         for bin in lowBin..<highBin where average[bin] > reference * 0.01 {
             highest = bin
@@ -127,7 +120,6 @@ public struct ForensicsAnalyzer: Sendable {
         let cutoff = Double(highest) * binWidth
         let nyquist = spectrogram.sampleRate / 2
 
-        // Only flag a cutoff that is sharp and well below typical lossless bandwidth.
         guard cutoff < 20_000, cutoff < nyquist * 0.92 else { return nil }
         let below = average[max(lowBin, highest - 8)]
         let drop = below > 0 ? 20 * log10(max(1e-9, below) / max(1e-9, average[highest])) : 0

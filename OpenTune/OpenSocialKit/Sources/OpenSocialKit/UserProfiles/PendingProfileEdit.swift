@@ -1,11 +1,5 @@
 import Foundation
 
-/// A profile edit the user made that the backend has not accepted yet.
-///
-/// While an edit is pending its fields win over the server document: the value
-/// the user typed is persisted locally and stays on screen, and the edit is
-/// replayed until Firestore accepts it. It is additive (every field optional) so
-/// an older stored edit keeps decoding.
 public struct PendingProfileEdit: Codable, Sendable, Hashable {
     public var uid: String
     public var displayName: String?
@@ -13,7 +7,6 @@ public struct PendingProfileEdit: Codable, Sendable, Hashable {
     public var username: String?
     public var favoriteGenres: [String]?
     public var avatarURL: URL?
-    /// The edit also has to create `users/{uid}` (the profile did not exist yet).
     public var isCreate: Bool
     public var attempts: Int
     public var lastAttemptAt: Date?

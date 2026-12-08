@@ -1,8 +1,5 @@
 import Foundation
 
-/// A weighted relationship between two music entities. Edges are added
-/// from real catalog relations and real user behaviour; nothing is
-/// inferred from unrelated data.
 public struct MusicRelationshipEdge: Hashable, Sendable {
     public enum Kind: String, Hashable, Sendable, CaseIterable {
         case artistCatalogRelation
@@ -36,9 +33,6 @@ public struct MusicRelationshipEdge: Hashable, Sendable {
     }
 }
 
-/// The relationship graph used for related-entity retrieval, discovery
-/// and explanations. Bounded: the strongest edges survive pruning, so the
-/// graph cannot grow without limit.
 public actor MusicRelationshipGraph {
     private var edges: [String: MusicRelationshipEdge] = [:]
     private var lastTrackBySession: [UUID: String] = [:]
@@ -52,8 +46,6 @@ public actor MusicRelationshipGraph {
         "\(kind.rawValue)|\(source)|\(target)"
     }
 
-    /// Records (or strengthens) one relationship. Weights stay in [0, 1]
-    /// via an exponential moving average.
     public func relate(
         _ source: String,
         to target: String,
@@ -110,12 +102,6 @@ public actor MusicRelationshipGraph {
         lastTrackBySession.removeAll()
     }
 
-    /// Builds real edges from one listening event: track→artist,
-    /// artist→album and track→genre relations, plus a co-occurrence
-    /// edge with the previous track of the same playback session.
-    /// Passive events add the same catalog relations but no
-    /// co-occurrence, so a queue playing alone does not manufacture
-    /// relationships between unrelated tracks.
     public func observe(_ event: ListeningEvent) {
         guard event.item.isTrack else { return }
         let item = event.item
@@ -141,9 +127,6 @@ public actor MusicRelationshipGraph {
         relate(previous, to: item.id, kind: .userCoOccurrence, weight: 0.2, at: event.occurredAt)
     }
 
-    /// Builds catalog edges from real catalog metadata: album→artist,
-    /// artist→genre and track→album. Items without a value contribute
-    /// nothing rather than a guessed relation.
     public func observeCatalog(_ items: [MusicItem], at date: Date = Date()) {
         for item in items {
             if !item.albumKey.isEmpty, !item.artistKey.isEmpty {
@@ -158,9 +141,6 @@ public actor MusicRelationshipGraph {
         }
     }
 
-    /// Removes edges that involve an entity (used when the user forgets an
-    /// artist, album or genre). Entity keys are compared by exact
-    /// component, so forgetting `name:a` never removes `name:ac`.
     public func forget(_ entityKey: String) {
         guard !entityKey.isEmpty else { return }
         edges = edges.filter { edge in

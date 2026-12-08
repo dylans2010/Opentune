@@ -158,9 +158,6 @@ struct PlaybackSettingsView: View {
 
     private var transitionSummary: String {
         let profile = player.transitionProfile
-        // Automatic is now the default: without this the summary reads "Gapless"
-        // for the standard automatic profile (no stored crossfade length) and
-        // never shows that automatic transitions are active.
         if profile.automatic {
             if profile.crossfades {
                 return String(format: String(localized: "Automatic · %.1f s crossfade"), profile.crossfadeDuration)

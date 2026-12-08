@@ -1,44 +1,6 @@
 import Foundation
 
-/// End-to-end export facade: assembles a backup manifest from a filled
-/// settings snapshot + a `LibraryStore` and drives `BackupArchiveWriter`.
-///
-/// The UI never builds a manifest by hand: the adapter hands this facade
-/// the snapshot it collected (converted to the Core shape), the verbatim
-/// `LibraryStore.exportBackup()` document, and the target store, and gets
-/// back a finished `OpenTune-Backup-YYYY-MM-DD-HHmm.zip`.
-///
-/// What it collects, in order:
-/// - playlists from `store.snapshot()`, with their folders, mapped to
-///   `BackupPlaylist` values (songs mapped to `BackupSong`, with a dedup
-///   identity for every local track whose `Imported/` file still exists);
-/// - playlist artwork from `PlaylistArtwork/` (`artwork/<playlistId>.<ext>`,
-///   real file extension — the writer stores media uncompressed);
-/// - when `includeAudio` is on, `Imported/` audio files for every local
-///   track referenced by a playlist, a like, or the imported-tracks list
-///   (`audio/<videoId>.<ext>`). Downloaded streamed audio is NEVER bundled
-///   — it re-downloads by `videoId` on import, so streamed tracks never
-///   appear in `manifest.audio`.
-///
-/// A local track whose `Imported/` file is gone cannot be restored on
-/// another device and has no identity for `BackupManifest.validated()`, so
-/// it is left out of the manifest playlists (it still rides along in
-/// `library.json`, where the importer reports it unrestorable) and its title
-/// is recorded in `Report.skippedLocalTracks`. The export never fails the
-/// whole backup for one missing file.
-///
-/// Synchronous by design — `BackupArchiveWriter` is synchronous, and the
-/// manifest assembly is cheap file measurement, not I/O streaming. Call it
-/// off the main thread (the app adapter runs it in a detached task) and
-/// report progress around it: progress is phased (`collecting` → `writing`,
-/// fractions 0...1 overall) and `shouldCancel` is checked between phases
-/// and between playlists. Once the writer starts, the write runs to
-/// completion — cancellation is honoured before it, not mid-archive.
 public enum BackupExporter {
-
-    /// Export options. `appVersion` and `sourceDevice` are stamped into the
-    /// manifest; Core is Foundation-only, so the app layer supplies them
-    /// (bundle version, `UIDevice` model/OS).
     public struct Options: Sendable {
         public var includeAudio: Bool
         public var appVersion: String
@@ -60,13 +22,9 @@ public enum BackupExporter {
         case writing
     }
 
-    /// Phased export progress. `fraction` is overall progress, 0...1:
-    /// collecting covers 0...0.5, writing 0.5...1.
     public struct Progress: Sendable, Equatable {
         public var phase: Phase
-        /// Overall progress, 0...1.
         public var fraction: Double
-        /// The playlist or file currently being handled, if any.
         public var currentItem: String?
 
         public init(phase: Phase, fraction: Double, currentItem: String? = nil) {
@@ -76,16 +34,11 @@ public enum BackupExporter {
         }
     }
 
-    /// What an export produced.
     public struct Report: Sendable {
-        /// The finished archive (exactly the caller-provided destination).
         public var archiveURL: URL
         public var playlistCount: Int
         public var audioFileCount: Int
-        /// Titles of local tracks left out of the manifest because their
-        /// `Imported/` file is gone (still present in `library.json`).
         public var skippedLocalTracks: [String]
-        /// Non-fatal notes (e.g. playlist artwork whose file is gone).
         public var warnings: [String]
 
         public init(
@@ -117,10 +70,6 @@ public enum BackupExporter {
         }
     }
 
-    /// Exports a backup to `destination` (the full file URL, whose last
-    /// path component should be `BackupArchiveWriter.fileName()`).
-    /// The destination directory is created if needed; the destination file
-    /// itself must not already exist (the writer refuses to overwrite).
     @discardableResult
     public static func export(
         settings: BackupSettingsSnapshot,
@@ -144,9 +93,6 @@ public enum BackupExporter {
             snapshot.folders.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
         )
 
-        // Local-track audio table: every local track the library references
-        // (playlists, liked, imported tracks), keyed by videoId, with its
-        // `Imported/` file when the file still exists.
         struct LocalAudio {
             var song: Song
             var fileURL: URL
@@ -166,8 +112,6 @@ public enum BackupExporter {
             localAudioByVideoId[song.videoId] = LocalAudio(song: song, fileURL: fileURL, byteSize: size)
         }
 
-        // Playlists: songs mapped with dedup identities; a local track with
-        // no file is left out (recorded, never fatal to the export).
         var skippedLocalTracks: [String] = []
         var warnings: [String] = []
         var backupPlaylists: [BackupPlaylist] = []
@@ -182,11 +126,6 @@ public enum BackupExporter {
             ))
             var songs: [BackupSong] = []
             for song in playlist.songs {
-                // Local by either test: Core `Song.isLocalTrack` (a file
-                // name) or the `local-` videoId prefix (`BackupSong`'s own
-                // test). A local track with no file is left out (recorded,
-                // never fatal) — without an identity `validated()` would
-                // reject the whole manifest.
                 if song.isLocalTrack || song.videoId.hasPrefix("local-") {
                     guard let audio = localAudioByVideoId[song.videoId] else {
                         skippedLocalTracks.append(song.title)
@@ -203,8 +142,6 @@ public enum BackupExporter {
             var artworkEntry: String?
             var artworkByteSize: Int64?
             if let customPath = playlist.customArtworkPath {
-                // Stored as a bare file name; take the last component so a
-                // stray directory prefix can never escape PlaylistArtwork/.
                 let fileName = URL(fileURLWithPath: customPath).lastPathComponent
                 let fileURL = artworkDir.appendingPathComponent(fileName)
                 if let size = fileSize(of: fileURL) {
@@ -231,8 +168,6 @@ public enum BackupExporter {
             ))
         }
 
-        // Audio entries: `Imported/` files only, and only when requested.
-        // Streamed tracks never appear here — their audio re-downloads.
         var audioEntries: [BackupAudioEntry] = []
         var audioFiles: [BackupArchiveWriter.AudioFile] = []
         if options.includeAudio {
@@ -292,9 +227,6 @@ public enum BackupExporter {
         )
     }
 
-    // MARK: - Helpers
-
-    /// Size of a regular file, or `nil` when it is missing / not a file.
     private static func fileSize(of fileURL: URL) -> Int64? {
         guard let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
               values.isRegularFile == true,
@@ -303,8 +235,6 @@ public enum BackupExporter {
         return Int64(size)
     }
 
-    /// Plain-language message for a writer failure (the writer's error type
-    /// carries no `LocalizedError` conformance, so the facade translates).
     private static func plainMessage(for error: BackupArchiveWriter.BackupArchiveError) -> String {
         switch error {
         case .invalidManifest(let reason):

@@ -1,13 +1,6 @@
 import Foundation
 import AEFoundation
 
-// MARK: - Writer
-
-/// Builds an `AEBF v1` container.
-///
-/// The writer is a value type: callers configure it, then call `encoded()` for an in-memory file or
-/// `write(to:)` for an atomic on-disk commit. Every section is emitted through the shared framing so
-/// the CRC, padding and alignment rules cannot drift between writer and reader.
 public struct AEContainerWriter: Sendable {
     public var layoutProfile: AELayoutProfile
     public var provenance: AESourceProvenance?
@@ -23,9 +16,7 @@ public struct AEContainerWriter: Sendable {
     public var translations: [String: [AETimedLyricLine]]
     public var artwork: AEArtworkDescriptor?
     public var metadata: [String: AEMetadataValue]
-    /// Adds an MRKL chunk and verifies the tree before writing.
     public var includesMerkleIntegrity: Bool
-    /// Adds an RSFE chunk protecting the entire file prefix before the footer.
     public var fecParityShardCount: Int
 
     private var packets: [AEAudioPacket] = []
@@ -79,8 +70,6 @@ public struct AEContainerWriter: Sendable {
     public mutating func addPackets(_ newPackets: [AEAudioPacket]) throws(AEError) {
         for packet in newPackets { try addPacket(packet) }
     }
-
-    // MARK: Encoding
 
     public func encoded() throws(AEError) -> Data {
         try validate()
@@ -149,7 +138,6 @@ public struct AEContainerWriter: Sendable {
             merkleChunk = PendingChunk(fourCC: AEFourCC.mrkl, payload: try AEMerkleChunkVerifier.encode(tree))
         }
 
-        // Place SEEK first with a correctly sized placeholder so offsets are stable.
         let seekEntriesCount = packets.count
         let provisionalIndexCount = pending.count + 1 + (merkleChunk == nil ? 0 : 1)
         let seekPayloadSize = 4 + provisionalIndexCount * 24 + 4 + seekEntriesCount * 28
@@ -169,7 +157,6 @@ public struct AEContainerWriter: Sendable {
             pending.append(seek)
         }
 
-        // Absolute offsets for every chunk.
         var startOffsets: [Int] = []
         var running = AESuperblockHeader.byteCount
         for chunk in pending {
@@ -184,7 +171,6 @@ public struct AEContainerWriter: Sendable {
         let mdatStart = startOffsets[mdatIndex]
         let mdatPayloadStart = mdatStart + AEChunkHeader.headerByteCount
 
-        // Packet byte offsets for the seek table.
         var seekEntries: [AESeekEntry] = []
         seekEntries.reserveCapacity(packets.count)
         var packetOffset = mdatPayloadStart + 4
@@ -207,7 +193,6 @@ public struct AEContainerWriter: Sendable {
             packetOffset += 18 + packet.data.count
         }
 
-        // The index excludes SEEK itself, and later RSFE/FOOT chunks.
         var chunkIndex: [AEChunkIndexEntry] = []
         chunkIndex.reserveCapacity(pending.count - 1)
         for (index, chunk) in pending.enumerated() where chunk.fourCC != AEFourCC.seek {
@@ -255,7 +240,6 @@ public struct AEContainerWriter: Sendable {
             file.append(try rsfe.serialized(sequenceID: UInt32(pending.count), at: file.count))
         }
 
-        // Footer digest covers every byte before the FOOT chunk.
         let digest = AESHA256.digest(file)
         let footPayloadLength = 48
         let footTotal = AEChunkFraming.totalLength(payloadLength: footPayloadLength)
@@ -273,7 +257,6 @@ public struct AEContainerWriter: Sendable {
         return file
     }
 
-    /// Atomically writes the container: temp file, fsync, rename.
     public func write(to url: URL, overwrite: Bool = false) throws(AEError) {
         let data = try encoded()
         let directory = url.deletingLastPathComponent()
@@ -314,8 +297,6 @@ public struct AEContainerWriter: Sendable {
             }
         }
     }
-
-    // MARK: Validation and metadata
 
     private func validate() throws(AEError) {
         guard streams.count <= AELimits.maximumStreamCount else { throw .limit("Too many streams.") }
@@ -404,8 +385,6 @@ public struct AEContainerWriter: Sendable {
         )
     }
 }
-
-// MARK: - Pending chunk
 
 struct PendingChunk: Sendable {
     var fourCC: String

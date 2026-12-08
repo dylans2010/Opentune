@@ -17,6 +17,7 @@ final class EngineEffectsChain {
     private var bypassed = false
     private var trackGainDb: Float = 0
     private var audioLevel: AudioLevel = .low
+    private var voicing: AudioOutputVoicing = .generic
     private var loadedSpace: ReverbSpace?
 
     var supportsStage: Bool { stage != nil }
@@ -86,9 +87,10 @@ final class EngineEffectsChain {
         refresh()
     }
 
-    func setAudioLevel(_ level: AudioLevel) {
-        guard audioLevel != level else { return }
+    func setAudioLevel(_ level: AudioLevel, voicing: AudioOutputVoicing) {
+        guard audioLevel != level || self.voicing != voicing else { return }
         audioLevel = level
+        self.voicing = voicing
         refresh()
     }
 
@@ -136,9 +138,6 @@ final class EngineEffectsChain {
         if profile.clippingProtection || levelBoost, boosts {
             set(limiter, kLimiterParam_AttackTime, levelBoost ? 0.001 : 0.002)
             set(limiter, kLimiterParam_DecayTime, 0.02)
-            // When the Stage kernel applies the level gain itself, the limiter runs at
-            // unity pre-gain so the boost is not applied twice. Without a Stage kernel
-            // the PeakLimiter is the only gain stage, so its pre-gain carries the boost.
             set(limiter, kLimiterParam_PreGain, stage == nil ? levelGainDb : 0)
             limiter.bypass = false
         } else {
@@ -147,7 +146,7 @@ final class EngineEffectsChain {
 
         stage?.relay.submit(EffectsKernelParameter.values(
             profile: profile, bypassed: bypassed, fullChain: false, trackGainDb: trackGainDb, limiter: false,
-            levelGainDb: levelGainDb
+            levelGainDb: levelGainDb, maximizerDrive: audioLevel.maximizerDrive, voicing: voicing
         ))
     }
 

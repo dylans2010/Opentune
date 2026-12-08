@@ -1,6 +1,5 @@
 import Foundation
 
-/// One authenticated request to the OpenTunes cloud API.
 public struct CloudAPIRequest: Sendable {
     public enum Method: String, Sendable {
         case get = "GET"
@@ -33,8 +32,6 @@ public struct CloudAPIRequest: Sendable {
     }
 }
 
-/// Retry policy for transient failures. Mutations always carry an
-/// idempotency key, so replaying them after a timeout is safe.
 public struct CloudRetryPolicy: Sendable {
     public var maxAttempts: Int
     public var baseDelay: TimeInterval
@@ -52,7 +49,6 @@ public struct CloudRetryPolicy: Sendable {
     }
 }
 
-/// Authenticated JSON client for the trusted Vercel backend.
 public actor CloudAPIClient {
     public let baseURL: URL
 
@@ -92,8 +88,6 @@ public actor CloudAPIClient {
     public func send(_ request: CloudAPIRequest) async throws -> Data {
         try await perform(request)
     }
-
-    // MARK: - Transport
 
     private func perform(_ request: CloudAPIRequest) async throws -> Data {
         let token = try await tokenProvider.currentIDToken()
@@ -201,13 +195,10 @@ public actor CloudAPIClient {
     }
 }
 
-/// Decodes an empty 2xx body when a route has nothing to return.
 public struct EmptyCloudResponse: Decodable, Sendable {
     public init() {}
 }
 
-/// Route paths for the trusted backend. Kept in one place so app code never
-/// hand-writes URLs.
 public enum CloudAPIRoutes {
     public static let bootstrap = "/api/account/bootstrap"
     public static let profile = "/api/account/profile"

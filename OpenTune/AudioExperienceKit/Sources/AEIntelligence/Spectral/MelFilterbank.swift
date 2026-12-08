@@ -1,6 +1,5 @@
 import Foundation
 
-/// Triangular mel filterbank over an FFT magnitude spectrum, plus MFCCs.
 public struct AEMelFilterbank: Sendable {
     public let filterCount: Int
     private let starts: [Int]
@@ -59,7 +58,6 @@ public struct AEMelFilterbank: Sendable {
         return result
     }
 
-    /// DCT-II based cepstral coefficients, keeping `count` coefficients.
     public static func mfcc(from melEnergies: [Double], count: Int = 13) -> [Double] {
         let n = melEnergies.count
         guard n > 0 else { return [] }

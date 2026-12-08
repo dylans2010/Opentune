@@ -112,7 +112,6 @@ static size_t ae_encode_residuals_best(const int64_t *residuals,
     return bestSize;
 }
 
-/* Compares one candidate against the current best and keeps the smaller payload. */
 static void ae_consider_case(ae_subframe_choice *best,
                              int mode,
                              int order,

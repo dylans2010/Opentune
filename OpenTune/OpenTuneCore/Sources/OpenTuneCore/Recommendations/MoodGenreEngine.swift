@@ -1,14 +1,5 @@
 import Foundation
 
-// Mood / genre recommendations: expands from the seed song's genre and the
-// playlist's dominant genre, scored for the current time-of-day mood.
-// This engine calls into MoodStation / MoodStationEngine — it reuses their
-// query planning (MoodStationEngine.queries) and scoring (MoodStation.score)
-// and does not duplicate their keyword, energy or tempo internals. The mood
-// kind comes from MoodStationKind.suggested(forHour:). Candidates come only
-// from the catalog source (mood queries + radio after the seed); an empty or
-// failing catalog yields an empty result, never fabricated tracks.
-
 public struct MoodGenreRecommendationEngine: MusicRecommendationEngine, Sendable {
     public var id: String { "mood-genre" }
     public var displayName: String { "Mood & Genre" }

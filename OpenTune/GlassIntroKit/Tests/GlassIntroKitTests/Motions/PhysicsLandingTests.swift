@@ -1,21 +1,11 @@
-//===--- PhysicsLandingTests.swift - GlassIntroKit --------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 import Testing
 @testable import GlassIntroKit
 
-/// However many nodes fall, and from whatever graph, every one comes to
-/// rest face up on the line: none bounces off the canvas or lands on its
-/// side.
 @Suite struct PhysicsLandingTests {
     nonisolated static let canvases = [
         CGSize(width: 1200, height: 800),
@@ -40,7 +30,6 @@ import Testing
         )
     }
 
-    /// The nodes that are not at rest, face up, on the line.
     private static func unsettled(_ motion: PhysicsMotion) -> [Int] {
         let still = IntroInteraction()
         guard case .fallen(let fallen) = motion.handoff(at: motion.settleTime, interaction: still) else {

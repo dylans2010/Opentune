@@ -3,10 +3,6 @@
 #include <stdatomic.h>
 #include <string.h>
 
-/* ── CRC-32C ────────────────────────────────────────────────────────────────
-   Reflected Castagnoli polynomial. The 256-entry table is built once; concurrent builders compute
-   identical values, so the benign race on `table_ready` never changes behaviour. */
-
 static uint32_t g_crc32c_table[256];
 static atomic_int g_crc32c_ready = 0;
 
@@ -52,8 +48,6 @@ uint32_t ae_crc32c(const void *data, size_t length) {
     return ae_crc32c_final(&ctx);
 }
 
-/* ── CRC-16/ARC ───────────────────────────────────────────────────────────── */
-
 uint16_t ae_crc16(const void *data, size_t length) {
     const uint8_t *bytes = (const uint8_t *)data;
     uint16_t crc = 0x0000;
@@ -66,8 +60,6 @@ uint16_t ae_crc16(const void *data, size_t length) {
     return crc;
 }
 
-/* ── CRC-8/ATM ────────────────────────────────────────────────────────────── */
-
 uint8_t ae_crc8(const void *data, size_t length) {
     const uint8_t *bytes = (const uint8_t *)data;
     uint8_t crc = 0x00;
@@ -79,8 +71,6 @@ uint8_t ae_crc8(const void *data, size_t length) {
     }
     return crc;
 }
-
-/* ── XXH64 ────────────────────────────────────────────────────────────────── */
 
 static uint64_t xxh_read64(const void *p) {
     uint64_t value;

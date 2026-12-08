@@ -19,12 +19,16 @@ struct OpenShareSettingsView: View {
                         .badge(openShare.interruptedCount)
                 }
 
+                NavigationLink(value: SettingsDestination.openShareHub) {
+                    Label("Open Share Hub", systemImage: "square.grid.2x2")
+                }
+
                 LabeledContent("Playlist services") {
-                    Text(openShare.configuration.providers.map(\.displayName).formatted(.list(type: .and)))
+                    Text("\(OpenShareServiceCatalog.services.count) by name, and any other")
                         .foregroundStyle(AppTheme.subtle)
                 }
             } footer: {
-                Text("Open Share rebuilds a playlist from its link: it reads the playlist, finds each song in OpenTune's catalog and creates the playlist for you.")
+                Text("Open Share rebuilds a playlist from its link — from Spotify, Apple Music, YouTube Music, Deezer, TIDAL, SoundCloud or any other music service with a share link: it reads the playlist, finds each song in OpenTune's catalog and creates the playlist for you. The Hub adds batch transfers, pasted track lists, insights, duplicate finding, filters, sorting, splitting, comparing and sharing.")
             }
 
             Section {

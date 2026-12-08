@@ -1,6 +1,5 @@
 import Foundation
 
-/// Immutable point-in-time snapshot of OpenSocialKit runtime diagnostics.
 public struct SocialDiagnosticsSnapshot: Sendable, Hashable {
     public var configurationStateDescription: String
     public var firestoreReads: Int64
@@ -44,7 +43,6 @@ public struct SocialDiagnosticsSnapshot: Sendable, Hashable {
     }
 }
 
-/// Thread-safe telemetry collector for Firebase read/write counts, listener health, and sync drift.
 public actor SocialDiagnostics {
     public static let shared = SocialDiagnostics()
 

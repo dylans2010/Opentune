@@ -1,6 +1,5 @@
 import Foundation
 
-/// Supported remote playback actions.
 public enum RemoteCommandType: String, Codable, Sendable, CaseIterable {
     case play
     case pause
@@ -31,9 +30,6 @@ public enum RemoteCommandState: String, Codable, Sendable {
     case rejected
 }
 
-/// Typed, validated command parameters. Free-form dictionaries would let an
-/// untrusted client smuggle fields past validation, so every supported
-/// parameter has a field and a check.
 public struct RemoteCommandParameters: Codable, Hashable, Sendable {
     public var trackID: String?
     public var albumID: String?
@@ -100,7 +96,6 @@ public struct RemoteCommandParameters: Codable, Hashable, Sendable {
     }
 }
 
-/// One authorized remote command.
 public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
     public var id: String
     public var accountID: OpenTunesUserID
@@ -146,7 +141,6 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
     }
 
     /// Tolerant decoding: Firestore stores ISO-8601 strings while the
-    /// Realtime Database stores epoch milliseconds.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -185,7 +179,6 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
         date >= expiresAt
     }
 
-    /// Full validation before a target device may run the command.
     public func validate(at date: Date = Date(), for target: DeviceID) -> CloudError? {
         guard targetDeviceID == target else {
             return .permissionDenied
@@ -219,7 +212,6 @@ public struct RemoteCommandOutcome: Sendable, Equatable {
     public var shouldExecute: Bool { verdict == .accepted }
 }
 
-/// Durable replay protection and acknowledgement ledger.
 public actor RemoteCommandLedger {
     private struct State: Codable, Sendable {
         var processed: [String]
@@ -238,9 +230,6 @@ public actor RemoteCommandLedger {
         self.state = loaded ?? State(processed: [], acknowledgements: [:])
     }
 
-    /// Admits a command at most once. Expired and misdirected commands are
-    /// rejected without being recorded, so a legitimate retry after clock skew
-    /// can still succeed.
     public func admit(_ command: RemoteCommand, target: DeviceID, at date: Date = Date()) throws -> RemoteCommandOutcome {
         if state.processed.contains(command.id) {
             return RemoteCommandOutcome(verdict: .duplicate, commandID: command.id)
@@ -263,8 +252,6 @@ public actor RemoteCommandLedger {
         return RemoteCommandOutcome(verdict: .accepted, commandID: command.id)
     }
 
-    /// Records the actual execution result. Nothing is reported to the user as
-    /// successful before this happens on the target device.
     public func acknowledge(_ commandID: String, state newState: RemoteCommandState) throws {
         guard newState == .acknowledged || newState == .failed || newState == .rejected else {
             return

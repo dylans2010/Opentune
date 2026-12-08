@@ -4,7 +4,6 @@ import SwiftUI
 import AEFoundation
 import AudioExperienceKit
 
-/// What the current platform can actually offer.
 public struct AEPlatformCapabilities: Sendable, Hashable {
     public var supportsHardwareRateMatch: Bool
     public var supportsExclusiveAccess: Bool
@@ -43,7 +42,6 @@ public struct AEPlatformCapabilities: Sendable, Hashable {
     }
 }
 
-/// One row in the diagnostics capability audit.
 public struct AECapabilityRow: Identifiable, Sendable, Hashable {
     public var id: String { label }
     public var label: String
@@ -55,10 +53,6 @@ public struct AECapabilityRow: Identifiable, Sendable, Hashable {
     }
 }
 
-/// Live state for every Audio Experience settings screen.
-///
-/// The model owns the persisted `AEConfiguration`, mirrors real SDK telemetry and exposes host
-/// closures. Controls only exist for capabilities the SDK reports.
 @MainActor
 public final class AudioExperienceSettingsModel: ObservableObject {
     @Published public var configuration: AEConfiguration {
@@ -140,9 +134,6 @@ public final class AudioExperienceSettingsModel: ObservableObject {
         self.capabilities = matrix
     }
 
-    // MARK: Derived state
-
-    /// Original Audio is derived from the persisted preference; there is no second source of truth.
     public var isOriginalAudio: Bool { configuration.quality.preferOriginalAudio }
 
     public var isProcessingEnabled: Bool {
@@ -153,7 +144,6 @@ public final class AudioExperienceSettingsModel: ObservableObject {
         signalPath?.fidelity.displayName ?? "Unknown"
     }
 
-    /// Alias used by the storage section; one stored value, two consistent names.
     public var storageReport: AEStorageReport? {
         get { storage }
         set { storage = newValue }
@@ -189,8 +179,6 @@ public final class AudioExperienceSettingsModel: ObservableObject {
         ]
     }
 
-    // MARK: Actions
-
     public func restoreDefaults() {
         configuration = .default
         lastDiagnosticMessage = "Settings restored to their defaults."
@@ -216,7 +204,6 @@ public final class AudioExperienceSettingsModel: ObservableObject {
     }
 }
 
-/// Pure value clamp applied to every configuration entering the UI or storage.
 enum AEConfigurationSettingsModelSanitizer {
     static func sanitize(_ input: AEConfiguration) -> AEConfiguration {
         var config = input

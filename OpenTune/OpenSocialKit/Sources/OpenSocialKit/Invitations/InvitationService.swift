@@ -3,7 +3,6 @@ import Foundation
 @preconcurrency import FirebaseDatabase
 @preconcurrency import FirebaseFirestore
 
-/// Result returned when an invitation is successfully redeemed via `redeemInvitation`.
 public struct RedeemedInvitationResult: Sendable, Hashable {
     public var invitationId: String
     public var kind: InvitationKind
@@ -18,8 +17,6 @@ public struct RedeemedInvitationResult: Sendable, Hashable {
     }
 }
 
-/// Manages creating, redeeming, revoking, declining, and observing social invitations across
-/// Shared Playlists, Blends, Music Rooms, Collaborative Playlists, and Group Discovery.
 @MainActor
 public final class InvitationService: ObservableObject {
     @Published public private(set) var incomingInvitations: [SocialInvitation] = []
@@ -54,9 +51,6 @@ public final class InvitationService: ObservableObject {
         self.deepLinkParser = deepLinkParser
     }
 
-    // MARK: - Observe Invitations
-
-    /// Observes pending incoming and outgoing invitations, filtering out expired and blocked items.
     public func observeInvitations() async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let firestore = try bootstrap.firestore()
@@ -121,10 +115,6 @@ public final class InvitationService: ObservableObject {
         await listenerRegistry.removeScope(Self.outgoingScope)
     }
 
-    // MARK: - Create / Redeem / Revoke / Decline
-
-    /// Creates a new invitation directly in Firestore (`invitations/{token}`).
-    /// Pass `inviteeUserId: nil` to generate a shareable link-based invitation.
     @discardableResult
     public func createInvitation(
         kind: InvitationKind,
@@ -187,7 +177,6 @@ public final class InvitationService: ObservableObject {
         }
     }
 
-    /// Redeems an invitation by ID or opaque token directly in Firestore/RTDB (Spark plan).
     @discardableResult
     public func redeemInvitation(
         invitationId: String? = nil,
@@ -260,7 +249,6 @@ public final class InvitationService: ObservableObject {
         }
     }
 
-    /// Revokes an outgoing invitation directly in Firestore.
     public func revokeInvitation(invitationId: String) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let firestore = try bootstrap.firestore()
@@ -287,7 +275,6 @@ public final class InvitationService: ObservableObject {
         }
     }
 
-    /// Declines an incoming invitation targeted at the signed-in user.
     public func declineInvitation(invitationId: String) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let firestore = try bootstrap.firestore()
@@ -307,13 +294,11 @@ public final class InvitationService: ObservableObject {
         incomingInvitations.removeAll { $0.id == invitationId }
     }
 
-    /// Builds a Universal Link URL for an invitation carrying an opaque token.
     public func universalLink(for invitation: SocialInvitation) -> URL? {
         guard let token = invitation.token, !token.isEmpty else { return nil }
         return deepLinkParser.universalLink(for: .invitation(token: token))
     }
 
-    /// Removes expired or non-pending invitations and blocked inviters from a list.
     public func filterActive(_ invitations: [SocialInvitation], now: Date = Date()) -> [SocialInvitation] {
         let notBlocked = moderationService?.filterInvitations(invitations) ?? invitations
         return notBlocked.filter { invitation in
@@ -324,8 +309,6 @@ public final class InvitationService: ObservableObject {
             return true
         }
     }
-
-    // MARK: - Private
 
     private func grantMembership(
         for invitation: SocialInvitation,

@@ -5,16 +5,13 @@ import Testing
     #expect(AfterPlaylistMode.recommended.automaticRepeatMode(from: .all, atQueueEnd: true) == .off)
     #expect(AfterPlaylistMode.recommended.automaticRepeatMode(from: .all, atQueueEnd: false) == .all)
     #expect(AfterPlaylistMode.recommended.automaticRepeatMode(from: .off, atQueueEnd: true) == .off)
-    // Repeat One is always honoured even at queue end.
     #expect(AfterPlaylistMode.recommended.automaticRepeatMode(from: .one, atQueueEnd: true) == .one)
     #expect(AfterPlaylistMode.recommended.automaticRepeatMode(from: .one, atQueueEnd: false) == .one)
-    // Repeat Playlist preserves Repeat All at queue end.
     #expect(AfterPlaylistMode.repeatPlaylist.automaticRepeatMode(from: .all, atQueueEnd: true) == .all)
     #expect(AfterPlaylistMode.repeatPlaylist.automaticRepeatMode(from: .one, atQueueEnd: true) == .one)
 }
 
 @Test func recommendationExtensionPolicyAtQueueEnd() {
-    // Recommended mode extends at queue end for both .off and .all, but not .one or when autoplay is off.
     #expect(AfterPlaylistMode.recommended.shouldExtendWithRecommendations(
         autoplay: true, repeatMode: .off, atQueueEnd: true, hasLivePlaylistRun: true
     ))
@@ -31,8 +28,6 @@ import Testing
         autoplay: true, repeatMode: .all, atQueueEnd: false, hasLivePlaylistRun: true
     ))
 
-    // Repeat Playlist mode does not fetch recommendations while a live playlist run exists,
-    // but falls back to recommendations when there is no playlist run (e.g. single song).
     #expect(!AfterPlaylistMode.repeatPlaylist.shouldExtendWithRecommendations(
         autoplay: true, repeatMode: .off, atQueueEnd: true, hasLivePlaylistRun: true
     ))
@@ -80,7 +75,6 @@ import Testing
     #expect(!wrappedAtEnd)
     #expect(queue.index == 4)
 
-    // Once recommended songs are appended, advancing with .off moves to index 5 (never 0).
     let added = queue.appendAutoplay([Song(videoId: "rec1", title: "Rec 1", artist: "Artist", durationText: "3:00")])
     #expect(added == 1)
     let advancedToRecommended = queue.advance(repeatMode: .off)

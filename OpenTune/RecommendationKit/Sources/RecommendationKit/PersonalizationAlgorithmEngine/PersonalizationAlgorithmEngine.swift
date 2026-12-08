@@ -1,19 +1,9 @@
 import Foundation
 import RecommendationRankingCXX
 
-/// Algorithm choices that solve concrete recommendation problems:
-/// a content-based ranker, a deterministic k-means clustering pass for
-/// diversity, a seeded epsilon-greedy exploration policy, and a Bayesian
-/// preference estimate that avoids overreacting to a single observation.
-///
-/// Each is independent and configurable; none is added merely to grow the
-/// file count.
 public struct PersonalizationAlgorithmEngine: Sendable {
     public init() {}
 
-    /// Content-based ranking from embedding similarity plus learned
-    /// affinity. Used where interactions are too sparse for a learned
-    /// model.
     public func contentBasedScore(
         similarity: Double,
         profileAffinity: Double,
@@ -24,9 +14,6 @@ public struct PersonalizationAlgorithmEngine: Sendable {
             + 0.10 * AffinityMath.clamp(exploration, 0, 1)
     }
 
-    /// Deterministic k-means over embeddings (farthest-first seeding)
-    /// for cluster-based diversification. Returns one cluster label per
-    /// input.
     public func clusters(
         embeddings: [MusicEmbedding],
         k: Int,
@@ -60,7 +47,6 @@ public struct PersonalizationAlgorithmEngine: Sendable {
         return assignments.map(Int.init)
     }
 
-    /// Per-user discovery tolerance → exploration rate.
     public func explorationRate(
         policy: RecommendationPolicy,
         profile: UserMusicProfile
@@ -69,10 +55,6 @@ public struct PersonalizationAlgorithmEngine: Sendable {
         return AffinityMath.clamp(learned, 0, 0.5)
     }
 
-    /// Epsilon-greedy selection: with probability `epsilon` the index is
-    /// chosen uniformly from the eligible range, otherwise the best
-    /// scored candidate wins. The generator is seeded so a session is
-    /// reproducible in tests.
     public func epsilonGreedyIndex(
         scores: [Double],
         epsilon: Double,
@@ -90,8 +72,6 @@ public struct PersonalizationAlgorithmEngine: Sendable {
         return best
     }
 
-    /// Smoothed preference estimate: a single completion never yields
-    /// full confidence, and a single skip never yields a hard dislike.
     public func bayesianPreference(
         positive: Int,
         negative: Int,
@@ -104,8 +84,6 @@ public struct PersonalizationAlgorithmEngine: Sendable {
     }
 }
 
-/// A small deterministic SplitMix64 generator, used only for controlled
-/// exploration (never for ranking ties).
 public struct SeededGenerator: RandomNumberGenerator, Sendable {
     private var state: UInt64
 

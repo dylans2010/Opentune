@@ -2,15 +2,9 @@ import Foundation
 import AEFoundation
 import CAERuntime
 
-// MARK: - Layout profiles
-
-/// The physical layout strategy of a container.
 public enum AELayoutProfile: UInt32, Codable, Sendable, Hashable, CaseIterable {
-    /// Chunk index close to the head so progressive HTTP readers can start quickly.
     case streamable = 1
-    /// Chunk index at the tail, written in one pass for mastering exports.
     case archival = 2
-    /// Metadata-only sidecar; no audio packets.
     case sidecarOnly = 3
 
     public var displayName: String {
@@ -22,9 +16,6 @@ public enum AELayoutProfile: UInt32, Codable, Sendable, Hashable, CaseIterable {
     }
 }
 
-// MARK: - Feature flags
-
-/// Capabilities actually present in a container. Never set optimistically.
 public struct AEFeatureFlags: OptionSet, Codable, Sendable, Hashable {
     public let rawValue: UInt64
 
@@ -44,7 +35,6 @@ public struct AEFeatureFlags: OptionSet, Codable, Sendable, Hashable {
     public static let artwork = AEFeatureFlags(rawValue: 1 << 11)
 }
 
-/// Summary bits mirroring the full provenance chunk so a reader can classify without parsing it.
 public struct AEProvenanceSummary: OptionSet, Codable, Sendable, Hashable {
     public let rawValue: UInt32
     public init(rawValue: UInt32) { self.rawValue = rawValue }
@@ -55,7 +45,6 @@ public struct AEProvenanceSummary: OptionSet, Codable, Sendable, Hashable {
     public static let reencoded = AEProvenanceSummary(rawValue: 1 << 3)
 }
 
-/// Header lifecycle bits.
 public struct AEHeaderFlags: OptionSet, Codable, Sendable, Hashable {
     public let rawValue: UInt32
     public init(rawValue: UInt32) { self.rawValue = rawValue }
@@ -66,16 +55,6 @@ public struct AEHeaderFlags: OptionSet, Codable, Sendable, Hashable {
     public static let hasFooter = AEHeaderFlags(rawValue: 1 << 3)
 }
 
-// MARK: - Superblock
-
-/// The fixed 64-byte superblock at offset zero of every `.ae` file.
-///
-/// Wire layout (little endian):
-/// ```
-/// 0x00 magic[8]   0x08 major u16  0x0A minor u16  0x0C layout u32
-/// 0x10 flags u64  0x18 superclock 0x20 duration   0x28 toc offset
-/// 0x30 prov u32   0x34 header u32 0x38 reserved   0x3C crc32c
-/// ```
 public struct AESuperblockHeader: Codable, Sendable, Hashable {
     public static let magic: [UInt8] = [0x41, 0x45, 0x42, 0x46, 0x0D, 0x0A, 0x1A, 0x0A]
     public static let byteCount = 64
@@ -114,7 +93,6 @@ public struct AESuperblockHeader: Codable, Sendable, Hashable {
         self.headerFlags = headerFlags
     }
 
-    /// Serializes exactly 64 bytes including the trailing CRC-32C over bytes 0...59.
     public func encoded() -> Data {
         var writer = AEBinaryWriter(capacity: Self.byteCount)
         writer.write(Self.magic)
@@ -127,13 +105,12 @@ public struct AESuperblockHeader: Codable, Sendable, Hashable {
         writer.writeUInt64(primaryTocOffset)
         writer.writeUInt32(provenanceSummary.rawValue)
         writer.writeUInt32(headerFlags.rawValue)
-        writer.writeUInt32(0) // reserved
+        writer.writeUInt32(0)
         let crc = AECRC32C.checksum(writer.data)
         writer.writeUInt32(crc)
         return writer.data
     }
 
-    /// Parses and strictly validates a 64-byte superblock.
     public static func decode(from data: Data) throws(AEError) -> AESuperblockHeader {
         guard data.count >= byteCount else {
             throw .malformed("Superblock truncated: \(data.count) of \(byteCount) bytes.")

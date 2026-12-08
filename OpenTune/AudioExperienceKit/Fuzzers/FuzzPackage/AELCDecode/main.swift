@@ -3,11 +3,6 @@ import Foundation
 import AECodec
 import AEFoundation
 
-// Deterministic mutation harness for the AELC decoder.
-//
-// A valid stream is produced by the real encoder, then mutated. Every mutation must either decode
-// to a consistent frame count or throw `AEError`; no input may trap.
-
 struct SplitMix64 {
     var state: UInt64
     init(seed: UInt64) { state = seed }

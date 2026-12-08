@@ -5,14 +5,12 @@ import Foundation
 @preconcurrency import FirebaseDatabase
 @preconcurrency import FirebaseFirestore
 
-/// Outcome of a single Firebase connectivity probe.
 public enum FirebaseCheckStatus: String, Sendable, Equatable {
     case passed
     case failed
     case skipped
 }
 
-/// Section a probe belongs to in the debug report.
 public enum FirebaseCheckGroup: String, Sendable, Equatable, CaseIterable {
     case core
     case authentication
@@ -31,7 +29,6 @@ public enum FirebaseCheckGroup: String, Sendable, Equatable, CaseIterable {
     }
 }
 
-/// One row of the in-app Firebase connectivity report.
 public struct FirebaseCheckResult: Identifiable, Sendable, Equatable {
     public let id: String
     public let title: String
@@ -56,25 +53,14 @@ public struct FirebaseCheckResult: Identifiable, Sendable, Equatable {
     }
 }
 
-/// Documents read by the Firestore probe. Backed by the read-only `_health/{docId}`
-/// rule in `firestore.rules`; a missing document still proves read access.
 private let checkHealthCollection = "_health"
 private let checkHealthDocument = "ping"
-/// Owner-scoped collection used by the write round-trip probe.
 private let checkDiagnosticsCollection = "_diagnostics"
 private let checkDatabaseTimeout: TimeInterval = 8
 private let checkFirestoreTimeout: TimeInterval = 10
 
-/// Runs every Firebase service and collection this app actually depends on and reports whether
-/// each one is usable from the current build. Every probe is bounded by a timeout so the debug
-/// button can never hang, and every probe is wrapped so an unconfigured Firebase reports
-/// `.skipped` instead of trapping.
-///
-/// The report never includes credentials, tokens, the API key, or project secrets.
 @MainActor
 public enum FirebaseConnectionCheck {
-
-    /// Runs every probe and returns the report in display order.
     public static func run() async -> [FirebaseCheckResult] {
         var results: [FirebaseCheckResult] = []
         results.append(configurationResult())
@@ -111,8 +97,6 @@ public enum FirebaseConnectionCheck {
         return results
     }
 
-    // MARK: - Local state
-
     private static func configurationResult() -> FirebaseCheckResult {
         let state = FirebaseBootstrap.shared.state
         let configured = FirebaseApp.app() != nil
@@ -129,8 +113,6 @@ public enum FirebaseConnectionCheck {
             group: .core
         )
     }
-
-    // MARK: - Authentication
 
     private static func authResult() async -> FirebaseCheckResult {
         guard FirebaseApp.app() != nil else {
@@ -205,8 +187,6 @@ public enum FirebaseConnectionCheck {
         }
     }
 
-    // MARK: - App Check
-
     private static func appCheckResult(configured: Bool) async -> FirebaseCheckResult {
         guard configured else {
             return FirebaseCheckResult(
@@ -279,8 +259,6 @@ public enum FirebaseConnectionCheck {
             )
         }
     }
-
-    // MARK: - Realtime Database
 
     private static func databaseResult() async -> FirebaseCheckResult {
         let started = Date()
@@ -367,8 +345,6 @@ public enum FirebaseConnectionCheck {
             )
         }
     }
-
-    // MARK: - Cloud Firestore
 
     private static func firestoreHealthResult() async -> FirebaseCheckResult {
         enum Outcome: Sendable {
@@ -676,13 +652,10 @@ public enum FirebaseConnectionCheck {
         }
     }
 
-    // MARK: - Helpers
-
     private static func milliseconds(since start: Date) -> Int {
         max(1, Int(Date().timeIntervalSince(start) * 1000))
     }
 
-    /// Runs `operation`, returning `fallback` if it has not finished within `seconds`.
     private static func withTimeout<T: Sendable>(
         seconds: TimeInterval,
         fallback: T,

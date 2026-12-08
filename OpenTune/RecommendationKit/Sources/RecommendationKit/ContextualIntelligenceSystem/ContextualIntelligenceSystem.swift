@@ -1,13 +1,6 @@
 import Foundation
 
-/// Learns how preference varies with the listening situation. Only
-/// music-related context that the app explicitly reports is used (the
-/// playback source, the weekday/weekend split and offline state); no
-/// location, contacts, health data or unrelated personal information is
-/// ever requested or inferred.
 public enum ContextualIntelligenceSystem {
-    /// The hour band a clock hour belongs to. Shared with the temporal
-    /// engine so both systems agree on what "evening" means.
     public static func band(hour: Int) -> String {
         switch ((hour % 24) + 24) % 24 {
         case 5..<12: return "morning"
@@ -17,13 +10,11 @@ public enum ContextualIntelligenceSystem {
         }
     }
 
-    /// "weekday" or "weekend" for `date`, from the user's own calendar.
     public static func dayKind(for date: Date, calendar: Calendar = .current) -> String {
         let weekday = calendar.component(.weekday, from: date)
         return weekday == 1 || weekday == 7 ? "weekend" : "weekday"
     }
 
-    /// "source|hourBand" — the context key used by the affinity table.
     public static func contextKey(
         source: ListeningSource,
         date: Date,
@@ -63,7 +54,6 @@ public enum ContextualIntelligenceSystem {
         }
     }
 
-    /// How relevant `scope.key` is in the current context, in [-1, 1].
     public static func relevance(
         scope: BehaviorScope,
         key: String,
@@ -79,9 +69,6 @@ public enum ContextualIntelligenceSystem {
         return profile.contexts.value(for: entry, at: context.date)
     }
 
-    /// Learned preference for `scope.key` on weekdays versus weekends,
-    /// in [-1, 1]. 0 means the user's behaviour shows no day-of-week
-    /// difference yet, not that there is none.
     public static func dayKindRelevance(
         scope: BehaviorScope,
         key: String,
@@ -95,8 +82,6 @@ public enum ContextualIntelligenceSystem {
         return profile.contexts.value(for: entry, at: date)
     }
 
-    /// Explicit offline state is a hard filter, not a preference signal:
-    /// an offline session can only be served downloaded catalog items.
     public static func allows(_ item: MusicItem, in context: RecommendationContextSnapshot) -> Bool {
         if context.isOffline || context.source == .offline {
             return item.isDownloaded

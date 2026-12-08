@@ -1,6 +1,5 @@
 import Foundation
 
-/// Configurable exponential backoff policy with jitter for transient network/Firebase failures.
 public struct RetryPolicy: Sendable, Equatable {
     public var maxAttempts: Int
     public var baseDelaySeconds: TimeInterval
@@ -21,7 +20,6 @@ public struct RetryPolicy: Sendable, Equatable {
         self.jitterFraction = min(1.0, max(0.0, jitterFraction))
     }
 
-    /// Computes the delay before retry attempt `attempt` (1-indexed: 1 is first retry).
     public func delay(forAttempt attempt: Int, randomUnit: Double = Double.random(in: 0...1)) -> TimeInterval {
         let exponent = max(0, attempt - 1)
         let raw = min(maxDelaySeconds, baseDelaySeconds * pow(2.0, Double(exponent)))
@@ -30,7 +28,6 @@ public struct RetryPolicy: Sendable, Equatable {
         return max(0.01, raw + offset)
     }
 
-    /// Executes `operation` with exponential backoff whenever `shouldRetry` returns true.
     public func execute<T: Sendable>(
         shouldRetry: @Sendable (Error) -> Bool = Self.defaultShouldRetry,
         operation: @Sendable () async throws -> T
@@ -76,7 +73,6 @@ public struct RetryPolicy: Sendable, Equatable {
     }
 }
 
-/// Coalesces concurrent identical requests by key so duplicate network reads share one in-flight task.
 public actor RequestDeduplicator<Key: Hashable & Sendable, Value: Sendable> {
     private var inFlight: [Key: Task<Value, Error>] = [:]
 

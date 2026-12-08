@@ -2,8 +2,6 @@ import AppKit
 import OpenTuneCore
 import SwiftUI
 
-// MARK: - Spacing & Radius Tokens
-
 enum MacSpacing {
     static let xxs: CGFloat = 4
     static let xs: CGFloat = 8
@@ -22,8 +20,6 @@ enum MacRadius {
     static let xl: CGFloat = 24
     static let pill: CGFloat = 999
 }
-
-// MARK: - Accent Store & Theme
 
 @MainActor
 @Observable
@@ -207,8 +203,6 @@ enum MacType {
     static let metadata = Font.caption
 }
 
-// MARK: - Liquid Glass Modifiers & Styles
-
 struct MacGlassCardModifier: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
@@ -333,8 +327,6 @@ extension View {
     }
 }
 
-// MARK: - Artwork Image
-
 struct MacArtworkImage: View {
     let urlString: String?
     var size: CGFloat = 48
@@ -394,8 +386,6 @@ struct MacArtworkImage: View {
     }
 }
 
-// MARK: - Live Equalizer Indicator
-
 struct MacLiveEqualizerView: View {
     var isAnimating: Bool = true
     var color: Color = MacTheme.accent
@@ -436,8 +426,6 @@ struct MacLiveEqualizerView: View {
             )
     }
 }
-
-// MARK: - Mac Song Row
 
 struct MacSongRow: View {
     @EnvironmentObject private var library: MacLibrary

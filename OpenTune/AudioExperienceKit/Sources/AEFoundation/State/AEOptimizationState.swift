@@ -1,17 +1,11 @@
 import Foundation
 
-// MARK: - Optimization lifecycle
-
-/// The persisted lifecycle of one recording's optimization profile.
-///
-/// The verified badge is only ever shown for `.optimized`.
 public enum AEOptimizationState: Codable, Sendable, Hashable {
     case notAnalyzed
     case queued
     case analyzing
     case optimizing
     case optimized
-    /// A verified subset of the capabilities passed and the policy allows disclosure.
     case partiallySupported(reason: String)
     case outdated
     case unsupported(reason: String)
@@ -52,17 +46,10 @@ public enum AEOptimizationState: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Processing mode
-
-/// The user-visible processing intent for playback.
 public enum AEProcessingMode: String, Codable, Sendable, CaseIterable, Hashable {
-    /// All optional processing bypassed; verified null path.
     case originalAudio
-    /// Loudness matching, adaptive EQ and dynamics only as configured.
     case adaptive
-    /// Adaptive processing plus spatial rendering.
     case immersive
-    /// Multi-stem workstation playback.
     case studio
 
     public var displayName: String {
@@ -75,7 +62,6 @@ public enum AEProcessingMode: String, Codable, Sendable, CaseIterable, Hashable 
     }
 }
 
-/// The user-selectable processing profile.
 public enum AEProcessingProfile: String, Codable, Sendable, CaseIterable, Hashable {
     case reference
     case balanced
@@ -94,9 +80,6 @@ public enum AEProcessingProfile: String, Codable, Sendable, CaseIterable, Hashab
     }
 }
 
-// MARK: - Signal path
-
-/// One truthful stage in the active playback chain.
 public struct AESignalPathNode: Codable, Sendable, Hashable, Identifiable {
     public enum Role: String, Codable, Sendable, Hashable {
         case source
@@ -116,9 +99,7 @@ public struct AESignalPathNode: Codable, Sendable, Hashable, Identifiable {
     public var title: String
     public var detail: String
     public var role: Role
-    /// Latency this stage adds, in frames at the session sample rate.
     public var latencyFrames: Int
-    /// Measured or configured gain delta in dB; zero when the stage is linear at unity.
     public var gainDB: Double
     public var isBypassed: Bool
 
@@ -141,7 +122,6 @@ public struct AESignalPathNode: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// A complete, inspectable account of one playback session.
 public struct AESignalPathReport: Codable, Sendable, Hashable {
     public var nodes: [AESignalPathNode]
     public var fidelity: AEFidelityClass
@@ -178,15 +158,11 @@ public struct AESignalPathReport: Codable, Sendable, Hashable {
 
     public var activeNodes: [AESignalPathNode] { nodes.filter { !$0.isBypassed } }
 
-    /// Concise one-line chain used by diagnostics and the CLI.
     public var chainDescription: String {
         nodes.map { $0.isBypassed ? "\($0.title) (bypassed)" : $0.title }.joined(separator: " → ")
     }
 }
 
-// MARK: - Stem and object truth
-
-/// How a stem set came to exist.
 public enum AEStemOrigin: String, Codable, Sendable, Hashable {
     case studioNative
     case estimated
@@ -201,7 +177,6 @@ public enum AEStemOrigin: String, Codable, Sendable, Hashable {
     }
 }
 
-/// How an immersive presentation was produced.
 public enum AEImmersiveProvenance: String, Codable, Sendable, Hashable {
     case originalStereo
     case immersiveStereo

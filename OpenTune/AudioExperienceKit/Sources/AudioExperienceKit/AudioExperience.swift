@@ -11,17 +11,8 @@ import AEScheduler
 import AESpatial
 import AEStudio
 
-/// The primary SDK entry point.
-///
-/// One `AudioExperience` owns exactly one playback host, one analysis engine, one separation
-/// orchestrator and one persistence store. Hosts must not construct competing instances.
 public actor AudioExperience {
-
-    // MARK: Identity
-
     public nonisolated static var technologyName: String { AudioExperienceBrand.technologyName }
-
-    // MARK: Subsystems
 
     public private(set) var configuration: AEConfiguration
     public nonisolated let hostBridge: any AEHostBridge
@@ -72,10 +63,6 @@ public actor AudioExperience {
         )
     }
 
-    /// Initializes the SDK. `storageRoot` should be the host's `Application Support/OpenTune/AudioExperience`.
-    ///
-    /// When a storage root is supplied, a single `AEPersistenceStore` and its scheduler are created.
-    /// The SDK never creates a second store on the same files.
     public static func initialize(
         configuration: AEConfiguration = .default,
         hostBridge: any AEHostBridge = AEDefaultHostBridge(),
@@ -105,8 +92,6 @@ public actor AudioExperience {
         )
     }
 
-    // MARK: Configuration
-
     public func applyConfiguration(_ configuration: AEConfiguration) async throws(AEError) {
         self.configuration = configuration
         try await playback.applyConfiguration(configuration.dspConfiguration)
@@ -118,14 +103,10 @@ public actor AudioExperience {
         )
     }
 
-    // MARK: Source inspection
-
-    /// Inspects a local source without decoding the whole file.
     public func inspectSource(at url: URL) async throws(AEError) -> AESourceInspectionReport {
         try await converter.inspect(url)
     }
 
-    /// Current playback sample rate, used for frame/seconds conversion.
     public func playbackSampleRate() -> Double { sampleRateHint }
 
     func setPlaybackSampleRate(_ rate: Double) {
@@ -133,7 +114,6 @@ public actor AudioExperience {
         sampleRateHint = rate
     }
 
-    /// The truthful capability matrix for a source in this environment.
     public func capabilities(for source: AESourceDescriptor?) async -> AECapabilityMatrix {
         var matrix = AECapabilityMatrix()
         let codec = AECodecCapabilities.current
@@ -174,7 +154,6 @@ public actor AudioExperience {
         return matrix
     }
 
-    /// Releases subsystem resources. The host calls this when tearing down its audio session.
     public func shutdown() async {
         await playback.stop()
         await scheduler?.pause()
@@ -183,9 +162,6 @@ public actor AudioExperience {
     }
 }
 
-// MARK: - Source descriptor
-
-/// A lightweight source description used for capability resolution before decoding.
 public struct AESourceDescriptor: Codable, Sendable, Hashable {
     public var container: String
     public var codec: String

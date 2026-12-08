@@ -30,13 +30,6 @@ private final class SingFFTSetupCache: @unchecked Sendable {
 }
 #endif
 
-/// A precomputed Bluestein (chirp-Z) plan for one non-power-of-two FFT size.
-///
-/// Bluestein rewrites an N-point DFT as a convolution of length M (the next
-/// power of two >= 2N - 1), so any size the models use can be transformed
-/// with the same radix-2 machinery as the power-of-two path. The chirp
-/// factors and the FFT of the convolution kernel depend only on N, so they
-/// are built once per size and shared across every frame of every segment.
 private struct SingBluesteinPlan: Sendable {
     let n: Int
     let m: Int
@@ -53,9 +46,6 @@ private struct SingBluesteinPlan: Sendable {
         var chirpReal = [Float](repeating: 0, count: n)
         var chirpImag = [Float](repeating: 0, count: n)
         for k in 0..<n {
-            // Chirp factors are computed in Double: at k = n - 1 the phase
-            // pi * k^2 / n reaches ~19,000 rad for n = 6144, where Float
-            // arithmetic on k^2 alone would already lose ~2e-3 rad.
             let theta = Double.pi * Double(k * k) / Double(n)
             chirpReal[k] = Float(cos(theta))
             chirpImag[k] = Float(-sin(theta))
@@ -99,11 +89,6 @@ private final class SingBluesteinPlanCache: @unchecked Sendable {
 }
 
 public enum SingFFT {
-    /// Largest FFT size the DSP supports. Bluestein's convolution size is
-    /// the next power of two >= 2N - 1, so this caps the transient buffers
-    /// at a 131072-point convolution (~1 MB per working array). Every
-    /// shipped model is far below it (6144 max); anything larger is a
-    /// catalog error and must fail loudly instead of allocating blindly.
     public static let maxSupportedSize = 65_536
 
     public static func isSupportedSize(_ n: Int) -> Bool {
@@ -114,11 +99,6 @@ public enum SingFFT {
         n > 0 && (n & (n - 1)) == 0
     }
 
-    /// Forward or inverse DFT of any supported size. Power-of-two sizes use
-    /// the radix-2 path (vDSP where available); every other size uses
-    /// Bluestein, which reduces to radix-2 convolutions. Throws instead of
-    /// silently returning the input unchanged: a caller that ignores a
-    /// failed transform would otherwise emit silence downstream.
     public static func transform(real: inout [Float], imag: inout [Float], inverse: Bool) throws {
         let n = real.count
         guard n == imag.count, isSupportedSize(n) else {
@@ -133,8 +113,6 @@ public enum SingFFT {
         }
     }
 
-    /// Radix-2 Cooley-Tukey. `n` must be a power of two (callers guarantee
-    /// this; Bluestein only ever passes its power-of-two convolution size).
     static func transformRadix2(real: inout [Float], imag: inout [Float], inverse: Bool) {
         let n = real.count
         #if canImport(Accelerate)
@@ -210,7 +188,6 @@ public enum SingFFT {
     private static func transformBluestein(real: inout [Float], imag: inout [Float], inverse: Bool) throws {
         let n = real.count
         if inverse {
-            // IFFT(x) = conj(FFT(conj(x))) / n.
             for i in 0..<n { imag[i] = -imag[i] }
             try transformBluesteinForward(real: &real, imag: &imag)
             let scale = 1 / Float(n)
@@ -284,11 +261,6 @@ public enum SingDSP {
         }
     }
 
-    /// librosa-style reflect padding (`center=True, pad_mode='reflect'`):
-    /// index -1 reads sample 1, index count reads sample count - 2, and so
-    /// on. This is the padding the UVR MDX-Net models were trained and
-    /// exported against; zero padding at the edges would feed the model a
-    /// discontinuity it never saw and smear the first/last frames.
     private static func reflectIndex(_ index: Int, count: Int) -> Int {
         guard count > 1 else { return 0 }
         let period = 2 * count - 2
@@ -297,14 +269,6 @@ public enum SingDSP {
         return i < count ? i : period - i
     }
 
-    /// Centered STFT with a periodic Hann window and no normalization
-    /// (`torch.stft(normalized=False)`), matching the MDX-Net contract.
-    /// - Parameter frequencyBins: spectrogram height. Defaults to
-    ///   `fftSize / 2 + 1` (Nyquist kept, e.g. SCNet's dim_f 2049). UVR
-    ///   MDX-Net drops the Nyquist bin, so its models pass `fftSize / 2`
-    ///   (3072 for n_fft 6144). Throws instead of returning a 0-frame
-    ///   spectrogram: an empty spectrogram used to flow silently into the
-    ///   model and come back as silence.
     public static func stft(_ samples: [Float], fftSize: Int, hopSize: Int, frequencyBins: Int? = nil) throws -> SingSpectrogram {
         guard SingFFT.isSupportedSize(fftSize), hopSize > 0 else {
             throw SingError.modelNotConfigured("Unsupported STFT parameters (fftSize: \(fftSize), hopSize: \(hopSize)).")
@@ -366,15 +330,6 @@ public enum SingDSP {
         return out
     }
 
-    /// Inverse of `stft`: Hermitian-symmetric inverse FFT per frame,
-    /// windowed overlap-add, divided by the squared-window envelope
-    /// (the Hann window with hop = fftSize / 6 is COLA, so the envelope is
-    /// constant away from the edges). Accepts a spectrogram with the
-    /// Nyquist bin dropped (`bins == fftSize / 2`, the UVR contract) as
-    /// well as the full `fftSize / 2 + 1` bins; a dropped Nyquist is
-    /// treated as zero. Throws instead of returning silence: a caller
-    /// that plays a silently-zeroed stem would report success for a
-    /// failed separation.
     public static func istft(_ spectrogram: SingSpectrogram, fftSize: Int, hopSize: Int, length: Int) throws -> [Float] {
         guard length > 0 else {
             throw SingError.modelNotConfigured("ISTFT length must be positive.")
@@ -413,9 +368,6 @@ public enum SingDSP {
                 imag[bin] = spectrogram.imag[srcBase + bin]
             }
             if hasNyquist {
-                // The Nyquist bin of a real signal is real; a model that
-                // returns an imaginary part there is describing a spectrum
-                // with no real inverse, so project it away.
                 imag[fftSize / 2] = 0
             }
             if fftSize > 2 {

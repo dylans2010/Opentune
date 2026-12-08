@@ -1,8 +1,5 @@
 import Foundation
 
-/// Estimates vocal activity from spectral energy concentration in the 300 Hz–3.5 kHz band.
-///
-/// This is an energy heuristic, not a trained vocal detector. The returned map always says so.
 public struct VocalActivityDetector: Sendable {
     public var frameSeconds: Double
     public var relativeThreshold: Double
@@ -47,7 +44,6 @@ public struct VocalActivityDetector: Sendable {
         for cell in 0..<cellCount {
             mask[cell] = ratios[cell] >= threshold && vocalEnergyDB[cell] > -70
         }
-        // Fill single-cell holes so the mask is usable for transitions.
         if cellCount > 2 {
             for cell in 1..<(cellCount - 1) where !mask[cell] && mask[cell - 1] && mask[cell + 1] {
                 mask[cell] = true

@@ -16,11 +16,13 @@ public enum EffectsKernelParameter {
     public static let trackGain = 21
     public static let limiter = 22
     public static let levelGain = 23
-    public static let count = 24
+    public static let maximizer = 24
+    public static let voicing = 25
+    public static let count = 26
 
     public static func values(
         profile: AudioEffectsProfile, bypassed: Bool, fullChain: Bool, trackGainDb: Float, limiter: Bool,
-        levelGainDb: Float = 0
+        levelGainDb: Float = 0, maximizerDrive: Float = 0, voicing: AudioOutputVoicing = .generic
     ) -> [Float] {
         let p = profile.clamped()
         var v = [Float](repeating: 0, count: count)
@@ -41,6 +43,8 @@ public enum EffectsKernelParameter {
         v[trackGain] = trackGainDb.isFinite ? min(max(trackGainDb, -40), 24) : 0
         v[Self.limiter] = limiter ? 1 : 0
         v[Self.levelGain] = levelGainDb.isFinite ? min(max(levelGainDb, 0), 24) : 0
+        v[Self.maximizer] = maximizerDrive.isFinite ? min(max(maximizerDrive, 0), 1) : 0
+        v[Self.voicing] = Float(voicing.rawValue)
         return v
     }
 }
@@ -90,6 +94,7 @@ public final class EffectsKernel {
     private var releaseCoefficient: Float = 0
     private var limiterRelease: Float = 0
     private var primed = false
+    private let maximizer = LoudnessMaximizer()
 
     public init() {
         target = .allocate(capacity: count)
@@ -123,6 +128,7 @@ public final class EffectsKernel {
         limiterRelease = 1 - exp(-1 / (sampleRate * 0.12))
         gainSmoothing = 1 - exp(-Float(Self.blockFrames) / (sampleRate * 0.25))
         snapGain = true
+        maximizer.prepare(sampleRate: sampleRate)
         reset()
         primed = false
     }
@@ -131,6 +137,7 @@ public final class EffectsKernel {
         for i in 0..<(Self.biquadCount * 4) { state[i] = 0 }
         compressorEnvelope = 0
         limiterGain = 1
+        maximizer.reset()
     }
 
     public func setTarget(_ values: UnsafePointer<Float>) {
@@ -147,12 +154,14 @@ public final class EffectsKernel {
     public var isIdle: Bool {
         effectiveTargetIsNeutral && settled && target[EffectsKernelParameter.trackGain] == 0
             && target[EffectsKernelParameter.levelGain] == 0
+            && target[EffectsKernelParameter.maximizer] == 0
             && leftGain == 1 && rightGain == 1 && !limiterEngaged
     }
 
     private var limiterEngaged: Bool {
         let fullChainLimiter = target[EffectsKernelParameter.limiter] > 0.5 && target[EffectsKernelParameter.fullChain] > 0.5
         return fullChainLimiter || target[EffectsKernelParameter.levelGain] > 0.5
+            || target[EffectsKernelParameter.maximizer] > 0 || current[EffectsKernelParameter.maximizer] > 0
     }
 
     private var effectiveTargetIsNeutral: Bool { target[EffectsKernelParameter.active] < 0.5 }
@@ -161,6 +170,12 @@ public final class EffectsKernel {
         for i in EffectsKernelParameter.firstBand...EffectsKernelParameter.outputGain where current[i] != neutral(i) { return false }
         return current[EffectsKernelParameter.trackGain] == target[EffectsKernelParameter.trackGain]
             && current[EffectsKernelParameter.levelGain] == target[EffectsKernelParameter.levelGain]
+            && current[EffectsKernelParameter.maximizer] == target[EffectsKernelParameter.maximizer]
+    }
+
+    private static func isGain(_ index: Int) -> Bool {
+        index == EffectsKernelParameter.trackGain || index == EffectsKernelParameter.levelGain
+            || index == EffectsKernelParameter.maximizer
     }
 
     private func neutral(_ index: Int) -> Float {
@@ -168,19 +183,18 @@ public final class EffectsKernel {
     }
 
     private func goal(_ index: Int) -> Float {
-        if index == EffectsKernelParameter.trackGain || index == EffectsKernelParameter.levelGain { return target[index] }
+        if Self.isGain(index) { return target[index] }
         return target[EffectsKernelParameter.active] > 0.5 ? target[index] : neutral(index)
     }
 
     private func advanceParameters() -> Bool {
         var redesign = false
         let snap = !primed
-        for i in EffectsKernelParameter.firstBand...EffectsKernelParameter.levelGain where i != EffectsKernelParameter.limiter {
+        for i in EffectsKernelParameter.firstBand...EffectsKernelParameter.maximizer where i != EffectsKernelParameter.limiter {
             let wanted = goal(i)
             let before = current[i]
             guard before != wanted else { continue }
-            let rate = (i == EffectsKernelParameter.trackGain || i == EffectsKernelParameter.levelGain)
-                ? gainSmoothing : smoothing
+            let rate = i == EffectsKernelParameter.maximizer ? smoothing : (Self.isGain(i) ? gainSmoothing : smoothing)
             var next = snap ? wanted : before + (wanted - before) * rate
             if abs(next - wanted) < 0.002 { next = wanted }
             current[i] = next
@@ -245,9 +259,11 @@ public final class EffectsKernel {
         let balance = current[EffectsKernelParameter.balance]
         let compression = full ? current[EffectsKernelParameter.compression] : 0
         let preampDb = full ? current[EffectsKernelParameter.preamp] : 0
+        let drive = current[EffectsKernelParameter.maximizer]
+        let maximizing = drive > 0.0005
         let totalDb = current[EffectsKernelParameter.outputGain]
             + current[EffectsKernelParameter.trackGain]
-            + current[EffectsKernelParameter.levelGain]
+            + current[EffectsKernelParameter.levelGain] * (1 - drive)
         let curve = CompressorCurve(amount: compression)
         let base = powf(10, (totalDb + (compression > 0.001 ? curve.makeupDb * min(1, compression * 4) : 0)) / 20)
         let leftGoal = base * (balance > 0 ? 1 - balance : 1)
@@ -257,6 +273,10 @@ public final class EffectsKernel {
             || current[EffectsKernelParameter.levelGain] > 0.001
         var shaping = false
         for b in 0...Self.trebleIndex where engaged[b] { shaping = true }
+        if maximizing {
+            maximizer.configure(voicing: AudioOutputVoicing(rawValue: Int(target[EffectsKernelParameter.voicing].rounded())) ?? .generic)
+            maximizer.beginBlock(frames: frames)
+        }
         let monoMix = current[EffectsKernelParameter.mono]
         let stage = width != 1 || monoMix != 0 || engaged[Self.presenceIndex]
         if snapGain {
@@ -301,12 +321,21 @@ public final class EffectsKernel {
             rightGain += rightStep
             l *= leftGain
             r *= rightGain
+            var wetL: Float = 0
+            var wetR: Float = 0
+            if maximizing {
+                maximizer.process(&l, &r, wetLeft: &wetL, wetRight: &wetR, index: i)
+            }
             if limiter {
                 let peak = max(abs(l), abs(r))
                 let wanted = peak > Self.limiterCeiling ? Self.limiterCeiling / peak : 1
                 limiterGain = wanted < limiterGain ? wanted : limiterGain + (wanted - limiterGain) * limiterRelease
                 l *= limiterGain
                 r *= limiterGain
+            }
+            if maximizing {
+                l = l * (1 - drive) + wetL * drive
+                r = r * (1 - drive) + wetR * drive
             }
             left[i] = l
             right?[i] = r
@@ -327,6 +356,32 @@ public final class EffectsKernel {
 }
 
 public enum Biquad {
+    public static func lowpass(frequency: Float, q: Float, sampleRate: Float, into c: UnsafeMutablePointer<Float>) {
+        let f = min(frequency, sampleRate * 0.45)
+        let w = 2 * Float.pi * f / sampleRate
+        let alpha = sinf(w) / (2 * q)
+        let cosw = cosf(w)
+        let a0 = 1 + alpha
+        c[0] = (1 - cosw) / 2 / a0
+        c[1] = (1 - cosw) / a0
+        c[2] = (1 - cosw) / 2 / a0
+        c[3] = (-2 * cosw) / a0
+        c[4] = (1 - alpha) / a0
+    }
+
+    public static func highpass(frequency: Float, q: Float, sampleRate: Float, into c: UnsafeMutablePointer<Float>) {
+        let f = min(frequency, sampleRate * 0.45)
+        let w = 2 * Float.pi * f / sampleRate
+        let alpha = sinf(w) / (2 * q)
+        let cosw = cosf(w)
+        let a0 = 1 + alpha
+        c[0] = (1 + cosw) / 2 / a0
+        c[1] = -(1 + cosw) / a0
+        c[2] = (1 + cosw) / 2 / a0
+        c[3] = (-2 * cosw) / a0
+        c[4] = (1 - alpha) / a0
+    }
+
     public static func peaking(frequency: Float, q: Float, gainDb: Float, sampleRate: Float, into c: UnsafeMutablePointer<Float>) {
         let f = min(frequency, sampleRate * 0.45)
         let a = powf(10, gainDb / 40)

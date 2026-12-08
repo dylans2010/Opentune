@@ -2,9 +2,6 @@ import Foundation
 import OpenTunesCloudKit
 import OpenTuneCore
 
-/// Bridges native playlists to account sync. Local edits are detected by
-/// comparing each playlist's `updatedAt` with the last snapshot that was
-/// queued; remote changes are applied with the same newer-wins rule.
 @MainActor
 final class CloudPlaylistSync {
     private weak var library: Library?
@@ -20,8 +17,6 @@ final class CloudPlaylistSync {
         self.paths = paths
     }
 
-    /// Queues every playlist that changed since the last observed snapshot and
-    /// tombstones playlists that no longer exist locally.
     func capture() async throws {
         guard let library, let services, let accountID = services.currentAccountID else { return }
         loadStateIfNeeded(accountID: accountID)
@@ -64,7 +59,6 @@ final class CloudPlaylistSync {
     }
 }
 
-/// Applies remote playlist records to the real library.
 struct PlaylistChangeApplier: CloudChangeApplying {
     let library: Library
 

@@ -1,10 +1,5 @@
 import Foundation
 
-/// Builds multi-resolution, three-band waveform peak pyramids for scrubbing and Now Playing.
-///
-/// Each level stores the true sample minimum/maximum and the low/mid/high band RMS per bin. Bands
-/// are separated by cascaded one-pole low-passes at 200 Hz and 2 kHz, which is sufficient for a
-/// display orientation signal and cheap enough to run over long files.
 public struct MipmappedRGBWaveformBuilder: Sendable {
     public static let defaultLevels = [64, 256, 1_024, 4_096]
 
@@ -20,7 +15,6 @@ public struct MipmappedRGBWaveformBuilder: Sendable {
             return AEWaveformPyramid(levels: [], sampleRate: sampleRate, frameCount: frameCount)
         }
 
-        // Mono fold-down for min/max and band orientation.
         var mono = [Float](repeating: 0, count: frameCount)
         let gain = 1 / Float(max(1, channels.count))
         for channel in channels {

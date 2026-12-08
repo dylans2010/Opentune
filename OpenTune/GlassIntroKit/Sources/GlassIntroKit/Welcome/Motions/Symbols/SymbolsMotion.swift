@@ -1,30 +1,15 @@
-//===--- SymbolsMotion.swift - GlassIntroKit --------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// The mark melts into a symbol, and glass symbols scatter out of it.
-///
-/// Following the mark, the glass mark is already open and the scatter begins
-/// at once. Growing out of the seed, the plain drop first opens into the mark,
-/// and the scatter follows.
 nonisolated struct SymbolsMotion: PageMotion {
-    /// How long the drop takes to open into the mark before the scatter
-    /// begins, when the picture grows out of the seed.
     static let seedLead = 0.8
 
     let context: IntroContext
     private let scatter: SymbolScatter
     private let layout: HelloLayout
-    /// The time before the scatter begins; zero when the mark is already open.
     private let lead: Double
 
     static func continues(from handoff: IntroHandoff) -> Bool {
@@ -69,8 +54,6 @@ nonisolated struct SymbolsMotion: PageMotion {
         glass.morph = scatter.morph(at: scatterTime)
         glass.centerScale = scatter.centerScale(at: scatterTime)
         if context.centerGlyph != nil {
-            // The symbol swells out of the mark and the mark's body gives
-            // way to it, both without a step.
             glass.centerScale *= scatter.glyphEmergence(at: scatterTime)
             glass.markGrowth *= scatter.bodyRemaining(at: scatterTime)
         }
@@ -90,10 +73,6 @@ nonisolated struct SymbolsMotion: PageMotion {
         .symbols(scatter: context.symbols, center: context.centerSymbol)
     }
 
-    // MARK: Coming in from the seed
-
-    /// How far the mark has grown at `time`: from the seed's own size to its
-    /// full body, like a breath, when it begins as the seed.
     private func markGrowth(at time: Double) -> Double {
         guard lead > 0 else {
             return 1
@@ -104,8 +83,6 @@ nonisolated struct SymbolsMotion: PageMotion {
         return Ease.lerp(seed, 1, Ease.smoother(time / lead))
     }
 
-    /// How far the mark's detail is open at `time`: closed in the seed, open
-    /// by the time the scatter begins.
     private func apertureOpening(at time: Double) -> Double {
         guard lead > 0 else {
             return 1

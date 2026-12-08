@@ -1,8 +1,6 @@
 import Foundation
 import Security
 
-/// Minimal Keychain wrapper for persisting small non-sensitive session hygiene markers
-/// (e.g., last active user ID, device session token, or migration flags).
 public final class SocialKeychainStore: Sendable {
     public let service: String
 

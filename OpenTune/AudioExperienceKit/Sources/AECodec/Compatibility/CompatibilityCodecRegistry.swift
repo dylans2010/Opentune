@@ -1,7 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// Sniffs file families from magic bytes. Extensions are only a hint and never override content.
 public enum CompatibilityCodecRegistry {
 
     public static func detect(data: Data, url: URL? = nil) -> AEAudioFileKind {
@@ -51,12 +50,10 @@ public enum CompatibilityCodecRegistry {
         }
     }
 
-    /// Formats this tier can actually decode.
     public static func canDecode(_ kind: AEAudioFileKind) -> Bool {
         kind.hasNativeDecoder
     }
 
-    /// Honest capability description for a kind, including the reason it cannot be decoded.
     public static func limitation(for kind: AEAudioFileKind) -> String? {
         switch kind {
         case .audioExperience, .wave, .aiff, .caf, .flac:
@@ -72,8 +69,6 @@ public enum CompatibilityCodecRegistry {
         }
     }
 }
-
-// MARK: - Shared helpers
 
 enum AEFormatInspection {
 
@@ -121,7 +116,6 @@ enum AEFormatInspection {
         }
     }
 
-    /// Standard WAVE speaker mask for a layout. Returns nil for non-speaker layouts.
     static func channelMask(for layout: AEChannelLayout) -> UInt32? {
         switch layout {
         case .mono: 0x4
@@ -149,9 +143,6 @@ enum AEFormatInspection {
     }
 }
 
-// MARK: - Little/big endian helpers for legacy formats
-
-/// Big-endian reader used by AIFF and CAF metadata chunks.
 struct AEBigEndianReader {
     let data: Data
     var offset: Int

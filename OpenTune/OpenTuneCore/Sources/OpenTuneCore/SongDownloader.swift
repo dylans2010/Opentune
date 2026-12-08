@@ -100,10 +100,6 @@ public enum DownloadValidator {
     }
 }
 
-/// Pure mapping from provider/extraction messages and HTTP statuses to a
-/// download failure category. It exists so the same warning is not reported as
-/// "network error" on one path and "unknown" on another, and so permanent
-/// access restrictions never enter the retry loop.
 public enum DownloadErrorClassifier {
     public struct Verdict: Sendable, Equatable {
         public var category: DownloadFailureCategory
@@ -127,8 +123,6 @@ public enum DownloadErrorClassifier {
         }
     }
 
-    /// Classifies an HTTP status, preferring a provider message when one is
-    /// available because 403 can mean either an expired URL or a restriction.
     public static func classify(status: Int, message: String? = nil) -> Verdict? {
         if let message, let verdict = classify(message: message) { return verdict }
         switch status {
@@ -151,16 +145,10 @@ public enum DownloadErrorClassifier {
         }
     }
 
-    /// Classifies a provider or extraction message. Matching is anchored on
-    /// phrases the providers actually emit; an unrecognised message returns
-    /// `nil` so the caller keeps its own fallback.
     public static func classify(message: String) -> Verdict? {
         let text = message.lowercased()
         guard !text.isEmpty else { return nil }
 
-        // Sign-in and bot checks must be tested before age wording: the
-        // provider's "sign in to confirm your age" is an auth prompt, not a
-        // permanent restriction.
         let authentication = [
             "sign in to confirm", "sign in to continue", "you need to sign in", "login required",
             "not a bot", "confirm you're not a bot", "authentication required", "cookies",
@@ -682,20 +670,6 @@ public enum SongDownloader {
         }
     }
 
-    /// Finalizes a file delivered by a background `URLSessionDownloadTask`.
-    ///
-    /// The system deletes the task's temp file as soon as the download delegate
-    /// returns, so the caller must already have moved it to `stagedURL` (a
-    /// job-scoped `<videoId>.bgpart` file in the downloads folder). From there:
-    /// - `isWholeFile` (server answered 200 to a Range request, or the transfer
-    ///   started at byte 0): the staged file *is* the audio; validate it directly.
-    /// - otherwise: the staged file is the tail of a Range request; append it to
-    ///   the existing `.part` file (chunked, so a large tail never sits fully in
-    ///   memory), then validate the assembled partial.
-    /// On success the validated file is moved to `destination` and its byte count
-    /// returned. On validation failure the scratch files are removed and the
-    /// failure thrown, so a corrupt or truncated file can never be recorded as a
-    /// completed download.
     public static func finalizeBackgroundDownload(
         stagedURL: URL,
         partialURL: URL,

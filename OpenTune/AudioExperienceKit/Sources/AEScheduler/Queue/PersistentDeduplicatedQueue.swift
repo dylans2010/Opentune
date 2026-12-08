@@ -2,9 +2,6 @@ import Foundation
 import AEFoundation
 import AEPersistence
 
-// MARK: - Triggers and tiers
-
-/// Why a recording entered the optimization queue. Every trigger maps to exactly one tier.
 public enum AESchedulerTrigger: Sendable, Hashable {
     case nowPlaying
     case upcomingQueue(position: Int)
@@ -31,7 +28,6 @@ public enum AESchedulerTrigger: Sendable, Hashable {
     }
 }
 
-/// The deterministic priority tiers from the scheduler specification.
 public enum AEPriorityTier: Int, Sendable, Hashable, CaseIterable, Codable {
     case p0Critical = 0
     case p1Immediate = 1
@@ -49,7 +45,6 @@ public enum AEPriorityTier: Int, Sendable, Hashable, CaseIterable, Codable {
         }
     }
 
-    /// Maps a trigger to its tier. The mapping is a pure function so tests and the UI agree.
     public static func resolve(trigger: AESchedulerTrigger) -> AEPriorityTier {
         switch trigger {
         case .nowPlaying:
@@ -70,8 +65,6 @@ public enum AEPriorityTier: Int, Sendable, Hashable, CaseIterable, Codable {
     }
 }
 
-// MARK: - Queue job kinds
-
 public enum AEQueueJobKind: String, Codable, Sendable, Hashable, CaseIterable {
     case analysis
     case optimization
@@ -91,8 +84,6 @@ public enum AEQueueJobKind: String, Codable, Sendable, Hashable, CaseIterable {
         }
     }
 }
-
-// MARK: - Status
 
 public struct AEQueueStatus: Codable, Sendable, Hashable {
     public var pending: Int
@@ -121,13 +112,6 @@ public struct AEQueueStatus: Codable, Sendable, Hashable {
     public var outstanding: Int { pending + claimed }
 }
 
-// MARK: - Queue
-
-/// A persistent, deduplicated, priority-ordered job queue.
-///
-/// The SQLite-backed catalog is authoritative. If the catalog cannot be opened the queue can be
-/// created in memory; that mode is marked clearly on `backendDescription` and is never used by the
-/// library scheduler in production.
 public actor PersistentDeduplicatedQueue {
     private let catalog: AECatalogStore?
     private let maximumAttempts: Int
@@ -153,7 +137,6 @@ public actor PersistentDeduplicatedQueue {
         self.baseDelaySeconds = max(1, baseDelaySeconds)
     }
 
-    /// Explicitly in-memory queue for tests or when no storage is available.
     public init(
         inMemoryWithMaximumAttempts maximumAttempts: Int = 5,
         baseDelaySeconds: Double = 30
@@ -162,8 +145,6 @@ public actor PersistentDeduplicatedQueue {
         self.maximumAttempts = max(1, maximumAttempts)
         self.baseDelaySeconds = max(1, baseDelaySeconds)
     }
-
-    // MARK: Insertion
 
     @discardableResult
     public func enqueue(
@@ -203,12 +184,9 @@ public actor PersistentDeduplicatedQueue {
         return id
     }
 
-    // MARK: Claiming
-
     public func pause() { isPaused = true }
     public func resume() { isPaused = false }
 
-    /// Claims the highest-priority runnable job, or `nil` when paused/empty.
     public func claimNext(now: Date = Date()) async throws(AEError) -> AECatalogQueueItem? {
         guard !isPaused else { return nil }
         if let catalog {
@@ -229,8 +207,6 @@ public actor PersistentDeduplicatedQueue {
         if let catalog { return try await catalog.queueItem(id: id) }
         return memory[id]
     }
-
-    // MARK: Completion
 
     public func complete(id: Int64, now: Date = Date()) async throws(AEError) {
         if let catalog {
@@ -291,7 +267,6 @@ public actor PersistentDeduplicatedQueue {
         failedJobIDs.remove(id)
     }
 
-    /// Requeues every job that exhausted its retries during this process lifetime.
     @discardableResult
     public func retryFailed(now: Date = Date()) async throws(AEError) -> Int {
         let ids = failedJobIDs
@@ -313,9 +288,6 @@ public actor PersistentDeduplicatedQueue {
         }
     }
 
-    // MARK: Recovery
-
-    /// Returns jobs whose claim lease expired to the pending state.
     @discardableResult
     public func recoverClaims(olderThan seconds: Double = 0, now: Date = Date()) async throws(AEError) -> Int {
         if let catalog {
@@ -333,8 +305,6 @@ public actor PersistentDeduplicatedQueue {
         }
         return recovered
     }
-
-    // MARK: Status
 
     public func status() async throws(AEError) -> AEQueueStatus {
         if let catalog {

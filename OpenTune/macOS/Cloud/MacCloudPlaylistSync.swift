@@ -2,7 +2,6 @@ import Foundation
 import OpenTunesCloudKit
 import OpenTuneCore
 
-/// macOS playlist bridge for account sync.
 @MainActor
 final class MacCloudPlaylistSync {
     private weak var library: MacLibrary?

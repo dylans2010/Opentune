@@ -2,20 +2,12 @@ import Foundation
 import AEFoundation
 import AESpatial
 
-// MARK: - Stem model
-
-/// An in-memory stem: non-interleaved sample planes at the session sample rate.
-///
-/// Native stems come from an artist-authored `.ae` container; estimated stems come from the host
-/// separation provider. The studio never upgrades one into the other.
 public struct AEStudioStem: Codable, Sendable, Hashable, Identifiable {
     public var id: String
-    /// Semantic role (`Vocals`, `Drums`, `Bass`, `Other`, an artist-defined label …).
     public var role: String
     public var name: String
     public var origin: AEStemOrigin
     public var modelVersion: String?
-    /// Non-interleaved planes. Every plane has the same length.
     public var channels: [[Double]]
 
     public init(
@@ -43,12 +35,8 @@ public struct AEStudioStem: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-// MARK: - Mix settings
-
-/// Per-stem mix state. Persisted inside presets; never mutates the stem audio.
 public struct AEStemMixSettings: Codable, Sendable, Hashable, Identifiable {
     public var id: String
-    /// −120 dB is treated as −∞ (silence) without relying on infinity in JSON.
     public var gainDB: Double
     public var pan: Double
     public var isMuted: Bool
@@ -57,7 +45,6 @@ public struct AEStemMixSettings: Codable, Sendable, Hashable, Identifiable {
     public var eqLowDB: Double
     public var eqMidDB: Double
     public var eqHighDB: Double
-    /// How much of this stem is sent to the acoustic room bus (0…1).
     public var roomSend: Double
     public var position: AESphericalPosition?
 
@@ -106,7 +93,6 @@ public struct AEStemMixSettings: Codable, Sendable, Hashable, Identifiable {
         position = try c.decodeIfPresent(AESphericalPosition.self, forKey: .position)
     }
 
-    /// Linear gain, with −120 dB mapped to silence.
     public var linearGain: Double {
         gainDB <= -120 ? 0 : pow(10, gainDB / 20)
     }
@@ -114,9 +100,6 @@ public struct AEStemMixSettings: Codable, Sendable, Hashable, Identifiable {
     public var isAudible: Bool { isEnabled && !isMuted && gainDB > -120 }
 }
 
-// MARK: - Biquad
-
-/// A double-precision direct-form I biquad with per-channel state, used by the 3-band strip.
 struct AESimpleBiquad: Sendable {
     var b0 = 1.0
     var b1 = 0.0

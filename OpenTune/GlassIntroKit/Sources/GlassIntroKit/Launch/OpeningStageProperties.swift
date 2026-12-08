@@ -1,19 +1,9 @@
-//===--- OpeningStageProperties.swift - GlassIntroKit -----------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// Every animated value of the opening stage. The sequence changes one group
-/// at a time inside its own animation, so each step keeps its own curve.
-/// Lengths are in the stage's design points and scale with the canvas.
 nonisolated struct OpeningStageProperties: Equatable, Sendable {
     var animateMainCircle = false
     var circleSize: CGFloat = 50
@@ -27,7 +17,6 @@ nonisolated struct OpeningStageProperties: Equatable, Sendable {
     var convertToLogo = false
     var dissolvesMark = false
 
-    /// The values once the stage has closed onto the mark.
     static var closed: Self {
         var properties = Self()
         properties.animateMainCircle = true
@@ -44,8 +33,6 @@ nonisolated struct OpeningStageProperties: Equatable, Sendable {
     }
 }
 
-/// The opening's construction, from the empty canvas to the closed mark,
-/// played step by step, each after its delay and inside its own animation.
 nonisolated enum OpeningTimeline {
     struct Step: Sendable {
         let delay: Double
@@ -54,9 +41,6 @@ nonisolated enum OpeningTimeline {
     }
 
     static let construction: [Step] = [
-        // The canvas rests empty for a moment before anything moves. The
-        // stage then opens on the same family of curve it later closes on:
-        // a quick start and a long, quiet settle.
         Step(delay: 1.0, animation: .timingCurve(0.2, 0, 0, 1, duration: 0.80)) {
             $0.animateMainCircle = true
         },
@@ -72,9 +56,6 @@ nonisolated enum OpeningTimeline {
         Step(delay: 0.25, animation: .smooth(duration: 0.50)) {
             $0.positionCircles = true
         },
-        // The rings start drawing the moment the points land, and each point
-        // carries on as its ring's tip. The drawing shares one curve, so
-        // every line arrives with the same finish.
         Step(delay: 0.60, animation: .openingDrawing(duration: 0.90)) {
             $0.animateStrokes = true
         },
@@ -84,10 +65,6 @@ nonisolated enum OpeningTimeline {
         Step(delay: 0.15, animation: .openingDrawing(duration: 0.55)) {
             $0.animateDiagonalLines = true
         },
-        // White spreads from the center as the drawing clears, and the white
-        // stage then draws back in as a circle onto the mark's body: one
-        // breath out and in, with a beat of pure white between. The close
-        // starts gently, gathers pace, and lands softly.
         Step(delay: 0.35, animation: .timingCurve(0.3, 0, 0.15, 1, duration: 0.55)) {
             $0.whitensStage = true
         },

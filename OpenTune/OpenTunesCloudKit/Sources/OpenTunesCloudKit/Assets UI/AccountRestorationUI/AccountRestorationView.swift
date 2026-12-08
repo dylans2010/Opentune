@@ -2,7 +2,6 @@
 import Observation
 import SwiftUI
 
-/// Drives restoration UI from real stage completion.
 @Observable
 @MainActor
 public final class AccountRestorationModel {
@@ -46,7 +45,6 @@ public final class AccountRestorationModel {
     }
 }
 
-/// Native restoration interface with genuine progress.
 public struct AccountRestorationView: View {
     @State private var model: AccountRestorationModel
 

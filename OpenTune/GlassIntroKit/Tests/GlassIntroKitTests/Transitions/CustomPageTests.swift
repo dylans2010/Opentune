@@ -1,21 +1,11 @@
-//===--- CustomPageTests.swift - GlassIntroKit ------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 import Testing
 @testable import GlassIntroKit
 
-/// Pages made the app's own way: graphs of any shape, any number of falling
-/// nodes, and scenes of any look. Every one must play and hand over without
-/// a jump, on a wide window and on a phone.
 @Suite struct CustomPageTests {
     nonisolated static let wide = CGSize(width: 1200, height: 800)
     nonisolated static let phone = CGSize(width: 390, height: 844)

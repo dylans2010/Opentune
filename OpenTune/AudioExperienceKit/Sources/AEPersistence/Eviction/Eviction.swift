@@ -1,10 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// Preventative guard that refuses to delete user-owned assets.
-///
-/// Protection is path-based and boundary-aware: `/x/Containers2` is not protected by a
-/// `/x/Containers` root. The guard is intentionally cheap so eviction loops can call it per file.
 public struct AEProtectedAssetGuard: Sendable, Hashable {
     public let protectedRoots: [URL]
 
@@ -34,7 +30,6 @@ public struct AEProtectedAssetGuard: Sendable, Hashable {
     }
 }
 
-/// One eviction, kept for the audit log.
 public struct AEEvictionRecord: Sendable, Codable, Hashable {
     public var path: String
     public var bytes: Int64
@@ -49,11 +44,6 @@ public struct AEEvictionRecord: Sendable, Codable, Hashable {
     }
 }
 
-/// Priority-weighted LRU eviction for disposable caches.
-///
-/// Entries are evicted lowest priority first, then least-recently-used. Protected paths are never
-/// candidates, and the manager re-checks the guard at delete time even if a caller registered a
-/// path as evictable.
 public actor AEEvictableCacheQuotaManager {
     public struct Entry: Sendable, Hashable {
         public var url: URL
@@ -141,10 +131,6 @@ public actor AEEvictableCacheQuotaManager {
         auditLog.removeAll()
     }
 
-    /// Evicts until the quota is met and the free-space floor is respected.
-    ///
-    /// A missing file is simply forgotten; a file that cannot be deleted stays registered and the
-    /// loop stops so callers can surface a real I/O failure instead of spinning.
     @discardableResult
     public func evictIfNeeded(now: Date = Date()) throws(AEError) -> [AEEvictionRecord] {
         var removed: [AEEvictionRecord] = []
@@ -192,8 +178,6 @@ public actor AEEvictableCacheQuotaManager {
         }
         return removed
     }
-
-    // MARK: Internals
 
     private func commonRoot() -> URL {
         entries.values.first?.url.deletingLastPathComponent() ?? URL(fileURLWithPath: NSTemporaryDirectory())

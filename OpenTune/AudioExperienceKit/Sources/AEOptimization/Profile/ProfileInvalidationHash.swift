@@ -4,11 +4,6 @@ import AEFormat
 import AEIntelligence
 import Foundation
 
-/// Deterministic invalidation key and settings digest.
-///
-/// `invalidationKey = SHA256(contentFingerprint || analysisEngineVersion || profileSchemaVersion
-/// || formatSpecVersion || settingsDigest)`, joined with a separator that cannot appear in any of
-/// the components, then hex encoded.
 public enum ProfileInvalidationHash {
     private static let separator = "\u{1F}"
 
@@ -30,8 +25,6 @@ public enum ProfileInvalidationHash {
     }
 
     public static func settingsDigest(_ configuration: AEConfiguration) -> String {
-        // Only settings that actually change the compiled plan participate. A cosmetic change
-        // (e.g. a UI preference) must not invalidate thousands of profiles.
         let relevant = RelevantSettings(configuration: configuration)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -46,7 +39,6 @@ public enum ProfileInvalidationHash {
         return AESHA256.hexDigest(data)
     }
 
-    /// True when a stored profile must be rebuilt for the current inputs.
     public static func isOutdated(
         profile: AEOptimizationProfile,
         currentContentFingerprint: String,
@@ -64,7 +56,6 @@ public enum ProfileInvalidationHash {
         return profile.invalidationKey != expected || profile.schemaVersion != AEOptimizationProfile.currentSchemaVersion
     }
 
-    /// Stable per-profile key derivation used by the tests and the scheduler.
     public static func key(for profile: AEOptimizationProfile, settingsDigest: String) -> String {
         key(
             contentFingerprint: profile.contentDigest,
@@ -76,7 +67,6 @@ public enum ProfileInvalidationHash {
     }
 }
 
-/// The settings subset that changes a compiled plan.
 private struct RelevantSettings: Codable {
     var isEnabled: Bool
     var profile: AEProcessingProfile

@@ -1,9 +1,6 @@
 import AEFoundation
 import Foundation
 
-// MARK: - Materials
-
-/// Wall materials with octave-band absorption coefficients.
 public enum AEWallMaterial: String, Codable, Sendable, CaseIterable, Hashable {
     case wood
     case fabric
@@ -21,9 +18,7 @@ public enum AEWallMaterial: String, Codable, Sendable, CaseIterable, Hashable {
         }
     }
 
-    /// Absorption coefficient at the given octave-band centre, 0 (reflective) ... 1 (absorbing).
     public func absorption(atFrequency frequency: Double) -> Double {
-        // Published, rounded octave-band coefficients for each material class.
         let table: [Double]
         switch self {
         case .wood: table = [0.15, 0.11, 0.10, 0.07, 0.06, 0.07, 0.09]
@@ -42,14 +37,11 @@ public enum AEWallMaterial: String, Codable, Sendable, CaseIterable, Hashable {
         return table[table.count - 1]
     }
 
-    /// Average absorption used by the image-source model.
     public var averageAbsorption: Double {
         let centres: [Double] = [125, 250, 500, 1_000, 2_000, 4_000, 8_000]
         return centres.map { absorption(atFrequency: $0) }.reduce(0, +) / Double(centres.count)
     }
 }
-
-// MARK: - Presets
 
 public enum AERoomPreset: String, Codable, Sendable, CaseIterable, Hashable {
     case original
@@ -90,7 +82,6 @@ public struct AERoomGeometry: Codable, Sendable, Hashable {
     public var longestDimension: Double { max(widthMeters, depthMeters, heightMeters) }
 }
 
-/// A complete acoustic environment profile.
 public struct AERoomProfile: Codable, Sendable, Hashable {
     public var preset: AERoomPreset
     public var geometry: AERoomGeometry
@@ -133,8 +124,6 @@ public struct AERoomProfile: Codable, Sendable, Hashable {
     }
 }
 
-/// Preset geometry and reverberation values. The presets are engineering starting points, not
-/// measurements of any specific real venue.
 public enum RoomGeometryModel {
 
     public static func profile(for preset: AERoomPreset) -> AERoomProfile {
@@ -233,7 +222,6 @@ public enum RoomGeometryModel {
         )
     }
 
-    /// Sabine estimate of RT60 for a room with the profile's material, exposed for diagnostics.
     public static func sabineRT60(geometry: AERoomGeometry, frequency: Double = 1_000) -> Double {
         let surface = 2 * (geometry.widthMeters * geometry.depthMeters
             + geometry.widthMeters * geometry.heightMeters

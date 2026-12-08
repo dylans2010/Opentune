@@ -4,8 +4,6 @@ import Foundation
 import ImageIO
 import OpenTuneCore
 
-/// macOS memory + disk artwork cache backed by `NSImage`, mirroring the iOS
-/// `ArtworkCache` bucketed sizing and `Caches/OpenTune/Artwork` storage.
 actor MacArtworkCache {
     static let shared = MacArtworkCache()
 
@@ -203,8 +201,6 @@ actor MacArtworkCache {
     }
 }
 
-/// Pre-blurred `NSImage` cache using CoreImage `CIGaussianBlur` so `MacPlayerView`
-/// and `MacRootView` can render smooth, zero-lag backdrops without live `.blur`.
 actor MacBlurredArtworkCache {
     static let shared = MacBlurredArtworkCache()
 

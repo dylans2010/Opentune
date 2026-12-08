@@ -1,8 +1,6 @@
 import OpenTuneCore
 import SwiftUI
 
-/// Window-level pairing sheet for iOS. Pairing requests are global, so they
-/// survive tab changes and are never re-created by a Device Sync screen.
 struct DevicePairRequestView: View {
     @EnvironmentObject private var localSync: LocalSyncManager
     @Environment(\.dismiss) private var dismiss

@@ -1,10 +1,5 @@
 import Foundation
 
-/// Durable pending-operation queue for one account.
-///
-/// Operations survive termination and restart. A newer operation for the same
-/// record replaces a still-pending older one, so a small edit followed by a
-/// delete produces a single delete rather than a replay of both.
 public actor SyncOutbox {
     private struct State: Codable, Sendable {
         var operations: [SyncPushOperation]
@@ -21,8 +16,6 @@ public actor SyncOutbox {
 
     public var pendingCount: Int { state.operations.count }
 
-    /// Queues a local change, coalescing with any pending operation for the
-    /// same record. Returns the operation that will be pushed.
     @discardableResult
     public func enqueue(
         category: SyncCategory,
@@ -52,7 +45,6 @@ public actor SyncOutbox {
         state.operations
     }
 
-    /// Removes confirmed operations.
     public func acknowledge(_ identifiers: [String]) throws {
         let ids = Set(identifiers)
         guard !ids.isEmpty else { return }
@@ -60,13 +52,10 @@ public actor SyncOutbox {
         try persist()
     }
 
-    /// Removes permanently rejected operations (validation or authorization
-    /// failures). Transient failures stay queued.
     public func discard(_ identifiers: [String]) throws {
         try acknowledge(identifiers)
     }
 
-    /// Records a transient failure without losing the change.
     public func noteAttempts(_ identifiers: [String]) throws {
         let ids = Set(identifiers)
         guard !ids.isEmpty else { return }

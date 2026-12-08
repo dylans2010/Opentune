@@ -5,10 +5,6 @@ import AEFoundation
 import BackgroundTasks
 #endif
 
-/// Wraps the platform background-execution APIs without inventing private mechanisms.
-///
-/// iOS uses `BGProcessingTask`; macOS uses `NSBackgroundActivityScheduler`; other platforms report
-/// the capability as unavailable. The handler is the caller's own scheduler drain closure.
 public actor AEPlatformBackgroundScheduler {
     public let identifier: String
     private let handler: @Sendable () async -> Void
@@ -32,7 +28,6 @@ public actor AEPlatformBackgroundScheduler {
         self.handler = handler
     }
 
-    /// Registers the task with the system. Call once, ideally during app launch.
     public func start() async throws(AEError) {
         guard Self.isSupportedOnCurrentPlatform else {
             throw AEError(code: .capabilityUnavailable, message: "Background processing is unavailable on this platform.")
@@ -41,16 +36,13 @@ public actor AEPlatformBackgroundScheduler {
         isRegistered = true
 
         #if os(iOS) && canImport(BackgroundTasks)
-        // Capture only the Sendable handler, never the scheduler instance.
         let handler = self.handler
         let registered = BGTaskScheduler.shared.register(
             forTaskWithIdentifier: identifier,
             using: nil
         ) { task in
-            // BGTask is not Sendable; box it so the nested closures capture a Sendable reference.
             let box = AESendableBackgroundTask(task)
             task.expirationHandler = {
-                // The drain closure checks cancellation between jobs; expiring simply stops work.
                 box.task.setTaskCompleted(success: false)
             }
             Task {
@@ -78,7 +70,6 @@ public actor AEPlatformBackgroundScheduler {
         #endif
     }
 
-    /// Asks the system for a background opportunity at or after `earliestStart`.
     public func submit(earliestStart: Date) async throws(AEError) {
         guard Self.isSupportedOnCurrentPlatform else {
             throw AEError(code: .capabilityUnavailable, message: "Background processing is unavailable on this platform.")
@@ -124,7 +115,6 @@ public actor AEPlatformBackgroundScheduler {
 }
 
 #if os(iOS) && canImport(BackgroundTasks)
-/// An unchecked-Sendable box for the system-provided BGTask handle.
 final class AESendableBackgroundTask: @unchecked Sendable {
     let task: BGTask
     init(_ task: BGTask) { self.task = task }

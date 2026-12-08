@@ -26,9 +26,6 @@ public struct EvaluationResult: Hashable, Sendable {
     public var metrics: [String: Double]
     public var exampleCount: Int
     public var evaluatedAt: Date
-    /// Per-example metric values, in the same order as the dataset. The
-    /// experiment system needs these to test whether a difference is
-    /// statistically meaningful; an aggregate alone cannot.
     public var perExample: [String: [Double]]
 
     public init(
@@ -44,16 +41,9 @@ public struct EvaluationResult: Hashable, Sendable {
     }
 }
 
-/// Evaluates whether personalization actually improves ranking.
-///
-/// The split is chronological: earlier feedback trains, later feedback
-/// evaluates, so a model is never evaluated on the same interactions it
-/// was trained on. Metrics are computed only when the outcome exists;
-/// nothing is extrapolated.
 public struct RecommendationEvaluationSystem: Sendable {
     public init() {}
 
-    /// Chronological split of real feedback records.
     public func split(
         _ records: [RecommendationFeedbackRecord],
         objective: RecommendationObjective,
@@ -81,8 +71,6 @@ public struct RecommendationEvaluationSystem: Sendable {
         return (training, EvaluationDataset(examples: examples))
     }
 
-    /// Ranks each example with `score` and computes ranking metrics plus
-    /// the per-example values those aggregates came from.
     public func evaluate(
         dataset: EvaluationDataset,
         score: (RecommendationFeatureVector) -> Double
@@ -130,13 +118,6 @@ public struct RecommendationEvaluationSystem: Sendable {
         )
     }
 
-    /// The simple baselines a learned model must beat: the untrained
-    /// objective defaults, play-count, recency, and a content-based
-    /// ranker (embedding similarity plus learned affinity, no trained
-    /// parameters — the strongest model that ignores outcomes).
-    /// No baseline is scored
-    /// with the live model, so the evaluation holdout never trains the
-    /// model it is compared against.
     public func baselineResults(
         dataset: EvaluationDataset,
         model: PersonalizationModel

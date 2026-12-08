@@ -1,18 +1,10 @@
 import Foundation
 
-/// Learns how preference differs by time of day. Nothing is assumed
-/// in advance: a preference only exists when this user actually listened
-/// that way at that hour often enough. Timezone changes are safe because
-/// the hour comes from the date's own `Calendar`, not from a stored
-/// offset.
 public enum TemporalIntelligenceEngine {
     public static func hourKey(for date: Date, calendar: Calendar = .current) -> String {
         String(calendar.component(.hour, from: date))
     }
 
-    /// Records the event in the per-hour table. Only positive evidence
-    /// moves the table: a skipped song at 23:00 says little about what
-    /// this user wants at 23:00 overall.
     public static func record(
         event: ListeningEvent,
         in profile: inout UserMusicProfile,
@@ -40,8 +32,6 @@ public enum TemporalIntelligenceEngine {
         }
     }
 
-    /// How much this user likes `scope.key` at the exact hour of `date`,
-    /// in [-1, 1], with 0 meaning "no learned temporal preference".
     public static func hourAffinity(
         scope: BehaviorScope,
         key: String,
@@ -57,8 +47,6 @@ public enum TemporalIntelligenceEngine {
         return table.value(for: entry, at: date)
     }
 
-    /// How much this user likes `scope.key` at this hour, in [-1, 1],
-    /// with 0 meaning "no learned temporal preference".
     public static func affinity(
         scope: BehaviorScope,
         key: String,
@@ -69,8 +57,6 @@ public enum TemporalIntelligenceEngine {
         hourAffinity(scope: scope, key: key, at: date, profile: profile, calendar: calendar)
     }
 
-    /// Recency-weighted hour affinity across the last few hours: taste at
-    /// 21:00 also informs 22:00, but with less weight.
     public static func neighbourAffinity(
         scope: BehaviorScope,
         key: String,
@@ -91,9 +77,6 @@ public enum TemporalIntelligenceEngine {
         return AffinityMath.weightedMean(weighted) ?? 0
     }
 
-    /// The hour band with the strongest learned evidence, if any. Bands
-    /// are the same four the contextual system uses; an hour key is
-    /// never returned as a band.
     public static func dominantBand(
         profile: UserMusicProfile,
         now: Date = Date()

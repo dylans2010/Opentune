@@ -1,10 +1,5 @@
 import Foundation
 
-/// Estimates the deviation of the recording from A4 = 440 Hz, in cents.
-///
-/// Peaks are found on a high-resolution Hann-windowed FFT of a mid-track excerpt, refined by
-/// parabolic interpolation, and compared with the nearest equal-tempered frequency. The median
-/// of strongly weighted peaks is returned so a single inharmonic percussion hit cannot bias it.
 public struct TuningEstimator: Sendable {
     public init() {}
 

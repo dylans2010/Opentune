@@ -1,10 +1,5 @@
 import Foundation
 
-/// Resolves the on-disk layout for account-scoped cloud caches.
-///
-/// Everything lives under `Application Support/OpenTune/CloudKit/`, which is
-/// authoritative local data (not a disposable cache): the pending-operation
-/// queue and restoration checkpoints must survive termination and restart.
 public struct CloudPaths: Sendable {
     public let root: URL
 
@@ -47,7 +42,6 @@ public struct CloudPaths: Sendable {
     }
 }
 
-/// Atomic, typed JSON persistence used by every local cloud store.
 public enum CloudFileStore {
     public static func load<T: Decodable>(_ type: T.Type, from url: URL) throws -> T? {
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }

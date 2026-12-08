@@ -1,8 +1,6 @@
 import CryptoKit
 import Foundation
 
-/// Disposable on-disk cache under `Caches/OpenTune/Social/` with TTL pruning,
-/// byte-budget enforcement, privacy revocation purging, and metrics reporting.
 public actor SocialCacheManager {
     public static let cacheIdentifier = "com.opentune.cache.social"
     public static let cacheDisplayName = "Social Cache"
@@ -45,7 +43,6 @@ public actor SocialCacheManager {
         self.decoder = FirestoreCodableHelpers.makeJSONDecoder()
     }
 
-    /// Registers this cache with the host app's `SocialCacheBridge` (e.g., `GlobalCacheManager`).
     public func register(with bridge: any SocialCacheBridge) async {
         await bridge.registerSocialCache(
             identifier: Self.cacheIdentifier,
@@ -59,7 +56,6 @@ public actor SocialCacheManager {
         )
     }
 
-    /// Stores a `Codable` value under `key` with an optional owner user ID (for privacy revocation purges).
     public func set<T: Codable>(
         _ value: T,
         forKey key: String,
@@ -81,7 +77,6 @@ public actor SocialCacheManager {
         try encoded.write(to: fileURL, options: [.atomic])
     }
 
-    /// Loads a `Codable` value for `key`, returning `nil` if missing or expired.
     public func get<T: Codable>(_ type: T.Type, forKey key: String) -> T? {
         let fileURL = url(forKey: key)
         guard fileManager.fileExists(atPath: fileURL.path) else { return nil }
@@ -99,13 +94,11 @@ public actor SocialCacheManager {
         }
     }
 
-    /// Removes a single cached key.
     public func remove(forKey key: String) {
         let fileURL = url(forKey: key)
         try? fileManager.removeItem(at: fileURL)
     }
 
-    /// Removes all cached entries associated with a specific user ID (e.g., after blocking or privacy revocation).
     public func purgeEntries(forUserId userId: String) {
         guard let files = try? fileManager.contentsOfDirectory(at: cacheDirectory, includingPropertiesForKeys: nil) else {
             return
@@ -121,7 +114,6 @@ public actor SocialCacheManager {
         }
     }
 
-    /// Prunes expired entries and evicts oldest files if total size exceeds `maxDiskBytes`.
     public func prune() {
         guard let files = try? fileManager.contentsOfDirectory(
             at: cacheDirectory,
@@ -160,14 +152,12 @@ public actor SocialCacheManager {
         lastPrunedAt = now
     }
 
-    /// Clears the entire disposable social cache directory.
     public func purgeAll() {
         guard fileManager.fileExists(atPath: cacheDirectory.path) else { return }
         try? fileManager.removeItem(at: cacheDirectory)
         lastPrunedAt = Date()
     }
 
-    /// Reports current disk usage and entry count.
     public func metrics() -> SocialCacheMetrics {
         guard let files = try? fileManager.contentsOfDirectory(
             at: cacheDirectory,
@@ -187,8 +177,6 @@ public actor SocialCacheManager {
             lastPrunedAt: lastPrunedAt
         )
     }
-
-    // MARK: - Private
 
     private func ensureDirectoryExists() throws {
         if !fileManager.fileExists(atPath: cacheDirectory.path) {

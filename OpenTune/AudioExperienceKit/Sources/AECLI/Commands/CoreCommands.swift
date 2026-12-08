@@ -5,9 +5,6 @@ import AEFormat
 import AEFoundation
 
 enum CoreCommands {
-
-    // MARK: Version
-
     static func version() -> Int32 {
         print("ae \(AEVersionInfo.sdkVersion)")
         print("  container: \(AEVersionInfo.containerSpecVersion)")
@@ -17,8 +14,6 @@ enum CoreCommands {
         print("  build:     \(AEVersionInfo.buildFlags.joined(separator: ", "))")
         return CLIExitCode.ok.rawValue
     }
-
-    // MARK: Capabilities
 
     static func capabilities(_ args: CLIArguments) throws -> Int32 {
         var matrix = AECodecCapabilities.current
@@ -53,8 +48,6 @@ enum CoreCommands {
         }
         return CLIExitCode.ok.rawValue
     }
-
-    // MARK: Inspect
 
     static func inspect(_ args: CLIArguments) async throws -> Int32 {
         guard let path = args.positionals.first else {
@@ -142,8 +135,6 @@ enum CoreCommands {
         )
     }
 
-    // MARK: Encode
-
     static func encode(_ args: CLIArguments) async throws -> Int32 {
         guard let inputPath = args.positionals.first, let outputPath = args.value("o") else {
             throw usageError("ae encode <in> -o <out.ae> [--profile fast|balanced|archival] [--fec N]")
@@ -174,8 +165,6 @@ enum CoreCommands {
         return result.isBitExact ? CLIExitCode.ok.rawValue : CLIExitCode.pcmMismatch.rawValue
     }
 
-    // MARK: Decode
-
     static func decode(_ args: CLIArguments) async throws -> Int32 {
         guard let inputPath = args.positionals.first, let outputPath = args.value("o") else {
             throw usageError("ae decode <in.ae> -o <out.wav> [--stream <id>] [--verify]")
@@ -203,8 +192,6 @@ enum CoreCommands {
         }
         return CLIExitCode.ok.rawValue
     }
-
-    // MARK: Convert
 
     static func convert(_ args: CLIArguments) async throws -> Int32 {
         guard let inputPath = args.positionals.first, let outputPath = args.value("o") else {
@@ -237,8 +224,6 @@ enum CoreCommands {
         return result.isBitExact ? CLIExitCode.ok.rawValue : CLIExitCode.pcmMismatch.rawValue
     }
 
-    // MARK: Verify
-
     static func verify(_ args: CLIArguments) async throws -> Int32 {
         guard let path = args.positionals.first else {
             throw usageError("ae verify <file.ae> [--deep] [--merkle]")
@@ -260,8 +245,6 @@ enum CoreCommands {
         }
         return verification.isFullyVerified ? CLIExitCode.ok.rawValue : CLIExitCode.validation.rawValue
     }
-
-    // MARK: Repair
 
     static func repair(_ args: CLIArguments) async throws -> Int32 {
         guard let path = args.positionals.first else {
@@ -297,8 +280,6 @@ enum CoreCommands {
         return CLIExitCode.ok.rawValue
     }
 
-    // MARK: Diff PCM
-
     static func diffPCM(_ args: CLIArguments) async throws -> Int32 {
         guard args.positionals.count >= 2 else {
             throw usageError("ae diff-pcm <a.wav> <b.wav> [--json]")
@@ -325,8 +306,6 @@ enum CoreCommands {
         return diff.isBitIdentical ? CLIExitCode.ok.rawValue : CLIExitCode.pcmMismatch.rawValue
     }
 }
-
-// MARK: - JSON payloads
 
 struct CLICapabilityReport: Codable {
     var version: String

@@ -2,42 +2,13 @@ import Foundation
 import Testing
 @testable import OpenTuneCore
 
-// DJVoice script-generation tests (slice E, 2026-12-03; reconciled to the
-// landed DJVoiceScriptGenerator.swift the same day).
-//
-// Landed API (verified by reading the source):
-// - `DJVoiceScriptGenerator.Context` is a NESTED enum: .sessionIntro,
-//   .songIntro, .artistDiscovery, .favoriteSong, .lateNight,
-//   .energeticTransition, .relaxedTransition, .transition(from:to:),
-//   .sessionSummary. There is no `.trackIntro` and no `.preview` case.
-// - Gating reads `profile.enabledCategories` (not a disabled set):
-//   songIntro needs .songIntro, lateNight needs .timeOfDay, sessionIntro
-//   needs .sessionGreeting (plus `profile.sessionGreeting`).
-// - Frequency `.minimal` speaks only for greetings, summaries and
-//   favorites — never for song intros or transitions.
-// - Commentary is multilingual: every catalog language gets localized
-//   templates (`supportsCommentaryLanguage` accepts exactly
-//   `DJVoiceCatalog.languages`); a profile whose language has no templates
-//   gets `nil`, never English commentary through a non-English voice.
-// - The hour comes from `Calendar.current`, so time-of-day expectations in
-//   these tests are derived from `Calendar.current` in-test instead of
-//   assuming UTC — they hold on any machine timezone.
-// - Custom instructions steer length only (a "brief"/"short" request caps
-//   the script at one sentence); they never inject names or facts.
-//
-// Grounding rule (repo AGENTS.md): commentary may only describe real
-// listening data. The "never invents stats" tests are heuristic guardrails
-// over the exact inputs the generator is given, not a proof that every
-// possible wording is grounded.
-
 private typealias DJVoiceContext = DJVoiceScriptGenerator.Context
 
-private let djVoiceMorning = Date(timeIntervalSince1970: 1_780_300_800) // 2026-06-01 08:00 UTC
-private let djVoiceMidday = Date(timeIntervalSince1970: 1_780_318_800) // 2026-06-01 13:00 UTC
-private let djVoiceEvening = Date(timeIntervalSince1970: 1_780_347_600) // 2026-06-01 21:00 UTC
-private let djVoiceLateNight = Date(timeIntervalSince1970: 1_780_362_000) // 2026-06-02 01:00 UTC
+private let djVoiceMorning = Date(timeIntervalSince1970: 1_780_300_800)
+private let djVoiceMidday = Date(timeIntervalSince1970: 1_780_318_800)
+private let djVoiceEvening = Date(timeIntervalSince1970: 1_780_347_600)
+private let djVoiceLateNight = Date(timeIntervalSince1970: 1_780_362_000)
 
-/// The greeting the generator uses for this hour on this machine.
 private func djVoiceExpectedGreeting(for date: Date) -> String {
     switch Calendar.current.component(.hour, from: date) {
     case 5..<12: return "Good morning"
@@ -80,8 +51,6 @@ private func djVoiceSession(_ song: Song, at date: Date) -> ListeningSession {
 }
 
 @Test func djVoiceScriptNeverInventsListeningStats() throws {
-    // Empty memory: zero plays, zero history. Any claim of prior listening
-    // is fabrication, so none of these phrases may appear.
     let script = try #require(djVoiceScript(for: djVoicePick(), context: .songIntro, memory: .empty))
     let lowered = script.lowercased()
     #expect(!lowered.contains("most-played"))
@@ -167,8 +136,6 @@ private func djVoiceSession(_ song: Song, at date: Date) -> ListeningSession {
 }
 
 @Test func djVoiceScriptCustomInstructionsCapLengthWithoutInventedFacts() throws {
-    // Instructions steer style only: a "brief"/"short" request caps a
-    // detailed profile at one sentence. They never inject names or facts.
     let capped = try #require(djVoiceScript(
         for: djVoicePick(), context: .songIntro,
         profile: DJVoiceProfile(name: "Capped", customInstructions: "Keep it brief and short.", commentaryLength: .detailed)))

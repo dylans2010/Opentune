@@ -1,28 +1,15 @@
-//===--- WelcomeBackdrop.swift - GlassIntroKit ------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// What one page shows behind its picture: a mesh of light, and perhaps a
-/// picture over it.
 struct BackdropStyle {
     let points: [SIMD2<Float>]
     let colors: [Color]
     let image: Image?
-    /// What shows instead with Reduce Transparency on: one dark, solid
-    /// colour from the same light, which white text and buttons read
-    /// clearly against.
     let solid: Color
 
-    /// The style for a page with `background`, turned to `picture`.
     init(_ background: GlassIntroBackground, picture: IntroPicture) {
         let palette = WelcomeBackdrop.palette(for: picture)
         switch background {
@@ -48,8 +35,6 @@ struct BackdropStyle {
     }
 }
 
-/// Each page's light. The mesh moves smoothly from one page's light to the
-/// next; a page's own picture fades in over it while the page shows.
 struct WelcomeBackdrop: View {
     let styles: [BackdropStyle]
     var page = 0
@@ -64,7 +49,6 @@ struct WelcomeBackdrop: View {
         }
     }
 
-    /// One solid colour per page, crossfading as the pages turn.
     private var solidBackdrop: some View {
         ZStack {
             Rectangle()
@@ -88,8 +72,6 @@ struct WelcomeBackdrop: View {
                 colors: style?.colors ?? Self.oceanColors
             )
 
-            // Keep each picture mounted so its blur and opacity interpolate
-            // together while the next page's light appears beneath it.
             ForEach(styles.indices, id: \.self) { index in
                 if let image = styles[index].image {
                     GeometryReader { geometry in
@@ -128,20 +110,15 @@ struct WelcomeBackdrop: View {
         }
     }
 
-    /// A solid colour from a page's light: its top center, darkened enough
-    /// that white text on it keeps a contrast ratio of at least 7:1.
     static func solid(from colors: [Color]) -> Color {
         let base = colors.count > 1 ? colors[1] : (colors.first ?? .black)
         return base.mix(with: .black, by: 0.35)
     }
 
-    /// A solid colour in `color`, dark enough for white text.
     static func solid(around color: Color) -> Color {
         color.mix(with: .black, by: 0.72)
     }
 
-    /// Soft light in `color`: brightest a little above the center, falling
-    /// to near black at the corners.
     static func colors(around color: Color) -> [Color] {
         let corner = color.mix(with: .black, by: 0.82)
         let edge = color.mix(with: .black, by: 0.6)
@@ -153,8 +130,6 @@ struct WelcomeBackdrop: View {
         ]
     }
 
-    /// The mark and card pages: a cool night, its light high and to the right of
-    /// the mark.
     static let nightPoints: [SIMD2<Float>] = [
         [0, 0], [0.5, 0], [1, 0],
         [0, 0.5], [0.58, 0.38], [1, 0.5],
@@ -173,8 +148,6 @@ struct WelcomeBackdrop: View {
         Color(red: 0.18, green: 0.10, blue: 0.30),
     ]
 
-    /// The greeting: a quiet, warm dusk, its light behind the word, like
-    /// a lamp over a workbench.
     static let duskPoints: [SIMD2<Float>] = [
         [0, 0], [0.5, 0], [1, 0],
         [0, 0.5], [0.5, 0.38], [1, 0.46],
@@ -194,8 +167,6 @@ struct WelcomeBackdrop: View {
     ]
 
 
-    /// The symbols and scene pages: a quiet graphite stage with one soft, cool light
-    /// behind the logo.
     static let stagePoints: [SIMD2<Float>] = [
         [0, 0], [0.5, 0], [1, 0],
         [0, 0.48], [0.5, 0.36], [1, 0.48],
@@ -214,9 +185,6 @@ struct WelcomeBackdrop: View {
         Color(red: 0.03, green: 0.03, blue: 0.04),
     ]
 
-    /// The graph page: a deep teal night with a band of cyan-green light
-    /// along the wire's line, a little stronger toward the left, where the
-    /// wire comes in.
     static let circuitPoints: [SIMD2<Float>] = [
         [0, 0], [0.5, 0], [1, 0],
         [0, 0.38], [0.5, 0.36], [1, 0.40],
@@ -235,8 +203,6 @@ struct WelcomeBackdrop: View {
         Color(red: 0.02, green: 0.05, blue: 0.07),
     ]
 
-    /// The physics page: a deep plum dark with a warm amber light low
-    /// down, where the nodes land.
     static let impactPoints: [SIMD2<Float>] = [
         [0, 0], [0.5, 0], [1, 0],
         [0, 0.6], [0.5, 0.62], [1, 0.58],
@@ -255,8 +221,6 @@ struct WelcomeBackdrop: View {
         Color(red: 0.04, green: 0.03, blue: 0.06),
     ]
 
-    /// The icon page: a deep navy dawn with rose-gold light coming up
-    /// behind the icon.
     static let dawnPoints: [SIMD2<Float>] = [
         [0, 0], [0.5, 0], [1, 0],
         [0, 0.44], [0.5, 0.38], [1, 0.42],
@@ -275,8 +239,6 @@ struct WelcomeBackdrop: View {
         Color(red: 0.03, green: 0.04, blue: 0.09),
     ]
 
-    /// The last page: a clear, deep blue, its light at the center where
-    /// the line sits.
     static let oceanPoints: [SIMD2<Float>] = [
         [0, 0], [0.5, 0], [1, 0],
         [0, 0.5], [0.5, 0.48], [1, 0.5],

@@ -120,8 +120,6 @@ struct MacRootView: View {
         .macShuffleModeSheet()
     }
 
-    // MARK: - Sidebar
-
     private var sidebar: some View {
         VStack(spacing: 0) {
             List(selection: $selection) {
@@ -271,8 +269,6 @@ struct MacRootView: View {
         }
     }
 
-    // MARK: - Detail Content
-
     @ViewBuilder
     private var detailContent: some View {
         switch selection ?? .home {
@@ -314,8 +310,6 @@ struct MacRootView: View {
             MacDeviceSyncView()
         }
     }
-
-    // MARK: - Toolbar
 
     private var toolbarSearchField: some View {
         HStack(spacing: 6) {
@@ -436,8 +430,6 @@ struct MacRootView: View {
     }
 }
 
-// MARK: - Bottom Player Bar
-
 private struct MacBottomPlayerBar: View {
     @EnvironmentObject private var library: MacLibrary
     @EnvironmentObject private var player: MacPlayer
@@ -464,18 +456,15 @@ private struct MacBottomPlayerBar: View {
     var body: some View {
         GlassEffectContainer(spacing: MacSpacing.sm) {
             HStack(spacing: MacSpacing.md) {
-                // Left: Track Info
                 trackInfoButton
                     .frame(minWidth: 200, maxWidth: 280, alignment: .leading)
 
-                // Center: Transport + Scrubber
                 VStack(spacing: 4) {
                     transportControls
                     scrubberRow
                 }
                 .frame(maxWidth: 460)
 
-                // Right: Volume, Lyrics, Queue, Expand
                 trailingControls
                     .frame(minWidth: 200, maxWidth: 260, alignment: .trailing)
             }
@@ -690,8 +679,6 @@ private struct MacBottomPlayerBar: View {
         return String(format: "%d:%02d", mins, secs)
     }
 }
-
-// MARK: - Lightweight Queue & Lyrics Popovers
 
 private struct MacMiniQueuePopover: View {
     @EnvironmentObject private var player: MacPlayer

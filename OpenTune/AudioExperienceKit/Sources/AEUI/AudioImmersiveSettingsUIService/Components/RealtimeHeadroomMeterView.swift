@@ -1,9 +1,6 @@
 import SwiftUI
 import AudioExperienceKit
 
-/// Live render-budget, underrun and quality-shedding meter.
-///
-/// With no telemetry the view says it is idle instead of drawing invented numbers.
 public struct RealtimeHeadroomMeterView: View {
     private let telemetry: AERealtimeTelemetry?
 

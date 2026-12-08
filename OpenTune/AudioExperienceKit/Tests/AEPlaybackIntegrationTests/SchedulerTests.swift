@@ -60,8 +60,6 @@ final class SchedulerTests: XCTestCase {
         return url
     }
 
-    // MARK: Priority tiers
-
     func testTriggerTiersAreDeterministic() {
         XCTAssertEqual(AEPriorityTier.resolve(trigger: .nowPlaying), .p0Critical)
         XCTAssertEqual(AEPriorityTier.resolve(trigger: .upcomingQueue(position: 3)), .p1Immediate)
@@ -73,8 +71,6 @@ final class SchedulerTests: XCTestCase {
         XCTAssertEqual(AEPriorityTier.resolve(trigger: .outdatedProfile), .p4Background)
         XCTAssertLessThan(AEPriorityTier.p0Critical.rawValue, AEPriorityTier.p4Background.rawValue)
     }
-
-    // MARK: In-memory queue
 
     func testQueueDeduplicatesAndClaimsInPriorityOrder() async throws {
         let queue = PersistentDeduplicatedQueue(inMemoryWithMaximumAttempts: 3)
@@ -140,8 +136,6 @@ final class SchedulerTests: XCTestCase {
         XCTAssertEqual(status.pending, 1)
     }
 
-    // MARK: SQLite persistence
-
     func testSQLiteQueueSurvivesRestart() async throws {
         let root = try makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -166,8 +160,6 @@ final class SchedulerTests: XCTestCase {
         await store.close()
     }
 
-    // MARK: Governor
-
     func testGovernorDefersHeavyWorkUnderPressure() {
         let critical = ThermalBatteryGovernor(snapshot: .init(thermal: .critical))
         XCTAssertEqual(critical.decision().action, .stop)
@@ -187,8 +179,6 @@ final class SchedulerTests: XCTestCase {
         let normal = ThermalBatteryGovernor(snapshot: .init(thermal: .nominal, freeDiskBytes: 10_000_000_000))
         XCTAssertEqual(normal.decision().action, .run)
     }
-
-    // MARK: Worker
 
     func testWorkerDrainsInPriorityOrder() async throws {
         let queue = PersistentDeduplicatedQueue(inMemoryWithMaximumAttempts: 2)
@@ -246,8 +236,6 @@ final class SchedulerTests: XCTestCase {
         XCTAssertEqual(status.pending, 1, "The failed job must remain queued for its retry.")
     }
 
-    // MARK: Download hook
-
     func testDownloadHookMarksOptimizedOnlyWithRequiredEvidence() async throws {
         let root = try makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -276,7 +264,6 @@ final class SchedulerTests: XCTestCase {
         XCTAssertEqual(report.state, .optimized, "All required evidence is present: \(report.failedRequiredStages)")
         XCTAssertEqual(report.stages.first { $0.name == .markOptimized }?.outcome, .succeeded)
 
-        // Optional providers are absent: those stages must be skipped, not fabricated.
         XCTAssertEqual(report.stages.first { $0.name == .lyrics }?.outcome, .skipped)
         XCTAssertEqual(report.stages.first { $0.name == .stems }?.outcome, .skipped)
         XCTAssertEqual(report.stages.first { $0.name == .container }?.outcome, .skipped)
@@ -313,8 +300,6 @@ final class SchedulerTests: XCTestCase {
         XCTAssertFalse(report.downloadSucceeded)
         XCTAssertEqual(report.stages.map(\.name), [.validateFile])
     }
-
-    // MARK: Scheduler facade
 
     func testLibrarySchedulerTracksQueueAndPause() async throws {
         let root = try makeRoot()

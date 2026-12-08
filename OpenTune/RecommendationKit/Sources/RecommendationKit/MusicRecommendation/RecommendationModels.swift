@@ -1,12 +1,5 @@
 import Foundation
 
-// The public model surface of RecommendationKit. These types describe
-// music entities, recommendation objectives and policies, results and
-// explanations. They are the only values that cross the package API and
-// they deliberately carry no application-specific types: the app maps its
-// own `Song` / `Album` / `Artist` into `MusicItem` at the integration
-// boundary (see `UserMusicRecommendationManager`).
-
 public enum MusicItemKind: String, Codable, Hashable, Sendable, CaseIterable {
     case track
     case artist
@@ -15,7 +8,6 @@ public enum MusicItemKind: String, Codable, Hashable, Sendable, CaseIterable {
     case playlist
 }
 
-/// A catalog entity the recommendation system reasons about.
 public struct MusicItem: Hashable, Codable, Sendable, Identifiable {
     public var id: String
     public var kind: MusicItemKind
@@ -28,9 +20,6 @@ public struct MusicItem: Hashable, Codable, Sendable, Identifiable {
     public var durationSeconds: Double
     public var isDownloaded: Bool
     public var isLiked: Bool
-    /// The catalog's explicit-content flag. It is carried so a policy
-    /// can filter explicitly explicit material; a catalog that has no
-    /// flag reports false rather than guessing.
     public var isExplicit: Bool
     public var releaseYear: Int?
 
@@ -64,9 +53,6 @@ public struct MusicItem: Hashable, Codable, Sendable, Identifiable {
         self.releaseYear = releaseYear
     }
 
-    /// Stable grouping key for the artist (used for affinity tables and
-    /// diversity). Falls back to the lowercased display name when the
-    /// catalog exposes no artist identifier, and is empty when unknown.
     public var artistKey: String {
         if let artistID, !artistID.isEmpty { return "id:\(artistID)" }
         let name = (artistName ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -88,8 +74,6 @@ public struct MusicItem: Hashable, Codable, Sendable, Identifiable {
     public var isTrack: Bool { kind == .track }
 }
 
-/// Where a listening interaction came from. Never inferred from private
-/// device data — only from explicit playback state.
 public enum ListeningSource: String, Codable, Hashable, Sendable, CaseIterable {
     case library
     case playlist
@@ -101,8 +85,6 @@ public enum ListeningSource: String, Codable, Hashable, Sendable, CaseIterable {
     case external
 }
 
-/// The listening situation a recommendation request is made in. Only
-/// music-related, explicitly available context is represented.
 public struct RecommendationContextSnapshot: Hashable, Codable, Sendable {
     public var date: Date
     public var source: ListeningSource
@@ -129,8 +111,6 @@ public struct RecommendationContextSnapshot: Hashable, Codable, Sendable {
     public var isWeekend: Bool { weekday == 1 || weekday == 7 }
 }
 
-/// What the recommendation is for. Each consumer of the package maps to
-/// one objective; the ranking policy follows from it.
 public enum RecommendationObjective: String, Codable, Hashable, Sendable, CaseIterable {
     case forYou
     case discovery
@@ -159,21 +139,15 @@ public enum RecommendationObjective: String, Codable, Hashable, Sendable, CaseIt
     }
 }
 
-/// Constraints applied to one recommendation request.
 public struct RecommendationPolicy: Hashable, Codable, Sendable {
     public var objective: RecommendationObjective
     public var limit: Int
-    /// 0...1 share of exploration (unfamiliar candidates) in the result.
     public var explorationRate: Double
-    /// 0...1 strength of the diversity reranking pass.
     public var diversityWeight: Double
-    /// Candidates below this confidence are dropped when positive
-    /// alternatives exist.
     public var minimumConfidence: Double
     public var requiresDownloaded: Bool
     public var allowUnfamiliar: Bool
     public var avoidRecentlyRecommended: Bool
-    /// Whether explicit-flagged catalog items may be recommended.
     public var allowExplicit: Bool
 
     public init(
@@ -199,8 +173,6 @@ public struct RecommendationPolicy: Hashable, Codable, Sendable {
     }
 }
 
-/// The consumers of RecommendationKit inside the application. These are
-/// engineering identifiers; each maps to a policy, never to new UI.
 public enum RecommendationConsumer: String, Codable, Hashable, Sendable, CaseIterable {
     case home
     case quickPicks
@@ -225,8 +197,6 @@ public enum RecommendationConsumer: String, Codable, Hashable, Sendable, CaseIte
     case userMusicChoices
     case predictiveHome
 
-    /// The default policy for this consumer. Consumers differ in
-    /// objective and constraints, never in the learning model.
     public var defaultPolicy: RecommendationPolicy {
         switch self {
         case .home, .predictiveHome:
@@ -257,7 +227,6 @@ public enum RecommendationConsumer: String, Codable, Hashable, Sendable, CaseIte
     }
 }
 
-/// The single request shape the orchestrator accepts.
 public struct RecommendationRequest: Hashable, Sendable {
     public var consumer: RecommendationConsumer
     public var policy: RecommendationPolicy
@@ -280,9 +249,6 @@ public struct RecommendationRequest: Hashable, Sendable {
     }
 }
 
-/// A grounded explanation for one recommendation. The reason is chosen
-/// from the signal that actually drove the score; it is never invented
-/// after ranking.
 public struct RecommendationExplanation: Hashable, Codable, Sendable {
     public enum Reason: Hashable, Codable, Sendable {
         case favoriteArtist(String)
@@ -315,9 +281,6 @@ public struct RecommendationExplanation: Hashable, Codable, Sendable {
     }
 }
 
-/// One recommendation, with its score, honest confidence and model
-/// provenance. `item` is always a real catalog entity supplied by the
-/// application's `RecommendationCatalog`.
 public struct RecommendationResult: Hashable, Sendable {
     public var item: MusicItem
     public var score: Double
@@ -346,7 +309,6 @@ public struct RecommendationResult: Hashable, Sendable {
     }
 }
 
-/// Why a recommendation request returned fewer results than asked for.
 public enum RecommendationEmptyReason: String, Codable, Hashable, Sendable {
     case none
     case noCandidates
@@ -386,9 +348,6 @@ public struct RecommendationResultBundle: Sendable {
     public var isEmpty: Bool { results.isEmpty }
 }
 
-/// The outcome of one recommendation, as observed by the application.
-/// Only outcomes the app can actually observe are represented, so learning
-/// never guesses what the user did.
 public struct RecommendationFeedback: Hashable, Sendable, Codable {
     public enum Outcome: String, Codable, Hashable, Sendable, CaseIterable {
         case displayed

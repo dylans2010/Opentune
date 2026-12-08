@@ -74,7 +74,6 @@ std::vector<double> stretchChannel(const std::vector<double> &input, double stre
         analysisPosition += static_cast<double>(kHop) * stretch;
     }
 
-    // Trim and normalize to a constant overlap-add gain.
     int usable = outputCapacity;
     while (usable > 0 && windowSum[static_cast<size_t>(usable - 1)] <= 1e-9) { --usable; }
     std::vector<double> result(static_cast<size_t>(usable), 0.0);
@@ -112,7 +111,7 @@ std::vector<double> resampleCubic(const std::vector<double> &input, double ratio
     return output;
 }
 
-} // namespace
+}
 
 struct ae_time_pitch {
     TimePitchState state;
@@ -192,8 +191,6 @@ int ae_time_pitch_flush(ae_time_pitch *engine, double *const *output, int output
         for (auto &channel : state.renderedOutput) { channel.clear(); }
         state.renderedOutput.assign(static_cast<size_t>(state.channels), std::vector<double>{});
         const double pitchRatio = std::pow(2.0, state.semitones / 12.0);
-        // A longer intermediate signal (stretch < 1) followed by faster resampling raises pitch
-        // while keeping the requested duration.
         const double stretch = state.speed / pitchRatio;
         for (int channel = 0; channel < state.channels; ++channel) {
             const auto stretched = stretchChannel(state.input[static_cast<size_t>(channel)], stretch);
@@ -211,8 +208,6 @@ int ae_time_pitch_flush(ae_time_pitch *engine, double *const *output, int output
             output[channel][index] = source[index];
         }
     }
-    // Flush is a drain: each call must consume what it returned, otherwise a caller that loops
-    // until it gets zero receives the same first block forever.
     for (auto &channel : state.renderedOutput) {
         if (count > 0 && static_cast<size_t>(count) <= channel.size()) {
             channel.erase(channel.begin(), channel.begin() + count);

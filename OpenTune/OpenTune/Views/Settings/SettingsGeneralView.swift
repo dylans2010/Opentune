@@ -65,18 +65,12 @@ struct GeneralSettingsView: View {
         .navigationTitle("General")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            // A stored startup tab outside the primary tabs (e.g. from an
-            // older build) leaves the Picker with no matching tag and a blank
-            // selection; fall back to Home instead.
             if !AppTab.primary.contains(where: { $0.rawValue == startupTab }) {
                 startupTab = AppTab.home.rawValue
             }
         }
     }
 
-    // The device locale can be a language or region outside the short lists
-    // below. Without a matching tag the Picker renders a blank selection, so
-    // keep the stored value visible as an extra row instead of dropping it.
     private var languageOptions: [(code: String, name: String)] {
         guard !languages.contains(where: { $0.code == language }) else { return languages }
         let name = Locale.current.localizedString(forLanguageCode: language) ?? language
@@ -110,7 +104,6 @@ struct AppearanceSettingsView: View {
         MotionArtworkPreference(rawValue: motionArtwork) ?? .always
     }
 
-    /// The switch owns "off"; these two are the only playing states.
     private var motionArtworkNetwork: Binding<MotionArtworkPreference> {
         Binding(
             get: { motionArtworkPreference == .wifiOnly ? .wifiOnly : .always },
@@ -192,9 +185,6 @@ struct AppearanceSettingsView: View {
 private struct AccentSwatchGrid: View {
     private let columns = [GridItem(.adaptive(minimum: 44), spacing: AppSpacing.sm)]
 
-    // The checkmark sits directly on the saturated preset fill, so white is
-    // unreadable on the light presets (gold, lime, mint, amber, sky). Pick
-    // black or white from the fill's luminance instead.
     private func checkmarkColor(for preset: AppTheme.AccentPreset) -> Color {
         var red: CGFloat = 0
         var green: CGFloat = 0

@@ -1,6 +1,5 @@
 import Foundation
 
-/// Everything that must move with playback to continue seamlessly.
 public struct HandoffSession: Codable, Hashable, Sendable, Identifiable {
     public var id: String
     public var accountID: OpenTunesUserID
@@ -42,12 +41,8 @@ public struct HandoffSession: Codable, Hashable, Sendable, Identifiable {
 }
 
 public enum HandoffOutcome: Sendable, Equatable {
-    /// Destination confirmed playback and now owns the queue.
     case completed(destination: DeviceID, acknowledgedAt: Date)
-    /// Handoff was abandoned; the source session is still playable.
     case rolledBack(reason: String)
-    /// Destination failed and the source could not be resumed; the user is
-    /// told plainly rather than being shown a false success.
     case failed(reason: String)
 
     public var didComplete: Bool {
@@ -56,23 +51,14 @@ public enum HandoffOutcome: Sendable, Equatable {
     }
 }
 
-/// Device-side operations the cloud cannot perform on its own.
 public protocol PlaybackHandoffTransport: Sendable {
-    /// Verifies the destination is reachable, authorized and able to play.
     func prepareHandoff(_ session: HandoffSession) async throws
-    /// Pauses the origin and starts playback on the destination.
     func startPlayback(_ session: HandoffSession) async throws -> RemoteCommandAck
     func pauseSource(deviceID: DeviceID, sessionID: SessionID) async throws
     func resumeSource(deviceID: DeviceID, sessionID: SessionID) async throws
-    /// Reads the destination's live playback state to confirm progress.
     func confirmPlayback(session: HandoffSession) async throws -> Bool
 }
 
-/// Coordinates a handoff in the documented order, with compensation.
-///
-/// Success is only reported after the destination acknowledges and its live
-/// state confirms playback. A suspended iOS app can never be woken into
-/// playback by the cloud, so a timeout is a rollback, not a success.
 public struct PlaybackHandoffCoordinator: Sendable {
     private let transport: any PlaybackHandoffTransport
     private let confirmationTimeout: TimeInterval
@@ -83,23 +69,18 @@ public struct PlaybackHandoffCoordinator: Sendable {
     }
 
     public func handoff(_ session: HandoffSession) async -> HandoffOutcome {
-        // 1. Validate the destination and prepare it.
         do {
             try await transport.prepareHandoff(session)
         } catch {
-            // Nothing moved yet; the source keeps playing.
             return .rolledBack(reason: "The destination could not be prepared. Playback is still on this device.")
         }
 
-        // 2. Pause the source before starting elsewhere, so two devices never
-        //    play the same queue at once.
         do {
             try await transport.pauseSource(deviceID: session.originDeviceID, sessionID: session.sessionID)
         } catch {
             return .rolledBack(reason: "This device could not pause, so playback was not moved.")
         }
 
-        // 3. Start the destination and wait for its acknowledgement.
         let ack: RemoteCommandAck
         do {
             ack = try await transport.startPlayback(session)
@@ -111,7 +92,6 @@ public struct PlaybackHandoffCoordinator: Sendable {
             return await restoreSource(session, reason: "The other device reported that it could not play this track.")
         }
 
-        // 4. Confirm live playback, not just the acknowledgement.
         do {
             let confirmed = try await transport.confirmPlayback(session: session)
             if confirmed {

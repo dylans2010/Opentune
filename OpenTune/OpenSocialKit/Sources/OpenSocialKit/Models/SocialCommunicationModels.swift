@@ -1,6 +1,5 @@
 import Foundation
 
-/// Member metadata inside a direct or group conversation.
 public struct ConversationMember: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -49,7 +48,6 @@ public struct ConversationMember: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Direct or group messaging thread.
 public struct Conversation: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -121,7 +119,6 @@ public struct Conversation: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Content classification for a chat message.
 public enum MessageType: String, Codable, Sendable, Hashable {
     case text
     case trackShare
@@ -131,7 +128,6 @@ public enum MessageType: String, Codable, Sendable, Hashable {
     case system
 }
 
-/// Typed rich attachment carried on a `SocialMessage`.
 public struct MessageAttachment: Codable, Sendable, Hashable {
     public static let currentSchemaVersion = 1
 
@@ -169,7 +165,6 @@ public struct MessageAttachment: Codable, Sendable, Hashable {
     }
 }
 
-/// Individual message inside a `Conversation`.
 public struct SocialMessage: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -241,7 +236,6 @@ public struct SocialMessage: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Kind of social invitation.
 public enum InvitationKind: String, Codable, Sendable, Hashable {
     case listeningSession
     case collaborativePlaylist
@@ -250,7 +244,6 @@ public enum InvitationKind: String, Codable, Sendable, Hashable {
     case groupDiscovery
 }
 
-/// Lifecycle state of an invitation.
 public enum InvitationStatus: String, Codable, Sendable, Hashable {
     case pending
     case accepted
@@ -259,7 +252,6 @@ public enum InvitationStatus: String, Codable, Sendable, Hashable {
     case revoked
 }
 
-/// Invitation to join a listening session, playlist, room, blend, or discovery session.
 public struct SocialInvitation: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -317,7 +309,6 @@ public struct SocialInvitation: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// In-app social notification item.
 public struct SocialNotificationItem: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 

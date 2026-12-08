@@ -13,10 +13,6 @@ extension View {
     }
 }
 
-/// An album-artwork tile that plays genuine motion artwork when one exists and
-/// shows the static artwork otherwise. It never fabricates movement, and the
-/// still is not drawn while a clip is really playing: the animation replaces
-/// the picture rather than sitting behind it.
 struct MotionArtworkView: View {
     private let request: MotionArtworkRequest?
     private let staticURL: String?
@@ -57,8 +53,6 @@ struct MotionArtworkView: View {
     }
 }
 
-/// The shared playback machine behind `MotionArtworkView`: resolve the asset,
-/// own one playback per asset, and apply the visibility/system-condition policy.
 private struct MotionArtworkSurface: View {
     let request: MotionArtworkRequest?
     let staticURL: String?
@@ -91,8 +85,6 @@ private struct MotionArtworkSurface: View {
         let enabled: Bool
     }
 
-    /// Any connection is fine unless the listener narrowed it; only an unset
-    /// preference falls back to `always`.
     private var preference: MotionArtworkPreference {
         MotionArtworkPreference(rawValue: storedPreference) ?? .always
     }
@@ -125,8 +117,6 @@ private struct MotionArtworkSurface: View {
 
     var body: some View {
         ZStack {
-            // The still is the fallback, not a layer under the clip: as soon as
-            // a genuine animation can be displayed, the picture goes away.
             Artwork(url: staticURL, size: size, corner: corner)
                 .opacity(playback != nil && isReady ? 0 : 1)
             if let playback {
@@ -166,10 +156,6 @@ private struct MotionArtworkSurface: View {
                 asset = nil
                 return
             }
-            // The current asset stays on screen while the next request
-            // resolves. Two songs from the same album resolve to the same asset
-            // id, so the loop keeps playing with no black frame between them,
-            // and a song without artwork fades out once the answer is known.
             let resolved = await manager.asset(for: request)
             guard !Task.isCancelled else { return }
             asset = resolved
@@ -189,9 +175,6 @@ private struct MotionArtworkSurface: View {
                 reportActive()
                 return
             }
-            // `releasePlayback` tears the player down right here, so the view
-            // state drops it in the same turn. A delayed completion could
-            // otherwise clear a playback acquired for the next track.
             holdsPlayback = false
             isReady = false
             playback = nil
@@ -205,9 +188,6 @@ private struct MotionArtworkSurface: View {
                 let next = manager.acquirePlayback(for: asset, owner: presenter, pixelSide: size)
                 if next !== playback {
                     playback = next
-                    // A player already acquired for this asset (two songs from
-                    // one album) keeps its ready state instead of waiting for
-                    // another display callback that may never arrive.
                     isReady = next.player.currentItem?.status == .readyToPlay
                 }
                 holdsPlayback = true
@@ -270,8 +250,6 @@ private final class MotionArtworkPlayerUIView: UIView {
     func attach(_ player: AVPlayer) {
         guard let playerLayer else { return }
         if playerLayer.player === player {
-            // Re-attaching the same player still reports readiness: an item
-            // that is already playable must not leave the layer hidden.
             onReady?(playerLayer.isReadyForDisplay || player.currentItem?.status == .readyToPlay)
             return
         }
@@ -282,8 +260,6 @@ private final class MotionArtworkPlayerUIView: UIView {
             let ready = layer.isReadyForDisplay
             Task { @MainActor in self?.onReady?(ready) }
         }
-        // Frames can be decodable before the layer reports a display, so the
-        // item's own status also reveals the artwork as soon as it can play.
         itemObservation = player.currentItem?.observe(\.status, options: [.initial, .new]) { @Sendable [weak self] item, _ in
             guard item.status == .readyToPlay else { return }
             Task { @MainActor in self?.onReady?(true) }

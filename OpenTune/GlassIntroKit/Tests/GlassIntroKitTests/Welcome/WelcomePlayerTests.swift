@@ -1,19 +1,11 @@
-//===--- WelcomePlayerTests.swift - GlassIntroKit ---------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 import Testing
 @testable import GlassIntroKit
 
-/// A picture with fixed timing, which carries on from `accepts`.
 private struct ProbeMotion: PageMotion {
     let context: IntroContext
     let entry: IntroEntry
@@ -71,7 +63,6 @@ private struct ProbeMotion: PageMotion {
     @Test func carriesStraightOnOnceThePictureBeforeIsAtRest() {
         var player = player()
         _ = turn(&player, at: 0, continues: true)
-        // Turned before the new picture is at rest: it waits for its rest.
         let turn = turn(&player, at: 1, continues: true)
         #expect(player.current.start == 2)
         #expect(turn.textTime == 3)
@@ -87,10 +78,8 @@ private struct ProbeMotion: PageMotion {
         let turn = turn(&player, at: 5, continues: false)
         #expect(player.current.start == 5 + IntroFrame.collapseDuration)
         #expect(turn.settleTime == 5 + IntroFrame.collapseDuration + 2)
-        // Halfway, the picture before is gathering into the seed.
         let frame = player.frame(at: 5 + IntroFrame.collapseDuration / 2, interaction: IntroInteraction())
         #expect(frame.glass.contains { $0.id == GlassSeed.pieceID })
-        // At the turn's end, the seed is all there is, at full size.
         let joined = player.frame(at: 5 + IntroFrame.collapseDuration - 0.0001, interaction: IntroInteraction())
         #expect(joined.glass.contains { $0.id == GlassSeed.pieceID })
     }
@@ -98,7 +87,6 @@ private struct ProbeMotion: PageMotion {
     @Test func waitsNoLongerThanItShould() {
         var player = player()
         _ = turn(&player, at: 0, continues: false)
-        // The picture is far from rest; carrying on would mean a long wait.
         _ = turn(&player, at: 0.2, continues: true)
         if case .seed = player.current.entry {} else {
             Issue.record("expected the two to meet at the seed")
@@ -111,8 +99,6 @@ private struct ProbeMotion: PageMotion {
         let first = player.current.start
         _ = turn(&player, at: 3.1, continues: false)
         #expect(player.current.start > first)
-        // The picture on screen between the turns is still the first one
-        // gathering into the seed.
         let frame = player.frame(at: 3.5, interaction: IntroInteraction())
         #expect(frame.glass.contains { $0.id == GlassSeed.pieceID })
     }

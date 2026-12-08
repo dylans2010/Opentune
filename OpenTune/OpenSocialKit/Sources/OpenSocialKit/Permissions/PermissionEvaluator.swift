@@ -1,8 +1,5 @@
 import Foundation
 
-// MARK: - Collaborative Playlist RBAC
-
-/// Granular RBAC role for a collaborative playlist.
 public enum CollaborativePlaylistRole: String, Codable, Sendable, Hashable, CaseIterable, Comparable {
     case viewer
     case contributor
@@ -24,7 +21,6 @@ public enum CollaborativePlaylistRole: String, Codable, Sendable, Hashable, Case
         lhs.rank < rhs.rank
     }
 
-    /// Maps a Phase A `CollaboratorRole` into the granular RBAC hierarchy.
     public init(from role: CollaboratorRole) {
         switch role {
         case .owner: self = .owner
@@ -34,7 +30,6 @@ public enum CollaborativePlaylistRole: String, Codable, Sendable, Hashable, Case
     }
 }
 
-/// Actions evaluated against a collaborative playlist.
 public enum CollaborativePlaylistAction: String, Sendable, Hashable, CaseIterable {
     case viewPlaylist
     case addTrack
@@ -51,9 +46,6 @@ public enum CollaborativePlaylistAction: String, Sendable, Hashable, CaseIterabl
     case transferOwnership
 }
 
-// MARK: - Music Room RBAC
-
-/// Granular RBAC role for a persistent Music Room.
 public enum MusicRoomPermissionRole: String, Codable, Sendable, Hashable, CaseIterable, Comparable {
     case member
     case moderator
@@ -73,7 +65,6 @@ public enum MusicRoomPermissionRole: String, Codable, Sendable, Hashable, CaseIt
         lhs.rank < rhs.rank
     }
 
-    /// Maps a Phase A `MusicRoomRole` into the granular RBAC hierarchy.
     public init(from role: MusicRoomRole) {
         switch role {
         case .owner: self = .owner
@@ -83,7 +74,6 @@ public enum MusicRoomPermissionRole: String, Codable, Sendable, Hashable, CaseIt
     }
 }
 
-/// Actions evaluated against a persistent Music Room.
 public enum MusicRoomAction: String, Sendable, Hashable, CaseIterable {
     case viewRoom
     case sendMessage
@@ -103,9 +93,6 @@ public enum MusicRoomAction: String, Sendable, Hashable, CaseIterable {
     case transferOwnership
 }
 
-// MARK: - Shared Playlist / Listening Session RBAC
-
-/// Granular RBAC role for a live Shared Playlist session.
 public enum SharedPlaylistRole: String, Codable, Sendable, Hashable, CaseIterable, Comparable {
     case listener
     case participant
@@ -125,7 +112,6 @@ public enum SharedPlaylistRole: String, Codable, Sendable, Hashable, CaseIterabl
         lhs.rank < rhs.rank
     }
 
-    /// Maps a Phase A `SessionRole` into the granular RBAC hierarchy.
     public init(from role: SessionRole) {
         switch role {
         case .host: self = .host
@@ -136,7 +122,6 @@ public enum SharedPlaylistRole: String, Codable, Sendable, Hashable, CaseIterabl
     }
 }
 
-/// Actions evaluated against a live Shared Playlist session.
 public enum SharedPlaylistAction: String, Sendable, Hashable, CaseIterable {
     case listen
     case react
@@ -155,16 +140,7 @@ public enum SharedPlaylistAction: String, Sendable, Hashable, CaseIterable {
     case transferHost
 }
 
-// MARK: - Permission Evaluator
-
-/// Pure, deterministic, side-effect-free RBAC evaluator for Collaborative Playlists,
-/// Music Rooms, and Shared Playlist sessions.
 public enum PermissionEvaluator {
-
-    // MARK: - Collaborative Playlists
-
-    /// Evaluates whether `role` is permitted to perform `action` on a collaborative playlist.
-    /// For `.changeCollaboratorRole` or `.removeCollaborator`, pass `targetRole` to enforce hierarchy.
     public static func canPerform(
         _ action: CollaborativePlaylistAction,
         as role: CollaborativePlaylistRole,
@@ -196,7 +172,6 @@ public enum PermissionEvaluator {
         }
     }
 
-    /// Convenience overload accepting Phase A `CollaboratorRole`.
     public static func canPerform(
         _ action: CollaborativePlaylistAction,
         as role: CollaboratorRole,
@@ -209,7 +184,6 @@ public enum PermissionEvaluator {
         )
     }
 
-    /// Evaluates permission for `userId` directly against a `CollaborativePlaylist` model.
     public static func canPerform(
         _ action: CollaborativePlaylistAction,
         userId: String,
@@ -237,9 +211,6 @@ public enum PermissionEvaluator {
         return canPerform(action, as: actorRole, targetRole: targetRole)
     }
 
-    // MARK: - Music Rooms
-
-    /// Evaluates whether `role` is permitted to perform `action` in a Music Room.
     public static func canPerform(
         _ action: MusicRoomAction,
         as role: MusicRoomPermissionRole,
@@ -263,7 +234,6 @@ public enum PermissionEvaluator {
         }
     }
 
-    /// Convenience overload accepting Phase A `MusicRoomRole`.
     public static func canPerform(
         _ action: MusicRoomAction,
         as role: MusicRoomRole,
@@ -276,7 +246,6 @@ public enum PermissionEvaluator {
         )
     }
 
-    /// Evaluates permission for `userId` directly against a `MusicRoom` model.
     public static func canPerform(
         _ action: MusicRoomAction,
         userId: String,
@@ -304,10 +273,6 @@ public enum PermissionEvaluator {
         return canPerform(action, as: actorRole, targetRole: targetRole)
     }
 
-    // MARK: - Shared Playlists / Listening Sessions
-
-    /// Evaluates whether `role` is permitted to perform `action` in a live Shared Playlist session,
-    /// taking the session's `SessionPlaybackMode` into account.
     public static func canPerform(
         _ action: SharedPlaylistAction,
         as role: SharedPlaylistRole,
@@ -357,7 +322,6 @@ public enum PermissionEvaluator {
         }
     }
 
-    /// Convenience overload accepting Phase A `SessionRole`.
     public static func canPerform(
         _ action: SharedPlaylistAction,
         as role: SessionRole,
@@ -372,7 +336,6 @@ public enum PermissionEvaluator {
         )
     }
 
-    /// Evaluates permission for `userId` directly against a `SharedPlaylistSession` model.
     public static func canPerform(
         _ action: SharedPlaylistAction,
         userId: String,

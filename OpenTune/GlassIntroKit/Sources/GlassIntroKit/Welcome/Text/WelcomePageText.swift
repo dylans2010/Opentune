@@ -1,18 +1,9 @@
-//===--- WelcomePageText.swift - GlassIntroKit ------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// A page's text: one title, one message, and the button that turns the
-/// page.
 struct WelcomePageText: View {
     @Environment(\.accessibilityReduceTransparency) private var reducesTransparency
 
@@ -24,7 +15,6 @@ struct WelcomePageText: View {
     let isEnabled: Bool
     let isCompact: Bool
     let onContinue: () -> Void
-    /// Reports where the text's top sits in the welcome.
     let onTopChange: (CGFloat) -> Void
 
     var body: some View {
@@ -65,7 +55,6 @@ struct WelcomePageText: View {
     }
 }
 
-/// The last page: one line at the center, and the button that begins.
 struct WelcomeReadyText: View {
     @Environment(\.accessibilityReduceTransparency) private var reducesTransparency
 

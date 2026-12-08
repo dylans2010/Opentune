@@ -5,8 +5,6 @@ import AEDSP
 import AEIntelligence
 import AEOptimization
 
-// MARK: - Fixtures
-
 private func validDigest(_ seed: String = "a") -> String {
     var digest = ""
     while digest.count < 64 { digest += seed }
@@ -75,8 +73,6 @@ private func sine(
         Float(amplitude * sin(2 * .pi * frequency * Double(index) / sampleRate))
     }
 }
-
-// MARK: - State machine
 
 final class OptimizationStateMachineTests: XCTestCase {
     func testHappyPathReachesOptimized() {
@@ -154,8 +150,6 @@ final class OptimizationStateMachineTests: XCTestCase {
         XCTAssertNil(AEOptimizationStateMachine.advance(from: state, event: .cancel))
     }
 }
-
-// MARK: - Verification gate
 
 final class OptimizationVerificationGateTests: XCTestCase {
     private func evaluate(
@@ -275,8 +269,6 @@ final class OptimizationVerificationGateTests: XCTestCase {
     }
 }
 
-// MARK: - Planner and loudness
-
 final class OptimizationPlannerTests: XCTestCase {
     private let sampleRate = 48_000.0
 
@@ -369,8 +361,6 @@ final class OptimizationPlannerTests: XCTestCase {
     }
 }
 
-// MARK: - Profile identity and invalidation
-
 final class OptimizationProfileTests: XCTestCase {
     private func makeProfile(
         digest: String = validDigest(),
@@ -423,10 +413,6 @@ final class OptimizationProfileTests: XCTestCase {
         XCTAssertTrue(first.isDigestValid())
     }
 
-    /// The digest covers the whole step record, including the step UUID. Two independently built
-    /// plans with identical evidence therefore seal to different digests. This is recorded as a
-    /// Step IDs are local editing identities, not part of the sound, so they are excluded from the
-    /// digest: identical evidence must seal identically regardless of UUIDs.
     func testStepIdentityIsExcludedFromTheDigest() {
         let first = AEProcessingStep(kind: .limiter)
         let second = AEProcessingStep(kind: .limiter)
@@ -496,8 +482,6 @@ final class OptimizationProfileTests: XCTestCase {
         XCTAssertNotEqual(ProfileInvalidationHash.settingsDigest(configuration), base)
     }
 }
-
-// MARK: - Engine integration
 
 final class OptimizationEngineTests: XCTestCase {
     private func configuration(requiresTransitions: Bool) -> AEConfiguration {

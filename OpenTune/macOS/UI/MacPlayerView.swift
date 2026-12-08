@@ -107,7 +107,6 @@ struct MacPlayerView: View {
     @State private var scrubValue: Double = 0
     @State private var shareMode: MacSocialShareMode?
 
-    // Local Sleep Timer state
     @State private var sleepDeadline: Date?
     @State private var sleepAtEndOfTrack = false
     @State private var sleepTask: Task<Void, Never>?
@@ -180,8 +179,6 @@ struct MacPlayerView: View {
         }
     }
 
-    // MARK: - Top Bar
-
     private var topBar: some View {
         HStack(spacing: MacSpacing.md) {
             Button {
@@ -230,8 +227,6 @@ struct MacPlayerView: View {
         .padding(.horizontal, MacSpacing.lg)
         .padding(.vertical, MacSpacing.sm)
     }
-
-    // MARK: - Left Column (Artwork + Controls)
 
     private func playerControlsColumn(song: Song) -> some View {
         VStack(spacing: MacSpacing.lg) {
@@ -386,7 +381,6 @@ struct MacPlayerView: View {
 
     private var utilityRow: some View {
         HStack(spacing: MacSpacing.md) {
-            // Volume
             HStack(spacing: 6) {
                 Button {
                     player.setVolume(player.volume > 0.01 ? 0 : 0.8)
@@ -409,7 +403,6 @@ struct MacPlayerView: View {
                 .tint(MacTheme.accent)
             }
 
-            // Playback Speed
             Menu {
                 ForEach(playbackSpeeds, id: \.self) { speed in
                     Button {
@@ -436,7 +429,6 @@ struct MacPlayerView: View {
             .fixedSize()
             .help("Playback Speed")
 
-            // Sleep Timer
             Menu {
                 Button("Off") {
                     cancelSleepTimer()
@@ -473,7 +465,6 @@ struct MacPlayerView: View {
             .fixedSize()
             .help("Sleep Timer")
 
-            // Social Actions
             if let song = currentSong {
                 Menu {
                     Button {
@@ -536,8 +527,6 @@ struct MacPlayerView: View {
             }
         }
     }
-
-    // MARK: - Right Column (Lyrics / Queue)
 
     private var sidePanelColumn: some View {
         Group {

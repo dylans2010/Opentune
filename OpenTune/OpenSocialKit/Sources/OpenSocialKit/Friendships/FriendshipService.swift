@@ -3,15 +3,12 @@ import Foundation
 @preconcurrency import FirebaseDatabase
 @preconcurrency import FirebaseFirestore
 
-/// Manages bidirectional friendships, incoming/outgoing friend requests, mutual-friend lookup,
-/// and block enforcement using scoped Firestore listeners and atomic Firestore transactions.
 @MainActor
 public final class FriendshipService: ObservableObject {
     @Published public private(set) var friendships: [Friendship] = []
     @Published public private(set) var incomingRequests: [FriendRequest] = []
     @Published public private(set) var outgoingRequests: [FriendRequest] = []
 
-    /// O(1) lookup set of accepted friend UIDs.
     public var friendIds: Set<String> {
         Set(friendships.map(\.friendUserId))
     }
@@ -43,9 +40,6 @@ public final class FriendshipService: ObservableObject {
         self.moderationService = moderationService
     }
 
-    // MARK: - Scoped Observation
-
-    /// Starts observing accepted friendships as well as pending incoming and outgoing friend requests.
     public func startObserving() async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let firestore = try bootstrap.firestore()
@@ -56,7 +50,6 @@ public final class FriendshipService: ObservableObject {
             self.friendships = filterBlockedFriendships(cached)
         }
 
-        // 1. Accepted friendships under users/{uid}/friends
         let friendsQuery = firestore
             .collection("users")
             .document(uid)
@@ -83,7 +76,6 @@ public final class FriendshipService: ObservableObject {
         }
         await listenerRegistry.registerFirestoreListener(scope: Self.friendshipsScope, registration: friendsReg)
 
-        // 2. Incoming pending friend requests
         let incomingQuery = firestore
             .collection("friendRequests")
             .whereField("toUserId", isEqualTo: uid)
@@ -106,7 +98,6 @@ public final class FriendshipService: ObservableObject {
         }
         await listenerRegistry.registerFirestoreListener(scope: Self.incomingRequestsScope, registration: incomingReg)
 
-        // 3. Outgoing pending friend requests
         let outgoingQuery = firestore
             .collection("friendRequests")
             .whereField("fromUserId", isEqualTo: uid)
@@ -130,16 +121,12 @@ public final class FriendshipService: ObservableObject {
         await listenerRegistry.registerFirestoreListener(scope: Self.outgoingRequestsScope, registration: outgoingReg)
     }
 
-    /// Tears down all friendship and friend-request listeners.
     public func stopObserving() async {
         await listenerRegistry.removeScope(Self.friendshipsScope)
         await listenerRegistry.removeScope(Self.incomingRequestsScope)
         await listenerRegistry.removeScope(Self.outgoingRequestsScope)
     }
 
-    // MARK: - Friend Requests
-
-    /// Sends a friend request to `targetUserId` after enforcing self-check, existing friendship, and blocks.
     @discardableResult
     public func sendFriendRequest(to targetUserId: String, message: String? = nil) async throws -> FriendRequest {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
@@ -178,7 +165,6 @@ public final class FriendshipService: ObservableObject {
         }
     }
 
-    /// Cancels an outgoing pending friend request.
     public func cancelFriendRequest(requestId: String) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let firestore = try bootstrap.firestore()
@@ -201,19 +187,14 @@ public final class FriendshipService: ObservableObject {
         }
     }
 
-    /// Accepts an incoming friend request atomically via a Firestore transaction.
     public func acceptFriendRequest(requestId: String) async throws {
         try await respondToFriendRequest(requestId: requestId, decision: .accepted)
     }
 
-    /// Declines an incoming friend request atomically via a Firestore transaction.
     public func declineFriendRequest(requestId: String) async throws {
         try await respondToFriendRequest(requestId: requestId, decision: .declined)
     }
 
-    // MARK: - Friendship Management
-
-    /// Removes a bidirectional friendship with `friendUserId` directly in Firestore and RTDB.
     public func removeFriendship(with friendUserId: String) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let firestore = try bootstrap.firestore()
@@ -244,7 +225,6 @@ public final class FriendshipService: ObservableObject {
         }
     }
 
-    /// Updates favorite flag or nickname on the current user's local friendship edge.
     public func updateFriendshipMetadata(
         friendUserId: String,
         isFavorite: Bool? = nil,
@@ -275,7 +255,6 @@ public final class FriendshipService: ObservableObject {
         }
     }
 
-    /// Computes mutual friend UIDs between the current user and `otherUserId`.
     public func mutualFriendIds(with otherUserId: String) async throws -> [String] {
         _ = try authService.requireAuthenticatedUser(allowAnonymous: false)
         try moderationService?.assertNotBlocked(otherUserId)
@@ -301,12 +280,9 @@ public final class FriendshipService: ObservableObject {
         }
     }
 
-    /// Returns true if `userId` is in the current user's accepted friend set.
     public func isFriend(_ userId: String) -> Bool {
         friendIds.contains(userId)
     }
-
-    // MARK: - Private
 
     private func respondToFriendRequest(requestId: String, decision: FriendRequestStatus) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)

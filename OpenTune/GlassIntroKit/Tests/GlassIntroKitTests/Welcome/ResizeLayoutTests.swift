@@ -1,21 +1,11 @@
-//===--- ResizeLayoutTests.swift - GlassIntroKit ----------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 import Testing
 @testable import GlassIntroKit
 
-/// A window resized while the welcome plays: every page, laid out again at
-/// rest for the new size, keeps all of its picture inside the window and
-/// still carries on from the page before.
 @Suite struct ResizeLayoutTests {
     nonisolated static let sizes = [
         CGSize(width: 1200, height: 800),
@@ -35,8 +25,6 @@ import Testing
                 TestPages.page(.symbols),
                 TestPages.page(.scene),
                 TestPages.page(.graph),
-                // Its own node is not the graph's: after the graph, the
-                // graph's nodes fall instead.
                 .physics("Physics", message: "m", nodes: ["star.fill"]),
                 TestPages.page(.icon),
                 TestPages.page(.card),
@@ -59,8 +47,6 @@ import Testing
             for symbol in frame.symbols where symbol.opacity > 0.01 {
                 #expect(bounds.contains(symbol.center), "page \(index) on \(size): \(symbol.name) at \(symbol.center)")
             }
-            // The graph's wire runs in from past the window's left edge, as
-            // it was made to; its nodes are checked as symbols above.
             guard content.picture(at: index) != .page(.graph) else {
                 continue
             }
@@ -85,7 +71,6 @@ import Testing
         }
         let names = physics.motion.frame(at: physics.motion.settleTime, interaction: IntroInteraction()).symbols.map(\.name)
         #expect(names.sorted() == GlassIntroPage.defaultNodeSymbols.sorted())
-        // A page that grew out of the seed is laid out out of the seed.
         let seeded = content.restingMotion(for: 5, carriesOn: false, interaction: IntroInteraction()) {
             content.context(page: $0, canvas: canvas, outlines: outlines, textTop: nil)
         }

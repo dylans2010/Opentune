@@ -52,8 +52,6 @@ struct MacSocialMusicDropView: View {
         }
     }
 
-    // MARK: - Discoverability
-
     private var discoverabilityCard: some View {
         HStack(spacing: MacSpacing.md) {
             VStack(alignment: .leading, spacing: 3) {
@@ -81,8 +79,6 @@ struct MacSocialMusicDropView: View {
         .padding(MacSpacing.md)
         .macGlassCard(cornerRadius: MacRadius.md)
     }
-
-    // MARK: - Incoming Approvals
 
     private var incomingApprovalsSection: some View {
         VStack(alignment: .leading, spacing: MacSpacing.sm) {
@@ -131,8 +127,6 @@ struct MacSocialMusicDropView: View {
             }
         }
     }
-
-    // MARK: - Nearby Peers
 
     private var nearbyPeersSection: some View {
         VStack(alignment: .leading, spacing: MacSpacing.sm) {
@@ -201,8 +195,6 @@ struct MacSocialMusicDropView: View {
         }
     }
 
-    // MARK: - Outgoing & History
-
     private var activeOutgoingSection: some View {
         VStack(alignment: .leading, spacing: MacSpacing.sm) {
             Text("Sending")
@@ -266,8 +258,6 @@ struct MacSocialMusicDropView: View {
             }
         }
     }
-
-    // MARK: - Sheet & Helpers
 
     private func sendPlaylistSheet(to peer: NearbyPeer) -> some View {
         VStack(alignment: .leading, spacing: MacSpacing.md) {

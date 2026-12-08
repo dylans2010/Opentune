@@ -1,6 +1,5 @@
 import Foundation
 
-/// User-level social preferences persisted locally per account.
 public struct SocialLocalPreferences: Codable, Sendable, Equatable {
     public static let currentSchemaVersion = 1
 
@@ -38,7 +37,6 @@ public struct SocialLocalPreferences: Codable, Sendable, Equatable {
     }
 }
 
-/// Envelope adding schema version and optional expiration to persisted payloads.
 private struct VersionedEnvelope<Payload: Codable>: Codable {
     var schemaVersion: Int
     var savedAt: Date
@@ -46,8 +44,6 @@ private struct VersionedEnvelope<Payload: Codable>: Codable {
     var payload: Payload
 }
 
-/// Account-isolated authoritative local persistence under
-/// `Application Support/OpenTune/Social/<uid>/`.
 public actor SocialLocalStore {
     public static let currentSchemaVersion = 1
 
@@ -71,8 +67,6 @@ public actor SocialLocalStore {
         self.decoder = FirestoreCodableHelpers.makeJSONDecoder()
     }
 
-    // MARK: - Account Directory Management
-
     public func accountDirectory(for uid: String) throws -> URL {
         let sanitized = sanitizePathSegment(uid)
         let dir = baseDirectory.appendingPathComponent(sanitized, isDirectory: true)
@@ -82,7 +76,6 @@ public actor SocialLocalStore {
         return dir
     }
 
-    /// Removes all persisted data for a specific account (called on logout/account deletion).
     public func clearAccount(uid: String) throws {
         let sanitized = sanitizePathSegment(uid)
         let dir = baseDirectory.appendingPathComponent(sanitized, isDirectory: true)
@@ -91,14 +84,11 @@ public actor SocialLocalStore {
         }
     }
 
-    /// Removes all persisted social accounts from disk.
     public func clearAllAccounts() throws {
         if fileManager.fileExists(atPath: baseDirectory.path) {
             try fileManager.removeItem(at: baseDirectory)
         }
     }
-
-    // MARK: - Profiles
 
     public func saveProfiles(_ profiles: [SocialUserProfile], for uid: String, ttl: TimeInterval? = 7 * 86_400) throws {
         try write(profiles, to: "profiles.json", uid: uid, ttl: ttl)
@@ -107,8 +97,6 @@ public actor SocialLocalStore {
     public func loadProfiles(for uid: String) throws -> [SocialUserProfile] {
         try read([SocialUserProfile].self, from: "profiles.json", uid: uid) ?? []
     }
-
-    // MARK: - Conversations & Messages
 
     public func saveConversations(_ conversations: [Conversation], for uid: String) throws {
         try write(conversations, to: "conversations.json", uid: uid, ttl: nil)
@@ -127,8 +115,6 @@ public actor SocialLocalStore {
         let fileName = "messages_\(sanitizePathSegment(conversationId)).json"
         return try read([SocialMessage].self, from: fileName, uid: uid) ?? []
     }
-
-    // MARK: - Pending Outgoing Message Outbox
 
     public func savePendingOutboxMessages(_ messages: [SocialMessage], for uid: String) throws {
         try write(messages, to: "outbox_messages.json", uid: uid, ttl: nil)
@@ -151,8 +137,6 @@ public actor SocialLocalStore {
         try savePendingOutboxMessages(existing, for: uid)
     }
 
-    // MARK: - Pending Collaborative Playlist Operations
-
     public func savePendingPlaylistOperations(_ operations: [PendingPlaylistOperation], for uid: String) throws {
         try write(operations, to: "pending_playlist_ops.json", uid: uid, ttl: nil)
     }
@@ -174,8 +158,6 @@ public actor SocialLocalStore {
         try savePendingPlaylistOperations(existing, for: uid)
     }
 
-    // MARK: - Preferences
-
     public func savePreferences(_ preferences: SocialLocalPreferences, for uid: String) throws {
         try write(preferences, to: "preferences.json", uid: uid, ttl: nil)
     }
@@ -183,8 +165,6 @@ public actor SocialLocalStore {
     public func loadPreferences(for uid: String) throws -> SocialLocalPreferences {
         try read(SocialLocalPreferences.self, from: "preferences.json", uid: uid) ?? SocialLocalPreferences()
     }
-
-    // MARK: - Recent Sessions
 
     public func saveRecentSessions(_ sessions: [SharedPlaylistSession], for uid: String, ttl: TimeInterval? = 14 * 86_400) throws {
         try write(sessions, to: "recent_sessions.json", uid: uid, ttl: ttl)
@@ -194,8 +174,6 @@ public actor SocialLocalStore {
         try read([SharedPlaylistSession].self, from: "recent_sessions.json", uid: uid) ?? []
     }
 
-    // MARK: - Pending Invitations
-
     public func savePendingInvitations(_ invitations: [SocialInvitation], for uid: String) throws {
         try write(invitations, to: "pending_invitations.json", uid: uid, ttl: nil)
     }
@@ -204,10 +182,6 @@ public actor SocialLocalStore {
         try read([SocialInvitation].self, from: "pending_invitations.json", uid: uid) ?? []
     }
 
-    // MARK: - Pending Profile Edits
-
-    /// A profile edit the backend has not accepted yet. It is stored without a
-    /// TTL: losing it would make the user's change disappear from the profile.
     public func savePendingProfileEdit(_ edit: PendingProfileEdit, for uid: String) throws {
         try write(edit, to: "pending_profile_edit.json", uid: uid, ttl: nil)
     }
@@ -226,8 +200,6 @@ public actor SocialLocalStore {
             throw SocialError.storageError("Failed removing pending profile edit: \(error.localizedDescription)")
         }
     }
-
-    // MARK: - Generic File I/O
 
     private func write<T: Codable>(_ value: T, to fileName: String, uid: String, ttl: TimeInterval?) throws {
         let dir = try accountDirectory(for: uid)

@@ -1,13 +1,10 @@
 import Foundation
 
-/// Inspects an app bundle for a valid `Auth0.plist` without exposing raw credentials.
 public enum OpenAuthConfiguration: Sendable {
     private static let plistName = "Auth0"
     private static let domainKey = "Domain"
     private static let clientIdKey = "ClientId"
 
-    /// Returns `true` if `Auth0.plist` exists in `bundle` and contains valid, non-placeholder
-    /// `Domain` and `ClientId` values.
     public static func isConfigured(in bundle: Bundle = .main) -> Bool {
         guard let dictionary = loadPlistDictionary(in: bundle) else {
             return false
@@ -15,7 +12,6 @@ public enum OpenAuthConfiguration: Sendable {
         return isConfigured(plistDictionary: dictionary)
     }
 
-    /// Validates an already-loaded `Auth0.plist` dictionary.
     public static func isConfigured(plistDictionary: [String: Any]) -> Bool {
         guard let rawDomain = plistDictionary[domainKey] as? String,
               let rawClientId = plistDictionary[clientIdKey] as? String else {
@@ -24,8 +20,6 @@ public enum OpenAuthConfiguration: Sendable {
         return isValidDomain(rawDomain) && isValidClientId(rawClientId)
     }
 
-    /// Returns a privacy-safe masked representation of the configured Auth0 domain,
-    /// or `nil` if `Auth0.plist` is missing or invalid. Never exposes `ClientId`.
     public static func maskedDomain(in bundle: Bundle = .main) -> String? {
         guard let dictionary = loadPlistDictionary(in: bundle),
               isConfigured(plistDictionary: dictionary),
@@ -35,7 +29,6 @@ public enum OpenAuthConfiguration: Sendable {
         return maskedDomain(from: domain)
     }
 
-    /// Formats a domain string by masking the tenant prefix while keeping the host suffix recognizable.
     public static func maskedDomain(from domain: String) -> String? {
         let trimmed = domain.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isValidDomain(trimmed) else { return nil }
@@ -108,9 +101,6 @@ public enum OpenAuthConfiguration: Sendable {
         return false
     }
 
-    // MARK: - Redirect (Callback) Scheme
-
-    /// Every custom URL scheme declared by the bundle's `CFBundleURLTypes`, in declaration order.
     public static func registeredURLSchemes(in bundle: Bundle = .main) -> [String] {
         guard let types = bundle.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]] else {
             return []
@@ -126,8 +116,6 @@ public enum OpenAuthConfiguration: Sendable {
         return schemes
     }
 
-    /// The scheme Auth0.swift uses to hand the Universal Login result back to the app.
-    /// Auth0.swift always returns to the bundle identifier, so that is what must be registered.
     public static func redirectScheme(in bundle: Bundle = .main) -> String {
         if let identifier = bundle.bundleIdentifier, !identifier.isEmpty {
             return identifier
@@ -135,13 +123,11 @@ public enum OpenAuthConfiguration: Sendable {
         return registeredURLSchemes(in: bundle).first ?? "opentune"
     }
 
-    /// `true` when the bundle registered the scheme Auth0.swift will use for the callback.
     public static func isRedirectSchemeRegistered(in bundle: Bundle = .main) -> Bool {
         let wanted = redirectScheme(in: bundle)
         return registeredURLSchemes(in: bundle).contains { $0.caseInsensitiveCompare(wanted) == .orderedSame }
     }
 
-    /// Non-secret description of the callback URL Auth0 must be allowed to redirect to.
     public static func callbackURLTemplate(in bundle: Bundle = .main) -> String {
         let scheme = redirectScheme(in: bundle)
         let host = maskedDomain(in: bundle) ?? "<your-tenant>.auth0.com"
@@ -155,7 +141,6 @@ public enum OpenAuthConfiguration: Sendable {
         return "\(scheme)://\(host)/\(platform)/\(scheme)/callback"
     }
 
-    /// Privacy-safe configuration report for debug/settings surfaces. Never includes the client id.
     public static func diagnostics(in bundle: Bundle = .main) -> OpenAuthDiagnostics {
         let configured = isConfigured(in: bundle)
         let domain = maskedDomain(in: bundle)
@@ -181,8 +166,6 @@ public enum OpenAuthConfiguration: Sendable {
     }
 }
 
-/// Privacy-safe snapshot of how Auth0 is configured for this bundle.
-/// Values are safe to display in a settings screen: the tenant prefix is masked and the client id is never exposed.
 public struct OpenAuthDiagnostics: Sendable, Equatable {
     public let isConfigured: Bool
     public let maskedDomain: String?

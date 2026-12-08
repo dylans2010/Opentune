@@ -2,9 +2,6 @@ import OpenTuneCore
 import PhotosUI
 import SwiftUI
 
-/// Reports real generation progress from the engine back to the view. The engine calls
-/// `report` from its background lane, so the hop onto the main actor happens here, not in
-/// the progress closure the engine holds.
 @MainActor
 private final class GenerationProgressReporter: ObservableObject, @unchecked Sendable {
     @Published var value: Double = 0
@@ -196,8 +193,6 @@ struct GeneratePlaylistView: View {
         .onDisappear { generationTask?.cancel() }
     }
 
-    // MARK: - Top Bar
-
     private var topBar: some View {
         LiquidGlassContainer(spacing: AppSpacing.sm) {
             HStack {
@@ -332,8 +327,6 @@ struct GeneratePlaylistView: View {
         .accessibilityLabel("Options")
     }
 
-    // MARK: - Header & Empty State
-
     private var titleField: some View {
         TextField("Playlist Title", text: $title)
             .font(.largeTitle.weight(.bold))
@@ -392,8 +385,6 @@ struct GeneratePlaylistView: View {
             .frame(maxWidth: 300)
             .frame(maxWidth: .infinity)
     }
-
-    // MARK: - Progress & Results
 
     private var progressCard: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
@@ -577,8 +568,6 @@ struct GeneratePlaylistView: View {
                 .foregroundStyle(Color.white.opacity(0.65))
         }
     }
-
-    // MARK: - Bottom Translucent Glass Panel
 
     private var bottomGlassPanel: some View {
         let panelShape = RoundedRectangle(cornerRadius: 30, style: .continuous)
@@ -796,8 +785,6 @@ struct GeneratePlaylistView: View {
         )
     }
 
-    // MARK: - Filter Helpers
-
     private func multiPicker(_ title: LocalizedStringKey, systemImage: String, options: [String], selection: Binding<[String]>) -> some View {
         Menu {
             ForEach(options, id: \.self) { option in
@@ -853,8 +840,6 @@ struct GeneratePlaylistView: View {
         case .long: return String(localized: "Over 5 min")
         }
     }
-
-    // MARK: - Actions
 
     private func applyRecommendationKit(
         to generated: GeneratedPlaylist,

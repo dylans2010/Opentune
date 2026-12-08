@@ -70,15 +70,15 @@ private:
     std::vector<std::complex<double>> twiddles_;
 };
 
-} // namespace
+}
 
 struct ae_convolver {
     int blockSize = 512;
     int fftSize = 1024;
     int partitions = 1;
     Radix2FFT *fft = nullptr;
-    std::vector<std::vector<std::complex<double>>> spectra; // H per partition
-    std::vector<std::complex<double>> fdl;                  // frequency-domain delay line
+    std::vector<std::vector<std::complex<double>>> spectra;
+    std::vector<std::complex<double>> fdl;
     std::vector<std::complex<double>> accumulator;
     std::vector<std::complex<double>> timeBuffer;
     std::vector<double> previousInput;

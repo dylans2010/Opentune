@@ -1,29 +1,13 @@
-//===--- IntroFrame+Seed.swift - GlassIntroKit ------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// How any picture gathers into the seed, and how the seed gives way to
-/// the next. These two movements join every pair of pages that have no
-/// movement of their own between them, so any page can follow any other.
 nonisolated extension IntroFrame {
-    /// How long a picture takes to gather into the seed.
     static let collapseDuration = 0.9
-    /// How long the seed takes to shrink away beneath the next picture.
     static let seedDecayDuration = 0.55
 
-    /// This frame gathered `progress` of the way into `seed`: every piece
-    /// travels to the seed's center and shrinks as the seed swells, so the
-    /// shared glass flows together like liquid; everything else fades on
-    /// the way. At 1 only the seed is left.
     func collapsed(into seed: GlassSeed, progress: Double, canvas: IntroCanvas) -> IntroFrame {
         let p = Ease.clamp(progress)
         guard p < 1 else {
@@ -43,7 +27,6 @@ nonisolated extension IntroFrame {
             gathered?.opacity *= looseFade
             return gathered
         }
-        // Glass a picture had hidden returns as it gathers.
         result.glassOpacity = Ease.lerp(glassOpacity, 1, travel)
 
         let spriteFade = 1 - Ease.smoother(p / 0.5)
@@ -65,7 +48,6 @@ nonisolated extension IntroFrame {
             return particle
         }
         if var scene {
-            // The lens closes over the scene down to the seed.
             let from = scene.lensDiameter ?? canvas.coveringDiameter(around: scene.lensCenter)
             scene.lensDiameter = Ease.lerp(from, seed.diameter * 0.97, travel)
             scene.lensCenter = Ease.lerp(scene.lensCenter, seed.center, travel)
@@ -86,10 +68,6 @@ nonisolated extension IntroFrame {
         return result
     }
 
-    /// This frame letting go where it is, `progress` of the way, as the
-    /// original's icon lets go before the last page: every piece of glass
-    /// draws in on itself to nothing, and everything else fades with it. At
-    /// 1 nothing is left.
     func dissolved(progress: Double) -> IntroFrame {
         let p = Ease.clamp(progress)
         guard p < 1 else {
@@ -140,8 +118,6 @@ nonisolated extension IntroFrame {
         return result
     }
 
-    /// This frame with the seed it grew out of shrinking away beneath it,
-    /// `elapsed` seconds after it began.
     func withDecayingSeed(_ seed: GlassSeed, elapsed: Double) -> IntroFrame {
         let remaining = 1 - Ease.smoother(elapsed / Self.seedDecayDuration)
         guard remaining > 0.001 else {

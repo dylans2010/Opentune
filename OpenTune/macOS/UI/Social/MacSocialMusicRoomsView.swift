@@ -56,8 +56,6 @@ struct MacSocialMusicRoomsView: View {
         .sheet(isPresented: $showReportSheet) { reportRoomSheet }
     }
 
-    // MARK: - Sidebar
-
     private var roomsSidebar: some View {
         VStack(spacing: 0) {
             HStack {
@@ -125,8 +123,6 @@ struct MacSocialMusicRoomsView: View {
         }
     }
 
-    // MARK: - Detail
-
     @ViewBuilder
     private var roomDetailView: some View {
         if let state = liveState {
@@ -135,7 +131,6 @@ struct MacSocialMusicRoomsView: View {
             let isMember = room.memberIds.contains(socialCenter.currentUser?.uid ?? "")
 
             VStack(spacing: 0) {
-                // Header
                 HStack(alignment: .center, spacing: MacSpacing.md) {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: MacSpacing.xs) {
@@ -276,7 +271,6 @@ struct MacSocialMusicRoomsView: View {
 
                 Divider()
 
-                // Pinned Content
                 if !room.pinnedItems.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: MacSpacing.sm) {
@@ -325,7 +319,6 @@ struct MacSocialMusicRoomsView: View {
                     Divider()
                 }
 
-                // Chat + Members Split
                 HStack(spacing: 0) {
                     VStack(spacing: 0) {
                         ScrollView {
@@ -374,7 +367,6 @@ struct MacSocialMusicRoomsView: View {
 
                     Divider()
 
-                    // Members Sidebar
                     VStack(alignment: .leading, spacing: MacSpacing.xs) {
                         Text("Members (\(state.members.count))")
                             .font(.caption.weight(.semibold))
@@ -425,8 +417,6 @@ struct MacSocialMusicRoomsView: View {
             )
         }
     }
-
-    // MARK: - Sheets
 
     private var createRoomSheet: some View {
         VStack(alignment: .leading, spacing: MacSpacing.md) {
@@ -540,8 +530,6 @@ struct MacSocialMusicRoomsView: View {
         .padding(MacSpacing.lg)
         .frame(width: 400)
     }
-
-    // MARK: - Helpers
 
     private func handlePendingDeepLinkIfNeeded() {
         if case .musicRoom(let rid) = socialCenter.pendingDeepLink {

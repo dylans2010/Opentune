@@ -2,13 +2,8 @@ import AEFoundation
 import CAEDSP
 import Foundation
 
-/// Renders a graph over a whole buffer, deterministically.
-///
-/// Used by verification, export and tests. It is explicitly not a real-time component: it may
-/// allocate, and it always processes fixed-size blocks so convolver nodes are valid.
 public struct AEDeterministicOfflineRenderer: Sendable {
     public var description: AERenderGraphDescription
-    /// Removes the graph's reported latency from the start so output aligns with input.
     public var compensateLatency: Bool
 
     public init(description: AERenderGraphDescription, compensateLatency: Bool = true) {
@@ -32,7 +27,6 @@ public struct AEDeterministicOfflineRenderer: Sendable {
             )
         }
 
-        // Render the latency tail as well so a latency-compensated result has exactly the input length.
         let tail = compensateLatency ? min(graph.totalLatency, block * 4_096) : 0
         let paddedFrames = ((inputFrames + tail + block - 1) / block) * block
         let inputPlanes = input.doubles()
@@ -115,9 +109,6 @@ public struct AEDeterministicOfflineRenderer: Sendable {
     }
 }
 
-// MARK: - Sample rate conversion
-
-/// Stateful polyphase sample-rate conversion at the renderer boundary.
 public final class AESampleRateConverter {
     private var resampler: OpaquePointer?
     public let inputRate: Double
@@ -146,7 +137,6 @@ public final class AESampleRateConverter {
 
     public func reset() { ae_resampler_reset(resampler) }
 
-    /// Converts a whole planar buffer. Allocates; not for the render thread.
     public func convert(_ input: AEFloatPCM) throws(AEError) -> AEFloatPCM {
         guard input.channelCount == channelCount else {
             throw .invalid("Resampler expects \(channelCount) channels, got \(input.channelCount).")

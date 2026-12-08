@@ -96,7 +96,6 @@ struct AudioExperienceImmersiveSection: View {
     }
 }
 
-/// A labelled slider with a stable, readable value.
 struct LabeledSlider: View {
     let title: String
     @Binding var value: Double

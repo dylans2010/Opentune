@@ -18,8 +18,6 @@ enum ConcertCalendarError: Error, Equatable {
     }
 }
 
-/// Adds a concert to the user's calendar with write-only access, so OpenTune
-/// never reads existing events.
 enum ConcertCalendar {
     static func add(_ concert: Concert) async throws {
         let store = EKEventStore()

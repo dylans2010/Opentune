@@ -25,7 +25,6 @@ public struct AESilenceBounds: Sendable, Codable, Hashable {
     }
 }
 
-/// Detects leading/trailing silence and gradual fade boundaries from a short-window RMS envelope.
 public struct SilenceDetector: Sendable {
     public var silenceThresholdDBFS: Double
     public var windowSeconds: Double
@@ -73,7 +72,6 @@ public struct SilenceDetector: Sendable {
         let leading = Double(firstAudible) * windowSeconds
         let trailing = Double(frameCount - 1 - lastAudible) * windowSeconds
 
-        // A fade is a region longer than 120 ms where the level rises/falls consistently.
         var fadeIn: Double?
         if firstAudible > 2 {
             let inspectStart = max(0, firstAudible - Int(1.0 / windowSeconds))

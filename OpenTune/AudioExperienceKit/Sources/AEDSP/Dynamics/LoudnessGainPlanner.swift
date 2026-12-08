@@ -1,15 +1,8 @@
 import AEFoundation
 import Foundation
 
-// MARK: - Plan
-
-/// The gain decision for one track.
-///
-/// Loudness normalisation is a linear gain only. This type has no compressor, so no code path can
-/// silently alter dynamic range.
 public struct AELoudnessGainPlan: Sendable, Hashable {
     public var gainDB: Double
-    /// True when the peak ceiling, not the loudness target, limited the gain.
     public var isPeakLimited: Bool
     public var targetLUFS: Double
     public var trackLUFS: Double
@@ -42,7 +35,6 @@ public struct AELoudnessGainPlan: Sendable, Hashable {
     }
 }
 
-/// A configured loudness target.
 public struct AELoudnessTarget: Sendable, Hashable {
     public var targetLUFS: Double
     public var ceilingDBTP: Double
@@ -57,13 +49,7 @@ public struct AELoudnessTarget: Sendable, Hashable {
     public static let audiophile = AELoudnessTarget(targetLUFS: -18, ceilingDBTP: -3)
 }
 
-// MARK: - Planner
-
-/// ITU-R BS.1770-5 based track and album gain planning.
 public enum LoudnessGainPlanner {
-
-    /// Track gain with a peak-safe ceiling:
-    /// `gain = min(target - trackLUFS, ceiling - truePeak)`.
     public static func trackGain(
         trackLUFS: Double,
         truePeakDBTP: Double,
@@ -82,9 +68,6 @@ public enum LoudnessGainPlanner {
         )
     }
 
-    /// Album gain: one gain for the whole album based on album loudness, so intentional quiet and
-    /// loud tracks keep their relative dynamics. Each track still gets its own peak check; when a
-    /// track would clip, only that track is attenuated.
     public static func albumGain(
         trackLUFS: Double,
         truePeakDBTP: Double,
@@ -104,7 +87,6 @@ public enum LoudnessGainPlanner {
         )
     }
 
-    /// Plans a whole album in one pass, returning per-track gains that share the album offset.
     public static func albumPlan(
         tracks: [(trackLUFS: Double, truePeakDBTP: Double)],
         target: AELoudnessTarget
@@ -116,8 +98,6 @@ public enum LoudnessGainPlanner {
         }
     }
 
-    /// Equal-power-safe linear gain ramp between two tracks, with a raised-cosine shape so no
-    /// derivative discontinuity reaches the limiter.
     public static func gainRamp(
         from startDB: Double,
         to endDB: Double,
@@ -137,7 +117,6 @@ public enum LoudnessGainPlanner {
         }
     }
 
-    /// Linear gain for a target delta, clamped to a sane range.
     public static func linearGain(forDB dB: Double) -> Double {
         pow(10, min(max(dB, -60), 24) / 20)
     }

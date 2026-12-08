@@ -1,7 +1,6 @@
 import Foundation
 import RecommendationRankingCXX
 
-/// One pairwise training example: `positive` should outrank `negative`.
 public struct TrainingExample: Hashable, Sendable {
     public var positive: RecommendationFeatureVector
     public var negative: RecommendationFeatureVector
@@ -39,10 +38,6 @@ public struct TrainingReport: Hashable, Sendable {
     }
 }
 
-/// Incremental pairwise logistic training: one bounded pass per call,
-/// with regularization, weight bounds and cancellation. It never
-/// retrains from scratch after every interaction and never blocks the
-/// main actor — callers run it off the recommendation path.
 public struct IncrementalModelTrainer: Sendable {
     public init() {}
 
@@ -90,9 +85,6 @@ public struct IncrementalModelTrainer: Sendable {
         }
 
         let previous = model.weights
-        // A non-finite result means the step was invalid (e.g. overflow),
-        // so that weight and the bias keep their previous value instead
-        // of being silently reset to zero.
         weights = zip(weights, previous).map { value, prior in
             value.isFinite ? AffinityMath.clamp(value, -4, 4) : AffinityMath.clamp(prior, -4, 4)
         }

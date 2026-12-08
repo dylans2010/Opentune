@@ -1,26 +1,12 @@
-//===--- PhysicsMotion.swift - GlassIntroKit --------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// Nodes fall onto a line under real physics.
-///
-/// After the graph, the graph's own nodes let go: its wires draw back and
-/// the nodes fall. From anywhere else the page makes its own three nodes,
-/// which swell out of the seed to where the graph would have put them and
-/// then fall. The fall is simulated once, when the picture is built.
 nonisolated struct PhysicsMotion: PageMotion {
     let context: IntroContext
     let reveal: PhysicsReveal
-    /// How the nodes leave the seed; nil when they are the graph's.
     let growth: PhysicsGrowth?
 
     static func continues(from handoff: IntroHandoff) -> Bool {
@@ -39,7 +25,6 @@ nonisolated struct PhysicsMotion: PageMotion {
             growth = nil
             return
         }
-        // The nodes in a row, ready to fall.
         let resting = Self.row(
             Array(context.symbols.prefix(GlassIntroGraph.maximumNodeCount)),
             canvasSize: canvas.size,
@@ -51,8 +36,6 @@ nonisolated struct PhysicsMotion: PageMotion {
         growth = PhysicsGrowth(seed: canvas.seed, resting: resting)
     }
 
-    /// `symbols` as nodes in a row centered on `center`, every other one a
-    /// little higher so they do not land all at once, scaled down to fit.
     static func row(_ symbols: [String], canvasSize: CGSize, center: CGPoint) -> [GraphNodeFrame] {
         let symbols = symbols.isEmpty ? GlassIntroPage.defaultNodeSymbols : symbols
         let compact = canvasSize.width < 640
@@ -83,13 +66,9 @@ nonisolated struct PhysicsMotion: PageMotion {
         }
     }
 
-    /// How far above the page's text the line sits.
     static let platformGap: CGFloat = 28
-    /// On a phone, where the text is closer, the line keeps a little more
-    /// room from it.
     static let compactPlatformGap: CGFloat = 44
 
-    /// How long the nodes take to leave the seed, if they do.
     var growthDuration: Double {
         growth == nil ? 0 : PhysicsGrowth.duration
     }

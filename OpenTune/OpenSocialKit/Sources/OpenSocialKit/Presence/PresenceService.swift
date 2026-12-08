@@ -2,8 +2,6 @@ import Combine
 import Foundation
 @preconcurrency import FirebaseDatabase
 
-/// Manages real-time user presence in RTDB at `presence/{uid}` with `onDisconnectUpdateValues` cleanup
-/// and strictly scoped friend-only observation (never a global presence listener).
 @MainActor
 public final class PresenceService: ObservableObject {
     @Published public private(set) var selfPresenceState: UserPresence.OnlineState = .offline
@@ -41,10 +39,6 @@ public final class PresenceService: ObservableObject {
         self.moderationService = moderationService
     }
 
-    // MARK: - Self Presence Lifecycle
-
-    /// Connects RTDB `.info/connected` so `presence/{uid}` automatically marks `.offline` on disconnect
-    /// and sets `.online` while connected (respecting `invisibleMode`).
     public func goOnline(listeningStatus: ListeningStatusSnapshot? = nil) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: true)
         let database = try bootstrap.database()
@@ -73,8 +67,6 @@ public final class PresenceService: ObservableObject {
         await publishConnectedState(for: uid)
     }
 
-    /// Updates the current user's listening status snapshot inside `presence/{uid}` without
-    /// altering their online/away state.
     public func updateListeningStatus(_ status: ListeningStatusSnapshot?) async {
         self.lastListeningStatus = status
         guard let uid = authService.currentUser?.uid,
@@ -105,14 +97,12 @@ public final class PresenceService: ObservableObject {
         }
     }
 
-    /// Marks the current user `.away` when the app enters the background and tears down friend presence observers.
     public func handleBackground() async {
         await stopObservingAllFriends()
         await listenerRegistry.removeScope(Self.connectionScope)
         await setOnlineState(.away, clearListeningStatus: false)
     }
 
-    /// Restores `.online` presence when the app returns to the foreground and re-subscribes to previously tracked friends.
     public func handleForeground() async {
         guard bootstrap.state.isReady, authService.currentUser != nil else { return }
         try? await goOnline(listeningStatus: lastListeningStatus)
@@ -121,7 +111,6 @@ public final class PresenceService: ObservableObject {
         }
     }
 
-    /// Marks the current user `.offline`, clears listening status, and tears down all presence observers on logout.
     public func handleLogout() async {
         await stopObservingAllFriends()
         await listenerRegistry.removeScope(Self.connectionScope)
@@ -131,9 +120,6 @@ public final class PresenceService: ObservableObject {
         lastListeningStatus = nil
     }
 
-    // MARK: - Scoped Friend Presence Observation
-
-    /// Observes presence only for the specified friend UIDs. Never attaches a root `presence/` listener.
     public func observeFriends(_ friendUserIds: [String]) async throws {
         _ = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let database = try bootstrap.database()
@@ -141,7 +127,6 @@ public final class PresenceService: ObservableObject {
         let blocked = moderationService?.blockedUserIds ?? []
         let targetSet = Set(friendUserIds).subtracting(blocked)
 
-        // Remove observers for UIDs no longer requested
         let toRemove = observedFriendIds.subtracting(targetSet)
         for uid in toRemove {
             await listenerRegistry.removeScope("\(Self.friendScopePrefix)\(uid)")
@@ -149,7 +134,6 @@ public final class PresenceService: ObservableObject {
             observedFriendIds.remove(uid)
         }
 
-        // Attach scoped observers for new UIDs
         let toAdd = targetSet.subtracting(observedFriendIds)
         for uid in toAdd {
             let ref = database.reference(withPath: "presence/\(uid)")
@@ -174,20 +158,16 @@ public final class PresenceService: ObservableObject {
         }
     }
 
-    /// Stops observing a single friend's presence.
     public func stopObservingFriend(_ friendUserId: String) async {
         await listenerRegistry.removeScope("\(Self.friendScopePrefix)\(friendUserId)")
         observedFriendIds.remove(friendUserId)
         friendPresences.removeValue(forKey: friendUserId)
     }
 
-    /// Stops observing all friend presence nodes.
     public func stopObservingAllFriends() async {
         await listenerRegistry.removeScopes(withPrefix: Self.friendScopePrefix)
         friendPresences.removeAll()
     }
-
-    // MARK: - Private
 
     private func publishConnectedState(for uid: String) async {
         guard let database = try? bootstrap.database() else { return }

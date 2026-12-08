@@ -2,9 +2,6 @@ import Foundation
 import OpenTunesCloudKit
 import OpenTuneCore
 
-/// Publishes this device's real playback state and executes commands sent to
-/// it by another signed-in device. Nothing is reported unless the player
-/// actually has that state.
 @MainActor
 final class CloudPlaybackSync {
     private weak var player: Player?
@@ -59,8 +56,6 @@ final class CloudPlaybackSync {
                     await self.execute(command, remote: remote)
                 }
             } catch {
-                // A dropped realtime stream is retried by the next launch or
-                // foreground sync; it never fabricates execution.
             }
             _ = stream
         }

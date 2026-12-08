@@ -233,14 +233,13 @@ final class AEDSPGraphExecutionTests: XCTestCase {
         let format = AEAudioFormat(sampleRate: 48_000, sampleFormat: .float32, channelLayout: .discrete(count: 4))
         var channels = [[Float]](repeating: [Float](repeating: 0, count: 256), count: 4)
         for index in 0..<256 {
-            channels[0][index] = 0.5  // vocal L
-            channels[1][index] = 0.5  // vocal R
-            channels[2][index] = 0.5  // drums L (muted by solo)
-            channels[3][index] = 0.5  // drums R
+            channels[0][index] = 0.5
+            channels[1][index] = 0.5
+            channels[2][index] = 0.5
+            channels[3][index] = 0.5
         }
         let input = AEFloatPCM(format: format, channels: channels)
         let output = try AEDeterministicOfflineRenderer(description: description).render(input)
-        // Vocal hard-left: left keeps its level, right is silent; drums are excluded by solo.
         XCTAssertEqual(output.channels[0][100], 0.5, accuracy: 1e-4)
         XCTAssertEqual(output.channels[1][100], 0, accuracy: 1e-4)
     }
@@ -264,8 +263,6 @@ final class AEDSPGraphExecutionTests: XCTestCase {
         XCTAssertLessThan(abs(Double(output.channels[0][50] - 0.25)), 0.001)
     }
 }
-
-// MARK: - EQ design
 
 final class AEDSPEQTests: XCTestCase {
 
@@ -325,8 +322,6 @@ final class AEDSPEQTests: XCTestCase {
     }
 }
 
-// MARK: - AutoEQ
-
 final class AutoEQParserTests: XCTestCase {
 
     func testParsesRealisticProfile() throws {
@@ -369,8 +364,6 @@ final class AutoEQParserTests: XCTestCase {
         XCTAssertThrowsError(try AutoEQParser.parse("# only comments\n"))
     }
 }
-
-// MARK: - Loudness
 
 final class LoudnessGainPlannerTests: XCTestCase {
 
@@ -423,8 +416,6 @@ final class LoudnessGainPlannerTests: XCTestCase {
         }
     }
 }
-
-// MARK: - Psychoacoustics and acoustics
 
 final class AEDSPPsychoacousticsTests: XCTestCase {
 
@@ -507,8 +498,6 @@ final class AEDSPAcousticsTests: XCTestCase {
         XCTAssertLessThan(rt60, 12)
     }
 }
-
-// MARK: - Helpers
 
 private func rms(_ samples: [Double], from: Int, to: Int) -> Double {
     let start = max(0, min(from, samples.count))

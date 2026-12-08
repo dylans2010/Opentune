@@ -11,7 +11,6 @@ struct CollectionView: View {
 
     @State private var page: CollectionPage?
 
-    /// What Now Playing names as the origin of songs started here.
     private var collectionSource: PlaybackSource {
         let title = page.map { $0.title.isEmpty ? (initialTitle ?? "") : $0.title } ?? initialTitle ?? ""
         return .route(title: title, icon: "square.stack", route: .collection(browseId: browseId, title: title))
@@ -289,7 +288,6 @@ struct ArtistView: View {
 
     @State private var page: ArtistPage?
 
-    /// Songs started from an artist's page are attributed to the artist.
     private var artistSource: PlaybackSource {
         .route(title: page?.name ?? "", icon: "music.mic", route: .artist(browseId: browseId))
     }
@@ -345,6 +343,7 @@ struct ArtistView: View {
             )
         }
         .navigationTitle(headerCollapsed ? (page?.name ?? "") : "")
+        .screenshotShareContext(page.map { .artist(name: $0.name ?? "", imageURL: $0.thumbnailUrl, songs: $0.songs) })
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .toolbarBackgroundVisibility(headerCollapsed ? .visible : .hidden, for: .navigationBar)
@@ -454,8 +453,6 @@ struct ArtistView: View {
             HStack(alignment: .center, spacing: AppSpacing.sm) {
                 SectionTitle(title: "Top Songs")
                 if let more = page.moreSongsBrowseId {
-                    // The artist's full song list, not a collection page: it
-                    // has no hero cover and every row keeps its own artwork.
                     Button("See All") {
                         Haptics.selection()
                         openRoute?(.artistSongs(name: page.name ?? "Top Songs", browseId: more))
@@ -492,8 +489,6 @@ struct ArtistView: View {
             HStack(alignment: .center, spacing: AppSpacing.sm) {
                 SectionTitle(title: shelf.title, strapline: shelf.strapline)
                 if let more = shelf.moreBrowseId {
-                    // Shelves list albums and playlists, not tracks; open the
-                    // shelf page so every release is shown.
                     Button("See All") {
                         Haptics.selection()
                         openRoute?(.shelf(browseId: more, title: shelf.title))
@@ -640,12 +635,6 @@ struct ArtistView: View {
     }
 }
 
-/// Full-width Apple Music-style artist hero header.
-///
-/// Constrains the artwork strictly to the container width via `GeometryReader`
-/// inside `.background` so square artwork never expands the outer `ScrollView`
-/// width, and isolates `onScrollGeometryChange` here so vertical scroll ticks
-/// never invalidate horizontal shelves below.
 private struct ArtistHeaderView: View {
     let page: ArtistPage
     let browseId: String
@@ -753,11 +742,6 @@ private struct ArtistHeaderView: View {
     }
 }
 
-/// Artist backdrop: dominant + secondary artwork tints dissolving into the
-/// app background, following the `ArtworkBackdrop` pattern in
-/// `LiquidGlass.swift` (same cached extraction, no extra image analysis
-/// during rendering). Parameterised on the two tints so playlist and other
-/// `ArtworkBackdrop` call sites are untouched.
 private struct ArtistBackdropBoost: View {
     let tint: Color?
     let secondaryTint: Color?
@@ -798,11 +782,6 @@ private struct ArtistBackdropBoost: View {
     }
 }
 
-/// An artist's full song list (the "See All" behind Top Songs).
-///
-/// It deliberately has no hero cover: the songs are the content, so each row
-/// carries its own artwork. A collection page for this browse id parses to an
-/// empty track list, which is what used to leave the page blank.
 struct ArtistSongsView: View {
     @PlayerHandle private var player
     @Environment(\.openRoute) private var openRoute
@@ -901,11 +880,6 @@ struct ArtistSongsView: View {
     }
 }
 
-/// A browse page whose content is albums or playlists rather than tracks.
-///
-/// Artist shelves ("Albums", "Singles and EPs") open here. Parsing those pages
-/// as collections produced an empty song list and a "No tracks available"
-/// message even though the page lists every release.
 struct CollectionShelfView: View {
     let browseId: String
     var initialTitle: String?

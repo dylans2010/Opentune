@@ -29,7 +29,8 @@ public struct OpenShareProviderID: RawRepresentable, Codable, Hashable, Sendable
         case .file: return "File"
         case .merge: return "Merged Playlists"
         case .library: return "Library"
-        default: return rawValue
+        case .web: return "Web Link"
+        default: return OpenShareServiceCatalog.service(for: self)?.name ?? rawValue
         }
     }
 }

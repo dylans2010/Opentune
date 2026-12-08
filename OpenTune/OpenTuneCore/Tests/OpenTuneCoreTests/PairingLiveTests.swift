@@ -98,7 +98,6 @@ private func waitUntil(timeout: TimeInterval = 15, _ condition: @MainActor () ->
         b.pairedDevices.contains(where: { $0.id == idA })
     }
 
-    // The request must still be the same one after approval, not a restarted one.
     #expect(a.pairingSession(id: requestID)?.state == .paired)
     #expect(b.pairingSession(id: requestID)?.state == .paired)
 

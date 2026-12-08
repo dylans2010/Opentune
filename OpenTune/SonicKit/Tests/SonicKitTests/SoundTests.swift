@@ -11,19 +11,15 @@ private let allCues: [SonicCue] = Array(Set(SonicCue.onboarding + SonicCue.reduc
         let buffer = cue.render(sampleRate: 48_000)
         #expect(buffer.frameCount > 0)
         #expect(buffer.isFinite)
-        // Audible, comfortably below full scale, and never clipped.
         #expect(buffer.peak > 0.1)
         #expect(buffer.peak <= 0.55)
         #expect(buffer.rms > 0.004)
         #expect(buffer.rms < 0.2)
-        // Starts and ends in silence: nothing to click.
         #expect(abs(buffer.left[0]) < 1e-4 && abs(buffer.right[0]) < 1e-4)
         #expect(abs(buffer.left[buffer.frameCount - 1]) < 1e-4 && abs(buffer.right[buffer.frameCount - 1]) < 1e-4)
-        // No sample-to-sample jump large enough to be heard as a click.
         let steps = vDSP.maximumMagnitude(vDSP.subtract(Array(buffer.left.dropFirst()), Array(buffer.left.dropLast())))
         #expect(steps < 0.2)
         #expect(buffer.duration < 12)
-        // Nothing harsh: very little of the energy sits in the top octaves.
         let highs = FilterProcessor(sampleRate: 48_000).apply(.highpass, frequency: 7000, to: buffer)
         #expect(highs.rms < buffer.rms * 0.2)
     }
@@ -74,13 +70,11 @@ private let allCues: [SonicCue] = Array(Set(SonicCue.onboarding + SonicCue.reduc
 
 @Suite struct ScoreTests {
     @Test func greetingPlacesTheMotifOnTheWriting() {
-        // The times the real greeting reports, opening from the mark.
         let timeline = OnboardingSound.greeting(gatherStart: 1.5, writingStart: 2.65, textTime: 4.954)
         #expect(timeline.entries.first == .init(.onboardingGlassTurn, at: 1.5))
         let notes = Array(timeline.entries.dropFirst())
         #expect(notes.map(\.cue) == (0..<4).map(SonicCue.motifNote))
         #expect(notes.map(\.offset) == notes.map(\.offset).sorted())
-        // The climb starts with the pen's first stroke and tops out with the text.
         #expect(notes[0].offset == 2.65)
         #expect(abs(notes[3].offset - 4.954) < 1e-9)
     }
@@ -149,13 +143,9 @@ private let allCues: [SonicCue] = Array(Set(SonicCue.onboarding + SonicCue.reduc
 
     @Test func compensatesForOutputLatencyWithoutReachingIntoThePast() {
         let anchor = SonicAnchor(hostTime: 10_000_000_000)
-        // Far enough ahead: start early by the latency.
         #expect(synchronizer.hostTime(for: 2, after: anchor, outputLatency: 0.2, now: anchor.hostTime) == 11_800_000_000)
-        // Due now: play now rather than cut off the start.
         #expect(synchronizer.hostTime(for: 0, after: anchor, outputLatency: 0.2, now: anchor.hostTime) == anchor.hostTime)
-        // Latency is only compensated up to a point.
         #expect(synchronizer.hostTime(for: 2, after: anchor, outputLatency: 5, now: anchor.hostTime) == 11_700_000_000)
-        // Already late: keep the true start, so the sound joins in step.
         #expect(synchronizer.hostTime(for: 1, after: anchor, outputLatency: 0.2, now: 12_000_000_000) == 11_000_000_000)
     }
 

@@ -1,23 +1,12 @@
-//===--- StandardMarkTests.swift - GlassIntroKit ----------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 import Testing
 @testable import GlassIntroKit
 
-/// The kit's own mark: a pearl with its yellow light high
-/// on the left rather than the right, in colour and in glass.
 @Suite @MainActor struct StandardMarkTests {
-    /// The bounds of the yellow light and of the white pearl in the mark
-    /// drawn `side` points square, in pixels from the top left.
     private func drawnBounds(side: Int) throws -> (light: CGRect, pearl: CGRect) {
         let renderer = ImageRenderer(content: GlassIntroMarkView(.standard)
             .frame(width: CGFloat(side), height: CGFloat(side))
@@ -59,10 +48,7 @@ import Testing
         let side = 240
         let (light, pearl) = try drawnBounds(side: side)
         let center = CGFloat(side) / 2
-        // The pearl is centered in the frame.
         #expect(abs(pearl.midX - center) <= 2 && abs(pearl.midY - center) <= 2, "pearl \(pearl)")
-        // The light is up and to the left, as far as the original pearl's is up
-        // and to the right.
         let offset = CGFloat(side) * StandardMark.lightOffset
         #expect(abs(light.midX - (center - offset)) <= 4, "light \(light)")
         #expect(abs(light.midY - (center - offset)) <= 4, "light \(light)")
@@ -78,12 +64,9 @@ import Testing
         #expect(!outline.contains(lightCenter))
         #expect(outline.contains(mirrored))
         #expect(outline.contains(CGPoint(x: rect.midX, y: rect.midY + offset)))
-        // The aperture is the mirror image of the original's: left to
-        // right, it reaches as far as that one does right to left.
         let aperture = LightApertureShape().path(in: CGRect(x: 0, y: 0, width: 100, height: 100))
         let bounds = aperture.boundingRect
         #expect(abs(bounds.midY - 50) < 8)
-        // Closed, it is the plain pearl.
         let closed = GlassIntroMark.standard.outline.path(in: rect, apertureOpening: 0, symbolOutline: nil)
         #expect(closed.contains(lightCenter))
     }

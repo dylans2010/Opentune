@@ -1,33 +1,16 @@
-//===--- StandardMark.swift - GlassIntroKit ---------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// The kit's own mark: a white pearl with a yellow light set into it, high
-/// on its left.
 nonisolated enum StandardMark {
-    /// The pearl's diameter as a fraction of the mark's square frame.
     static let pearlRatio: CGFloat = 0.76
-    /// The light's square, as a fraction of the mark's square frame, and how
-    /// far its center sits from the mark's, left and up.
     static let lightSide: CGFloat = 0.526
     static let lightOffset: CGFloat = 0.142
 
-    /// Where the light sits in the mark's square frame, for colour to spread
-    /// from at the end of the welcome.
     static let light = UnitPoint(x: 0.5 - lightOffset, y: 0.5 - lightOffset)
 
-    /// The mark as one outline for glass: the pearl with the light's
-    /// aperture left open, laid out in the square of `rect`. `opening`
-    /// scales the aperture about its own center, from closed at 0.
     static func outline(in rect: CGRect, opening: CGFloat) -> Path {
         let dimension = min(rect.width, rect.height)
         let center = CGPoint(x: rect.midX, y: rect.midY)
@@ -55,8 +38,6 @@ nonisolated enum StandardMark {
     }
 }
 
-/// The light's aperture: a soft, rounded lens turned to follow the pearl's
-/// edge, high on its left.
 nonisolated struct LightApertureShape: Shape {
     func path(in rect: CGRect) -> Path {
         let box = CGRect(
@@ -76,8 +57,6 @@ nonisolated struct LightApertureShape: Shape {
         path.addCurve(to: point(0.02, 0.47), control1: point(0.25, 0.99), control2: point(0.01, 0.76))
         path.closeSubpath()
 
-        // Turned to lie along the pearl's edge as the original pearl's light
-        // does at the upper right, then mirrored to the upper left.
         let radial = atan2(-0.125, 0.125)
         let tangent = radial + .pi / 2
         return path.applying(
@@ -89,7 +68,6 @@ nonisolated struct LightApertureShape: Shape {
     }
 }
 
-/// The kit's own mark in colour.
 struct StandardMarkView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast

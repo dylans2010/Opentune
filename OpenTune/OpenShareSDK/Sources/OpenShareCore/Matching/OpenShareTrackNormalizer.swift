@@ -243,9 +243,6 @@ public enum OpenShareTrackNormalizer {
         return parsed
     }
 
-    /// Featured artists named in a title and in its version tags, e.g. the
-    /// guests in `Song (feat. A & B)`. Used so exports and credits keep every
-    /// artist, not only the primary one.
     public static func featuredArtists(in title: String) -> [String] {
         parseTitle(title).featured
     }

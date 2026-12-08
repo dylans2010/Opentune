@@ -1,9 +1,6 @@
 import Foundation
 import RecommendationRankingCXX
 
-/// Similarity over real embeddings. Exact cosine top-k is used (the
-/// candidate set is already bounded by retrieval), with ties resolved to
-/// the earlier input so results are reproducible.
 public enum MusicSimilarityEngine {
     public struct Neighbor: Hashable, Sendable {
         public var item: MusicItem
@@ -19,9 +16,6 @@ public enum MusicSimilarityEngine {
         left.cosineSimilarity(with: right)
     }
 
-    /// The `limit` most similar candidates (same model version and
-    /// dimensions). Incompatible embeddings are skipped rather than
-    /// compared on meaningless dimensions.
     public static func nearest(
         to query: MusicEmbedding,
         among candidates: [(item: MusicItem, embedding: MusicEmbedding)],
@@ -61,9 +55,6 @@ public enum MusicSimilarityEngine {
         }
     }
 
-    /// Similarity between two catalog items derived from their metadata
-    /// (genre/artist/decade fit) when no embedding is available. This is
-    /// deliberately weaker and marked by its caller.
     public static func metadataSimilarity(_ left: MusicItem, _ right: MusicItem) -> Double {
         var score = 0.0
         if !left.artistKey.isEmpty && left.artistKey == right.artistKey { score += 0.5 }

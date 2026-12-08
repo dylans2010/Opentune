@@ -3,28 +3,9 @@ import AudioToolbox
 import Foundation
 import OpenTuneCore
 
-/// Offline post-processing of generated DJ voice speech.
-///
-/// Only ever processes generated speech files — never music. The chain is
-/// native AVFoundation units only (time-pitch, EQ, dynamics, reverb) rendered
-/// offline through an `AVAudioEngine` in manual-rendering mode, followed by a
-/// measured peak-normalize/limit pass so processed speech can never clip.
-///
-/// Honest stage reporting: `appliedStages` lists only the stages that really
-/// ran. A stage whose parameters are flat (EQ all 0 dB, compression 1:1,
-/// reverb mix 0) is bypassed and not reported; a stage that cannot run is
-/// skipped and recorded in the result instead of being claimed.
-///
-/// Runs entirely off the main actor. Cancellation-aware: a cancelled task
-/// stops rendering and throws `.cancelled`.
 struct DJVoiceAudioProcessor: Sendable {
-
-    /// Hard peak ceiling for processed speech. Normalization targets this
-    /// level and limiting never lets a peak exceed it.
     static let peakCeilingDb: Float = -1.0
 
-    /// Largest upward normalization boost. Caps how much quiet speech is
-    /// amplified so processing never turns near-silence into loud noise.
     static let maxNormalizationBoostDb: Float = 12.0
 
     func process(
@@ -38,19 +19,12 @@ struct DJVoiceAudioProcessor: Sendable {
         }.value
     }
 
-    // MARK: - Preset mapping
-
-    /// Maps a processing preset to a concrete config using the preset's own
-    /// canonical values (`DJVoiceProcessingPreset.config()`). `.custom`
-    /// returns `nil` there, so the profile's config is used as-is.
     static func resolvedConfig(
         preset: DJVoiceProcessingPreset,
         custom: DJVoiceProcessingConfig
     ) -> DJVoiceProcessingConfig {
         preset.config() ?? custom
     }
-
-    // MARK: - Offline render
 
     private nonisolated static func render(
         fileURL: URL,
@@ -68,8 +42,6 @@ struct DJVoiceAudioProcessor: Sendable {
             throw DJVoiceProcessingError.unsupportedFormat
         }
 
-        // The chain is always stereo: AVAudioUnitReverb rejects mono, and the
-        // voice player plays the result back as stereo.
         guard let renderFormat = AVAudioFormat(
             standardFormatWithSampleRate: sourceFormat.sampleRate, channels: 2
         ) else {
@@ -165,10 +137,6 @@ struct DJVoiceAudioProcessor: Sendable {
             throw DJVoiceProcessingError.renderFailed
         }
 
-        // Peak measurement + gain: the configured gain, then normalization
-        // toward the ceiling when enabled, then a hard limiter so the peak
-        // can never exceed the ceiling. All three collapse into one linear
-        // scale applied to the rendered samples.
         var gainDb = Float(config.gainDb)
         var peakDb = linearToDb(rendered.peak)
         if config.normalizationEnabled {
@@ -250,8 +218,6 @@ struct DJVoiceAudioProcessor: Sendable {
         return RenderedAudio(samples: samples, frameCount: totalFrames, peak: peak)
     }
 
-    /// Apple's Dynamics Processor effect unit, built from its component
-    /// description because AVFoundation's typed wrapper is macOS-only.
     private nonisolated static func dynamicsUnit() -> AVAudioUnitEffect {
         let description = AudioComponentDescription(
             componentType: kAudioUnitType_Effect,
@@ -263,9 +229,6 @@ struct DJVoiceAudioProcessor: Sendable {
         return AVAudioUnitEffect(audioComponentDescription: description)
     }
 
-    /// Sets the Dynamics Processor's real parameters. The unit has no direct
-    /// ratio parameter, so the ratio target is expressed as the headroom
-    /// below the -18 dB threshold: a lower headroom compresses harder.
     @discardableResult
     private nonisolated static func configureDynamics(
         _ unit: AVAudioUnitEffect, ratio: Double
@@ -363,11 +326,6 @@ struct DJVoiceAudioProcessor: Sendable {
     }
 }
 
-/// The result of processing one generated speech file. `appliedStages` names
-/// only the stages that really ran; `skippedStages` names the stages that
-/// were bypassed or unavailable, so nothing is ever reported as processed
-/// when it was not. `peakDb` is `nil` when the audio was not measured — for
-/// example a line played unprocessed after the chain failed.
 struct DJVoiceProcessedAudio: Sendable {
     var fileURL: URL
     var duration: TimeInterval

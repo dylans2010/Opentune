@@ -1,13 +1,11 @@
 import Foundation
 
-/// Discoverability setting for nearby peer-to-peer MusicDrop transfers.
 public enum MusicDropDiscoverability: String, Codable, Sendable, Hashable, CaseIterable {
     case off
     case friendsOnly
     case everyoneNearby
 }
 
-/// Nearby device/user discovered over MultipeerConnectivity / Bonjour.
 public struct NearbyPeer: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -45,7 +43,6 @@ public struct NearbyPeer: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Payload exchanged in a nearby MusicDrop transfer.
 public struct MusicDropPayload: Codable, Sendable, Hashable {
     public static let currentSchemaVersion = 1
 
@@ -105,7 +102,6 @@ public struct MusicDropPayload: Codable, Sendable, Hashable {
     }
 }
 
-/// Active or completed MusicDrop transfer state.
 public struct MusicDropTransfer: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -164,7 +160,6 @@ public struct MusicDropTransfer: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Lightweight SharePlay / GroupActivities session state mirror.
 public struct SharePlaySessionState: Codable, Sendable, Hashable {
     public static let currentSchemaVersion = 1
 

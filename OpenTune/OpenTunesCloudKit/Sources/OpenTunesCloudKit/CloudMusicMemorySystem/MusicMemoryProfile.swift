@@ -1,6 +1,5 @@
 import Foundation
 
-/// One learned affinity with its evidence count.
 public struct LearnedAffinity: Codable, Hashable, Sendable {
     public var score: Double
     public var observations: Int
@@ -13,11 +12,6 @@ public struct LearnedAffinity: Codable, Hashable, Sendable {
     }
 }
 
-/// The portable, account-wide Music Memory profile.
-///
-/// This is the underlying learned state — affinities, counts, instructions and
-/// contextual associations — not a list of recommendations, so a new device
-/// can continue from the established profile instead of retraining.
 public struct MusicMemoryProfile: Codable, Sendable, Equatable {
     public static let currentSchemaVersion = 1
 
@@ -112,11 +106,6 @@ public struct MusicMemoryProfile: Codable, Sendable, Equatable {
         try c.encodeIfPresent(lastProcessedEventDate, forKey: .lastProcessedEventDate)
     }
 
-    /// Merges two profiles from different devices.
-    ///
-    /// Affinities are combined as observation-weighted means, counts are
-    /// summed by their evidence, and a newer explicit instruction list wins.
-    /// An empty local profile can never erase an established cloud profile.
     public static func merge(current: MusicMemoryProfile, incoming: MusicMemoryProfile) -> MusicMemoryProfile {
         guard current.accountID == incoming.accountID else { return current }
 
@@ -154,7 +143,6 @@ public struct MusicMemoryProfile: Codable, Sendable, Equatable {
         return merged
     }
 
-    /// Applies local listening evidence to the profile.
     public mutating func recordListening(
         songID: String?,
         artistID: String?,

@@ -1,6 +1,5 @@
 import Foundation
 
-/// Template-based chord estimation over per-frame chroma.
 public struct ChordEstimator: Sendable {
     public var minimumConfidence: Double
     public var minimumDurationSeconds: Double
@@ -42,7 +41,6 @@ public struct ChordEstimator: Sendable {
             labels.append((bestIndex, confidence))
         }
 
-        // Merge consecutive identical labels into segments.
         var segments: [(start: Int, end: Int, confidence: Double)] = []
         var current = 0
         for index in 1...labels.count {

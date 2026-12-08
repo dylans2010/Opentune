@@ -24,7 +24,6 @@ double degToRad(double degrees) { return degrees * M_PI / 180.0; }
 Vec3 directionFromAngles(double azimuthDeg, double elevationDeg) {
     const double azimuth = degToRad(azimuthDeg);
     const double elevation = degToRad(elevationDeg);
-    // Right-handed: +X right, +Y up, -Z forward.
     return {
         std::cos(elevation) * std::sin(azimuth),
         std::sin(elevation),
@@ -42,7 +41,6 @@ void anglesFromDirection(const Vec3 &direction, double *azimuthDeg, double *elev
     *azimuthDeg = std::atan2(normalized.x, -normalized.z) * 180.0 / M_PI;
 }
 
-// Real SN3D spherical harmonics, ACN order.
 void evalSN3D(int order, double x, double y, double z, double *out) {
     out[0] = 1.0;
     if (order >= 1) {
@@ -128,9 +126,7 @@ double spreadWeight(int degree, double spreadDeg) {
     return std::pow(std::cos(normalized * M_PI * 0.5), static_cast<double>(degree));
 }
 
-/// Least-squares pseudo-inverse of a K x C matrix, returned as C x K.
 std::vector<double> pseudoInverse(const std::vector<double> &matrix, int rows, int columns) {
-    // Normal equations: (A^T A)^-1 A^T. A is K x C, output is C x K.
     std::vector<double> normal(static_cast<size_t>(columns) * columns, 0.0);
     for (int i = 0; i < columns; ++i) {
         for (int j = 0; j < columns; ++j) {
@@ -141,7 +137,6 @@ std::vector<double> pseudoInverse(const std::vector<double> &matrix, int rows, i
             normal[static_cast<size_t>(i) * columns + j] = sum;
         }
     }
-    // Gaussian elimination with partial pivoting; add a small ridge for conditioning.
     std::vector<double> inverse(static_cast<size_t>(columns) * columns, 0.0);
     for (int i = 0; i < columns; ++i) { inverse[static_cast<size_t>(i) * columns + i] = 1.0; }
     for (int column = 0; column < columns; ++column) {
@@ -206,7 +201,7 @@ std::vector<double> fibonacciDirections(int count) {
     return directions;
 }
 
-} // namespace
+}
 
 int ae_hoa_channel_count(int order) {
     if (order < 0 || order > 3) { return 0; }
@@ -250,16 +245,14 @@ void ae_hoa_encode_frames(
     }
 }
 
-// ── Rotator ─────────────────────────────────────────────────────────────────
-
 struct ae_hoa_rotator {
     int order = 1;
     int channels = 4;
     int directionCount = 0;
-    std::vector<double> directions; // xyz
-    std::vector<double> basis;      // K x C
-    std::vector<double> pinv;       // C x K
-    std::vector<double> scratch;    // C
+    std::vector<double> directions;
+    std::vector<double> basis;
+    std::vector<double> pinv;
+    std::vector<double> scratch;
 };
 
 ae_hoa_rotator *ae_hoa_rotator_create(int order) {
@@ -323,13 +316,11 @@ void ae_hoa_rotate(
     }
 }
 
-// ── AllRAD decoder ──────────────────────────────────────────────────────────
-
 struct ae_allrad_decoder {
     int order = 1;
     int channels = 4;
     int speakerCount = 0;
-    std::vector<double> matrix; // speaker x channel
+    std::vector<double> matrix;
 };
 
 double ae_allrad_max_re_weight(int order, int degree) {
@@ -395,8 +386,6 @@ void ae_allrad_decode(const ae_allrad_decoder *decoder, const double *coefficien
     }
 }
 
-// ── Binaural ────────────────────────────────────────────────────────────────
-
 namespace {
 
 class SimpleFFT {
@@ -457,7 +446,7 @@ int nextPowerOfTwo(int value) {
     return size;
 }
 
-} // namespace
+}
 
 struct ae_hoa_binaural {
     int order = 1;
@@ -465,9 +454,9 @@ struct ae_hoa_binaural {
     int directionCount = 0;
     int hrirTaps = 0;
     int filterTaps = 0;
-    std::vector<double> pinv;      // C x K
-    std::vector<double> filters;   // ear (2) x C x filterTaps
-    std::vector<std::vector<double>> historyL; // C x filterTaps
+    std::vector<double> pinv;
+    std::vector<double> filters;
+    std::vector<std::vector<double>> historyL;
     std::vector<std::vector<double>> historyR;
     int historyIndex = 0;
 };
@@ -522,8 +511,6 @@ ae_hoa_binaural *ae_hoa_binaural_create(
             std::vector<std::complex<double>>(static_cast<size_t>(fftSize), {0.0, 0.0}));
 
         for (int bin = 0; bin < fftSize / 2; ++bin) {
-            // Magnitude weighting approximates MagLS: at high frequencies only the magnitude is
-            // matched, with the phase taken from the plain least-squares solution.
             std::vector<double> magnitude(static_cast<size_t>(direction_count), 0.0);
             std::vector<double> real(static_cast<size_t>(direction_count), 0.0);
             std::vector<double> imaginary(static_cast<size_t>(direction_count), 0.0);
@@ -548,7 +535,6 @@ ae_hoa_binaural *ae_hoa_binaural_create(
 
             const double frequency = static_cast<double>(bin) * 48000.0 / fftSize;
             if (frequency > 1500.0) {
-                // Above 1.5 kHz, fit magnitude only and keep the least-squares phase (MagLS).
                 for (int c = 0; c < channels; ++c) {
                     double sum = 0.0;
                     for (int d = 0; d < direction_count; ++d) {
@@ -562,7 +548,6 @@ ae_hoa_binaural *ae_hoa_binaural_create(
                 }
             }
 
-            // Hermitian symmetry.
             for (int c = 0; c < channels; ++c) {
                 channelFilters[static_cast<size_t>(c)][static_cast<size_t>(bin)] =
                     std::complex<double>(solutionReal[static_cast<size_t>(c)], solutionImag[static_cast<size_t>(c)]);

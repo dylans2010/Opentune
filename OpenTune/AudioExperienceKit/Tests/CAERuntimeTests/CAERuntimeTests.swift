@@ -2,9 +2,6 @@ import XCTest
 import CAERuntime
 
 final class CAERuntimeTests: XCTestCase {
-
-    // MARK: Ring buffer
-
     func testRingWrapsAndPreservesOrder() throws {
         let ring = try XCTUnwrap(ae_ring_f32_create(7))
         defer { ae_ring_f32_destroy(ring) }
@@ -44,8 +41,6 @@ final class CAERuntimeTests: XCTestCase {
         XCTAssertEqual(ae_ring_f32_available(ring), UInt32(capacity))
     }
 
-    // MARK: Epoch snapshot
-
     func testEpochSnapshotPublishesAtomically() throws {
         let snapshot = try XCTUnwrap(ae_epoch_create(16, 16))
         defer { ae_epoch_destroy(snapshot) }
@@ -66,8 +61,6 @@ final class CAERuntimeTests: XCTestCase {
             ae_epoch_reclaim(snapshot)
         }
     }
-
-    // MARK: Arena
 
     func testArenaIsAlignedAndExhaustsSafely() throws {
         let arena = try XCTUnwrap(ae_rt_arena_create(4096))
@@ -93,8 +86,6 @@ final class CAERuntimeTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(ae_rt_arena_high_water(arena), 4096)
     }
 
-    // MARK: Watchdog
-
     func testWatchdogFlagsAllocationsOnRenderThread() {
         ae_rt_watchdog_set_enabled(1)
         ae_rt_watchdog_reset()
@@ -108,7 +99,6 @@ final class CAERuntimeTests: XCTestCase {
         XCTAssertEqual(ae_rt_watchdog_violations(), 2)
         XCTAssertEqual(ae_rt_watchdog_is_in_render(), 0)
 
-        // Allocations made outside a render bracket are legal and must not count.
         ae_rt_watchdog_note_allocation()
         XCTAssertEqual(ae_rt_watchdog_allocation_violations(), 1)
         ae_rt_watchdog_note_underrun()
@@ -117,8 +107,6 @@ final class CAERuntimeTests: XCTestCase {
         XCTAssertEqual(ae_rt_watchdog_violations(), 0)
         ae_rt_watchdog_set_enabled(0)
     }
-
-    // MARK: Checksums
 
     func testCRC32CKnownVectors() {
         let data = Data("123456789".utf8)
@@ -151,8 +139,6 @@ final class CAERuntimeTests: XCTestCase {
             XCTAssertEqual(ae_xxh64(buffer.baseAddress, 0, 0), 0xEF46_DB37_51D8_E999)
         }
     }
-
-    // MARK: Type layout
 
     func testAudioBufferViewLayout() {
         let buffer = ae_audio_buffer_f32(channels: nil, channel_count: 2, frame_count: 256)

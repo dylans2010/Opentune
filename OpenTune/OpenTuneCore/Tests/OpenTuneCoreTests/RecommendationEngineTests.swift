@@ -2,17 +2,6 @@ import Foundation
 import Testing
 @testable import OpenTuneCore
 
-// Tests for the pluggable recommendation engines (writer (d) slice).
-//
-// The stub catalog source below is test scaffolding only: it stands in for
-// the real catalog so engine logic can be tested without the network. Shipped
-// engines never use it — they resolve every song through the real
-// RecommendationCatalogSource.
-//
-// System tests use a fresh MusicRecommendationsSystem per test with unique
-// seed ids, so the shared RecommendationCache (disposable, keyed by seed)
-// can never satisfy a test from a stale entry.
-
 private enum StubCatalogError: Error {
     case failed
 }

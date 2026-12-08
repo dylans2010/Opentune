@@ -1,9 +1,6 @@
 import XCTest
 import Foundation
 
-// `AEDiagnostics` is a separate library target. The integration test target only declares this
-// dependency once the package manifest lists it; until then the suite compiles to nothing so the
-// rest of the integration tests still run.
 #if canImport(AEDiagnostics)
 import AEDiagnostics
 import AEFoundation
@@ -168,7 +165,6 @@ final class DiagnosticsTests: XCTestCase {
             XCTAssertEqual(AESHA256.hexDigest(data), file.sha256)
         }
 
-        // Refuses to overwrite an existing destination.
         XCTAssertThrowsError(
             try PrivacySafeDiagnosticBundleExporter.export(to: bundle.directory, events: [])
         )

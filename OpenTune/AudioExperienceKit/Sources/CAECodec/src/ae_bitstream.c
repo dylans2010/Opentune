@@ -30,7 +30,6 @@ int ae_bw_write_bits(ae_bit_writer *writer, uint64_t value, unsigned count) {
         const uint8_t mask = (uint8_t)((1u << take) - 1u);
         const uint8_t bits = (uint8_t)(value & mask);
         if (bit_offset == 0) {
-            /* First write into this byte: assign so no stale buffer contents leak into the stream. */
             writer->data[byte_index] = bits;
         } else {
             writer->data[byte_index] |= (uint8_t)(bits << bit_offset);
@@ -67,8 +66,6 @@ size_t ae_bw_bytes(const ae_bit_writer *writer) {
     if (writer == NULL) { return 0; }
     return (writer->bit_count + 7u) / 8u;
 }
-
-/* ── Reader ───────────────────────────────────────────────────────────────── */
 
 void ae_br_init(ae_bit_reader *reader, const uint8_t *data, size_t size_bytes) {
     if (reader == NULL) { return; }

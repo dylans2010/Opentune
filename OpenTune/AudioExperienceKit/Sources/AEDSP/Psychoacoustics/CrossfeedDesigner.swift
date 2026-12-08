@@ -1,7 +1,6 @@
 import AEFoundation
 import Foundation
 
-/// Frequency-shaped acoustic crossfeed settings.
 public struct AECrossfeedSettings: Sendable, Hashable {
     public var amount: Double
     public var delayMicroseconds: Double
@@ -20,10 +19,7 @@ public struct AECrossfeedSettings: Sendable, Hashable {
     }
 }
 
-/// Linkwitz/Bauer-style crossfeed planner.
 public enum CrossfeedDesigner {
-
-    /// Maps a normalized amount to the classic 250-300 µs, sub-700 Hz bleed network.
     public static func design(amount: Double, sampleRate: Double) -> AECrossfeedSettings {
         let clamped = min(max(amount, 0), 1)
         let delayMicroseconds = 250 + 50 * clamped
@@ -37,7 +33,6 @@ public enum CrossfeedDesigner {
         )
     }
 
-    /// True when the amount is large enough to be audible; zero is a bit-exact passthrough.
     public static func isEffective(amount: Double) -> Bool {
         amount > 0.001
     }

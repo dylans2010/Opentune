@@ -2,9 +2,6 @@ import Foundation
 import AEFoundation
 import AEFormat
 
-// MARK: - State
-
-/// The knowledge accumulated so far from a partially downloaded `.ae` container.
 public struct AEProgressiveSnapshot: Sendable, Hashable {
     public var header: AESuperblockHeader?
     public var streams: [AEStreamInfo]
@@ -39,12 +36,6 @@ public struct AEProgressiveSnapshot: Sendable, Hashable {
     public var totalPacketFrames: UInt64 { packets.reduce(0) { $0 + UInt64($1.frameCount) } }
 }
 
-/// Demuxes an `.ae` container from a growing prefix of its bytes.
-///
-/// The demuxer parses the 64-byte superblock as soon as it is available, then every complete chunk,
-/// and never guesses. When a chunk is incomplete it reports exactly which byte range it still needs.
-/// Truncated input is an error at `finish()`; partial playback reads only complete, CRC-verified
-/// chunks.
 public actor AEProgressiveAEDemuxer {
     private var buffer = Data()
     private var chunkOffset = AESuperblockHeader.byteCount
@@ -55,9 +46,6 @@ public actor AEProgressiveAEDemuxer {
         buffer.reserveCapacity(1 << 20)
     }
 
-    // MARK: Ingest
-
-    /// Appends the next contiguous bytes. Duplicate or out-of-order appends are rejected.
     public func append(_ data: Data) throws(AEError) {
         guard !data.isEmpty else { return }
         guard buffer.count <= Int(AELimits.maximumContainerFileBytes) - data.count else {
@@ -67,7 +55,6 @@ public actor AEProgressiveAEDemuxer {
         try parse()
     }
 
-    /// Marks the download complete. Throws when the received prefix is not a complete container.
     public func finish(expectedLength: Int? = nil) throws(AEError) -> AEProgressiveSnapshot {
         try parse()
         if let expectedLength, buffer.count < expectedLength {
@@ -92,8 +79,6 @@ public actor AEProgressiveAEDemuxer {
         return snapshot
     }
 
-    // MARK: Queries
-
     public func current() -> AEProgressiveSnapshot {
         snapshot
     }
@@ -104,8 +89,6 @@ public actor AEProgressiveAEDemuxer {
 
     public var receivedByteCount: Int { buffer.count }
 
-    /// The range needed to finish the chunk currently being parsed, or a lookahead window when the
-    /// next chunk header is not yet available.
     public func missingRange(lookahead: Int64 = 512 * 1024) -> ClosedRange<Int64>? {
         guard snapshot.header != nil else {
             if buffer.count >= AESuperblockHeader.byteCount { return nil }
@@ -127,12 +110,10 @@ public actor AEProgressiveAEDemuxer {
         return nil
     }
 
-    /// Nearest seek-table entry at or before a superclock tick.
     public func seekEntry(forTick tick: Int64) -> AESeekEntry? {
         AEContainerReader.seekEntry(in: snapshot.seekTable, forTick: tick)
     }
 
-    /// First packet at or after a sample position, using the seek table when present.
     public func packet(atOrAfterSample sample: UInt64, streamID: UInt16? = nil) -> AEAudioPacket? {
         let candidates = snapshot.packets
             .filter { packet in streamID.map { $0 == packet.streamID } ?? true }
@@ -140,10 +121,7 @@ public actor AEProgressiveAEDemuxer {
         return candidates.first { $0.sampleStart >= sample }
     }
 
-    /// All CRC-verified packets, in file order.
     public func allPackets() -> [AEAudioPacket] { snapshot.packets }
-
-    // MARK: Parsing
 
     private func pendingChunkTotalLength() -> Int? {
         guard chunkOffset + AEChunkHeader.headerByteCount <= buffer.count else { return nil }
@@ -267,10 +245,7 @@ public actor AEProgressiveAEDemuxer {
     }
 }
 
-// MARK: - Seek helper
-
 extension AEContainerReader {
-    /// Binary search for the nearest seek entry at or before a tick.
     public static func seekEntry(in table: [AESeekEntry], forTick tick: Int64) -> AESeekEntry? {
         guard !table.isEmpty else { return nil }
         var low = 0

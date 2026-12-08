@@ -1,10 +1,6 @@
 import Foundation
 import RecommendationNative
 
-/// A versioned numerical representation of a music entity. The vector is
-/// derived deterministically from real catalog/audio features (a feature
-/// hashing embedding); it is never a random vector labelled as an
-/// embedding.
 public struct MusicEmbedding: Hashable, Codable, Sendable {
     public var vector: [Double]
     public var modelVersion: Int
@@ -27,7 +23,6 @@ public struct MusicEmbedding: Hashable, Codable, Sendable {
         createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? .distantPast
     }
 
-    /// Compatible embeddings share the model version and dimensions.
     public func isCompatible(with other: MusicEmbedding) -> Bool {
         modelVersion == other.modelVersion && vector.count == other.vector.count
     }
@@ -42,12 +37,6 @@ public struct MusicEmbedding: Hashable, Codable, Sendable {
     }
 }
 
-/// Builds embeddings from metadata plus optional acoustic features using
-/// the feature-hashing trick: every real feature contributes a signed
-/// unit at a stable bucket, so identical input always produces the same
-/// vector on every launch and device. The track's own identifier is one
-/// of the hashed features, so two different tracks that share all
-/// metadata never collapse onto the same vector.
 public struct MusicEmbeddingEngine: Sendable {
     public static let currentModelVersion = 1
     public static let dimensions = 64

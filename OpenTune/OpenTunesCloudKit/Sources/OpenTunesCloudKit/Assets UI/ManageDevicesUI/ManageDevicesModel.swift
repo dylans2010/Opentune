@@ -1,7 +1,6 @@
 import Foundation
 import Observation
 
-/// Drives the Manage Devices screen from real backend records.
 @Observable
 @MainActor
 public final class ManageDevicesModel {

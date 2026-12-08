@@ -122,8 +122,6 @@ struct MacSocialFriendsView: View {
         }
     }
 
-    // MARK: - User Search
-
     private var userSearchSection: some View {
         VStack(alignment: .leading, spacing: MacSpacing.sm) {
             Text("Find Listeners")
@@ -203,8 +201,6 @@ struct MacSocialFriendsView: View {
             }
         }
     }
-
-    // MARK: - Friend Requests
 
     private var friendRequestsSection: some View {
         VStack(alignment: .leading, spacing: MacSpacing.sm) {
@@ -294,8 +290,6 @@ struct MacSocialFriendsView: View {
             }
         }
     }
-
-    // MARK: - Friends List
 
     private var friendsListSection: some View {
         VStack(alignment: .leading, spacing: MacSpacing.sm) {

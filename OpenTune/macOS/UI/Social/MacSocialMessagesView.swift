@@ -84,8 +84,6 @@ struct MacSocialMessagesView: View {
         }
     }
 
-    // MARK: - Left Conversation List
-
     private var conversationSidebar: some View {
         VStack(spacing: 0) {
             HStack {
@@ -201,8 +199,6 @@ struct MacSocialMessagesView: View {
             }
         }
     }
-
-    // MARK: - Right Thread View
 
     @ViewBuilder
     private var threadDetailView: some View {
@@ -553,8 +549,6 @@ struct MacSocialMessagesView: View {
         }
     }
 
-    // MARK: - Sheets
-
     private var newConversationSheet: some View {
         VStack(alignment: .leading, spacing: MacSpacing.md) {
             HStack {
@@ -666,8 +660,6 @@ struct MacSocialMessagesView: View {
         .padding(MacSpacing.lg)
         .frame(width: 380, height: 360)
     }
-
-    // MARK: - Helpers
 
     private func conversationDisplayTitle(_ conv: Conversation) -> String {
         if let title = conv.title, !title.isEmpty { return title }

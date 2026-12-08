@@ -3,8 +3,6 @@ import Foundation
 import AEFoundation
 @testable import AEStudio
 
-/// A synthetic vowel with known formants proves that the post-WSOLA envelope stage keeps the
-/// resonances in place while the harmonic series moves.
 final class FormantPreservationTests: XCTestCase {
     private func vowel(seconds: Double = 0.6, sampleRate: Double = 48_000) -> [Float] {
         let count = Int(seconds * sampleRate)
@@ -37,7 +35,6 @@ final class FormantPreservationTests: XCTestCase {
         return try controller.process(input).channels[0]
     }
 
-    /// Largest magnitude in a band after smoothing the log spectrum.
     private func peak(in samples: [Float], between low: Double, and high: Double) -> Double? {
         let window = 8_192
         guard samples.count >= window else { return nil }

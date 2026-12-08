@@ -1,5 +1,6 @@
 import OpenTuneCore
 import SwiftUI
+import Translation
 
 struct LyricsSettingsView: View {
     @EnvironmentObject private var library: Library
@@ -16,6 +17,11 @@ struct LyricsSettingsView: View {
     @State private var availability: LyricsTranslationAvailability?
     @State private var cacheBytes: Int64 = 0
     @State private var cacheEntries = 0
+    @State private var translatedSongs = 0
+    @State private var translatedLibrarySongs = 0
+    @State private var languagesToDownload: [Locale.Language] = []
+    @State private var downloadConfiguration: TranslationSession.Configuration?
+    @State private var downloadQueue: [Locale.Language] = []
     @State private var preparation: TranslationPreparationSnapshot?
     @State private var isPreparingAll = false
     @State private var confirmClearCache = false
@@ -60,6 +66,11 @@ struct LyricsSettingsView: View {
         }
         .navigationTitle("Lyrics")
         .navigationBarTitleDisplayMode(.inline)
+        .translationTask(downloadConfiguration) { session in
+            nonisolated(unsafe) let session = session
+            try? await session.prepareTranslation()
+            advanceLanguageDownload()
+        }
         .task {
             await refreshAvailability()
             await refreshCacheStats()
@@ -150,8 +161,13 @@ struct LyricsSettingsView: View {
     private var translationCacheSection: some View {
         Section {
             LabeledContent("Stored translations") {
-                Text("\(cacheEntries)").foregroundStyle(AppTheme.subtle).monospacedDigit()
+                Text("\(translatedSongs) song\(translatedSongs == 1 ? "" : "s")")
+                    .foregroundStyle(AppTheme.subtle)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: translatedSongs)
             }
+            .accessibilityIdentifier("lyrics-stored-translations")
             LabeledContent("Cache size") {
                 Text(ByteCountFormatter.string(fromByteCount: cacheBytes, countStyle: .file))
                     .foregroundStyle(AppTheme.subtle)
@@ -163,7 +179,7 @@ struct LyricsSettingsView: View {
             } label: {
                 Label("Clear translation cache", systemImage: "trash")
             }
-            .disabled(cacheEntries == 0)
+            .disabled(cacheEntries == 0 && translatedSongs == 0)
         } header: {
             Text("Translation cache")
         } footer: {
@@ -180,12 +196,31 @@ struct LyricsSettingsView: View {
             LabeledContent("Translating now") {
                 Text("\(preparation?.active ?? 0)").foregroundStyle(AppTheme.subtle).monospacedDigit()
             }
-            LabeledContent("Translated") {
+            LabeledContent("Library songs translated") {
+                Text("\(translatedLibrarySongs) of \(library.allLibrarySongs.count)")
+                    .foregroundStyle(AppTheme.subtle)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: translatedLibrarySongs)
+            }
+            LabeledContent("Translated this session") {
                 Text("\(preparation?.completedThisSession ?? 0)").foregroundStyle(AppTheme.subtle).monospacedDigit()
+            }
+            if !languagesToDownload.isEmpty {
+                Button {
+                    startLanguageDownload()
+                } label: {
+                    Label(
+                        "Download \(languagesToDownload.map(languageName).formatted(.list(type: .and))) for Translation",
+                        systemImage: "arrow.down.circle"
+                    )
+                }
+                .disabled(downloadConfiguration != nil)
+                .accessibilityIdentifier("lyrics-download-languages")
             }
             if let unavailable = preparation?.assetsUnavailable, unavailable > 0 {
                 Label(
-                    "\(unavailable) song\(unavailable == 1 ? "" : "s") skipped — the translation language isn't installed on this device.",
+                    "\(unavailable) song\(unavailable == 1 ? "" : "s") skipped — the translation language isn't downloaded on this device yet.",
                     systemImage: "exclamationmark.triangle"
                 )
                 .font(.footnote)
@@ -203,24 +238,12 @@ struct LyricsSettingsView: View {
             }
 
             Button {
-                isPreparingAll = true
-                let tiers = GlobalCacheManager.translationTiers(
-                    library: library,
-                    player: player,
-                    includeAllLibrarySongs: true
-                )
-                LyricsTranslationManager.shared.scheduleLibraryTranslationBackgroundTask()
-                Task {
-                    await LyricsTranslationManager.shared.translateAllLibraryLyrics(tiers)
-                    isPreparingAll = false
-                    await refreshPreparation()
-                    await refreshCacheStats()
-                }
+                translateLibrary()
             } label: {
                 if isTranslatingLibrary {
                     Label("Translating library lyrics…", systemImage: "hourglass")
                 } else {
-                    Label("Resume pending translations", systemImage: "play.circle")
+                    Label("Translate Lyrics", systemImage: "translate")
                 }
             }
             .disabled(isTranslatingLibrary || (library.allLibrarySongs.isEmpty && (preparation?.pending ?? 0) == 0))
@@ -284,11 +307,52 @@ struct LyricsSettingsView: View {
     }
 
     private func refreshCacheStats() async {
-        cacheBytes = await LyricsTranslationManager.shared.cacheSizeBytes()
-        cacheEntries = await LyricsTranslationManager.shared.cacheEntryCount()
+        let manager = LyricsTranslationManager.shared
+        cacheBytes = await manager.cacheSizeBytes()
+        cacheEntries = await manager.cacheEntryCount()
+        let translated = manager.translatedSongIds(target: manager.effectiveTargetLanguage())
+        translatedSongs = translated.count
+        translatedLibrarySongs = library.allLibrarySongs.reduce(0) { $0 + (translated.contains($1.videoId) ? 1 : 0) }
     }
 
     private func refreshPreparation() async {
-        preparation = LyricsTranslationManager.shared.preparationSnapshot()
+        let manager = LyricsTranslationManager.shared
+        preparation = manager.preparationSnapshot()
+        languagesToDownload = manager.languagesNeedingDownload(target: manager.effectiveTargetLanguage())
+    }
+
+    private func translateLibrary() {
+        isPreparingAll = true
+        let tiers = GlobalCacheManager.translationTiers(library: library, player: player, includeAllLibrarySongs: true)
+        LyricsTranslationManager.shared.scheduleLibraryTranslationBackgroundTask()
+        Task {
+            await LyricsTranslationManager.shared.translateAllLibraryLyrics(tiers)
+            isPreparingAll = false
+            await refreshPreparation()
+            await refreshCacheStats()
+        }
+    }
+
+    private func languageName(_ language: Locale.Language) -> String {
+        Locale.current.localizedString(forIdentifier: language.maximalIdentifier)
+            ?? Locale.current.localizedString(forLanguageCode: language.minimalIdentifier)
+            ?? language.minimalIdentifier
+    }
+
+    private func startLanguageDownload() {
+        downloadQueue = languagesToDownload
+        advanceLanguageDownload()
+    }
+
+    private func advanceLanguageDownload() {
+        let target = LyricsTranslationManager.shared.effectiveTargetLanguage()
+        guard !downloadQueue.isEmpty else {
+            downloadConfiguration = nil
+            LyricsTranslationManager.shared.retryMissingLanguageJobs(target: target)
+            translateLibrary()
+            return
+        }
+        let source = downloadQueue.removeFirst()
+        downloadConfiguration = TranslationSession.Configuration(source: source, target: target)
     }
 }

@@ -1,9 +1,6 @@
 import AEFoundation
 import Foundation
 
-// MARK: - Plan
-
-/// One dynamic band: a static EQ section plus a sidechain compressor acting on the same region.
 public struct AEDynamicEQBandPlan: Sendable, Hashable, Identifiable {
     public var id: UUID
     public var centerFrequency: Double
@@ -35,10 +32,7 @@ public struct AEDynamicEQBandPlan: Sendable, Hashable, Identifiable {
     }
 }
 
-/// Turns `AEEQBand` dynamic settings into concrete compressor parameters.
 public enum DynamicEQPlanner {
-
-    /// Dynamic bands are only effective when the range, threshold and ratio describe real action.
     public static func plan(for bands: [AEEQBand]) -> [AEDynamicEQBandPlan] {
         bands.filter(\.isEnabled).map { band in
             let sensitivity = max(0, min(band.rangeDB, 24))
@@ -46,7 +40,6 @@ public enum DynamicEQPlanner {
             if band.ratio > 1 {
                 ratio = min(max(band.ratio, 1), 12)
             } else {
-                // A band with a range but no explicit ratio gets a gentle 2:1 action over the range.
                 ratio = sensitivity > 0 ? 2 : 1
             }
             let compressor = AECompressorParameters(
@@ -71,7 +64,6 @@ public enum DynamicEQPlanner {
         }
     }
 
-    /// Effective gain range the band can add or remove, in dB.
     public static func effectiveRange(of band: AEEQBand) -> ClosedRange<Double> {
         let range = max(0, min(band.rangeDB, 24))
         let gain = min(max(band.gainDB, -24), 24)

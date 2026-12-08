@@ -1,10 +1,6 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
-/// Platform-specific presentation shell around the shared settings content.
-///
-/// iOS uses a plain grouped list (the host pushes this view). macOS uses a wider form with a
-/// settings-style column width. Neither creates its own navigation stack.
 public struct AudioExperienceSettingsContainer: View {
     private let model: AudioExperienceSettingsModel
 
@@ -22,7 +18,6 @@ public struct AudioExperienceSettingsContainer: View {
     }
 }
 
-/// A compact availability summary used by the settings header.
 public struct AudioExperienceAvailabilityBadge: View {
     var isAvailable: Bool
 

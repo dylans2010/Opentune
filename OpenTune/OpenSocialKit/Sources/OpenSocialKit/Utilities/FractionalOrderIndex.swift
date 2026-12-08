@@ -1,9 +1,6 @@
 import Foundation
 
-/// Lexicographic fractional indexing helper for conflict-free collaborative playlist and queue ordering.
-/// Keys sort cleanly in standard ASCII / UTF-8 / Firestore lexicographical order.
 public enum FractionalOrderIndex {
-    // Base-62 digits sorted strictly in ascending ASCII order: 0-9 < A-Z < a-z.
     private static let digits: [Character] = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
     private static let digitIndex: [Character: Int] = {
         var map: [Character: Int] = [:]
@@ -14,20 +11,14 @@ public enum FractionalOrderIndex {
         return map
     }()
 
-    private static let base = digits.count // 62
+    private static let base = digits.count
     private static let zeroDigit: Character = "0"
-    private static let midDigit: Character = "V" // index 31
+    private static let midDigit: Character = "V"
 
-    /// Returns an initial key suitable for the first item in an empty list.
     public static func initialKey() -> String {
         String(midDigit)
     }
 
-    /// Generates a key strictly ordered between `before` and `after` in lexicographic order.
-    /// - Parameters:
-    ///   - before: Optional lower bound key (nil means insert at the beginning).
-    ///   - after: Optional upper bound key (nil means append at the end).
-    /// - Returns: A new order key satisfying `before < key < after`.
     public static func between(_ before: String?, _ after: String?) throws -> String {
         if let before, let after {
             guard before < after else {
@@ -46,7 +37,6 @@ public enum FractionalOrderIndex {
         return try midpoint(lower: lower, upper: upper)
     }
 
-    /// Generates `count` evenly spaced keys strictly between `before` and `after`.
     public static func generateKeys(count: Int, between before: String?, and after: String?) throws -> [String] {
         guard count > 0 else { return [] }
         if count == 1 {
@@ -70,12 +60,9 @@ public enum FractionalOrderIndex {
         return result
     }
 
-    /// Compares two fractional order keys in canonical ASCII order.
     public static func isOrderedBefore(_ lhs: String, _ rhs: String) -> Bool {
         lhs < rhs
     }
-
-    // MARK: - Internal Math
 
     private static func validateKey(_ key: String) throws {
         guard !key.isEmpty else {
@@ -110,8 +97,6 @@ public enum FractionalOrderIndex {
                 return String(prefix)
             }
 
-            // Adjacent digits (highVal == lowVal + 1): keep lowVal and continue subdividing
-            // against an unbounded upper tail (base) since any suffix on lowVal is < highVal.
             prefix.append(digits[lowVal])
             i += 1
             while true {

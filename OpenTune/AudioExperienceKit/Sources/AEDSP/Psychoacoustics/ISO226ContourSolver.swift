@@ -2,9 +2,6 @@ import AEFoundation
 import CAEDSP
 import Foundation
 
-// MARK: - Contour
-
-/// An equal-loudness compensation contour.
 public struct AEISO226Contour: Sendable, Hashable {
     public var phonLevel: Double
     public var frequencies: [Double]
@@ -23,9 +20,6 @@ public struct AEISO226Contour: Sendable, Hashable {
     }
 }
 
-/// Produces ISO 226:2023-based compensation for low playback levels.
-///
-/// This is a perceptual loudness contour, not dynamic-range compression and not a hearing aid.
 public enum ISO226ContourSolver {
 
     public static let octaveFrequencies: [Double] = [
@@ -50,10 +44,6 @@ public enum ISO226ContourSolver {
         )
     }
 
-    /// Approximates the contour with a low shelf, a presence band and a high shelf.
-    ///
-    /// The fit is intentionally coarse and is labelled as approximate in the UI; the exact contour
-    /// above is used for diagnostics.
     public static func approximationBands(contour: AEISO226Contour) -> [AEEQBand] {
         func gain(at frequency: Double) -> Double {
             guard let index = contour.frequencies.firstIndex(where: { $0 >= frequency }) else {
@@ -71,7 +61,6 @@ public enum ISO226ContourSolver {
         ]
     }
 
-    /// Maps a playback volume (0...1) to an approximate phon level for the contour.
     public static func phonLevel(forVolume volume: Double, referencePhon: Double = 84) -> Double {
         let clamped = min(max(volume, 0.0001), 1)
         return max(20, referencePhon + 20 * log10(clamped))

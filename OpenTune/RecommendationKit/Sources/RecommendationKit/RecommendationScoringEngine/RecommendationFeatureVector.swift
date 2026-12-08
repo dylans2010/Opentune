@@ -1,8 +1,5 @@
 import Foundation
 
-/// The feature order is part of the native ABI contract: it must match
-/// `RK_FEATURE_COUNT` and the documented order in
-/// `RecommendationRankingCXX.h`.
 public enum ScoringFeature: Int, CaseIterable, Hashable, Sendable {
     case artistAffinity = 0
     case genreAffinity = 1
@@ -24,14 +21,10 @@ public enum ScoringFeature: Int, CaseIterable, Hashable, Sendable {
     case novelty = 17
 }
 
-/// A numeric description of one candidate under one request. The values
-/// are computed from learned state and real catalog information; every
-/// feature is finite and in its documented range.
 public struct RecommendationFeatureVector: Hashable, Sendable, Codable {
     public static let count = 18
     public var values: [Double]
 
-    /// A zero vector: no evidence yet.
     public init() {
         self.init(values: [])
     }
@@ -62,8 +55,6 @@ public struct RecommendationFeatureVector: Hashable, Sendable, Codable {
 
     public func value(for feature: ScoringFeature) -> Double { values[feature.rawValue] }
 
-    /// Confidence-weighted distance to another candidate's features, used
-    /// by the diversity pass to avoid near duplicates.
     public func distance(to other: RecommendationFeatureVector) -> Double {
         guard other.values.count == values.count else { return 1 }
         var sum = 0.0

@@ -1,9 +1,6 @@
 import Foundation
 @preconcurrency import FirebaseFirestore
 
-// MARK: - Collaborative Playlist RBAC & Models
-
-/// Convenience capability accessors for five-tier collaborative playlist RBAC.
 extension CollaborativePlaylistRole {
 
     public var canEditMetadata: Bool {
@@ -69,7 +66,6 @@ extension CollaborativePlaylistRole {
         }
     }
 
-    /// Maps to the base 3-tier `CollaboratorRole` stored on `CollaboratorRecord`.
     public var baseCollaboratorRole: CollaboratorRole {
         switch self {
         case .owner:
@@ -93,7 +89,6 @@ extension CollaborativePlaylistRole {
     }
 }
 
-/// Collaborator entry stored under `playlists/{id}/collaborators/{uid}` with full RBAC role.
 public struct CollaborativePlaylistMember: Codable, Sendable, Hashable, Identifiable {
     public var id: String { userId }
     public var userId: String
@@ -131,7 +126,6 @@ public struct CollaborativePlaylistMember: Codable, Sendable, Hashable, Identifi
     }
 }
 
-/// Revision snapshot stored under `playlists/{id}/revisions/{revID}` supporting point-in-time restore.
 public struct CollaborativePlaylistRevisionSnapshot: Codable, Sendable, Hashable, Identifiable {
     public var id: String { revision.id }
     public var revision: PlaylistRevision
@@ -149,7 +143,6 @@ public struct CollaborativePlaylistRevisionSnapshot: Codable, Sendable, Hashable
     }
 }
 
-/// Live combined snapshot of a collaborative playlist, its ordered tracks, and RBAC collaborators.
 public struct CollaborativePlaylistLiveState: Sendable, Hashable {
     public var playlist: CollaborativePlaylist
     public var tracks: [CollaborativeTrackEntry]
@@ -169,18 +162,7 @@ public struct CollaborativePlaylistLiveState: Sendable, Hashable {
     }
 }
 
-// MARK: - Deterministic Conflict Resolver
-
-/// Pure, deterministic merger for reconciling simultaneous add, remove, and reorder operations
-/// on a collaborative playlist keyed by stable `entryId` and `FractionalOrderIndex`.
 public enum CollaborativePlaylistMerger {
-    /// Applies pending local operations on top of the latest remote track set deterministically.
-    /// Rules:
-    /// - Removal tombstones (`isRemoved == true` or `.removeTrack`) win over concurrent reorders of the same `entryId`.
-    /// - Simultaneous additions with distinct `entryId`s are all preserved.
-    /// - Final ordering is strictly deterministic: `(orderKey, id)` ascending.
-    /// - Entries sharing an identical `orderKey` due to simultaneous inserts at the same gap are
-    ///   deterministically separated using `FractionalOrderIndex`.
     public static func merge(
         remoteTracks: [CollaborativeTrackEntry],
         pendingOperations: [PendingPlaylistOperation],
@@ -243,7 +225,6 @@ public enum CollaborativePlaylistMerger {
         return canonicalSort(Array(byId.values))
     }
 
-    /// Deterministically sorts active entries by `(orderKey, id)` ascending.
     public static func canonicalSort(_ entries: [CollaborativeTrackEntry]) -> [CollaborativeTrackEntry] {
         entries
             .filter { !$0.isRemoved }
@@ -256,11 +237,6 @@ public enum CollaborativePlaylistMerger {
     }
 }
 
-// MARK: - CollaborativePlaylistService
-
-/// Persistent Firestore collaborative playlist service with 5-tier RBAC, stable `entryID`s,
-/// `FractionalOrderIndex` ordering, transactional revision increments, offline operation queue,
-/// and deterministic conflict resolution.
 public actor CollaborativePlaylistService {
     private let bootstrap: FirebaseBootstrap
     private let authService: SocialAuthService
@@ -288,14 +264,10 @@ public actor CollaborativePlaylistService {
         self.diagnostics = diagnostics
     }
 
-    /// Updates the host library bridge if initialized lazily.
     public func updateLibraryBridge(_ bridge: (any SocialLibraryBridge)?) {
         self.libraryBridge = bridge
     }
 
-    // MARK: - Creation & Conversion
-
-    /// Creates a new persistent collaborative playlist in Firestore with the current user as `.owner`.
     @discardableResult
     public func createPlaylist(
         title: String,
@@ -380,7 +352,6 @@ public actor CollaborativePlaylistService {
         return playlist
     }
 
-    /// Converts an existing local playlist from `SocialLibraryBridge` into a collaborative Firestore playlist.
     @discardableResult
     public func convertLocalPlaylist(
         localPlaylistId: String,
@@ -402,11 +373,6 @@ public actor CollaborativePlaylistService {
         )
     }
 
-    // MARK: - Concurrent Track Editing (Granular Document Writes + Transactions)
-
-    /// Appends or inserts a track into `playlists/{id}/tracks/{entryID}` using `FractionalOrderIndex`
-    /// and atomically increments `revisionNumber` via a Firestore transaction.
-    /// Queues offline in `SocialLocalStore` if the network is unavailable.
     @discardableResult
     public func addTrack(
         _ track: SocialTrackRef,
@@ -454,8 +420,6 @@ public actor CollaborativePlaylistService {
         }
     }
 
-    /// Soft-removes a track entry (`isRemoved = true`) in `playlists/{id}/tracks/{entryID}`
-    /// and atomically increments `revisionNumber` via a Firestore transaction.
     public func removeTrack(entryId: String, from playlistId: String) async throws {
         let user = try await requireUser()
         do {
@@ -473,8 +437,6 @@ public actor CollaborativePlaylistService {
         }
     }
 
-    /// Reorders a single track entry by updating only its `orderKey` in `playlists/{id}/tracks/{entryID}`
-    /// and atomically incrementing `revisionNumber` via a Firestore transaction.
     @discardableResult
     public func reorderTrack(
         entryId: String,
@@ -510,7 +472,6 @@ public actor CollaborativePlaylistService {
         }
     }
 
-    /// Updates playlist title/description/visibility with a transactional revision increment.
     public func updateMetadata(
         playlistId: String,
         title: String? = nil,
@@ -581,10 +542,6 @@ public actor CollaborativePlaylistService {
         await diagnostics.recordFirestoreWrite(count: 2)
     }
 
-    // MARK: - Offline Queue & Reconnection Reconciliation
-
-    /// Replays queued offline operations stored in `SocialLocalStore` against Firestore.
-    /// Returns the number of operations successfully reconciled.
     @discardableResult
     public func reconcilePendingOperations(forPlaylistId playlistId: String? = nil) async throws -> Int {
         let user = try await requireUser()
@@ -636,9 +593,6 @@ public actor CollaborativePlaylistService {
         return reconciledCount
     }
 
-    // MARK: - Collaborator Invitations, RBAC, Ownership, & Disable
-
-    /// Invites a user to collaborate on `playlistId` with a specified RBAC role.
     @discardableResult
     public func inviteCollaborator(
         playlistId: String,
@@ -678,7 +632,6 @@ public actor CollaborativePlaylistService {
         return invitation
     }
 
-    /// Accepts a collaborative playlist invitation and adds the signed-in user to `collaborators/{uid}`.
     public func acceptInvitation(invitationId: String) async throws {
         let user = try await requireUser()
         let firestore = try await requireFirestore()
@@ -720,7 +673,6 @@ public actor CollaborativePlaylistService {
         await diagnostics.recordFirestoreWrite(count: 3)
     }
 
-    /// Declines a collaborative playlist invitation.
     public func declineInvitation(invitationId: String) async throws {
         let user = try await requireUser()
         let firestore = try await requireFirestore()
@@ -737,7 +689,6 @@ public actor CollaborativePlaylistService {
         await diagnostics.recordFirestoreWrite()
     }
 
-    /// Updates a collaborator's RBAC role (`administrator`, `editor`, `contributor`, `viewer`).
     public func updateCollaboratorRole(
         playlistId: String,
         userId targetUserId: String,
@@ -764,7 +715,6 @@ public actor CollaborativePlaylistService {
         await diagnostics.recordFirestoreWrite()
     }
 
-    /// Removes a collaborator from `playlistId`.
     public func removeCollaborator(playlistId: String, userId targetUserId: String) async throws {
         let actor = try await requireUser()
         let actorRole = try await fetchMemberRole(playlistId: playlistId, userId: actor.uid)
@@ -789,7 +739,6 @@ public actor CollaborativePlaylistService {
         await diagnostics.recordFirestoreWrite(count: 2)
     }
 
-    /// Allows a non-owner collaborator to leave a collaborative playlist.
     public func leaveCollaboration(playlistId: String) async throws {
         let user = try await requireUser()
         let role = try await fetchMemberRole(playlistId: playlistId, userId: user.uid)
@@ -809,7 +758,6 @@ public actor CollaborativePlaylistService {
         await diagnostics.recordFirestoreWrite(count: 2)
     }
 
-    /// Transfers playlist ownership atomically via a Firestore transaction.
     public func transferOwnership(playlistId: String, to newOwnerUserId: String) async throws {
         let actor = try await requireUser()
         guard newOwnerUserId != actor.uid else {
@@ -904,7 +852,6 @@ public actor CollaborativePlaylistService {
         }
     }
 
-    /// Disables collaboration on a playlist (owner only), restricting access to the owner.
     public func disableCollaboration(playlistId: String) async throws {
         let actor = try await requireUser()
         let actorRole = try await fetchMemberRole(playlistId: playlistId, userId: actor.uid)
@@ -923,9 +870,6 @@ public actor CollaborativePlaylistService {
         await diagnostics.recordFirestoreWrite()
     }
 
-    // MARK: - Revisions & Point-in-Time Restore
-
-    /// Captures a full track-list snapshot under `playlists/{id}/revisions/{revID}`.
     @discardableResult
     public func saveRevisionSnapshot(
         playlistId: String,
@@ -960,7 +904,6 @@ public actor CollaborativePlaylistService {
         return snapshot
     }
 
-    /// Fetches recent revision history entries for `playlistId`.
     public func fetchRevisions(
         playlistId: String,
         limit: Int = SocialQueryLimits.maxRevisionsPage
@@ -980,7 +923,6 @@ public actor CollaborativePlaylistService {
         }
     }
 
-    /// Restores the playlist's track collection to a previously saved revision snapshot (owner/admin only).
     public func restoreRevision(playlistId: String, revisionId: String) async throws {
         let user = try await requireUser()
         let role = try await fetchMemberRole(playlistId: playlistId, userId: user.uid)
@@ -1019,9 +961,6 @@ public actor CollaborativePlaylistService {
         await diagnostics.recordFirestoreWrite(count: Int64(currentTracks.count + targetSnapshot.trackEntries.count + 1))
     }
 
-    // MARK: - Live Scoped Observation
-
-    /// Observes `playlists/{id}`, its `tracks`, and `collaborators` subcollections under `ListenerRegistry`.
     public func observePlaylist(id playlistId: String) async throws -> AsyncStream<CollaborativePlaylistLiveState> {
         let firestore = try await requireFirestore()
         let scope = Self.listenerScope(for: playlistId)
@@ -1081,7 +1020,6 @@ public actor CollaborativePlaylistService {
         }
     }
 
-    /// Stops observing `playlistId` and removes all associated Firestore listeners.
     public func stopObservingPlaylist(id playlistId: String) async {
         await listenerRegistry.removeScope(Self.listenerScope(for: playlistId))
         observedStates.removeValue(forKey: playlistId)
@@ -1091,8 +1029,6 @@ public actor CollaborativePlaylistService {
             }
         }
     }
-
-    // MARK: - Private Transaction Helpers
 
     private func executeAddTrackTransaction(
         playlistId: String,

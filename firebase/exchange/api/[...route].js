@@ -1,9 +1,3 @@
-// OpenTunes account, device, synchronization, intelligence and playback API.
-//
-// This single Vercel function implements the routes the native clients call.
-// Every account-scoped route derives ownership from the verified session; no
-// request may name another account.
-
 const zlib = require("node:zlib");
 const { auth: firebaseAuth, admin, db, rtdb, storage } = require("./_lib/admin");
 const {
@@ -77,9 +71,6 @@ const MAX_OPERATIONS = 50;
 const MAX_EVENTS = 200;
 
 function routeSegments(req) {
-  // A plain Vercel function only matches one path segment, so nested routes
-  // arrive through the splat rewrite in vercel.json. That rewrite preserves
-  // the original URL, which is the most reliable source of the full path.
   const path = String(req.url || "").split("?")[0];
   const fromPath = path.split("/").filter(Boolean).filter((segment) => segment !== "api");
   if (fromPath.length > 0 && !fromPath.some((segment) => segment.includes("["))) {
@@ -156,8 +147,6 @@ function changeJSON(sequence, data) {
   };
 }
 
-// MARK: - Sync
-
 async function pushOperations(accountID, deviceID, operations, origin) {
   if (!Array.isArray(operations) || operations.length === 0) {
     throw new ApiError(422, "empty-batch", "There is nothing to synchronize.");
@@ -190,9 +179,6 @@ async function pushOperations(accountID, deviceID, operations, origin) {
     return { accepted, rejected, serverRevision: state.revision };
   }
 
-  // One atomic transaction: all reads first (state, operation dedupe records,
-  // current records), then all writes. A retried batch therefore applies each
-  // operation exactly once even if two devices race.
   const result = await db().runTransaction(async (tx) => {
     const stateSnapshot = await tx.get(stateRef(accountID));
     let sequence = stateSnapshot.exists ? Number(stateSnapshot.get("sequence")) || 0 : 0;
@@ -308,8 +294,6 @@ async function listChanges(accountID, cursor, limit) {
     serverRevision: state.revision,
   };
 }
-
-// MARK: - Routes
 
 async function handleBootstrap(req, res) {
   requireMethod(req, "POST");
@@ -527,9 +511,6 @@ async function handleSessionRevoke(req, res) {
 }
 
 async function handleDevices(req, res) {
-  // Listing is account data, not device data: an authenticated owner can always see the
-  // devices on their account, even before this installation has registered itself. A device
-  // that was revoked elsewhere is still refused, so revocation stays enforced.
   const { accountID } = await requireAccount(req);
   const deviceID = deviceHeader(req);
   if (!isValidDeviceID(deviceID)) {
@@ -552,10 +533,6 @@ async function handleDevices(req, res) {
 
 async function handleDeviceRegister(req, res) {
   requireMethod(req, "POST");
-  // A signed-in installation has no device document until it registers, so this route
-  // proves account ownership from the verified session plus the device header instead of
-  // requiring an existing registration. Requiring one made first registration impossible
-  // and left new devices missing from Manage Devices.
   const { accountID } = await requireAccount(req);
   const deviceID = deviceHeader(req);
   if (!isValidDeviceID(deviceID)) {
@@ -1166,8 +1143,6 @@ async function handleBackupRestore(req, res, backupID) {
     serverRevision: receipt.serverRevision,
   });
 }
-
-// MARK: - Dispatch
 
 module.exports = handle(async (req, res) => {
   const segments = routeSegments(req);

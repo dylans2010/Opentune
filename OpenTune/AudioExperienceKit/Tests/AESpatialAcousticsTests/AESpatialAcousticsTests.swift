@@ -74,8 +74,6 @@ final class SceneTests: XCTestCase {
     }
 
     func testObjectFoldPreservesEnergy() async throws {
-        // Eight evenly spaced directions make the cross terms cancel in the HOA sum, so the folded
-        // bed energy can be compared with the individual object energies exactly.
         let objects = (0..<8).map { index in
             AESpatialObject(
                 id: UInt16(index),
@@ -88,8 +86,6 @@ final class SceneTests: XCTestCase {
         XCTAssertTrue(plan.discreteObjects.isEmpty)
         XCTAssertEqual(plan.foldedObjects.count, 8)
 
-        // Render through the engine: folding must keep the summed bed energy equal to the energy
-        // of rendering every object discretely.
         let frames = 256
         let source = [Float](repeating: 0.5, count: frames)
         let pcm = AEFloatPCM(
@@ -147,7 +143,6 @@ final class AutomationTests: XCTestCase {
     }
 
     func testCubicHermiteMatchesAnalyticMidpoint() {
-        // Uniform keyframes 0, 0, 10, 10 with Catmull-Rom tangents give exactly 5 at the midpoint.
         let track = AEObjectAutomation(objectID: 1, keyframes: [
             keyframe(0, az: 0, curve: .cubicHermite),
             keyframe(1_000, az: 0, curve: .cubicHermite),
@@ -212,7 +207,6 @@ final class SOFATests: XCTestCase {
         XCTAssertEqual(set.taps, 8)
         XCTAssertTrue(set.provenance.isMeasured)
         XCTAssertEqual(set.directions[0].azimuthDegrees, 0, accuracy: 1e-9)
-        // SOFA azimuth +90 (counter-clockwise) becomes −90 in the SDK's +right convention.
         XCTAssertEqual(set.directions[1].azimuthDegrees, -90, accuracy: 1e-9)
         XCTAssertEqual(set.directions[1].elevationDegrees, 0, accuracy: 1e-9)
         XCTAssertEqual(set.directions[3].elevationDegrees, 90, accuracy: 1e-9)
@@ -229,8 +223,6 @@ final class SOFATests: XCTestCase {
     }
 
     func testMalformedChunkedLayoutIsRejected() {
-        // The synthetic builder writes a deliberately incomplete chunk layout (no B-tree), so the
-        // reader must refuse it. A real libhdf5 chunked file is covered by HDF5ChunkedTests.
         var builder = SOFAFixtureBuilder(directions: 4, taps: 8, chunkedIRLayout: true)
         let data = builder.build()
         XCTAssertThrowsError(try SOFADatasetLoader.load(data: data)) { error in
@@ -291,8 +283,6 @@ final class HRTFTests: XCTestCase {
     }
 
     func testMagLSFrontalResponseHasNoDeepCombNotch() throws {
-        // Delay-only HRIRs isolate the decoder: any narrow notch here would be comb filtering from
-        // the ambisonic decode rather than a feature of a measured pinna response.
         let directions = AEProceduralHRTFProvider.defaultDirections(azimuthStep: 30)
         let taps = 256
         var impulseResponses = [Float](repeating: 0, count: directions.count * 2 * taps)
@@ -348,9 +338,6 @@ final class HRTFTests: XCTestCase {
         XCTAssertThrowsError(try AEBinauralBankCompiler().compile(hrtf: set, order: 2, filterTaps: 32))
     }
 
-    // MARK: Helpers
-
-    /// Cross-correlation lag measurement with parabolic interpolation.
     static func itdFromCrossCorrelation(left: [Double], right: [Double], sampleRate: Double) -> Double {
         let count = min(left.count, right.count)
         guard count > 4 else { return 0 }
@@ -380,7 +367,6 @@ final class HRTFTests: XCTestCase {
                 refined += 0.5 * (a - c) / denominator
             }
         }
-        // Positive lag means the right channel is earlier; report a signed ITD.
         return -refined / sampleRate
     }
 }
@@ -444,7 +430,6 @@ final class ImmersiveTests: XCTestCase {
         let rendered = try await engine.render(scene: scene, pcm: AEFloatPCM(format: pcm.format, channels: channels), order: 1)
         XCTAssertEqual(rendered.channelCount, 4)
         XCTAssertEqual(rendered.frameCount, 64)
-        // W carries the omni component: 0.5 · 10^(−6/20) at 1 m reference distance.
         XCTAssertEqual(rendered.channels[0][0], 0.5 * pow(10, -6.0 / 20), accuracy: 1e-5)
     }
 

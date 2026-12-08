@@ -2,9 +2,6 @@ import Foundation
 import Testing
 @testable import RecommendationKit
 
-// Covers the findings that only exist once the package is wired to a
-// consumer: served recommendations are recorded, feedback state survives
-// a relaunch, and explicit material can be filtered by policy.
 struct IntegrationFixesTests {
 
     @Test("Served recommendations drive the anti-repetition penalty")

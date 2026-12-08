@@ -1,12 +1,8 @@
 import Foundation
 
-/// Durable pull/push progress for one account.
 public struct SyncCheckpoint: Codable, Sendable, Equatable {
-    /// Opaque server cursor for incremental change feeds.
     public var cursor: String?
-    /// Highest change sequence applied locally.
     public var lastAppliedSequence: Int64
-    /// Highest server revision this device has adopted.
     public var serverRevision: CloudRevision
     public var lastPullAt: Date?
     public var lastPushAt: Date?
@@ -57,7 +53,6 @@ public actor SyncCheckpointStore {
     }
 }
 
-/// A deletion marker that stops a stale device from resurrecting content.
 public struct CloudTombstone: Codable, Hashable, Sendable {
     public var category: String
     public var recordID: String
@@ -99,7 +94,6 @@ public actor TombstoneStore {
         state.tombstones.first { $0.category == category && $0.recordID == recordID }
     }
 
-    /// `true` when the record was deleted after the incoming change was made.
     public func suppresses(category: String, recordID: String, changeUpdatedAt: Date) -> Bool {
         guard let tombstone = tombstone(category: category, recordID: recordID) else {
             return false

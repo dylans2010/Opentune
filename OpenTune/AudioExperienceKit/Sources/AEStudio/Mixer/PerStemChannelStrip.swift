@@ -1,11 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// A single stem's channel strip: 3-band EQ, smoothed gain and pan.
-///
-/// The strip owns all filter state, so seeking does not reset it, and fader moves are ramped over
-/// the first 256 frames of a block to prevent zipper noise. It never allocates during a render
-/// after the buffers are sized.
 final class PerStemChannelStrip {
     private let channelCount: Int
     private let sampleRate: Double
@@ -57,13 +52,6 @@ final class PerStemChannelStrip {
         currentPan = pan
     }
 
-    /// Adds this stem's stereo contribution into `left`/`right`.
-    ///
-    /// - Parameters:
-    ///   - channels: non-interleaved source planes.
-    ///   - frames: frames to render from `frameOffset`.
-    ///   - settings: fader, pan and EQ state for this block.
-    ///   - frameOffset: start frame inside the source planes.
     func accumulate(
         channels: [[Double]],
         frames: Int,
@@ -120,7 +108,6 @@ final class PerStemChannelStrip {
                 gain = targetGain
                 pan = targetPan
             }
-            // Equal-power balance keeps the perceived level constant while panning.
             let angle = (pan + 1) * Double.pi / 4
             let leftGain = gain * cos(angle)
             let rightGain = gain * sin(angle)
@@ -152,7 +139,6 @@ final class PerStemChannelStrip {
 }
 
 extension AESimpleBiquad {
-    /// Direct-form I processing that writes the filtered result back into `buffer`.
     func processInPlace(_ buffer: UnsafeMutablePointer<Double>, frames: Int, state: UnsafeMutablePointer<Double>) {
         var x1 = state[0], x2 = state[1], y1 = state[2], y2 = state[3]
         for frame in 0..<frames {

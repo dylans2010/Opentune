@@ -18,7 +18,6 @@ private final class Coordinator: SonicAudioSessionCoordinating {
     }
 }
 
-/// A steady tone at 0.5, long enough to still be sounding when measured.
 private func tone(seconds: Double) -> SonicAudioCache.Renderer {
     { _, sampleRate in
         var buffer = SonicBuffer(
@@ -97,12 +96,10 @@ private func makeController(_ coordinator: Coordinator, renderer: @escaping Soni
         let engine = try #require(controller.currentEngine)
         _ = try engine.renderOffline(frameCount: 4800)
 
-        // The experience starts over while the first run is still sounding.
         controller.beginSession()
         controller.play(SonicTimeline([.init(cue)]))
         #expect(controller.currentEngine === engine)
         let overlap = try engine.renderOffline(frameCount: 9600)
-        // The first run is gone within its short fade; one voice remains.
         #expect(overlap.left[7200...].map(abs).max()! <= 0.5001)
         #expect(overlap.peak < 0.95)
         var remaining = 0
@@ -110,7 +107,6 @@ private func makeController(_ coordinator: Coordinator, renderer: @escaping Soni
             _ = try engine.renderOffline(frameCount: 4800)
             remaining += 1
         }
-        // Exactly one run's worth of sound was left to play out.
         #expect(remaining <= 10)
     }
 
@@ -123,7 +119,6 @@ private func makeController(_ coordinator: Coordinator, renderer: @escaping Soni
         #expect(!controller.isSessionActive)
         let output = try engine.renderOffline(frameCount: 4800)
         #expect(output.left[4000...].allSatisfy { $0 == 0 })
-        // Nothing more can be scheduled once the session has ended.
         controller.play(SonicTimeline([.init(cue)]))
         #expect(!engine.hasActiveVoices)
 
@@ -159,11 +154,9 @@ private func makeController(_ coordinator: Coordinator, renderer: @escaping Soni
     }
 
     @Test func aCueThatIsNotReadyJoinsOnceItIs() async throws {
-        // Long enough to still be due however late it is rendered.
         let controller = makeController(coordinator, renderer: tone(seconds: 60))
         controller.beginSession()
         controller.play(SonicTimeline([.init(cue)]))
-        // The engine is up from the start of the session; the cue is not.
         let engine = try #require(controller.currentEngine)
         #expect(engine.isRunning)
         #expect(!engine.hasActiveVoices)

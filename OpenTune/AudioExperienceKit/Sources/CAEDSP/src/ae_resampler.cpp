@@ -50,7 +50,7 @@ struct ResamplerState {
     double ratio = 1;
     int channels = 2;
     int taps = 32;
-    std::vector<double> coefficients; // phases * taps
+    std::vector<double> coefficients;
     std::vector<std::vector<double>> buffer;
     int64_t bufferStart = 0;
     int64_t totalInput = 0;
@@ -62,13 +62,13 @@ struct OversamplerState {
     int stages = 1;
     static constexpr int kTaps = 63;
     static constexpr int kChunk = 256;
-    std::vector<double> coefficients; // kTaps
-    std::vector<std::vector<double>> history; // per stage
+    std::vector<double> coefficients;
+    std::vector<std::vector<double>> history;
     std::vector<int> historyIndex;
     std::vector<std::vector<double>> stageBuffers;
 };
 
-} // namespace
+}
 
 struct ae_resampler {
     ResamplerState state;
@@ -91,7 +91,6 @@ ae_resampler *ae_resampler_create(double input_rate, double output_rate, int cha
     state.coefficients.assign(static_cast<size_t>(kPhases) * state.taps, 0.0);
     state.buffer.assign(static_cast<size_t>(channels), {});
 
-    // Cutoff just below the lower Nyquist frequency, Kaiser beta 8.6.
     const double cutoff = 0.5 * std::min(1.0, output_rate / input_rate) * 0.98;
     const double beta = 8.6;
     const double center = (state.taps - 1) * 0.5;
@@ -190,7 +189,6 @@ int ae_resampler_process(
         ++written;
     }
 
-    // Trim history that can never be read again.
     const int64_t nextBase = static_cast<int64_t>(std::floor(static_cast<double>(state.produced) * state.ratio));
     const int64_t keepFrom = std::max<int64_t>(0, nextBase - state.taps + 1);
     if (keepFrom > state.bufferStart) {
@@ -204,8 +202,6 @@ int ae_resampler_process(
     }
     return written;
 }
-
-// ── Oversampler ────────────────────────────────────────────────────────────
 
 struct ae_oversampler {
     OversamplerState state;
@@ -291,8 +287,6 @@ void ae_oversampler_process(ae_oversampler *oversampler, const double *input, do
         offset += count;
     }
 }
-
-// ── Dither ─────────────────────────────────────────────────────────────────
 
 void ae_dither_tpdf(double *samples, int frames, int bits, uint64_t *rng_state) {
     if (samples == nullptr || rng_state == nullptr || frames <= 0) { return; }

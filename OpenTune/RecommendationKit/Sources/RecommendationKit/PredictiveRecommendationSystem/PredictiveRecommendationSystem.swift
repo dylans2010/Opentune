@@ -1,9 +1,5 @@
 import Foundation
 
-/// Prepares recommendations before they are requested (launch, context
-/// change) and keeps them only while they are still valid: a profile
-/// revision, a model version or a context change invalidates the
-/// prepared bundle. Predictions never play music on their own.
 public actor PredictiveRecommendationSystem {
     public typealias Loader = @Sendable (RecommendationRequest) async -> RecommendationResultBundle
 
@@ -28,9 +24,6 @@ public actor PredictiveRecommendationSystem {
         return "\(context.source.rawValue)|\(hour)|\(context.isOffline ? 1 : 0)|\(context.seedItemID ?? "-")"
     }
 
-    /// Prepares bundles for the given consumers. Failures leave the
-    /// previous entry untouched rather than storing an empty bundle as a
-    /// prediction.
     public func prepare(
         consumers: [RecommendationConsumer],
         context: RecommendationContextSnapshot,
@@ -60,9 +53,6 @@ public actor PredictiveRecommendationSystem {
         }
     }
 
-    /// A prepared bundle, only when it is still valid for the current
-    /// profile, model, context and exclusion set. It is then reported as
-    /// displayed by the caller, exactly like a served cached bundle.
     public func bundle(
         for consumer: RecommendationConsumer,
         context: RecommendationContextSnapshot,

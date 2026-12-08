@@ -5,9 +5,6 @@ import AEFormat
 import AEIntelligence
 import Foundation
 
-// MARK: - Environment
-
-/// Everything outside the track that changes the plan.
 public struct AEOptimizationEnvironment: Codable, Sendable, Hashable {
     public var thermal: AEGovernorSnapshot.Thermal
     public var isLowPowerMode: Bool
@@ -57,9 +54,6 @@ public struct AEOptimizationEnvironment: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Policy
-
-/// The resolved policy for one optimization pass.
 public struct AEOptimizationPolicy: Codable, Sendable, Hashable {
     public var mode: AEProcessingMode
     public var targetLUFS: Double
@@ -108,8 +102,6 @@ public struct AEOptimizationPolicy: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Events and state machine
-
 public enum AEOptimizationEvent: Codable, Sendable, Hashable {
     case enqueue
     case beginAnalysis
@@ -125,9 +117,7 @@ public enum AEOptimizationEvent: Codable, Sendable, Hashable {
     case retry
 }
 
-/// The optimization lifecycle.
 public enum AEOptimizationStateMachine {
-    /// Pure transition function. `nil` means the event is illegal from that state.
     public static func advance(from state: AEOptimizationState, event: AEOptimizationEvent) -> AEOptimizationState? {
         switch (state, event) {
         case (.notAnalyzed, .enqueue), (.outdated, .enqueue), (.outdated, .retry),
@@ -168,7 +158,6 @@ public enum AEOptimizationStateMachine {
         }
     }
 
-    /// Applies an event or throws when the host attempts an illegal transition.
     public static func apply(
         _ event: AEOptimizationEvent,
         to state: inout AEOptimizationState
@@ -184,9 +173,6 @@ private extension AEOptimizationState {
     init(displayName: String) { self = .notAnalyzed }
 }
 
-// MARK: - Planner
-
-/// Pure planning logic, separated from the actor so it is deterministic and testable.
 public enum AEOptimizationPlanner {
 
     public static func plan(
@@ -202,7 +188,6 @@ public enum AEOptimizationPlanner {
         var steps: [AEProcessingStep] = []
         var loudnessRecord: AELoudnessRecord?
 
-        // 1. Loudness normalisation is a linear gain, never compression.
         if let measured = intelligence?.loudness,
            configuration.quality.loudnessMode != .off {
             let target = AELoudnessTarget(targetLUFS: policy.targetLUFS, ceilingDBTP: policy.limiterCeilingDBTP)
@@ -225,7 +210,6 @@ public enum AEOptimizationPlanner {
             }
         }
 
-        // 2. Parametric / ISO 226 correction.
         var eqBands = configuration.adaptive.eqBands + configuration.customEQ
         if configuration.adaptive.iso226Compensation {
             eqBands.append(
@@ -259,7 +243,6 @@ public enum AEOptimizationPlanner {
             )
         }
 
-        // 3. Dynamic EQ (only bands that actually have dynamic mode enabled).
         let dynamicBands = eqBands.filter(\.isDynamic)
         if !dynamicBands.isEmpty {
             steps.append(
@@ -271,7 +254,6 @@ public enum AEOptimizationPlanner {
             )
         }
 
-        // 4. Dynamic range management, explicitly separate from loudness.
         if configuration.adaptive.dynamicRangeManagement, policy.mode != .immersive {
             steps.append(
                 AEProcessingStep(
@@ -282,7 +264,6 @@ public enum AEOptimizationPlanner {
             )
         }
 
-        // 5. Spatial rendering.
         if configuration.immersive.isEnabled,
            policy.mode == .immersive || policy.mode == .studio,
            policy.quality.isStereoImmersiveEnabled {
@@ -300,7 +281,6 @@ public enum AEOptimizationPlanner {
             )
         }
 
-        // 6. Acoustic environment.
         if configuration.acoustics.isEnabled, policy.quality.isAcousticRoomEnabled {
             steps.append(
                 AEProcessingStep(
@@ -311,7 +291,6 @@ public enum AEOptimizationPlanner {
             )
         }
 
-        // 7. Studio.
         if policy.mode == .studio {
             steps.append(
                 AEProcessingStep(
@@ -321,7 +300,6 @@ public enum AEOptimizationPlanner {
             )
         }
 
-        // 8. Rate conversion and dithering only when the output really differs.
         if let outputRate = environment.outputSampleRate,
            outputRate > 0,
            abs(outputRate - provenance.sampleRate) > 0.5 {
@@ -345,7 +323,6 @@ public enum AEOptimizationPlanner {
             )
         }
 
-        // 9. True-peak safety. Always last.
         if !steps.isEmpty {
             steps.append(
                 AEProcessingStep(
@@ -372,9 +349,6 @@ public enum AEOptimizationPlanner {
     }
 }
 
-// MARK: - Engine actor
-
-/// The optimization orchestrator. Long-running work yields and checks cancellation between stages.
 public actor AEOptimizationEngine {
     public init() {}
 
@@ -474,7 +448,6 @@ public actor AEOptimizationEngine {
 
         profile.verification = verification
         if !verification.passedRequired {
-            // Preserve the honest state; the host can still play the track.
             profile.verification.state = verification.state
         }
 

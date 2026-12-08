@@ -94,8 +94,6 @@ struct MacSearchView: View {
         }
     }
 
-    // MARK: - Header
-
     private var searchHeader: some View {
         VStack(alignment: .leading, spacing: MacSpacing.sm) {
             HStack {
@@ -140,8 +138,6 @@ struct MacSearchView: View {
             .macGlassCard(cornerRadius: MacRadius.md, interactive: true)
         }
     }
-
-    // MARK: - Empty Query State (Recent Searches)
 
     private var emptyQueryState: some View {
         VStack(alignment: .leading, spacing: MacSpacing.md) {
@@ -188,8 +184,6 @@ struct MacSearchView: View {
             }
         }
     }
-
-    // MARK: - Categorized Results
 
     @ViewBuilder
     private var categorizedResults: some View {
@@ -353,8 +347,6 @@ struct MacSearchView: View {
         }
     }
 
-    // MARK: - Search Execution
-
     private func triggerSearch(_ raw: String, immediate: Bool) {
         searchTask?.cancel()
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -390,8 +382,6 @@ struct MacSearchView: View {
         }
     }
 }
-
-// MARK: - Browse Detail Sheet
 
 private struct MacBrowseDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -485,8 +475,6 @@ private struct MacBrowseDetailSheet: View {
         }
     }
 }
-
-// MARK: - Flow Layout for Chips
 
 private struct MacFlowLayout: Layout {
     var spacing: CGFloat = 8

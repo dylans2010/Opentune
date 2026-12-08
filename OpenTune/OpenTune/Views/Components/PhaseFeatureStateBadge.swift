@@ -1,17 +1,5 @@
 import SwiftUI
 
-/// Internal/Beta phase badge shown next to a feature's title.
-///
-/// Production features carry no badge. The phase comes from
-/// `FeatureFlagsList.plist`, so the badge follows the flag declaration and
-/// never needs its own switch:
-///
-/// ```swift
-/// HStack {
-///     Text("DJ")
-///     PhaseFeatureStateBadge(FeatureFlags.dj)
-/// }
-/// ```
 struct PhaseFeatureStateBadge: View {
     let identifier: String
 
@@ -38,10 +26,6 @@ struct PhaseFeatureStateBadge: View {
     }
 }
 
-/// A feature's system image and title with its phase badge alongside.
-///
-/// Used for the feature rows in Settings so every non-production feature
-/// announces its phase next to its name.
 struct FeatureTitleLabel: View {
     let title: LocalizedStringKey
     let systemImage: String
@@ -62,7 +46,6 @@ struct FeatureTitleLabel: View {
 }
 
 extension FeatureDevelopmentPhase {
-    /// Badge colour for a non-production phase; production is never badged.
     var badgeColor: Color {
         switch self {
         case .internalPhase: return .red

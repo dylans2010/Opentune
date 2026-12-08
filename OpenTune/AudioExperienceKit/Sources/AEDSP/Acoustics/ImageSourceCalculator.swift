@@ -2,7 +2,6 @@ import AEFoundation
 import CAEDSP
 import Foundation
 
-/// One early reflection in listener coordinates.
 public struct AEEarlyReflection: Sendable, Hashable, Identifiable {
     public var id: Int
     public var delaySeconds: Double
@@ -30,11 +29,7 @@ public struct AEEarlyReflection: Sendable, Hashable, Identifiable {
     public var delayMilliseconds: Double { delaySeconds * 1_000 }
 }
 
-/// Shoebox image-source early-reflection calculator backed by the real-time kernel.
 public enum ImageSourceCalculator {
-
-    /// Positions are metres in a right-handed room frame; the listener is the origin of the
-    /// returned directions. Reflections are sorted by delay.
     public static func reflections(
         geometry: AERoomGeometry,
         source: (x: Double, y: Double, z: Double),
@@ -82,7 +77,6 @@ public enum ImageSourceCalculator {
         }
     }
 
-    /// Convenience: reflections for a centred listener and a source two metres in front.
     public static func reflections(for profile: AERoomProfile, maximumOrder: Int = 2) -> [AEEarlyReflection] {
         let geometry = profile.geometry
         return reflections(
@@ -94,7 +88,6 @@ public enum ImageSourceCalculator {
         )
     }
 
-    /// Early decay energy (0...1) derived from the taps, useful for UI meters.
     public static func earlyEnergy(_ reflections: [AEEarlyReflection]) -> Double {
         let window = reflections.filter { $0.delaySeconds <= 0.08 }
         let energy = window.reduce(0) { $0 + $1.gain * $1.gain }

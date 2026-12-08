@@ -3,9 +3,6 @@ import Foundation
 import AEFoundation
 @testable import AESpatial
 
-/// Reads a real chunked HDF5 file produced by libhdf5 (h5py) with 2×3 chunks over a 4×6 dataset.
-/// The fixture is committed because a chunk B-tree cannot be meaningfully checked against a synthetic
-/// byte pattern invented by this reader.
 final class HDF5ChunkedTests: XCTestCase {
     private func fixtureURL() throws -> URL {
         let bundle = Bundle.module

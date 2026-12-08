@@ -1,9 +1,6 @@
 import AEFoundation
 import Foundation
 
-// MARK: - Result
-
-/// A symmetric linear-phase FIR equaliser.
 public struct AELinearPhaseFIR: Sendable, Hashable {
     public var coefficients: [Double]
     public var sampleRate: Double
@@ -24,7 +21,6 @@ public struct AELinearPhaseFIR: Sendable, Hashable {
         return true
     }
 
-    /// Complex magnitude and phase at `frequency`.
     public func response(at frequency: Double) -> AEComplexResponse {
         guard sampleRate > 0, frequency >= 0 else { return AEComplexResponse(magnitude: 0, phaseRadians: 0) }
         let omega = 2 * Double.pi * frequency / sampleRate
@@ -43,15 +39,6 @@ public struct AELinearPhaseFIR: Sendable, Hashable {
     }
 }
 
-// MARK: - Designer
-
-/// Designs a linear-phase FIR whose magnitude matches the parametric EQ target.
-///
-/// The design samples the target magnitude at `taps` equally spaced frequencies and performs an
-/// inverse DFT with zero phase, producing an exactly symmetric odd-length kernel. Because the
-/// specification is sampled (and rectangular-windowed), the realised response shows the usual
-/// Gibbs ripple between sample points; the `window` option trades that ripple for a wider
-/// transition. Latency is exactly `(taps - 1) / 2` frames.
 public enum LinearPhaseFIRDesigner {
 
     public enum Window: String, Sendable, CaseIterable, Hashable {
@@ -90,7 +77,6 @@ public enum LinearPhaseFIRDesigner {
             amplitudes[bin] = magnitude
         }
 
-        // Inverse DFT of a real, even spectrum → real, symmetric impulse response.
         var kernel = [Double](repeating: 0, count: taps)
         for index in 0..<taps {
             let offset = Double(index - half)
@@ -122,7 +108,6 @@ public enum LinearPhaseFIRDesigner {
             }
         }
 
-        // Normalise against a low reference band so a midrange boost is not cancelled out.
         let reference = min(sampleRate * 0.02, 200)
         let fir = AELinearPhaseFIR(coefficients: kernel, sampleRate: sampleRate)
         let referenceMagnitude = fir.response(at: reference).magnitude

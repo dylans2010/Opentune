@@ -1,23 +1,9 @@
-//===--- GreetingMotion.swift - GlassIntroKit -------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-// Modified for OpenTune: reports GlassIntroEvent through GlassIntro.onEvent.
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// The mark gathers into the point of a pen and writes "hello" in glass.
-///
-/// Straight after the launch the mark itself, in colour, rests a moment,
-/// gathers and writes. Coming in from the seed instead, the drop of glass is
-/// the point: it shrinks into the pen and writes at once.
 nonisolated struct GreetingMotion: PageMotion {
     let context: IntroContext
     let plan: GreetingPlan
@@ -48,8 +34,6 @@ nonisolated struct GreetingMotion: PageMotion {
         plan.textTime
     }
 
-    /// Coming in from the seed, the glass drop is the pen's point from the
-    /// first frame on.
     var absorbsSeed: Bool {
         growsFromSeed
     }
@@ -59,8 +43,6 @@ nonisolated struct GreetingMotion: PageMotion {
         var frame = IntroFrame()
         let word = written(through: pen.progress)
         if growsFromSeed {
-            // The point is glass: the drop itself, then the word's own
-            // round tip.
             let outline = word.isEmpty ? Self.circle(at: pen.center, diameter: pen.diameter) : word
             frame.glass = [GlassPiece(id: Self.glassID, path: outline)]
         } else {
@@ -83,10 +65,8 @@ nonisolated struct GreetingMotion: PageMotion {
         .word
     }
 
-    /// The one piece of glass the greeting draws, from the drop to the word.
     private static let glassID = "main"
 
-    /// The word written through `progress`, as one outline.
     private func written(through progress: Double) -> Path {
         guard progress > 0 else {
             return Path()

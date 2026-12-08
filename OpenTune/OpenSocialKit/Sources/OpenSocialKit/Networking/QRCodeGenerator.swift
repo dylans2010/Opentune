@@ -6,19 +6,13 @@ import CoreGraphics
 import CoreImage
 #endif
 
-/// Error correction level for generated QR codes.
 public enum QRCodeCorrectionLevel: String, Sendable, Hashable, CaseIterable {
-    /// ~7% error recovery capacity.
     case low = "L"
-    /// ~15% error recovery capacity.
     case medium = "M"
-    /// ~25% error recovery capacity.
     case quartile = "Q"
-    /// ~30% error recovery capacity.
     case high = "H"
 }
 
-/// Configuration options for `QRCodeGenerator`.
 public struct QRCodeOptions: Sendable, Hashable {
     public var correctionLevel: QRCodeCorrectionLevel
     public var targetDimension: Double
@@ -35,14 +29,9 @@ public struct QRCodeOptions: Sendable, Hashable {
     }
 }
 
-/// Cross-platform QR code generator built on `CoreImage` (`CIQRCodeGenerator`) for
-/// Shared Playlists, Playlist Sharing, Profiles, and Social Invitations.
 public enum QRCodeGenerator: Sendable {
     public static let defaultBaseURL = URL(string: "https://opentune.app/social")!
 
-    // MARK: - Canonical Deep-Link Builders
-
-    /// Builds a canonical shareable URL for a Shared Playlist listening session.
     public static func sharedPlaylistURL(
         sessionId: String,
         joinCode: String? = nil,
@@ -55,7 +44,6 @@ public enum QRCodeGenerator: Sendable {
         return components?.url ?? baseURL.appendingPathComponent("session").appendingPathComponent(sessionId)
     }
 
-    /// Builds a canonical shareable URL for a collaborative or shared playlist.
     public static func playlistURL(
         playlistId: String,
         shareToken: String? = nil,
@@ -68,7 +56,6 @@ public enum QRCodeGenerator: Sendable {
         return components?.url ?? baseURL.appendingPathComponent("playlist").appendingPathComponent(playlistId)
     }
 
-    /// Builds a canonical shareable URL for a user profile.
     public static func profileURL(
         username: String,
         baseURL: URL = defaultBaseURL
@@ -77,7 +64,6 @@ public enum QRCodeGenerator: Sendable {
         return baseURL.appendingPathComponent("u").appendingPathComponent(cleaned)
     }
 
-    /// Builds a canonical shareable URL for a `SocialInvitation`.
     public static func invitationURL(
         invitation: SocialInvitation,
         baseURL: URL = defaultBaseURL
@@ -97,10 +83,7 @@ public enum QRCodeGenerator: Sendable {
         return components?.url ?? baseURL.appendingPathComponent("invite").appendingPathComponent(invitation.id)
     }
 
-    // MARK: - QR Image Generation
-
     #if canImport(CoreImage) && canImport(CoreGraphics)
-    /// Generates a crisp, nearest-neighbor scaled `CGImage` QR code for an arbitrary UTF-8 string.
     public static func generate(
         from string: String,
         options: QRCodeOptions = QRCodeOptions()
@@ -147,7 +130,6 @@ public enum QRCodeGenerator: Sendable {
         return context.createCGImage(scaledImage, from: scaledImage.extent)
     }
 
-    /// Generates a QR code `CGImage` for a URL.
     public static func generate(
         from url: URL,
         options: QRCodeOptions = QRCodeOptions()
@@ -155,7 +137,6 @@ public enum QRCodeGenerator: Sendable {
         generate(from: url.absoluteString, options: options)
     }
 
-    /// Generates a QR code for a Shared Playlist session.
     public static func generateForSharedPlaylist(
         sessionId: String,
         joinCode: String? = nil,
@@ -165,7 +146,6 @@ public enum QRCodeGenerator: Sendable {
         generate(from: sharedPlaylistURL(sessionId: sessionId, joinCode: joinCode, baseURL: baseURL), options: options)
     }
 
-    /// Generates a QR code for a playlist share link.
     public static func generateForPlaylist(
         playlistId: String,
         shareToken: String? = nil,
@@ -175,7 +155,6 @@ public enum QRCodeGenerator: Sendable {
         generate(from: playlistURL(playlistId: playlistId, shareToken: shareToken, baseURL: baseURL), options: options)
     }
 
-    /// Generates a QR code for a user profile link.
     public static func generateForProfile(
         username: String,
         baseURL: URL = defaultBaseURL,
@@ -184,7 +163,6 @@ public enum QRCodeGenerator: Sendable {
         generate(from: profileURL(username: username, baseURL: baseURL), options: options)
     }
 
-    /// Generates a QR code for a social invitation.
     public static func generateForInvitation(
         invitation: SocialInvitation,
         baseURL: URL = defaultBaseURL,

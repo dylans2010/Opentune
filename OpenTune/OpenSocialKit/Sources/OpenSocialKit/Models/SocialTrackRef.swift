@@ -1,13 +1,9 @@
 import Foundation
 
-/// Canonical, portable reference to a music track shared across social features.
-/// All fields decode additively to preserve backwards compatibility with persisted records.
 public struct SocialTrackRef: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
-    /// Primary track identifier (e.g., YouTube/Innertube videoId or catalog ID).
     public var id: String
-    /// Optional explicit videoId if distinct from `id`.
     public var videoId: String?
     public var title: String
     public var artist: String
@@ -15,7 +11,6 @@ public struct SocialTrackRef: Codable, Sendable, Hashable, Identifiable {
     public var durationSeconds: Double?
     public var artworkURL: URL?
     public var isrc: String?
-    /// External provider links keyed by provider identifier (e.g. "youtube", "appleMusic", "spotify").
     public var externalLinks: [String: URL]
     public var schemaVersion: Int
 

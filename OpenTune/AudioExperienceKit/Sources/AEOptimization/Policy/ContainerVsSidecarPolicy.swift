@@ -3,14 +3,10 @@ import AEIntelligence
 import AEDSP
 import Foundation
 
-/// Whether a recording gets a native `.ae` container or a compact sidecar manifest.
 public struct AEContainerDecision: Codable, Sendable, Hashable {
     public enum Decision: String, Codable, Sendable, Hashable {
-        /// Write a native Audio Experience container.
         case nativeContainer
-        /// Only metadata sidecars; never wrap the audio.
         case sidecarOnly
-        /// A sidecar is mandatory and a container is not allowed even on export.
         case sidecarRequired
     }
 
@@ -29,11 +25,6 @@ public struct AEContainerDecision: Codable, Sendable, Hashable {
     }
 }
 
-/// Decides between a native container and a compact sidecar.
-///
-/// The hard rule: an automatic pipeline never turns a small lossy download into a large lossless
-/// container. A container is only written for lossless sources, native stems/spatial packs, or an
-/// explicit user export.
 public enum ContainerVsSidecarPolicy {
     public static func decide(
         provenance: AESourceProvenance,

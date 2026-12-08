@@ -103,8 +103,6 @@ struct MacPlaylistDetailView: View {
         }
     }
 
-    // MARK: - Header
-
     private var playlistHeader: some View {
         HStack(alignment: .bottom, spacing: MacSpacing.lg) {
             MacPlaylistCollageArtwork(covers: currentPlaylist.covers, size: 180, cornerRadius: MacRadius.lg)
@@ -249,8 +247,6 @@ struct MacPlaylistDetailView: View {
         }
     }
 
-    // MARK: - Filter & Batch Toggle
-
     private var toolbarRow: some View {
         HStack(spacing: MacSpacing.sm) {
             HStack(spacing: 6) {
@@ -342,8 +338,6 @@ struct MacPlaylistDetailView: View {
         .padding(MacSpacing.sm)
         .macGlassCard(cornerRadius: MacRadius.md, tint: MacTheme.accent.opacity(0.12))
     }
-
-    // MARK: - Songs List
 
     @ViewBuilder
     private var songsList: some View {

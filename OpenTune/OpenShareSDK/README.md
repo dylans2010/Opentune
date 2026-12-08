@@ -19,8 +19,17 @@ Only what is implemented in this package is listed.
 
 - Link handling: syntactic validation, provider detection, tracking-parameter removal, and safe
   expansion of provider short links (`OpenSharePlaylistResolver`).
-- Source providers: Spotify (Web API, Authorization Code with PKCE) and Apple Music (MusicKit).
-  Additional providers can be registered at run time.
+- Source providers for any music service: Spotify and Apple Music (public pages), Deezer (public
+  API), YouTube and YouTube Music, a public-page reader for each of the 40 services in
+  `OpenShareServiceCatalog`, and a generic reader that tries any other service's share link
+  (`OpenShareProviders.all()`). Additional providers can be registered at run time.
+- Works in any SwiftUI app: `OpenShareManager`, `.openShare(_:)` and `OpenShareButton`
+  ([Adding Open Share to any app](Documentation/OpenShareManager.md)). The interface is always Open
+  Share's own; headless transfers are refused inside apps (`OpenShareIntegrationGuard`).
+- The Open Share Hub (`OpenShareHubView`): batch transfers, pasted track lists, clipboard link
+  detection, playlist insights, duplicate finding, smart filters, sorting and shuffling, splitting,
+  comparing, share cards with QR codes, a link inspector, saved links, transfer statistics, a
+  directory of supported services, and completion notifications.
 - The `.openshare` document: versioned JSON with an integrity digest, validation and migration.
 - Reading and writing other playlist formats (table below), format detection, conversion and
   metadata-loss reports.

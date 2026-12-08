@@ -1,10 +1,5 @@
 import Foundation
 
-/// Keeps the newest accepted snapshot per intelligence system.
-///
-/// Two rules matter: a snapshot with a revision at or below the accepted one
-/// is always rejected (a stale device must never replace newer intelligence),
-/// and every payload is integrity-checked before it can replace local state.
 public actor IntelligenceSnapshotStore {
     private struct Index: Codable, Sendable {
         var revisions: [String: Int64]
@@ -28,8 +23,6 @@ public actor IntelligenceSnapshotStore {
         index.revisions[system.rawValue] ?? 0
     }
 
-    /// Accepts a snapshot only when it is newer and valid.
-    /// Returns the decoded payload, or `nil` when the snapshot is stale.
     @discardableResult
     public func accept(_ envelope: IntelligenceSnapshotEnvelope) throws -> Data? {
         guard envelope.accountID == accountID else {
@@ -54,7 +47,6 @@ public actor IntelligenceSnapshotStore {
     }
 }
 
-/// Uploads and restores intelligence snapshots through the trusted backend.
 public actor IntelligenceSyncService {
     private let accountID: OpenTunesUserID
     private let store: IntelligenceSnapshotStore
@@ -73,8 +65,6 @@ public actor IntelligenceSyncService {
         self.platform = platform
     }
 
-    /// Publishes a portable payload for one system. Revision is derived from
-    /// the accepted cloud revision, never from a device clock.
     @discardableResult
     public func publish(
         payload: Data,
@@ -139,14 +129,10 @@ public actor IntelligenceSyncService {
             )
             try await upload(envelope: descriptor, objectPath: response.objectPath)
         }
-        // Record locally so the next revision is monotonic even before the
-        // next pull confirms it.
         try await store.accept(envelope)
         return artifact
     }
 
-    /// Fetches the authoritative snapshot for a system and accepts it when it
-    /// is newer than what this device already has.
     public func restore(
         system: IntelligenceSystem,
         schemaVersion: Int

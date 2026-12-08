@@ -1,9 +1,5 @@
 import Foundation
 
-/// Greedy diversity-aware scheduling. The pool is already ranked; this pass
-/// picks from a small lookahead window and penalizes repeating an artist, an
-/// album or a genre too soon. Every candidate is still emitted exactly once, so
-/// diversity changes the order, never the contents of the shuffle.
 public enum SmartShuffleDiversityScheduler {
     public static func schedule(
         _ ranked: [SmartShuffleRankedCandidate],

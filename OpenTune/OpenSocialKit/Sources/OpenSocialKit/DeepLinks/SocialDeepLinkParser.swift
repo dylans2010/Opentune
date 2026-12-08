@@ -1,6 +1,5 @@
 import Foundation
 
-/// Typed deep link destinations across the OpenSocialKit ecosystem.
 public enum SocialDeepLink: Sendable, Hashable {
     case profile(identifier: String, isUsername: Bool = false)
     case sharedPlaylist(playlistId: String, shareToken: String? = nil)
@@ -15,8 +14,6 @@ public enum SocialDeepLink: Sendable, Hashable {
     case notifications
 }
 
-/// Parses and builds Universal Links (`https://<domain>/social/...`) and custom scheme URLs
-/// (`opentune://social/...`) for all OpenSocialKit destinations.
 public struct SocialDeepLinkParser: Sendable, Equatable {
     public static let defaultUniversalLinkHost = "opentune.app"
     public static let defaultCustomScheme = "opentune"
@@ -32,9 +29,6 @@ public struct SocialDeepLinkParser: Sendable, Equatable {
         self.customScheme = customScheme.lowercased()
     }
 
-    // MARK: - URL Building
-
-    /// Builds a Universal Link URL (`https://<universalLinkHost>/social/...`) for `destination`.
     public func universalLink(for destination: SocialDeepLink) -> URL? {
         var components = URLComponents()
         components.scheme = "https"
@@ -45,7 +39,6 @@ public struct SocialDeepLinkParser: Sendable, Equatable {
         return components.url
     }
 
-    /// Builds a custom scheme URL (`<customScheme>://social/...`) for `destination`.
     public func customSchemeURL(for destination: SocialDeepLink) -> URL? {
         var components = URLComponents()
         components.scheme = customScheme
@@ -56,10 +49,6 @@ public struct SocialDeepLinkParser: Sendable, Equatable {
         return components.url
     }
 
-    // MARK: - URL Parsing
-
-    /// Parses either a Universal Link or custom scheme URL into a `SocialDeepLink`.
-    /// Returns `nil` if the URL does not belong to OpenSocialKit or is malformed.
     public func parse(_ url: URL) -> SocialDeepLink? {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             return nil
@@ -77,7 +66,6 @@ public struct SocialDeepLinkParser: Sendable, Equatable {
             if host == "social" {
                 segments = rawPathSegments
             } else if !host.isEmpty {
-                // Support shorthand custom scheme links like opentune://profile/<id>
                 segments = [host] + rawPathSegments
             } else {
                 return nil
@@ -163,8 +151,6 @@ public struct SocialDeepLinkParser: Sendable, Equatable {
             return nil
         }
     }
-
-    // MARK: - Private
 
     private func routeComponents(for destination: SocialDeepLink) -> ([String], [URLQueryItem]) {
         switch destination {

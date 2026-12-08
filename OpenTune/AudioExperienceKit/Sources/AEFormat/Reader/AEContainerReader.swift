@@ -1,12 +1,6 @@
 import Foundation
 import AEFoundation
 
-// MARK: - Reader
-
-/// A bounds-checked, progressive `AEBF v1` demuxer.
-///
-/// Parsing never trusts a length before checking it against the remaining bytes. Every chunk CRC is
-/// verified. Unknown ancillary chunks are skipped; unknown critical chunks reject the file.
 public struct AEContainerReader: Sendable {
     public let data: Data
     public let header: AESuperblockHeader
@@ -217,8 +211,6 @@ public struct AEContainerReader: Sendable {
         try self.init(data: data, verifyMerkle: verifyMerkle)
     }
 
-    // MARK: Access
-
     public func packets(forStream streamID: UInt16) -> [AEAudioPacket] {
         contents.packets(forStream: streamID)
     }
@@ -226,7 +218,6 @@ public struct AEContainerReader: Sendable {
     public var streams: [AEStreamInfo] { contents.streams }
     public var provenance: AESourceProvenance? { contents.provenance }
 
-    /// Nearest seek entry at or before `tick`, via binary search (O(log N)).
     public func seekEntry(forTick tick: Int64) -> AESeekEntry? {
         let table = contents.seekTable
         guard !table.isEmpty else { return nil }
@@ -245,7 +236,6 @@ public struct AEContainerReader: Sendable {
         return result
     }
 
-    /// Nearest packet whose start is at or before `frame` on the given stream.
     public func packet(forStream streamID: UInt16, frame: UInt64) -> AEAudioPacket? {
         let streamPackets = contents.packets(forStream: streamID)
         guard !streamPackets.isEmpty else { return nil }
@@ -264,7 +254,6 @@ public struct AEContainerReader: Sendable {
         return result
     }
 
-    /// Raw payload of the first chunk with this FourCC.
     public func payload(forFourCC fourCC: String) throws(AEError) -> Data? {
         guard let entry = contents.chunkIndex.first(where: { $0.fourCC == fourCC }) else { return nil }
         let offset = Int(entry.byteOffset)
@@ -290,9 +279,6 @@ public struct AEContainerReader: Sendable {
     }
 }
 
-// MARK: - Scanner
-
-/// A chunk located inside a byte buffer.
 struct AEScannedChunk: Sendable {
     var fourCC: String
     var flags: AEChunkFlags
@@ -304,7 +290,6 @@ struct AEScannedChunk: Sendable {
 }
 
 enum AEContainerScanner {
-    /// Reads one chunk at `offset`, validating framing, bounds and (optionally) the CRC.
     static func scanChunk(in data: Data, at offset: Int, verifyCRC: Bool) throws(AEError) -> AEScannedChunk? {
         guard offset >= 0, offset % 8 == 0 else {
             throw .malformed("Chunk offset \(offset) is not 8-byte aligned.")
@@ -377,7 +362,6 @@ enum AEContainerScanner {
         )
     }
 
-    /// Walks chunk headers without verifying CRCs; used by repair and diagnostics.
     static func scanChunkHeaders(in data: Data) -> [AEChunkHeaderRecord] {
         var records: [AEChunkHeaderRecord] = []
         var offset = AESuperblockHeader.byteCount

@@ -1,13 +1,6 @@
 import Foundation
 
-/// Turns Firebase and Firestore errors into messages people can act on.
-///
-/// The SDKs surface raw strings such as "Missing or insufficient permissions."
-/// or a numeric `NSError` code; those are never shown to people. Every social
-/// surface routes failures through `localized(_:)` so the same failure always
-/// reads the same way and points at a next step.
 public enum SocialErrorMessage {
-    /// A user-facing message for any error, including raw Firebase NSErrors.
     public static func localized(_ error: Error) -> String {
         if let social = error as? SocialError {
             return social.errorDescription ?? fallback
@@ -30,40 +23,36 @@ public enum SocialErrorMessage {
         return description
     }
 
-    /// The generic message used when a failure has no safe description.
     public static let fallback = String(
         localized: "Something went wrong while talking to OpenTunes. Check your connection and try again."
     )
 
-    /// A short, non-sensitive reason for diagnostics exports. Never shown in UI.
     public static func diagnosticDetail(_ error: Error) -> String {
         let nsError = error as NSError
         return "\(nsError.domain) \(nsError.code): \(nsError.localizedDescription)"
     }
 
-    // MARK: - Mapping
-
     private static func message(forDomain domain: String, code: Int) -> String? {
         switch domain {
         case "FIRFirestoreErrorDomain":
             switch code {
-            case 7: // permissionDenied
+            case 7:
                 return String(localized: "Your OpenTunes account does not have access to that data. Sign in again, then retry.")
-            case 8: // resourceExhausted
+            case 8:
                 return String(localized: "OpenTunes is being rate limited. Wait a moment and try again.")
-            case 14: // unavailable
+            case 14:
                 return String(localized: "OpenTunes could not reach the cloud database. Check your connection and try again.")
-            case 16: // unauthenticated
+            case 16:
                 return String(localized: "Sign in to your OpenTunes account to continue.")
-            case 4: // deadlineExceeded
+            case 4:
                 return String(localized: "The cloud database took too long to answer. Try again.")
-            case 5: // notFound
+            case 5:
                 return String(localized: "That item no longer exists.")
-            case 6: // alreadyExists
+            case 6:
                 return String(localized: "That item already exists.")
-            case 9: // failedPrecondition
+            case 9:
                 return String(localized: "The cloud database rejected that change. Refresh and try again.")
-            case 10: // aborted
+            case 10:
                 return String(localized: "That change conflicted with another device. Try again.")
             default:
                 return nil

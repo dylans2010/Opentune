@@ -1,7 +1,6 @@
 import AEFoundation
 import Foundation
 
-/// Derives verifiable limiter settings from a user configuration.
 public struct LimiterController: Sendable, Hashable {
     public var configuration: AELimiterConfiguration
 
@@ -22,19 +21,15 @@ public struct LimiterController: Sendable, Hashable {
         pow(10, sanitized.ceilingDBTP / 20)
     }
 
-    /// Samples of latency the kernel reports for this configuration.
     public func latencyFrames(sampleRate: Double) -> Int {
         guard configuration.isEnabled, sampleRate > 0 else { return 0 }
         return Int((sanitized.lookaheadMilliseconds / 1_000 * sampleRate).rounded())
     }
 
-    /// Samples of lookahead expressed at the internal oversampled rate.
     public func oversampledLookaheadFrames(sampleRate: Double) -> Int {
         latencyFrames(sampleRate: sampleRate) * sanitized.oversamplingFactor
     }
 
-    /// True when the requested ceiling already sits below the source peak, so the limiter is
-    /// doing real work rather than acting as a safety net.
     public func isActive(forTruePeakDBTP truePeak: Double) -> Bool {
         configuration.isEnabled && truePeak > sanitized.ceilingDBTP
     }
@@ -50,14 +45,9 @@ public struct LimiterController: Sendable, Hashable {
     }
 }
 
-// MARK: - Transient shaping
-
-/// Optional transient shaping, kept separate from the limiter and disabled by default.
 public struct TransientShaperConfig: Sendable, Hashable, Codable {
     public var isEnabled: Bool
-    /// Negative values soften attacks, positive values emphasize them (dB).
     public var attackDB: Double
-    /// Negative values shorten sustain, positive values lengthen it (dB).
     public var sustainDB: Double
     public var sensitivity: Double
 

@@ -35,7 +35,6 @@ struct MacSocialSettingsView: View {
                 }
             }
 
-            // 0. Connection (Firebase + Auth0)
             Section("Connection") {
                 LabeledContent("Firebase") {
                     HStack(spacing: 6) {
@@ -62,7 +61,6 @@ struct MacSocialSettingsView: View {
                     .textSelection(.enabled)
             }
 
-            // 1. Account
             Section("1. Account") {
                 if let authUser = authManager.currentUser {
                     LabeledContent("Status", value: "Signed In")
@@ -95,7 +93,6 @@ struct MacSocialSettingsView: View {
                 }
             }
 
-            // 2. Profile
             Section("2. Profile") {
                 TextField("Display Name", text: $displayNameDraft)
                 TextField("Username", text: $usernameDraft)
@@ -139,7 +136,6 @@ struct MacSocialSettingsView: View {
                 }
             }
 
-            // 3. Friends
             Section("3. Friends") {
                 LabeledContent("Friends", value: "\(socialCenter.ecosystem.friendshipService.friendships.count)")
                 LabeledContent("Incoming Requests", value: "\(socialCenter.ecosystem.friendshipService.incomingRequests.count)")
@@ -148,7 +144,6 @@ struct MacSocialSettingsView: View {
                 }
             }
 
-            // 4. Listening Status
             Section("4. Listening Status") {
                 Toggle("Share Live Listening Status", isOn: $socialCenter.listeningStatusOptedIn)
                     .onChange(of: socialCenter.listeningStatusOptedIn) { _, _ in
@@ -187,7 +182,6 @@ struct MacSocialSettingsView: View {
                 }
             }
 
-            // 5. Discoverability
             Section("5. Discoverability") {
                 Picker("Profile Visibility", selection: privacyBinding(\.profileVisibility)) {
                     scopeOptions
@@ -198,7 +192,6 @@ struct MacSocialSettingsView: View {
                 Toggle("Allow Nearby Discovery", isOn: privacyBoolBinding(\.allowNearbyDiscovery))
             }
 
-            // 6. Messaging
             Section("6. Messaging") {
                 Picker("Allow Direct Messages From", selection: privacyBinding(\.messagingPreference)) {
                     scopeOptions
@@ -206,7 +199,6 @@ struct MacSocialSettingsView: View {
                 Toggle("Send Read Receipts", isOn: privacyBoolBinding(\.readReceiptsEnabled))
             }
 
-            // 7. Notifications
             Section("7. Notifications") {
                 Toggle("Enable Social Notifications", isOn: $socialCenter.enablePushNotificationsPreference)
                     .onChange(of: socialCenter.enablePushNotificationsPreference) { _, _ in
@@ -220,7 +212,6 @@ struct MacSocialSettingsView: View {
                 }
             }
 
-            // 8. Privacy
             Section("8. Privacy") {
                 Toggle("Invisible Mode", isOn: privacyBoolBinding(\.invisibleMode))
                 Toggle("Allow Friends to Listen Along", isOn: privacyBoolBinding(\.allowListenAlong))
@@ -230,7 +221,6 @@ struct MacSocialSettingsView: View {
                 }
             }
 
-            // 9. Blocked Users
             Section("9. Blocked Users (\(moderationService.blockedUsers.count))") {
                 if moderationService.blockedUsers.isEmpty {
                     Text("No blocked users.")
@@ -272,7 +262,6 @@ struct MacSocialSettingsView: View {
                 }
             }
 
-            // 10. Music Drop
             Section("10. Music Drop") {
                 Picker("Music Drop Discoverability", selection: Binding(
                     get: { musicDropService.discoverability },
@@ -293,7 +282,6 @@ struct MacSocialSettingsView: View {
                 ))
             }
 
-            // 11. Shared Playlists
             Section("11. Shared Playlists") {
                 LabeledContent("Active Session", value: socialCenter.activeSessionTitle ?? "None")
                 Toggle("Auto-Sync Collaborative Playlists", isOn: $socialCenter.autoSyncCollaborativePlaylists)
@@ -302,7 +290,6 @@ struct MacSocialSettingsView: View {
                     }
             }
 
-            // 12. Data Management
             Section("12. Data Management") {
                 LabeledContent(
                     "Social Cache",
@@ -323,7 +310,6 @@ struct MacSocialSettingsView: View {
                 }
             }
 
-            // 13. Account Deletion
             Section("13. Account Deletion") {
                 Text("Permanently deletes your social account, profile, username reservation, and local social data.")
                     .font(.caption)
@@ -370,8 +356,6 @@ struct MacSocialSettingsView: View {
             Text("This action cannot be undone. Your local library, playlists, and downloads on this Mac are not affected.")
         }
     }
-
-    // MARK: - Helpers
 
     @ViewBuilder
     private var scopeOptions: some View {

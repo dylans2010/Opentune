@@ -1,6 +1,5 @@
 import Foundation
 
-/// 4x polyphase windowed-sinc oversampler used for true-peak measurement.
 public struct AEOversampler4x: Sendable {
     public static let factor = 4
     private let tapsPerPhase: Int
@@ -35,7 +34,6 @@ public struct AEOversampler4x: Sendable {
         self.coefficients = phases
     }
 
-    /// Returns the 4x oversampled signal.
     public func upsample(_ input: [Float]) -> [Float] {
         guard !input.isEmpty else { return [] }
         var output = [Float](repeating: 0, count: input.count * AEOversampler4x.factor)

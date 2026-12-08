@@ -1,9 +1,3 @@
-// Permanent account identity resolution.
-//
-// The `OpenTunesUserID` is generated here, on the trusted backend, exactly once
-// per Auth0 subject. Concurrent first sign-ins race inside a Firestore
-// transaction, so two devices can never create two accounts.
-
 const { admin, auth, db } = require("./admin");
 const { iso, newOpenTunesUserID, normalizedEmail, safeName } = require("./util");
 
@@ -19,9 +13,6 @@ function accountProfileJSON(accountID, data) {
   };
 }
 
-/// Creates the public social profile document (`users/{firebaseUID}`) the first time an
-/// account is resolved, so social features and the Firebase diagnostic never depend on the
-/// app's onboarding form having run. An existing profile is never overwritten.
 async function ensureFirebaseProfile({ firebaseUID, displayName, email }) {
   if (typeof firebaseUID !== "string" || firebaseUID.length === 0) return false;
   const ref = db().doc(`users/${firebaseUID}`);
@@ -51,10 +42,6 @@ async function accountByID(accountID) {
   return snapshot.exists ? snapshot.data() : null;
 }
 
-/**
- * Resolves the account for a verified Auth0 identity, creating it atomically
- * on first use. Returns `{ accountID, account, created }`.
- */
 async function resolveOrCreateAccount({ sub, email, emailVerified, displayName, firebaseUID }) {
   const subjectRef = db().doc(`auth0Subjects/${sub}`);
   const created = { value: false };
@@ -115,7 +102,6 @@ async function resolveOrCreateAccount({ sub, email, emailVerified, displayName, 
   return { accountID, account, created: created.value };
 }
 
-/** Refreshes contact fields without letting them change the account key. */
 async function updateAccountContact(accountID, { email, emailVerified, displayName }) {
   const normalized = normalizedEmail(email);
   const update = {
@@ -127,10 +113,6 @@ async function updateAccountContact(accountID, { email, emailVerified, displayNa
   await db().doc(`accounts/${accountID}`).update(update);
 }
 
-/**
- * Links a second verified Auth0 identity to an existing account.
- * Requires both tokens to be verified and the emails to match.
- */
 async function linkVerifiedIdentity(accountID, currentAccount, payload) {
   const secondSub = payload.sub;
   const secondEmail = normalizedEmail(payload.email);

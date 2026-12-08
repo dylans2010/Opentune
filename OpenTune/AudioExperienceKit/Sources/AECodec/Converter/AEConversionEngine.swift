@@ -2,7 +2,6 @@ import Foundation
 import AEFoundation
 import AEFormat
 
-/// Options for one conversion. Nothing here silently upgrades provenance.
 public struct AEConversionOptions: Sendable, Hashable {
     public enum Target: Sendable, Hashable {
         case audioExperience(profile: AELCProfile)
@@ -24,9 +23,7 @@ public struct AEConversionOptions: Sendable, Hashable {
 
     public var target: Target
     public var overwrite: Bool
-    /// Reciprocal bit-depth change applied before writing. `nil` keeps the source depth.
     public var bitDepth: Int?
-    /// Host-supplied provenance (for example a streaming source known to be lossy).
     public var provenanceOverride: AESourceProvenance?
     public var metadata: [String: String]
     public var artwork: AEArtworkDescriptor?
@@ -63,7 +60,6 @@ public struct AEConversionOptions: Sendable, Hashable {
     }
 }
 
-/// What a conversion actually produced, including the verification evidence.
 public struct AEConversionResult: Sendable, Hashable {
     public var destination: URL
     public var kind: AEAudioFileKind
@@ -105,12 +101,9 @@ public struct AEConversionResult: Sendable, Hashable {
     }
 }
 
-/// The atomic decode → (optional bit-depth change) → encode → verify pipeline.
 public actor AEConversionEngine {
 
     public init() {}
-
-    // MARK: Inspect
 
     public func inspect(_ url: URL) throws(AEError) -> AESourceInspectionReport {
         let data: Data
@@ -254,8 +247,6 @@ public actor AEConversionEngine {
         )
     }
 
-    // MARK: Decode
-
     public func decode(_ url: URL) throws(AEError) -> AEDecodedAudio {
         try checkCancellation()
         let data: Data
@@ -333,8 +324,6 @@ public actor AEConversionEngine {
             throw .unsupported("Unrecognized audio container.")
         }
     }
-
-    // MARK: Convert
 
     public func convert(
         source: URL,
@@ -474,8 +463,6 @@ public actor AEConversionEngine {
         )
     }
 
-    // MARK: Streaming progress
-
     public nonisolated func convertStream(
         source: URL,
         destination: URL,
@@ -501,8 +488,6 @@ public actor AEConversionEngine {
             }
         }
     }
-
-    // MARK: Helpers
 
     private func makeContainer(
         pcm: AEIntegerPCM,

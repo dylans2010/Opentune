@@ -1,11 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// Loads a SOFA (AES69) free-field HRIR dataset.
-///
-/// Only the free-field HRIR conventions are supported. The reader is deliberately strict: a dataset
-/// whose layout or datatype falls outside the supported HDF5 subset fails with a precise error rather
-/// than producing silent zeros.
 public enum SOFADatasetLoader {
     public struct Metadata: Sendable, Hashable {
         public var conventions: String
@@ -16,7 +11,6 @@ public enum SOFADatasetLoader {
         public var hasDelays: Bool
     }
 
-    /// Loads a SOFA file from disk. No dataset is bundled with the SDK; callers supply one.
     public static func load(url: URL) throws(AEError) -> AEHRIRSet {
         let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
         let size = (attributes?[.size] as? NSNumber)?.intValue ?? 0
@@ -95,8 +89,6 @@ public enum SOFADatasetLoader {
         directions.reserveCapacity(directionCount)
         for index in 0..<directionCount {
             let base = index * columns
-            // SOFA source positions are spherical: azimuth (degrees, counter-clockwise positive),
-            // elevation (degrees), radius (metres). The SDK's azimuth is positive to the right.
             let sofaAzimuth = positions[base]
             let elevation = columns > 1 ? positions[base + 1] : 0
             let radius = columns > 2 && positions[base + 2] > 0 ? positions[base + 2] : 1
@@ -145,7 +137,6 @@ public enum SOFADatasetLoader {
         )
     }
 
-    /// Reads metadata without building the HRIR set; useful for an import preview.
     public static func metadata(data: Data) throws(AEError) -> Metadata {
         let reader = try HDF5Reader(data: data)
         guard let irValue = try firstDataset(reader: reader, paths: ["Data/IR", "Data.IR", "IR"]),
@@ -166,11 +157,8 @@ public enum SOFADatasetLoader {
         )
     }
 
-    // MARK: Helpers
-
     private static func firstDataset(reader: HDF5Reader, paths: [String]) throws(AEError) -> HDF5Value? {
         for path in paths {
-            // Only skip paths that do not exist; a present but unsupported dataset must surface its error.
             guard (try? reader.objectHeaderAddress(path: path)) != nil else { continue }
             return try reader.dataset(at: path)
         }

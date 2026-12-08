@@ -9,9 +9,6 @@ import AEIntelligence
 import AEStreaming
 
 final class StreamingTests: XCTestCase {
-
-    // MARK: Fixtures
-
     private func makeContainer(packetCount: Int = 12, framesPerPacket: Int = 480) throws -> Data {
         let format = AEAudioFormat(
             sampleRate: 48_000,
@@ -70,8 +67,6 @@ final class StreamingTests: XCTestCase {
         return url
     }
 
-    // MARK: Local source
-
     func testLocalSourceStreamsWholeFileByteForByte() async throws {
         let directory = try temporaryDirectory()
         let fileURL = directory.appendingPathComponent("fixture.ae")
@@ -94,8 +89,6 @@ final class StreamingTests: XCTestCase {
         XCTAssertEqual(reader.streams.count, 1)
         XCTAssertEqual(reader.packets(forStream: 1).count, 12)
     }
-
-    // MARK: Jitter buffer
 
     func testJitterBufferIsBoundedAndCountsStarvation() throws {
         let buffer = AEAdaptiveJitterBuffer(maximumBytes: 64, maximumPackets: 32, minimumTargetDepth: 2)
@@ -142,8 +135,6 @@ final class StreamingTests: XCTestCase {
         }
         XCTAssertEqual(order, [0, 1, 2, 3])
     }
-
-    // MARK: HTTP ranges
 
     func testRangeFetcherParsesPartialContent() async throws {
         let session = makeStubSession()
@@ -206,8 +197,6 @@ final class StreamingTests: XCTestCase {
         }
     }
 
-    // MARK: Progressive demuxer
-
     func testProgressiveDemuxerMatchesWholeContainer() async throws {
         let container = try makeContainer(packetCount: 16)
         let demuxer = AEProgressiveAEDemuxer()
@@ -253,7 +242,6 @@ final class StreamingTests: XCTestCase {
 
     func testProgressiveDemuxerRejectsCorruptChunkCRC() async throws {
         var container = try makeContainer(packetCount: 2)
-        // Flip a byte inside the first chunk payload (past the 64-byte superblock).
         let index = container.startIndex + 90
         container[index] ^= 0xFF
         let demuxer = AEProgressiveAEDemuxer()
@@ -269,8 +257,6 @@ final class StreamingTests: XCTestCase {
         }
     }
 
-    // MARK: Resume store
-
     func testPartialStoreResumesAtExactOffset() async throws {
         let directory = try temporaryDirectory()
         let payload = Data((0..<4_096).map { UInt8(truncatingIfNeeded: $0) })
@@ -281,13 +267,11 @@ final class StreamingTests: XCTestCase {
         let firstOffset = await first.resumeOffset()
         XCTAssertEqual(firstOffset, 1_731)
 
-        // Simulate a crash: a fresh store over the same partial file must resume at the same byte.
         let resumed = try AEResumablePartialStreamStore(root: directory, identifier: "track-42")
         let resumedOffset = await resumed.resumeOffset()
         XCTAssertEqual(resumedOffset, 1_731)
         do {
             try await resumed.append(Data([0]), at: 10)
-            // Overwriting already-written bytes is allowed (retry of the same chunk).
         } catch {
             XCTFail("Re-writing the same chunk should be allowed: \(error)")
         }
@@ -300,8 +284,6 @@ final class StreamingTests: XCTestCase {
         let finalURL = try await third.finish(expectedLength: Int64(payload.count))
         XCTAssertEqual(try Data(contentsOf: finalURL), payload)
     }
-
-    // MARK: Read-ahead
 
     func testReadAheadStaysInsideItsWindow() async throws {
         let planner = AESpeculativeReadAhead(
@@ -322,8 +304,6 @@ final class StreamingTests: XCTestCase {
         let inFlight = await planner.inFlightCount()
         XCTAssertEqual(inFlight, 0)
     }
-
-    // MARK: Live radio
 
     func testLiveRadioLoudnessMatchesOfflineAnalyzer() throws {
         let sampleRate = 8_000.0
@@ -356,7 +336,6 @@ final class StreamingTests: XCTestCase {
         let processor = try AEBoundedRollingRadioProcessor(sampleRate: sampleRate, maximumBytes: 16 * 1024 * 1024)
         let block = (0..<512).map { index in Float(0.2 * sin(Double(index) * 0.05)) }
         var baseline: Int?
-        // Ten simulated minutes, fed as ten-second blocks.
         for _ in 0..<120 {
             for _ in 0..<156 {
                 processor.process([block, block])
@@ -384,16 +363,12 @@ final class StreamingTests: XCTestCase {
         XCTAssertTrue(telemetry.isWithinMemoryCeiling)
     }
 
-    // MARK: Helpers
-
     private func makeStubSession() -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubURLProtocol.self]
         return URLSession(configuration: configuration)
     }
 }
-
-// MARK: - URLProtocol stub
 
 final class StubURLProtocol: URLProtocol {
     nonisolated(unsafe) static var handler: (@Sendable (URLRequest) -> (Int, [String: String], Data))?

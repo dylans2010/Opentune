@@ -64,7 +64,7 @@
   output the audio session reports with its check, whether the system detects other devices, the device volume, and the
   session's real format and channel count). It has no song actions. Switching output is always iOS's (the system
   picker); the sheet only adds the receivers it can hear over Bonjour (`_airplay._tcp`, hence `NSBonjourServices` and the
-  local-network usage string in `project.yml`). The title's like check likes the song on the first tap and opens Add to
+  local-network usage string in `project.yml`). The title's like check is filled with the accent (dark check) when liked, an outline otherwise, in the player and the Mini Player alike; it likes the song on the first tap and opens Add to
   Playlist ("Add this Song to:") on the second, so un-liking lives only in the options menu. The DJ, Volume, Music
   Haptics and Track Info live in the options menu. A live DJ chip under the title opens
   the DJ controls, which show the real speaking indicator. Tapping any lyric line seeks to it (and starts playback when
@@ -76,6 +76,17 @@
   Playlists tab (only while the search field is empty), reads like a playlist card, turns the session on with
   one tap, and — once on — keeps "Change It Up" (`DJSession.regenerate()`, a new direction and queue) and
   "End". The Library's DJ toolbar button only appears while a session is active and just opens its controls.
+
+- Video: imported `.mp4/.m4v/.mov` files with a video track play through `Player`'s AVPlayer (never the engine) and
+  publish `Player.videoSurface`; `RootView` mirrors it into `VideoPlayback.shared`, which presents `VideoPlayerView` as a
+  full-screen cover and makes `PlayerTransitionCoordinator.open` route there instead of `PlayerView`. Audio-only MP4s are
+  renamed to `.m4a` at import. Landscape is allowed only while the viewer is up (`OrientationController`, consulted by
+  `OpenTuneAppDelegate`); everything else stays portrait on iPhone.
+- Screenshot sharing: screens publish what they show with `.screenshotShareContext(_:)` (player song / lyrics, local
+  playlist, artist, video). On `userDidTakeScreenshotNotification`, `ScreenshotShareCenter` presents `UIShareLyricsData`
+  (song + lyrics cards) or `UISharePlaylistData` (playlist + artist cards). They offer card styling, Save Image and Copy
+  Image only — no share-target rows or collaborator invites.
+- Library: "Import Media" lives in the Imported page (toolbar and empty state) and accepts any audio, MP4/MOV video and ZIP.
 
 ## Performance
 
@@ -152,6 +163,17 @@
   system height (`TabBarTitleController.applyCapsuleWidth`): the system ignores `itemPositioning` and layout margins and
   sizes the capsule from the bar's bounds, so a horizontal `transform` narrows the bounds and the inverse
   `sublayerTransform` draws it undistorted. The Mini Player accessory is a sibling and stays wider.
+- Pane switches (Now Playing / Lyrics / Queue) use `paneTransition` (fade up from 98.5%, quick fade out) under a
+  0.26 s `.smooth` animation; the dock is one persistent view outside the pane branches so it never re-animates.
+  The transport row spans the full width and the Lyrics / output / Queue row sits in equal thirds; the output glyph
+  is the system route picker's own (drawn, not tappable) and the tap opens `MediaOutputView`.
+- Playlist pages take their colour from the playlist cover: a custom cover through
+  `ArtworkColorExtractor.playlistCoverColor(fileURL:)`, the automatic 2×2 cover through
+  `PlaylistBackdrop.colorPlaylistViewBackdrop()` → `ArtworkColorExtractor.colorPlaylistViewBackdrop(_:)`, which weighs the
+  four images equally and keeps their dominant vivid hue (`blendedTint`) instead of averaging them to grey.
+- Connection badges (`ConnectionStatusAlert`) sit below the tab bar: `RootView` lifts the tab bar with
+  `safeAreaPadding(.bottom, reservedHeight)` and overlays a glass capsule over a light material fade, so pages keep
+  drawing underneath.
 - Now Playing is tinted by its own artwork: `NowPlayingBackdrop` blurs and enlarges a small copy of the cover
   (`NowPlayingWashCache`) so the screen takes its colours with a ghost of its shapes, under a graduated scrim. The
   background is colour only — animated artwork belongs to the artwork tile (`MotionArtworkView`), where a genuine clip
@@ -205,6 +227,19 @@
   them, and repeats inside one playlist are kept by default. Unmatched songs are reported, never substituted.
 - Spotify and Apple Music in OpenShare need no credentials: the providers read the public playlist pages (see OpenShareSDK `ProviderLimitations.md`). The `SPOTIFY_*` build settings and the MusicKit App Service are no longer used by the transfer flow and can be removed.
 
+- Providers: OpenTune registers `OpenShareProviders.all()` — Spotify, Apple Music, Deezer (public API), YouTube /
+  YouTube Music, one `OpenShareWebPlaylistProvider` per `OpenShareServiceCatalog` service, and the generic web reader
+  last (it refuses catalogued hosts and private network names). Web readers use only what a share page publishes
+  (JSON-LD, microdata, `music:song`); a page without a song list throws, nothing is guessed.
+- Any app: `OpenShareManager` + `.openShare(_:)` + `OpenShareButton` (`Documentation/OpenShareManager.md`). The hub
+  (`OpenShareHubView`, `SettingsDestination.openShareHub`) presents every tool as a sheet — no `NavigationLink` or
+  `navigationDestination` inside SDK views, so they stay safe inside `RoutedStack`. Tools produce an
+  `OpenSharePlaylist`, write it as a temporary `.openshare` file and open `OpenShareTransferView(.file(url))`; they
+  never create playlists themselves.
+- UI-only rule: the headless `OpenShareClient.transfer/startTransfer/resumeTransfer/transferNextBatch` throw inside
+  `.app`/`.appex` bundles (`OpenShareIntegrationGuard`); keep new interactive features inside the SDK's own views.
+- Package floors are iOS 26 / macOS 26. SDK tests: `cd OpenTune/OpenShareSDK && swift test`.
+
 ## Listening events & feature seams
 
 - `Player` publishes exactly one `ListeningSession` per track playback on `ListeningEventBus` (Core,
@@ -242,6 +277,10 @@
   allocation- and lock-free. Streams are processed only when the tap attached (`Player.effectsPipeline`); HLS never is.
 - Normalization gain goes through the kernel (engine/tap) or `AVPlayer.volume` (attenuation only); mainMixer volume
   is the sleep fade only.
+- UltraLoud engages `LoudnessMaximizer` (Core, inside `EffectsKernel`): route voicing (`AudioOutputVoicing`, from the
+  output port — headphones get extra low end/presence, the built-in speaker a high-pass), a three-band
+  subtraction-split leveler, a 1.5 ms look-ahead limiter with a bass-safe hold, and a soft knee to −0.2 dBFS. Its
+  tests compare LUFS and intermodulation against the old 24 dB brickwall; keep both assertions passing.
 - Engine transitions: `AudioEnginePlayer` defers scheduling the last `transitionReserve` seconds so a premixed
   transition can be appended without restarting the node. Section loops disable transitions, gapless and queue advance.
 - Analysis (`AudioAnalysisStore`, `AudioAnalysisCoordinator`) covers local files only, one track at a time, never at launch.

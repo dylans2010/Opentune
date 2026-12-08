@@ -7,21 +7,10 @@ private struct RadioArtworkBox: @unchecked Sendable {
     let image: UIImage
 }
 
-/// MediaPlayer requests artwork on its own queue. Keeping this factory
-/// nonisolated prevents a Swift 6 main-actor executor trap inside
-/// `MPMediaItemArtwork.jpegData(with:)`.
 private nonisolated func makeRadioNowPlayingArtwork(_ box: RadioArtworkBox) -> MPMediaItemArtwork {
     MPMediaItemArtwork(boundsSize: box.image.size) { @Sendable _ in box.image }
 }
 
-/// Owns live radio playback.
-///
-/// Radio is a separate audio source from the library Player: streams have no
-/// duration, no seek target and no queue, so routing them through the song
-/// engine would produce a timeline that does not exist. This manager holds one
-/// AVPlayer, mirrors its real state into Now Playing, and leaves the remote
-/// commands installed by Player in place. Player forwards those commands here
-/// while a station is active, and starting a song stops the station first.
 @MainActor
 final class RadioPlaybackManager: ObservableObject {
     static let shared = RadioPlaybackManager()
@@ -50,8 +39,6 @@ final class RadioPlaybackManager: ObservableObject {
     private init() {
         observeAudioSession()
     }
-
-    // MARK: - Playback
 
     func play(_ station: RadioStation) {
         let url = station.streamURL
@@ -92,8 +79,6 @@ final class RadioPlaybackManager: ObservableObject {
 
     func resume() {
         guard let station, let player else { return }
-        // A failed item never recovers by calling play() again. Rebuild the
-        // stream instead of leaving the station stuck in a failed state.
         if player.currentItem?.status == .failed {
             play(station)
             return
@@ -124,7 +109,6 @@ final class RadioPlaybackManager: ObservableObject {
         }
     }
 
-    /// Ends the station entirely: used when library playback takes over.
     func stop() {
         guard isActive || player != nil else { return }
         teardownPlayer()
@@ -137,8 +121,6 @@ final class RadioPlaybackManager: ObservableObject {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         MPNowPlayingInfoCenter.default().playbackState = .stopped
     }
-
-    // MARK: - User data
 
     func refreshUserData() async {
         favorites = await favoritesStore.favorites()
@@ -154,8 +136,6 @@ final class RadioPlaybackManager: ObservableObject {
         _ = await favoritesStore.toggleFavorite(station)
         await refreshUserData()
     }
-
-    // MARK: - Player plumbing
 
     private func teardownPlayer() {
         statusObservation?.invalidate()
@@ -227,8 +207,6 @@ final class RadioPlaybackManager: ObservableObject {
                 guard let self, self.player === av, av.currentItem === item else { return }
                 self.isBuffering = true
                 self.isPlaying = false
-                // Some finite MP3/AAC endpoints reach the end; restarting keeps
-                // the station live without inventing a duration or a seek bar.
                 av.seek(to: .zero)
                 av.play()
             }
@@ -266,8 +244,6 @@ final class RadioPlaybackManager: ObservableObject {
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
         if !detail.isEmpty { info[MPMediaItemPropertyAlbumTitle] = detail }
-        // Keep artwork only when it belongs to this station. Reusing whatever
-        // was in Now Playing would show the previous song's cover on radio.
         if let current = MPNowPlayingInfoCenter.default().nowPlayingInfo,
            current[MPMediaItemPropertyTitle] as? String == station.name,
            let artwork = current[MPMediaItemPropertyArtwork] {
@@ -291,8 +267,6 @@ final class RadioPlaybackManager: ObservableObject {
             }
         }
     }
-
-    // MARK: - System events
 
     private func observeAudioSession() {
         interruptionTask = Task { [weak self] in

@@ -1,16 +1,12 @@
 import Foundation
 
-/// Every sound SonicKit can generate. A cue is rendered once per synthesis
-/// configuration and cached under `cacheName`.
 public enum SonicCue: Hashable, Sendable {
-    /// The whole OpenTune signature as one piece.
     case signature
     case onboardingAtmosphere
     case onboardingMarkRise
     case onboardingGlassTurn
     case onboardingBloom
     case onboardingReducedWelcome
-    /// One note of the signature motif, 0 through 4.
     case motifNote(Int)
     case pageTransition(Int)
     case pageReveal(Int)
@@ -35,8 +31,6 @@ public enum SonicCue: Hashable, Sendable {
         }
     }
 
-    /// Synthesizes the cue. Pure and deterministic: the same cue at the same
-    /// sample rate is the same audio, sample for sample.
     public func render(sampleRate: Double) -> SonicBuffer {
         switch self {
         case .signature: SignatureSound.render(sampleRate: sampleRate)
@@ -54,7 +48,6 @@ public enum SonicCue: Hashable, Sendable {
         }
     }
 
-    /// Every cue the onboarding can ask for, in the order it first needs them.
     public static let onboarding: [SonicCue] =
         [.onboardingMarkRise, .onboardingAtmosphere, .onboardingGlassTurn, .onboardingBloom]
         + (0..<4).map(SonicCue.motifNote)
@@ -62,7 +55,6 @@ public enum SonicCue: Hashable, Sendable {
         + (0..<TransitionSound.wordCount).map(SonicCue.finaleWord)
         + [.completionRise, .completionChord]
 
-    /// What the onboarding plays with Reduce Motion on.
     public static let reducedOnboarding: [SonicCue] =
         [.onboardingReducedWelcome]
         + (0..<TransitionSound.variantCount).map(SonicCue.pageReveal)

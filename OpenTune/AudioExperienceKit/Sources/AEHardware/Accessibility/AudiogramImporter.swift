@@ -5,8 +5,6 @@ import AEFoundation
 @preconcurrency import HealthKit
 #endif
 
-// MARK: - Models
-
 public struct AEAudiogramSensitivityPoint: Codable, Sendable, Hashable {
     public var frequencyHz: Double
     public var leftThresholdDBHL: Double?
@@ -18,7 +16,6 @@ public struct AEAudiogramSensitivityPoint: Codable, Sendable, Hashable {
         self.rightThresholdDBHL = rightThresholdDBHL
     }
 
-    /// Averaged threshold when both ears were measured, otherwise whichever ear exists.
     public var averagedThresholdDBHL: Double? {
         switch (leftThresholdDBHL, rightThresholdDBHL) {
         case let (left?, right?): (left + right) / 2
@@ -29,7 +26,6 @@ public struct AEAudiogramSensitivityPoint: Codable, Sendable, Hashable {
     }
 }
 
-/// A gentle, clearly labelled personal listening accommodation — never a medical prescription.
 public struct AEAudiogramCurve: Codable, Sendable, Hashable {
     public enum Source: String, Codable, Sendable, Hashable {
         case userEntered
@@ -37,7 +33,6 @@ public struct AEAudiogramCurve: Codable, Sendable, Hashable {
     }
 
     public var points: [AEAudiogramSensitivityPoint]
-    /// One compensation value per point, in dB, capped to ±6 dB.
     public var compensationDB: [Double]
     public var source: Source
     public var capturedAt: Date
@@ -64,8 +59,6 @@ public struct AEAudiogramCurve: Codable, Sendable, Hashable {
     public var isEmpty: Bool { points.isEmpty || compensationDB.isEmpty }
 }
 
-// MARK: - Importer
-
 public enum AudiogramImporter {
     public static let standardFrequencies: [Double] = [125, 250, 500, 1_000, 2_000, 4_000, 8_000]
     public static let maximumCompensationDB = 6.0
@@ -87,7 +80,6 @@ public enum AudiogramImporter {
         #endif
     }
 
-    /// Derives a capped, monotonic gentle-boost curve. Pure and testable.
     public static func makeCurve(
         from points: [AEAudiogramSensitivityPoint],
         source: AEAudiogramCurve.Source = .userEntered,
@@ -107,14 +99,12 @@ public enum AudiogramImporter {
         )
     }
 
-    /// Above the reference threshold, boost gently at half the measured loss, capped at 6 dB.
     public static func compensation(forThreshold thresholdDBHL: Double) -> Double {
         guard thresholdDBHL.isFinite else { return 0 }
         let gain = max(0, (thresholdDBHL - referenceThresholdDBHL) * 0.5)
         return min(gain, maximumCompensationDB)
     }
 
-    /// Latest audiogram from HealthKit, or `.capability` when unavailable.
     public static func importLatest() async throws(AEError) -> AEAudiogramCurve {
         #if canImport(HealthKit) && os(iOS)
         guard HKHealthStore.isHealthDataAvailable() else {

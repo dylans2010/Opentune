@@ -18,9 +18,9 @@ constexpr double kRelativeGate = -10.0;
 constexpr double kLRAbsoluteGate = -70.0;
 constexpr double kLRRelativeGate = -20.0;
 constexpr int kSubBlockMs = 100;
-constexpr int kMomentarySubBlocks = 4;   // 400 ms
-constexpr int kShortTermSubBlocks = 30;  // 3 s
-constexpr int kShortTermHop = 10;        // 1 s between short-term samples
+constexpr int kMomentarySubBlocks = 4;
+constexpr int kShortTermSubBlocks = 30;
+constexpr int kShortTermHop = 10;
 
 struct Biquad {
     double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
@@ -37,7 +37,6 @@ struct Biquad {
 };
 
 Biquad makeStage1(double fs) {
-    // ITU-R BS.1770 K-weighting, high shelf.
     const double f0 = 1681.974450955533;
     const double G = 3.999843853973347;
     const double Q = 0.7071752369554196;
@@ -55,7 +54,6 @@ Biquad makeStage1(double fs) {
 }
 
 Biquad makeStage2(double fs) {
-    // ITU-R BS.1770 K-weighting, high-pass.
     const double f0 = 38.13547087602444;
     const double Q = 0.5003270373238773;
     const double K = std::tan(M_PI * f0 / fs);
@@ -97,7 +95,6 @@ double loudnessFromMeanSquare(double meanSquare) {
 
 double meanSquareToLoudness(double sum) { return loudnessFromMeanSquare(sum); }
 
-/// 4x windowed-sinc interpolated peak. Uses a 24-tap Hann-windowed sinc per fractional phase.
 double truePeakSample(const double *samples, int64_t frames) {
     if (frames <= 0) { return 0.0; }
     constexpr int halfTaps = 12;
@@ -127,10 +124,10 @@ struct MeterState {
     double fs = 48000.0;
     std::vector<Biquad> stage1;
     std::vector<Biquad> stage2;
-    std::vector<double> subBlockSum;   // running sum of squares for the current sub-block, per channel
+    std::vector<double> subBlockSum;
     int subBlockFrames = 0;
     int subBlockTarget = 0;
-    std::vector<double> subBlockRing;  // flattened: slot * channelCount + channel
+    std::vector<double> subBlockRing;
     int ringSlot = 0;
     int ringCount = 0;
     std::vector<double> blockLoudness;
@@ -147,7 +144,6 @@ struct MeterState {
         (void)start;
         ringSlot = (ringSlot + 1) % window;
 
-        // Momentary = the last 4 sub-blocks.
         if (ringCount >= kMomentarySubBlocks) {
             double sum = 0.0;
             for (int offset = 0; offset < kMomentarySubBlocks; ++offset) {
@@ -166,7 +162,6 @@ struct MeterState {
             }
         }
 
-        // Short-term = the last 30 sub-blocks, sampled every second.
         ++shortTermCounter;
         if (shortTermCounter >= kShortTermHop && ringCount >= kShortTermSubBlocks) {
             shortTermCounter = 0;
@@ -195,7 +190,6 @@ struct MeterState {
             if (value > kAbsoluteGate) { aboveAbsolute.push_back(value); }
         }
         if (aboveAbsolute.empty()) { return -INFINITY; }
-        // The relative gate is computed on the mean square of the absolute-gated blocks.
         double powerSum = 0.0;
         for (double value : aboveAbsolute) { powerSum += std::pow(10.0, (value - kLoudnessOffset) / 10.0); }
         const double ungated = loudnessFromMeanSquare(powerSum / static_cast<double>(aboveAbsolute.size()));
@@ -238,7 +232,7 @@ struct MeterState {
     }
 };
 
-} // namespace
+}
 
 struct ae_loudness_meter {
     MeterState state;
@@ -315,8 +309,6 @@ int ae_loudness_meter_finalize(ae_loudness_meter *meter, ae_loudness_result *out
     if (meter == nullptr || out == nullptr) { return -1; }
     MeterState &state = meter->state;
     const double truePeak = [&]() {
-        // The meter's own peak is a sample peak; true peak needs the buffered signal. When the
-        // caller needs dBTP they should use `ae_loudness_true_peak_db`; report sample peak here.
         return state.samplePeak > 0.0 ? 20.0 * std::log10(state.samplePeak) : -INFINITY;
     }();
     out->integrated_lufs = state.integratedLoudness();

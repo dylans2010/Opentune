@@ -2,7 +2,6 @@ import Combine
 import Foundation
 @preconcurrency import FirebaseFirestore
 
-/// Visibility levels for shared playlists stored in Firestore.
 public enum PlaylistShareVisibility: String, Codable, Sendable, Hashable, CaseIterable {
     case `public`
     case friendsOnly
@@ -10,7 +9,6 @@ public enum PlaylistShareVisibility: String, Codable, Sendable, Hashable, CaseIt
     case `private`
 }
 
-/// Opaque revocable and optionally expiring share token for a shared playlist.
 public struct PlaylistShareToken: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -59,7 +57,6 @@ public struct PlaylistShareToken: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Shared playlist document persisted in Firestore (`sharedPlaylists/{playlistId}`).
 public struct SharedPlaylistRecord: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -129,7 +126,6 @@ public struct SharedPlaylistRecord: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Lightweight preview metadata returned before a user follows or copies a shared playlist.
 public struct SharedPlaylistPreview: Sendable, Hashable, Identifiable {
     public var id: String
     public var ownerUserId: String
@@ -154,9 +150,6 @@ public struct SharedPlaylistPreview: Sendable, Hashable, Identifiable {
     }
 }
 
-/// Manages sharing local playlists to Firestore with visibility controls, opaque revocable/expiring
-/// share tokens, previews, following, copying into the local library via `SocialLibraryBridge`,
-/// and Universal Link / custom scheme URL generation.
 @MainActor
 public final class PlaylistSharingService: ObservableObject {
     @Published public private(set) var mySharedPlaylists: [SharedPlaylistRecord] = []
@@ -191,14 +184,10 @@ public final class PlaylistSharingService: ObservableObject {
         self.deepLinkParser = deepLinkParser
     }
 
-    /// Updates the host library bridge if initialized lazily.
     public func updateLibraryBridge(_ bridge: (any SocialLibraryBridge)?) {
         self.libraryBridge = bridge
     }
 
-    // MARK: - Share Local Playlist
-
-    /// Publishes a host-app local playlist to Firestore using `SocialLibraryBridge`.
     @discardableResult
     public func shareLocalPlaylist(
         localPlaylistId: String,
@@ -224,7 +213,6 @@ public final class PlaylistSharingService: ObservableObject {
         )
     }
 
-    /// Publishes an explicit track list as a shared playlist in Firestore with an opaque share token.
     @discardableResult
     public func sharePlaylist(
         title: String,
@@ -279,9 +267,6 @@ public final class PlaylistSharingService: ObservableObject {
         return record
     }
 
-    // MARK: - Token Rotation & Revocation
-
-    /// Generates a new opaque share token (optionally expiring) for a shared playlist owned by the current user.
     @discardableResult
     public func createShareToken(
         for playlistId: String,
@@ -327,7 +312,6 @@ public final class PlaylistSharingService: ObservableObject {
         return token
     }
 
-    /// Revokes an existing share token so links carrying it can no longer resolve the playlist.
     public func revokeShareToken(_ tokenString: String, for playlistId: String) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let firestore = try bootstrap.firestore()
@@ -359,7 +343,6 @@ public final class PlaylistSharingService: ObservableObject {
         await diagnostics.recordFirestoreWrite(count: 2)
     }
 
-    /// Updates visibility of a shared playlist owned by the current user.
     public func updateVisibility(
         _ visibility: PlaylistShareVisibility,
         for playlistId: String
@@ -382,9 +365,6 @@ public final class PlaylistSharingService: ObservableObject {
         await diagnostics.recordFirestoreWrite()
     }
 
-    // MARK: - Preview, Fetch, Follow & Copy to Local Library
-
-    /// Fetches a shared playlist, validating visibility, blocks, and optional share token validity/expiration.
     public func fetchSharedPlaylist(
         playlistId: String,
         shareToken: String? = nil,
@@ -420,7 +400,6 @@ public final class PlaylistSharingService: ObservableObject {
         return record
     }
 
-    /// Returns lightweight preview metadata for a shared playlist.
     public func previewSharedPlaylist(
         playlistId: String,
         shareToken: String? = nil,
@@ -434,7 +413,6 @@ public final class PlaylistSharingService: ObservableObject {
         return SharedPlaylistPreview(from: record)
     }
 
-    /// Follows a shared playlist so it stays tracked in the user's followed playlists list.
     public func followSharedPlaylist(playlistId: String) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let firestore = try bootstrap.firestore()
@@ -444,7 +422,6 @@ public final class PlaylistSharingService: ObservableObject {
         await diagnostics.recordFirestoreWrite()
     }
 
-    /// Unfollows a shared playlist.
     public func unfollowSharedPlaylist(playlistId: String) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let firestore = try bootstrap.firestore()
@@ -454,7 +431,6 @@ public final class PlaylistSharingService: ObservableObject {
         await diagnostics.recordFirestoreWrite()
     }
 
-    /// Copies a shared playlist into the host app's local library via `SocialLibraryBridge`.
     @discardableResult
     public func copyToLocalLibrary(
         playlistId: String,
@@ -477,9 +453,6 @@ public final class PlaylistSharingService: ObservableObject {
         )
     }
 
-    // MARK: - Observation
-
-    /// Observes playlists shared by the current user and playlists followed by the current user.
     public func observePlaylists() async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let firestore = try bootstrap.firestore()
@@ -537,23 +510,17 @@ public final class PlaylistSharingService: ObservableObject {
         await listenerRegistry.removeScope(Self.followedScope)
     }
 
-    // MARK: - Share URL Generation
-
-    /// Builds a Universal Link (`https://<host>/social/playlist/<id>?token=...`) for a shared playlist.
     public func universalLink(for playlist: SharedPlaylistRecord) -> URL? {
         deepLinkParser.universalLink(
             for: .sharedPlaylist(playlistId: playlist.id, shareToken: playlist.activeShareToken)
         )
     }
 
-    /// Builds a custom scheme URL (`opentune://social/playlist/<id>?token=...`) for a shared playlist.
     public func customSchemeURL(for playlist: SharedPlaylistRecord) -> URL? {
         deepLinkParser.customSchemeURL(
             for: .sharedPlaylist(playlistId: playlist.id, shareToken: playlist.activeShareToken)
         )
     }
-
-    // MARK: - Private
 
     private func validateShareToken(_ tokenString: String?, for playlistRef: DocumentReference) async throws {
         guard let tokenString, !tokenString.isEmpty else {

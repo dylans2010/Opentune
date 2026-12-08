@@ -24,7 +24,6 @@ final class PlaybackSnapshotTests: XCTestCase {
         let updated = Date(timeIntervalSince1970: 1_000)
         let state = snapshot(position: 30, updatedAt: updated)
         XCTAssertEqual(state.extrapolatedPosition(at: updated.addingTimeInterval(10)), 40, accuracy: 0.001)
-        // Clamped to the track duration.
         XCTAssertEqual(state.extrapolatedPosition(at: updated.addingTimeInterval(500)), 200, accuracy: 0.001)
     }
 
@@ -124,7 +123,6 @@ final class RemoteCommandTests: XCTestCase {
         XCTAssertEqual(second.verdict, .duplicate)
         XCTAssertFalse(second.shouldExecute)
 
-        // Replay protection survives a restart.
         let reloaded = RemoteCommandLedger(accountID: account, paths: CloudPaths(root: root))
         let third = try await reloaded.admit(cmd, target: target)
         XCTAssertEqual(third.verdict, .duplicate)
@@ -496,7 +494,6 @@ final class RestorationTests: XCTestCase {
         XCTAssertEqual(first.failedStage, .listeningHistory)
         XCTAssertTrue(first.progress.isUsable, "Essential data completed before the failure.")
 
-        // A fresh coordinator (relaunch) resumes and skips completed stages.
         let resumedRunner = Runner()
         let resumed = AccountRestorationCoordinator(accountID: account, runner: resumedRunner, paths: paths)
         let result = await resumed.restore()

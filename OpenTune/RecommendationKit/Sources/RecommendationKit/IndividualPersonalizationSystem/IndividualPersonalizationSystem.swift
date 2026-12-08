@@ -1,8 +1,5 @@
 import Foundation
 
-/// Isolates every user's learned state. Each scope has its own
-/// subdirectory and its own in-memory state handle, so one profile can
-/// never read another's history, model or feedback.
 public actor IndividualPersonalizationSystem {
     public struct Scope: Hashable, Codable, Sendable {
         public var identifier: String
@@ -15,9 +12,6 @@ public actor IndividualPersonalizationSystem {
     public private(set) var activeScope: Scope
     private let storage: any RecommendationStorageLocation
     private let logger: any RecommendationLogger
-    /// The durable store that must point at the active scope's file, so
-    /// switching scopes reloads that scope instead of keeping the previous
-    /// scope's learning live.
     private let persistence: RecommendationPersistenceSystem?
 
     public init(
@@ -32,9 +26,6 @@ public actor IndividualPersonalizationSystem {
         self.persistence = persistence
     }
 
-    /// Scope identifiers become directory names: only lowercase letters,
-    /// digits and single dashes survive, so a scope can never escape the
-    /// storage root.
     public static func sanitize(_ identifier: String) -> String {
         var result = ""
         var lastWasDash = false
@@ -61,7 +52,6 @@ public actor IndividualPersonalizationSystem {
         logger.log("isolation", "activated a personalization scope; its state is reloaded")
     }
 
-    /// The scope every unscoped persistence call should read and write.
     public func currentScopeIdentifier() -> String { activeScope.identifier }
 
     public func persistentRoot(for scope: Scope) -> URL {
@@ -78,8 +68,6 @@ public actor IndividualPersonalizationSystem {
         logger.log("isolation", "reset the active personalization scope")
     }
 
-    /// Every scope directory that currently holds data (used by the
-    /// privacy screen's "learned profiles" description).
     public func scopesWithData() -> [String] {
         let root = storage.persistentRoot
             .appendingPathComponent("RecommendationKit", isDirectory: true)
@@ -88,8 +76,6 @@ public actor IndividualPersonalizationSystem {
         return contents.sorted()
     }
 
-    /// Structural checks: an active scope inside the profiles root, no
-    /// scope named "..", and no shared file between scopes.
     public func isolationIssues() -> [String] {
         var issues: [String] = []
         let root = storage.persistentRoot

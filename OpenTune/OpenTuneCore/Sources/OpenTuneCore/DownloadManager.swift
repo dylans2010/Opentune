@@ -26,41 +26,6 @@ public struct DownloadScheduler: Sendable {
     }
 }
 
-// MARK: - Genuine background transfers
-//
-// How downloads survive the app leaving the foreground:
-//
-// - Normal background execution: the app is suspended but alive. Transfers run
-//   in the system daemon under `URLSessionDownloadTask`; the delegate below is
-//   woken briefly per event and the app is relaunched on completion
-//   (`sessionSendsLaunchEvents`). Short finalization work (move + validate +
-//   record) runs under a `beginBackgroundTask` assertion taken when the session
-//   event arrives, never under the audio background mode — audio mode keeps
-//   playback alive, and misusing it to keep downloads alive would be rejected
-//   and would drain battery.
-// - System termination (jetsam, reboot, update): daemon-owned tasks survive.
-//   On the next launch the session is recreated with the same identifier and
-//   `reconcileBackgroundSession()` matches live tasks to job records by
-//   `transferTaskIdentifier`; jobs whose task is gone are re-queued, never
-//   duplicated, and resume from their `.part` bytes.
-// - Explicit user force-quit: iOS deliberately does NOT relaunch the app for
-//   background URLSession events after a force-quit. Jobs simply wait for the
-//   next manual launch, where `resumeOnLaunch()` re-queues them. Nothing here
-//   promises downloads where iOS prevents execution.
-// - BGProcessingTask (`com.opentune.downloads.refresh`) is only deferred
-//   maintenance/scheduling: it hands queued work to the background session and
-//   completes. It is never presented as a guarantee of uninterrupted execution.
-
-/// Delegate for the background download session. Callback-driven and
-/// `@unchecked Sendable`: URLSession invokes it on a private serial queue, and
-/// all mutable state is guarded by a lock. It never touches the actor directly;
-/// it forwards through closures the manager installs at session creation.
-///
-/// The one hard rule lives here: `urlSession(_:downloadTask:didFinishDownloadingTo:)`
-/// must move the temp file before returning — the system deletes it the moment
-/// this method returns. The move is synchronous file work to a job-scoped
-/// staging file (`<videoId>.bgpart` in the downloads folder); validation and
-/// recording happen later, on the actor.
 public final class BackgroundDownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     public struct TaskState: Sendable {
         public var videoId: String
@@ -69,14 +34,9 @@ public final class BackgroundDownloadSessionDelegate: NSObject, URLSessionDownlo
         public var didFinishDownloading: Bool
     }
 
-    /// Where staged files land. Set once by the manager, before any task resumes.
     public var stagingDirectory: URL
-    /// (videoId, bytesWritten, expectedBytes?) — bytesWritten is absolute, i.e.
-    /// `baseOffset + totalBytesWritten`, so resumed transfers report correctly.
     public var onProgress: (@Sendable (String, Int64, Int64?) -> Void)?
-    /// (videoId, taskIdentifier, stagedURL, isWholeFile)
     public var onDownloaded: (@Sendable (String, Int, URL, Bool) -> Void)?
-    /// (videoId, taskIdentifier, error)
     public var onFailed: (@Sendable (String, Int, Error) -> Void)?
     public var onSessionEventsFinished: (@Sendable () -> Void)?
 
@@ -122,8 +82,6 @@ public final class BackgroundDownloadSessionDelegate: NSObject, URLSessionDownlo
     ) {
         let identifier = downloadTask.taskIdentifier
         guard var state = lock.withLock({ tasks[identifier] }) else { return }
-        // A 200 to a Range request means the server ignored the range: the temp
-        // file is the whole audio, not a tail.
         if let http = downloadTask.response as? HTTPURLResponse, http.statusCode == 200 {
             state.isWholeFile = true
         }
@@ -151,7 +109,6 @@ public final class BackgroundDownloadSessionDelegate: NSObject, URLSessionDownlo
             onFailed?(state.videoId, identifier, error)
             return
         }
-        // No error but no download event: the transfer produced nothing usable.
         guard state.didFinishDownloading else {
             onFailed?(state.videoId, identifier, CocoaError(.fileReadUnknown))
             return
@@ -163,9 +120,6 @@ public final class BackgroundDownloadSessionDelegate: NSObject, URLSessionDownlo
     }
 }
 
-/// Owns the single daemon-backed `URLSession` for downloads. Exactly one
-/// session per identifier may exist per process; the manager creates this once
-/// and keeps it for the process lifetime.
 public final class BackgroundDownloadSession: @unchecked Sendable {
     public let session: URLSession
     public let delegate: BackgroundDownloadSessionDelegate
@@ -239,30 +193,12 @@ public actor DownloadManager {
     private var backgroundRefreshScheduled = false
     private var automaticGate: AutomaticGate?
     public var maxConcurrentJobs = defaultMaxConcurrentJobs
-    /// Daemon-owned background session, created lazily. Creating it with the
-    /// same identifier re-attaches the delegate to any tasks the daemon still
-    /// holds from before this launch — that is what makes restoration work.
     private var backgroundSessionBox: BackgroundDownloadSession?
-    /// Task identifiers the manager itself cancelled (pause / cancel), so the
-    /// delegate's `didCompleteWithError` for those tasks is ignored — the job
-    /// record was already updated by the pause/cancel path.
     private var backgroundCancelIntents: Set<Int> = []
-    /// Fallback that invokes a pending background-session completion handler if
-    /// `urlSessionDidFinishEvents` never fires (e.g. the session had no pending
-    /// events when it was restored). The handler must not leak: the system waits
-    /// on it.
     private var backgroundSessionCompletionFallback: Task<Void, Never>?
 
-    /// Completion handler handed to the app by
-    /// `application(_:handleEventsForBackgroundURLSession:completionHandler:)`.
-    /// Stored statically because the delegate callback can arrive before the
-    /// SwiftUI app has created the Library (and therefore the manager).
     private nonisolated(unsafe) static var pendingBackgroundSessionCompletion: (@Sendable () -> Void)?
 
-    /// AppDelegate entry point. The identifier is checked so only our download
-    /// session's events are claimed; other sessions' handlers are not ours to
-    /// call. If no manager exists yet the handler is held statically and picked
-    /// up by `reconcileBackgroundSession()` during launch.
     public static func handleBackgroundSessionEvents(identifier: String, completionHandler: @escaping @Sendable () -> Void) {
         guard identifier == OpenTuneNetwork.backgroundDownloadsSessionIdentifier else { return }
         instancesQueue.sync { pendingBackgroundSessionCompletion = completionHandler }
@@ -287,9 +223,6 @@ public actor DownloadManager {
 
     #if canImport(UIKit)
     private var backgroundTaskID: UIBackgroundTaskIdentifier = .invalid
-    /// Separate assertion for background-session event handling (app relaunched
-    /// for `handleEventsForBackgroundURLSession`). Kept apart from
-    /// `backgroundTaskID` so ending one never ends the other's assertion early.
     private var backgroundSessionEventTaskID: UIBackgroundTaskIdentifier = .invalid
     #endif
 
@@ -396,9 +329,6 @@ public actor DownloadManager {
     public func resumeOnLaunch(startForegroundWork: Bool = true) async {
         guard !resumed else { return }
         resumed = true
-        // Reconcile the daemon-owned session before touching job states: a job
-        // with a live background task must not be re-queued, or the same track
-        // would download twice.
         await reconcileBackgroundSession()
         let initialJobs = await jobStore.all()
         let cutoff = Date().addingTimeInterval(-Self.finishedJobRetention)
@@ -418,8 +348,6 @@ public actor DownloadManager {
             if job.state == .completed && store.downloadedFile(job.videoId) == nil {
                 continue
             }
-            // Daemon-owned: the background session still holds the task; the
-            // delegate will report progress/completion. Never re-queue it.
             if job.isBackgroundOwned { continue }
             if [.resolving, .downloading, .verifying].contains(job.state), activeTasks[job.videoId] == nil {
                 job.state = .queued
@@ -815,7 +743,6 @@ public actor DownloadManager {
             job.failureCategory = nil
             await updateJob(job, immediate: true)
             activeTasks[videoId]?.cancel()
-            // Cancel discards progress: no resume data, partial + staging gone.
             await cancelBackgroundTransfer(for: videoId, captureResumeData: false)
             removeTransferScratch(for: job)
             await continueAfterBackgroundTransfer()
@@ -862,9 +789,6 @@ public actor DownloadManager {
             job.lastError = nil
             await updateJob(job, immediate: true)
             activeTasks[videoId]?.cancel()
-            // Pause keeps progress: the daemon task is cancelled with resume
-            // data and the `.part` file is kept, so a later handoff continues
-            // mid-file instead of restarting.
             await cancelBackgroundTransfer(for: videoId, captureResumeData: true)
             await continueAfterBackgroundTransfer()
         default:
@@ -920,8 +844,6 @@ public actor DownloadManager {
     }
 
     public func retryFailed() async {
-        // Permanent restrictions are not retried in bulk; the user can retry
-        // one explicitly (for example after signing in) from the job's menu.
         let failed = await jobStore.all().filter { $0.state == .failed && $0.failureCategory?.isPermanent != true }
         guard !failed.isEmpty else { return }
         let now = Date()
@@ -965,8 +887,6 @@ public actor DownloadManager {
                 names.insert(fileName)
                 names.insert(fileName + ".part")
             }
-            // Staged background-transfer output (`<videoId>.bgpart`) belongs to
-            // the job until it is finalized or the job is cancelled/removed.
             names.insert("\(job.videoId).bgpart")
         }
         return names
@@ -1079,9 +999,6 @@ public actor DownloadManager {
                 job.failureCategory = info.category
                 job.lastError = info.message
                 if info.category.isPermanent {
-                    // A content/auth/format restriction will not change on a
-                    // retry: fail once, with an accurate message, instead of
-                    // burning attempts and backing off.
                     job.state = .failed
                     await updateJob(job, immediate: true)
                     return
@@ -1286,12 +1203,6 @@ public actor DownloadManager {
         }
     }
 
-    /// Slice D integration: proactively prepare a lyric translation for a song
-    /// that just finished downloading, so its translation is ready when the
-    /// user plays it offline. Fire-and-forget: preparation is deduplicated and
-    /// persistent inside `LyricsTranslationManager`, and must never block or
-    /// fail the download completion path. Called from both completion paths
-    /// (foreground fetcher and background session).
     private func enqueueLyricsPreparation(for song: Song) {
         Task {
             await LyricsTranslationManager.shared.enqueueDownloadedPreparation(for: song)
@@ -1322,17 +1233,10 @@ public actor DownloadManager {
         store.downloadsFolder.appendingPathComponent(fileName).appendingPathExtension("part")
     }
 
-    /// Staging file for a background transfer's delivered output. The delegate
-    /// moves the daemon's temp file here synchronously in
-    /// `didFinishDownloadingTo`, so the file survives until the actor finalizes
-    /// it (append to `.part` or validate as a whole file).
     private func stagingURL(forVideoId videoId: String) -> URL {
         store.downloadsFolder.appendingPathComponent(videoId).appendingPathExtension("bgpart")
     }
 
-    /// Removes a job's transfer scratch: the foreground `.part` file and any
-    /// staged background output. Never touches the finished destination file
-    /// or another job's files.
     private func removeTransferScratch(for job: DownloadJob) {
         if let partial = partialURL(for: job) {
             try? FileManager.default.removeItem(at: partial)
@@ -1348,13 +1252,6 @@ public actor DownloadManager {
         }
     }
 
-    // MARK: - Background URLSession engine
-
-    /// Creates (or returns) the single daemon-owned session. Creating it with
-    /// the same identifier re-attaches this process's delegate to any tasks the
-    /// daemon still holds, which is what lets the system deliver completions
-    /// for transfers that outlived the app. Called at launch
-    /// (`resumeOnLaunch`) so pending events are never stranded.
     private func backgroundSession() -> BackgroundDownloadSession {
         if let backgroundSessionBox { return backgroundSessionBox }
         let delegate = BackgroundDownloadSessionDelegate(stagingDirectory: store.downloadsFolder)
@@ -1387,17 +1284,6 @@ public actor DownloadManager {
         await jobStore.all().filter(\.isBackgroundOwned).count
     }
 
-    /// Reconciles the durable job records with the daemon's actual tasks after
-    /// a launch (or a return to foreground). Rules:
-    /// - live task + active/queued job → keep it; re-seed the delegate's
-    ///   per-task state (a fresh process has none) so progress stays absolute.
-    /// - live task + paused job → cancel with resume data; the pause stands.
-    /// - live task + terminal job → clear the stale claim (a foreground win in
-    ///   a handoff race, or a record that finished while the app was dead).
-    /// - no live task + resume data → recreate the daemon task from it
-    ///   (bounded by `maxConcurrentJobs`); otherwise re-queue and resume from
-    ///   the `.part` bytes. Never creates a duplicate download for one job.
-    /// - live task with no job record → cancel it; it would download into the void.
     public func reconcileBackgroundSession() async {
         let box = backgroundSession()
         let liveTasks = await Self.downloadTasks(of: box.session)
@@ -1461,10 +1347,6 @@ public actor DownloadManager {
         for task in liveTasks where !jobClaimed.contains(task.taskIdentifier) {
             task.cancel()
         }
-        // A completion handler may have arrived before this process had a
-        // manager (AppDelegate fires early). It is invoked when the session
-        // reports its events finished; the fallback below guarantees it is
-        // never stranded if no events arrive at all.
         if Self.hasPendingBackgroundSessionCompletion() {
             #if canImport(UIKit)
             await beginBackgroundSessionEventTaskIfNeeded()
@@ -1473,11 +1355,6 @@ public actor DownloadManager {
         }
     }
 
-    /// Starts background transfers for queued jobs, bounded by
-    /// `maxConcurrentJobs`. Gates mirror the foreground `run(jobID:)` path
-    /// (Wi-Fi-only, connectivity, automatic gate, storage) so background work
-    /// never bypasses a preference or downloads audio the user is not
-    /// authorized to download.
     public func startNextBackgroundTransfers() async {
         #if canImport(UIKit)
         while await backgroundOwnedCount() < maxConcurrentJobs {
@@ -1536,9 +1413,6 @@ public actor DownloadManager {
                 }
                 if info.isRetryable, job.attempts < Self.maxAttemptsPerJob {
                     await updateJob(job)
-                    // Transient failure (rate limit, server error): likely to
-                    // affect the rest of the queue, so stop this round. The
-                    // next foreground pump or BG refresh retries.
                     return
                 }
                 job.state = .failed
@@ -1578,12 +1452,6 @@ public actor DownloadManager {
         #endif
     }
 
-    /// Hands active foreground downloads and queued work to the background
-    /// session when the app backgrounds (scenePhase `.background`). Foreground
-    /// fetches are cancelled keeping their `.part` files, the jobs re-queue,
-    /// and `startNextBackgroundTransfers()` resumes them as daemon-owned
-    /// `URLSessionDownloadTask`s that keep running after suspension — including
-    /// across screen lock and, for tasks already in flight, across termination.
     public func handOffActiveDownloadsToBackgroundSession() async {
         #if canImport(UIKit)
         let runningIDs = Array(activeTasks.keys)
@@ -1603,11 +1471,6 @@ public actor DownloadManager {
         #endif
     }
 
-    /// Creates one daemon-owned download task for a job. Prefers stored resume
-    /// data; otherwise issues a `Range` request from the `.part` size so a
-    /// transfer interrupted earlier continues mid-file instead of restarting.
-    /// A stale partial (bytes already >= the newly resolved total) is dropped
-    /// and the file restarts from byte 0.
     private func startBackgroundTransfer(for job: DownloadJob, stream: Innertube.Stream) async {
         let box = backgroundSession()
         if let identifier = job.transferTaskIdentifier {
@@ -1657,10 +1520,6 @@ public actor DownloadManager {
         return request
     }
 
-    /// Resolves a fresh stream for a background transfer. A 403/410 is an
-    /// expired source: it goes through `reportStreamBlocked` and a forced
-    /// re-resolution, exactly like the foreground fetcher — never a plain
-    /// invalidate, and never by fetching the stale `sourceURL` directly.
     private func resolveStreamForBackgroundTransfer(_ videoId: String) async throws -> Innertube.Stream {
         do {
             return try await Innertube.shared.stream(videoId, preferDirectFile: true)
@@ -1683,23 +1542,14 @@ public actor DownloadManager {
             job.progress = 0
         }
         job.updatedAt = Date()
-        // Throttled persistence (2s) + throttled UI broadcast via
-        // DownloadProgressObserver, same as the foreground path.
         await jobStore.updateProgress(job)
         emit(job)
     }
 
-    /// Finalizes a background transfer. The job is only marked completed after
-    /// the audio validates *and* the library records it — a playlist is never
-    /// reported as downloaded while files remain incomplete. A failed
-    /// validation removes the scratch files and retries or fails the job; the
-    /// staged output is never recorded as a download.
     private func finishBackgroundTransfer(videoId: String, taskIdentifier: Int, stagedURL: URL, isWholeFile: Bool) async {
         guard var job = await jobStore.job(id: videoId),
               job.state == .downloading,
               job.transferTaskIdentifier == taskIdentifier else {
-            // Stale delivery: the job was cancelled, retried, or already
-            // finished by the foreground path winning a handoff race.
             try? FileManager.default.removeItem(at: stagedURL)
             return
         }
@@ -1710,8 +1560,6 @@ public actor DownloadManager {
         let destination = store.downloadsFolder.appendingPathComponent(fileName)
         let partial = partialURL(fileName: fileName)
 
-        // The foreground fetcher may have won a race with the handoff and
-        // already produced a recorded download. Adopt it; do not finalize twice.
         if let existingURL = store.downloadedFile(videoId), let size = fileSize(at: existingURL), size > 0 {
             try? FileManager.default.removeItem(at: stagedURL)
             job.state = .completed
@@ -1747,8 +1595,6 @@ public actor DownloadManager {
                 return
             }
             job = latest
-            // Loudness is unknown on this path (no resolved stream is held);
-            // it is optional, so it is left nil rather than fabricated.
             let recorded = store.addDownload(
                 DownloadedSong(song: job.song, fileName: fileName, bytes: verifiedBytes, loudnessDb: nil, origin: job.origin)
             )
@@ -1789,8 +1635,6 @@ public actor DownloadManager {
             job.lastError = info.message
             job.verificationState = .failed
             job.resetTransferState()
-            // The staged output proved unusable; a retry starts fresh from
-            // the `.part` bytes rather than replaying the same bad data.
             job.resumeData = nil
             if info.isRetryable, job.attempts < Self.maxAttemptsPerJob {
                 job.state = .queued
@@ -1804,12 +1648,6 @@ public actor DownloadManager {
         await continueAfterBackgroundTransfer()
     }
 
-    /// Handles a background transfer that ended in error. Classification reuses
-    /// `DownloadRecoveryManager`: connectivity pauses the job (it resumes when
-    /// the network returns), an expired stream is reported and re-resolved on
-    /// the next attempt, retryable failures re-queue up to the attempt cap.
-    /// Cancellations the manager itself issued (pause/cancel) never reach here:
-    /// the job state guard rejects them.
     private func failBackgroundTransfer(videoId: String, taskIdentifier: Int, error: Error) async {
         if backgroundCancelIntents.contains(taskIdentifier) { return }
         guard var job = await jobStore.job(id: videoId),
@@ -1824,7 +1662,6 @@ public actor DownloadManager {
         job.failureCategory = info.category
         job.lastError = info.message
         job.resetTransferState()
-        // Resume data for a failed task is stale by definition.
         job.resumeData = nil
         if info.shouldPauseForConnectivity {
             job.state = .paused
@@ -1843,10 +1680,6 @@ public actor DownloadManager {
         await continueAfterBackgroundTransfer()
     }
 
-    /// After a background transfer settles, keep the queue moving. Foreground:
-    /// the normal pump resumes piece-wise fetching. Backgrounded (including a
-    /// relaunch for session events): hand the next queued job to the daemon so
-    /// the playlist keeps progressing while the app is suspended.
     private func continueAfterBackgroundTransfer() async {
         if await isAppActive() {
             await pump()
@@ -1863,16 +1696,9 @@ public actor DownloadManager {
         #endif
     }
 
-    /// Cancels the daemon-owned transfer for a job, if any. Pause keeps
-    /// progress (resume data + `.part`); cancel discards it. The delegate's
-    /// `didCompleteWithError` for an own-initiated cancel is ignored via the
-    /// intent set and the job-state guard in `failBackgroundTransfer`.
     private func cancelBackgroundTransfer(for videoId: String, captureResumeData: Bool) async {
         guard let job = await jobStore.job(id: videoId), let taskIdentifier = job.transferTaskIdentifier else { return }
         guard let box = backgroundSessionBox else {
-            // No session in this process: the record still claims a task that
-            // cannot be reached here; clear the claim so reconciliation does
-            // not treat the job as daemon-owned.
             var cleared = job
             cleared.resetTransferState()
             if !captureResumeData { cleared.resumeData = nil }
@@ -1911,12 +1737,6 @@ public actor DownloadManager {
         }
     }
 
-    /// Called when the system wakes the app for background-session events
-    /// (`handleEventsForBackgroundURLSession`). Takes a short background-task
-    /// assertion so finalization (move + validate + record) can finish, then
-    /// restores the session so pending events flow to the delegate. The
-    /// completion handler is invoked from
-    /// `noteBackgroundSessionEventsFinished` (or its fallback) — never here.
     public func noteBackgroundSessionEvents() async {
         #if canImport(UIKit)
         await beginBackgroundSessionEventTaskIfNeeded()
@@ -1961,9 +1781,6 @@ public actor DownloadManager {
         await MainActor.run { UIApplication.shared.endBackgroundTask(id) }
     }
 
-    /// Assertion covering finalization after a background-session relaunch.
-    /// On expiry the session completion handler is invoked so the system is
-    /// never left waiting on the app.
     private func beginBackgroundSessionEventTaskIfNeeded() async {
         guard backgroundSessionEventTaskID == .invalid else { return }
         let id = await MainActor.run { [weak self] in
@@ -2039,22 +1856,11 @@ public actor DownloadManager {
         task.expirationHandler = {
             Task { await self.cancelActiveJobsForBackgroundExpiration() }
         }
-        // Resume without starting foreground fetches: `data(for:)` transfers
-        // would stall as soon as this processing task (and the app) suspends.
-        // Queued work is handed to the daemon-owned background session instead,
-        // which keeps transferring after this task completes. The BG task is
-        // therefore only deferred maintenance/scheduling — never a guarantee
-        // of uninterrupted execution.
         await resumeOnLaunch(startForegroundWork: false)
         await BackgroundWorkCoordinator.shared.run(lane: .downloads, priority: .backgroundRefresh) {
-            // Hands off both queued jobs and any foreground fetch that
-            // `Library.init` → `start()` already began in this process.
             await self.handOffActiveDownloadsToBackgroundSession()
         }
         await waitForForegroundDrain(timeout: 540)
-        // Jobs already owned by the background session are progressing in the
-        // daemon and need no reschedule; only work that was never handed off
-        // (still queued, or stuck in an active state without a task) does.
         let remaining = await jobStore.all().filter {
             [.queued, .resolving, .downloading, .verifying].contains($0.state) && $0.transferTaskIdentifier == nil
         }.count

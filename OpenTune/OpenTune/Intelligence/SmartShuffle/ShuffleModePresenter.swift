@@ -1,9 +1,6 @@
 import OpenTuneCore
 import SwiftUI
 
-/// One place every Shuffle control calls. With the Smart Shuffle flag on it
-/// presents the compact Shuffle Mode sheet; with the flag off it keeps ordinary
-/// Shuffle working exactly as before and never exposes Smart Shuffle.
 @MainActor
 final class ShuffleModePresenter: ObservableObject {
     static let shared = ShuffleModePresenter()
@@ -26,9 +23,6 @@ final class ShuffleModePresenter: ObservableObject {
         player?.shuffled ?? false
     }
 
-    /// Entry point for every shuffle button, menu item and command.
-    /// `songs` is supplied by collection-level Shuffle buttons that start a new
-    /// playback context; the toggle controls omit it.
     func activate(for player: Player, songs: [Song]? = nil, source: PlaybackSource? = nil) {
         self.player = player
         if let songs {
@@ -84,7 +78,6 @@ struct ShuffleModeIcon: View {
     @ObservedObject private var smartShuffle = SmartShuffleController.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Smart Shuffle is really ordering the queue.
     private var smartActive: Bool { mode == .intelligent && isShuffled }
 
     var body: some View {
@@ -93,9 +86,6 @@ struct ShuffleModeIcon: View {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: "shuffle")
                         .symbolEffect(.bounce, value: reduceMotion ? false : smartActive)
-                    // The sparkles answer every Smart Shuffle trigger: they
-                    // bounce when it turns on, shimmer while it is looking for
-                    // songs, and bounce again each time it adds some.
                     Image(systemName: "sparkles")
                         .font(.system(size: size * 0.42, weight: .bold))
                         .symbolEffect(.bounce, value: reduceMotion ? false : smartActive)
@@ -124,9 +114,6 @@ struct ShuffleModeIcon: View {
 }
 
 extension View {
-    /// Attach once per presentation host (root and the full-screen player).
-    /// The root host passes `suppressed: true` while the player cover is up, so
-    /// only the visible host tries to present the sheet.
     func shuffleModeSheet(suppressed: Bool = false) -> some View {
         modifier(ShuffleModeSheetModifier(suppressed: suppressed))
     }

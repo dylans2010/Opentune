@@ -1,17 +1,10 @@
 import Foundation
 
-/// Per-category conflict policy. There is deliberately no single global rule.
 public enum ConflictPolicy: String, Sendable, Codable, CaseIterable {
-    /// Independent fields merge by field revision (settings).
     case fieldLevelMerge
-    /// Append-only, idempotent events (listening history).
     case appendOnlyEvents
-    /// Stable entry ids and deterministic ordering (playlists).
     case stablePlaylistOrder
-    /// Newer snapshot revision wins; stale snapshots are rejected.
     case snapshotRevision
-    /// Server-assigned revision and timestamp decide; used for library records
-    /// and other content with a single authoritative document.
     case serverRevision
 
     public var description: String {
@@ -44,21 +37,14 @@ public enum SyncConflictPolicies {
     }
 }
 
-/// The decision the engine makes for one incoming change.
 public enum ChangeDisposition: String, Sendable, Equatable {
-    /// Apply the change as-is.
     case apply
-    /// Apply, then merge rather than replace (field-level categories).
     case applyMerge
-    /// Ignore: already applied (same or older sequence).
     case duplicate
-    /// Reject: a newer local revision or a tombstone supersedes it.
     case rejectStale
-    /// Ignore: the record was deleted after this change was made.
     case rejectTombstoned
 }
 
-/// Resolves incoming changes against local state for each category policy.
 public struct SyncConflictResolver: Sendable {
     private let tombstones: [CloudTombstone]
     private let localRevisions: [String: Int64]

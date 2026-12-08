@@ -47,8 +47,6 @@ final class Library: ObservableObject {
     private var cachedFreshCandidates: [Song] = []
     private var cachedPersonalizedMixes: [IntelligentMix] = []
     private var lastPersonalizedRefresh: Date?
-    /// Device-local record of which download requested each file. Downloads are
-    /// physical, per-device assets, so this file never syncs.
     private var downloadAssociations = DownloadAssociationRegistry()
     private let downloadAssociationsURL: URL
 
@@ -149,9 +147,6 @@ final class Library: ObservableObject {
 
     var intelligenceStore: LibraryStore { store }
 
-    /// Catalog candidates discovered for personalization, refreshed in the
-    /// background. Read-only: discovery rows only ever rank these, never
-    /// invent tracks.
     var personalizedFreshCandidates: [Song] { cachedFreshCandidates }
 
     func clearHistory() {
@@ -164,8 +159,6 @@ final class Library: ObservableObject {
 
     @discardableResult
     func createPlaylist(_ name: String, with song: Song? = nil) -> String {
-        // Never make a second playlist that is identical to one that already
-        // exists: repeated sync/transfer work used to produce exact copies.
         if let song,
            let existing = playlists.first(where: {
                $0.identitySignature == PlaylistIdentity.signature(name: name, songIds: [song.videoId])
@@ -178,14 +171,6 @@ final class Library: ObservableObject {
         return id
     }
 
-    /// Repairs a library that accumulated the same playlist more than once
-    /// (device sync and account sync could each insert their own copy of a
-    /// playlist the other device had already created). Keeps one complete
-    /// copy per playlist, deletes the rest and their unused artwork, and
-    /// returns `true` when anything was removed.
-    ///
-    /// Runs on every app start and is idempotent: when there is nothing to
-    /// repair it only walks the playlist list once.
     @discardableResult
     func hasMultipleSamePlaylists() -> Bool {
         let removed = store.removeDuplicatePlaylists()
@@ -209,17 +194,12 @@ final class Library: ObservableObject {
         refresh()
     }
 
-    // MARK: - Account sync
-
-    /// Applies a playlist received from the account cloud. Newer `updatedAt`
-    /// wins, so an unseen remote copy never replaces a later local edit.
     func applyCloudPlaylist(_ playlist: LocalPlaylist) {
         if store.upsertCloudPlaylist(playlist) {
             refresh()
         }
     }
 
-    /// Applies a playlist deletion confirmed by the server.
     func applyCloudPlaylistDeletion(_ id: String) {
         guard playlist(id) != nil else { return }
         deletePlaylist(id)
@@ -427,19 +407,11 @@ final class Library: ObservableObject {
         Task { await downloadManager.cancelAndRemove([videoId]) }
     }
 
-    // MARK: - Collection download removal
-
-    /// Removes the playlist's local downloads without touching the playlist
-    /// itself or any file another collection, an individual download or an
-    /// Intelligent Download still owns.
     func removeDownloads(forPlaylist playlistId: String, excluding protectedVideoIds: Set<String> = []) {
         guard let playlist = playlistsById[playlistId] else { return }
         let ids = playlist.songs.map(\.videoId)
         var removable: [String] = []
         let owner = DownloadOwner.playlist(playlistId).key
-        // A unique playlist name is the identity older download buttons used
-        // (they passed only `batchTitle`). Two playlists sharing a name are
-        // ambiguous, so their files stay protected.
         let legacyOwner: String? = playlists.filter {
             $0.name.compare(playlist.name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
         }.count == 1 ? DownloadOwner.collection(playlist.name).key : nil
@@ -461,24 +433,17 @@ final class Library: ObservableObject {
         removeDownloads(removable)
     }
 
-    /// True when every eligible song in the playlist has a validated local
-    /// file. The playlist download button uses this instead of a UI boolean.
     func isPlaylistFullyDownloaded(_ playlist: LocalPlaylist) -> Bool {
         let ids = playlist.songs.map(\.videoId).filter { !$0.isEmpty }
         guard !ids.isEmpty else { return false }
         return ids.allSatisfy { downloadedIds.contains($0) }
     }
 
-    /// Every association that still needs this file after one playlist's
-    /// association is removed. Legacy records with no association are treated
-    /// as individual downloads, which keeps them safe.
     private func remainingOwners(for videoId: String, excludingPlaylist playlistId: String) -> Set<String> {
         var owners = downloadAssociations.owners(for: videoId).filter {
             $0 != DownloadOwner.playlist(playlistId).key
         }
         if owners.isEmpty, !downloadAssociations.contains(videoId) {
-            // Downloaded before associations existed (or by an older build):
-            // assume it was an individual download rather than deleting it.
             owners.insert(DownloadOwner.song(videoId).key)
         }
         if downloads.first(where: { $0.song.videoId == videoId })?.origin == .automatic {
@@ -497,9 +462,6 @@ final class Library: ObservableObject {
         saveDownloadAssociations()
     }
 
-    /// Existing downloads predate the association file. Register them as
-    /// individual downloads once, so no future collection removal can delete a
-    /// file whose origin is unknown.
     private func adoptLegacyDownloadOwnership() {
         guard !downloadedIds.isEmpty else { return }
         var changed = false
@@ -514,9 +476,6 @@ final class Library: ObservableObject {
         downloadAssociations.save(to: downloadAssociationsURL)
     }
 
-    /// Downloads a collection. `owner` records why this file exists on the
-    /// device (a playlist, album or other collection) so removing one collection
-    /// later never deletes a file another collection still needs.
     func downloadAll(
         _ songs: [Song],
         batchTitle: String? = nil,
@@ -527,8 +486,6 @@ final class Library: ObservableObject {
         if let owner {
             recordDownloadOwner(owner, videoIds: songs.map(\.videoId))
         } else if let batchTitle, !batchTitle.isEmpty {
-            // Older call sites pass only the collection's name. Record it as a
-            // collection owner so a later confirmed removal can identify it.
             recordDownloadOwner(.collection(batchTitle), videoIds: songs.map(\.videoId))
         }
         if origin == .manual {
@@ -539,8 +496,6 @@ final class Library: ObservableObject {
         }
     }
 
-    /// Downloads a playlist and records the playlist as the reason for every
-    /// file, which is what makes confirmed removal safe later.
     func downloadPlaylist(_ playlist: LocalPlaylist) {
         downloadAll(
             playlist.songs,
@@ -600,10 +555,6 @@ final class Library: ObservableObject {
         return ingested.song
     }
 
-    /// Fire-and-forget lyric-translation preparation for newly imported songs
-    /// (slice D's single entry point). The job validates the cache and the
-    /// lyrics hash before translating, so re-importing unchanged lyrics is a
-    /// no-op; it never blocks import completion.
     private nonisolated func enqueueLyricPreparation(for songs: [Song]) {
         guard !songs.isEmpty else { return }
         Task(priority: .utility) {
@@ -611,10 +562,6 @@ final class Library: ObservableObject {
         }
     }
 
-    // MARK: - ZIP archive import
-
-    /// Live progress of a ZIP archive import, published for the Library UI.
-    /// Kept until the user dismisses the finished/cancelled/failed summary.
     struct ZipImportProgress: Equatable, Sendable {
         enum Phase: String, Sendable {
             case inspecting
@@ -652,11 +599,6 @@ final class Library: ObservableObject {
 
     var isZipImportActive: Bool { zipImportProgress?.isActive == true }
 
-    /// Starts importing the audio files inside a ZIP archive. At most one ZIP
-    /// import runs at a time; a second archive picked while one is active is
-    /// ignored by the caller (see the import pickers). Progress is published
-    /// in ``zipImportProgress``; the user's original ZIP is never modified
-    /// or deleted. Runs off the main actor in a detached user-initiated task.
     func importZipArchive(from url: URL) {
         guard !isZipImportActive else { return }
         zipImportProgress = ZipImportProgress(phase: .inspecting, archiveName: url.lastPathComponent)
@@ -665,15 +607,10 @@ final class Library: ObservableObject {
         }
     }
 
-    /// Requests cancellation of a running ZIP import. Cooperative: the import
-    /// stops between archive entries / files, and tracks already imported
-    /// are kept (they are real successes, reported in the summary).
     func cancelZipImport() {
         zipImportTask?.cancel()
     }
 
-    /// Dismisses a finished, cancelled or failed ZIP import summary.
-    /// A running import cannot be dismissed this way.
     func clearZipImportProgress() {
         guard !isZipImportActive else { return }
         zipImportProgress = nil
@@ -683,11 +620,6 @@ final class Library: ObservableObject {
         zipImportProgress = progress
     }
 
-    /// The ZIP import worker. Non-isolated so archive extraction and file
-    /// I/O stay off the main actor; it hops back only to publish progress,
-    /// to do the single end-of-batch ``refresh()``, and to queue audio
-    /// analysis. `LibraryStore` is thread-safe (own serial queue), so the
-    /// per-track store writes below are safe here.
     private nonisolated func runZipImport(from url: URL) async {
         let accessing = url.startAccessingSecurityScopedResource()
         defer {
@@ -710,8 +642,6 @@ final class Library: ObservableObject {
         ))
         let extraction: ZipAudioArchive.Result
         do {
-            // Synchronous extraction inside this detached task; cancellation
-            // is checked between entries by the extractor.
             extraction = try ZipAudioArchive.extractAudioFiles(from: url, into: tempDir) { Task.isCancelled }
         } catch ZipAudioArchive.Failure.cancelled {
             await setZipProgress(ZipImportProgress(
@@ -782,15 +712,10 @@ final class Library: ObservableObject {
             }
         }
 
-        // One Library refresh for the whole batch (bulk rule), even when
-        // cancelled part-way: tracks already imported are kept and shown.
         let importedSongs = imported
         await refresh()
         if !importedSongs.isEmpty {
             let importDir = importedDirectory
-            // Lyric-translation preparation is enqueued below (slice D entry
-            // point, fire-and-forget); Player still loads lyrics on play.
-            // Audio analysis is local-files-only and queued at low priority.
             enqueueLyricPreparation(for: importedSongs)
             await MainActor.run {
                 AudioAnalysisCoordinator.shared.requestAutomatic(importedSongs.compactMap { song in
@@ -836,10 +761,6 @@ final class Library: ObservableObject {
         return parts.joined(separator: " ")
     }
 
-    /// Best-effort duplicate identity for imported tracks: normalized
-    /// title/artist/album + rounded duration + exact byte size. The
-    /// Library Duplicates sheet remains the backstop for anything this
-    /// misses (e.g. the same recording with different metadata).
     private struct ImportedIdentity: Hashable {
         var title: String
         var artist: String
@@ -894,23 +815,29 @@ final class Library: ObservableObject {
         var byteCount: Int64
     }
 
-    /// Shared single-file ingest for both import paths: copies the file into
-    /// `Imported/` as `local-<id>.<ext>`, reads AV metadata + embedded
-    /// artwork, and verifies the file is actually playable. On failure the
-    /// copied file is removed and the error propagates; the caller decides
-    /// registration (one `refresh()` per batch, not per file, for ZIP).
     private nonisolated func ingestImportedAudioFile(
         at sourceURL: URL,
         fileId: String,
         fileExtension ext: String,
         displayName: String
     ) async throws -> IngestedLocalAudio {
-        let fileName = "local-\(fileId).\(ext)"
-        let destURL = importedDirectory.appendingPathComponent(fileName)
+        var fileName = "local-\(fileId).\(ext)"
+        var destURL = importedDirectory.appendingPathComponent(fileName)
         if FileManager.default.fileExists(atPath: destURL.path) {
             try FileManager.default.removeItem(at: destURL)
         }
         try FileManager.default.copyItem(at: sourceURL, to: destURL)
+        if Player.isVideoFile(destURL) {
+            let videoTracks = (try? await AVURLAsset(url: destURL).loadTracks(withMediaType: .video)) ?? []
+            if videoTracks.isEmpty {
+                let audioName = "local-\(fileId).m4a"
+                let audioURL = importedDirectory.appendingPathComponent(audioName)
+                try? FileManager.default.removeItem(at: audioURL)
+                try FileManager.default.moveItem(at: destURL, to: audioURL)
+                fileName = audioName
+                destURL = audioURL
+            }
+        }
         do {
             return try await readImportedAudioFile(at: destURL, fileId: fileId, fileName: fileName, displayName: displayName)
         } catch {
@@ -926,8 +853,6 @@ final class Library: ObservableObject {
         displayName: String
     ) async throws -> IngestedLocalAudio {
         let asset = AVURLAsset(url: destURL)
-        // Local playback verification: an explicit "not playable" rejects
-        // the file; an inconclusive probe lets the metadata check decide.
         if let playable = try? await asset.load(.isPlayable), !playable {
             throw LocalImportError.unplayableFile(displayName)
         }
@@ -980,6 +905,20 @@ final class Library: ObservableObject {
                 }
             default:
                 break
+            }
+        }
+
+        if thumbnailUrl == nil, Player.isVideoFile(destURL) {
+            let generator = AVAssetImageGenerator(asset: asset)
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = CGSize(width: 900, height: 900)
+            let poster = CMTime(seconds: min(max(seconds * 0.1, 1), max(seconds - 0.5, 0)), preferredTimescale: 600)
+            if let frame = try? await generator.image(at: poster).image,
+               let data = UIImage(cgImage: frame).jpegData(compressionQuality: 0.85) {
+                let artURL = importedArtworkDirectory.appendingPathComponent("local-\(fileId).jpg")
+                if (try? data.write(to: artURL)) != nil {
+                    thumbnailUrl = artURL.absoluteString
+                }
             }
         }
 
@@ -1211,10 +1150,6 @@ final class Library: ObservableObject {
         return merged
     }
 
-    /// Rebuilds the library mirrors once after a bulk import. The backup
-    /// importer writes per item through store primitives, so the caller
-    /// refreshes once here instead of once per item (see AGENTS.md: bulk
-    /// changes go through one write and one refresh).
     func refreshAfterImport() {
         refresh()
     }
@@ -1281,11 +1216,6 @@ final class Library: ObservableObject {
 
     private func scheduleDerivedRefresh(after delay: Duration) {
         derivedRefreshTask?.cancel()
-        // Collections, mixes and statistics are rebuilt off the main actor.
-        // Defer them further (and drop to background QoS) when the app is not
-        // in front or the device is in Low Power Mode: this is the heaviest
-        // work a library edit triggers, and it must not burn battery or heat
-        // while the user is not looking at it.
         let isConstrained = ProcessInfo.processInfo.isLowPowerModeEnabled
             || UIApplication.shared.applicationState != .active
         let effectiveDelay: Duration = isConstrained ? .seconds(4) : delay
@@ -1365,10 +1295,6 @@ extension Library {
     }
 }
 
-// MARK: - Download associations
-
-/// Why a local audio file exists on this device. Downloads are physical,
-/// device-specific assets, so these owners are never synchronized.
 enum DownloadOwner: Hashable, Sendable {
     case song(String)
     case playlist(String)
@@ -1385,10 +1311,6 @@ enum DownloadOwner: Hashable, Sendable {
     }
 }
 
-/// Device-local registry of download associations, persisted beside the
-/// library. Decoding is additive: an older or newer file without a field still
-/// loads, and an unreadable file starts empty (the adoption pass then treats
-/// existing downloads as individual, which is the safe default).
 struct DownloadAssociationRegistry: Codable, Equatable, Sendable {
     static let schemaVersion = 1
 

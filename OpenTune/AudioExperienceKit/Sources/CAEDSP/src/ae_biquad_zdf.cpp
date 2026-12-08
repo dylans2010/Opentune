@@ -32,7 +32,7 @@ ae_biquad_coeffs normalize(double b0, double b1, double b2, double a0, double a1
     return out;
 }
 
-} // namespace
+}
 
 #define AE_CHECK(condition) do { if (!(condition)) { return -1; } } while (0)
 
@@ -70,8 +70,6 @@ int ae_biquad_design(
         double sign = 1.0;
         if (type == AE_FILTER_TILT_SHELF) { shelfGain = gain_db * 0.5; }
         if (type == AE_FILTER_HIGH_SHELF || type == AE_FILTER_TILT_SHELF) { sign = -1.0; }
-        // RBJ shelves use a slope parameter derived from S = 1 for a maximally smooth shelf;
-        // `slope_db_per_octave` is accepted for API compatibility and is clamped into S.
         double S = 1.0;
         if (slope_db_per_octave > 0.0) { S = std::min(2.0, std::max(0.5, slope_db_per_octave / 12.0)); }
         const double As = std::pow(10.0, shelfGain / 40.0);
@@ -137,8 +135,6 @@ int ae_biquad_design_butterworth(
     for (int k = 0; k < sections; ++k) {
         const double theta = M_PI * (2.0 * k + 1.0) / (2.0 * order);
         const double q = 1.0 / (2.0 * std::cos(theta));
-        // The prototype is a Butterworth of `order`; build it as biquads with the Butler Qs.
-        // For a plain Butterworth response the recursion above gives the section Qs directly.
         ae_biquad_coeffs coeffs;
         const int status = ae_biquad_design(
             high_pass ? AE_FILTER_HIGH_PASS : AE_FILTER_LOW_PASS,
@@ -152,7 +148,6 @@ int ae_biquad_design_butterworth(
 double ae_biquad_magnitude_db(const ae_biquad_coeffs *coeffs, double frequency, double fs) {
     if (coeffs == nullptr || !validRate(fs) || frequency < 0.0 || frequency > fs * 0.5) { return -INFINITY; }
     const double w = 2.0 * M_PI * frequency / fs;
-    // Evaluate H(z) at z = e^{jw}.
     const double cw = std::cos(w);
     const double sw = std::sin(w);
     const double c2w = std::cos(2.0 * w);
@@ -193,13 +188,11 @@ void ae_biquad_process(
     *z2 = s2;
 }
 
-// ── Cascade ─────────────────────────────────────────────────────────────────
-
 struct ae_biquad_cascade {
     int maximumStages = 0;
     int stageCount = 0;
     std::vector<ae_biquad_coeffs> coeffs;
-    std::vector<double> z1; // stage-major, channel-minor: index = stage * 2 + channel
+    std::vector<double> z1;
     std::vector<double> z2;
 };
 
@@ -283,7 +276,6 @@ void ae_biquad_cascade_process(ae_biquad_cascade *cascade, const double *input, 
     if (output != input) {
         std::memcpy(output, input, sizeof(double) * static_cast<size_t>(frames));
     }
-    // Biquads are causal per sample, so successive stages can run in place on the same buffer.
     for (int stage = 0; stage < cascade->stageCount; ++stage) {
         ae_biquad_process(
             &cascade->coeffs[static_cast<size_t>(stage)],
@@ -321,8 +313,6 @@ void ae_biquad_cascade_process_stereo(
     }
 }
 
-// ── Linkwitz-Riley ──────────────────────────────────────────────────────────
-
 struct ae_lr_crossover {
     int order = 4;
     double fs = 48000.0;
@@ -356,8 +346,6 @@ ae_lr_crossover *ae_lr_crossover_create(int order, double fs, double frequency) 
         delete crossover;
         return nullptr;
     }
-    // Linkwitz-Riley section Qs. LR4 is two Butterworth-squared sections (Q = 0.7071); LR8 is two
-    // cascaded LR4 stages, giving the classic 0.5412 / 1.3066 pair twice.
     static const double lr4Q = 0.7071067811865476;
     static const double lr8Q[4] = {0.541196100146197, 1.306562964876377, 0.541196100146197, 1.306562964876377};
     auto fillLR = [&](ae_biquad_cascade *cascade, ae_filter_type type) {
@@ -487,8 +475,6 @@ void ae_lr_crossover_4band_process(
         ae_lr_crossover_process_stereo(
             crossover->splitLow, chunk, chunk,
             crossover->lowL, crossover->lowR, crossover->restL, crossover->restR, count);
-        // Filter stages read their input while writing the complementary band, so the input must be
-        // copied before each split; otherwise the low-band write clobbers the high-band input.
         std::memcpy(crossover->tempL, crossover->restL, sizeof(double) * static_cast<size_t>(count));
         std::memcpy(crossover->tempR, crossover->restR, sizeof(double) * static_cast<size_t>(count));
         ae_lr_crossover_process_stereo(

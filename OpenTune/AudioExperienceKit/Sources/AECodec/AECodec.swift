@@ -2,18 +2,6 @@ import Foundation
 import AEFoundation
 import AEFormat
 
-// AECodec — the Swift codec tier.
-//
-// Responsibilities:
-//   - native AELC v1 encode/decode (`AELCEncoder`, `AELCDecoder`, `AELCFrameStream`),
-//   - truthful detection and PCM reading/writing for WAV, AIFF and CAF,
-//   - bit-exact verification and PCM difference analysis,
-//   - the atomic conversion pipeline (`AEConversionEngine`).
-//
-// It never claims to decode a format it has no decoder for. FLAC and ALAC files are identified and
-// can be wrapped as compatibility streams only when a host-provided decoder produced the PCM.
-
-/// Audio file families the SDK recognizes on disk.
 public enum AEAudioFileKind: String, Codable, Sendable, Hashable, CaseIterable {
     case audioExperience
     case wave
@@ -39,7 +27,6 @@ public enum AEAudioFileKind: String, Codable, Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// True when this tier owns a decoder for the audio payload.
     public var hasNativeDecoder: Bool {
         switch self {
         case .audioExperience, .wave, .aiff, .caf, .flac: true
@@ -62,7 +49,6 @@ public enum AEAudioFileKind: String, Codable, Sendable, Hashable, CaseIterable {
     }
 }
 
-/// Decoded PCM plus the provenance required to keep every later claim truthful.
 public struct AEDecodedAudio: Sendable {
     public var pcm: AEIntegerPCM
     public var provenance: AESourceProvenance
@@ -88,7 +74,6 @@ public struct AEDecodedAudio: Sendable {
     public var format: AEAudioFormat { pcm.format }
 }
 
-/// A complete, honest account of one file before any decoding work is done.
 public struct AESourceInspectionReport: Codable, Sendable, Hashable {
     public var name: String
     public var kind: AEAudioFileKind
@@ -158,10 +143,7 @@ public struct AESourceInspectionReport: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Capabilities
-
 public enum AECodecCapabilities {
-    /// Capabilities of this tier alone. Host frameworks may extend them at a higher tier.
     public static var current: AECapabilityMatrix {
         var matrix = AECapabilityMatrix()
         matrix.decodeAELC = true

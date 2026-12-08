@@ -54,4 +54,4 @@ void ae_rt_watchdog_reset(void) {
     g_underruns.store(0, std::memory_order_relaxed);
 }
 
-} // extern "C"
+}

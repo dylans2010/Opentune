@@ -1,20 +1,11 @@
-//===--- SymbolRestrictionTests.swift - GlassIntroKit -----------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import Foundation
 import Testing
 @testable import GlassIntroKit
 
-/// The defaults must be symbols anyone may use. The system lists the
-/// symbols that may only refer to particular Apple products.
 @Suite struct SymbolRestrictionTests {
     nonisolated private static let restrictionsURL = URL(
         fileURLWithPath: "/System/Library/CoreServices/CoreGlyphs.bundle/Contents/Resources/symbol_restrictions.strings"

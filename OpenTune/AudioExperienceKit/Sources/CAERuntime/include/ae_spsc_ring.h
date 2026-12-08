@@ -10,11 +10,6 @@
 #include <vector>
 
 namespace ae {
-
-/// Cache-line padded single-producer / single-consumer ring.
-///
-/// Capacity is rounded up to a power of two; one slot is always reserved so `push` never has to
-/// overwrite unread data. `push`/`pop` never allocate and never block.
 template <typename T>
 class SpscRing {
 public:
@@ -80,8 +75,8 @@ private:
     alignas(AE_CACHE_LINE) std::atomic<uint32_t> reader_;
 };
 
-} // namespace ae
-#endif // __cplusplus
+}
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -91,15 +86,13 @@ typedef struct ae_ring_f32 ae_ring_f32;
 
 ae_ring_f32 *ae_ring_f32_create(uint32_t minimum_capacity);
 void ae_ring_f32_destroy(ae_ring_f32 *ring);
-/// Returns the number of samples written (may be less than `count` when full).
 uint32_t ae_ring_f32_write(ae_ring_f32 *ring, const float *samples, uint32_t count);
-/// Returns the number of samples read.
 uint32_t ae_ring_f32_read(ae_ring_f32 *ring, float *samples, uint32_t count);
 uint32_t ae_ring_f32_available(const ae_ring_f32 *ring);
 uint32_t ae_ring_f32_capacity(const ae_ring_f32 *ring);
 
 #ifdef __cplusplus
-} // extern "C"
+}
 #endif
 
-#endif // AE_SPSC_RING_H
+#endif

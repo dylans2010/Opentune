@@ -10,9 +10,6 @@ import AEHardware
 #endif
 
 enum MediaCommands {
-
-    // MARK: Extract metadata
-
     static func extractMetadata(_ args: CLIArguments) throws -> Int32 {
         guard let path = args.positionals.first else {
             throw usageError("ae extract-metadata <in.ae> [--lyrics] [--artwork <path>] [--analysis]")
@@ -83,8 +80,6 @@ enum MediaCommands {
         return CLIExitCode.ok.rawValue
     }
 
-    // MARK: Extract stems
-
     static func extractStems(_ args: CLIArguments) async throws -> Int32 {
         guard let path = args.positionals.first, let outputPath = args.value("o") else {
             throw usageError("ae extract-stems <in.ae> -o <dir>")
@@ -136,8 +131,6 @@ enum MediaCommands {
         print("Extracted \(written) stem(s).")
         return CLIExitCode.ok.rawValue
     }
-
-    // MARK: Pack immersive
 
     static func packImmersive(_ args: CLIArguments) async throws -> Int32 {
         guard let manifestPath = args.value("manifest"), let outputPath = args.value("o") else {
@@ -251,8 +244,6 @@ enum MediaCommands {
         return CLIExitCode.ok.rawValue
     }
 
-    // MARK: Binaural render
-
     static func renderBinaural(_ args: CLIArguments) async throws -> Int32 {
         guard let path = args.positionals.first, let outputPath = args.value("o") else {
             throw usageError("ae render-binaural <in.ae> -o <out.wav> [--yaw <deg>]")
@@ -273,7 +264,6 @@ enum MediaCommands {
         }
         let yaw = try args.double("yaw") ?? 0
         if yaw != 0 {
-            // A static yaw is applied to the decoded soundfield below, not by resampling the source.
         }
 
         let spatial = AESpatialEngine()
@@ -314,8 +304,6 @@ enum MediaCommands {
         return CLIExitCode.ok.rawValue
     }
 
-    // MARK: Signal path
-
     static func signalPath(_ args: CLIArguments) async throws -> Int32 {
         #if canImport(AEHardware)
         let observer = AEHardwareObserver()
@@ -344,8 +332,6 @@ enum MediaCommands {
         #endif
     }
 }
-
-// MARK: - Manifest
 
 struct ImmersiveManifest: Decodable {
     struct Source: Decodable {

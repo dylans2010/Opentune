@@ -1,49 +1,14 @@
 import Foundation
 import ZIPFoundation
 
-/// Validated, audio-only extraction of ZIP archives for local-audio import.
-///
-/// The archive is treated as fully untrusted: entries are enumerated from the
-/// central directory (never trusted for sizes until checked), only regular-file
-/// entries whose extension is a supported audio type are extracted, and every
-/// extracted file lands under the caller-supplied temp directory under a flat,
-/// sanitized name — the archive's own directory structure is never recreated,
-/// so a malicious entry cannot write outside the temp directory.
-///
-/// Enforced limits (see ``Limits``):
-/// - at most `maxEntries` entries are inspected at all;
-/// - per-entry expanded size, total expanded size and compression ratio caps
-///   (decompression-bomb defence);
-/// - enough free disk space must exist for the whole expanded payload plus
-///   headroom before anything is extracted;
-/// - symlinks, absolute paths, `..` components and NUL bytes are skipped;
-/// - non-audio content (artwork, playlists, executables, scripts, hidden
-///   macOS metadata) is ignored, never executed and never copied onward.
-///
-/// Extraction is synchronous and runs on the caller's task; cancellation is
-/// cooperative via `shouldCancel`, checked between entries. The caller's temp
-/// directory is left in place for the caller to delete; the original archive
-/// is opened read-only and is never modified or deleted. CRC validation is
-/// done by ZIPFoundation during extraction: a corrupt entry fails on its own
-/// and does not abort the remaining entries.
 public enum ZipAudioArchive {
-
-    /// Audio extensions accepted from inside an archive. Mirrors the
-    /// single-file import picker's types (`.audio`, `.mp3`, `.mpeg4Audio`,
-    /// `.wav`, `.aiff`, flac, aac), matched case-insensitively.
-    public static let audioExtensions: Set<String> = ["mp3", "m4a", "wav", "aiff", "aif", "flac", "aac"]
+    public static let audioExtensions: Set<String> = ["mp3", "m4a", "wav", "aiff", "aif", "flac", "aac", "caf", "ogg", "opus", "mp4", "m4v", "mov"]
 
     public struct Limits: Sendable {
-        /// Maximum number of central-directory entries inspected.
         public var maxEntries: Int
-        /// Maximum expanded size of a single entry.
         public var maxEntryBytes: Int64
-        /// Maximum total expanded size of all extracted audio entries.
         public var maxTotalExpandedBytes: Int64
-        /// Maximum allowed uncompressed/compressed ratio for entries of at
-        /// least 1 MiB (tiny files are exempt: their ratios are meaningless).
         public var maxCompressionRatio: Double
-        /// Free-space headroom required on top of the expanded payload.
         public var requiredFreeBytesHeadroom: Int64
 
         public init(
@@ -64,31 +29,18 @@ public enum ZipAudioArchive {
     }
 
     public struct ExtractedAudioFile: Sendable {
-        /// The entry's path inside the archive, as stored.
         public let archivePath: String
-        /// The extracted file, inside the caller-supplied temp directory.
         public let fileURL: URL
-        /// Expanded byte count, verified against the file on disk.
         public let byteCount: Int64
     }
 
     public struct Result: Sendable {
-        /// Audio files successfully extracted, in archive order.
         public let files: [ExtractedAudioFile]
-        /// Audio entries found (extracted + failed + oversize).
         public let audioEntriesFound: Int
-        /// Entries ignored because they are not supported audio
-        /// (directories, non-audio files, empty audio files).
         public let skippedUnsupported: Int
-        /// Entries ignored because they are unsafe
-        /// (symlinks, absolute paths, `..` components, NUL bytes).
         public let skippedUnsafe: Int
-        /// Audio entries skipped for exceeding a size/ratio limit.
         public let skippedOversize: Int
-        /// Archive paths of entries that failed extraction
-        /// (corrupt data, CRC mismatch, I/O error), capped at 10.
         public let failedEntries: [String]
-        /// Total expanded bytes of the extracted files.
         public let totalExpandedBytes: Int64
     }
 
@@ -115,17 +67,6 @@ public enum ZipAudioArchive {
         }
     }
 
-    /// Extracts the supported audio files from `archiveURL` into `directory`
-    /// (created if needed), returning the extracted files plus a full
-    /// accounting of everything found, skipped or failed.
-    ///
-    /// - Parameters:
-    ///   - archiveURL: The ZIP file. Opened read-only, never modified.
-    ///   - directory: Temp directory receiving the extracted files.
-    ///   - limits: Security limits; see ``Limits``.
-    ///   - shouldCancel: Checked between entries; a `true` answer aborts
-    ///     with ``Failure/cancelled``. Files already extracted stay in
-    ///     `directory` for the caller to keep or delete.
     public static func extractAudioFiles(
         from archiveURL: URL,
         into directory: URL,
@@ -137,8 +78,6 @@ public enum ZipAudioArchive {
             throw Failure.unreadableArchive
         }
 
-        // Pass 1 — inspect only. No bytes are written until every candidate
-        // has passed the size/ratio checks and the disk-space check below.
         var candidates: [Entry] = []
         var audioFound = 0
         var skippedUnsupported = 0
@@ -154,9 +93,6 @@ public enum ZipAudioArchive {
                 continue
             }
             guard entry.type == .file else {
-                // Directories and symlinks: symlinks are unsafe by
-                // construction (their target is attacker-controlled);
-                // directories carry no audio.
                 if entry.type == .symlink { skippedUnsafe += 1 } else { skippedUnsupported += 1 }
                 continue
             }
@@ -176,7 +112,6 @@ public enum ZipAudioArchive {
                 skippedOversize += 1
                 continue
             }
-            // Saturating add: a lying header must not wrap the total.
             totalExpanded = totalExpanded.addingReportingOverflow(Int64(uncompressed)).partialValue
             candidates.append(entry)
         }
@@ -190,9 +125,6 @@ public enum ZipAudioArchive {
             }
         }
 
-        // Pass 2 — extract the validated candidates, one at a time, to flat
-        // sanitized names. A failure here (corrupt entry, CRC mismatch,
-        // I/O error) is recorded and the rest of the archive still imports.
         let containedDirectory = directory.standardizedFileURL
         var files: [ExtractedAudioFile] = []
         var failedEntries: [String] = []
@@ -231,13 +163,10 @@ public enum ZipAudioArchive {
         )
     }
 
-    /// Records a failed archive path (capped at 10 entries for display).
     private static func recordFailed(_ path: String, in list: inout [String]) {
         if list.count < 10 { list.append(path) }
     }
 
-    /// The final path component, splitting on both `/` and `\` so a
-    /// Windows-authored archive cannot smuggle a separator through.
     private static func lastPathComponent(of path: String) -> String {
         path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? ""
     }
@@ -247,16 +176,12 @@ public enum ZipAudioArchive {
         return audioExtensions.contains(ext) ? ext : nil
     }
 
-    /// A flat file name that cannot contain a separator or control character.
     private static func sanitizedFileName(_ fileName: String) -> String {
         String(fileName.unicodeScalars.map { scalar in
             (scalar == "/" || scalar == "\\" || scalar.value < 0x20) ? "_" : Character(scalar)
         })
     }
 
-    /// Rejects absolute paths, `..` components and NUL bytes. The archive's
-    /// directory structure is never recreated anyway (flat extraction), so
-    /// this is defence in depth on top of the flat destination names.
     private static func isSafePath(_ path: String) -> Bool {
         guard !path.isEmpty, !path.hasPrefix("/"), !path.hasPrefix("\\"), !path.contains("\0") else { return false }
         let components = path.split(whereSeparator: { $0 == "/" || $0 == "\\" })

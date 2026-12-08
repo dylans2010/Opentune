@@ -1,9 +1,6 @@
 import SwiftUI
 import AudioExperienceKit
 
-/// The sheet opened by tapping **OpenTunes Optimized**.
-///
-/// Everything shown here is either measured or explicitly reported as unknown/unavailable.
 public struct AESignalPathSheet: View {
     private let report: AESignalPathReport
     private let provenance: AESourceProvenance?

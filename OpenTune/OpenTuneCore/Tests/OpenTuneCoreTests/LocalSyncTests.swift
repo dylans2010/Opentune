@@ -173,7 +173,6 @@ private func syncTestDirectory() -> URL {
         wireBuffer.append(try LocalSyncFraming.encodeFrame(message))
     }
 
-    // Feed in partial chunks to verify framing handles split TCP reads.
     var receiveBuffer = Data()
     var decoded: [SyncWireMessage] = []
     let chunkSize = 17
@@ -281,11 +280,9 @@ private func syncTestDirectory() -> URL {
     let syncDate = Date(timeIntervalSince1970: 1_700_000_500)
     await store.markSynced(id: "peer-1", date: syncDate)
 
-    // The JSON file never contains the secret.
     let raw = try String(contentsOf: dir.appendingPathComponent("paired-devices.json"), encoding: .utf8)
     #expect(!raw.contains("super-secret"))
 
-    // Reload from disk with a fresh store instance and the same secret store.
     let reloaded = PairedDeviceStore(directory: dir, secrets: secrets)
     let id2 = await reloaded.localIdentity()
     #expect(id2 == id1)
@@ -369,7 +366,6 @@ private func syncTestDirectory() -> URL {
     )
     #expect(outgoing.state == .requestSent)
 
-    // A second tap reuses the in-flight request instead of starting a new one.
     let repeated = registry.beginOutgoing(
         requestID: "out-2",
         peerID: "peer-1",

@@ -58,7 +58,6 @@ describe("Realtime Database Security Rules", () => {
       await assertSucceeds(get(ref(bob, "presence/alice")));
       await assertFails(get(ref(unauthedRtdb(), "presence/alice")));
 
-      // Cross-user write rejected
       await assertFails(
         set(ref(bob, "presence/alice"), {
           online: false,
@@ -67,7 +66,6 @@ describe("Realtime Database Security Rules", () => {
         })
       );
 
-      // Missing required deviceId rejected
       await assertFails(
         set(ref(alice, "presence/alice"), {
           online: true,
@@ -97,7 +95,6 @@ describe("Realtime Database Security Rules", () => {
       await assertSucceeds(get(ref(bob, "listeningStatus/alice")));
       await assertFails(get(ref(eve, "listeningStatus/alice")));
 
-      // Switch to everyone
       await assertSucceeds(
         set(ref(alice, "listeningStatus/alice"), {
           visibility: "everyone",
@@ -108,7 +105,6 @@ describe("Realtime Database Security Rules", () => {
       );
       await assertSucceeds(get(ref(eve, "listeningStatus/alice")));
 
-      // Switch to nobody
       await assertSucceeds(
         set(ref(alice, "listeningStatus/alice"), {
           visibility: "nobody",
@@ -152,7 +148,6 @@ describe("Realtime Database Security Rules", () => {
       const bob = authedRtdb("bob");
       const carol = authedRtdb("carol");
 
-      // Participant denied when allowCollaborativePlayback is false
       await assertFails(
         set(ref(bob, "sessions/s1/playback"), {
           revision: 6,
@@ -161,7 +156,6 @@ describe("Realtime Database Security Rules", () => {
         })
       );
 
-      // Host denied when revision goes backwards (4 < 5)
       await assertFails(
         set(ref(alice, "sessions/s1/playback"), {
           revision: 4,
@@ -170,7 +164,6 @@ describe("Realtime Database Security Rules", () => {
         })
       );
 
-      // Host & coHost succeed when revision >= current
       await assertSucceeds(
         set(ref(alice, "sessions/s1/playback"), {
           revision: 6,
@@ -191,7 +184,6 @@ describe("Realtime Database Security Rules", () => {
       const bob = authedRtdb("bob");
       const eve = authedRtdb("eve");
 
-      // Participant can write queue because allowParticipantQueue is true
       await assertSucceeds(
         set(ref(bob, "sessions/s1/queue/entry1"), {
           trackID: "yt_abc",
@@ -205,13 +197,11 @@ describe("Realtime Database Security Rules", () => {
         })
       );
 
-      // Votes must be -1 or 1 and owned by auth.uid
       await assertSucceeds(set(ref(bob, "sessions/s1/votes/entry1/bob"), 1));
       await assertSucceeds(set(ref(bob, "sessions/s1/votes/entry1/bob"), -1));
       await assertFails(set(ref(bob, "sessions/s1/votes/entry1/bob"), 2));
       await assertFails(set(ref(bob, "sessions/s1/votes/entry1/alice"), 1));
 
-      // Reactions must match senderID === auth.uid
       await assertSucceeds(
         set(ref(bob, "sessions/s1/reactions/r1"), {
           senderID: "bob",

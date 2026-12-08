@@ -5,12 +5,6 @@ import AEFoundation
 import AudioToolbox
 import CoreFoundation
 
-/// Decodes FLAC and ALAC with the platform's ExtAudioFile converter.
-///
-/// No third-party code and no resampling: the client format uses the file's own sample rate, channel
-/// count and integer bit depth, so the decoded integer samples are the codec's output. The converter
-/// is the same one the operating system ships; bit-exactness is proven against reference WAV files
-/// produced by ffmpeg in `FLACDecoderTests`.
 public enum AppleLosslessDecoder {
     public struct Inspection: Sendable {
         public var format: AEAudioFormat
@@ -136,8 +130,6 @@ public enum AppleLosslessDecoder {
         )
     }
 
-    // MARK: File access
-
     private struct OpenFile {
         var ref: ExtAudioFileRef
         var formatID: AudioFormatID
@@ -209,7 +201,6 @@ public enum AppleLosslessDecoder {
         }
     }
 
-    /// ALAC stores its bit depth in the magic cookie, not in the compressed file's ASBD.
     private static func alacBitDepth(_ url: URL) throws(AEError) -> Int {
         var fileID: AudioFileID?
         let openStatus = AudioFileOpenURL(url as CFURL, .readPermission, 0, &fileID)
@@ -231,7 +222,6 @@ public enum AppleLosslessDecoder {
         guard status == noErr else {
             throw AEError(code: .ioFailure, message: "Unable to read the ALAC magic cookie (status \(status)).")
         }
-        // The 24-byte ALACSpecificConfig starts with frameLength (4) and compatibleVersion (1).
         let bitDepth = Int(cookie[5])
         guard bitDepth == 16 || bitDepth == 24 || bitDepth == 32 else {
             throw AEError(code: .unsupportedFormat, message: "ALAC \(bitDepth)-bit audio is not supported.")
@@ -294,7 +284,6 @@ public enum AppleLosslessDecoder {
     }
 }
 #else
-/// AudioToolbox is not available on this platform; FLAC/ALAC decoding is unavailable.
 public enum AppleLosslessDecoder {
     public static var isAvailable: Bool { false }
 }

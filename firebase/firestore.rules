@@ -2,118 +2,6 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // ===============================================================
-    // Assumed Data Model — OpenTune / OpenSocialKit
-    // ===============================================================
-    //
-    // 1. Collection: users/{userID}
-    //    Document ID: Firebase Auth UID
-    //    Fields (no PII — PII lives strictly in users/{userID}/private/{docID}):
-    //      - id: string (required, immutable, must equal userID)
-    //      - username: string | null (optional; only settable when atomically claimed in usernames/{username})
-    //      - displayName: string (required, 1..80 chars)
-    //      - bio: string | null (optional, 0..500 chars)
-    //      - avatarURL: string | null (optional, http(s) URL or data:image/ URI, <= 180000 chars)
-    //      - profileVisibility: string (required, enum: 'everyone' | 'friendsOnly' | 'nobody')
-    //      - listeningVisibility: string (required, enum: 'everyone' | 'friendsOnly' | 'nobody')
-    //      - messagingPreference: string (required, enum: 'everyone' | 'friendsOnly' | 'nobody')
-    //      - friendshipPreference: string (required, enum: 'everyone' | 'friendsOfFriends' | 'friendsOnly' | 'nobody')
-    //      - presenceVisibility: string (optional, enum: 'everyone' | 'friendsOnly' | 'nobody')
-    //      - allowTasteBlending / allowNearbyDiscovery: bool (optional)
-    //      - accountStatus: string (required, immutable by client; client create must be 'active')
-    //      - createdAt: timestamp (required, immutable)
-    //      - updatedAt: timestamp (required)
-    //      - schemaVersion: int (required, 1..100)
-    //
-    //    Subcollection: users/{userID}/private/{docID}
-    //      Strict owner-only private settings, FCM tokens, email/recovery metadata, export requests.
-    //
-    // 2. Collection: usernames/{normalizedUsername}
-    //    Authenticated read; non-anonymous create (immutable once claimed) and owner delete.
-    //
-    // 3. Collection: friendships/{friendshipID}
-    //    Document ID: min(uidA, uidB) + "_" + max(uidA, uidB)
-    //    Fields: members (list of 2 UIDs), createdAt (timestamp), status (optional string)
-    //    Read/Create/Delete by members only (no mutual block on create); Update denied.
-    //
-    // 4. Collection: friendRequests/{requestID}
-    //    Fields: fromUserID, toUserID, status ('pending' | 'accepted' | 'declined' | 'cancelled'),
-    //            createdAt (timestamp), updatedAt (timestamp), schemaVersion (optional int)
-    //
-    // 5. Collection: conversations/{conversationID}
-    //    Fields: type ('direct' | 'group'), title (optional <= 120), memberIDs (list 2..50),
-    //            adminIDs (list <= 50), createdBy, createdAt, updatedAt,
-    //            lastMessagePreview (optional <= 500), isRequest (optional bool), schemaVersion (int)
-    //    Subcollections:
-    //      - members/{userID}: userID, muted, archived, lastReadAt, joinedAt, role
-    //      - messages/{messageID}: senderID, type, text (<= 4000), attachment, mediaURL,
-    //                              reactions (map <= 50), createdAt, editedAt, isDeleted, schemaVersion
-    //
-    // 6. Collection: playlists/{playlistID}
-    //    Fields: ownerID, title (1..120), description (optional <= 1000),
-    //            visibility ('public' | 'friendsOnly' | 'unlisted' | 'private'),
-    //            isCollaborative (bool), revision (int >= 0), shareTokenHash (optional <= 128),
-    //            createdAt, updatedAt, schemaVersion (int)
-    //    Subcollections:
-    //      - collaborators/{userID}: userID, role ('owner' | 'administrator' | 'editor' | 'contributor' | 'viewer'),
-    //                                addedBy, addedAt, updatedAt
-    //      - tracks/{entryID}: trackID, title, artist, album, duration, artworkURL, position,
-    //                          addedBy, addedAt, updatedAt, note
-    //      - revisions/{revisionID}: revision, actorID, summary, action, snapshot, createdAt (immutable)
-    //
-    // 7. Collection: rooms/{roomID}
-    //    Fields: ownerID, name (1..100), description (optional <= 1000), artworkURL (optional URL),
-    //            visibility ('private' | 'friendsOnly' | 'public'), moderationEnabled (bool),
-    //            activeSessionID (optional <= 128), pinnedItem (optional map), announcement (optional <= 1000),
-    //            createdAt, updatedAt, schemaVersion (int)
-    //    Subcollections:
-    //      - members/{userID}: userID, role ('owner' | 'administrator' | 'moderator' | 'member'),
-    //                          joinedAt, mutedUntil, updatedAt
-    //      - bans/{userID}: userID, bannedBy, reason (<= 500), createdAt, expiresAt
-    //      - messages/{messageID}: senderID, text (1..2000), type, attachment, createdAt
-    //
-    // 8. Collection: blends/{blendID}
-    //    Fields: creatorID, memberIDs (list 1..10), title (1..120), discoveryIntensity (0..1),
-    //            familiarityBalance (0..1), compatibilityScore (optional 0..100),
-    //            tracks (optional list <= 200), refreshedAt (optional timestamp), createdAt, schemaVersion (int)
-    //    Subcollection:
-    //      - members/{userID}: userID, tasteVector, topGenres, topArtistIDs, energyPreference, updatedAt
-    //
-    // 9. Collection: invitations/{invitationID}
-    //    Fields: fromUserID, toUserID (optional), targetType/kind, targetID, targetTitle (optional),
-    //            role (optional), status ('pending' | 'accepted' | 'redeemed' | 'declined' | 'revoked' | 'expired'),
-    //            tokenHash (optional), redeemedBy (optional), redeemedAt (optional),
-    //            expiresAt (timestamp), createdAt, updatedAt, schemaVersion
-    //
-    // 10. Collection: notifications/{userID}/items/{notificationID}
-    //     Read/Delete/Update(isRead only) by userID; Create by non-anonymous sender when not blocked.
-    //
-    // 11. Collection: reports/{reportID}
-    //     Fields: reporterID, targetType, targetID, category (optional), reason (1..1000), createdAt, schemaVersion
-    //     Create only by non-anonymous authenticated users; Read/Update/Delete denied from client.
-    //
-    // 12. Collection: blocks/{userID}/users/{blockedUserID}
-    //     Fields: blockedUserID (optional), createdAt (timestamp)
-    //     Read/Create/Delete by userID only (blockedUserID != userID); Update denied.
-    //
-    // 13. Collection: sharedPlaylists/{playlistID}
-    //     Fields: id, ownerUserId, title, description (optional), artworkURL (optional),
-    //             visibility ('public' | 'friendsOnly' | 'unlisted' | 'private'),
-    //             tracks (list <= 1000), followerIds (list <= 5000), activeShareToken (optional),
-    //             shareTokenExpiresAt (optional), createdAt, updatedAt, schemaVersion
-    //     Subcollection: shareTokens/{token}: token, playlistId, createdByUserId, createdAt,
-    //                    expiresAt (optional), isRevoked, schemaVersion
-    //     Owner creates/edits/deletes; any signed-in listener may add or remove only their own
-    //     id in followerIds; public/unlisted readable by any signed-in listener, friends-only
-    //     by friends and followers.
-    //
-    // ===============================================================
-
-    // ===============================================================
-    // Core Auth & Identity Helper Functions
-    // ===============================================================
-
     function isAuthenticated() {
       return request.auth != null;
     }
@@ -131,17 +19,12 @@ service cloud.firestore {
       return isNonAnonymous() && request.auth.uid == userID;
     }
 
-    // The permanent OpenTunes account for the signed-in Firebase user. The mapping is written
-    // only by the trusted backend; here it is read through a rules get(), which is not subject
-    // to client read rules. An empty string means this identity has no provisioned account.
     function mappedAccountID() {
       return exists(/databases/$(database)/documents/firebaseUIDs/$(request.auth.uid))
         ? get(/databases/$(database)/documents/firebaseUIDs/$(request.auth.uid)).data.accountID
         : '';
     }
 
-    // True when the caller really owns the permanent account: signed in with a full identity
-    // and mapped to this exact account by the backend. Another user's id can never satisfy this.
     function isAccountOwner(accountID) {
       return isNonAnonymous() &&
         accountID is string &&
@@ -150,7 +33,6 @@ service cloud.firestore {
         mappedAccountID() == accountID;
     }
 
-    // Deterministic friendship document ID: min(uidA, uidB) + "_" + max(uidA, uidB)
     function friendshipDocID(uidA, uidB) {
       return uidA < uidB ? (uidA + '_' + uidB) : (uidB + '_' + uidA);
     }
@@ -159,7 +41,6 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/friendships/$(friendshipDocID(uidA, uidB)));
     }
 
-    // Returns true if targetUserID has blocked actorUserID
     function isBlockedBy(targetUserID, actorUserID) {
       return exists(/databases/$(database)/documents/blocks/$(targetUserID)/users/$(actorUserID));
     }
@@ -167,10 +48,6 @@ service cloud.firestore {
     function hasMutualBlock(uidA, uidB) {
       return isBlockedBy(uidA, uidB) || isBlockedBy(uidB, uidA);
     }
-
-    // ===============================================================
-    // Schema & Primitive Validation Helpers
-    // ===============================================================
 
     function hasRequiredFields(data, fields) {
       return data.keys().hasAll(fields);
@@ -204,7 +81,6 @@ service cloud.firestore {
          (data[field].matches('^https://.*') || data[field].matches('^http://.*')));
     }
 
-    // Allows http(s) URLs or compact compressed data:image/* thumbnails (Spark plan without Cloud Storage)
     function validOptionalAvatarUrl(data, field, maxLen) {
       return !(field in data) || data[field] == null ||
         (data[field] is string &&
@@ -242,13 +118,6 @@ service cloud.firestore {
       return !('schemaVersion' in data) || validSchemaVersion(data);
     }
 
-    // ===============================================================
-    // Domain Validators (Used in BOTH create and update rules)
-    // ===============================================================
-
-    // Every field a listener may set on their own profile document. Profile writes are checked
-    // field by field so that a partial edit (a new display name, a new avatar, one privacy
-    // toggle) is never rejected because an unrelated field is absent from the write.
     function isValidProfileWrite(data, userID) {
       return data.id == userID &&
         hasOnlyAllowedFields(data, [
@@ -654,7 +523,6 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
-    // Shared playlist published by a listener (``sharedPlaylists/{playlistID}``).
     function isValidSharedPlaylist(data, playlistID) {
       return hasOnlyAllowedFields(data, [
           'id', 'ownerUserId', 'sourceLocalPlaylistId', 'title', 'description',
@@ -681,7 +549,6 @@ service cloud.firestore {
         validSchemaVersion(data);
     }
 
-    // Opaque share token stored below a shared playlist (``shareTokens/{token}``).
     function isValidSharedPlaylistToken(data, tokenID) {
       return hasOnlyAllowedFields(data, [
           'token', 'playlistId', 'createdByUserId', 'createdAt', 'expiresAt',
@@ -697,10 +564,6 @@ service cloud.firestore {
         data.isRevoked is bool &&
         validOptionalSchemaVersion(data);
     }
-
-    // ===============================================================
-    // Cross-Document Authorization Helpers
-    // ===============================================================
 
     function conversationExists(conversationID) {
       return exists(/databases/$(database)/documents/conversations/$(conversationID));
@@ -828,10 +691,6 @@ service cloud.firestore {
         request.auth.uid in get(/databases/$(database)/documents/blends/$(blendID)).data.memberIDs;
     }
 
-    // ===============================================================
-    // 1. Users & Private User Data
-    // ===============================================================
-
     match /users/{userID} {
       allow read: if isOwner(userID) || (
         isNonAnonymous() &&
@@ -840,9 +699,6 @@ service cloud.firestore {
          (resource.data.profileVisibility == 'friendsOnly' && areFriends(userID, request.auth.uid)))
       );
 
-      // Any signed-in owner may create their own profile. Required identification fields are
-      // checked here; the rest is validated field by field so the write is never denied because
-      // of an extra, optional or not-yet-populated field.
       allow create: if isNonAnonymousOwner(userID) &&
         isValidProfileWrite(request.resource.data, userID) &&
         request.resource.data.keys().hasAll([
@@ -853,9 +709,6 @@ service cloud.firestore {
         isValidUsernameField(request.resource.data) &&
         request.resource.data.accountStatus == 'active';
 
-      // Owners may edit any subset of their own profile (including a username-only change, so
-      // reserving a name never fails for a profile with unrelated or legacy fields). The
-      // document id, creation time and account status stay fixed.
       allow update: if isNonAnonymousOwner(userID) &&
         areImmutableFieldsUnchanged(['id', 'createdAt']) &&
         isValidProfileWrite(request.resource.data, userID) &&
@@ -874,8 +727,6 @@ service cloud.firestore {
         allow delete: if isNonAnonymousOwner(userID);
       }
 
-      // Shared Playlists session history, owned by the signed-in listener and read back from
-      // Firestore (never from disk) whenever the directory is opened.
       match /sharedPlaylists/{sessionID} {
         allow read: if isNonAnonymousOwner(userID);
         allow create, update: if isNonAnonymousOwner(userID) &&
@@ -883,10 +734,6 @@ service cloud.firestore {
         allow delete: if isNonAnonymousOwner(userID);
       }
     }
-
-    // ===============================================================
-    // 2. Usernames (Atomic Claim on Spark Plan — Immutable Once Claimed)
-    // ===============================================================
 
     match /usernames/{normalizedUsername} {
       allow read: if isAuthenticated();
@@ -900,10 +747,6 @@ service cloud.firestore {
       allow delete: if isNonAnonymous() &&
         resource.data.uid == request.auth.uid;
     }
-
-    // ===============================================================
-    // 3. Friendships (Canonical Pair ID, Block-Checked on Create)
-    // ===============================================================
 
     match /friendships/{friendshipID} {
       allow read: if isNonAnonymous() &&
@@ -919,10 +762,6 @@ service cloud.firestore {
       allow delete: if isNonAnonymous() &&
         request.auth.uid in resource.data.members;
     }
-
-    // ===============================================================
-    // 4. Friend Requests
-    // ===============================================================
 
     match /friendRequests/{requestID} {
       allow read: if isNonAnonymous() &&
@@ -948,10 +787,6 @@ service cloud.firestore {
          resource.data.toUserID == request.auth.uid);
     }
 
-    // ===============================================================
-    // 5. Conversations, Members & Messages
-    // ===============================================================
-
     match /conversations/{conversationID} {
       allow read: if isNonAnonymous() &&
         request.auth.uid in resource.data.memberIDs;
@@ -969,7 +804,6 @@ service cloud.firestore {
          (request.auth.uid in resource.data.memberIDs &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt', 'lastMessagePreview', 'isRequest'])));
 
-      // Archive or leave instead of deleting conversation documents from client
       allow delete: if false;
 
       match /members/{userID} {
@@ -1014,10 +848,6 @@ service cloud.firestore {
           resource.data.senderID == request.auth.uid;
       }
     }
-
-    // ===============================================================
-    // 6. Collaborative & Shared Playlists
-    // ===============================================================
 
     match /playlists/{playlistID} {
       allow read: if canReadPlaylistData(playlistID, resource.data);
@@ -1084,14 +914,9 @@ service cloud.firestore {
           isValidPlaylistRevision(request.resource.data) &&
           request.resource.data.actorID == request.auth.uid;
 
-        // Immutable audit log
         allow update, delete: if false;
       }
     }
-
-    // ===============================================================
-    // 7. Music Rooms
-    // ===============================================================
 
     match /rooms/{roomID} {
       allow read: if isNonAnonymous() &&
@@ -1179,10 +1004,6 @@ service cloud.firestore {
       }
     }
 
-    // ===============================================================
-    // 8. Music Blends
-    // ===============================================================
-
     match /blends/{blendID} {
       allow read: if isNonAnonymous() &&
         request.auth.uid in resource.data.memberIDs;
@@ -1218,10 +1039,6 @@ service cloud.firestore {
       }
     }
 
-    // ===============================================================
-    // 9. Invitations (Direct Lookup by Opaque ID, No Enumeration)
-    // ===============================================================
-
     match /invitations/{invitationID} {
       allow get: if isNonAnonymous();
 
@@ -1252,10 +1069,6 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // ===============================================================
-    // 10. Notifications (Spark-Plan Client Create with Block Check)
-    // ===============================================================
-
     match /notifications/{userID}/items/{notificationID} {
       allow read: if isNonAnonymousOwner(userID);
 
@@ -1271,20 +1084,12 @@ service cloud.firestore {
       allow delete: if isNonAnonymousOwner(userID);
     }
 
-    // ===============================================================
-    // 11. Moderation Reports (Write-Only Create from Client)
-    // ===============================================================
-
     match /reports/{reportID} {
       allow create: if isNonAnonymous() &&
         isValidReport(request.resource.data) &&
         request.resource.data.reporterID == request.auth.uid;
       allow read, update, delete: if false;
     }
-
-    // ===============================================================
-    // 12. User Blocks
-    // ===============================================================
 
     match /blocks/{userID}/users/{blockedUserID} {
       allow read: if isNonAnonymousOwner(userID);
@@ -1294,13 +1099,6 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if isNonAnonymousOwner(userID);
     }
-
-    // ===============================================================
-    // 13. Music Drop Relay (Account-to-Account Delivery over the Internet)
-    // ===============================================================
-    // Envelopes are written by the sender and read by the recipient in Firestore, so Music Drop
-    // works regardless of whether the two devices are ever on the same network. Only the two
-    // participants may see a transfer, and only the recipient may accept or decline it.
 
     match /musicDropTransfers/{transferID} {
       allow read: if isNonAnonymous() &&
@@ -1326,37 +1124,14 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // ===============================================================
-    // 14. Connectivity Health Probe (Read-Only, No Enumeration)
-    // ===============================================================
-    // Backs the in-app "Check Firebase Connections" diagnostic. Any authenticated
-    // client may read these documents to prove Firestore access is working; nothing
-    // may be written from a client. The document does not need to exist.
-
     match /_health/{docId} {
       allow read: if isAuthenticated();
       allow write: if false;
     }
 
-    // ===============================================================
-    // 15. Diagnostics Write Probe (Owner-Only, Temporary Document)
-    // ===============================================================
-    // Backs the "Write Round-Trip" check in Settings → Debug → Firebase Debug. Each account may
-    // only touch its own marker document.
-
     match /_diagnostics/{uid} {
       allow read, create, update, delete: if isAuthenticated() && request.auth.uid == uid;
     }
-
-    // ===============================================================
-    // 15b. Shared Playlists (Owner-Managed, Link-Readable)
-    // ===============================================================
-    // A published playlist belongs to the listener who shared it. The owner creates,
-    // edits, changes visibility and issues or revokes share tokens. Anyone signed in may
-    // read a public or unlisted playlist (unlisted ids are unguessable and the app still
-    // requires a valid token), a friend may read a friends-only one, and a follower may
-    // always read what they follow. A non-owner can only add or remove their own id in
-    // followerIds - no other field is writable by them.
 
     match /sharedPlaylists/{playlistID} {
       allow get: if isNonAnonymous() && (
@@ -1367,7 +1142,6 @@ service cloud.firestore {
          areFriends(resource.data.ownerUserId, request.auth.uid))
       );
 
-      // Only the queries the app makes: playlists I own, and playlists I follow.
       allow list: if isNonAnonymous() && (
         resource.data.ownerUserId == request.auth.uid ||
         request.auth.uid in resource.data.followerIds ||
@@ -1398,7 +1172,6 @@ service cloud.firestore {
         resource.data.ownerUserId == request.auth.uid;
 
       match /shareTokens/{tokenID} {
-        // Anyone signed in may resolve a token they hold; only the owner may list them.
         allow get: if isNonAnonymous();
 
         allow create: if isNonAnonymous() &&
@@ -1415,19 +1188,6 @@ service cloud.firestore {
         allow delete: if false;
       }
     }
-
-    // ===============================================================
-    // 16. OpenTunes Account Data (Owner-Readable, Server-Authoritative)
-    // ===============================================================
-    // Permanent-account data, sync journals, devices, sessions and intelligence
-    // snapshots belong to exactly one account. The signed-in owner of that account
-    // may read their own subtree; nobody may read another account's, because
-    // ownership is proven by the backend-written firebaseUIDs mapping rather than
-    // by an identifier the client supplies. Writes stay with the trusted Vercel API
-    // through the Admin SDK, which owns sync sequence numbers, sessions and device
-    // revocation — so a revoked device can never restore its own access by writing
-    // here. The one client-managed field is a device's display name, which the owner
-    // may rename for any device on their account.
 
     match /accounts/{accountID}/{document=**} {
       allow read: if isAccountOwner(accountID);
@@ -1448,19 +1208,13 @@ service cloud.firestore {
       allow create, delete: if false;
     }
 
-    // Auth0 subject -> permanent account mapping. Server-only.
     match /auth0Subjects/{subject} {
       allow read, write: if false;
     }
 
-    // Firebase UID -> permanent account mapping. Server-only.
     match /firebaseUIDs/{uid} {
       allow read, write: if false;
     }
-
-    // ===============================================================
-    // 17. Default Deny Catch-All
-    // ===============================================================
 
     match /{document=**} {
       allow read, write: if false;

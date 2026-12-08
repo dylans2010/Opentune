@@ -5,9 +5,6 @@ import Foundation
 import AEFoundation
 
 final class AECodecServiceTests: XCTestCase {
-
-    // MARK: Fixtures
-
     private func makeTemporaryDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("AECodecTests-\(UUID().uuidString)", isDirectory: true)
@@ -52,8 +49,6 @@ final class AECodecServiceTests: XCTestCase {
         return AEIntegerPCM(format: format, channels: planes)
     }
 
-    // MARK: Native codec
-
     func testAELCRoundTripIsBitExactAcrossWidths() throws {
         for bitDepth in [16, 24, 32] {
             let pcm = makePCM(frames: 2_048, bitDepth: bitDepth, seed: UInt64(bitDepth))
@@ -94,8 +89,6 @@ final class AECodecServiceTests: XCTestCase {
         XCTAssertEqual(planes, pcm.channels)
     }
 
-    // MARK: WAV
-
     func testWAVRoundTrip16And24Bit() throws {
         for bitDepth in [16, 24] {
             let pcm = makePCM(frames: 777, bitDepth: bitDepth, seed: UInt64(bitDepth + 7))
@@ -128,8 +121,6 @@ final class AECodecServiceTests: XCTestCase {
         XCTAssertTrue(decoded.pcm.isBitIdentical(to: pcm))
     }
 
-    // MARK: AIFF
-
     func testAIFFRoundTrip24Bit() throws {
         let pcm = makePCM(frames: 641, bitDepth: 24, seed: 99)
         let audio = AEDecodedAudio(
@@ -144,8 +135,6 @@ final class AECodecServiceTests: XCTestCase {
         XCTAssertEqual(decoded.pcm.format.sampleRate, 44_100, accuracy: 0.5)
         XCTAssertEqual(decoded.metadata["artist"], "Test Artist")
     }
-
-    // MARK: CAF
 
     func testCAFRoundTrip16And24Bit() throws {
         for bitDepth in [16, 24] {
@@ -162,8 +151,6 @@ final class AECodecServiceTests: XCTestCase {
             XCTAssertEqual(decoded.metadata["album"], "CAF Album")
         }
     }
-
-    // MARK: Conversion pipeline
 
     func testConvertToContainerIsVerifiedBitExact() async throws {
         let directory = try makeTemporaryDirectory()
@@ -341,8 +328,6 @@ final class AECodecServiceTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
     }
 
-    // MARK: Integrity
-
     func testPCMDiffDetectsSingleAlteredSample() {
         let pcm = makePCM(frames: 64)
         var altered = pcm.channels
@@ -410,8 +395,6 @@ final class AECodecServiceTests: XCTestCase {
         XCTAssertEqual(verification.decodedFrameCount, pcm.frameCount)
         XCTAssertFalse(verification.isEverLossy)
     }
-
-    // MARK: Detection and honest limits
 
     func testDetectionUsesMagicBytes() throws {
         XCTAssertEqual(CompatibilityCodecRegistry.detect(data: Data("RIFFxxxxWAVEfmt ".utf8)), .wave)

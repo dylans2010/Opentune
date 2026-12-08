@@ -1,11 +1,5 @@
 import Foundation
 
-/// User-selectable output level for the playback engine.
-///
-/// The level is applied as a linear gain stage inside `EffectsKernel` (and the
-/// `EngineEffectsChain` fallback) and is followed by the peak limiter, so a boost
-/// raises perceived loudness without clipping the waveform. `.low` is the neutral
-/// setting and applies no gain. `.ultraLoud` sits at the engine's maximum gain stage.
 public enum AudioLevel: String, CaseIterable, Codable, Sendable, Identifiable {
     case low
     case medium
@@ -25,7 +19,6 @@ public enum AudioLevel: String, CaseIterable, Codable, Sendable, Identifiable {
         }
     }
 
-    /// Gain added before the limiter, in decibels.
     public var gainDb: Float {
         switch self {
         case .low: return 0
@@ -35,8 +28,9 @@ public enum AudioLevel: String, CaseIterable, Codable, Sendable, Identifiable {
         }
     }
 
-    /// `true` when the level needs the peak limiter to stay below full scale.
     public var usesLimiter: Bool { gainDb > 0 }
+
+    public var maximizerDrive: Float { self == .ultraLoud ? 1 : 0 }
 
     public var summary: String {
         switch self {
@@ -47,7 +41,7 @@ public enum AudioLevel: String, CaseIterable, Codable, Sendable, Identifiable {
         case .max:
             return String(localized: "Noticeably louder.")
         case .ultraLoud:
-            return String(localized: "Loudest setting.")
+            return String(localized: "Loudest setting. A multiband maximizer raises every part of the song together and a look-ahead limiter keeps transients clean, tuned for headphones.")
         }
     }
 
@@ -57,5 +51,19 @@ public enum AudioLevel: String, CaseIterable, Codable, Sendable, Identifiable {
             return .low
         }
         return level
+    }
+}
+
+public enum AudioOutputVoicing: Int, Sendable, CaseIterable {
+    case generic = 0
+    case headphones = 1
+    case builtInSpeaker = 2
+
+    public var title: String {
+        switch self {
+        case .generic: return String(localized: "Output")
+        case .headphones: return String(localized: "Headphones")
+        case .builtInSpeaker: return String(localized: "Speaker")
+        }
     }
 }

@@ -1,7 +1,5 @@
 import Foundation
 
-/// The likely musical intent of a listening session. These are internal
-/// recommendation concepts, not statements about the user's emotions.
 public enum ListeningIntent: String, Codable, Hashable, Sendable, CaseIterable {
     case familiar
     case discovery
@@ -16,7 +14,6 @@ public enum ListeningIntent: String, Codable, Hashable, Sendable, CaseIterable {
     case directed
 }
 
-/// An intent estimate with the evidence that produced it.
 public struct ListeningIntentEstimate: Hashable, Sendable {
     public var intent: ListeningIntent
     public var confidence: Double
@@ -29,9 +26,6 @@ public struct ListeningIntentEstimate: Hashable, Sendable {
     }
 }
 
-/// Infers intent from session behaviour alone. An explicit instruction
-/// always wins over an inference; with too little evidence it reports
-/// `.familiar` at low confidence rather than guessing.
 public enum ListeningIntentEngine {
     public static func infer(
         events: [ListeningEvent],
@@ -69,10 +63,6 @@ public enum ListeningIntentEngine {
 
         for event in tracks {
             let id = event.item.id
-            // A repeat is a *replay*: observed more than once. Mere
-            // membership in the recent list is exposure, not repetition,
-            // and counting it as a repeat made every fresh session look
-            // like a repeated favourite and buried the discovery signal.
             if profile.playCounts[id, default: 0] > 1 { known += 1 }
             if event.kind == .playbackCompleted { completed += 1 }
             if event.kind == .skipped && event.origin == .user { skipped += 1 }
@@ -123,8 +113,6 @@ public enum ListeningIntentEngine {
         ListeningIntentEstimate(intent: intent, confidence: confidence, evidence: evidence)
     }
 
-    /// The objective the intent implies, if any. Used by consumers that
-    /// must adapt (a session that turns into discovery).
     public static func objective(for intent: ListeningIntent) -> RecommendationObjective? {
         switch intent {
         case .discovery: return .discovery

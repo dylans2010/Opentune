@@ -4,9 +4,6 @@ import Foundation
 @preconcurrency import GroupActivities
 #endif
 
-// MARK: - SharePlay Activity
-
-/// Native Apple SharePlay `GroupActivity` for synchronized OpenTune listening sessions.
 public struct OpenTuneListeningActivity: Codable, Sendable, Hashable {
     public static let activityIdentifier = "com.opentune.shareplay.listening"
 
@@ -44,9 +41,6 @@ extension OpenTuneListeningActivity: GroupActivity {
 }
 #endif
 
-// MARK: - SharePlay Sync Messages
-
-/// Synchronized playback and queue control messages exchanged over `GroupSessionMessenger`.
 public struct SharePlayMessage: Codable, Sendable, Hashable {
     public static let currentSchemaVersion = 1
 
@@ -91,7 +85,6 @@ public struct SharePlayMessage: Codable, Sendable, Hashable {
     }
 }
 
-/// Platform-neutral outcome of attempting to activate a SharePlay activity.
 public enum SharePlayActivationOutcome: Sendable, Equatable {
     case activated
     case activationDisabled
@@ -99,22 +92,15 @@ public enum SharePlayActivationOutcome: Sendable, Equatable {
     case unsupported
 }
 
-// MARK: - SharePlay Service
-
-/// Coordinates Apple `GroupActivities` / SharePlay listening sessions, synchronized playback
-/// commands via `GroupSessionMessenger`, and playback authority handoff with `SharedPlaylistService`.
 @MainActor
 public final class SharePlayService: ObservableObject {
     @Published public private(set) var sessionState: SharePlaySessionState = SharePlaySessionState()
     @Published public private(set) var isSharePlayActive: Bool = false
     @Published public private(set) var activeParticipantIds: [String] = []
     @Published public private(set) var activeActivity: OpenTuneListeningActivity?
-    /// True on the device that activated the activity (the session's host).
     @Published public private(set) var isSessionInitiator: Bool = false
     @Published public private(set) var lastError: SocialError?
 
-    /// Invoked whenever SharePlay gains (`true`) or releases (`false`) playback authority
-    /// so `SharedPlaylistService` yields control and avoids conflicting playback controllers.
     public var onSharePlayAuthorityChanged: (@MainActor (Bool) -> Void)?
 
     private var playbackBridge: (any SocialPlaybackBridge)?
@@ -148,12 +134,10 @@ public final class SharePlayService: ObservableObject {
         )
     }
 
-    /// Updates the host playback bridge if initialized lazily.
     public func updatePlaybackBridge(_ bridge: (any SocialPlaybackBridge)?) {
         self.playbackBridge = bridge
     }
 
-    /// Async stream emitting `isSharePlayActive` immediately and on every authority transition.
     public func authorityStream() -> AsyncStream<Bool> {
         let id = UUID()
         let current = isSharePlayActive
@@ -168,9 +152,6 @@ public final class SharePlayService: ObservableObject {
         }
     }
 
-    // MARK: - Session Discovery & Lifecycle
-
-    /// Begins listening for incoming `OpenTuneListeningActivity` SharePlay sessions.
     public func startObservingSessions() {
         #if canImport(GroupActivities)
         guard sessionObserverTask == nil else { return }
@@ -185,13 +166,11 @@ public final class SharePlayService: ObservableObject {
         #endif
     }
 
-    /// Stops listening for new SharePlay sessions without terminating an active session.
     public func stopObservingSessions() {
         sessionObserverTask?.cancel()
         sessionObserverTask = nil
     }
 
-    /// Prepares and activates a SharePlay listening activity.
     public func activate(activity: OpenTuneListeningActivity) async throws -> SharePlayActivationOutcome {
         #if canImport(GroupActivities)
         let result = await activity.prepareForActivation()
@@ -225,7 +204,6 @@ public final class SharePlayService: ObservableObject {
         #endif
     }
 
-    /// Joins the currently discovered SharePlay session if waiting.
     public func joinCurrentSession() {
         #if canImport(GroupActivities)
         guard let session = groupSession else { return }
@@ -233,7 +211,6 @@ public final class SharePlayService: ObservableObject {
         #endif
     }
 
-    /// Leaves the active SharePlay session locally while allowing other participants to continue.
     public func leaveSession() {
         #if canImport(GroupActivities)
         groupSession?.leave()
@@ -241,7 +218,6 @@ public final class SharePlayService: ObservableObject {
         #endif
     }
 
-    /// Ends the active SharePlay session for all participants.
     public func endSession() {
         #if canImport(GroupActivities)
         groupSession?.end()
@@ -249,9 +225,6 @@ public final class SharePlayService: ObservableObject {
         #endif
     }
 
-    // MARK: - Playback Coordination
-
-    /// Plays a track locally (via `SocialPlaybackBridge`) and broadcasts the play command over SharePlay.
     public func broadcastPlay(
         track: SocialTrackRef,
         positionSeconds: Double = 0,
@@ -263,7 +236,6 @@ public final class SharePlayService: ObservableObject {
         try await sendAction(.play(track: track, positionSeconds: positionSeconds, playbackRate: playbackRate))
     }
 
-    /// Pauses playback locally and broadcasts the pause command over SharePlay.
     public func broadcastPause() async throws {
         let pos = await playbackBridge?.positionSeconds ?? 0
         if let playbackBridge, !isApplyingRemoteCommand {
@@ -272,7 +244,6 @@ public final class SharePlayService: ObservableObject {
         try await sendAction(.pause(positionSeconds: pos))
     }
 
-    /// Resumes playback locally and broadcasts the resume command over SharePlay.
     public func broadcastResume() async throws {
         let pos = await playbackBridge?.positionSeconds ?? 0
         let rate = await playbackBridge?.playbackRate ?? 1.0
@@ -282,7 +253,6 @@ public final class SharePlayService: ObservableObject {
         try await sendAction(.resume(positionSeconds: pos, playbackRate: rate))
     }
 
-    /// Seeks playback locally and broadcasts the seek position over SharePlay.
     public func broadcastSeek(to positionSeconds: Double) async throws {
         if let playbackBridge, !isApplyingRemoteCommand {
             await playbackBridge.seek(to: positionSeconds)
@@ -290,7 +260,6 @@ public final class SharePlayService: ObservableObject {
         try await sendAction(.seek(positionSeconds: positionSeconds))
     }
 
-    /// Replaces the playback queue locally and broadcasts the queue update over SharePlay.
     public func broadcastReplaceQueue(_ tracks: [SocialTrackRef], startIndex: Int = 0) async throws {
         if let playbackBridge, !isApplyingRemoteCommand {
             try await playbackBridge.replaceQueue(tracks, startIndex: startIndex)
@@ -298,7 +267,6 @@ public final class SharePlayService: ObservableObject {
         try await sendAction(.replaceQueue(tracks: tracks, startIndex: startIndex))
     }
 
-    /// Appends tracks to the playback queue locally and broadcasts the update over SharePlay.
     public func broadcastAppendQueue(_ tracks: [SocialTrackRef]) async throws {
         if let playbackBridge, !isApplyingRemoteCommand {
             try await playbackBridge.appendToQueue(tracks)
@@ -306,17 +274,10 @@ public final class SharePlayService: ObservableObject {
         try await sendAction(.appendQueue(tracks: tracks))
     }
 
-    /// Requests a state snapshot from active SharePlay peers (e.g., immediately upon joining).
     public func requestSyncFromPeers() async throws {
         try await sendAction(.requestSync)
     }
 
-    /// Sends the playback state this device is already in — a track change or a
-    /// play/pause the user made here — to the rest of the group.
-    ///
-    /// Unlike ``broadcastPlay(track:positionSeconds:playbackRate:)`` and its
-    /// siblings this never re-commands the local player, so mirroring local
-    /// changes cannot restart the track the user is listening to.
     public func broadcastLocalState(
         track: SocialTrackRef?,
         isPlaying: Bool,
@@ -339,8 +300,6 @@ public final class SharePlayService: ObservableObject {
             try await sendAction(.pause(positionSeconds: positionSeconds))
         }
     }
-
-    // MARK: - Private Session Management
 
     #if canImport(GroupActivities)
     private func configureSession(_ session: GroupSession<OpenTuneListeningActivity>) {
@@ -416,8 +375,6 @@ public final class SharePlayService: ObservableObject {
                     try? await self.requestSyncFromPeers()
                     return
                 }
-                // The host opens the session with what it is really playing, so
-                // joiners never have to guess or adopt a peer's stale state.
                 let bridge = self.playbackBridge
                 let track = await bridge?.currentTrack
                 let isPlaying = await bridge?.isPlaying ?? false

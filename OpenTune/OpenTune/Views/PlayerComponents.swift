@@ -28,9 +28,6 @@ struct PlayerLikeButton: View {
     }
 }
 
-/// The single like control beside the title: one compact check, nothing else.
-/// A tap likes the song; once it is liked a second tap opens Add to Playlist
-/// instead of un-liking (removing a like stays in the player's options menu).
 struct PlayerCheckButton: View {
     @EnvironmentObject private var library: Library
     let song: Song
@@ -49,15 +46,16 @@ struct PlayerCheckButton: View {
         } label: {
             Image(systemName: "checkmark")
                 .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(isLiked ? .black : .white)
+                .foregroundStyle(isLiked ? Color.black.opacity(0.78) : .white)
                 .frame(width: 32, height: 32)
-                .background(isLiked ? Color(red: 30 / 255, green: 215 / 255, blue: 96 / 255) : Color.clear, in: Circle())
+                .background(isLiked ? AppTheme.accent : Color.clear, in: Circle())
                 .overlay {
                     if !isLiked {
                         Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 1)
                     }
                 }
                 .contentShape(Circle())
+                .animation(.snappy(duration: 0.22), value: isLiked)
         }
         .buttonStyle(PlayerPressButtonStyle())
         .accessibilityLabel(isLiked && onAddToPlaylist != nil ? "Add to Playlist" : (isLiked ? "Remove from Liked Songs" : "Like Song"))
@@ -141,7 +139,7 @@ struct PlayerSeekBar: View {
         let safeDuration = max(duration, 1)
         let fraction = min(max(activePosition / safeDuration, 0), 1)
         let isScrubbing = scrub != nil
-        let trackHeight: CGFloat = isScrubbing ? 9 : 7
+        let trackHeight: CGFloat = isScrubbing ? 10 : 8
 
         return VStack(spacing: 6) {
             GeometryReader { geo in
@@ -779,15 +777,18 @@ struct TrackDiagnosticsSheet: View {
 
 struct AirPlayButton: UIViewRepresentable {
     var activeTint: UIColor = AppTheme.currentPreset.uiColor
+    var glyphTint: UIColor = .label
 
     func makeUIView(context: Context) -> AVRoutePickerViewWrapper {
         let view = AVRoutePickerViewWrapper()
         view.setActiveTint(activeTint)
+        view.setGlyphTint(glyphTint)
         return view
     }
 
     func updateUIView(_ uiView: AVRoutePickerViewWrapper, context: Context) {
         uiView.setActiveTint(activeTint)
+        uiView.setGlyphTint(glyphTint)
     }
 }
 
@@ -805,6 +806,10 @@ final class AVRoutePickerViewWrapper: UIView {
 
     func setActiveTint(_ color: UIColor) {
         picker.activeTintColor = color
+    }
+
+    func setGlyphTint(_ color: UIColor) {
+        picker.tintColor = color
     }
 
     override func layoutSubviews() {

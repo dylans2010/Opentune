@@ -2,15 +2,9 @@ import Foundation
 import AEFoundation
 import AEFormat
 
-// MARK: - Object anchor
-
-/// What coordinate space an object's position is expressed in.
 public enum AEObjectAnchor: String, Codable, Sendable, CaseIterable, Hashable {
-    /// Fixed in the room; turns relative to the listener when the head rotates.
     case world
-    /// Fixed relative to the listener's body; does not turn with the head.
     case listener
-    /// Follows the head exactly (for UI cues and narration).
     case headLocked
 
     public var displayName: String {
@@ -22,25 +16,16 @@ public enum AEObjectAnchor: String, Codable, Sendable, CaseIterable, Hashable {
     }
 }
 
-// MARK: - Spatial object
-
-/// One audio object in a scene. Gain, distance and spread are all real parameters; nothing is
-/// inferred from a display name.
 public struct AESpatialObject: Codable, Sendable, Hashable, Identifiable {
     public var id: UInt16
     public var name: String
-    /// Stream that feeds this object; 0 means the object is part of the bed.
     public var streamID: UInt16
     public var position: AESphericalPosition
     public var gainDB: Double
-    /// 0° = point source, 360° = fully diffuse.
     public var spreadDegrees: Double
     public var anchor: AEObjectAnchor
-    /// 0 (background) … 255 (foreground). Used for object-count prioritisation.
     public var priority: UInt8
-    /// Whether the renderer may fold this object into the HOA bed when the budget is exceeded.
     public var isFoldable: Bool
-    /// True when the object was derived from analysis rather than authored by the artist.
     public var isEstimated: Bool
 
     public init(
@@ -85,7 +70,6 @@ public struct AESpatialObject: Codable, Sendable, Hashable, Identifiable {
         return self
     }
 
-    /// Direction after listener/head rotation. Head-locked objects never rotate.
     public func effectivePosition(yaw: Double, pitch: Double, roll: Double) -> AESphericalPosition {
         switch anchor {
         case .headLocked, .listener:
@@ -96,16 +80,11 @@ public struct AESpatialObject: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-// MARK: - Scene graph
-
-/// A complete 3D scene: bed objects, authored objects and their automation.
 public struct AESceneGraph: Codable, Sendable, Hashable {
     public var name: String
     public var objects: [AESpatialObject]
-    /// Automation tracks keyed by object id, encoded with AEFormat's OTML model.
     public var automation: [AEObjectAutomation]
     public var distanceModel: AEDistanceModel
-    /// HOA order used for the bed and for folded objects (1…3).
     public var bedOrder: Int
     public var isEstimated: Bool
 
@@ -169,14 +148,9 @@ public struct AESceneGraph: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Prioritisation and folding
-
-/// The result of fitting a scene into a discrete-object budget.
 public struct AESpatialRenderPlan: Sendable, Hashable {
     public var discreteObjects: [AESpatialObject]
     public var foldedObjects: [AESpatialObject]
-    /// Equal-power attenuation hint for folded objects (1/√n). The engine does not apply it
-    /// blindly: it measures the summed bed and normalises it to the replaced objects' energy.
     public var foldGain: Double
 
     public init(discreteObjects: [AESpatialObject], foldedObjects: [AESpatialObject], foldGain: Double) {
@@ -187,11 +161,6 @@ public struct AESpatialRenderPlan: Sendable, Hashable {
 }
 
 public enum AEObjectPrioritiser {
-    /// Selects the highest-priority objects that fit the budget. Objects that may not be folded
-    /// (for example authored dialnorm anchors) always remain discrete.
-    ///
-    /// Folding is energy preserving: folded object gains are scaled by 1/√n so the bed's summed
-    /// energy matches the sum of the individual objects, assuming decorrelated content.
     public static func plan(for scene: AESceneGraph, maximumDiscreteObjects: Int) -> AESpatialRenderPlan {
         let budget = max(0, maximumDiscreteObjects)
         let sorted = scene.objects.sorted { lhs, rhs in

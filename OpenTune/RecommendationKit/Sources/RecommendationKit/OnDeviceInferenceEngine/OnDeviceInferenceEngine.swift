@@ -1,9 +1,5 @@
 import Foundation
 
-/// Local inference over a trained model. It is a pure function of the
-/// feature vector and weights: no network, no external model service, and
-/// no hidden state. A missing trained model falls back to the documented
-/// objective defaults.
 public struct OnDeviceInferenceEngine: Sendable {
     public init() {}
 
@@ -28,10 +24,6 @@ public struct OnDeviceInferenceEngine: Sendable {
             }
     }
 
-    /// Confidence of a score: how much evidence the model has seen and
-    /// whether the input has a clear winner. The gate is the same
-    /// `usable()` gate that `score` applies, so a model that falls back
-    /// to the untrained defaults never reports non-zero confidence.
     public func confidence(
         for features: RecommendationFeatureVector,
         model: PersonalizationModel

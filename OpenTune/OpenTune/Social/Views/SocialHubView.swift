@@ -3,8 +3,6 @@ import OpenTuneCore
 import SwiftUI
 import UIKit
 
-// MARK: - Shared Social UI Helpers
-
 struct SocialErrorBanner: View {
     let message: String
     var onDismiss: () -> Void
@@ -77,8 +75,6 @@ struct SocialAvatarView: View {
         .accessibilityHidden(true)
     }
 }
-
-// MARK: - Social Hub
 
 struct SocialHubView: View {
     @EnvironmentObject private var socialCenter: SocialCenter

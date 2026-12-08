@@ -1,7 +1,5 @@
 import Foundation
 
-/// What the package knows about one artist for one user. Liking an
-/// artist is distinct from liking every track by that artist.
 public struct ArtistIntelligence: Hashable, Sendable {
     public var key: String
     public var displayName: String
@@ -53,8 +51,6 @@ public enum ArtistIntelligenceSystem {
         )
     }
 
-    /// The artists used as recommendation seeds, strongest first. At
-    /// most `limit`, deduplicated by key with a stable ordering.
     public static func seedArtists(
         profile: UserMusicProfile,
         now: Date = Date(),
@@ -75,7 +71,6 @@ public enum ArtistIntelligenceSystem {
             .map { $0 }
     }
 
-    /// Artists the user explores but has not settled on yet.
     public static func emergingArtists(
         profile: UserMusicProfile,
         now: Date = Date(),

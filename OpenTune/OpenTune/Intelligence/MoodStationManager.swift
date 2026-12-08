@@ -92,7 +92,6 @@ final class MoodStationManager: ObservableObject {
     private func persist() {
         let snapshot = library
         let previous = saveTask
-        // Chain writes so creating two stations quickly cannot persist an older library last.
         saveTask = Task {
             await previous?.value
             await Task.detached(priority: .utility) {

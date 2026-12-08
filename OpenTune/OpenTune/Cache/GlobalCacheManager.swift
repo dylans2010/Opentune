@@ -373,11 +373,6 @@ actor CacheWarmupCoordinator {
                         durationMs: song.durationMs
                     )
                 }
-                // Prepare a translation for the songs the user is about to
-                // hear, not just the raw lyrics: the current song jumps the
-                // queue, recent songs follow. The request no-ops when a valid
-                // cached translation already exists or the lyrics are already
-                // in the target language.
                 await LyricsTranslationManager.shared.requestTranslation(
                     for: song,
                     target: nil,
@@ -387,13 +382,6 @@ actor CacheWarmupCoordinator {
         }
     }
 
-    /// Library-wide translation preparation (spec Parts VI–VII §18–20).
-    /// Hands the prioritized inventory to `LyricsTranslationManager`, which
-    /// dedups by track, validates the cache, translates progressively (max 2
-    /// concurrent, playback first) and persists unfinished jobs for resume.
-    /// The inventory itself is cheap to build; the heavy work stays gated
-    /// inside the manager by `shouldAllowHeavyBackgroundAI()`, so calling
-    /// this while Low Power Mode is on only persists the work list for later.
     func scheduleTranslationPreparation(tiers: [(priority: LyricsTranslationPriority, songs: [Song])]) async {
         await LyricsTranslationManager.shared.prepareLibrary(tiers)
     }
@@ -401,8 +389,6 @@ actor CacheWarmupCoordinator {
     func cancel() {
         warmupTask?.cancel()
         warmupTask = nil
-        // Stop in-flight background translation work on memory pressure or
-        // warmup cancellation; the persistent backlog resumes it later.
         LyricsTranslationManager.shared.cancelAllTranslations()
     }
 }
@@ -520,13 +506,6 @@ final class GlobalCacheManager: ObservableObject {
         scheduleTranslationPreparation(library: library, player: player)
     }
 
-    /// Builds the prioritized translation-preparation inventory at startup:
-    /// currently playing, upcoming queue, frequently played, Liked, recently
-    /// played, downloaded, recently added, then the rest of the library.
-    /// Dedup by stable track identity happens inside the manager (highest
-    /// priority wins); the "rest" tier is bounded so a very large library
-    /// cannot queue unbounded work in one launch — the next launch picks up
-    /// whatever is still untranslated.
     static func translationTiers(
         library: Library,
         player: Player? = nil,

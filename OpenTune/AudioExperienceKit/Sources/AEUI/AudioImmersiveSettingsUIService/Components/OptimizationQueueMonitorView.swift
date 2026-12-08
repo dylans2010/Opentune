@@ -1,7 +1,6 @@
 import SwiftUI
 import AudioExperienceKit
 
-/// Live queue and verification state for background optimization.
 public struct OptimizationQueueMonitorView: View {
     private let state: AEOptimizationState
     private let summary: String

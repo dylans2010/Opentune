@@ -1,9 +1,6 @@
 import Foundation
 import AEFoundation
 
-// MARK: - GF(2^8)
-
-/// Arithmetic in GF(2^8) with the AES/Rijndael polynomial 0x11D and generator 2.
 struct AEGaloisField256: Sendable {
     private static let tables: ([UInt8], [UInt8]) = {
         var exp = [UInt8](repeating: 0, count: 512)
@@ -44,15 +41,10 @@ struct AEGaloisField256: Sendable {
     }
 }
 
-// MARK: - RSFE payload
-
-/// The payload of the `RSFE` chunk: parity shards protecting a contiguous byte range.
 public struct AERSFEProtectedRegion: Sendable, Hashable {
     public static let currentVersion: UInt8 = 1
 
-    /// Absolute byte offset in the container of the protected range.
     public var rangeStart: UInt64
-    /// Length of the protected range in bytes.
     public var rangeLength: UInt64
     public var shardSize: UInt32
     public var dataShardCount: UInt32
@@ -124,13 +116,6 @@ public struct AERSFEProtectedRegion: Sendable, Hashable {
     }
 }
 
-// MARK: - Codec
-
-/// Systematic Reed-Solomon erasure coding over GF(2^8).
-///
-/// Data shards are transmitted unchanged; parity shard `j` is the evaluation of the message
-/// polynomial at point `j + 1`. Because the data rows are the identity and the parity rows are
-/// distinct Vandermonde rows, any `k` of the `k + m` shards reconstruct the data.
 public enum AERSFECodec {
 
     public static func shardGeometry(
@@ -156,7 +141,6 @@ public enum AERSFECodec {
         return (shardSize, dataShards, parity)
     }
 
-    /// Protects `data` (which lives at absolute offset `rangeStart`) and returns the chunk payload.
     public static func protect(
         data: Data,
         parityShardCount: Int,
@@ -183,8 +167,6 @@ public enum AERSFECodec {
         )
     }
 
-    /// Reconstructs the protected range. Missing or corrupt shards are passed as `nil`.
-    /// Throws when more than `parityShardCount` shards are unavailable.
     public static func recover(
         shards: [Data?],
         region: AERSFEProtectedRegion
@@ -207,7 +189,6 @@ public enum AERSFECodec {
                 message: "Only \(available.count) of \(dataCount) required shards are available."
             )
         }
-        // Choose a solvable set of rows deterministically.
         for start in 0...(available.count - dataCount) {
             let selection = Array(available[start..<(start + dataCount)])
             guard let matrix = try? invertibleMatrix(rows: selection.map(\.row), dataCount: dataCount) else {
@@ -238,8 +219,6 @@ public enum AERSFECodec {
         }
         throw AEError(code: .integrityFailure, message: "The available shard set is singular.")
     }
-
-    // MARK: Internals
 
     private static func split(_ data: Data, shardSize: Int, count: Int) -> [Data] {
         var shards: [Data] = []

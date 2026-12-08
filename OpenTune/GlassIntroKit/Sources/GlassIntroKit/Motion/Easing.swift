@@ -1,24 +1,14 @@
-//===--- Easing.swift - GlassIntroKit ---------------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import CoreGraphics
 
-/// The curves every picture moves on. Each takes progress, clamps it to
-/// 0...1, and returns eased progress.
 nonisolated enum Ease {
     static func clamp(_ value: Double) -> Double {
         min(max(value, 0), 1)
     }
 
-    /// Starts and ends at rest, with no jolt at either end.
     static func smoother(_ value: Double) -> Double {
         let t = clamp(value)
         return t * t * t * (t * (t * 6 - 15) + 10)
@@ -44,7 +34,6 @@ nonisolated enum Ease {
         return 1 - pow(1 - t, 5)
     }
 
-    /// An underdamped spring from 0 to 1, `time` seconds after release.
     static func spring(_ time: Double, period: Double, damping: Double) -> Double {
         guard time > 0 else {
             return 0

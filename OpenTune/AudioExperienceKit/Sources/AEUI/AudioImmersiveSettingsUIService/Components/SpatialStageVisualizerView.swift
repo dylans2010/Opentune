@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// One object on the spatial stage. Values come from the real scene; nothing is generated here.
 public struct AESpatialStageObject: Identifiable, Sendable, Hashable {
     public var id: String
     public var name: String
@@ -26,7 +25,6 @@ public struct AESpatialStageObject: Identifiable, Sendable, Hashable {
     }
 }
 
-/// A point on the normalized stage (0…1, origin top-left).
 public struct AEStagePoint: Sendable, Hashable {
     public var x: Double
     public var y: Double
@@ -38,7 +36,6 @@ public struct AEStagePoint: Sendable, Hashable {
 }
 
 public enum SpatialStageProjection {
-    /// Orthographic listener-relative projection: +azimuth to the right, elevation upward.
     public static func project(azimuthDegrees: Double, elevationDegrees: Double) -> AEStagePoint {
         let azimuth = azimuthDegrees * .pi / 180
         let elevation = min(max(elevationDegrees, -90), 90) * .pi / 180
@@ -48,7 +45,6 @@ public enum SpatialStageProjection {
     }
 }
 
-/// Interactive stage showing object and listener orientation.
 public struct SpatialStageVisualizerView: View {
     private let objects: [AESpatialStageObject]
     private let headYawDegrees: Double
@@ -73,7 +69,6 @@ public struct SpatialStageVisualizerView: View {
                 context.stroke(Path(ellipseIn: rect), with: .color(.secondary.opacity(0.15)), lineWidth: 1)
             }
 
-            // Listener.
             context.fill(
                 Path(ellipseIn: CGRect(x: centre.x - 5, y: centre.y - 5, width: 10, height: 10)),
                 with: .color(.accentColor)

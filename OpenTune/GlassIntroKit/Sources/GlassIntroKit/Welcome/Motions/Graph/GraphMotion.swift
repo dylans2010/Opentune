@@ -1,31 +1,14 @@
-//===--- GraphMotion.swift - GlassIntroKit ----------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// A wire shoots out of a glass point and three nodes grow.
-///
-/// After the live scene, the lens the scene opened through closes over it
-/// again, leaving the scene held still where the viewer left it, down to
-/// a glass point. After any other picture the glass drop shrinks to the
-/// point instead. Either way a wire shoots out of the point and the nodes
-/// grow out of beads along it.
 nonisolated struct GraphMotion: PageMotion {
     let context: IntroContext
     let reveal: GraphReveal
-    /// The scene's object, held where it was, when the scene is still seen
-    /// through the closing lens; nil when the graph grows from the seed.
     let heldPose: ScenePose?
     let heldLook: SceneLook
-    /// Where the object sits, as a fraction of the canvas.
     let cubeCenter: CGPoint
 
     static func continues(from handoff: IntroHandoff) -> Bool {
@@ -64,8 +47,6 @@ nonisolated struct GraphMotion: PageMotion {
         reveal.textTime
     }
 
-    /// The graph grows out of the seed itself when it comes from anything
-    /// but the scene.
     var absorbsSeed: Bool {
         true
     }

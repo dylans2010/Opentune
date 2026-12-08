@@ -1,13 +1,6 @@
 import Foundation
 import AEFoundation
 
-// MARK: - Sidecar manifest
-
-/// A compact JSON manifest (`.aesidecar`) used when a track must not be re-containerized.
-///
-/// The default policy for lossy downloads is a sidecar plus cached blobs, never a large `.ae`
-/// container. The manifest is additive: unknown fields survive decoding via `custom` and missing
-/// fields receive defaults.
 public struct AESidecarManifest: Codable, Sendable, Hashable {
     public static let currentSchemaVersion = 1
     public static let fileExtension = "aesidecar"
@@ -83,7 +76,6 @@ public struct AESidecarManifest: Codable, Sendable, Hashable {
         custom = try container.decodeIfPresent([String: String].self, forKey: .custom) ?? [:]
     }
 
-    /// The invalidation key that must be stored with every profile.
     public static func makeInvalidationKey(
         contentDigest: String,
         analysisVersion: String = AEVersionInfo.analysisVersion,

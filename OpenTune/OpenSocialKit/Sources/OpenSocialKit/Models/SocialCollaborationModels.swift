@@ -1,13 +1,11 @@
 import Foundation
 
-/// Role of a collaborator on a collaborative playlist.
 public enum CollaboratorRole: String, Codable, Sendable, Hashable {
     case owner
     case editor
     case viewer
 }
 
-/// Collaborator membership record on a playlist.
 public struct CollaboratorRecord: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -42,7 +40,6 @@ public struct CollaboratorRecord: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Track entry in a collaborative playlist using fractional indexing for conflict-free reordering.
 public struct CollaborativeTrackEntry: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -88,7 +85,6 @@ public struct CollaborativeTrackEntry: Codable, Sendable, Hashable, Identifiable
     }
 }
 
-/// Collaborative playlist document.
 public struct CollaborativePlaylist: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -154,7 +150,6 @@ public struct CollaborativePlaylist: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Immutable audit entry recording a change to a collaborative playlist.
 public struct PlaylistRevision: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -210,7 +205,6 @@ public struct PlaylistRevision: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Offline-queued mutation waiting to be replayed against a collaborative playlist.
 public struct PendingPlaylistOperation: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -275,14 +269,12 @@ public struct PendingPlaylistOperation: Codable, Sendable, Hashable, Identifiabl
     }
 }
 
-/// Role inside a persistent music room.
 public enum MusicRoomRole: String, Codable, Sendable, Hashable {
     case owner
     case moderator
     case member
 }
 
-/// Member record for a persistent music room.
 public struct MusicRoomMember: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -313,7 +305,6 @@ public struct MusicRoomMember: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Pinned highlight inside a music room (track, playlist, or announcement).
 public struct PinnedRoomItem: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -369,7 +360,6 @@ public struct PinnedRoomItem: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Persistent social music space combining chat, playlists, and live sessions.
 public struct MusicRoom: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 

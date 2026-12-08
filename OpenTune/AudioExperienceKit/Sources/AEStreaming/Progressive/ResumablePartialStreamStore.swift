@@ -1,10 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// A content-addressed partial download store with atomic chunk writes and resume support.
-///
-/// The partial file is the source of truth for the resume offset: a crash can lose at most the
-/// in-flight chunk, and the next attempt continues at the exact byte that was last durably written.
 public actor AEResumablePartialStreamStore {
     public let identifier: String
     public let partialURL: URL
@@ -38,15 +34,12 @@ public actor AEResumablePartialStreamStore {
         writtenBytes = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
     }
 
-    /// Durable bytes already present.
     public func resumeOffset() -> Int64 { writtenBytes }
 
-    /// Appends bytes at the current end. Rejects a gap rather than fabricating data.
     public func append(_ data: Data) throws(AEError) {
         try append(data, at: writtenBytes)
     }
 
-    /// Writes bytes at a specific offset. Re-writing an existing byte range replaces it (safe retry).
     public func append(_ data: Data, at offset: Int64) throws(AEError) {
         guard !closed else { throw AEError(code: .invalidState, message: "The partial store is closed.") }
         guard offset >= 0, offset <= writtenBytes else {
@@ -66,7 +59,6 @@ public actor AEResumablePartialStreamStore {
         writtenBytes = max(writtenBytes, offset + Int64(data.count))
     }
 
-    /// Closes the partial file and atomically promotes it to its final name.
     @discardableResult
     public func finish(expectedLength: Int64? = nil) throws(AEError) -> URL {
         guard !closed else { throw AEError(code: .invalidState, message: "The partial store is closed.") }
@@ -92,7 +84,6 @@ public actor AEResumablePartialStreamStore {
         return finalURL
     }
 
-    /// Deletes partial state. Never touches finalized files.
     public func discard() {
         try? handle?.close()
         handle = nil
@@ -110,8 +101,6 @@ public actor AEResumablePartialStreamStore {
             throw .io("Unable to open the partial stream file.", url: partialURL)
         }
     }
-
-    // MARK: Naming
 
     static func sanitizeIdentifier(_ identifier: String) -> String {
         let digest = AESHA256.hexDigest(identifier)

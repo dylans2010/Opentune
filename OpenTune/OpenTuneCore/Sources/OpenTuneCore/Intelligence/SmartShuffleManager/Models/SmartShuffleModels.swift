@@ -1,10 +1,5 @@
 import Foundation
 
-// MARK: - Origin
-
-/// Where a candidate came from. Smart Shuffle keeps context songs, library
-/// songs and external recommendations apart so a playlist shuffle never
-/// silently adds music the user did not put there.
 public enum SmartShuffleOrigin: String, Codable, Hashable, Sendable {
     case context
     case library
@@ -14,11 +9,6 @@ public enum SmartShuffleOrigin: String, Codable, Hashable, Sendable {
     public var isExternal: Bool { self == .recommendation }
 }
 
-// MARK: - Audio
-
-/// The audio characteristics Smart Shuffle may use. Every field is optional:
-/// a recording that has never been analysed contributes no audio terms instead
-/// of a guessed BPM or energy value.
 public struct SmartShuffleAudio: Codable, Hashable, Sendable {
     public var bpm: Double?
     public var energy: Double?
@@ -43,7 +33,6 @@ public struct SmartShuffleAudio: Codable, Hashable, Sendable {
         self.duration = duration
     }
 
-    /// Copies only measured values from a real analysis result.
     public init(_ analysis: TrackAudioAnalysis) {
         self.init(
             bpm: analysis.tempoBPM,
@@ -59,10 +48,6 @@ public struct SmartShuffleAudio: Codable, Hashable, Sendable {
     public var hasTempo: Bool { (bpm ?? 0) > 0 }
 }
 
-// MARK: - Signals
-
-/// Real per-candidate signals. A `nil` optional means "unknown"; no component
-/// substitutes a fabricated value for it.
 public struct SmartShuffleSignals: Codable, Hashable, Sendable {
     public var memoryPreference: Double?
     public var recommendationScore: Double?
@@ -147,8 +132,6 @@ public struct SmartShuffleSignals: Codable, Hashable, Sendable {
         )
     }
 
-    /// Real listening history volume, used to judge how much a personalization
-    /// score can be trusted.
     public var historyCount: Int { plays + skips }
 
     public var familiarity: Double {
@@ -225,8 +208,6 @@ public struct SmartShuffleSignals: Codable, Hashable, Sendable {
     }
 }
 
-// MARK: - Candidate
-
 public struct SmartShuffleCandidate: Identifiable, Hashable, Sendable {
     public var song: Song
     public var origin: SmartShuffleOrigin
@@ -240,8 +221,6 @@ public struct SmartShuffleCandidate: Identifiable, Hashable, Sendable {
         self.signals = signals
     }
 }
-
-// MARK: - Context
 
 public enum SmartShufflePlaybackSource: String, Codable, Hashable, Sendable {
     case library
@@ -266,8 +245,6 @@ public struct SmartShuffleContext: Codable, Hashable, Sendable {
     public var isOffline: Bool
     public var contextArtistKeys: Set<String>
     public var contextGenreKeys: Set<String>
-    /// Every song of the list the user actually chose to shuffle. Used by the
-    /// playlist-only rule and to tell original entries from recommendations.
     public var contextVideoIds: Set<String>
     public var downloadedIds: Set<String>
     public var unavailableIds: Set<String>
@@ -301,10 +278,6 @@ public struct SmartShuffleContext: Codable, Hashable, Sendable {
     }
 }
 
-// MARK: - Session
-
-/// One Smart Shuffle listening session. Everything here is derived from real
-/// playback events; nothing is pre-seeded with a fictional profile.
 public struct SmartShuffleSession: Codable, Equatable, Sendable {
     public static let maxRememberedSongs = 200
 
@@ -401,9 +374,6 @@ public struct SmartShuffleSession: Codable, Equatable, Sendable {
         self = SmartShuffleSession(startedAt: date, lastActivityAt: date)
     }
 
-    /// Ends the session, keeping nothing that describes the listener beyond
-    /// this sitting. Account-level learning lives in Music Memory and
-    /// RecommendationKit, not here.
     public mutating func end() {
         self = .idle
     }
@@ -436,9 +406,6 @@ public struct SmartShuffleSession: Codable, Equatable, Sendable {
         }
     }
 
-    /// The session adapts slowly: one skip never flips the listener's taste,
-    /// but a run of skips should make the next picks safer while a run of
-    /// completions can open the session up.
     public mutating func recordSkip(early: Bool, adaptation: Double) {
         skipCount += 1
         familiarityBias = min(0.25, familiarityBias + (early ? 0.06 : 0.03) * adaptation)
@@ -463,8 +430,6 @@ public struct SmartShuffleSession: Codable, Equatable, Sendable {
     }
 }
 
-// MARK: - Request
-
 public struct SmartShuffleRequest: Sendable {
     public var current: Song?
     public var candidates: [SmartShuffleCandidate]
@@ -475,8 +440,6 @@ public struct SmartShuffleRequest: Sendable {
     public var now: Date
     public var seed: UInt64
     public var alreadyQueued: Set<String>
-    /// Time-of-day affinity computed by the caller from the real Music Memory
-    /// snapshot. `nil` means "no history to judge", which scores neutral.
     public var contextTimeAffinity: Double?
     public var discoveryRate: Double?
 
@@ -506,8 +469,6 @@ public struct SmartShuffleRequest: Sendable {
         self.discoveryRate = discoveryRate
     }
 }
-
-// MARK: - Score
 
 public struct SmartShuffleScoreBreakdown: Hashable, Sendable {
     public var personalization: Double

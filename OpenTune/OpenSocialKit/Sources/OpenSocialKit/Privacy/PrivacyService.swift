@@ -2,9 +2,6 @@ import Combine
 import Foundation
 @preconcurrency import FirebaseFirestore
 
-/// Full private privacy configuration stored at `users/{uid}/private/settings`.
-/// Extends `SocialPrivacySettings` with private-only controls (`allowListenAlong`,
-/// `invisibleMode`, `readReceiptsEnabled`).
 public struct SocialPrivatePrivacySettings: Codable, Sendable, Hashable {
     public static let currentSchemaVersion = 1
 
@@ -52,7 +49,6 @@ public struct SocialPrivatePrivacySettings: Codable, Sendable, Hashable {
         self.schemaVersion = schemaVersion
     }
 
-    /// Projects the public-readable subset mirrored onto `users/{uid}.privacy`.
     public var publicSummary: SocialPrivacySettings {
         SocialPrivacySettings(
             profileVisibility: profileVisibility,
@@ -84,8 +80,6 @@ public struct SocialPrivatePrivacySettings: Codable, Sendable, Hashable {
     }
 }
 
-/// Manages `users/{uid}/private/settings`, mirrors public visibility flags to `users/{uid}`,
-/// and provides deterministic access-evaluation helpers.
 @MainActor
 public final class PrivacyService: ObservableObject {
     @Published public private(set) var settings: SocialPrivatePrivacySettings = SocialPrivatePrivacySettings()
@@ -113,9 +107,6 @@ public final class PrivacyService: ObservableObject {
         self.diagnostics = diagnostics
     }
 
-    // MARK: - Fetch & Observe
-
-    /// Fetches `users/{uid}/private/settings` for the signed-in user, falling back to cache when offline.
     @discardableResult
     public func fetchSettings() async throws -> SocialPrivatePrivacySettings {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: true)
@@ -147,7 +138,6 @@ public final class PrivacyService: ObservableObject {
         }
     }
 
-    /// Starts observing `users/{uid}/private/settings` under `ListenerRegistry`.
     public func observeSettings() async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: true)
         let firestore = try bootstrap.firestore()
@@ -179,15 +169,10 @@ public final class PrivacyService: ObservableObject {
         await listenerRegistry.registerFirestoreListener(scope: Self.listenerScope, registration: registration)
     }
 
-    /// Stops observing privacy settings.
     public func stopObserving() async {
         await listenerRegistry.removeScope(Self.listenerScope)
     }
 
-    // MARK: - Update
-
-    /// Persists updated privacy settings to `users/{uid}/private/settings` and mirrors
-    /// the public subset onto `users/{uid}.privacy` atomically.
     @discardableResult
     public func updateSettings(_ newSettings: SocialPrivatePrivacySettings) async throws -> SocialPrivatePrivacySettings {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
@@ -225,7 +210,6 @@ public final class PrivacyService: ObservableObject {
         }
     }
 
-    /// Mutates a subset of privacy fields and commits the updated document.
     @discardableResult
     public func modifySettings(_ mutate: (inout SocialPrivatePrivacySettings) -> Void) async throws -> SocialPrivatePrivacySettings {
         var copy = settings
@@ -233,9 +217,6 @@ public final class PrivacyService: ObservableObject {
         return try await updateSettings(copy)
     }
 
-    // MARK: - Access Evaluation Helpers
-
-    /// Evaluates whether a `VisibilityScope` permits `viewerId` to access `ownerId`'s resource.
     public nonisolated static func isAllowed(
         scope: VisibilityScope,
         viewerId: String?,
@@ -343,8 +324,6 @@ public final class PrivacyService: ObservableObject {
             isBlocked: isBlocked
         )
     }
-
-    // MARK: - Private
 
     private func privateSettingsDocument(in firestore: Firestore, uid: String) -> DocumentReference {
         firestore

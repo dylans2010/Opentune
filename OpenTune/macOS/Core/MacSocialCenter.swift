@@ -6,8 +6,6 @@ import OpenSocialKit
 import OpenTuneCore
 import RecommendationKit
 
-// MARK: - Song <-> SocialTrackRef Conversion
-
 extension Song {
     var asSocialTrackRef: SocialTrackRef {
         let durationSeconds: Double? = durationMs > 0 ? Double(durationMs) / 1000.0 : nil
@@ -40,8 +38,6 @@ extension SocialTrackRef {
         )
     }
 }
-
-// MARK: - Social Section Enum
 
 enum MacSocialSection: String, CaseIterable, Hashable, Identifiable, Sendable {
     case hub = "Social Hub"
@@ -88,8 +84,6 @@ enum MacSocialSection: String, CaseIterable, Hashable, Identifiable, Sendable {
         }
     }
 }
-
-// MARK: - Concrete macOS Bridges
 
 final class MacSocialPlaybackBridge: SocialPlaybackBridge, @unchecked Sendable {
     private let player: MacPlayer
@@ -443,7 +437,6 @@ final class MacSocialRecommendationBridge: SocialRecommendationBridge, @unchecke
         var candidates: [SocialRecommendedTrack] = []
         var seenIds = excludedTrackIds
 
-        // 1. Familiar overlap & participant recent tracks
         if familiarityBalance > 0.15 {
             var trackContributors: [String: Set<String>] = [:]
             var trackById: [String: SocialTrackRef] = [:]
@@ -476,7 +469,6 @@ final class MacSocialRecommendationBridge: SocialRecommendationBridge, @unchecke
             }
         }
 
-        // 2. Discovery via real catalog queries seeded by shared/top artists & genres
         if candidates.count < boundedLimit {
             let seedQueries = buildSeedQueries(from: participants, discoveryIntensity: discoveryIntensity)
             for (query, contributorIds, isDiscoveryQuery) in seedQueries {
@@ -499,7 +491,6 @@ final class MacSocialRecommendationBridge: SocialRecommendationBridge, @unchecke
             }
         }
 
-        // 3. Fallback to real local library recommendations if catalog returned few results
         if candidates.count < boundedLimit {
             let localRecs: [Song] = await MainActor.run {
                 library.recommendedSongs + library.liked
@@ -595,8 +586,6 @@ final class MacSocialRecommendationBridge: SocialRecommendationBridge, @unchecke
         return queries
     }
 }
-
-// MARK: - MacSocialCenter
 
 @MainActor
 final class MacSocialCenter: ObservableObject {
@@ -700,8 +689,6 @@ final class MacSocialCenter: ObservableObject {
         }
     }
 
-    // MARK: - Computed Helpers
-
     var currentUser: SocialAuthUser? {
         authState.currentUser
     }
@@ -728,11 +715,6 @@ final class MacSocialCenter: ObservableObject {
             + incomingListenAlongRequests.count
     }
 
-    // MARK: - Lifecycle
-
-    /// Configures Firebase, starts the ecosystem, and wires observers.
-    /// `async` on purpose: callers must finish this before using the Auth0 token bridge or any
-    /// Firestore/realtime service, otherwise those calls hit an unconfigured Firebase app.
     func start() async {
         guard !hasStarted else { return }
         hasStarted = true
@@ -750,8 +732,6 @@ final class MacSocialCenter: ObservableObject {
                 username: ecosystem.profileService.currentProfile?.username
             )
         )
-        // Music Drop is delivered through Firestore, so the inbox listens whenever an account is
-        // available rather than only while the Music Drop window is open.
         ecosystem.musicDropService.startRelayInbox()
         ecosystem.sharePlayService.startObservingSessions()
         await ecosystem.listeningStatusService.attachToPlaybackBridge(playbackBridge)
@@ -763,12 +743,10 @@ final class MacSocialCenter: ObservableObject {
         }
     }
 
-    /// `true` once Firebase has been configured successfully for this launch.
     var isFirebaseConfigured: Bool {
         configurationState.isReady
     }
 
-    /// Human-readable, privacy-safe Firebase state for settings screens.
     var firebaseStatusSummary: String {
         switch configurationState {
         case .configured:
@@ -782,7 +760,6 @@ final class MacSocialCenter: ObservableObject {
         }
     }
 
-    /// Privacy-safe Auth0 configuration report for settings screens.
     var auth0Diagnostics: OpenAuthDiagnostics {
         OpenAuthConfiguration.diagnostics()
     }
@@ -802,11 +779,7 @@ final class MacSocialCenter: ObservableObject {
         }
     }
 
-    // MARK: - Deep Link Handling
-
     func handleOpenURL(_ url: URL) {
-        // Auth0 Universal Login returns through `ASWebAuthenticationSession`, which receives the
-        // callback itself. Swallow that callback here so nothing tries to interpret it as a deep link.
         if isAuth0CallbackURL(url) {
             return
         }
@@ -816,7 +789,6 @@ final class MacSocialCenter: ObservableObject {
             return
         }
 
-        // Handle opentune://shared-playlist/<id>?code=...
         if url.scheme?.lowercased() == "opentune",
            url.host?.lowercased() == "shared-playlist" {
             let sessionId = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -865,7 +837,6 @@ final class MacSocialCenter: ObservableObject {
         return pendingDeepLink
     }
 
-    /// `true` for the Auth0 Universal Login callback (`<scheme>://<tenant>/<platform>/<bundle id>/callback`).
     private func isAuth0CallbackURL(_ url: URL) -> Bool {
         let scheme = url.scheme?.lowercased() ?? ""
         guard !scheme.isEmpty else { return false }
@@ -874,8 +845,6 @@ final class MacSocialCenter: ObservableObject {
         return path.contains("/ios/") || path.contains("/macos/")
             || scheme == OpenAuthConfiguration.redirectScheme().lowercased()
     }
-
-    // MARK: - Tracking Lists
 
     func rememberCollaborativePlaylistId(_ id: String) {
         guard !id.isEmpty, !trackedCollaborativePlaylistIds.contains(id) else { return }
@@ -898,8 +867,6 @@ final class MacSocialCenter: ObservableObject {
         trackedMusicRoomIds.removeAll { $0 == id }
         UserDefaults.standard.set(trackedMusicRoomIds, forKey: Self.trackedRoomsKey)
     }
-
-    // MARK: - Listening Status Preferences
 
     func applyListeningStatusSettings() {
         Task { @MainActor [weak self] in
@@ -924,8 +891,6 @@ final class MacSocialCenter: ObservableObject {
         )
         try? await ecosystem.localStore.savePreferences(prefs, for: uid)
     }
-
-    // MARK: - Quick Actions (for Player / Playlist Context Menus)
 
     func quickStartSharedPlaylist(
         title: String,
@@ -1003,8 +968,6 @@ final class MacSocialCenter: ObservableObject {
             presentError(error)
         }
     }
-
-    // MARK: - Private Wiring
 
     private func bindEcosystem() {
         ecosystem.$configurationState
@@ -1206,8 +1169,6 @@ final class MacSocialCenter: ObservableObject {
         }
     }
 
-    /// Coordinates playback authority between Social sessions (Shared Playlists / SharePlay)
-    /// and `MacLocalSyncManager` so local device sync never competes with live group playback.
     private func coordinateLocalSyncAuthority() {
         if hasActiveSharedSession {
             if syncManager.isRunning {

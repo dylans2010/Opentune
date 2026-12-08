@@ -2,10 +2,6 @@ import Foundation
 import AEFoundation
 import AEOptimization
 
-/// Applies the deterministic quality-shedding ladder when the render callback is under pressure.
-///
-/// The shedder never disables audio. It steps through: 4x→2x oversampling and linear→minimum phase,
-/// lower HOA order / room off, stereo-immersive off, then a clean stereo passthrough.
 public actor GracefulQualityShedder {
     private var plan: AEDSPQualityPlan
     private var lastStepTime: Date = .distantPast
@@ -18,7 +14,6 @@ public actor GracefulQualityShedder {
 
     public var currentPlan: AEDSPQualityPlan { plan }
 
-    /// Evaluates telemetry and steps down at most once per interval. Returns the active plan.
     public func evaluate(_ telemetry: AERealtimeTelemetry) -> AEDSPQualityPlan {
         let pressure = AEResourcePressure.from(
             renderFraction95th: telemetry.peakFraction,
@@ -34,7 +29,6 @@ public actor GracefulQualityShedder {
         return plan
     }
 
-    /// Restores full quality when the pressure has cleared.
     public func considerRestoring(_ telemetry: AERealtimeTelemetry) {
         guard telemetry.peakFraction < 0.35, telemetry.underrunCount == 0 else { return }
         guard Date().timeIntervalSince(lastStepTime) >= max(10, minimumStepInterval) else { return }

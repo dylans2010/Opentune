@@ -1,23 +1,10 @@
-//===--- WelcomeContent+Layout.swift - GlassIntroKit ------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
 extension WelcomeContent {
-    /// Page `index`'s picture at rest, laid out by `context`, for a window
-    /// that has changed size.
-    ///
-    /// A picture that carried on from the one before is laid out carrying
-    /// on from that one, itself laid out again at rest, so the graph's own
-    /// nodes still fall, and the fallen nodes still become the icon.
     func restingMotion(
         for index: Int,
         carriesOn: Bool,

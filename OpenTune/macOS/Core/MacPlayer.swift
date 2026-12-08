@@ -8,10 +8,6 @@ private struct SendableImageBox: @unchecked Sendable {
     let image: NSImage
 }
 
-/// MediaPlayer invokes an artwork request handler on its own serial queue, never on
-/// the main actor. Build the handler in a *nonisolated* context so Swift 6 does not
-/// install a main-actor executor check on it; otherwise the first now-playing
-/// artwork request traps with EXC_BREAKPOINT (dispatch_assert_queue_fail).
 private nonisolated func makeNowPlayingArtwork(_ box: SendableImageBox) -> MPMediaItemArtwork {
     MPMediaItemArtwork(boundsSize: box.image.size) { @Sendable _ in box.image }
 }
@@ -47,17 +43,13 @@ final class MacPlayer: ObservableObject {
     private var currentStream: Innertube.Stream?
     private var didRetryStream = false
     private var pendingResumePosition: Double?
-    /// Lossless/Atmos/Spatial/Audio Level state for the current item.
     @Published private(set) var audioLevelIsProcessing = false
     private var currentAudioAsset: AVAsset?
     private var currentAudioTrack: AVAssetTrack?
     private var audioLevelTap: MacAudioLevelTap?
     private var audioLevelTask: Task<Void, Never>?
-    /// Progressive streams can contain trailing padding beyond the catalogue
-    /// length. Stop at the real track boundary instead of running into silence.
     private var didHandleCurrentEnd = false
 
-    // Listening session tracking
     private var activeSessionSong: Song?
     private var sessionStartedAt: Date?
     private var sessionStartPositionMs: Int64 = 0
@@ -90,8 +82,6 @@ final class MacPlayer: ObservableObject {
         audioLevelTask?.cancel()
     }
 
-    // MARK: - Playback Controls
-
     func play(_ song: Song, in queue: [Song]? = nil) {
         finishListening(reason: .replaced)
 
@@ -122,8 +112,6 @@ final class MacPlayer: ObservableObject {
         if isPlaying {
             pause()
         } else if error != nil || avPlayer.currentItem?.status == .failed {
-            // A failed or expired stream must be resolved again; resuming the same
-            // dead AVPlayerItem can never recover.
             retryCurrentStream()
         } else if avPlayer.currentItem == nil {
             loadCurrentSong(autoPlay: true, initialSong: song, resumeAt: position)
@@ -190,8 +178,6 @@ final class MacPlayer: ObservableObject {
         volume = clamped
         avPlayer.volume = clamped
     }
-
-    // MARK: - High-Fidelity Playback
 
     func setLosslessAudio(_ enabled: Bool) {
         settings.losslessAudio = enabled
@@ -294,8 +280,6 @@ final class MacPlayer: ObservableObject {
         updateNowPlaying()
     }
 
-    // MARK: - Queue Management
-
     func enqueueNext(_ song: Song) {
         let wasEmpty = queueState.isEmpty
         queueState.playNext(song)
@@ -336,7 +320,6 @@ final class MacPlayer: ObservableObject {
     func enqueue(_ song: Song) { enqueueLater(song) }
     func toggleShuffle() { cycleShuffle() }
 
-    /// Set by `MacSmartShuffleController` while Smart Shuffle is available.
     var smartShuffleOrder: (@MainActor (_ songs: [Song], _ current: Song?) -> [Song])?
 
     func selectShuffleMode(_ mode: ShuffleMode) {
@@ -417,8 +400,6 @@ final class MacPlayer: ObservableObject {
     func cycleShuffle() {
         queueState.toggleShuffle()
         isShuffled = queueState.isShuffled
-        // Enabling this switch selects standard shuffle. Turning it off must not
-        // silently clear a Smart Shuffle mode chosen elsewhere.
         if isShuffled { shuffleMode = .standard }
         syncQueuePublished()
     }
@@ -426,8 +407,6 @@ final class MacPlayer: ObservableObject {
     func cycleRepeat() {
         repeatMode = repeatMode.next
     }
-
-    // MARK: - Lyrics
 
     func fetchLyrics(for song: Song) {
         lyricsTask?.cancel()
@@ -451,8 +430,6 @@ final class MacPlayer: ObservableObject {
             self.lyrics = found?.applyingOffset(offsetMs)
         }
     }
-
-    // MARK: - Private Playback Engine
 
     private func syncQueuePublished() {
         let songs = queueState.songs
@@ -493,8 +470,6 @@ final class MacPlayer: ObservableObject {
 
         current = song
         error = nil
-        // A fresh track starts at zero unless the caller is recovering the same
-        // stream (expired URL, device change) and asks for the playhead back.
         position = resumeAt ?? 0
         pendingResumePosition = resumeAt
         didRetryStream = retryOfFailedStream
@@ -533,10 +508,6 @@ final class MacPlayer: ObservableObject {
                 guard !Task.isCancelled, self.current?.videoId == song.videoId else { return }
                 self.currentStream = resolvedStream
 
-                // VISIONOS/IOS clients hand back signed googlevideo URLs that expect the
-                // same User-Agent as the player request. Without it AVPlayer can receive
-                // a 403. The option key is the documented AVFoundation escape hatch for
-                // per-asset HTTP headers (there is no typed API for it).
                 let asset: AVURLAsset
                 if headers.isEmpty {
                     asset = AVURLAsset(url: playbackURL)
@@ -580,7 +551,6 @@ final class MacPlayer: ObservableObject {
         updateNowPlaying()
     }
 
-    /// User-initiated recovery. Re-resolves the stream instead of replaying a dead item.
     private func retryCurrentStream() {
         guard let song = current else { return }
         let resume = position
@@ -590,9 +560,6 @@ final class MacPlayer: ObservableObject {
         }
     }
 
-    /// One automatic recovery after an item fails (expired googlevideo URL, 403,
-    /// network change). The retry is capped so a permanently broken stream shows
-    /// its real error instead of looping.
     private func retryCurrentStreamAfterFailure() {
         guard !didRetryStream, currentStream != nil, let song = current else { return }
         let resume = position
@@ -645,10 +612,6 @@ final class MacPlayer: ObservableObject {
                         } else if abs(itemDuration - metadata) <= max(4, metadata * 0.15) {
                             self.duration = itemDuration
                         } else {
-                            // Progressive googlevideo URLs occasionally report a
-                            // duration roughly twice the real track (estimated from
-                            // a partial moov/bitrate). The catalogue duration is the
-                            // reliable one for the scrubber and seeking.
                             OpenTuneLog.playback.info("Ignoring implausible item duration for \(song.videoId, privacy: .public); keeping metadata duration")
                         }
                     }
@@ -754,8 +717,6 @@ final class MacPlayer: ObservableObject {
         }
     }
 
-    // MARK: - ListeningEventBus
-
     private func trackListening(_ song: Song, startPositionSeconds: Double, isOffline: Bool) {
         activeSessionSong = song
         sessionStartedAt = Date()
@@ -810,8 +771,6 @@ final class MacPlayer: ObservableObject {
         sessionAccumulatedMs = 0
         playSegmentStartedAt = nil
     }
-
-    // MARK: - macOS Media Keys & Now Playing
 
     private func setupRemoteCommands() {
         let center = MPRemoteCommandCenter.shared()

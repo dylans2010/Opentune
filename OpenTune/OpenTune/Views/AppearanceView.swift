@@ -32,6 +32,7 @@ enum SettingsDestination: Hashable {
     case openShareExport
     case openShareSync
     case openShareMerge
+    case openShareHub
     case backupRestore
     case deviceSync
     case cloudSync
@@ -246,6 +247,7 @@ struct SettingsDestinationView: View {
         case .openShareExport: OpenShareExportView(configuration: openShare.configuration)
         case .openShareSync: OpenShareSyncView(configuration: openShare.configuration)
         case .openShareMerge: OpenShareMergeView(configuration: openShare.configuration)
+        case .openShareHub: OpenShareHubView(configuration: openShare.configuration)
         case .backupRestore: BackupRestoreView()
         case .deviceSync: DeviceSyncView()
         case .cloudSync: CloudAccountSettingsView(services: cloud)
@@ -319,7 +321,6 @@ struct AppearanceCustomizationView: View {
         MotionArtworkPreference(rawValue: motionArtwork) ?? .always
     }
 
-    /// The switch owns "off"; these two are the only playing states.
     private var motionArtworkNetwork: Binding<MotionArtworkPreference> {
         Binding(
             get: { motionArtworkPreference == .wifiOnly ? .wifiOnly : .always },
@@ -473,9 +474,6 @@ struct AppearanceCustomizationView: View {
         }
     }
 
-    /// Labels under the tab bar icons are a genuine `TabView` label style:
-    /// the tab bar itself stays the system one, and the icons keep their
-    /// accessibility titles when the text is hidden.
     @ViewBuilder
     private var tabBarSection: some View {
         Section {

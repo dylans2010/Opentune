@@ -34,7 +34,6 @@ struct MacSocialInvitationsView: View {
                     }
                 }
 
-                // Redeem by Token
                 HStack(spacing: MacSpacing.sm) {
                     TextField("Redeem invitation token…", text: $tokenInput)
                         .textFieldStyle(.roundedBorder)
@@ -46,7 +45,6 @@ struct MacSocialInvitationsView: View {
                     .disabled(tokenInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
 
-                // Incoming Listen Along Requests
                 if !socialCenter.incomingListenAlongRequests.isEmpty {
                     VStack(alignment: .leading, spacing: MacSpacing.sm) {
                         Text("Listen Along Requests")
@@ -85,7 +83,6 @@ struct MacSocialInvitationsView: View {
                     }
                 }
 
-                // Incoming Invitations
                 VStack(alignment: .leading, spacing: MacSpacing.sm) {
                     Text("Incoming Invitations (\(invitationService.incomingInvitations.count))")
                         .font(MacType.sectionHeading)
@@ -132,7 +129,6 @@ struct MacSocialInvitationsView: View {
                     }
                 }
 
-                // Outgoing Invitations
                 if !invitationService.outgoingInvitations.isEmpty {
                     VStack(alignment: .leading, spacing: MacSpacing.sm) {
                         Text("Sent Invitations (\(invitationService.outgoingInvitations.count))")
@@ -175,7 +171,6 @@ struct MacSocialInvitationsView: View {
                     }
                 }
 
-                // Notifications Inbox
                 VStack(alignment: .leading, spacing: MacSpacing.sm) {
                     Text("Notifications (\(notificationService.notifications.count))")
                         .font(MacType.sectionHeading)

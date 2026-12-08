@@ -1,9 +1,6 @@
 import Foundation
 import AEFoundation
 
-// MARK: - Streams
-
-/// The semantic role of a stream inside the container.
 public enum AEStreamRole: UInt8, Codable, Sendable, Hashable, CaseIterable {
     case master = 0
     case bed = 1
@@ -24,7 +21,6 @@ public enum AEStreamRole: UInt8, Codable, Sendable, Hashable, CaseIterable {
     }
 }
 
-/// One audio stream declaration.
 public struct AEStreamInfo: Codable, Sendable, Hashable, Identifiable {
     public var streamID: UInt16
     public var role: AEStreamRole
@@ -56,9 +52,6 @@ public struct AEStreamInfo: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-// MARK: - Stems
-
-/// A stem declared in the STEM chunk. Native stems are artist-delivered; estimated stems carry the model version.
 public struct AEStemDescriptor: Codable, Sendable, Hashable, Identifiable {
     public var id: UInt16
     public var role: String
@@ -101,8 +94,6 @@ public struct AEStemDescriptor: Codable, Sendable, Hashable, Identifiable {
     public var origin: AEStemOrigin { isNative ? .studioNative : .estimated }
 }
 
-// MARK: - Spatial objects
-
 public enum AECoordinateMode: UInt8, Codable, Sendable, Hashable, CaseIterable {
     case listener = 0
     case world = 1
@@ -117,8 +108,6 @@ public enum AECoordinateMode: UInt8, Codable, Sendable, Hashable, CaseIterable {
     }
 }
 
-/// A dynamically positioned object inside the scene. Coordinates are listener-centered:
-/// +X right, +Y up, -Z forward; azimuth 0° front, +90° left, elevation +90° overhead.
 public struct AESpatialObjectDescriptor: Codable, Sendable, Hashable, Identifiable {
     public var objectID: UInt16
     public var streamID: UInt16
@@ -164,8 +153,6 @@ public struct AESpatialObjectDescriptor: Codable, Sendable, Hashable, Identifiab
     }
 }
 
-// MARK: - Automation
-
 public enum AEInterpolationCurve: UInt8, Codable, Sendable, Hashable, CaseIterable {
     case step = 0
     case linear = 1
@@ -173,7 +160,6 @@ public enum AEInterpolationCurve: UInt8, Codable, Sendable, Hashable, CaseIterab
     case slerp = 3
 }
 
-/// One automation keyframe. Ticks are absolute superclock ticks.
 public struct AEObjectKeyframe: Codable, Sendable, Hashable {
     public var tick: Int64
     public var azimuthDegrees: Float
@@ -214,17 +200,12 @@ public struct AEObjectAutomation: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-// MARK: - Acoustics
-
-/// Room metadata used by the acoustic renderer and for honest provenance of a BRIR.
 public struct AEAcousticEnvironment: Codable, Sendable, Hashable {
     public var preset: String
     public var widthMeters: Double
     public var depthMeters: Double
     public var heightMeters: Double
-    /// RT60 per octave band, 125 Hz ... 16 kHz (8 values).
     public var rt60OctaveBands: [Float]
-    /// Absorption coefficient per octave band, 0...1 (8 values).
     public var absorptionOctaveBands: [Float]
     public var preDelayMilliseconds: Float
     public var brirReference: String?
@@ -250,9 +231,6 @@ public struct AEAcousticEnvironment: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Loudness
-
-/// Measured BS.1770-5 / EBU R128 values. Absent fields mean "not measured", never zero-as-unknown.
 public struct AELoudnessDescriptor: Codable, Sendable, Hashable {
     public var integratedLUFS: Float?
     public var loudnessRangeLU: Float?
@@ -278,9 +256,6 @@ public struct AELoudnessDescriptor: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Analysis
-
-/// A structural section. Labels are only written when the confidence gate was passed.
 public struct AEAnalysisSection: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var label: String
@@ -297,7 +272,6 @@ public struct AEAnalysisSection: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Automatically generated DJ cue points in superclock ticks.
 public struct AEDJCuePoints: Codable, Sendable, Hashable {
     public var mixInTick: Int64?
     public var mixOutTick: Int64?
@@ -326,7 +300,6 @@ public struct AEDJCuePoints: Codable, Sendable, Hashable {
     }
 }
 
-/// The cached MIR payload stored in the ANLY chunk.
 public struct AEAnalysisPayload: Codable, Sendable, Hashable {
     public var analysisVersion: String
     public var integratedLUFS: Double?
@@ -387,7 +360,6 @@ public struct AEAnalysisPayload: Codable, Sendable, Hashable {
         self.fingerprint = fingerprint
     }
 
-    /// Converts to the shared metrics type. Only measured values survive.
     public var metrics: AEAnalysisMetrics {
         AEAnalysisMetrics(
             integratedLUFS: integratedLUFS,
@@ -405,9 +377,6 @@ public struct AEAnalysisPayload: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Transition cues
-
-/// Transition Studio metadata embedded with the recording.
 public struct AETransitionCueDescriptor: Codable, Sendable, Hashable {
     public var mixInTick: Int64?
     public var mixOutTick: Int64?
@@ -433,8 +402,6 @@ public struct AETransitionCueDescriptor: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Artwork and metadata
-
 public struct AEArtworkDescriptor: Codable, Sendable, Hashable {
     public var mimeType: String
     public var pixelWidth: UInt32
@@ -449,7 +416,6 @@ public struct AEArtworkDescriptor: Codable, Sendable, Hashable {
     }
 }
 
-/// A typed extensible metadata value.
 public enum AEMetadataValue: Codable, Sendable, Hashable {
     case string(String)
     case integer(Int64)
@@ -457,9 +423,6 @@ public enum AEMetadataValue: Codable, Sendable, Hashable {
     case data(Data)
 }
 
-// MARK: - Audio packets
-
-/// One encoded packet belonging to a stream.
 public struct AEAudioPacket: Codable, Sendable, Hashable {
     public var streamID: UInt16
     public var sampleStart: UInt64
@@ -474,7 +437,6 @@ public struct AEAudioPacket: Codable, Sendable, Hashable {
     }
 }
 
-/// A seek entry: a superclock time, its sample position and the byte offset of the nearest packet.
 public struct AESeekEntry: Codable, Sendable, Hashable {
     public var tick: Int64
     public var sampleFrame: UInt64
@@ -489,9 +451,6 @@ public struct AESeekEntry: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Decoded contents
-
-/// Everything a reader extracted from one container.
 public struct AEContainerContents: Sendable, Hashable {
     public var header: AESuperblockHeader
     public var provenance: AESourceProvenance?
@@ -571,7 +530,6 @@ public struct AEContainerContents: Sendable, Hashable {
 
     public var totalDurationTicks: UInt64 { header.totalDurationTicks }
 
-    /// Frame count of the stream with the most samples.
     public var maximumFrameCount: UInt64 {
         streams.map(\.frameCount).max() ?? 0
     }

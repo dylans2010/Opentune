@@ -1,12 +1,5 @@
 import Foundation
 
-/// The single entry point into the recommendation pipeline.
-///
-/// It coordinates the learned profile, candidate retrieval, scoring,
-/// ranking, diversity, explanations, feedback and training, and it
-/// exposes one stable result shape to the application. It does not
-/// render UI, does not play music, and never invents a recommendation
-/// when the catalog has nothing real to return.
 public actor RecommendationOrchestrator {
     public nonisolated let catalog: any RecommendationCatalog
     public nonisolated let storage: any RecommendationStorageLocation
@@ -42,8 +35,6 @@ public actor RecommendationOrchestrator {
     private var lastAnalysisKick = Date.distantPast
     private var started = false
 
-    /// Builds the full stack for one user scope. Everything is local and
-    /// the caller supplies the catalog provider and the storage roots.
     public init(
         catalog: any RecommendationCatalog,
         storage: any RecommendationStorageLocation,
@@ -115,21 +106,15 @@ public actor RecommendationOrchestrator {
         inference = OnDeviceInferenceEngine()
     }
 
-    /// Loads the persisted profile and models once. Safe to call twice.
     public func start() async {
         guard !started else { return }
         started = true
-        // The durable store points at the active scope before anything
-        // is read, so the first launch never targets the legacy,
-        // scope-less file.
         await scope.activate(scope.activeScope)
         guard let snapshot = await persistence.load() else {
             logger.log("orchestrator", "no persisted learning state")
             return
         }
         await learning.replace(snapshot.profile)
-        // Restore the replay window: the duplicate guard and the intent
-        // recency survive the restart without re-learning anything.
         await continuous.restoreEvents(snapshot.recentEvents ?? [])
         if let persistedFeedback = snapshot.feedback {
             await feedback.restore(persistedFeedback)
@@ -146,7 +131,6 @@ public actor RecommendationOrchestrator {
         await continuous.ingest(events)
     }
 
-    /// Records a session summary (consolidates artist reputation).
     public func consume(_ summary: ListeningSessionSummary) async {
         await continuous.consume(summary)
     }
@@ -159,7 +143,6 @@ public actor RecommendationOrchestrator {
         await training.model(for: objective)
     }
 
-    /// Generates a recommendation bundle for one request.
     public func recommend(_ request: RecommendationRequest) async -> RecommendationResultBundle {
         let startedAt = Date()
         var request = request
@@ -175,9 +158,6 @@ public actor RecommendationOrchestrator {
             modelVersion: version,
             catalogGeneration: catalogGeneration
         ) {
-            // A cached bundle was displayed too: it must be registered
-            // as displayed (with its features) or no outcome can ever be
-            // recorded for it.
             await noteServed(cached, for: request)
             await diagnostics.recordBundle(
                 candidateCount: cached.results.count,
@@ -275,10 +255,6 @@ public actor RecommendationOrchestrator {
             return bundle
         }
 
-        // Signals and features are computed sequentially. A task group
-        // around this work is not parallel: every candidate awaits the
-        // same actor-bound engines, so the honest form of the same
-        // computation is an explicit loop.
         var prepared: [(item: MusicItem, vector: RecommendationFeatureVector, confidence: Double)] = []
         prepared.reserveCapacity(filtered.count)
         for candidate in filtered {
@@ -299,8 +275,6 @@ public actor RecommendationOrchestrator {
             )
         }
 
-        // The scoring engine applies the whole request policy: the
-        // minimum-confidence floor and the exploration quota.
         let scoredCandidates = scoring.scored(prepared, model: model, policy: policy)
 
         guard !scoredCandidates.isEmpty else {
@@ -331,9 +305,6 @@ public actor RecommendationOrchestrator {
         let rankable = scoredCandidates.map {
             (item: $0.item, score: $0.score, vector: $0.vector)
         }
-        // Album continuation: albums the user demonstrably plays in
-        // order keep their tracks adjacent through the diversity pass
-        // instead of being interleaved (§30 session continuity).
         let observed = await continuous.recentEvents(limit: 24).map(\.item)
         var continuationAlbums: Set<String> = []
         for item in ([request.seedItem] + observed.suffix(8)).compactMap({ $0 }) {
@@ -345,9 +316,6 @@ public actor RecommendationOrchestrator {
             else { continue }
             continuationAlbums.insert(key)
         }
-        // Diversity is applied exactly once, in the Swift engine: the
-        // kernel stage leaves diversification to it, and the adjusted
-        // scores are the order-determining values.
         let outcome = ranking.rankWithDiagnostics(
             rankable,
             model: model,
@@ -357,9 +325,6 @@ public actor RecommendationOrchestrator {
             recentlyRecommended: policy.avoidRecentlyRecommended ? recentlyRecommended : [],
             sequentialAlbumKeys: continuationAlbums
         )
-        // The Swift ranking stage already ran the single diversity pass
-        // and returned order-determining scores, so the orchestrator only
-        // applies the request limit here.
         let ranked = Array(outcome.ranked.prefix(policy.limit))
 
         var results: [RecommendationResult] = []
@@ -397,8 +362,6 @@ public actor RecommendationOrchestrator {
             results.append(result)
             await feedback.noteDisplayed(result, features: entry.vector)
         }
-        // Served recommendations are recorded, so the next request's
-        // anti-repetition penalty actually fires.
         await learning.noteRecommended(results.map(\.recommendationID), at: request.context.date)
 
         let bundle = RecommendationResultBundle(
@@ -429,10 +392,6 @@ public actor RecommendationOrchestrator {
         return bundle
     }
 
-    /// Reports a bundle's results as displayed for this request, so an
-    /// outcome can be attributed to them (the feature vectors come from
-    /// the same deterministic path the first generation used). The
-    /// served-bundle paths (cache hit and prepared prediction) call this.
     public func noteServed(
         _ bundle: RecommendationResultBundle,
         for request: RecommendationRequest
@@ -452,11 +411,6 @@ public actor RecommendationOrchestrator {
         }
     }
 
-    /// When the catalog can legally expose already-local PCM, analyse a
-    /// bounded number of shown tracks after the response, off the
-    /// request path. The engine deduplicates concurrent work and caches
-    /// by audio version; a catalog that returns nil keeps acoustic
-    /// features explicitly unavailable.
     private func scheduleAudioAnalysis(for items: [MusicItem]) {
         guard !items.isEmpty else { return }
         let last = lastAnalysisKick
@@ -480,14 +434,6 @@ public actor RecommendationOrchestrator {
         }
     }
 
-    /// Session-intent shaping for the open-ended consumers (Home, Quick
-    /// Picks, For You Right Now, predictive Home): a session that has
-    /// turned into discovery raises the exploration floor; a
-    /// familiar-repeat session lowers it. Purpose-fixed consumers
-    /// (discovery, rediscovery, offline, DJ…) keep their declared
-    /// policy, and shaping never touches exclusions, confidence floors or
-    /// explicit-content rules. With too little session evidence the
-    /// estimate is low-confidence and the policy is returned unchanged.
     func intentShaped(
         _ original: RecommendationPolicy,
         request: RecommendationRequest,
@@ -505,9 +451,6 @@ public actor RecommendationOrchestrator {
             profile: profile,
             context: request.context
         )
-        // The learned discovery tolerance sets the base exploration rate
-        // for open-ended consumers (§39): the profile, not a constant,
-        // decides how much unfamiliar material these surfaces carry.
         policy.explorationRate = PersonalizationAlgorithmEngine().explorationRate(
             policy: policy,
             profile: profile
@@ -517,8 +460,6 @@ public actor RecommendationOrchestrator {
         case .discovery:
             policy.explorationRate = max(policy.explorationRate, 0.35)
         case .repeatedFavorite, .familiar, .artistFocus, .albumFocus, .genreFocus:
-            // Anything that says "the user is settled on known music"
-            // tightens exploration; concentration, not novelty.
             policy.explorationRate = min(policy.explorationRate, 0.05)
         default:
             break
@@ -542,10 +483,6 @@ public actor RecommendationOrchestrator {
             if metadata > 0 || behavioral > 0 {
                 return max(metadata, behavioral)
             }
-            // No shared metadata and no learned co-occurrence: fall back
-            // to the deterministic feature-hashed embedding, enriched
-            // with cached acoustic analysis where the app legitimately
-            // decoded the file.
             let embeddings = MusicEmbeddingEngine()
             let cosine = MusicSimilarityEngine.similarity(
                 embeddings.embed(item: seed, analysis: await audio.anyCachedFeatures(for: seed.id)),
@@ -569,9 +506,6 @@ public actor RecommendationOrchestrator {
         )
     }
 
-    /// Records an outcome for a generated recommendation. Returns false
-    /// when the recommendation is unknown or was never displayed. The
-    /// feature vector is owned by the feedback system alone.
     @discardableResult
     public func record(_ observed: RecommendationFeedback) async -> Bool {
         await feedback.record(observed)
@@ -581,11 +515,6 @@ public actor RecommendationOrchestrator {
         await feedback.statistics()
     }
 
-    /// Chronological evaluation against a baseline that is never the live
-    /// model: the baseline is the training-split-only untrained model, so
-    /// the evaluation window never trains the model it is compared with.
-    /// The CPU work runs off the orchestrator actor, so a long evaluation
-    /// does not block recommendations or learning (head-of-line blocking).
     public func evaluate(_ objective: RecommendationObjective) async -> RecommendationExperimentSystem.Comparison? {
         let records = await feedback.trainingRecords(limit: 5_000)
         let live = await training.model(for: objective)
@@ -614,8 +543,6 @@ public actor RecommendationOrchestrator {
 
     public func flush() async {
         await continuous.flush()
-        // The profile flush also carries the feedback state, so displayed
-        // ids and recorded outcomes survive a relaunch.
         _ = await persistence.save(
             models: training.activeModels(),
             safeUserScope: scope.activeScope.identifier,
@@ -623,8 +550,6 @@ public actor RecommendationOrchestrator {
         )
     }
 
-    /// Deletes all learned state for the active scope, including the
-    /// trained models, so the next flush cannot resurrect them.
     public func deleteAllLearning() async {
         _ = await privacy.deleteAllLearning()
         await learning.reset()
@@ -639,8 +564,6 @@ public actor RecommendationOrchestrator {
         await cache.invalidateAll()
     }
 
-    /// The catalog changed shape (items added or removed): every cached
-    /// bundle is stale from this moment on.
     public func catalogDidChange() {
         catalogGeneration += 1
         Task { await cache.invalidateAll() }

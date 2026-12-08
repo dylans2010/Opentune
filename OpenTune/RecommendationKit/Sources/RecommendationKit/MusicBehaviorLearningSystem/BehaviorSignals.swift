@@ -7,9 +7,6 @@ public enum BehaviorScope: String, Codable, Hashable, Sendable, CaseIterable {
     case genre
 }
 
-/// One piece of preference evidence about a scope and key. `target` is the
-/// direction in [-1, 1]; `weight` its strength. Unreliable evidence is
-/// marked `reliable == false` and must not reach the negative learner.
 public struct BehaviorSignal: Hashable, Sendable {
     public var scope: BehaviorScope
     public var key: String
@@ -41,24 +38,10 @@ public struct BehaviorSignal: Hashable, Sendable {
     }
 }
 
-/// Interprets raw listening events into behavioural signals.
-///
-/// The rules deliberately refuse to over-read passive behaviour:
-/// - A download is a weak signal (+0.2, weight 0.3), never a strong one.
-/// - An automatic or queue selection teaches nothing by itself.
-/// - A skip under 8 seconds (or under 8% completion) is treated as
-///   accidental / queue navigation and ignored.
-/// - A completed play only teaches at full strength when the user chose
-///   the track; passive (automatic/queue/system) completions teach
-///   nothing, and a recommendation-origin completion is discounted.
-/// - A rejected recommendation is reliable negative evidence for the
-///   artist and genre, not for the track alone.
 public enum BehaviorSignalExtractor {
     public static let accidentalSkipSeconds = 8.0
     public static let accidentalSkipCompletion = 0.08
 
-    /// Whether a skip carries no taste evidence: too early to judge, or
-    /// navigation the app performed rather than the user.
     public static func isAccidentalSkip(_ event: ListeningEvent) -> Bool {
         guard event.kind == .skipped else { return false }
         return event.listenedSeconds < accidentalSkipSeconds
@@ -109,10 +92,6 @@ public enum BehaviorSignalExtractor {
 
         switch event.kind {
         case .playbackCompleted:
-            // Only a completion the user chose teaches at full strength.
-            // Radio/shuffle/queue playback and app-driven playback are
-            // not the user's taste; a recommendation the user accepted
-            // is real but discounted against an explicit choice.
             switch event.origin {
             case .user:
                 addTrackAndContext(target: 1, weight: 1, reason: "completed")
@@ -190,7 +169,6 @@ public enum BehaviorSignalExtractor {
         return result
     }
 
-    /// Only reliable negative signals may train the negative learner.
     public static func reliableNegativeSignals(for event: ListeningEvent) -> [BehaviorSignal] {
         signals(for: event).filter { $0.reliable && $0.target < 0 }
     }

@@ -50,7 +50,6 @@ private let steps: [CGFloat] = stride(from: 0, through: 1, by: 0.01).map { CGFlo
     for step in steps.dropFirst() {
         let g = geometry(step)
         let surface = g.surfaceFrame
-        // The top edge is exactly the drag distance.
         #expect(abs(surface.minY - g.travel * step) < 0.001)
         #expect(g.progress(forTranslation: surface.minY) - step < 0.0001)
         #expect(surface.height <= previous.height + 0.001)
@@ -61,7 +60,6 @@ private let steps: [CGFloat] = stride(from: 0, through: 1, by: 0.01).map { CGFlo
         #expect(g.surfaceCornerRadius <= min(surface.width, surface.height) / 2 + 0.001)
         previous = surface
     }
-    // Rounded and floating early, still nearly full width.
     let early = geometry(0.12)
     #expect(early.surfaceCornerRadius >= 36)
     #expect(early.surfaceFrame.width > container.width * 0.95)
@@ -84,14 +82,11 @@ private let steps: [CGFloat] = stride(from: 0, through: 1, by: 0.01).map { CGFlo
         previousSide = frame.width
         previousMidX = frame.midX
     }
-    // Well before the end the artwork is a small square on the leading side,
-    // in the upper part of the surface.
     let middle = geometry(0.5)
     let frame = middle.artworkFrameInContainer(layout: expandedArtwork)
     #expect(frame.width < expandedArtwork.width * 0.4)
     #expect(frame.midX < container.width * 0.3)
     #expect(frame.midY < middle.surfaceFrame.midY)
-    // It starts shrinking immediately.
     #expect(geometry(0.1).artworkFrame(layout: expandedArtwork).width < expandedArtwork.width * 0.85)
 }
 
@@ -113,9 +108,6 @@ private let steps: [CGFloat] = stride(from: 0, through: 1, by: 0.01).map { CGFlo
         #expect(g.opacity(of: .lyricPreview) <= g.opacity(of: .metadata) + 0.0001)
         #expect(g.opacity(of: .metadata) <= g.opacity(of: .header) + 0.0001)
     }
-    // Navigation outlives the dock; everything expanded is gone before the
-    // compact row appears; the wash is still mostly there at the midpoint and
-    // mostly gone near the end.
     let early = geometry(0.26)
     #expect(early.opacity(of: .dock) == 0)
     #expect(early.opacity(of: .header) > 0.9)

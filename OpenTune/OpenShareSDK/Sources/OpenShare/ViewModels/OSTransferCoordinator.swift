@@ -132,9 +132,26 @@ final class OSTransferCoordinator: ObservableObject {
     }
 
     var supportedProvidersText: String {
-        let names = client.registry.providers.map(\.displayName)
-        guard !names.isEmpty else { return "No playlist services are configured in this app." }
-        return "Supports \(ListFormatter.localizedString(byJoining: names)) playlist links."
+        let providers = client.registry.providers
+        guard !providers.isEmpty else { return "No playlist services are configured in this app." }
+        let named = providers.filter { $0.id != .web }.map(\.displayName)
+        let readsAnyLink = providers.contains { $0.id == .web }
+        if named.count > 4 {
+            let lead = ListFormatter.localizedString(byJoining: Array(named.prefix(4)))
+            return readsAnyLink
+                ? "Supports \(lead), \(named.count - 4) more services and any other music service's share link."
+                : "Supports \(lead) and \(named.count - 4) more services."
+        }
+        let list = ListFormatter.localizedString(byJoining: named)
+        return readsAnyLink ? "Supports \(list) and any other music service's share link." : "Supports \(list) playlist links."
+    }
+
+    var featuredProviders: [OpenShareProviderID] {
+        Array(client.registry.providers.map(\.id).filter { $0 != .web }.prefix(7))
+    }
+
+    var additionalProviderCount: Int {
+        max(0, client.registry.providers.filter { $0.id != .web }.count - featuredProviders.count)
     }
 
     var displayPlaylistName: String {

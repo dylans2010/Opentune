@@ -95,8 +95,6 @@ struct MacLibraryView: View {
         }
     }
 
-    // MARK: - Header & Filter
-
     private var headerBar: some View {
         HStack(alignment: .center, spacing: MacSpacing.md) {
             VStack(alignment: .leading, spacing: 2) {
@@ -181,8 +179,6 @@ struct MacLibraryView: View {
         }
     }
 
-    // MARK: - Content
-
     @ViewBuilder
     private var playlistsContent: some View {
         if filteredPlaylists.isEmpty {
@@ -238,8 +234,6 @@ struct MacLibraryView: View {
         }
     }
 }
-
-// MARK: - New Playlist Sheet
 
 struct MacNewPlaylistSheet: View {
     @Environment(\.dismiss) private var dismiss

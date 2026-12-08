@@ -1,31 +1,10 @@
 import Foundation
 import OpenTuneCore
 
-// MARK: - Voice model manager
-//
-// Owns the optional on-demand voice-model download. The model is never
-// bundled and never downloaded unless the user enables "Use Voice Model
-// for DJ" (UserDefaults key `djvoice.useVoiceModel`) or taps download in
-// model settings. The DJ works fully without it via the system voice.
-//
-// Files come from Hugging Face (`aufklarer/Kokoro-82M-CoreML`, FP16) and
-// land under Application Support/OpenTune/DJVoice/Models, excluded from
-// backup. Downloads are chunked Range requests, so an interrupted
-// download resumes from the partial file instead of starting over.
-// Integrity is size-checked against the Hugging Face file manifest at
-// download time and SHA-256-checked against the hashes recorded at
-// install time on every later verification — no published upstream
-// SHA-256 exists for these files, so no hash is invented (see
-// KOKORO-RESEARCH.md); the recorded hashes are the install-time truth.
-
 actor DJVoiceModelManager {
-    /// Hugging Face repo id of the CoreML voice model (FP16 reference).
     static let modelIdentifier = "aufklarer/Kokoro-82M-CoreML"
-    /// Version string shown in status and baked into cache keys.
     static let modelVersion = "1.0"
 
-    /// Authoritative model root. The loader's cache layout lives inside
-    /// it (`models--<org>--<repo>/snapshots/<revision>/`).
     nonisolated static var modelDirectory: URL {
         let support = FileManager.default.urls(
             for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -69,10 +48,6 @@ actor DJVoiceModelManager {
 
     init() {}
 
-    // MARK: - Status
-
-    /// Cheap on-disk check used by engine availability gating. The
-    /// thorough check is `status()`.
     nonisolated static func isInstalledOnDisk() -> Bool {
         let stateURL = modelDirectory.appendingPathComponent(stateFileName)
         guard let data = try? Data(contentsOf: stateURL),
@@ -98,12 +73,6 @@ actor DJVoiceModelManager {
         return .installed(version: state.version)
     }
 
-    // MARK: - Download
-
-    /// Downloads the model with progress. Joins an in-flight download
-    /// instead of starting a second one. Only the caller
-    /// (`DJVoiceManager.ensureModelInstalled`) decides *when* to call
-    /// this — this manager never starts a download on its own.
     func download(progress: @escaping (Double) -> Void) async throws {
         if let inFlight = downloadTask {
             try await inFlight.value
@@ -174,10 +143,6 @@ actor DJVoiceModelManager {
         try writeState(state)
     }
 
-    /// Chunked Range download with resume from a partial file. Each chunk
-    /// is one `URLSession.data` request, so cancellation between chunks
-    /// is immediate and progress is exact. Returns bytes downloaded for
-    /// this file in this call (0 when the file was already complete).
     private func downloadFile(
         from url: URL, to finalURL: URL, expectedSize: Int64,
         alreadyDownloaded: Int64, totalBytes: Int64,
@@ -212,7 +177,6 @@ actor DJVoiceModelManager {
                 offset += Int64(data.count)
                 fileDownloaded = offset
             } else if http.statusCode == 200, offset == 0 {
-                // Server ignored Range: whole file in one response.
                 try data.write(to: partialURL, options: .atomic)
                 offset = Int64(data.count)
                 fileDownloaded = offset
@@ -233,11 +197,6 @@ actor DJVoiceModelManager {
         return expectedSize
     }
 
-    // MARK: - Integrity / storage / removal
-
-    /// Recomputes SHA-256 for every installed file and compares against
-    /// the hashes recorded at install time, plus sizes. `false` when
-    /// anything is missing, resized or changed.
     func verifyIntegrity() async -> Bool {
         guard let state = readState() else { return false }
         for (relativePath, fileState) in state.files {
@@ -272,8 +231,6 @@ actor DJVoiceModelManager {
         return total
     }
 
-    // MARK: - Manifest
-
     private struct Manifest {
         var revision: String
         var files: [HFTreeEntry]
@@ -298,8 +255,6 @@ actor DJVoiceModelManager {
         return Manifest(revision: revision, files: entries)
     }
 
-    /// Only the files the CoreML loader needs. The E2E graph, the G2P
-    /// pair, the per-voice embeddings and the dictionaries/vocab/config.
     private static func isWanted(path: String) -> Bool {
         path.hasPrefix("kokoro_5s.mlmodelc/")
             || path.hasPrefix("G2PEncoder.mlmodelc/")
@@ -308,8 +263,6 @@ actor DJVoiceModelManager {
             || ["vocab_index.json", "g2p_vocab.json", "us_gold.json",
                 "us_silver.json", "pipeline_config.json"].contains(path)
     }
-
-    // MARK: - File helpers
 
     private func snapshotDirectory(revision: String) -> URL {
         Self.modelDirectory

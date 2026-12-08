@@ -1,14 +1,5 @@
 import Foundation
 
-// Similarity recommendations: same-artist / same-genre / radio-after-seed.
-// Every candidate comes from the real catalog source (radio after the seed,
-// then artist and genre searches); nothing is invented. Candidates are
-// filtered through RecommendationEngine.filterNewRecommendations when a
-// LibraryStore is available (excludes owned + skipped + duplicates), and
-// always through the context filter (excludes the seed, the playlist and
-// caller-supplied ids). An empty or failing catalog yields an empty result,
-// never fabricated tracks.
-
 public struct SimilarityRecommendationEngine: MusicRecommendationEngine, Sendable {
     public var id: String { "similarity" }
     public var displayName: String { "Similar to Seed" }

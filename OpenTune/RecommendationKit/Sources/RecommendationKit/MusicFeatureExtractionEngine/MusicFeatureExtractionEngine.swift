@@ -1,10 +1,6 @@
 import Foundation
 import RecommendationNative
 
-/// Numeric features derived only from metadata the catalog actually
-/// provides. `has...` flags record which values are real, so a missing
-/// genre, duration, tempo or energy is never confused with a measured
-/// zero.
 public struct TrackFeatures: Hashable, Codable, Sendable {
     public var durationSeconds: Double
     public var tempoBucket: Double
@@ -50,9 +46,6 @@ public struct TrackFeatures: Hashable, Codable, Sendable {
         self.hasEnergy = hasEnergy
     }
 
-    /// Content features only: library state (downloaded/liked) is kept as
-    /// its own flags and never mixed into a "content" vector, so library
-    /// state cannot masquerade as an acoustic similarity.
     public var vector: [Double] {
         [
             hasDuration ? min(1, durationSeconds / 600) : 0,
@@ -67,9 +60,6 @@ public struct TrackFeatures: Hashable, Codable, Sendable {
 }
 
 public enum MusicFeatureExtractionEngine {
-    /// Extracts features from catalog metadata and an optional acoustic
-    /// analysis. An absent analysis leaves the acoustic buckets at zero
-    /// with the mask flags telling the caller they are unknown.
     public static func features(
         for item: MusicItem,
         analysis: RKAudioFeatures? = nil
@@ -86,10 +76,6 @@ public enum MusicFeatureExtractionEngine {
                 tempo = min(1, max(0, (analysis.tempo_bpm - 50) / 150))
                 hasTempo = true
             }
-            // Spectral flux is a frame-to-frame change, so it is unbounded
-            // in principle. It is mapped into [0, 1) before it is added to
-            // the RMS term; otherwise any non-silent track saturates the
-            // energy bucket at 1.0.
             let flux = max(0, analysis.spectral_flux)
             let normalizedFlux = flux / (1 + flux)
             let rms = min(1, max(0, analysis.rms))
@@ -113,8 +99,6 @@ public enum MusicFeatureExtractionEngine {
         )
     }
 
-    /// Cosine similarity of two feature vectors, in [-1, 1], from the C
-    /// kernel. Zero for a zero vector rather than a fabricated match.
     public static func similarity(_ left: TrackFeatures, _ right: TrackFeatures) -> Double {
         let a = left.vector
         let b = right.vector

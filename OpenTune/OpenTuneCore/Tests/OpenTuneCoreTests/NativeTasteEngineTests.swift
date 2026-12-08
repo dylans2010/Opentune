@@ -3,13 +3,6 @@ import Foundation
 import Testing
 @testable import OpenTuneCore
 
-// Tests for the native C/C++ recommendation engine (CNativeRecommendations)
-// and its Swift wrapper (NativeTasteEngine). The C tests call the scorer
-// directly; the wrapper tests drive recommend() with a fake catalog and an
-// injected memory snapshot, so no network or real library is involved.
-
-// MARK: - Helpers
-
 private func nativeTasteSong(_ id: String, artist: String, genre: String? = nil) -> Song {
     Song(videoId: id, title: "Title \(id)", artist: artist, durationText: "3:30", genre: genre)
 }
@@ -92,8 +85,6 @@ private func nativeTasteMemory(now: Date) -> MusicMemorySnapshot {
     return memory
 }
 
-// MARK: - C scorer: ranking behaviour
-
 @Test func cNativeRankingIsDeterministic() {
     let features = [
         nativeCandidate(artistAffinity: 0.8, artistId: 1),
@@ -139,7 +130,6 @@ private func nativeTasteMemory(now: Date) -> MusicMemorySnapshot {
     let result = nativeRank(features, seed: nativeSeed(artistAffinity: 0.8))
     #expect(result.status == CNATIVE_OK)
     #expect(result.ranked == [0])
-    // 0.50*0.8 + 0.25*0.4 + 0.20*1*(0.5 + 0.5*0.8) + 0.25 = 0.93.
     #expect(abs(result.scores[0] - 0.93) < 1e-9)
 }
 
@@ -150,8 +140,6 @@ private func nativeTasteMemory(now: Date) -> MusicMemorySnapshot {
     #expect(weights.artist_affinity >= 0 && weights.genre_affinity >= 0 && weights.recency >= 0)
     #expect(weights.play >= 0 && weights.consecutive_artist >= 0 && weights.repeat_artist >= 0)
 }
-
-// MARK: - C scorer: garbage inputs fail cleanly
 
 @Test func cNativeRankingRejectsGarbageInputs() {
     let features = [nativeCandidate(artistAffinity: 0.5, artistId: 1)]
@@ -220,8 +208,6 @@ private func nativeTasteMemory(now: Date) -> MusicMemorySnapshot {
     }
     #expect(nanWeightsStatus == CNATIVE_ERR_INVALID_INPUT)
 }
-
-// MARK: - Swift wrapper
 
 @Test func nativeTasteEngineIdentity() {
     let engine = NativeTasteEngine()

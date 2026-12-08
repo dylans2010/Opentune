@@ -221,8 +221,6 @@ public actor ListeningStatisticsStore {
     public func record(_ session: ListeningSession, timeZone: TimeZone = .current) -> RecordOutcome {
         let log = open()
         guard !index.recentIDs.contains(session.id) else { return .duplicate }
-        // Only a delayed delivery can fall outside the recent-ID window. Keep the
-        // normal append path independent of the number of months on disk.
         if let latest = index.lastEventAt, session.endedAt <= latest,
            index.monthRevisions.keys.contains(where: { rollup($0)?.eventIDs.contains(session.id) == true }) {
             return .duplicate
@@ -270,8 +268,6 @@ public actor ListeningStatisticsStore {
             let month = StatisticsDay.monthKey(day)
             if month != loadedMonth {
                 let period = StatisticsPeriod.month(containing: day)
-                // A retry may run in another time zone and assign a boundary
-                // event to the month on either side of its original local day.
                 let adjacent = [StatisticsDay.monthKey(period.startDay - 1), StatisticsDay.monthKey(period.endDay + 1)]
                 persistedIDs = rollup(month)?.eventIDs ?? []
                 for key in adjacent {

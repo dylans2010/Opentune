@@ -40,8 +40,6 @@ struct MacSocialGroupDiscoveryView: View {
         .onChange(of: socialCenter.pendingDeepLink) { _, _ in handlePendingDeepLinkIfNeeded() }
     }
 
-    // MARK: - Create & Join
-
     private var createAndJoinView: some View {
         HStack(alignment: .top, spacing: MacSpacing.lg) {
             VStack(alignment: .leading, spacing: MacSpacing.sm) {
@@ -104,8 +102,6 @@ struct MacSocialGroupDiscoveryView: View {
             .macGlassCard(cornerRadius: MacRadius.md)
         }
     }
-
-    // MARK: - Active Session
 
     private func activeSessionView(_ session: GroupDiscoverySession) -> some View {
         VStack(alignment: .leading, spacing: MacSpacing.lg) {
@@ -170,7 +166,6 @@ struct MacSocialGroupDiscoveryView: View {
             .padding(MacSpacing.md)
             .macGlassCard(cornerRadius: MacRadius.md, tint: MacTheme.accent.opacity(0.10))
 
-            // Ranked Queue
             if discoveryService.rankedTracks.isEmpty {
                 ContentUnavailableView(
                     "No Recommendations Yet",
@@ -253,8 +248,6 @@ struct MacSocialGroupDiscoveryView: View {
         }
     }
 
-    // MARK: - Recap
-
     private func recapCard(_ recap: GroupDiscoveryRecapDetails) -> some View {
         VStack(alignment: .leading, spacing: MacSpacing.sm) {
             HStack {
@@ -294,8 +287,6 @@ struct MacSocialGroupDiscoveryView: View {
         .padding(MacSpacing.md)
         .macGlassCard(cornerRadius: MacRadius.md)
     }
-
-    // MARK: - Actions
 
     private func handlePendingDeepLinkIfNeeded() {
         if case .groupDiscovery(let sid) = socialCenter.pendingDeepLink {

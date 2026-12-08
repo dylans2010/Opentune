@@ -1,12 +1,6 @@
 import Foundation
 import AEFoundation
 
-// MARK: - Top-level record
-
-/// The complete, versioned musical-intelligence record for one recording.
-///
-/// Every optional field stays `nil` when the corresponding measurement could not run or did not
-/// reach its confidence threshold. No field is ever filled with a guessed constant.
 public struct AEMusicalIntelligence: Codable, Sendable, Hashable {
     public var analysisVersion: String
     public var contentDigest: String
@@ -73,7 +67,6 @@ public struct AEMusicalIntelligence: Codable, Sendable, Hashable {
         self.analysisDurationSeconds = analysisDurationSeconds
     }
 
-    /// Compact summary used by the host UI and optimization engine.
     public var metrics: AEAnalysisMetrics {
         AEAnalysisMetrics(
             integratedLUFS: loudness?.integratedLUFS,
@@ -93,8 +86,6 @@ public struct AEMusicalIntelligence: Codable, Sendable, Hashable {
         )
     }
 }
-
-// MARK: - Tempo
 
 public struct AETempoEstimate: Codable, Sendable, Hashable {
     public var bpm: Double
@@ -132,8 +123,6 @@ public struct AETempoSample: Codable, Sendable, Hashable {
         self.confidence = confidence
     }
 }
-
-// MARK: - Key and chords
 
 public struct AEKeyEstimate: Codable, Sendable, Hashable {
     public enum Mode: String, Codable, Sendable, Hashable {
@@ -213,8 +202,6 @@ public struct AEChordEstimate: Codable, Sendable, Hashable {
     public var symbol: String { "\(rootName)\(quality.displayName)" }
 }
 
-// MARK: - Loudness
-
 public struct AELoudnessMetrics: Codable, Sendable, Hashable {
     public var integratedLUFS: Double
     public var loudnessRangeLU: Double
@@ -252,8 +239,6 @@ public struct AELoudnessMetrics: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Spectral summary
-
 public struct AESpectralSummary: Codable, Sendable, Hashable {
     public var centroidHz: Double
     public var bandwidthHz: Double
@@ -288,8 +273,6 @@ public struct AESpectralSummary: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Forensics
-
 public struct AEForensics: Codable, Sendable, Hashable {
     public var clippingRunCount: Int
     public var clippingSampleCount: Int
@@ -297,7 +280,6 @@ public struct AEForensics: Codable, Sendable, Hashable {
     public var dcOffset: Double
     public var stereoCorrelationMean: Double?
     public var correlationHistogram: [Int]
-    /// A spectral *heuristic* only. It never accuses a file of being lossy.
     public var lossyShelfHeuristic: AELossyShelfHeuristic?
 
     public init(
@@ -330,8 +312,6 @@ public struct AELossyShelfHeuristic: Codable, Sendable, Hashable {
         self.note = note
     }
 }
-
-// MARK: - Structure
 
 public struct AESection: Codable, Sendable, Hashable, Identifiable {
     public var id: Int { index }
@@ -381,11 +361,8 @@ public struct AEDJCuePoint: Codable, Sendable, Hashable, Identifiable {
 }
 
 public struct AEVocalActivityMap: Codable, Sendable, Hashable {
-    /// Frames per second of the mask grid.
     public var frameRate: Double
-    /// `true` means estimated vocal presence in that frame.
     public var mask: [Bool]
-    /// Average energy in the vocal band across the track, in dBFS.
     public var vocalBandEnergyDB: Double
     public var confidence: Double
     public var note: String
@@ -404,8 +381,6 @@ public struct AEVocalActivityMap: Codable, Sendable, Hashable {
         return mask.indices.contains(index) ? mask[index] : false
     }
 }
-
-// MARK: - Waveform
 
 public struct AEWaveformBand: Codable, Sendable, Hashable {
     public var minimum: Float
@@ -449,9 +424,6 @@ public struct AEWaveformPyramid: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Fingerprint
-
-/// A local-only spectral fingerprint. It identifies content; it is not a cryptographic signature.
 public struct AEFingerprint: Codable, Sendable, Hashable {
     public var hashes: [UInt64]
     public var digest: String
@@ -467,7 +439,6 @@ public struct AEFingerprint: Codable, Sendable, Hashable {
 
     public var isEmpty: Bool { hashes.isEmpty }
 
-    /// Jaccard similarity of the quantized hash sets, 0...1.
     public func similarity(to other: AEFingerprint) -> Double {
         guard !hashes.isEmpty || !other.hashes.isEmpty else { return 1 }
         let a = Set(hashes)
@@ -477,7 +448,6 @@ public struct AEFingerprint: Codable, Sendable, Hashable {
         return Double(a.intersection(b).count) / Double(union)
     }
 
-    /// Conservative identity check that tolerates small gain/resample changes.
     public func isLikelySameContent(as other: AEFingerprint, threshold: Double = 0.6) -> Bool {
         similarity(to: other) >= threshold
     }

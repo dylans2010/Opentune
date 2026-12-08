@@ -77,13 +77,6 @@ public enum LocalSyncFraming {
     }
 }
 
-/// Local-network pairing and library sync.
-///
-/// Pairing is a deterministic state machine: one request ID per attempt, one
-/// prompt per request, a single approval that advances the existing session,
-/// and no discovery restart. The six-digit code comes from an ephemeral X25519
-/// transcript, so both devices show the same code and a man-in-the-middle
-/// produces a mismatch.
 @MainActor
 public final class LocalSyncTransport: ObservableObject {
     public static let serviceType = "_opentune-sync._tcp"
@@ -99,7 +92,6 @@ public final class LocalSyncTransport: ObservableObject {
     @Published public private(set) var isSyncing = false
 
     public var onReceiveSyncPayload: (@Sendable (SyncPayload) async -> Void)?
-    /// Applies a merged document. The transport never writes the library itself.
     public var onMergeLibraryDocument: (@Sendable (LibraryDocument) async -> Void)?
     public var localLibraryProvider: (@Sendable () async -> SyncPayload)?
     public var autoSyncOnConnect = true
@@ -124,8 +116,6 @@ public final class LocalSyncTransport: ObservableObject {
     private var cachedChallenges: [String: SyncWireMessage] = [:]
     private var cachedResponses: [String: SyncWireMessage] = [:]
     private var pairingTimeouts: [String: Task<Void, Never>] = [:]
-    /// Maps an inbound connection to the sync request it is serving so the
-    /// acknowledgement echoes the initiator's request ID.
     private var pendingSyncRequestIDs: [ObjectIdentifier: String] = [:]
 
     private var autoSyncedPeers: Set<String> = []
@@ -203,8 +193,6 @@ public final class LocalSyncTransport: ObservableObject {
         discoveredPeers = []
     }
 
-    // MARK: - Pairing API
-
     @discardableResult
     public func requestPair(with peer: DiscoveredSyncPeer) -> String {
         let session = registry.beginOutgoing(
@@ -215,9 +203,6 @@ public final class LocalSyncTransport: ObservableObject {
         )
         let requestID = session.id
         publishPairing()
-        // A second tap must not restart a pairing that is already in flight.
-        // The state can already be .awaitingApproval by the time the user taps
-        // again, so the started-flow marker is the authoritative guard.
         guard registry.session(requestID)?.state == .requestSent,
               outgoingPrivateKeys[requestID] == nil else {
             return requestID
@@ -283,8 +268,6 @@ public final class LocalSyncTransport: ObservableObject {
                     error: nil
                 )
                 self.cachedResponses[requestID] = response
-                // The approval owns this connection now; a close transition
-                // must not turn a successful pairing into a failure.
                 self.incomingConnections.removeValue(forKey: requestID)
                 try await self.sendAndClose(response, on: box.connection)
                 let device = PairedDevice(
@@ -388,8 +371,6 @@ public final class LocalSyncTransport: ObservableObject {
         }
     }
 
-    // MARK: - Sync
-
     public func syncNow(with deviceID: String) async throws {
         guard isRunning else { throw LocalSyncError.notRunning }
         guard !isSyncing else { throw LocalSyncError.pairingInProgress }
@@ -492,8 +473,6 @@ public final class LocalSyncTransport: ObservableObject {
         }
         #endif
     }
-
-    // MARK: - Pairing internals
 
     private func runOutgoingPairing(
         requestID: String,
@@ -727,8 +706,6 @@ public final class LocalSyncTransport: ObservableObject {
 
     private func scheduleAutoSyncAfterPairing(_ peerID: String) {
         guard autoSyncOnConnect, !peerID.isEmpty, peerID != localDeviceID else { return }
-        // Both sides finish pairing at nearly the same time; only one of them
-        // starts the first sync so the handshake is not raced.
         guard localDeviceID < peerID else { return }
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(1))
@@ -737,8 +714,6 @@ public final class LocalSyncTransport: ObservableObject {
             do {
                 try await self.syncNow(with: peerID)
             } catch {
-                // Pairing succeeded even if the first sync has to wait for a
-                // later connection; do not surface this as a pairing failure.
                 self.lastSyncStatus = "Paired. Sync will run when the other device is reachable."
             }
         }
@@ -793,8 +768,6 @@ public final class LocalSyncTransport: ObservableObject {
         incomingPairRequest = registry.pendingIncoming
         outgoingPairRequest = registry.pendingOutgoing
     }
-
-    // MARK: - Network receive
 
     #if canImport(Network)
     private func startListener(deviceID: String, deviceName: String, platform: SyncDevicePlatform) {
@@ -1156,8 +1129,6 @@ public final class LocalSyncTransport: ObservableObject {
 }
 
 #if canImport(Network)
-/// One framed message stream over one NWConnection. Used for client-initiated
-/// pairing and sync exchanges where more than one reply is expected.
 private final class SyncMessageChannel: @unchecked Sendable {
     let connection: NWConnection
     let messages: AsyncStream<SyncWireMessage>

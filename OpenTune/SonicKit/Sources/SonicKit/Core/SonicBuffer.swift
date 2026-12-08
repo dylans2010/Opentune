@@ -1,8 +1,6 @@
 import Accelerate
 import AVFoundation
 
-/// Stereo floating-point PCM being synthesized. A value type, so synthesis can
-/// run on any thread; playback uses `SonicPCMStorage`.
 public struct SonicBuffer: Sendable, Equatable {
     public var left: [Float]
     public var right: [Float]
@@ -44,8 +42,6 @@ public struct SonicBuffer: Sendable, Equatable {
         return ((vDSP.sumOfSquares(left) + vDSP.sumOfSquares(right)) / Float(2 * frameCount)).squareRoot()
     }
 
-    /// Whether every sample is a finite number: a NaN or infinity anywhere makes
-    /// the sum of squares non-finite.
     public var isFinite: Bool {
         (vDSP.sumOfSquares(left) + vDSP.sumOfSquares(right)).isFinite
     }
@@ -60,7 +56,6 @@ public struct SonicBuffer: Sendable, Equatable {
         right.append(contentsOf: repeatElement(0, count: count - right.count))
     }
 
-    /// Adds `other` starting `seconds` in, growing the buffer if it runs past the end.
     public mutating func mix(_ other: SonicBuffer, at seconds: Double = 0, gain: Float = 1) {
         let start = max(frame(at: seconds), 0)
         extend(toFrameCount: start + other.frameCount)
@@ -68,11 +63,9 @@ public struct SonicBuffer: Sendable, Equatable {
         Self.accumulate(other.right, into: &right, at: start, gain: gain)
     }
 
-    /// Adds a mono signal at an equal-power pan position, -1 (left) to 1 (right).
     public mutating func mix(mono: [Float], at seconds: Double = 0, gain: Float = 1, pan: Float = 0) {
         let start = max(frame(at: seconds), 0)
         extend(toFrameCount: start + mono.count)
-        // Centered is exactly unity in both ears.
         let angle = (min(max(pan, -1), 1) + 1) * .pi / 4
         let scale = Float(2).squareRoot()
         Self.accumulate(mono, into: &left, at: start, gain: pan == 0 ? gain : gain * cos(angle) * scale)
@@ -84,7 +77,6 @@ public struct SonicBuffer: Sendable, Equatable {
         vDSP.multiply(gain, right, result: &right)
     }
 
-    /// Multiplies both channels by `envelope`; frames past its end are silenced.
     public mutating func apply(envelope: [Float]) {
         let count = min(envelope.count, frameCount)
         guard count > 0 else { return }
@@ -107,8 +99,6 @@ public struct SonicBuffer: Sendable, Equatable {
         }
     }
 
-    /// A deinterleaved float `AVAudioPCMBuffer` copy, for hosts that schedule
-    /// buffers on their own nodes.
     public func makePCMBuffer() -> AVAudioPCMBuffer? {
         guard frameCount > 0,
               let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2),
@@ -121,8 +111,6 @@ public struct SonicBuffer: Sendable, Equatable {
     }
 }
 
-/// Finished PCM at a fixed address, which the render thread reads without
-/// touching Swift arrays. Immutable once created.
 public final class SonicPCMStorage: @unchecked Sendable {
     public let frameCount: Int
     public let sampleRate: Double

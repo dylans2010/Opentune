@@ -1,10 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// A toolkit-neutral snapshot of a compiled render graph.
-///
-/// The diagnostics tier deliberately does not import the DSP compiler: any tier can map its graph
-/// into this shape, which keeps the dependency direction acyclic and the formatter testable.
 public struct AEDiagnosticGraphNode: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var name: String
@@ -61,7 +57,6 @@ public struct AEDiagnosticGraphSnapshot: Codable, Sendable, Hashable {
         self.edges = edges
     }
 
-    /// Latency of the active path, computed from the nodes themselves.
     public var totalLatencyFrames: Int {
         nodes.reduce(0) { $0 + ($1.isBypassed ? 0 : max(0, $1.latencyFrames)) }
     }
@@ -71,7 +66,6 @@ public struct AEDiagnosticGraphSnapshot: Codable, Sendable, Hashable {
     }
 }
 
-/// Renders a graph snapshot for humans and for machine-readable exports.
 public enum AEActiveGraphDumper {
     public static func humanReadable(_ snapshot: AEDiagnosticGraphSnapshot) -> String {
         var lines: [String] = []

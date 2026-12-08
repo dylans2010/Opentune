@@ -1,14 +1,5 @@
 import Foundation
 
-/// Everything the package persists for one user. Decoding is additive:
-/// a missing field keeps its default and a migrated snapshot still
-/// loads. `schemaVersion` gates migrations and `checksum` covers the
-/// encoded profile and models so a damaged file is quarantined instead
-/// of silently loaded.
-///
-/// The file is **plain text JSON, not encrypted**. It is stored under the
-/// application's persistent root, so it is included in the user's normal
-/// device and iCloud backups unless the host excludes that directory.
 public struct RecommendationLearningSnapshot: Codable, Sendable {
     public static let currentSchemaVersion = 2
 
@@ -16,18 +7,9 @@ public struct RecommendationLearningSnapshot: Codable, Sendable {
     public var safeUserScope: String
     public var profile: UserMusicProfile
     public var models: [PersonalizationModel]
-    /// Displayed recommendation ids and the outcomes already recorded
-    /// for them, so a pre-restart recommendation can still be scored
-    /// and training sees them after a relaunch.
     public var feedback: RecommendationFeedbackSystem.State?
-    /// The most recent events, bounded, kept so the duplicate guard and
-    /// the replay window survive a restart. Encoding an absent window
-    /// produces no key, so checksums of existing files are unchanged.
     public var recentEvents: [ListeningEvent]?
     public var savedAt: Date
-    /// FNV-1a checksum of the encoded schema version, scope, profile and
-    /// models. Absent on schema-v1 files, which are accepted once and
-    /// rewritten with a checksum on the next save.
     public var checksum: UInt64?
 
     public init(
@@ -70,29 +52,13 @@ public struct RecommendationLearningSnapshot: Codable, Sendable {
     }
 }
 
-/// Persists the learned profile and models atomically under the
-/// application's persistent storage root.
-///
-/// Layout: one file per scope at
-/// `RecommendationKit/profiles/<safe scope>/learning.json`. The legacy
-/// scope-less `RecommendationKit/learning.json` is only read once, to
-/// migrate it into a scope directory, and never written again.
-///
-/// A file that cannot be decoded, that carries a checksum mismatch, or
-/// that comes from a newer schema is moved aside instead of being loaded
-/// as garbage. At most `quarantineLimit` quarantined files are kept.
 public actor RecommendationPersistenceSystem {
-    /// A decode hook for files written by a newer schema. Returning nil
-    /// (the default) quarantines the file instead of loading it.
     public typealias MigrationHandler = @Sendable (_ fromVersion: Int, _ data: Data) -> Data?
 
     private let storage: any RecommendationStorageLocation
     private let logger: any RecommendationLogger
     private let migration: MigrationHandler?
-    /// Number of quarantined files kept per scope.
     private let quarantineLimit = 3
-    /// The last snapshot this actor read or wrote. Saves build on it so a
-    /// racing profile flush and model save cannot lose each other's data.
     private var latest: RecommendationLearningSnapshot?
     private var activeScope: String?
 
@@ -106,14 +72,12 @@ public actor RecommendationPersistenceSystem {
         self.migration = migration
     }
 
-    /// The root holding every scope's data.
     private var profilesRoot: URL {
         storage.persistentRoot
             .appendingPathComponent("RecommendationKit", isDirectory: true)
             .appendingPathComponent("profiles", isDirectory: true)
     }
 
-    /// The legacy, scope-less directory. Read for migration only.
     private var legacyRoot: URL {
         storage.persistentRoot.appendingPathComponent("RecommendationKit", isDirectory: true)
     }
@@ -125,18 +89,12 @@ public actor RecommendationPersistenceSystem {
         )
     }
 
-    /// The file for the currently selected scope, or the profiles root
-    /// when no scope was selected (callers that still support the legacy
-    /// single-profile layout).
     public var fileURL: URL { fileURL(for: activeScope) }
 
     public func fileURL(for scope: String?) -> URL {
         directory(for: scope).appendingPathComponent("learning.json")
     }
 
-    /// Selects the scope every unscoped call reads and writes. The next
-    /// `load()` re-reads that scope's file, so switching scopes never
-    /// keeps the previous scope's state live.
     public func selectScope(_ scope: String) {
         activeScope = scope
         latest = nil
@@ -144,9 +102,6 @@ public actor RecommendationPersistenceSystem {
 
     public func load() -> RecommendationLearningSnapshot? { load(scope: activeScope) }
 
-    /// Loads one scope's snapshot. A snapshot that belongs to another
-    /// scope, that fails its checksum, that is unreadable, or that comes
-    /// from a newer schema is quarantined and reported as missing.
     public func load(scope: String?) -> RecommendationLearningSnapshot? {
         let url = fileURL(for: scope)
         var migratedLegacy = false
@@ -181,9 +136,6 @@ public actor RecommendationPersistenceSystem {
         return write(snapshot, for: safeUserScope)
     }
 
-    /// Saves trained models without a cached profile snapshot. When no
-    /// file exists yet (the normal first run), a fresh snapshot is
-    /// written instead of silently dropping the models.
     @discardableResult
     public func save(
         models: [PersonalizationModel],
@@ -207,9 +159,6 @@ public actor RecommendationPersistenceSystem {
         return write(snapshot, for: resolvedScope)
     }
 
-    /// Validates and installs an externally supplied snapshot (the import
-    /// counterpart of `export()`). The data must decode to a snapshot
-    /// whose scope matches, otherwise it is rejected.
     @discardableResult
     public func restore(_ data: Data, scope: String? = nil) -> Bool {
         let decoder = JSONDecoder()
@@ -237,14 +186,12 @@ public actor RecommendationPersistenceSystem {
         return write(installed, for: snapshot.safeUserScope)
     }
 
-    /// Removes every scope's data and the legacy file.
     public func deleteAll() {
         try? FileManager.default.removeItem(at: profilesRoot)
         try? FileManager.default.removeItem(at: legacyRoot.appendingPathComponent("learning.json"))
         latest = nil
     }
 
-    /// Removes one scope's data only.
     public func deleteScope(_ scope: String) {
         try? FileManager.default.removeItem(at: directory(for: scope))
         if IndividualPersonalizationSystem.sanitize(activeScope ?? "") ==
@@ -257,8 +204,6 @@ public actor RecommendationPersistenceSystem {
         guard let data = try? Data(contentsOf: fileURL) else { return nil }
         return data
     }
-
-    // MARK: - Reading
 
     private func decodeSnapshot(
         at url: URL,
@@ -324,8 +269,6 @@ public actor RecommendationPersistenceSystem {
         return migrated
     }
 
-    // MARK: - Writing
-
     private func write(
         _ snapshot: RecommendationLearningSnapshot,
         for scope: String
@@ -352,8 +295,6 @@ public actor RecommendationPersistenceSystem {
             return false
         }
     }
-
-    // MARK: - Integrity
 
     private struct ChecksumPayload: Encodable {
         var schemaVersion: Int
@@ -386,10 +327,6 @@ public actor RecommendationPersistenceSystem {
         return hash
     }
 
-    // MARK: - Quarantine
-
-    /// Moves an unusable file aside and prunes older quarantined files so
-    /// the directory cannot grow without bound.
     private func quarantine(_ url: URL) {
         let directory = url.deletingLastPathComponent()
         let aside = directory.appendingPathComponent("learning.unreadable.json")

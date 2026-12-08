@@ -1,8 +1,5 @@
 import Foundation
 
-/// One observed outcome attached to the exact features that produced the
-/// recommendation and the model version that ranked it, so training can
-/// attribute the outcome and detect stale data.
 public struct RecommendationFeedbackRecord: Hashable, Sendable, Codable {
     public var feedback: RecommendationFeedback
     public var features: RecommendationFeatureVector
@@ -26,12 +23,7 @@ public struct RecommendationFeedbackRecord: Hashable, Sendable, Codable {
     }
 }
 
-/// Tracks the complete recommendation lifecycle. Feedback is only used
-/// after a recommendation was actually displayed, so an item that was
-/// never shown is never treated as rejected (exposure bias).
 public actor RecommendationFeedbackSystem {
-    /// The identity of one recorded outcome; a set makes the duplicate
-    /// check O(1) instead of an O(N) scan per record.
     private struct RecordKey: Hashable, Sendable {
         var recommendationID: String
         var outcome: RecommendationFeedback.Outcome
@@ -40,9 +32,6 @@ public actor RecommendationFeedbackSystem {
     private var records: [RecommendationFeedbackRecord] = []
     private var recordedKeys: Set<RecordKey> = []
     private var displayedIDs: Set<String> = []
-    /// The features each displayed recommendation was ranked with. This
-    /// is the single owner of a served feature vector: the orchestrator
-    /// supplies it once at display time and never keeps a copy.
     private var displayedVectors: [String: RecommendationFeatureVector] = [:]
     private var displayedOrder: [String] = []
     private let capacity: Int
@@ -51,11 +40,6 @@ public actor RecommendationFeedbackSystem {
         self.capacity = max(100, capacity)
     }
 
-    /// A recommendation is recorded as displayed, with the exact
-    /// features it was ranked with, before any outcome. A re-serve (cache
-    /// hit or prepared prediction) must not overwrite the vector the item
-    /// was originally ranked with — retraining would otherwise learn from
-    /// features that never produced that ordering decision.
     public func noteDisplayed(_ result: RecommendationResult, features: RecommendationFeatureVector) {
         if !displayedIDs.contains(result.recommendationID) {
             displayedVectors[result.recommendationID] = features
@@ -63,7 +47,6 @@ public actor RecommendationFeedbackSystem {
         noteDisplayed(result)
     }
 
-    /// A recommendation is recorded as displayed before any outcome.
     public func noteDisplayed(_ result: RecommendationResult) {
         guard displayedIDs.insert(result.recommendationID).inserted else { return }
         displayedOrder.append(result.recommendationID)
@@ -75,17 +58,12 @@ public actor RecommendationFeedbackSystem {
         }
     }
 
-    /// Records an outcome for a recommendation whose features were
-    /// supplied at display time.
     @discardableResult
     public func record(_ feedback: RecommendationFeedback) -> Bool {
         guard let vector = displayedVectors[feedback.recommendationID] else { return false }
         return record(feedback, features: vector)
     }
 
-    /// Records an outcome. An outcome for a recommendation that was
-    /// never displayed is ignored, and the same recommendation/outcome
-    /// pair is recorded once.
     @discardableResult
     public func record(
         _ feedback: RecommendationFeedback,
@@ -113,7 +91,6 @@ public actor RecommendationFeedbackSystem {
         return true
     }
 
-    /// Records a whole bundle as displayed (called by the orchestrator).
     public func noteDisplayed(_ results: [RecommendationResult]) {
         for result in results { noteDisplayed(result) }
     }
@@ -163,9 +140,6 @@ public actor RecommendationFeedbackSystem {
         }
     }
 
-    /// The bounded feedback state the profile snapshot persists, so
-    /// outcomes survive a relaunch and a pre-restart recommendation
-    /// can still be scored. Bounded by `capacity`.
     public func exportState() -> State {
         State(
             records: Array(records.suffix(capacity)),
@@ -173,8 +147,6 @@ public actor RecommendationFeedbackSystem {
         )
     }
 
-    /// Restores feedback state from a persisted snapshot without
-    /// exceeding the capacity or duplicating an outcome.
     public func restore(_ state: State) {
         clear()
         for id in state.displayedOrder where displayedIDs.insert(id).inserted {

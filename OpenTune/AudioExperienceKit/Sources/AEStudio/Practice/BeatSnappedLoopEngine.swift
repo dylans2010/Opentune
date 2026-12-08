@@ -2,9 +2,6 @@ import Foundation
 import AEFoundation
 import AEIntelligence
 
-// MARK: - Loop region
-
-/// A loop region snapped to the analysed beat grid, in seconds and frames.
 public struct AELoopRegion: Codable, Sendable, Hashable {
     public var startSeconds: Double
     public var endSeconds: Double
@@ -29,13 +26,6 @@ public struct AELoopRegion: Codable, Sendable, Hashable {
     public var durationSeconds: Double { max(0, endSeconds - startSeconds) }
 }
 
-// MARK: - Engine
-
-/// Beat- and bar-snapped A/B looping.
-///
-/// Boundaries are chosen from measured downbeats (or beats when downbeats are unavailable). When
-/// no analysis exists the region is returned unsnapped and flagged as such rather than inventing
-/// a grid.
 public struct AEBeatSnappedLoopEngine: Sendable {
     public var intelligence: AEMusicalIntelligence?
 
@@ -43,7 +33,6 @@ public struct AEBeatSnappedLoopEngine: Sendable {
         self.intelligence = intelligence
     }
 
-    /// Snaps a requested range to bar boundaries.
     public func snappedRegion(startSeconds: Double, endSeconds: Double, minimumBars: Int = 1) -> AELoopRegion {
         let start = max(0, startSeconds)
         let end = max(start + 0.05, endSeconds)
@@ -62,7 +51,6 @@ public struct AEBeatSnappedLoopEngine: Sendable {
         if snappedEnd <= snappedStart {
             snappedEnd = nextGridPoint(after: snappedStart, grid: grid) ?? (snappedStart + Double(minimumBars * barsPer) * beatLength)
         }
-        // Note: `grid` is downbeats when available, so consecutive grid points are one bar apart.
         let spacing = grid.count >= 2 ? (grid[1] - grid[0]) : Double(barsPer) * beatLength
         let barCount = max(minimumBars, Int(((snappedEnd - snappedStart) / max(spacing, 1e-6)).rounded()))
         snappedEnd = snappedStart + Double(barCount) * spacing
@@ -75,7 +63,6 @@ public struct AEBeatSnappedLoopEngine: Sendable {
         )
     }
 
-    /// Bar-aligned loops derived from detected sections, strongest first.
     public func loopableRegions(limit: Int = 8) -> [AELoopRegion] {
         guard let intelligence, !intelligence.sections.isEmpty else { return [] }
         return intelligence.sections
@@ -85,10 +72,6 @@ public struct AEBeatSnappedLoopEngine: Sendable {
             }
     }
 
-    /// Renders a click-free repeated loop.
-    ///
-    /// Each loop boundary gets an equal-power crossfade between the outgoing tail and the incoming
-    /// head, so there is no step discontinuity even when the source phase does not line up.
     public func renderLoop(
         source: [[Double]],
         sampleRate: Double,
@@ -123,7 +106,6 @@ public struct AEBeatSnappedLoopEngine: Sendable {
                 let position = Double(offset) / Double(fadeFrames)
                 let fadeOut = cos(position * Double.pi / 2)
                 let fadeIn = sin(position * Double.pi / 2)
-                // Blend the preceding tail with the new head, then keep the head from here on.
                 let tailIndex = boundary - fadeFrames + offset
                 let headIndex = boundary + offset
                 for channel in 0..<channelCount {
@@ -137,8 +119,6 @@ public struct AEBeatSnappedLoopEngine: Sendable {
         }
         return output
     }
-
-    // MARK: Grid
 
     private func barGrid() -> [Double] {
         guard let intelligence else { return [] }

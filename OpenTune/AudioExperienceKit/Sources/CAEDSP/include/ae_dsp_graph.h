@@ -20,12 +20,9 @@ typedef int32_t ae_node_type;
 
 typedef struct ae_dsp_graph ae_dsp_graph;
 
-/// Creates an empty graph. `maximum_block_frames` bounds every `ae_graph_process` call and is used
-/// to size all scratch memory at compile time.
 ae_dsp_graph *ae_graph_create(int channels, double sample_rate, int maximum_block_frames);
 void ae_graph_destroy(ae_dsp_graph *graph);
 
-/// Adds a node and returns its id, or -1.
 int ae_graph_add_node(ae_dsp_graph *graph, ae_node_type type, const char *name);
 int ae_graph_node_count(const ae_dsp_graph *graph);
 
@@ -59,16 +56,11 @@ void ae_graph_set_compressor(
 int ae_graph_set_convolver(ae_dsp_graph *graph, int node, const double *impulse, int impulse_length);
 void ae_graph_set_delay(ae_dsp_graph *graph, int node, double delay_ms);
 
-/// Connects `from` to `to`. Use AE_GRAPH_INPUT and AE_GRAPH_OUTPUT for the graph boundaries.
 int ae_graph_connect(ae_dsp_graph *graph, int from, int to);
-/// Installs per-node bypass with an equal-power 64-sample crossfade.
 void ae_graph_set_bypass(ae_dsp_graph *graph, int node, int bypassed);
 
-/// Compiles the DAG, computes all latencies and inserts PDC delay lines. Returns 0 on success.
 int ae_graph_compile(ae_dsp_graph *graph);
-/// Total latency of the compiled graph in samples.
 int ae_graph_latency(const ae_dsp_graph *graph);
-/// Processes planar double buffers. Allocates nothing and takes no locks.
 void ae_graph_process(
     ae_dsp_graph *graph,
     const double *const *input,
@@ -77,7 +69,7 @@ void ae_graph_process(
 );
 
 #ifdef __cplusplus
-} // extern "C"
+}
 #endif
 
-#endif // AE_DSP_GRAPH_H
+#endif

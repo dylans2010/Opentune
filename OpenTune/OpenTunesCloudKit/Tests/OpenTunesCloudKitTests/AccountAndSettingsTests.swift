@@ -47,7 +47,6 @@ final class AccountIdentityTests: XCTestCase {
             emailVerified: true
         )
         XCTAssertEqual(identity.email, "listener@example.com")
-        // The permanent identity is unaffected by the contact address.
         XCTAssertTrue(identity.openTunesUserID.rawValue.hasPrefix("otu_"))
     }
 
@@ -103,7 +102,6 @@ final class SettingsMergeTests: XCTestCase {
         local.setValue(.string("old"), for: "appearance.accent", deviceID: deviceA, at: base)
         local.deleteValue(for: "appearance.accent", deviceID: deviceA, at: base.addingTimeInterval(5))
 
-        // A stale device still carries the old value with a lower revision.
         var stale = SettingsDocument()
         stale.values["appearance.accent"] = .string("old")
         stale.fieldRevisions["appearance.accent"] = 1
@@ -129,7 +127,7 @@ final class SettingsMergeTests: XCTestCase {
     func testDeviceScopedAndInvalidValuesAreNeverUploaded() {
         var document = SettingsDocument()
         document.setValue(.string("device-output"), for: "audio.outputDeviceID", deviceID: deviceA)
-        document.setValue(.double(3.0), for: "player.speed", deviceID: deviceA) // outside 0.5...2.0
+        document.setValue(.double(3.0), for: "player.speed", deviceID: deviceA)
         document.setValue(.bool(true), for: "player.keepPitch", deviceID: deviceA)
 
         let sanitized = SettingsMergeEngine.sanitizeForCloud(

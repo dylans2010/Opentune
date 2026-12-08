@@ -3,9 +3,6 @@ import AEDSP
 import AEIntelligence
 import Foundation
 
-// MARK: - Track features for transitions
-
-/// The subset of musical intelligence a transition needs, detached from the full analysis record.
 public struct AETrackTransitionProfile: Codable, Sendable, Hashable {
     public var trackID: String
     public var bpm: Double?
@@ -102,10 +99,6 @@ public struct AETrackTransitionProfile: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Compatibility
-
-/// A composite compatibility vector. Every component is measured from real features or reported as
-/// an explicit unknown (0.5) when the underlying analysis is absent.
 public struct AECompatibilityVector: Codable, Sendable, Hashable {
     public var total: Double
     public var tempo: Double
@@ -113,11 +106,8 @@ public struct AECompatibilityVector: Codable, Sendable, Hashable {
     public var vocalOverlap: Double
     public var phrase: Double
     public var energy: Double
-    /// Effective ratio after considering half/double time, or nil when either tempo is unknown.
     public var tempoRatio: Double?
-    /// True when the ratio is within the allowed stretch window (or an exact 2x/0.5x).
     public var isTempoCompatible: Bool
-    /// Camelot wheel distance in 0...6, or nil when unknown.
     public var camelotDistance: Int?
     public var isHarmonicallyCompatible: Bool
 
@@ -154,9 +144,7 @@ public struct AECompatibilityVector: Codable, Sendable, Hashable {
 }
 
 public enum CompatibilityScorer {
-    /// Allowed tempo adjustment without a pitch change when the host supports stretching.
     public static let maximumStretch = 0.06
-    /// Below this compatibility the planner prefers a filter-sweep / echo-out transition.
     public static let minimumBlendCompatibility = 0.35
 
     public static func score(
@@ -185,8 +173,6 @@ public enum CompatibilityScorer {
         )
     }
 
-    // MARK: Tempo
-
     public static func tempoScore(
         outgoing: AETrackTransitionProfile,
         incoming: AETrackTransitionProfile,
@@ -195,8 +181,6 @@ public enum CompatibilityScorer {
         guard let a = outgoing.bpm, let b = incoming.bpm, a > 0, b > 0 else {
             return (0.5, nil, false)
         }
-        // Consider half and double time; a 2x relationship is mixable without stretching but is not
-        // an exact tempo match.
         let candidates = [b / a, (b / 2) / a, (b * 2) / a]
         var best = candidates[0]
         for candidate in candidates where abs(log(candidate)) < abs(log(best)) {
@@ -217,9 +201,6 @@ public enum CompatibilityScorer {
         return (max(0.05, 0.7 - penalty), best, false)
     }
 
-    // MARK: Harmonic
-
-    /// Parses Camelot codes such as `8A` / `12B`. Returns (number 1...12, isMinor).
     public static func parseCamelot(_ code: String?) -> (number: Int, isMinor: Bool)? {
         guard let code else { return nil }
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -230,7 +211,6 @@ public enum CompatibilityScorer {
         return (number, letter == "A")
     }
 
-    /// Camelot distance: adjacent wheels are 1 apart; switching letter costs one step.
     public static func camelotDistance(_ a: String?, _ b: String?) -> Int? {
         guard let first = parseCamelot(a), let second = parseCamelot(b) else { return nil }
         let raw = abs(first.number - second.number)
@@ -249,10 +229,6 @@ public enum CompatibilityScorer {
         }
     }
 
-    // MARK: Vocal
-
-    /// Returns a *discomfort* score: 1 means both tracks sing throughout the overlap.
-    /// Unknown masks are treated as neutral (0.5).
     public static func vocalOverlapScore(outgoing: AETrackTransitionProfile, incoming: AETrackTransitionProfile) -> Double {
         guard let a = outgoing.vocalMask, let b = incoming.vocalMask, !a.mask.isEmpty, !b.mask.isEmpty else {
             return 0.5
@@ -277,8 +253,6 @@ public enum CompatibilityScorer {
         1 - vocalOverlapScore(outgoing: outgoing, incoming: incoming)
     }
 
-    // MARK: Phrase and energy
-
     public static func phraseScore(outgoing: AETrackTransitionProfile, incoming: AETrackTransitionProfile) -> Double {
         if !outgoing.downbeats.isEmpty && !incoming.downbeats.isEmpty { return 1 }
         if !outgoing.beats.isEmpty && !incoming.beats.isEmpty { return 0.7 }
@@ -290,7 +264,6 @@ public enum CompatibilityScorer {
         return exp(-abs(a - b) / 6)
     }
 
-    /// Gain that makes the incoming track match the outgoing track's integrated loudness.
     public static func gainMatchDB(outgoing: AETrackTransitionProfile, incoming: AETrackTransitionProfile) -> Double {
         guard let a = outgoing.loudnessLUFS, let b = incoming.loudnessLUFS else { return 0 }
         return min(max(a - b, -12), 12)

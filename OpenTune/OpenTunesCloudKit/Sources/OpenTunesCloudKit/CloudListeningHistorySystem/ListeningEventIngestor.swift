@@ -1,11 +1,5 @@
 import Foundation
 
-/// Durable, idempotent capture of listening events on this device.
-///
-/// Events survive termination; each event is recorded once by identifier and
-/// only removed from the queue after the backend confirms it. Duplicate
-/// delivery (retry, reconnection, another device replaying the same id) is a
-/// no-op.
 public actor ListeningEventIngestor {
     private struct State: Codable, Sendable {
         var seenIDs: [String]
@@ -29,7 +23,6 @@ public actor ListeningEventIngestor {
 
     public var pendingCount: Int { state.pending.count }
 
-    /// Records an event; returns `false` when the identifier was already seen.
     @discardableResult
     public func record(_ event: ListeningEvent) throws -> Bool {
         guard !seenSet.contains(event.id) else { return false }
@@ -42,7 +35,6 @@ public actor ListeningEventIngestor {
             state.seenIDs.removeFirst(overflow)
         }
         state.pending.append(event)
-        // Keep the queue in a deterministic upload order.
         state.pending.sort { lhs, rhs in
             if lhs.occurredAt != rhs.occurredAt { return lhs.occurredAt < rhs.occurredAt }
             return lhs.id < rhs.id
@@ -60,13 +52,10 @@ public actor ListeningEventIngestor {
         return accepted
     }
 
-    /// Events awaiting upload, oldest first.
     public func pendingEvents(limit: Int = 200) -> [ListeningEvent] {
         Array(state.pending.prefix(max(0, limit)))
     }
 
-    /// Removes confirmed events. Unknown identifiers are ignored, so a retried
-    /// acknowledgement is harmless.
     public func markUploaded(_ identifiers: [String]) throws {
         let ids = Set(identifiers)
         guard !ids.isEmpty else { return }
@@ -75,8 +64,6 @@ public actor ListeningEventIngestor {
         try persist()
     }
 
-    /// Every event this installation still remembers, for local aggregation
-    /// and for rebuilding account statistics after a restore.
     public func aggregates() -> ListeningAggregates {
         ListeningAggregates.aggregate(state.pending)
     }

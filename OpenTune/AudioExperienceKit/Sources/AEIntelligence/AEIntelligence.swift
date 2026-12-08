@@ -1,12 +1,6 @@
 import Foundation
 import AEFoundation
 
-// MARK: - Engine
-
-/// Deterministic, local music-information-retrieval engine.
-///
-/// One analysis is performed per content digest and shared by every consumer. All long work is
-/// cancellable; progress is reported through a Sendable callback and an async stream.
 public actor AEIntelligenceEngine {
 
     public struct Configuration: Sendable {
@@ -39,8 +33,6 @@ public actor AEIntelligenceEngine {
         self.configuration = configuration
         self.cache = cache
     }
-
-    // MARK: Public API
 
     public func cached(digest: String) async -> AEMusicalIntelligence? {
         if let cached = memory[digest] { return cached }
@@ -230,7 +222,6 @@ public actor AEIntelligenceEngine {
         return result
     }
 
-    /// Progress-only stream for hosts that do not want a callback. Call `analyze` to obtain the result.
     public nonisolated func progressStream(for pcm: AEFloatPCM) -> AsyncThrowingStream<AEProgressUpdate, Error> {
         let engine = self
         return AsyncThrowingStream { continuation in
@@ -247,8 +238,6 @@ public actor AEIntelligenceEngine {
             continuation.onTermination = { _ in task.cancel() }
         }
     }
-
-    // MARK: Helpers
 
     private func ensureNotCancelled() throws(AEError) {
         if Task.isCancelled { throw .cancelled() }
@@ -285,7 +274,6 @@ public actor AEIntelligenceEngine {
         return (vectors, energy)
     }
 
-    /// Content identity over the format header and every sample's bit pattern.
     static func contentDigest(for pcm: AEFloatPCM) -> String {
         var writer = AEBinaryWriter()
         writer.writeFloat64(pcm.format.sampleRate)
@@ -313,8 +301,6 @@ public actor AEIntelligenceEngine {
         return AEHex.encode(hasher.finalize())
     }
 }
-
-// MARK: - Small helpers
 
 private extension Optional {
     func unwrap(or error: AEError) throws(AEError) -> Wrapped {

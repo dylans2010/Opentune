@@ -1,7 +1,6 @@
 import SwiftUI
 import AudioExperienceKit
 
-/// One stem row in the interactive mixer. Position values map to the spatial scene.
 public struct AESMixerStem: Identifiable, Sendable, Hashable {
     public var id: String
     public var name: String
@@ -36,7 +35,6 @@ public struct AESMixerStem: Identifiable, Sendable, Hashable {
     }
 }
 
-/// Multi-stem workstation presented from Now Playing when stems are available.
 public struct AEStudioMixerSheet: View {
     @Binding private var stems: [AESMixerStem]
     @Binding private var speed: Double

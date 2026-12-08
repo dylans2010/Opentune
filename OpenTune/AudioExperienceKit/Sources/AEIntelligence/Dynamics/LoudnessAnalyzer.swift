@@ -1,9 +1,5 @@
 import Foundation
 
-/// ITU-R BS.1770-5 loudness, LRA, sample/true peak and dynamics metrics.
-///
-/// K-weighting coefficients are designed from the standard analog prototypes for the actual sample
-/// rate rather than reusing the 48 kHz table, so 44.1 kHz material is measured on its own terms.
 public struct LoudnessAnalyzer: Sendable {
     public var absoluteGateLUFS: Double
     public var relativeGateLU: Double
@@ -14,8 +10,6 @@ public struct LoudnessAnalyzer: Sendable {
         self.relativeGateLU = relativeGateLU
         self.lraRelativeGateLU = lraRelativeGateLU
     }
-
-    // MARK: Biquad
 
     struct Biquad {
         var b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0
@@ -31,12 +25,7 @@ public struct LoudnessAnalyzer: Sendable {
         }
     }
 
-    /// BS.1770 K-weighting, designed from the standard analog prototypes at the actual rate.
-    ///
-    /// The shelf coefficients follow the published bilinear-transform derivation (the same one
-    /// libebur128 and pyloudnorm use), not an RBJ cookbook shelf, so 997 Hz measures 0 dB.
     static func kWeighting(sampleRate: Double) -> (Biquad, Biquad) {
-        // Stage 1: high shelf.
         let f0 = 1_681.974450955533
         let gain = 3.999843853973347
         let q = 0.7071752369554196
@@ -51,7 +40,6 @@ public struct LoudnessAnalyzer: Sendable {
         shelf.a1 = 2 * (k * k - 1) / a0
         shelf.a2 = (1 - k / q + k * k) / a0
 
-        // Stage 2: RLB high-pass.
         let f1 = 38.13547087602444
         let q1 = 0.5003270373238773
         let k1 = tan(Double.pi * f1 / sampleRate)
@@ -64,8 +52,6 @@ public struct LoudnessAnalyzer: Sendable {
         highpass.a2 = (1 - k1 / q1 + k1 * k1) / a1
         return (shelf, highpass)
     }
-
-    // MARK: Analysis
 
     public func analyze(channels: [[Float]], sampleRate: Double) -> AELoudnessMetrics? {
         guard sampleRate > 0, !channels.isEmpty, let first = channels.first, !first.isEmpty else { return nil }
@@ -114,7 +100,6 @@ public struct LoudnessAnalyzer: Sendable {
             power > 0 ? -0.691 + 10 * log10(power) : -Double.infinity
         }
 
-        // Integrated loudness with absolute and relative gating.
         let absoluteGated = blockPowers.filter { loudness($0) >= absoluteGateLUFS }
         var integrated = -Double.infinity
         if !absoluteGated.isEmpty {
@@ -127,7 +112,6 @@ public struct LoudnessAnalyzer: Sendable {
             integrated = loudness(finalPower)
         }
 
-        // Short-term (3 s) and momentary (400 ms) envelopes.
         let shortTermWindow = max(1, Int(3.0 * sampleRate))
         let shortTermHop = max(1, Int(0.1 * sampleRate))
         var shortTerm: [Double] = []

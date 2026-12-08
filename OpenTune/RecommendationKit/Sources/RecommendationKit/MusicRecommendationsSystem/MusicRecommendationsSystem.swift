@@ -1,18 +1,5 @@
 import Foundation
 
-/// The unified recommendation system consumed by the application.
-///
-/// Quick Picks is the first migrated surface: Home merges its Quick Picks
-/// cards with the engine's own and reports what the user did with them.
-/// Every other surface (Home, For You Right Now, DJ, Intelligent
-/// Shuffle, Discover, Rediscover, Mood Stations, Search, related
-/// artists/albums/tracks, playlist generation/completion, Intelligent
-/// Downloads, Offline Mix, the automatic queue, and the Library
-/// Intelligence / Music Memory / OCUserMusicChoices hooks) still runs on
-/// the legacy stack and migrates one at a time, keeping the legacy path
-/// until its replacement is verified. Once migrated, consumers differ
-/// only in policy (objective, limit, exploration, diversity); they never
-/// maintain a separate preference model.
 public actor MusicRecommendationsSystem {
     public nonisolated let orchestrator: RecommendationOrchestrator
     private let predictions: PredictiveRecommendationSystem
@@ -20,15 +7,11 @@ public actor MusicRecommendationsSystem {
 
     public init(orchestrator: RecommendationOrchestrator) {
         self.orchestrator = orchestrator
-        // Prepared predictions address the package through the public
-        // surface, so the first request after a prepare is a cache hit
-        // rather than a second generation.
         self.predictions = PredictiveRecommendationSystem(loader: { [orchestrator] request in
             await orchestrator.recommend(request)
         })
     }
 
-    /// Convenience factory: builds the full stack for one user scope.
     public static func make(
         catalog: any RecommendationCatalog,
         storage: any RecommendationStorageLocation,
@@ -51,10 +34,6 @@ public actor MusicRecommendationsSystem {
         await orchestrator.start()
     }
 
-    /// Generates recommendations for a consumer using its default
-    /// policy (or the supplied override). A previously prepared,
-    /// still-valid prediction for the same consumer, model and context
-    /// is served when one exists.
     public func recommend(
         consumer: RecommendationConsumer,
         context: RecommendationContextSnapshot = RecommendationContextSnapshot(),
@@ -70,9 +49,6 @@ public actor MusicRecommendationsSystem {
             excludedItemIDs: excluding
         )
         updatedAt = Date()
-        // A prepared prediction may only answer a request that matches
-        // what was prepared: the consumer's default policy and the exact
-        // exclusion set. Anything else regenerates.
         if policy == nil, let prepared = await predictions.bundle(
             for: consumer,
             context: request.context,
@@ -91,11 +67,6 @@ public actor MusicRecommendationsSystem {
         return await orchestrator.recommend(request)
     }
 
-    /// Prepares predictions for the given consumers ahead of a request
-    /// (launch, context change). Expensive generation then happens once,
-    /// off the UI path, and a later matching request is served from the
-    /// prepared bundle. Each consumer is keyed with the version of the
-    /// model its own objective uses.
     public func prepare(
         consumers: [RecommendationConsumer],
         context: RecommendationContextSnapshot = RecommendationContextSnapshot(),
@@ -113,12 +84,10 @@ public actor MusicRecommendationsSystem {
         }
     }
 
-    /// Drops prepared predictions (all, or for one consumer).
     public func invalidatePredictions(for consumer: RecommendationConsumer? = nil) async {
         await predictions.invalidate(consumer: consumer)
     }
 
-    /// Forwards a real listening event into continuous learning.
     public func handle(_ event: ListeningEvent) async {
         updatedAt = Date()
         await orchestrator.learn(event)
@@ -129,8 +98,6 @@ public actor MusicRecommendationsSystem {
         await orchestrator.learn(events)
     }
 
-    /// Records the observed outcome of a recommendation (selection,
-    /// completion, skip or rejection) for later learning and evaluation.
     @discardableResult
     public func recordFeedback(_ feedback: RecommendationFeedback) async -> Bool {
         await orchestrator.record(feedback)
@@ -156,8 +123,6 @@ public actor MusicRecommendationsSystem {
         await orchestrator.flush()
     }
 
-    /// The catalog changed shape (items added or removed): cached
-    /// bundles are stale from this moment on.
     public func catalogDidChange() async {
         await orchestrator.catalogDidChange()
         await predictions.invalidate()

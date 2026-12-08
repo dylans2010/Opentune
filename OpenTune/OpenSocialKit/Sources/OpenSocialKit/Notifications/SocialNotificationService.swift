@@ -3,9 +3,6 @@ import Foundation
 @preconcurrency import FirebaseFirestore
 @preconcurrency import FirebaseMessaging
 
-/// Manages in-app social notifications (`notifications/{uid}/items`), read state updates,
-/// APNs/FCM token registration in `users/{uid}/private/fcmTokens`, and notification-tap
-/// routing to `SocialDeepLink`.
 @MainActor
 public final class SocialNotificationService: ObservableObject {
     @Published public private(set) var notifications: [SocialNotificationItem] = []
@@ -37,9 +34,6 @@ public final class SocialNotificationService: ObservableObject {
         self.deepLinkParser = deepLinkParser
     }
 
-    // MARK: - Observe Notifications
-
-    /// Starts observing `notifications/{uid}/items` with a bounded page size.
     public func observeNotifications(limit: Int = SocialQueryLimits.maxNotificationsPage) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let firestore = try bootstrap.firestore()
@@ -83,9 +77,6 @@ public final class SocialNotificationService: ObservableObject {
         await listenerRegistry.removeScope(Self.notificationsScope)
     }
 
-    // MARK: - Read State
-
-    /// Marks a single notification item as read.
     public func markAsRead(notificationId: String) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let firestore = try bootstrap.firestore()
@@ -98,7 +89,6 @@ public final class SocialNotificationService: ObservableObject {
         await diagnostics.recordFirestoreWrite()
     }
 
-    /// Marks all currently loaded unread notifications as read in a single Firestore batch.
     public func markAllAsRead() async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let unread = notifications.filter { !$0.isRead }
@@ -115,18 +105,12 @@ public final class SocialNotificationService: ObservableObject {
         await diagnostics.recordFirestoreWrite(count: Int64(unread.count))
     }
 
-    // MARK: - APNs & FCM Token Registration
-
-    /// Forwards the raw APNs device token to `FirebaseMessaging`, fetches the current FCM token,
-    /// and registers it under `users/{uid}/private/fcmTokens`.
     public func registerAPNsDeviceToken(_ deviceToken: Data, deviceId: String = "default") async throws {
         try bootstrap.requireConfigured()
         Messaging.messaging().apnsToken = deviceToken
         try await refreshAndRegisterFCMToken(deviceId: deviceId)
     }
 
-    /// Fetches the current FCM registration token from `FirebaseMessaging` and persists it to
-    /// `users/{uid}/private/fcmTokens`.
     @discardableResult
     public func refreshAndRegisterFCMToken(deviceId: String = "default") async throws -> String {
         try bootstrap.requireConfigured()
@@ -135,8 +119,6 @@ public final class SocialNotificationService: ObservableObject {
         return token
     }
 
-    /// Persists an explicit FCM registration token (e.g., from `MessagingDelegate.messaging(_:didReceiveRegistrationToken:)`)
-    /// into `users/{uid}/private/fcmTokens`.
     public func registerFCMToken(_ token: String, deviceId: String = "default") async throws {
         let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -176,7 +158,6 @@ public final class SocialNotificationService: ObservableObject {
         await diagnostics.recordFirestoreWrite()
     }
 
-    /// Removes this device's FCM token from `users/{uid}/private/fcmTokens` (e.g., on logout).
     public func unregisterFCMToken(deviceId: String = "default") async {
         guard let uid = authService.currentUser?.uid,
               bootstrap.state.isReady,
@@ -199,9 +180,6 @@ public final class SocialNotificationService: ObservableObject {
         }
     }
 
-    // MARK: - Notification Tap Routing
-
-    /// Routes an in-app `SocialNotificationItem` to its corresponding `SocialDeepLink`.
     public func deepLink(for item: SocialNotificationItem) -> SocialDeepLink {
         switch item.category {
         case .friendRequest:
@@ -236,7 +214,6 @@ public final class SocialNotificationService: ObservableObject {
         }
     }
 
-    /// Parses a push notification `userInfo` dictionary into a `SocialDeepLink`.
     public func deepLink(fromPushUserInfo userInfo: [AnyHashable: Any]) -> SocialDeepLink? {
         if let urlString = userInfo["deepLinkURL"] as? String ?? userInfo["url"] as? String,
            let url = URL(string: urlString),

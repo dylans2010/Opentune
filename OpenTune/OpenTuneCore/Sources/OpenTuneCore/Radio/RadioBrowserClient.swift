@@ -3,11 +3,6 @@ import Foundation
 import FoundationNetworking
 #endif
 
-/// Thin, defensive client for the Radio Browser public directory.
-///
-/// Every call runs off the main actor, validates the HTTP status, caps the
-/// response size and keeps an unknown number of malformed stations from
-/// failing the whole response.
 public actor RadioBrowserClient {
     public static let defaultUserAgent = "OpenTune/0.2 (https://github.com/opentune)"
 
@@ -49,8 +44,6 @@ public actor RadioBrowserClient {
         return URLSession(configuration: configuration)
     }
 
-    // MARK: Stations
-
     public func search(_ filter: RadioFilter) async throws -> [RadioStation] {
         let data = try await get("/json/stations/search", query: filter.queryItems)
         return try RadioStation.decodeStations(from: data)
@@ -87,8 +80,6 @@ public actor RadioBrowserClient {
         return station
     }
 
-    // MARK: Facets
-
     public func tags(limit: Int = 50) async throws -> [RadioFacet] {
         let value = Self.clampLimit(limit, maximum: 500)
         let query = [
@@ -111,25 +102,16 @@ public actor RadioBrowserClient {
         return try RadioFacet.decodeFacets(from: data)
     }
 
-    // MARK: Anonymous statistics (best effort)
-
-    /// Reports a click to the directory. Failures are ignored on purpose.
     public func reportClick(stationID: String) async {
         guard let path = Self.stationPath("/json/url/", stationID) else { return }
         await postIgnoringErrors(path)
     }
 
-    /// Votes for a station. Failures are ignored on purpose.
     public func vote(stationID: String) async {
         guard let path = Self.stationPath("/json/vote/", stationID) else { return }
         await postIgnoringErrors(path)
     }
 
-    // MARK: Stream probe
-
-    /// Checks that a stream answers and speaks a playable content type without
-    /// downloading the stream. Uses a ranged GET so servers that reject HEAD
-    /// still reply, and only reads the response headers.
     public func probeStream(_ url: URL) async -> RadioStreamProbe {
         guard RadioStation.supportedStreamURL(url.absoluteString) != nil else {
             return .failed("Unsupported stream URL")
@@ -163,8 +145,6 @@ public actor RadioBrowserClient {
         }
     }
 
-    // MARK: Transport
-
     private func get(_ path: String, query: [URLQueryItem] = []) async throws -> Data {
         try await send(path: path, query: query, method: "GET")
     }
@@ -174,8 +154,6 @@ public actor RadioBrowserClient {
         _ = try? await send(path: path, query: [], method: "POST")
     }
 
-    /// Sends a request, falling back to the next host only for transport
-    /// failures (HTTP errors are reported as they are).
     private func send(path: String, query: [URLQueryItem], method: String) async throws -> Data {
         guard !hosts.isEmpty else { throw RadioCatalogError.offline }
         let start = preferredHostIndex % hosts.count

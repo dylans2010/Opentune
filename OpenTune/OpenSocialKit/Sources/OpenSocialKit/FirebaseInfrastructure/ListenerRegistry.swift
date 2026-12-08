@@ -2,7 +2,6 @@ import Foundation
 @preconcurrency import FirebaseDatabase
 @preconcurrency import FirebaseFirestore
 
-/// Opaque cancellation token for any registered Firestore or RTDB listener.
 public struct SocialListenerToken: Hashable, Sendable {
     public let id: UUID
     public let scope: String
@@ -13,8 +12,6 @@ public struct SocialListenerToken: Hashable, Sendable {
     }
 }
 
-/// Thread-safe registry tracking active Firestore/RTDB listeners grouped by scope key
-/// so listeners are deterministically torn down on scope exit, backgrounding, or logout.
 public actor ListenerRegistry {
     private struct Entry {
         let token: SocialListenerToken
@@ -28,7 +25,6 @@ public actor ListenerRegistry {
         self.diagnostics = diagnostics
     }
 
-    /// Registers a generic teardown closure under `scope` and returns its cancellation token.
     @discardableResult
     public func register(scope: String, cancel: @escaping @Sendable () -> Void) -> SocialListenerToken {
         let token = SocialListenerToken(scope: scope)
@@ -37,7 +33,6 @@ public actor ListenerRegistry {
         return token
     }
 
-    /// Convenience helper for Firestore `ListenerRegistration` handles.
     @discardableResult
     public func registerFirestoreListener(
         scope: String,
@@ -49,7 +44,6 @@ public actor ListenerRegistry {
         }
     }
 
-    /// Convenience helper for RTDB `DatabaseReference` observer handles.
     @discardableResult
     public func registerDatabaseObserver(
         scope: String,
@@ -62,7 +56,6 @@ public actor ListenerRegistry {
         }
     }
 
-    /// Cancels and removes a single listener token.
     public func remove(_ token: SocialListenerToken) {
         guard var scopeMap = entriesByScope[token.scope],
               let entry = scopeMap.removeValue(forKey: token.id) else {
@@ -77,7 +70,6 @@ public actor ListenerRegistry {
         publishScopeCounts()
     }
 
-    /// Cancels all listeners registered under `scope`.
     public func removeScope(_ scope: String) {
         guard let scopeMap = entriesByScope.removeValue(forKey: scope) else { return }
         for entry in scopeMap.values {
@@ -86,7 +78,6 @@ public actor ListenerRegistry {
         publishScopeCounts()
     }
 
-    /// Cancels all listeners whose scope starts with `prefix` (e.g., `"session:"` or `"room:"`).
     public func removeScopes(withPrefix prefix: String) {
         let matchingScopes = entriesByScope.keys.filter { $0.hasPrefix(prefix) }
         guard !matchingScopes.isEmpty else { return }
@@ -100,7 +91,6 @@ public actor ListenerRegistry {
         publishScopeCounts()
     }
 
-    /// Cancels every active listener across all scopes (e.g., on logout or account switch).
     public func removeAll() {
         let allEntries = entriesByScope.values.flatMap(\.values)
         entriesByScope.removeAll()
@@ -110,12 +100,10 @@ public actor ListenerRegistry {
         publishScopeCounts()
     }
 
-    /// Returns the total number of currently active listeners.
     public func activeCount() -> Int {
         entriesByScope.values.reduce(0) { $0 + $1.count }
     }
 
-    /// Returns a map of scope name -> active listener count.
     public func scopeCounts() -> [String: Int] {
         entriesByScope.mapValues(\.count)
     }

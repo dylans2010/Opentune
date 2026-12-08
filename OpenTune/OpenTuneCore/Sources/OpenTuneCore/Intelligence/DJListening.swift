@@ -3,11 +3,6 @@ import Foundation
 import NaturalLanguage
 #endif
 
-// MARK: - Listening modes
-
-/// The intentional shape of a DJ session. Modes are not cosmetic: each one
-/// changes the plan (library share, novelty, search seeds), the ranking
-/// signals and the energy curve used to order the upcoming queue.
 public enum DJListeningMode: String, Codable, CaseIterable, Identifiable, Sendable {
     case forYou, discover, favorites, rediscover, mix, mood, similar, energy, chill, focus, throwback, surprise, custom
 
@@ -67,13 +62,10 @@ public enum DJListeningMode: String, Codable, CaseIterable, Identifiable, Sendab
         }
     }
 
-    /// The intent this mode applies on top of any instruction the listener gave.
     public func intent(base: DJIntent, preferences: DJPreferences) -> DJIntent {
         var intent = base
         switch self {
         case .forYou:
-            // For You is the neutral mode: it must not erase an explicit
-            // request such as "more like this" or "something new".
             break
         case .discover, .surprise:
             intent.action = .discover
@@ -115,8 +107,6 @@ public enum DJListeningMode: String, Codable, CaseIterable, Identifiable, Sendab
     public var isFamiliarityForward: Bool { self == .favorites || self == .throwback }
 }
 
-// MARK: - Preferences
-
 public enum DJRepetitionPreference: String, Codable, CaseIterable, Identifiable, Sendable {
     case avoidRecent, balanced, allow
 
@@ -142,8 +132,6 @@ public enum DJGenreDiversity: String, Codable, CaseIterable, Identifiable, Senda
         }
     }
 
-    /// How many tracks from one genre may cluster before the sequencer pushes
-    /// a different genre forward.
     var maxRun: Int {
         switch self {
         case .low: return 4
@@ -153,16 +141,12 @@ public enum DJGenreDiversity: String, Codable, CaseIterable, Identifiable, Senda
     }
 }
 
-/// User-owned DJ controls. Persisted by the app; all values are optional in the
-/// decoder so older stored preferences keep loading.
 public struct DJPreferences: Codable, Equatable, Sendable {
-    /// 0 = lean toward discovery, 1 = lean toward proven favourites.
     public var familiarity: Double
     public var artistDiversity: Int
     public var genreDiversity: DJGenreDiversity
     public var repetition: DJRepetitionPreference
     public var languages: [String]
-    /// 0 = calm, 1 = energetic. Used when the mode has no stronger mood.
     public var energy: Double
     public var mood: MoodStationKind?
     public var allowExplicit: Bool
@@ -203,10 +187,8 @@ public struct DJPreferences: Codable, Equatable, Sendable {
         )
     }
 
-    /// Familiar/new split for a plan that does not otherwise force one side.
     public var libraryShare: Double { min(0.85, max(0.15, 0.2 + familiarity * 0.6)) }
 
-    /// The energy the sequencer aims for at the start of a session.
     public func targetEnergy(for mode: DJListeningMode) -> Double {
         switch mode {
         case .energy: return 0.82
@@ -216,8 +198,6 @@ public struct DJPreferences: Codable, Equatable, Sendable {
         }
     }
 
-    /// Energy drift per track: high-energy sessions keep building, focus/chill
-    /// settle and everything else stays close to the listener preference.
     public func energyStep(for mode: DJListeningMode) -> Double {
         switch mode {
         case .energy: return 0.035
@@ -228,11 +208,6 @@ public struct DJPreferences: Codable, Equatable, Sendable {
     }
 }
 
-// MARK: - Feedback
-
-/// Lightweight, persistent feedback that is deliberately separate from Music
-/// Memory: it only steers DJ recommendations, so resetting it never erases the
-/// actual listening history.
 public struct DJFeedback: Codable, Equatable, Sendable {
     public var likedSongIds: Set<String>
     public var dislikedSongIds: Set<String>
@@ -324,12 +299,6 @@ public struct DJFeedback: Codable, Equatable, Sendable {
     }
 }
 
-// MARK: - On-device language signal
-
-/// Language preferences rely only on the text we actually have (title and
-/// artist) and only when the recogniser is confident. Nothing is inferred from
-/// the catalogue or invented; when recognition is unsure the preference simply
-/// stops filtering.
 public enum DJLanguageDetection {
     private final class Cache: @unchecked Sendable {
         let lock = NSLock()
@@ -370,11 +339,6 @@ public enum DJLanguageDetection {
     }
 }
 
-// MARK: - Session sequencing
-
-/// Orders chosen tracks into a coherent session instead of a score-sorted list.
-/// It respects energy progression, artist and genre diversity, and falls back to
-/// the existing Intelligent Shuffle spread when no analysis is available.
 public enum DJSessionSequencer {
     public static func order(
         _ songs: [Song], after current: Song?, analyses: [String: TrackAudioAnalysis],
@@ -400,8 +364,6 @@ public enum DJSessionSequencer {
             for (index, song) in remaining.enumerated() {
                 let energy = analyses[song.videoId]?.energy
                 var cost = energy.map { abs($0 - target) } ?? 0.45
-                // Prefer a neighbour that can mix cleanly: half/double-time and
-                // small tempo drifts are compatible; a large jump is penalised.
                 if let bpm = analyses[song.videoId]?.tempoBPM, bpm > 0, let lastTempo, lastTempo > 0 {
                     let direct = abs(bpm - lastTempo) / lastTempo
                     let halfTime = abs(bpm * 2 - lastTempo) / lastTempo

@@ -1,14 +1,5 @@
 import Foundation
 
-/// Builds an explanation only from the signal that actually drove the
-/// ranking. It never writes a reason after the fact: the reason is the
-/// highest contribution, compared against a threshold relative to that
-/// contribution (not a fixed value that most features can never reach),
-/// and every claim in its text is checked against the profile. When no
-/// verified claim is strong enough it returns `nil` and the UI shows no
-/// explanation. An explanation describes the feature evidence, not the
-/// final order: the diversity floor and confidence scaling are ranking
-/// decisions that no single feature describes.
 public struct RecommendationExplanationEngine: Sendable {
     public struct Context: Hashable, Sendable {
         public var seed: MusicItem?
@@ -32,8 +23,6 @@ public struct RecommendationExplanationEngine: Sendable {
         }
     }
 
-    /// A feature only explains when it reaches this share of the top
-    /// contribution.
     public static let relativeThreshold = 0.25
 
     public init() {}
@@ -81,8 +70,6 @@ public struct RecommendationExplanationEngine: Sendable {
         return nil
     }
 
-    /// The reason for one contributing feature, only when the claim its
-    /// text makes is true for this profile.
     private func explain(
         feature: ScoringFeature,
         candidate: MusicItem,

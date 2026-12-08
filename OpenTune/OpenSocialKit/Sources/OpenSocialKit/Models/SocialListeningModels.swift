@@ -1,6 +1,5 @@
 import Foundation
 
-/// Role of a participant in a live shared listening session.
 public enum SessionRole: String, Codable, Sendable, Hashable {
     case host
     case coHost
@@ -8,14 +7,12 @@ public enum SessionRole: String, Codable, Sendable, Hashable {
     case listener
 }
 
-/// Governs how playback controls behave across participants.
 public enum SessionPlaybackMode: String, Codable, Sendable, Hashable {
     case hostControlled
     case collaborative
     case democratic
 }
 
-/// Authoritative synchronized playback state anchored to server time.
 public struct AuthoritativePlaybackState: Codable, Sendable, Hashable {
     public static let currentSchemaVersion = 1
 
@@ -51,7 +48,6 @@ public struct AuthoritativePlaybackState: Codable, Sendable, Hashable {
         self.schemaVersion = schemaVersion
     }
 
-    /// Projects the expected playback position at a given estimated server timestamp.
     public func projectedPositionSeconds(atServerTimeMs nowMs: Int64) -> Double {
         guard isPlaying else { return max(0, positionSeconds) }
         let elapsedSeconds = max(0, Double(nowMs - serverTimestampMs) / 1000.0)
@@ -72,7 +68,6 @@ public struct AuthoritativePlaybackState: Codable, Sendable, Hashable {
     }
 }
 
-/// A participant inside a live listening session.
 public struct SessionParticipant: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -119,7 +114,6 @@ public struct SessionParticipant: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Queue entry in a shared listening session, ordered via fractional index.
 public struct SharedQueueEntry: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -165,7 +159,6 @@ public struct SharedQueueEntry: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Ephemeral emoji/pulse reaction emitted during a listening session.
 public struct SessionReaction: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -203,7 +196,6 @@ public struct SessionReaction: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Historical record of a track played during a session.
 public struct SessionHistoryEntry: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -237,7 +229,6 @@ public struct SessionHistoryEntry: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Root metadata for a live shared listening session.
 public struct SharedPlaylistSession: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 

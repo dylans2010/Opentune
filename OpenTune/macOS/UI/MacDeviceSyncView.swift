@@ -46,8 +46,6 @@ struct MacDeviceSyncView: View {
         }
     }
 
-    // MARK: - Header
-
     private var headerSection: some View {
         HStack(alignment: .center, spacing: MacSpacing.md) {
             VStack(alignment: .leading, spacing: 4) {
@@ -96,8 +94,6 @@ struct MacDeviceSyncView: View {
         .padding(MacSpacing.sm)
         .macGlassCard(cornerRadius: MacRadius.md, tint: isError ? MacTheme.destructive.opacity(0.12) : nil)
     }
-
-    // MARK: - Live on Your Devices
 
     private var liveDevicesSection: some View {
         VStack(alignment: .leading, spacing: MacSpacing.sm) {
@@ -200,8 +196,6 @@ struct MacDeviceSyncView: View {
         .macGlassCard(cornerRadius: MacRadius.md)
     }
 
-    // MARK: - Paired Devices
-
     private var pairedDevicesSection: some View {
         VStack(alignment: .leading, spacing: MacSpacing.sm) {
             Text("Paired Devices")
@@ -293,8 +287,6 @@ struct MacDeviceSyncView: View {
         .macGlassCard(cornerRadius: MacRadius.md)
     }
 
-    // MARK: - Nearby Devices
-
     private var nearbyDevicesSection: some View {
         VStack(alignment: .leading, spacing: MacSpacing.sm) {
             HStack(spacing: MacSpacing.xs) {
@@ -352,8 +344,6 @@ struct MacDeviceSyncView: View {
             }
         }
     }
-
-    // MARK: - Sync Preferences
 
     private var preferencesSection: some View {
         VStack(alignment: .leading, spacing: MacSpacing.sm) {

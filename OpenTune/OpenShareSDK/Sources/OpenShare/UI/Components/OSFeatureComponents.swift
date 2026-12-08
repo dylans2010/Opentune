@@ -37,30 +37,12 @@ struct OSUnavailableView<Actions: View>: View {
     @ViewBuilder var actions: () -> Actions
 
     var body: some View {
-        Group {
-            if #available(iOS 17.0, macOS 14.0, visionOS 1.0, *) {
-                ContentUnavailableView {
-                    Label(title, systemImage: systemImage)
-                } description: {
-                    Text(message)
-                } actions: {
-                    actions()
-                }
-            } else {
-                VStack(spacing: OSMetrics.spacingM) {
-                    Image(systemName: systemImage)
-                        .font(.largeTitle)
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                    Text(title).font(.headline)
-                    Text(message)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                    actions()
-                }
-                .padding()
-            }
+        ContentUnavailableView {
+            Label(title, systemImage: systemImage)
+        } description: {
+            Text(message)
+        } actions: {
+            actions()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

@@ -1,9 +1,5 @@
 import SwiftUI
 
-/// Subtle speaking indicator driven by the playback coordinator's real
-/// RMS-derived level (`DJVoicePlaybackCoordinator.speakingLevel`) and state.
-/// It shows only while the DJ voice is actually speaking, stops the moment
-/// speech ends, and degrades to a static dot under Reduce Motion.
 struct DJVoiceSpeakingIndicator: View {
     @ObservedObject private var coordinator = DJVoicePlaybackCoordinator.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -40,8 +36,6 @@ struct DJVoiceSpeakingIndicator: View {
     }
 }
 
-/// Convenience read of whether the DJ voice is currently speaking, for
-/// callers that need to enable or disable controls around speech.
 extension DJVoicePlaybackCoordinator {
     var isSpeakingVoice: Bool { voiceState == .speaking }
 }

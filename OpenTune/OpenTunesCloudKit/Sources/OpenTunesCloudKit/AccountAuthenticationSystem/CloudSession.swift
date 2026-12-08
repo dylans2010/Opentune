@@ -1,8 +1,5 @@
 import Foundation
 
-/// Tokens for one authenticated session. The Firebase ID token authenticates
-/// Firestore/Realtime Database requests; the Auth0 ID token is the input to the
-/// backend's Firebase custom-token exchange and account resolution.
 public struct CloudTokens: Sendable, Equatable {
     public var auth0IDToken: String
     public var firebaseIDToken: String
@@ -16,15 +13,9 @@ public struct CloudTokens: Sendable, Equatable {
 }
 
 public protocol CloudTokenProviding: Sendable {
-    /// Returns a currently valid Firebase ID token, refreshing when needed.
     func currentIDToken() async throws -> String
 }
 
-/// Holds the live session and renews it before expiry.
-///
-/// The application feeds tokens in from Auth0/Firebase and supplies a refresh
-/// closure. No token is ever persisted here; Auth0's `CredentialsManager`
-/// owns keychain-backed credential storage.
 public actor CloudSession: CloudTokenProviding {
     private static let expirySkew: TimeInterval = 60
 

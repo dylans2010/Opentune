@@ -1,36 +1,16 @@
-//===--- SceneMotion.swift - GlassIntroKit ----------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// A glass lens opens over a live Metal scene.
-///
-/// Following the symbols page, the scattered symbols gather back into the
-/// center symbol, which melts into the lens. Growing out of the seed, the
-/// drop itself swells into the lens. Either way the lens opens over the
-/// canvas, and a sweep line crosses the scene twice, raising it a level each
-/// time. The cube keeps turning once the picture is at rest.
 nonisolated struct SceneMotion: PageMotion {
     let context: IntroContext
     let reveal: SceneReveal
     let layout: HelloLayout
-    /// The symbols page being gathered, when the picture follows it.
     let gathering: Gathering?
-    /// How far into the reveal's own timeline the picture begins: nothing
-    /// when it gathers the symbols, the swelling of the lens when it grows
-    /// out of the seed.
     private let skip: Double
 
-    /// The symbols page as it was left: its scatter, and the page context
-    /// with the center symbol it melted into.
     struct Gathering: Sendable {
         let scatter: SymbolScatter
         let context: IntroContext
@@ -112,14 +92,10 @@ nonisolated struct SceneMotion: PageMotion {
         return .scene(yaw: pose.yaw, pitch: pose.pitch, lift: pose.lift, look: context.scene)
     }
 
-    /// The object `time` seconds after the picture began.
     private func pose(at time: Double, interaction: IntroInteraction) -> ScenePose {
         context.scene.pose(at: time, yawOffset: interaction.yawOffset, moves: !interaction.reducesMotion)
     }
 
-    /// The scene through the lens, once the lens has begun to open. Grown
-    /// out of the seed it comes into view as the drop swells, so it never
-    /// appears all at once inside it.
     private func sprite(_ scene: SceneRevealFrame, pose: ScenePose, at time: Double) -> SceneSprite? {
         guard time + skip >= SceneReveal.orbStart else {
             return nil

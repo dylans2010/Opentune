@@ -55,16 +55,12 @@ struct OpenTuneMacApp: App {
                 }
                 .task {
                     let social = socialCenter
-                    // Install the Auth0 -> Firebase hooks before anything can restore a session,
-                    // so a silently restored Auth0 login is always exchanged for a Firebase identity.
                     authManager.onFirebaseTokenExchange = { @MainActor idToken in
                         _ = try await social.ecosystem.authService.signInWithAuth0IDToken(idToken)
                     }
                     authManager.onSignOutCleanup = { @MainActor in
                         await social.ecosystem.handleLogout()
                     }
-                    // Firebase is configured inside `start()`; awaiting it guarantees Auth0
-                    // token exchange and Firestore never run against an unconfigured app.
                     await socialCenter.start()
                     await authManager.restoreSession()
                     let cloud = cloudServices

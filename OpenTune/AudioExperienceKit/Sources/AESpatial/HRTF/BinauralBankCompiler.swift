@@ -2,18 +2,12 @@ import Foundation
 import AEFoundation
 import CAEDSP
 
-// MARK: - Filter bank
-
-/// A decoded binaural filter bank: one FIR per ambisonic channel and ear.
-///
-/// Layout is `[ear][channel][tap]`, ear 0 = left, ear 1 = right.
 public struct AEBinauralFilterBank: Sendable {
     public var order: Int
     public var sampleRate: Double
     public var taps: Int
     public var filters: [Float]
     public var provenance: AEHRTFProvenance
-    /// True when the bank was designed with magnitude least squares above 1.5 kHz.
     public var isMagLS: Bool
 
     public init(
@@ -40,7 +34,6 @@ public struct AEBinauralFilterBank: Sendable {
         return filters[base..<(base + taps)]
     }
 
-    /// Complete transfer magnitude for a plane wave from `direction`, per ear.
     public func response(azimuthDegrees: Double, elevationDegrees: Double, fftSize: Int = 512) throws -> [[Double]] {
         let channels = channelCount
         var sh = [Double](repeating: 0, count: channels)
@@ -63,14 +56,6 @@ public struct AEBinauralFilterBank: Sendable {
     }
 }
 
-// MARK: - Compiler
-
-/// Designs MagLS binaural decoding filters from an HRIR set.
-///
-/// Below 1.5 kHz the design is a regularized complex least-squares fit, preserving interaural time
-/// differences. Above 1.5 kHz it iterates magnitude-least-squares (MagLS), which trades phase
-/// accuracy for a smooth, comb-free magnitude response — the property that keeps ambisonic binaural
-/// rendering from sounding hollow.
 public struct AEBinauralBankCompiler: Sendable {
     public var regularization: Double
     public var magnitudeIterations: Int
@@ -109,13 +94,11 @@ public struct AEBinauralBankCompiler: Sendable {
         let directionCount = directions.count
         let binCount = filterTaps / 2 + 1
 
-        // SH matrix.
         var sh = [[Double]](repeating: [Double](repeating: 0, count: channels), count: directionCount)
         for (index, direction) in directions.enumerated() {
             ae_hoa_eval_sh(Int32(order), direction.azimuthDegrees, direction.elevationDegrees, &sh[index])
         }
 
-        // HRTF spectra: [ear][direction][bin] as (re, im).
         var targets = [[[[Double]]]]()
         for ear in 0..<2 {
             var perDirection = [[[Double]]]()
@@ -134,8 +117,6 @@ public struct AEBinauralBankCompiler: Sendable {
             targets.append(perDirection)
         }
 
-        // Smooth the target magnitude above the MagLS crossover so the iterative fit cannot chase a
-        // single-bin notch. Phase fidelity below the crossover is untouched.
         let crossoverBin = max(1, Int(magnitudeCrossoverHz / rate * Double(filterTaps)))
         var smoothedMagnitudes = [[[Double]]](repeating: [], count: 2)
         for ear in 0..<2 {
@@ -163,7 +144,6 @@ public struct AEBinauralBankCompiler: Sendable {
             }
         }
 
-        // Solution spectra: [ear][channel][bin] as (re, im).
         var spectra = [[[[Double]]]](
             repeating: [[[Double]]](repeating: [[Double]](repeating: [0, 0], count: binCount), count: channels),
             count: 2
@@ -201,7 +181,6 @@ public struct AEBinauralBankCompiler: Sendable {
             }
         }
 
-        // Inverse transform each filter.
         var filters = [Float](repeating: 0, count: 2 * channels * filterTaps)
         for ear in 0..<2 {
             for channel in 0..<channels {
@@ -239,9 +218,6 @@ public struct AEBinauralBankCompiler: Sendable {
         )
     }
 
-    // MARK: Regularized least squares
-
-    /// Solves `(YᵀY + λI) h = Yᵀ t` for every channel, with complex arithmetic.
     private func solve(sh: [[Double]], targets: [[Double]], channels: Int) throws(AEError) -> [[Double]] {
         let directionCount = sh.count
         var gram = [[Double]](repeating: [Double](repeating: 0, count: channels * 2), count: channels)
@@ -280,11 +256,7 @@ public struct AEBinauralBankCompiler: Sendable {
     }
 }
 
-// MARK: - Small complex linear solver
-
 enum ComplexGauss {
-    /// Solves a dense complex system. `matrix` is `size` rows of `2·size` interleaved (re, im)
-    /// coefficients; `rhs` is interleaved too. Returns interleaved (re, im) solution.
     static func solve(matrix: [[Double]], rhs: [Double], size: Int, epsilon: Double) throws(AEError) -> [Double] {
         var a = matrix
         var b = rhs

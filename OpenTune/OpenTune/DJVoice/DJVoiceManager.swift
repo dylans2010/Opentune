@@ -2,15 +2,6 @@ import Combine
 import Foundation
 import OpenTuneCore
 
-// MARK: - DJ voice settings backing
-//
-// Persisted backing for the DJ voice settings UI (slice C builds the UI).
-// The "Use Voice Model for DJ" toggle binds the `djvoice.useVoiceModel`
-// key directly; the model is OFF by default and nothing downloads until
-// the user turns it on. `djvoice.enabled` is the master DJ-voice switch
-// (default on); `djvoice.automaticFallback` (default on) lets synthesis
-// fall back to the system voice whenever the voice model is unavailable.
-
 public enum DJVoiceSettings {
     public static let useVoiceModelKey = "djvoice.useVoiceModel"
     public static let voiceEnabledKey = "djvoice.enabled"
@@ -32,20 +23,6 @@ public enum DJVoiceSettings {
     }
 }
 
-// MARK: - DJ voice manager
-
-/// Owns engine selection, the voice-model lifecycle and synthesis with
-/// caching and in-flight deduplication. Works fully with the model
-/// absent: the DJ speaks with the system voice and nothing about the
-/// model is required.
-///
-/// - `ensureModelInstalled()` and `removeModel()` are intentionally
-///   synchronous fire-and-forget: the settings UI calls them from plain
-///   button/`onChange` closures, so they launch their work in a Task and
-///   surface progress and failures through published `modelStatus`.
-///   (The launch brief listed them `async`; the shipped UI call sites
-///   are sync, so the manager matches the UI rather than the brief here.)
-
 @MainActor
 public final class DJVoiceManager: ObservableObject {
     public static let shared = DJVoiceManager()
@@ -53,9 +30,6 @@ public final class DJVoiceManager: ObservableObject {
     @Published public private(set) var modelStatus: DJVoiceModelStatus = .unknown
     @Published public private(set) var availableEngines: [DJVoiceEngineKind] = []
 
-    /// Engine that will render the next request: the neural engine only
-    /// when the user opted into the voice model and it is installed,
-    /// otherwise the system voice.
     public var activeEngineKind: DJVoiceEngineKind {
         if DJVoiceSettings.useVoiceModel, isModelInstalled { return .kokoroCoreML }
         return .appleSpeech
@@ -91,11 +65,6 @@ public final class DJVoiceManager: ObservableObject {
         Task { await self.refreshStatus() }
     }
 
-    // MARK: - Model lifecycle
-
-    /// Starts the on-demand download, but only when the user opted into
-    /// the voice model. No-op when the model is already installed or a
-    /// download is in flight.
     public func ensureModelInstalled() {
         guard DJVoiceSettings.useVoiceModel else { return }
         guard !isModelInstalled else { return }
@@ -125,15 +94,11 @@ public final class DJVoiceManager: ObservableObject {
         } catch is CancellationError {
             await refreshStatus()
         } catch {
-            // Generic copy only — no model name in user-facing strings.
             modelStatus = .failed("The voice model download failed.")
             refreshAvailableEngines()
         }
     }
 
-    /// Progress sink for the model download. Nonisolated so it can be
-    /// handed to the model manager as a plain closure; it hops back to
-    /// the main actor to publish.
     nonisolated private static func reportDownloadProgress(_ progress: Double) {
         Task { @MainActor in
             let manager = DJVoiceManager.shared
@@ -158,9 +123,6 @@ public final class DJVoiceManager: ObservableObject {
         availableEngines = engines
     }
 
-    // MARK: - Synthesis
-
-    /// Stable cache key for a request at a given model version.
     public func cacheKey(for request: DJVoiceRequest, modelVersion: String) -> String {
         DJVoiceRequest.cacheKey(
             text: request.text, voiceId: request.voiceId, language: request.language,
@@ -169,11 +131,6 @@ public final class DJVoiceManager: ObservableObject {
             modelVersion: modelVersion, engineKind: request.engineKind)
     }
 
-    /// Renders a DJ line to a cached WAV file. The neural engine renders
-    /// only when the user opted in and the model is installed; otherwise
-    /// the request falls back to the system voice when automatic fallback
-    /// is on, or throws `.modelUnavailable`. Identical in-flight requests
-    /// share one render task. Synthesis itself runs off the main actor.
     public func synthesize(_ request: DJVoiceRequest) async throws -> DJVoiceAudio {
         if Task.isCancelled { throw DJVoiceError.cancelled }
         let trimmed = request.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -200,8 +157,6 @@ public final class DJVoiceManager: ObservableObject {
             effectiveKind = .appleSpeech
             engine = appleEngine
         }
-        // A `.kokoroMLX` request renders on the CoreML engine in v1; the
-        // audio always reports the engine that actually rendered it.
         let effectiveVersion = effectiveKind == .kokoroCoreML
             ? DJVoiceModelManager.modelVersion : ""
         var effectiveRequest = request
@@ -237,12 +192,6 @@ public final class DJVoiceManager: ObservableObject {
             throw DJVoiceError.cancelled
         } catch {
             inFlight[key] = nil
-            // A neural render that fails mid-request falls back to the
-            // system voice for this request instead of going silent, when
-            // automatic fallback is on. The fallback render goes through
-            // `synthesize` again with a system-voice request, so it gets
-            // its own cache key — a later neural-ready request is never
-            // served system-voice audio from the neural key.
             if effectiveKind == .kokoroCoreML,
                DJVoiceSettings.automaticFallback,
                appleEngine.isAvailable,

@@ -1,23 +1,10 @@
-//===--- IconMotion+Frame.swift - GlassIntroKit -----------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// The icon page's movement as the render list the welcome draws.
 nonisolated extension IntroFrame {
-    /// The icon page in `icon`, showing `symbols`: the icon's symbol, then
-    /// its badge's.
-    ///
-    /// The gathering nodes, the icon, and its badge are pieces of the shared
-    /// glass, so they flow into one another like liquid.
     init(icon: IconFrame, symbols names: [String]) {
         let iconSymbol = names.first ?? "shippingbox.fill"
         let badgeSymbol = names.dropFirst().first ?? "checkmark"
@@ -55,8 +42,6 @@ nonisolated extension IntroFrame {
                 height: side
             )
             let corner = icon.iconCorner
-            // Exactly a circle until the icon starts to take its shape, so
-            // it can stand in for the seed.
             let outline = corner >= side / 2
                 ? Path(ellipseIn: rect)
                 : Path(roundedRect: rect, cornerRadius: corner, style: .continuous)

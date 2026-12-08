@@ -4,8 +4,6 @@ import OpenSocialKit
 import OpenTuneCore
 import os
 
-// MARK: - Song <-> SocialTrackRef Mapping
-
 extension Song {
     func toSocialTrackRef() -> SocialTrackRef {
         SocialTrackRef(
@@ -52,10 +50,6 @@ extension SocialTrackRef {
     }
 }
 
-// MARK: - Playback Bridge
-
-/// Thread-safe `SocialPlaybackBridge` wrapping OpenTune's `@MainActor Player`.
-/// Suppresses local echo during programmatic remote commands to prevent sync loops.
 final class OpenTuneSocialPlaybackBridge: SocialPlaybackBridge, @unchecked Sendable {
     private let lock = OSAllocatedUnfairLock(initialState: State())
 
@@ -226,8 +220,6 @@ final class OpenTuneSocialPlaybackBridge: SocialPlaybackBridge, @unchecked Senda
     }
 }
 
-// MARK: - Library Bridge
-
 final class OpenTuneSocialLibraryBridge: SocialLibraryBridge, @unchecked Sendable {
     @MainActor private weak var library: Library?
 
@@ -287,8 +279,6 @@ final class OpenTuneSocialLibraryBridge: SocialLibraryBridge, @unchecked Sendabl
         }
     }
 }
-
-// MARK: - Recommendation Bridge
 
 final class OpenTuneSocialRecommendationBridge: SocialRecommendationBridge, @unchecked Sendable {
     @MainActor private weak var library: Library?
@@ -359,7 +349,6 @@ final class OpenTuneSocialRecommendationBridge: SocialRecommendationBridge, @unc
 
         var candidatesById: [String: (track: SocialTrackRef, contributors: Set<String>, isDiscovery: Bool, score: Double, reason: String)] = [:]
 
-        // 1. Collect familiar tracks from participant taste summaries
         for participant in participants {
             for ref in participant.recentTrackRefs where !excludedTrackIds.contains(ref.id) {
                 if var existing = candidatesById[ref.id] {
@@ -379,7 +368,6 @@ final class OpenTuneSocialRecommendationBridge: SocialRecommendationBridge, @unc
             }
         }
 
-        // 2. Gather local library recommendations as supplementary candidates
         let localCandidates: [Song] = await MainActor.run {
             guard let library else { return [] }
             let combined = library.recommendedSongs + library.personalizedFreshCandidates
@@ -405,7 +393,6 @@ final class OpenTuneSocialRecommendationBridge: SocialRecommendationBridge, @unc
             }
         }
 
-        // 3. Query catalog if we need more discovery tracks
         if candidatesById.count < limit || discoveryIntensity >= 0.4 {
             let topArtists = groupArtistWeights.sorted { $0.value > $1.value }.prefix(3).map(\.key)
             let topGenres = groupGenreWeights.sorted { $0.value > $1.value }.prefix(2).map(\.key)
@@ -506,8 +493,6 @@ final class OpenTuneSocialRecommendationBridge: SocialRecommendationBridge, @unc
     }
 }
 
-// MARK: - Catalog Bridge
-
 final class OpenTuneSocialCatalogBridge: SocialCatalogBridge, @unchecked Sendable {
     @MainActor private weak var library: Library?
     private let catalogSearch = MusicCatalogSearch()
@@ -537,8 +522,6 @@ final class OpenTuneSocialCatalogBridge: SocialCatalogBridge, @unchecked Sendabl
         return songs.prefix(limit).map { $0.toSocialTrackRef() }
     }
 }
-
-// MARK: - Cache Bridge
 
 final class OpenTuneSocialCacheBridge: SocialCacheBridge, @unchecked Sendable {
     private struct SocialFeatureCacheParticipant: FeatureCacheParticipant {
@@ -583,6 +566,5 @@ final class OpenTuneSocialCacheBridge: SocialCacheBridge, @unchecked Sendable {
     }
 
     func reportCacheMetrics(_ metrics: SocialCacheMetrics, for identifier: String) async {
-        // GlobalCacheManager queries `cacheMetrics()` on demand; nothing extra required here.
     }
 }

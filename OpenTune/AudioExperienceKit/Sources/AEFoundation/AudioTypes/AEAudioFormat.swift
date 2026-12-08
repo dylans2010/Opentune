@@ -1,11 +1,5 @@
 import Foundation
 
-// MARK: - Sample formats
-
-/// Integer or floating point PCM sample encodings supported by Audio Experience.
-///
-/// Integer formats are stored right-aligned in `Int32` containers; the unused high bits are
-/// required to be zero for valid buffers (they are sign-extended on conversion).
 public enum AESampleFormat: String, Codable, Sendable, CaseIterable, Hashable {
     case int16
     case int24
@@ -31,7 +25,6 @@ public enum AESampleFormat: String, Codable, Sendable, CaseIterable, Hashable {
 
     public var isFloatingPoint: Bool { !isInteger }
 
-    /// A human readable label that never overstates fidelity.
     public var displayName: String {
         switch self {
         case .int16: "16-bit"
@@ -41,7 +34,6 @@ public enum AESampleFormat: String, Codable, Sendable, CaseIterable, Hashable {
         }
     }
 
-    /// The integer range representable by this format (ignored for float).
     public var integerRange: ClosedRange<Int64> {
         switch self {
         case .int16: -32_768...32_767
@@ -52,11 +44,6 @@ public enum AESampleFormat: String, Codable, Sendable, CaseIterable, Hashable {
     }
 }
 
-// MARK: - Channel layouts
-
-/// Channel topologies understood by the container, codec and spatial engine.
-///
-/// Ambisonic layouts are ACN ordered and SN3D normalized.
 public enum AEChannelLayout: Codable, Sendable, Hashable {
     case mono
     case stereo
@@ -84,7 +71,6 @@ public enum AEChannelLayout: Codable, Sendable, Hashable {
         }
     }
 
-    /// Speaker labels in canonical order.
     public var labels: [String] {
         switch self {
         case .mono: ["M"]
@@ -117,7 +103,6 @@ public enum AEChannelLayout: Codable, Sendable, Hashable {
         return nil
     }
 
-    /// A short, upgradeable integer identifier used by the binary container.
     public var registryCode: UInt16 {
         switch self {
         case .mono: 1
@@ -150,14 +135,10 @@ public enum AEChannelLayout: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Format
-
-/// A complete PCM stream description.
 public struct AEAudioFormat: Codable, Sendable, Hashable {
     public var sampleRate: Double
     public var sampleFormat: AESampleFormat
     public var channelLayout: AEChannelLayout
-    /// Identifier such as `AELC`, `ALAC`, `FLAC`, `LPCM`, `AAC`, `MP3`.
     public var codec: String
 
     public init(

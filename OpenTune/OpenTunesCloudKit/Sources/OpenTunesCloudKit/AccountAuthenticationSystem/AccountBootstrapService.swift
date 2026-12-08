@@ -1,10 +1,5 @@
 import Foundation
 
-/// Exchanges the Auth0 ID token for a signed-in Firebase session.
-///
-/// The app implements this with `OpenSocialKit.SocialAuthService`, keeping the
-/// Firebase SDK out of this package. The exchange verifies the Auth0 token on
-/// the backend and mints a Firebase custom token for the permanent account.
 public protocol AccountBootstrapExchanging: Sendable {
     func exchange(auth0IDToken: String) async throws -> CloudTokens
 }
@@ -17,12 +12,6 @@ public struct AccountBootstrapResult: Sendable {
     public var restoredFromCloud: Bool
 }
 
-/// Performs the authenticated bootstrap sequence.
-///
-/// 1. Exchange the Auth0 token for Firebase credentials.
-/// 2. Resolve the permanent account identity on the backend.
-/// 3. Register or restore this installation.
-/// 4. Establish the session and return the identity every other system needs.
 public actor AccountBootstrapService {
     private let client: CloudAPIClient
     private let session: CloudSession
@@ -85,15 +74,10 @@ public actor AccountBootstrapService {
         )
     }
 
-    /// Overrides how an expired session is renewed. The app supplies a handler
-    /// that fetches a fresh Auth0 ID token and re-exchanges it, instead of
-    /// replaying the token used at sign-in.
     public func setRefreshHandler(_ handler: @escaping @Sendable () async throws -> CloudTokens) async {
         await session.setRefreshHandler(handler)
     }
 
-    /// Signs out locally: clears tokens, the active account marker and this
-    /// account's local cloud state. Never deletes cloud data.
     public func signOutLocally(accountID: OpenTunesUserID) async throws {
         await session.clear()
         try await identityStore.setActiveAccount(nil)

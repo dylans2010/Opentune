@@ -111,8 +111,6 @@ struct OpenTuneApp: App {
                     )
                     await openShare.launch()
                     let social = socialCenter
-                    // Hooks first: a session restored below must always reach Firebase, and
-                    // `socialCenter.start()` is what configures Firebase for the whole app.
                     authManager.onFirebaseTokenExchange = { @MainActor idToken in
                         _ = try await social.ecosystem.authService.signInWithAuth0IDToken(idToken)
                     }
@@ -148,25 +146,17 @@ struct OpenTuneApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .active:
-                        // A background transfer may have finished while the app
-                        // was suspended; reconcile the daemon session with the
-                        // job records (no-ops when nothing changed).
                         Task { await DownloadManager.primaryInstance()?.reconcileBackgroundSession() }
                         Task { await PendingTransferPickup.consumeNext(openShare: openShare) }
                         Task { await socialCenter.handleForeground() }
                         Task { await cloudServices.handleForeground() }
                         LyricsTranslationManager.shared.resumePendingPreparationIfNeeded()
                     case .background:
-                        // Save the live position FIRST: flushPersistence only
-                        // writes whatever was last scheduled, which used to
-                        // be the position from track-load time.
                         player.saveSession()
                         player.flushListeningSessionIfIdle()
                         library.flushPersistence()
                         IntelligenceBootstrap.handleAppBackground()
                         ListeningStatisticsManager.shared.flush()
-                        // Persist the learned RecommendationKit profile
-                        // and models in one batched write on background.
                         Task { await UserMusicRecommendationManager.shared.flush() }
                         IntelligentDownloadCoordinator.shared.handleAppBackground()
                         openShare.scheduleBackgroundSync()
@@ -177,10 +167,6 @@ struct OpenTuneApp: App {
                         if LyricsTranslationManager.shared.preparationSnapshot().pending > 0 {
                             LyricsTranslationManager.shared.scheduleLibraryTranslationBackgroundTask()
                         }
-                        // Hand active + queued downloads to the daemon-owned
-                        // background session so they keep transferring after
-                        // suspension, screen lock, and (for in-flight tasks)
-                        // termination. Foreground fetches would stall here.
                         Task { await DownloadManager.primaryInstance()?.handOffActiveDownloadsToBackgroundSession() }
                     default:
                         break
@@ -207,15 +193,6 @@ struct OpenTuneApp: App {
     }
 }
 
-/// Minimal app delegate: only the background-URLSession entry point.
-///
-/// When a daemon-owned download finishes while the app is not running, the
-/// system relaunches the app and calls this method *before* the SwiftUI scene
-/// is ready. The completion handler is forwarded to `DownloadManager`, which
-/// holds it until the session reports its events finished (or a 25s fallback
-/// fires) — the handler must be called, or the system throttles future
-/// background launches. This delegate does not own launch, URLs, or
-/// notifications; those stay in the SwiftUI `App` body.
 private final class BackgroundSessionCompletionBox: @unchecked Sendable {
     let handler: () -> Void
     init(_ handler: @escaping () -> Void) { self.handler = handler }
@@ -223,6 +200,10 @@ private final class BackgroundSessionCompletionBox: @unchecked Sendable {
 
 final class OpenTuneAppDelegate: NSObject, UIApplicationDelegate {
     @MainActor static var onAPNsDeviceToken: ((Data) -> Void)?
+
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        MainActor.assumeIsolated { OrientationController.mask }
+    }
 
     func application(
         _ application: UIApplication,

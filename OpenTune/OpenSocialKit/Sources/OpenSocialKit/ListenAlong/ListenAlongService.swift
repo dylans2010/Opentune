@@ -1,13 +1,8 @@
 import Foundation
 @preconcurrency import FirebaseDatabase
 
-// MARK: - Listen Along Models
-
-/// Mode requested when joining a friend's live listening session via Listen Along.
 public enum ListenAlongMode: String, Codable, Sendable, Hashable {
-    /// Read-only synchronized listening (`.listener` role).
     case readOnlyListener
-    /// Collaborative mode allowing queue contributions (`.contributor` role).
     case collaborative
 
     public var sessionRole: SessionRole {
@@ -20,7 +15,6 @@ public enum ListenAlongMode: String, Codable, Sendable, Hashable {
     }
 }
 
-/// Lifecycle status of a host-gated Listen Along request.
 public enum ListenAlongRequestStatus: String, Codable, Sendable, Hashable {
     case pending
     case approved
@@ -29,7 +23,6 @@ public enum ListenAlongRequestStatus: String, Codable, Sendable, Hashable {
     case expired
 }
 
-/// Persisted/RTDB request sent to a host when host approval is required to listen along.
 public struct ListenAlongRequest: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var requesterUserId: String
@@ -77,7 +70,6 @@ public struct ListenAlongRequest: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// High-level state of `ListenAlongService`.
 public enum ListenAlongState: Sendable, Equatable {
     case idle
     case awaitingApproval(requestId: String, hostUserId: String)
@@ -88,10 +80,6 @@ public enum ListenAlongState: Sendable, Equatable {
     case failed(String)
 }
 
-// MARK: - ListenAlongService
-
-/// Friend-to-friend Listen Along service built directly on top of `SharedPlaylistService`
-/// and its `PlaybackSyncEngine` (no duplicate playback sync engine).
 public actor ListenAlongService {
     private let bootstrap: FirebaseBootstrap
     private let authService: SocialAuthService
@@ -135,8 +123,6 @@ public actor ListenAlongService {
         self.diagnostics = diagnostics
     }
 
-    // MARK: - Observation
-
     public func currentState() -> ListenAlongState {
         state
     }
@@ -169,11 +155,6 @@ public actor ListenAlongService {
         }
     }
 
-    // MARK: - Listener Flow
-
-    /// Initiates Listen Along with a friend using their `ListeningStatusSnapshot` or profile user ID.
-    /// Joins immediately if an active session exists and does not require approval, or opens a
-    /// host-approval request in RTDB when approval is required or no session exists yet.
     @discardableResult
     public func requestListenAlong(
         hostUserId: String,
@@ -186,7 +167,6 @@ public actor ListenAlongService {
             throw SocialError.invalidPayload("Cannot listen along with yourself.")
         }
 
-        // Cleanly leave any prior session or pending request before starting a new one.
         if activeSessionId != nil || pendingOutgoingRequest != nil {
             await leave()
         }
@@ -207,7 +187,6 @@ public actor ListenAlongService {
             }
         }
 
-        // Host approval gate path
         let database = try await requireDatabase()
         let nowMs = await clockSync.estimatedServerTimeMs()
         let request = ListenAlongRequest(
@@ -234,7 +213,6 @@ public actor ListenAlongService {
         return state
     }
 
-    /// Cleanly switches from the current Listen Along session to another friend's active session.
     @discardableResult
     public func switchSession(
         toHostUserId hostUserId: String,
@@ -245,7 +223,6 @@ public actor ListenAlongService {
         return try await joinHostSession(hostUserId: hostUserId, sessionId: sessionId, mode: mode)
     }
 
-    /// Leaves the active Listen Along session or cancels a pending approval request.
     public func leave() async {
         sessionMonitorTask?.cancel()
         sessionMonitorTask = nil
@@ -270,9 +247,6 @@ public actor ListenAlongService {
         updateState(.idle)
     }
 
-    // MARK: - Host Approval Gate
-
-    /// Begins observing incoming Listen Along requests addressed to the signed-in host.
     public func startObservingIncomingRequests() async throws {
         let user = try await requireUser(allowAnonymous: false)
         let database = try await requireDatabase()
@@ -292,15 +266,12 @@ public actor ListenAlongService {
         )
     }
 
-    /// Stops observing incoming Listen Along requests.
     public func stopObservingIncomingRequests() async {
         await listenerRegistry.removeScope(Self.incomingRequestsScope)
         incomingRequests.removeAll()
         broadcastIncomingRequests()
     }
 
-    /// Approves an incoming Listen Along request and attaches the host's active Shared Playlists session ID.
-    /// If the host does not yet have a Shared Playlists session running, one is created automatically.
     @discardableResult
     public func approveRequest(
         requestId: String,
@@ -341,7 +312,6 @@ public actor ListenAlongService {
         return resolvedSessionId
     }
 
-    /// Declines an incoming Listen Along request.
     public func declineRequest(requestId: String) async throws {
         let user = try await requireUser(allowAnonymous: false)
         let database = try await requireDatabase()
@@ -354,8 +324,6 @@ public actor ListenAlongService {
         ])
         await diagnostics.recordRTDBWrite()
     }
-
-    // MARK: - Private Helpers
 
     private func joinHostSession(
         hostUserId: String,

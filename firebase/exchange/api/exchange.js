@@ -1,15 +1,3 @@
-// Auth0 -> Firebase custom token exchange.
-//
-// Cloud Functions require the Blaze plan, so this equivalent endpoint runs on
-// Vercel's free tier and mints the Firebase custom token with a service account.
-// Token verification is shared with the account API (`_lib/auth0.js`); there is
-// exactly one implementation of Auth0 validation in the backend.
-//
-// Required environment variables:
-//   AUTH0_DOMAIN             e.g. dev-evk2iinwihcpe7nf.us.auth0.com
-//   AUTH0_CLIENT_ID          the native application client id
-//   FIREBASE_SERVICE_ACCOUNT base64-encoded service account JSON (or raw JSON)
-
 const { ensureAdmin } = require("./_lib/admin");
 const { normalizeAuth0Sub, verifyAuth0IDToken } = require("./_lib/auth0");
 const { fail, send } = require("./_lib/http");
@@ -29,7 +17,6 @@ function optionalHttpUrl(value) {
     const parsed = new URL(str);
     if (parsed.protocol === "https:" || parsed.protocol === "http:") return str;
   } catch {
-    // Ignore malformed profile URLs.
   }
   return undefined;
 }

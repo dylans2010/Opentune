@@ -1,8 +1,6 @@
 import Foundation
 @preconcurrency import FirebaseFirestore
 
-/// Bounded prefix search and exact username lookup across `usernames` and `users`,
-/// strictly enforcing `profileVisibility` and user block lists.
 @MainActor
 public final class UserDiscoveryService {
     private let bootstrap: FirebaseBootstrap
@@ -25,8 +23,6 @@ public final class UserDiscoveryService {
         self.friendshipService = friendshipService
     }
 
-    /// Performs a bounded prefix search on `usernames` (falling back to `users` prefix range)
-    /// and returns only profiles the viewer is permitted to discover.
     public func searchUsers(
         query rawQuery: String,
         limit: Int = SocialQueryLimits.maxSearchResults
@@ -38,7 +34,6 @@ public final class UserDiscoveryService {
         let firestore = try bootstrap.firestore()
         let endBound = normalized + "\u{f8ff}"
 
-        // Query the lightweight `usernames` index first to keep document reads minimal.
         let usernameSnapshot = try await firestore
             .collection("usernames")
             .whereField(FieldPath.documentID(), isGreaterThanOrEqualTo: normalized)
@@ -67,7 +62,6 @@ public final class UserDiscoveryService {
             )
         }
 
-        // Fallback to bounded prefix query directly on `users.username`.
         let usersSnapshot = try await firestore
             .collection("users")
             .whereField("username", isGreaterThanOrEqualTo: normalized)
@@ -89,7 +83,6 @@ public final class UserDiscoveryService {
         }
     }
 
-    /// Resolves an exact `@username` to a permitted `SocialUserProfile`, or returns `nil` if not found or hidden.
     public func lookupExactUsername(_ rawUsername: String) async throws -> SocialUserProfile? {
         let normalized = UsernameValidator.normalize(rawUsername)
         guard !normalized.isEmpty else { return nil }
@@ -135,9 +128,6 @@ public final class UserDiscoveryService {
         return profile
     }
 
-    // MARK: - Private
-
-    /// The `usernames/{name}` claim document stores the owner in `uid`; older documents used `userId`.
     private nonisolated static func uid(in data: [String: Any]) -> String? {
         (data["uid"] as? String) ?? (data["userId"] as? String)
     }

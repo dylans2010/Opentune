@@ -1,8 +1,5 @@
 import Foundation
 
-/// Repetition prevention works with cooldowns, not permanent exclusion: a
-/// favourite played ten times still appears in the queue, just not immediately
-/// after the last play or next to another copy of itself.
 public enum SmartShuffleRepetitionPrevention {
     public static func penalty(
         _ candidate: SmartShuffleCandidate,
@@ -54,8 +51,6 @@ public enum SmartShuffleRepetitionPrevention {
             }
         }
 
-        // An artist already played in this sitting should not lead the next
-        // block; diversity scheduling adds the sharper run limits.
         let artist = MusicMemorySnapshot.artistKey(for: candidate.song)
         let playedArtistCount = session.playedArtistKeys.suffix(8).filter { $0 == artist }.count
         if playedArtistCount >= 2 {
@@ -64,7 +59,6 @@ public enum SmartShuffleRepetitionPrevention {
 
         if let lastPlayed = signals.lastPlayedAt, now.timeIntervalSince(lastPlayed) < 0
             || (signals.lastSkippedAt.map { now.timeIntervalSince($0) < 0 } ?? false) {
-            // Clock skew or a future timestamp: do not trust the cooldown.
             penalty = max(penalty, 0.3)
         }
 

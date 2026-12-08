@@ -3,9 +3,6 @@ import AEDSP
 import AEIntelligence
 import Foundation
 
-// MARK: - Requirements
-
-/// Which gates must actually run and pass before a profile may claim `.optimized`.
 public struct AEGateRequirements: Codable, Sendable, Hashable {
     public var requiresIntegrity: Bool
     public var requiresAnalysis: Bool
@@ -36,9 +33,6 @@ public struct AEGateRequirements: Codable, Sendable, Hashable {
     )
 }
 
-// MARK: - Result
-
-/// One explicit gate result. `wasEvaluated` distinguishes "passed" from "not run".
 public struct AEVerificationCheck: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var title: String
@@ -64,7 +58,6 @@ public struct AEVerificationCheck: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// The verified outcome of a profile.
 public struct AEVerificationResult: Codable, Sendable, Hashable {
     public var checks: [AEVerificationCheck]
     public var passedRequired: Bool
@@ -102,9 +95,6 @@ public struct AEVerificationResult: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Gate
-
-/// Evaluates a profile's evidence. It never upgrades a state: missing evidence remains missing.
 public enum VerificationGate {
     public static func evaluate(
         provenance: AESourceProvenance,
@@ -119,7 +109,6 @@ public enum VerificationGate {
     ) -> AEVerificationResult {
         var checks: [AEVerificationCheck] = []
 
-        // 1. Source integrity.
         let integrityProblems = integrityIssues(provenance)
         checks.append(
             AEVerificationCheck(
@@ -134,7 +123,6 @@ public enum VerificationGate {
             )
         )
 
-        // 2. Required musical analysis with finite, in-bounds outputs.
         let analysis = analysisIssues(metrics: metrics, mode: mode)
         checks.append(
             AEVerificationCheck(
@@ -149,7 +137,6 @@ public enum VerificationGate {
             )
         )
 
-        // 3. Profile checksum.
         let digestValid = !profileDigest.isEmpty && profileDigest == computedDigest
         checks.append(
             AEVerificationCheck(
@@ -162,7 +149,6 @@ public enum VerificationGate {
             )
         )
 
-        // 4. Transition metadata.
         checks.append(
             AEVerificationCheck(
                 id: "transitionMetadata",
@@ -176,7 +162,6 @@ public enum VerificationGate {
             )
         )
 
-        // 5. Container (optional; sidecar-first policy keeps this false).
         checks.append(
             AEVerificationCheck(
                 id: "nativeContainer",
@@ -221,8 +206,6 @@ public enum VerificationGate {
             policyAllowsPartial: policyAllowsPartial
         )
     }
-
-    // MARK: Checks
 
     private static func integrityIssues(_ provenance: AESourceProvenance) -> [String] {
         var issues: [String] = []

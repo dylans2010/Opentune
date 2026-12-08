@@ -1,8 +1,6 @@
 import Accelerate
 import Foundation
 
-/// Gain curves: ADSR notes, fades and swells. Every curve starts and ends at
-/// exactly zero where it says it does, so nothing it shapes can click.
 public struct EnvelopeGenerator: Sendable {
     public var attack: Double
     public var decay: Double
@@ -16,7 +14,6 @@ public struct EnvelopeGenerator: Sendable {
         self.release = max(release, 0)
     }
 
-    /// The envelope of a note held for `noteDuration`; the result also holds the release.
     public func render(noteDuration: Double, sampleRate: Double) -> [Float] {
         let attackFrames = Int(attack * sampleRate)
         let releaseFrames = Int(release * sampleRate)
@@ -32,7 +29,6 @@ public struct EnvelopeGenerator: Sendable {
             }
             envelope[index] = level
         }
-        // The release is a raised cosine from wherever the note was, to zero.
         for index in 0..<releaseFrames {
             let progress = Float(index + 1) / Float(releaseFrames)
             envelope[holdFrames + index] = level * (0.5 + 0.5 * cos(.pi * progress))
@@ -41,7 +37,6 @@ public struct EnvelopeGenerator: Sendable {
         return envelope
     }
 
-    /// One for the whole length, with raised-cosine fades at each end.
     public static func fades(frameCount: Int, fadeIn: Int, fadeOut: Int) -> [Float] {
         guard frameCount > 0 else { return [] }
         var envelope = [Float](repeating: 1, count: frameCount)
@@ -57,8 +52,6 @@ public struct EnvelopeGenerator: Sendable {
         return envelope
     }
 
-    /// A struck sound's decay: an instant-free attack, then an exponential fall
-    /// with the given time constant, faded to exact zero over the last tenth.
     public static func strike(frameCount: Int, attack: Double, timeConstant: Double, sampleRate: Double) -> [Float] {
         guard frameCount > 0 else { return [] }
         let attackFrames = max(Int(attack * sampleRate), 1)
@@ -72,8 +65,6 @@ public struct EnvelopeGenerator: Sendable {
         return envelope
     }
 
-    /// Rises to one at `peak` (a fraction of the length) and falls back to zero,
-    /// both as raised cosines.
     public static func swell(frameCount: Int, peak: Float) -> [Float] {
         guard frameCount > 0 else { return [] }
         let peakFrame = min(max(Int(Float(frameCount) * peak), 1), frameCount - 1)

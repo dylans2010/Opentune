@@ -1,7 +1,5 @@
 import Foundation
 
-/// Ordered restoration stages. Progress is derived from stages actually
-/// completed, never from a timer or a fixed percentage.
 public enum RestorationStage: String, Codable, Sendable, CaseIterable {
     case connecting
     case profile
@@ -27,8 +25,6 @@ public enum RestorationStage: String, Codable, Sendable, CaseIterable {
         }
     }
 
-    /// Stages that must finish before the app is usable. Historical data keeps
-    /// downloading after that, and the UI says so.
     public var isEssential: Bool {
         switch self {
         case .connecting, .profile, .settings, .library, .playlists, .musicIntelligence:
@@ -39,8 +35,6 @@ public enum RestorationStage: String, Codable, Sendable, CaseIterable {
     }
 }
 
-/// Performs the work for one stage. The app wires each stage to the real
-/// subsystem that owns that data.
 public protocol RestorationStageRunning: Sendable {
     func run(stage: RestorationStage) async throws
 }
@@ -83,11 +77,6 @@ public struct RestorationResult: Sendable {
     public var duration: TimeInterval { finishedAt.timeIntervalSince(startedAt) }
 }
 
-/// Resumable, checkpointed account restoration.
-///
-/// Each completed stage is persisted. A network drop, termination or a failed
-/// stage resumes from the first incomplete stage instead of starting over. The
-/// coordinator never reports `.completed` while a stage is missing.
 public actor AccountRestorationCoordinator {
     private struct Checkpoint: Codable, Sendable {
         var completedStages: [String]
@@ -124,7 +113,6 @@ public actor AccountRestorationCoordinator {
         )
     }
 
-    /// Runs or resumes restoration. Concurrent callers share one run.
     @discardableResult
     public func restore() async -> RestorationResult {
         if let runningTask { return await runningTask.value }

@@ -2,19 +2,6 @@ import GlassIntroKit
 import OpenTuneCore
 import SonicKit
 
-/// Plays the onboarding's sound from the onboarding's own timeline.
-///
-/// `GlassIntro.onEvent` reports each moment of the intro together with the
-/// times of what follows it on the intro's clock. Each event is stamped with
-/// the audio clock as it arrives and its sounds are scheduled against that
-/// stamp, so there is no second timer to drift away from the picture. One
-/// session spans one run of the intro: a run that restarts fades the last one
-/// out first, a skipped or interrupted run is faded out at once, and a run
-/// that plays through lets its last chord ring out before everything is
-/// released.
-///
-/// The director is also SonicKit's way to the audio session: it never touches
-/// `AVAudioSession` itself, and asks `Player`, which owns it.
 @MainActor
 final class OnboardingSoundDirector: SonicAudioSessionCoordinating {
     static let shared = OnboardingSoundDirector()
@@ -63,8 +50,6 @@ final class OnboardingSoundDirector: SonicAudioSessionCoordinating {
         let accessibility = controller.accessibility
         guard accessibility.isOnboardingSoundEnabled else { return }
         reducesMotion = beginning.reducesMotion
-        // Until the welcome has been seen it may well be shown again on the
-        // next launch; after that a replay is rare and renders in memory.
         controller.persistsAudio = !OnLaunchBoardState.hasSeenOnboarding
         controller.prepare(reducesMotion ? SonicCue.reducedOnboarding : SonicCue.onboarding)
         guard controller.beginSession(intensity: accessibility.intensity(animationReducesMotion: reducesMotion)),
@@ -99,11 +84,8 @@ final class OnboardingSoundDirector: SonicAudioSessionCoordinating {
         }
     }
 
-    // MARK: SonicAudioSessionCoordinating
-
     func beginSonicPlayback() -> SonicSessionGrant {
         if player?.isPlaying == true || RadioPlaybackManager.shared.isPlaying {
-            // Music carries on untouched; the sound sits quietly under it.
             return .mixedWithPlayback
         }
         player?.lendAudioSessionToInterfaceSound()

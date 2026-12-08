@@ -1,17 +1,10 @@
 import Foundation
 import AEFoundation
 
-/// Reads and writes uncompressed LPCM RIFF/WAVE files.
-///
-/// Supported: PCM 16/24/32-bit, classic and `WAVE_FORMAT_EXTENSIBLE` headers, channel masks,
-/// `LIST/INFO` metadata and `bext` descriptions. Compressed WAV (ADPCM, MP3-in-WAV, float PCM) is
-/// rejected with an explicit reason rather than guessed at.
 public enum RIFFWaveCodec {
     private static let pcmTag: UInt16 = 1
     private static let extensibleTag: UInt16 = 0xFFFE
     private static let floatTag: UInt16 = 3
-
-    // MARK: Decode
 
     public static func decode(_ data: Data, name: String = "audio.wav") throws(AEError) -> AEDecodedAudio {
         guard data.count >= 12 else { throw .malformed("WAV file is shorter than a RIFF header.") }
@@ -48,7 +41,7 @@ public enum RIFFWaveCodec {
                 formatTag = tag
                 channels = Int(try fmt.readUInt16())
                 sampleRate = Double(try fmt.readUInt32())
-                _ = try fmt.readUInt32() // byte rate
+                _ = try fmt.readUInt32()
                 blockAlign = Int(try fmt.readUInt16())
                 bitsPerSample = Int(try fmt.readUInt16())
                 if tag == extensibleTag {
@@ -152,8 +145,6 @@ public enum RIFFWaveCodec {
         )
     }
 
-    // MARK: Encode
-
     public static func encode(_ audio: AEDecodedAudio, bitDepth: Int? = nil) throws(AEError) -> Data {
         let pcm = try resampled(audio.pcm, bitDepth: bitDepth)
         let format = pcm.format
@@ -226,8 +217,6 @@ public enum RIFFWaveCodec {
         file.write(body.data)
         return file.data
     }
-
-    // MARK: Helpers
 
     private static func resampled(_ pcm: AEIntegerPCM, bitDepth: Int?) throws(AEError) -> AEIntegerPCM {
         guard let bitDepth, bitDepth != pcm.format.sampleFormat.bitDepth else { return pcm }

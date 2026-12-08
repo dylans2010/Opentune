@@ -1,21 +1,5 @@
 import Foundation
 
-// Shared registry for the pluggable recommendation engines.
-//
-// The contract lives in writer (c)'s canonical files —
-// Recommendations/MusicRecommendationEngine.swift (the protocol) and
-// Recommendations/RecommendationContext.swift (the sanitized context).
-// This file defines neither; it only registers the engines and holds the
-// shared finalize helper every engine uses.
-//
-// EXTENSION POINT: a future engine conforms to MusicRecommendationEngine from
-// any language via a Swift wrapper — the protocol is the only contract the
-// system depends on. The native C engine is registered below:
-// `NativeTasteEngine` (SPM C target `CNativeRecommendations` + Swift
-// wrapper), last in merge order.
-// The After Playlist default (Recommended, Dylan's decision 2026-12-03) is
-// system-level state and needs no action in this file.
-
 public enum RecommendationEngines {
     public static func `default`(
         catalog: any RecommendationCatalogSource = InnertubeRecommendationSource(),

@@ -1,7 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// User policy for hardware control. Everything defaults to the safe, non-exclusive behaviour.
 public struct AEHardwareConfiguration: Sendable, Hashable {
     public var enableRouteMonitoring: Bool
     public var enableRateMatching: Bool
@@ -21,7 +20,6 @@ public struct AEHardwareConfiguration: Sendable, Hashable {
     }
 }
 
-/// The SDK's hardware entry point: route truth, capability reporting and guarded hardware control.
 public actor AEHardwareObserver: AEHardwareProvider {
     private let controller: AudioDeviceController
     private let monitor: OutputRouteMonitor
@@ -36,8 +34,6 @@ public actor AEHardwareObserver: AEHardwareProvider {
         motion = HeadTrackingProvider()
     }
 
-    // MARK: AEHardwareProvider
-
     public func currentRoute() async -> AEHardwareRoute? {
         controller.currentRoute()
     }
@@ -46,7 +42,6 @@ public actor AEHardwareObserver: AEHardwareProvider {
         controller.availableRoutes()
     }
 
-    /// Requests a hardware rate change. macOS only, and only when the user enabled rate matching.
     @discardableResult
     public func requestSampleRate(_ sampleRate: Double) async throws(AEError) -> Double {
         guard configuration.enableRateMatching else {
@@ -62,12 +57,9 @@ public actor AEHardwareObserver: AEHardwareProvider {
         try controller.setExclusiveAccess(enabled)
     }
 
-    /// Releases exclusive access. Called on pause, teardown, sleep and termination.
     public func releaseExclusiveAccess() {
         controller.releaseExclusiveAccess()
     }
-
-    // MARK: Route observation
 
     public func routeChanges() -> AsyncStream<AEHardwareRoute?> {
         monitor.routeChanges()
@@ -87,8 +79,6 @@ public actor AEHardwareObserver: AEHardwareProvider {
     public func defaultRoute() -> AEHardwareRoute? {
         controller.currentRoute()
     }
-
-    // MARK: Capabilities
 
     public func capabilities() async -> AECapabilityMatrix {
         var matrix = AECapabilityMatrix()
@@ -126,8 +116,6 @@ public actor AEHardwareObserver: AEHardwareProvider {
         }
         return matrix
     }
-
-    // MARK: Head tracking
 
     public var headTrackingProvider: HeadTrackingProvider { motion }
 

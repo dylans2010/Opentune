@@ -1,8 +1,5 @@
 import Foundation
 
-/// Personalized preference scoring. It consumes Music Memory (the only learned
-/// preference store) and, when the app was able to ask RecommendationKit for
-/// this song, the package's own score. It never invents history.
 public enum SmartShufflePersonalization {
     public struct Result: Sendable {
         public var score: Double
@@ -47,13 +44,10 @@ public enum SmartShufflePersonalization {
             if signals.isLiked {
                 return Result(score: 0.68, confidence: 0.35, engagement: 0.5, isColdStart: false)
             }
-            // No learned signal for this song at all: start neutral.
             return Result(score: 0.5, confidence: 0, engagement: 0.5, isColdStart: true)
         }
     }
 
-    /// With little evidence the score is pulled toward neutral; a track played
-    /// twice does not get the same weight as one played forty times.
     private static func neutralBlend(_ value: Double, confidence: Double) -> Double {
         let c = confidence.clamped01
         return (0.5 + (value - 0.5) * (0.35 + 0.65 * c)).clamped01
@@ -72,8 +66,6 @@ public enum SmartShufflePersonalization {
         return (0.35 * completion + 0.25 * notSkipped + 0.25 * listened + 0.15 * replayed).clamped01
     }
 
-    /// How much this song matches the listener's current discovery preference.
-    /// 0.5 discovery wants a mix; 1.0 wants unfamiliar music; 0 wants comfort.
     public static func discoveryFit(_ candidate: SmartShuffleCandidate, discovery: Double) -> Double {
         let signals = candidate.signals
         let familiarity = signals.familiarity
@@ -86,8 +78,6 @@ public enum SmartShufflePersonalization {
         return fit.clamped01
     }
 
-    /// Rule-based rediscovery value: music the listener once liked enough to
-    /// play repeatedly and has not touched for a long time.
     public static func rediscovery(_ candidate: SmartShuffleCandidate, now: Date) -> Double {
         let signals = candidate.signals
         if let addedAt = signals.addedAt,

@@ -1,42 +1,10 @@
-//===--- View+GlassIntro.swift - GlassIntroKit ------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-// Modified for OpenTune: reports GlassIntroEvent through GlassIntro.onEvent.
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
 extension View {
-    /// Plays an intro of `pages` over this view when it first appears.
-    ///
-    /// The launch plays once per process, in the first window that shows
-    /// it; the welcome plays on the first launch.
-    ///
-    /// ```swift
-    /// ContentView()
-    ///     .glassIntro(
-    ///         appName: "Orbit",
-    ///         mark: .symbol("globe.americas.fill", color: .blue),
-    ///         pages: [
-    ///             .greeting("Welcome to Orbit", message: "Plan trips together."),
-    ///             .mark("Simple, by Design", message: "Everything in one place."),
-    ///         ]
-    ///     )
-    /// ```
-    ///
-    /// - Parameters:
-    ///   - appName: The app's name, the last word of the ending by default.
-    ///   - mark: The app's mark; by default ``GlassIntroMark/standard``.
-    ///   - pages: The welcome's pages, in any order.
-    ///   - finale: The words of the ending; by default "Welcome", "to", and
-    ///     `appName`. Pass `[]` for none.
     public func glassIntro(
         appName: String,
         mark: GlassIntroMark = .standard,
@@ -46,20 +14,15 @@ extension View {
         glassIntro(GlassIntro(appName: appName, mark: mark, pages: pages, finale: finale))
     }
 
-    /// Plays `intro` over this view when it first appears.
     public func glassIntro(_ intro: GlassIntro) -> some View {
         modifier(GlassIntroModifier(intro: intro, isPresented: nil))
     }
 
-    /// Plays `intro` over this view whenever `isPresented` becomes true,
-    /// welcome included unless its schedule is `never`, and sets it back to
-    /// false when the intro ends.
     public func glassIntro(_ intro: GlassIntro, isPresented: Binding<Bool>) -> some View {
         modifier(GlassIntroModifier(intro: intro, isPresented: isPresented))
     }
 }
 
-/// One play of the intro.
 private struct GlassIntroRun {
     let id: Int
     let mode: LaunchSequenceMode
@@ -90,7 +53,6 @@ private struct GlassIntroModifier: ViewModifier {
         workspace(content, presentation: presentation, isRunning: isRunning)
             .overlay {
                 if let run {
-                    // The launch covers the whole window, title bar included.
                     GeometryReader { proxy in
                         LaunchSequenceView(
                             intro: intro,
@@ -105,16 +67,12 @@ private struct GlassIntroModifier: ViewModifier {
                         .id(run.id)
                     }
                     .ignoresSafeArea()
-                    // VoiceOver's escape gesture skips, as Escape does on a
-                    // Mac.
                     .accessibilityAction(.escape) {
                         skipRequest &+= 1
                     }
                 }
             }
             .overlay(alignment: .topTrailing) {
-                // Inside the safe area, clear of the status bar and the
-                // window's title bar.
                 if isRunning, isWelcomePlaying, intro.showsSkipButton {
                     IntroSkipButton(label: intro.skipButton) {
                         skipRequest &+= 1
@@ -176,8 +134,6 @@ private struct GlassIntroModifier: ViewModifier {
         runCount += 1
         var transaction = Transaction()
         transaction.disablesAnimations = true
-        // Opening on the mark, the app is already beneath the frosted glass
-        // the mark comes up on.
         let opensOnMark = mode == .full && intro.opening == .mark && !accessibilityReduceMotion
         withTransaction(transaction) {
             phase = opensOnMark ? .logo : .background
@@ -191,9 +147,6 @@ private struct GlassIntroModifier: ViewModifier {
         }
     }
 
-    /// The view went away mid-intro, as when its window closes. The launch
-    /// is given up rather than completed, so the next window plays it from
-    /// the start, and a replay is not left half on.
     private func abandon() {
         guard let run else {
             return
@@ -226,8 +179,6 @@ private struct GlassIntroModifier: ViewModifier {
 }
 
 private extension View {
-    /// Hides the window's title and toolbar on macOS, where they sit above
-    /// the intro in the title bar; elsewhere the intro covers them.
     @ViewBuilder
     func glassIntroWindowChromeHidden(_ isHidden: Bool) -> some View {
         #if os(macOS)

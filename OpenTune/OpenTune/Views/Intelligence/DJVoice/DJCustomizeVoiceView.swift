@@ -1,12 +1,6 @@
 import OpenTuneCore
 import SwiftUI
 
-/// Customize Voice — the single DJ voice settings page, reached from DJ,
-/// from Settings → DJ Voice, and from an active DJ session. Every control is
-/// backed by a real profile, manager or coordinator field; settings with no
-/// backing implementation are omitted, not faked. The voice model is
-/// optional: DJ works without it, using the system voice, and the UI says so.
-/// No model name appears in any user-facing string here.
 struct DJCustomizeVoiceView: View {
     @ObservedObject private var profileManager = DJVoiceProfileManager.shared
     @ObservedObject private var voiceManager = DJVoiceManager.shared
@@ -48,9 +42,6 @@ struct DJCustomizeVoiceView: View {
     }
 
     private var availableEngines: [DJVoiceEngineKind] {
-        // Never offer an engine that does not exist: when the manager
-        // reports none yet, only the system voice is offered (it is
-        // always available when the device has any system voice).
         voiceManager.availableEngines.isEmpty ? [.appleSpeech] : voiceManager.availableEngines
     }
 
@@ -112,8 +103,6 @@ struct DJCustomizeVoiceView: View {
         }
     }
 
-    // MARK: - Binding helper
-
     private func binding<Value>(_ keyPath: WritableKeyPath<DJVoiceProfile, Value>) -> Binding<Value> {
         Binding(
             get: { profileManager.activeProfile[keyPath: keyPath] },
@@ -123,8 +112,6 @@ struct DJCustomizeVoiceView: View {
         )
     }
 
-    /// Bindings into `processing` flip the preset to `.custom` on write:
-    /// a hand-edited value no longer matches any named preset.
     private func processingBinding<Value>(_ keyPath: WritableKeyPath<DJVoiceProcessingConfig, Value>) -> Binding<Value> {
         Binding(
             get: { profileManager.activeProfile.processing[keyPath: keyPath] },
@@ -149,8 +136,6 @@ struct DJCustomizeVoiceView: View {
         )
     }
 
-    // MARK: - DJ Voice
-
     private var djVoiceSection: some View {
         Section {
             Toggle("DJ Voice", isOn: $djVoiceEnabled)
@@ -160,8 +145,6 @@ struct DJCustomizeVoiceView: View {
                 : "The DJ still picks music, but does not speak. Turn DJ Voice back on to hear commentary again.")
         }
     }
-
-    // MARK: - Voice
 
     private var voiceSection: some View {
         Section("Voice") {
@@ -219,8 +202,6 @@ struct DJCustomizeVoiceView: View {
         return parts.joined(separator: " · ")
     }
 
-    // MARK: - Personality
-
     private var personalitySection: some View {
         Section("Personality") {
             Picker("Personality", selection: binding(\.personality)) {
@@ -261,8 +242,6 @@ struct DJCustomizeVoiceView: View {
         }
     }
 
-    // MARK: - Speech
-
     private var speechSection: some View {
         Section("Speech") {
             VStack(alignment: .leading, spacing: AppSpacing.xs) {
@@ -302,8 +281,6 @@ struct DJCustomizeVoiceView: View {
         if semitones == 0 { return "Natural" }
         return semitones > 0 ? "+\(Int(semitones)) semitones" : "\(Int(semitones)) semitones"
     }
-
-    // MARK: - Commentary
 
     private var commentarySection: some View {
         Section("Commentary") {
@@ -349,8 +326,6 @@ struct DJCustomizeVoiceView: View {
             }
         )
     }
-
-    // MARK: - Audio
 
     private var audioSection: some View {
         Section("Audio") {
@@ -435,8 +410,6 @@ struct DJCustomizeVoiceView: View {
         }
     }
 
-    /// Per-parameter editors, shown only once the preset is Custom.
-    /// Editing any value here keeps the preset Custom.
     private var processingEditors: some View {
         Group {
             processingSliderRow("Gain", value: processingBinding(\.gainDb), range: -12...12, text: "\(profile.processing.gainDb.formatted(.number.precision(.fractionLength(1)))) dB")
@@ -472,8 +445,6 @@ struct DJCustomizeVoiceView: View {
         }
     }
 
-    // MARK: - Profiles
-
     private var profilesSection: some View {
         Section("Profiles") {
             Picker("Current Profile", selection: Binding(
@@ -499,8 +470,6 @@ struct DJCustomizeVoiceView: View {
             Text("Profiles hold a voice, personality, speech, commentary and audio setup together. Built-in presets are listed alongside profiles you create.")
         }
     }
-
-    // MARK: - Model
 
     private var modelSection: some View {
         Section("Model") {

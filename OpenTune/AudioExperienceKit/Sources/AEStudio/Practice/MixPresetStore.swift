@@ -1,9 +1,6 @@
 import Foundation
 import AEFoundation
 
-// MARK: - Preset
-
-/// A saved per-song stem mix. Presets never contain audio.
 public struct AEMixPreset: Codable, Sendable, Hashable, Identifiable {
     public var schemaVersion: Int
     public var id: String
@@ -43,12 +40,6 @@ public struct AEMixPreset: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-// MARK: - Store
-
-/// Atomic, per-content preset store under the app's Application Support hierarchy.
-///
-/// Only fingerprints and preset identifiers become file names, and both are sanitized so a crafted
-/// identifier can never traverse out of the directory.
 public actor AEMixPresetStore {
     public let directory: URL
     private let fileManager: FileManager
@@ -108,8 +99,6 @@ public actor AEMixPresetStore {
             return partial + Int64(size)
         }
     }
-
-    // MARK: Internals
 
     private func ensureDirectory() throws(AEError) {
         guard !fileManager.fileExists(atPath: directory.path) else { return }

@@ -114,8 +114,6 @@ struct MacSettingsView: View {
     }
 }
 
-// MARK: - General
-
 private struct MacGeneralSettingsTab: View {
     @EnvironmentObject private var authManager: OpenAuthManager
     @EnvironmentObject private var library: MacLibrary
@@ -214,8 +212,6 @@ private struct MacGeneralSettingsTab: View {
     }
 }
 
-// MARK: - Playback
-
 private struct MacPlaybackSettingsTab: View {
     @EnvironmentObject private var player: MacPlayer
     @EnvironmentObject private var settings: MacSettingsStore
@@ -289,8 +285,6 @@ private struct MacPlaybackSettingsTab: View {
     }
 }
 
-// MARK: - Appearance
-
 private struct MacAppearanceSettingsTab: View {
     @EnvironmentObject private var settings: MacSettingsStore
 
@@ -346,8 +340,6 @@ private struct MacAppearanceSettingsTab: View {
         .formStyle(.grouped)
     }
 }
-
-// MARK: - Device Sync
 
 private struct MacDeviceSyncSettingsTab: View {
     @EnvironmentObject private var settings: MacSettingsStore
@@ -414,8 +406,6 @@ private struct MacDeviceSyncSettingsTab: View {
         }
     }
 
-    // MARK: This Mac
-
     private var thisMacSection: some View {
         Section("This Mac") {
             LabeledContent("Name", value: syncManager.deviceNameForDisplay)
@@ -447,8 +437,6 @@ private struct MacDeviceSyncSettingsTab: View {
             }
         }
     }
-
-    // MARK: Status
 
     private var statusSection: some View {
         Section("Status") {
@@ -503,8 +491,6 @@ private struct MacDeviceSyncSettingsTab: View {
         }
         .padding(.vertical, 2)
     }
-
-    // MARK: Paired
 
     private var pairedDevicesSection: some View {
         Section("Paired Devices (\(syncManager.pairedDevices.count))") {
@@ -573,8 +559,6 @@ private struct MacDeviceSyncSettingsTab: View {
         .disabled(syncingDeviceID != nil || syncManager.isSyncing)
     }
 
-    // MARK: Nearby
-
     private var nearbyDevicesSection: some View {
         Section("Nearby Devices") {
             if nearbyUnpaired.isEmpty {
@@ -607,8 +591,6 @@ private struct MacDeviceSyncSettingsTab: View {
         }
     }
 
-    // MARK: Preferences
-
     private var preferencesSection: some View {
         Section("Preferences") {
             Toggle("Sync Settings", isOn: $settings.syncSettingsEnabled)
@@ -621,8 +603,6 @@ private struct MacDeviceSyncSettingsTab: View {
                 .foregroundStyle(.secondary)
         }
     }
-
-    // MARK: Troubleshooting
 
     private var troubleshootingSection: some View {
         Section("Troubleshooting") {
@@ -661,8 +641,6 @@ private struct MacDeviceSyncSettingsTab: View {
         }
     }
 }
-
-// MARK: - Open Share
 
 private struct MacOpenShareSettingsTab: View {
     private enum ActiveSheet: String, Identifiable {
@@ -758,8 +736,6 @@ private struct MacOpenShareSettingsTab: View {
     }
 }
 
-// MARK: - macOS OpenShare Destination Adapter
-
 private final class MacOpenShareDestinationAdapter: OpenShareDestination, @unchecked Sendable {
     let identity = OpenShareDestinationIdentity(id: "com.opentune.mac", displayName: "OpenTune")
     let capabilities: OpenShareDestinationCapabilities = .all
@@ -842,10 +818,6 @@ private final class MacOpenShareDestinationAdapter: OpenShareDestination, @unche
     }
 }
 
-// MARK: - Firebase Debug
-
-/// macOS equivalent of the iOS Firebase debug report. Runs the same real, timeout-bounded
-/// probes from `FirebaseConnectionCheck` so both apps can prove backend reachability.
 private struct MacFirebaseDebugView: View {
     @Environment(\.dismiss) private var dismiss
 

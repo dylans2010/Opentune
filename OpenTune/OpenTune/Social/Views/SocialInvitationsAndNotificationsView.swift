@@ -2,8 +2,6 @@ import OpenSocialKit
 import OpenTuneCore
 import SwiftUI
 
-// MARK: - Invitations View
-
 struct SocialInvitationsView: View {
     @EnvironmentObject private var socialCenter: SocialCenter
     @Environment(\.openSocial) private var openSocial
@@ -156,8 +154,6 @@ struct SocialInvitationsView: View {
         }
     }
 }
-
-// MARK: - Notifications Inbox View
 
 struct SocialNotificationsView: View {
     @EnvironmentObject private var socialCenter: SocialCenter

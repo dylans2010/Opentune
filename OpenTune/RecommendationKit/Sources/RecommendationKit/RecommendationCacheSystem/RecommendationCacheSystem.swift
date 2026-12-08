@@ -1,14 +1,5 @@
 import Foundation
 
-/// Caches finished recommendation bundles. A cache entry is valid only
-/// for the profile revision, model version, objective, catalog
-/// generation, context and request it was produced for, so a stale list is
-/// never served after any of them changes.
-///
-/// The cache key covers the whole request — consumer, objective, seed,
-/// context, `limit`, the excluded item ids and every policy value — because
-/// two requests that differ in any of them must not share a bundle. Empty
-/// bundles are never cached.
 public actor RecommendationCacheSystem {
     private struct Entry {
         var bundle: RecommendationResultBundle
@@ -61,10 +52,6 @@ public actor RecommendationCacheSystem {
     ) -> RecommendationResultBundle? {
         let entryKey = key(request)
         guard let entry = entries[entryKey] else { return nil }
-        // The profile revision is deliberately not part of this check:
-        // it bumps on every learned event, which would make every entry
-        // miss for the whole TTL. Policy, model and catalog changes
-        // still invalidate, because those change the request itself.
         guard now.timeIntervalSince(entry.createdAt) <= timeToLive,
               entry.modelVersion == modelVersion,
               entry.catalogGeneration == catalogGeneration
@@ -75,8 +62,6 @@ public actor RecommendationCacheSystem {
         return entry.bundle
     }
 
-    /// Stores a finished bundle. Empty bundles are dropped instead of
-    /// cached, and any previous empty entry for the same key is removed.
     public func store(
         _ bundle: RecommendationResultBundle,
         for request: RecommendationRequest,
@@ -106,12 +91,10 @@ public actor RecommendationCacheSystem {
         }
     }
 
-    /// Drops every entry (a model change, an import, or a deletion).
     public func invalidateAll() {
         entries.removeAll(keepingCapacity: true)
     }
 
-    /// Drops the entries of exactly one objective.
     public func invalidate(objective: RecommendationObjective) {
         entries = entries.filter { $0.value.objective != objective }
     }

@@ -84,7 +84,6 @@ export const respondFriendRequest = onCall<RespondFriendRequestInput>(
         return { status: "declined", friendshipID: null as string | null, fromUserID, toUserID };
       }
 
-      // Accept path: verify neither user has blocked the other.
       const blockFromRef = firestore
         .collection("blocks")
         .doc(fromUserID)
@@ -131,7 +130,6 @@ export const respondFriendRequest = onCall<RespondFriendRequestInput>(
       return { status: "accepted", friendshipID, fromUserID, toUserID };
     });
 
-    // If accepted, mirror friendship allowance for friendsOnly listening status if configured.
     if (result.status === "accepted") {
       const database = rtdb();
       await Promise.all([
@@ -176,7 +174,6 @@ export const blockUser = onCall<BlockUserInput>(
     const firestore = db();
     const pairID = canonicalPairId(uid, targetUserID);
 
-    // Find any pending friend requests between the two users in either direction.
     const [outgoingPending, incomingPending] = await Promise.all([
       firestore
         .collection("friendRequests")
@@ -207,10 +204,8 @@ export const blockUser = onCall<BlockUserInput>(
       createdAt: FieldValue.serverTimestamp(),
     });
 
-    // Remove friendship if present.
     batch.delete(firestore.collection("friendships").doc(pairID));
 
-    // Cancel all pending friend requests in both directions.
     for (const doc of [...outgoingPending.docs, ...incomingPending.docs]) {
       batch.update(doc.ref, {
         status: "cancelled",
@@ -221,7 +216,6 @@ export const blockUser = onCall<BlockUserInput>(
 
     await batch.commit();
 
-    // Revoke listening-status reader permissions in RTDB in both directions.
     const database = rtdb();
     await Promise.all([
       database

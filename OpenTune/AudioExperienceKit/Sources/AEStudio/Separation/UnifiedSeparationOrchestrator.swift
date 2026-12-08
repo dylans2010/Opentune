@@ -1,9 +1,6 @@
 import Foundation
 import AEFoundation
 
-// MARK: - Models
-
-/// One separated stem file on disk.
 public struct AESeparatedStemFile: Codable, Sendable, Hashable, Identifiable {
     public var id: String { role }
     public var role: String
@@ -27,7 +24,6 @@ public struct AESeparatedStemFile: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// The result of a separation request, labelled with its true origin.
 public struct AESeparationResult: Codable, Sendable, Hashable {
     public var stems: [AESeparatedStemFile]
     public var origin: AEStemOrigin
@@ -49,12 +45,10 @@ public struct AESeparationResult: Codable, Sendable, Hashable {
     public var isNative: Bool { origin == .studioNative }
 }
 
-/// Everything needed to resolve stems for one track.
 public struct AESeparationRequest: Sendable {
     public var track: AETrackDescriptor
     public var audioURL: URL?
     public var contentFingerprint: String
-    /// Artist-delivered stems already available locally (`.ae` STEM chunks or exported files).
     public var nativeStems: [AESeparatedStemFile]
     public var requestedRoles: [String]
     public var allowsEstimatedStems: Bool
@@ -76,13 +70,6 @@ public struct AESeparationRequest: Sendable {
     }
 }
 
-// MARK: - Orchestrator
-
-/// Chooses native stems first and only then the host's separation provider.
-///
-/// The SDK never runs or downloads a model itself; it asks the host through
-/// `AESourceSeparatorProvider` and labels the result `Estimated Stems`. Native stems are never
-/// relabelled, and an estimated result is never presented as a studio multitrack.
 public actor AEUnifiedSeparationOrchestrator {
     private let provider: (any AESourceSeparatorProvider)?
     private let fileManager: FileManager
@@ -96,7 +83,6 @@ public actor AEUnifiedSeparationOrchestrator {
     public var modelVersion: String? { provider?.modelVersion }
     public var requiresExplicitConsent: Bool { provider?.requiresExplicitConsent ?? false }
 
-    /// Resolves stems for a request. Native stems always win.
     public func separate(
         request: AESeparationRequest,
         destination: URL? = nil,
@@ -108,7 +94,6 @@ public actor AEUnifiedSeparationOrchestrator {
                 progress(1)
                 return AESeparationResult(stems: native, origin: .studioNative)
             }
-            // Mixed provenance: report the weakest truthful label rather than upgrading anything.
             if native.isEmpty {
                 return AESeparationResult(
                     stems: request.nativeStems,
@@ -175,9 +160,6 @@ public actor AEUnifiedSeparationOrchestrator {
     }
 }
 
-// MARK: - Model governance
-
-/// A registered on-device model. The registry never downloads anything.
 public struct AEModelDescriptor: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var version: String
@@ -199,7 +181,6 @@ public struct AEModelDescriptor: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// In-memory registry of verified models, backed by the host's file store.
 public actor AEModelRegistry {
     private var models: [String: AEModelDescriptor] = [:]
 
@@ -220,7 +201,6 @@ public actor AEModelRegistry {
         models.values.sorted { $0.id < $1.id }
     }
 
-    /// Verifies the file on disk before the caller may use the model.
     @discardableResult
     public func verify(_ descriptor: AEModelDescriptor, at url: URL? = nil) throws(AEError) -> Bool {
         guard let location = url ?? descriptor.url else {
@@ -229,8 +209,6 @@ public actor AEModelRegistry {
         return try AEChecksumVerifier.verify(url: location, expectedSHA256: descriptor.sha256)
     }
 }
-
-// MARK: - Checksums
 
 public enum AEChecksumVerifier {
     public static func sha256(data: Data) -> String {

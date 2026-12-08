@@ -2,26 +2,6 @@ import Foundation
 import Testing
 @testable import OpenTuneCore
 
-// DJVoice cache-key tests (slice E, 2026-12-03; reconciled to the landed API
-// the same day).
-//
-// What landed: `DJVoiceProcessingConfig.fingerprint()` — the deterministic
-// fingerprint of the processing settings, used as part of the synthesis
-// request's cache key (see DJVoiceProfile.swift). These tests pin that
-// fingerprint: same processing values always give the same fingerprint, and
-// any processing change gives a different one.
-//
-// What has NOT landed: a request-level cache-key type. The brief's
-// `DJVoiceRequest` (text/voiceId/speechRate/modelVersion/
-// processingFingerprint + a `cacheKey`) has no declaration anywhere in the
-// repo — the app-side `DJVoicePlaybackCoordinator` builds a
-// `DJVoiceRequest(...)` that does not resolve, and no `cacheKey` member
-// exists on any type. Request-level tests (same inputs → same key; each
-// input change → different key; filesystem-safe, bounded key) are therefore
-// BLOCKED on slice A/D landing the request type; add them here when it
-// lands, and do not present the fingerprint tests below as verification of
-// request caching.
-
 @Test func djVoiceProcessingFingerprintIsDeterministic() throws {
     let first = DJVoiceProcessingConfig.default
     let second = DJVoiceProcessingConfig.default
@@ -45,8 +25,6 @@ import Testing
 }
 
 @Test func djVoiceProcessingFingerprintIsStableText() throws {
-    // The fingerprint travels inside cache keys, so it must be plain,
-    // bounded, slash-free text.
     let fingerprint = DJVoiceProcessingConfig(
         pitchSemitones: -2, gainDb: 1, eqLowDb: 3, eqMidDb: 0, eqHighDb: -2,
         compressionRatio: 4, reverbMix: 0.15, normalizationEnabled: true, radioStyle: true
@@ -59,9 +37,6 @@ import Testing
 }
 
 @Test func djVoiceProcessingFingerprintIgnoresNonProcessingChanges() throws {
-    // A profile rename, a different voice, or different custom
-    // instructions must not invalidate cached audio that was processed
-    // identically; only processing settings matter.
     let base = DJVoiceProfile.default.processing.fingerprint()
     #expect(DJVoiceProfile(name: "Renamed").processing.fingerprint() == base)
     #expect(DJVoiceProfile(name: "Other Voice", voiceId: "bf_emma").processing.fingerprint() == base)
@@ -83,16 +58,12 @@ import Testing
 }
 
 @Test func djVoiceProcessingFingerprintSeesClampedValuesNotRawOnes() throws {
-    // Out-of-range values clamp on construction, so a wild config and the
-    // clamped config it becomes must fingerprint identically.
     #expect(DJVoiceProcessingConfig(pitchSemitones: 24).fingerprint() == DJVoiceProcessingConfig(pitchSemitones: 12).fingerprint())
     #expect(DJVoiceProcessingConfig(reverbMix: 2).fingerprint() == DJVoiceProcessingConfig(reverbMix: 1).fingerprint())
     #expect(DJVoiceProcessingConfig(compressionRatio: 0).fingerprint() == DJVoiceProcessingConfig(compressionRatio: 1).fingerprint())
 }
 
 @Test func djVoiceProcessingFingerprintIsLocaleIndependent() throws {
-    // Two-decimal formatting uses en_US_POSIX, so the fingerprint must not
-    // change with the device locale (no comma decimals, no grouping).
     let fingerprint = DJVoiceProcessingConfig(pitchSemitones: 1.5, gainDb: -0.5, reverbMix: 0.25).fingerprint()
     #expect(!fingerprint.contains(","))
     #expect(fingerprint.contains("1.50"))

@@ -21,15 +21,17 @@ struct OSSLinkURLView: View {
     var body: some View {
         let base = ScrollView {
             VStack(spacing: OSMetrics.spacingXL) {
-                header
-                coverSection
+                header.osAppear(0)
+                coverSection.osAppear(1)
                 VStack(spacing: OSMetrics.spacingL) {
                     nameSection
                     sourceSection
                 }
+                .osAppear(2)
                 previewSection
-                if !coordinator.resumable.isEmpty { resumableSection }
+                if !coordinator.resumable.isEmpty { resumableSection.osAppear(4) }
             }
+            .osAnimation(OSMotion.content, value: coordinator.preview)
             .padding(.horizontal, OSMetrics.spacingL)
             .padding(.top, OSMetrics.spacingS)
             .padding(.bottom, OSMetrics.spacingXL)
@@ -77,15 +79,45 @@ struct OSSLinkURLView: View {
     }
 
     private var header: some View {
-        VStack(spacing: OSMetrics.spacingS) {
+        VStack(spacing: OSMetrics.spacingM) {
             OSIdentityMark()
             Text(coordinator.fileDocument == nil
-                ? "Paste a playlist link. Open Share reads the playlist, finds each song in \(coordinator.destinationName) and builds the playlist for you."
+                ? "Paste a playlist link from any music service. Open Share reads the playlist, finds each song in \(coordinator.destinationName) and builds the playlist for you."
                 : "Open Share finds each song from this file in \(coordinator.destinationName) and builds the playlist for you.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+            if coordinator.fileDocument == nil {
+                HStack(spacing: -6) {
+                    ForEach(coordinator.featuredProviders, id: \.self) { provider in
+                        OSServiceBadge(provider: provider, size: 28)
+                            .background(OSColor.groupedBackground, in: Circle())
+                            .scaleEffect(coordinator.detectedProvider == provider ? 1.18 : 1)
+                            .zIndex(coordinator.detectedProvider == provider ? 1 : 0)
+                    }
+                    if coordinator.additionalProviderCount > 0 {
+                        Text("+\(coordinator.additionalProviderCount)")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.secondary)
+                            .frame(height: 28)
+                            .padding(.horizontal, 8)
+                            .background(OSColor.cardBackground, in: Capsule())
+                            .padding(.leading, 10)
+                    }
+                }
+                .osAnimation(OSMotion.press, value: coordinator.detectedProvider)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(coordinator.supportedProvidersText)
+            }
+        }
+        .padding(.vertical, OSMetrics.spacingL)
+        .padding(.horizontal, OSMetrics.spacingM)
+        .frame(maxWidth: .infinity)
+        .background {
+            OSAuroraBackground()
+                .opacity(0.7)
+                .clipShape(RoundedRectangle(cornerRadius: OSMetrics.radiusL, style: .continuous))
         }
     }
 
@@ -262,10 +294,16 @@ struct OSSLinkURLView: View {
                 }
             }
             HStack(spacing: OSMetrics.spacingS) {
-                Image(systemName: "link")
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                TextField("Playlist URL", text: $coordinator.urlText, prompt: Text("https://…"))
+                Group {
+                    if let provider = coordinator.detectedProvider {
+                        OSServiceBadge(provider: provider, size: 26)
+                    } else {
+                        Image(systemName: "link").foregroundStyle(.secondary).frame(width: 26)
+                    }
+                }
+                .transition(.scale.combined(with: .opacity))
+                .accessibilityHidden(true)
+                TextField("Playlist URL", text: $coordinator.urlText, prompt: Text("Paste a link from any music service"))
                     .focused($focus, equals: .url)
                     .autocorrectionDisabled()
                     #if os(iOS)
@@ -387,10 +425,17 @@ struct OSSLinkURLView: View {
     @ViewBuilder
     private var previewSection: some View {
         switch coordinator.preview {
-        case .none, .loading:
+        case .none:
             EmptyView()
+        case .loading:
+            previewCard(OpenSharePlaylistSummary(title: "Loading playlist title", description: "Reading the playlist's details", source: OpenShareSource(provider: coordinator.detectedProvider ?? .web), trackCount: 100))
+                .osShimmer(true)
+                .transition(.opacity)
+                .accessibilityLabel("Loading playlist preview")
         case let .loaded(summary):
             previewCard(summary)
+                .overlay(RoundedRectangle(cornerRadius: OSMetrics.radiusM, style: .continuous).strokeBorder(summary.source.provider.osBrandColor.opacity(0.35), lineWidth: 1))
+                .transition(.asymmetric(insertion: .scale(scale: 0.97).combined(with: .opacity), removal: .opacity))
         case let .needsAuthorization(provider):
             VStack(alignment: .leading, spacing: OSMetrics.spacingM) {
                 Label("Connect \(coordinator.providerName(provider))", systemImage: "person.badge.key")

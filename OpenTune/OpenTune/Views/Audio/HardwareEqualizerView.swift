@@ -1,20 +1,12 @@
 import OpenTuneCore
 import SwiftUI
 
-/// The equalizer drawn as a piece of hardware: a dark faceplate with a power
-/// lamp, a preamp fader and one fader per band, each riding a slotted track
-/// with a dB scale behind it.
-///
-/// Nothing on it is decorative data. The lamp is lit only while the player is
-/// really processing audio with the equalizer, and the lit part of each slot is
-/// that band's own gain, from the 0 dB line to the cap.
 struct HardwareEqualizerPanel: View {
     @Binding var preamp: Float
     let bandLabels: [String]
     let bandValue: (Int) -> Float
     let setBand: (Int, Float) -> Void
     let range: ClosedRange<Float>
-    /// Whether the equalizer is really processing the current track.
     let isProcessing: Bool
 
     private let faderHeight: CGFloat = 176
@@ -122,7 +114,6 @@ struct HardwareEqualizerPanel: View {
             .accessibilityHidden(true)
     }
 
-    /// The dB scale the faders are read against.
     private var scale: some View {
         VStack(spacing: 0) {
             Color.clear.frame(height: 16)
@@ -147,8 +138,6 @@ struct HardwareEqualizerPanel: View {
     }
 }
 
-/// One vertical fader: readout, slotted track with tick marks, a lit run from
-/// the 0 dB line to the cap, and the cap itself.
 private struct HardwareFader: View {
     let label: String
     let spokenLabel: String
@@ -162,7 +151,6 @@ private struct HardwareFader: View {
     private static let capHeight: CGFloat = 22
     private static let step: Float = 0.5
 
-    /// Vertical position of a gain inside the track; the cap never leaves it.
     static func offset(for gain: Float, in range: ClosedRange<Float>, height: CGFloat) -> CGFloat {
         let span = range.upperBound - range.lowerBound
         guard span > 0 else { return height / 2 }
@@ -195,7 +183,6 @@ private struct HardwareFader: View {
                 .frame(height: 12)
 
             ZStack(alignment: .top) {
-                // Tick marks either side of the slot.
                 ForEach(0..<9, id: \.self) { tick in
                     let y = Self.capHeight / 2 + CGFloat(tick) / 8 * (height - Self.capHeight)
                     Rectangle()
@@ -204,7 +191,6 @@ private struct HardwareFader: View {
                         .position(x: 12, y: y)
                 }
 
-                // The slot.
                 Capsule()
                     .fill(Color.black.opacity(0.85))
                     .frame(width: 4, height: height - Self.capHeight + 6)
@@ -213,7 +199,6 @@ private struct HardwareFader: View {
                     }
                     .position(x: 12, y: height / 2)
 
-                // Lit from the 0 dB line to the cap: this band's gain.
                 Capsule()
                     .fill(tint)
                     .frame(width: 2, height: max(abs(capY - zeroY), 0.001))
@@ -232,7 +217,6 @@ private struct HardwareFader: View {
                         isDragging = true
                         let next = gain(at: drag.location.y)
                         guard next != value else { return }
-                        // The 0 dB line has a detent you can feel.
                         if next == 0 { Haptics.impact(.light) } else { Haptics.selection() }
                         value = next
                     }
@@ -287,8 +271,6 @@ private struct HardwareFader: View {
     }
 }
 
-/// The colour and symbol a preset is shown with. Built-in presets each have
-/// their own; a listener's own presets share one.
 struct EqualizerPresetStyle {
     let symbol: String
     let color: Color

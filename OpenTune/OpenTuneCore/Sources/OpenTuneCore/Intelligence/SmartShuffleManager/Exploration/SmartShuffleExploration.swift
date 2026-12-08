@@ -1,8 +1,5 @@
 import Foundation
 
-/// Controlled exploration. Smart Shuffle is seeded per queue build, so the same
-/// state produces the same order, but a fresh build is not a carbon copy of the
-/// last one. The nudge is small enough that a strongly preferred song still wins.
 public enum SmartShuffleExploration {
     public static func noise(seed: UInt64, id: String) -> Double {
         var hash = seed ^ 0x9E37_79B9_7F4A_7C15
@@ -16,9 +13,6 @@ public enum SmartShuffleExploration {
         return Double(hash % 1_000) / 1_000
     }
 
-    /// Applies the exploration term in place before diversity scheduling. The
-    /// adjustment is deliberately bounded; it can reorder close calls, not
-    /// overturn a clear preference.
     public static func apply(
         _ ranked: [SmartShuffleRankedCandidate],
         seed: UInt64,

@@ -61,13 +61,13 @@ struct RootView: View {
     @State private var searchFocusToken = 0
     @State private var didRestoreSession = false
     @State private var activeSheet: RootSheet?
-    /// Whether the player is up. Only `cover` is read here, so the
-    /// transition's per-frame progress never re-evaluates this view.
     private var playerCover: PlayerTransitionCoordinator.Cover? {
         PlayerTransitionCoordinator.shared.cover
     }
     @State private var showsOnboarding = !OnLaunchBoardState.hasSeenOnboarding
     @State private var connection = ConnectionStatusMonitor.shared
+    @State private var videoPlayback = VideoPlayback.shared
+    @EnvironmentObject private var rootPlayer: Player
 
     private var activeSheetID: String? { activeSheet?.id }
 
@@ -150,19 +150,11 @@ struct RootView: View {
         OnLaunchBoard(isPresented: $showsOnboarding) {
             tabContent
         }
-        // One root setting for the whole app: no system top scroll edge blur in
-        // any tab, pushed destination, sheet or full-screen cover.
         .openTuneScrollEdgeEffects()
         .motionArtworkCovered(showsOnboarding || activeSheet != nil || playerCover != nil)
         .sheet(item: rootSheetPresentation) { sheet in rootSheet(sheet) }
         .shuffleModeSheet(suppressed: playerCover != nil)
-        // The player is an overlay inside this window, not a modal cover, so
-        // the selected tab, its navigation stack and its scroll position keep
-        // rendering (and stay alive) underneath while the player shrinks into
-        // the Mini Player.
         .overlay { PlayerPresentationHost() }
-        // Sheets the player itself hosts still come from the root, so a paired
-        // device or a route opened from the player presents above it.
         .sheet(item: playerPairingPresentation) { sheet in rootSheet(sheet) }
         .onChange(of: openShare.presentation?.id) { _, newID in
             if newID != nil, let presentation = openShare.presentation {
@@ -170,11 +162,6 @@ struct RootView: View {
                 activeSheet = .transfer(presentation)
             }
         }
-        // Pairing is a window-level concern, not a Device Sync screen
-        // concern. Observe the session list at the app root so a request
-        // presents over Home, Search, Library, the player, or any other
-        // sheet, and so one that arrived before RootView appeared is not
-        // lost. Incoming requests outrank outgoing ones.
         .onReceive(localSync.$pairingSessions) { sessions in
             presentActivePairingRequest(in: sessions)
         }
@@ -183,31 +170,40 @@ struct RootView: View {
                 openShare.presentation = nil
             }
         }
+        .onChange(of: rootPlayer.videoSurface != nil) { _, hasVideo in
+            videoPlayback.update(hasVideo: hasVideo)
+            if hasVideo { PlayerTransitionCoordinator.shared.close() }
+        }
+        .fullScreenCover(isPresented: $videoPlayback.isPresented) {
+            VideoPlayerView()
+                .environmentObject(rootPlayer)
+        }
+        .screenshotSharing()
         .onChange(of: selectedTab) { _, _ in
             Haptics.selection()
         }
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaPadding(.bottom, connection.showsStatus ? ConnectionStatusAlert.reservedHeight : 0)
+        .overlay(alignment: .bottom) {
             if connection.showsStatus {
-                HStack {
-                    Spacer()
-                    ConnectionStatusAlert(phase: connection.phase)
-                        .padding(.horizontal, AppSpacing.md)
-                        .padding(.bottom, 6)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                    Spacer()
-                }
-                .padding(.top, 4)
+                ConnectionStatusAlert(phase: connection.phase)
+                    .padding(.bottom, 2)
+                    .frame(maxWidth: .infinity)
+                    .background(alignment: .bottom) {
+                        Rectangle()
+                            .fill(.ultraThinMaterial)
+                            .opacity(0.55)
+                            .mask(LinearGradient(colors: [.clear, .black, .black], startPoint: .top, endPoint: .bottom))
+                            .frame(height: ConnectionStatusAlert.reservedHeight + 40)
+                            .ignoresSafeArea(edges: .bottom)
+                            .allowsHitTesting(false)
+                    }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .animation(.snappy(duration: 0.32), value: connection.phase)
     }
 
     private var tabContent: some View {
-        // Genuine native navigation: a system TabView replaces the custom
-        // Liquid Glass capsule + separate circular Library control. The
-        // system owns the tab bar, selection animation, safe-area reserve
-        // and (on regular size class) the sidebar; per-tab navigation
-        // state lives in each tab's own RoutedStack, kept alive by the tab
-        // bar controller once visited.
         TabView(selection: $selectedTab) {
             Tab(value: AppTab.home) {
                 RoutedStack { HomeView() }
@@ -235,9 +231,6 @@ struct RootView: View {
                 isHidden: playerCover != nil
             )
         }
-        // The bar keeps its full size. `.onScrollDown` collapsed the tab bar
-        // on scroll and pulled the accessory down with it, which is what made
-        // the mini player cover the tab labels. It must never shrink.
         .tabBarMinimizeBehavior(.never)
         .tint(AppTheme.accent)
         .background {
@@ -247,9 +240,6 @@ struct RootView: View {
     }
 
     private func performInitialSetup() async {
-        // Repair a library that ended up with the same playlist more than
-        // once (sync could insert a second copy of a playlist another device
-        // had already created). Always runs on app start; cheap when clean.
         library.hasMultipleSamePlaylists()
         await NetworkMonitor.shared.start()
         if !transferOnboardingShown {
@@ -311,9 +301,6 @@ struct RootView: View {
         return false
     }
 
-    /// Keeps exactly one global pairing sheet alive for the request that
-    /// currently needs attention. A terminal result stays until the user
-    /// closes it; a newer request replaces it.
     private func presentActivePairingRequest(in sessions: [PairingSession]) {
         let pending = sessions.first {
             $0.direction == .incoming && !$0.state.isTerminal
@@ -327,12 +314,6 @@ struct RootView: View {
         activeSheet = .pairing(requestID: pending.id)
     }
 
-    /// Switches to the Search destination and asks it to focus its field.
-    /// SearchView observes `searchFocusToken` and focuses only when it is the
-    /// selected destination, so Cmd-F / deep links work even when Search has
-    /// never been mounted. A presented sheet is dismissed first (with the
-    /// same delay the old full-screen search used) so the keyboard does not
-    /// appear underneath it.
     private func focusSearch(query: String? = nil) {
         if let query { PendingSearchQuery.set(query) }
         if activeSheet != nil {
@@ -357,9 +338,6 @@ struct RootView: View {
     }
 }
 
-/// A native tab item label. With titles on, SwiftUI draws the icon and text as
-/// the system tab bar does. With titles off, only the icon is drawn, but the
-/// accessibility label keeps the destination's name for VoiceOver.
 private struct OpenTuneTabLabel: View {
     let tab: AppTab
     let showsTitle: Bool
@@ -389,7 +367,6 @@ private struct TabBarTitleBridge: UIViewControllerRepresentable {
 
 private final class TabBarTitleController: UIViewController {
     var showsTitle = true
-    /// Share of the screen width the tab bar's capsule takes.
     private static let capsuleWidthFraction: CGFloat = 0.68
 
     override func viewDidLayoutSubviews() {
@@ -418,9 +395,6 @@ private final class TabBarTitleController: UIViewController {
         applyCompactMetrics(to: tabBarController.tabBar)
     }
 
-    /// Permanently compact metrics: the bar keeps the system's Liquid Glass
-    /// material, but its labels and item spacing are reduced here, globally,
-    /// so every destination and every navigation state gets the same size.
     private func applyCompactMetrics(to tabBar: UITabBar) {
         tabBar.itemSpacing = 24
         applyCapsuleWidth(to: tabBar)
@@ -440,18 +414,6 @@ private final class TabBarTitleController: UIViewController {
         tabBar.scrollEdgeAppearance = appearance
     }
 
-    /// Narrows the system's own glass capsule to `capsuleWidthFraction` of
-    /// the screen, at its native height, so it reads as a compact floating
-    /// capsule (about 4.5:1) instead of a strip across the bottom edge.
-    ///
-    /// The system owns the bar's frame (full width) and sizes the capsule
-    /// from the bar's bounds, ignoring layout margins and item positioning.
-    /// A horizontal scale on the bar makes UIKit give it proportionally
-    /// narrower bounds for that same frame, so the capsule is laid out
-    /// narrow by the system itself; the inverse scale on the bar's sublayers
-    /// then draws it undistorted. Icons, the selection capsule, the glass and
-    /// the height are all the system's, and the Mini Player accessory, a
-    /// sibling of the bar, keeps its own width.
     private func applyCapsuleWidth(to tabBar: UITabBar) {
         let available = tabBar.superview?.bounds.width ?? 0
         let capsule = tabBar.subviews.map(\.frame.width).max() ?? 0
@@ -463,8 +425,6 @@ private final class TabBarTitleController: UIViewController {
             }
             return
         }
-        // The system's inset on each side of the capsule, measured from the
-        // live layout rather than assumed.
         let inset = max(0, (tabBar.bounds.width - capsule) / 2)
         let narrowed = available * Self.capsuleWidthFraction + inset * 2
         guard narrowed < available else { return }
@@ -473,8 +433,6 @@ private final class TabBarTitleController: UIViewController {
             tabBar.transform = CGAffineTransform(scaleX: scale, y: 1)
             tabBar.layer.sublayerTransform = CATransform3DMakeScale(1 / scale, 1, 1)
         }
-        // The same bounds the system derives when it next sets the bar's
-        // frame; setting them here means the capsule does not wait for that.
         if abs(tabBar.bounds.width - narrowed) > 0.5 {
             tabBar.bounds.size.width = narrowed
             tabBar.setNeedsLayout()
@@ -528,21 +486,9 @@ private struct FloatingMiniPlayer: View {
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: isVisible)
         .frame(maxWidth: .infinity)
-        // A compact floating strip: the accessory content no longer stretches
-        // to the screen edges, which is what made the row read as a large
-        // transparent rectangle rather than a control.
         .padding(.horizontal, MiniPlayerMetrics.horizontalMargin)
         .opacity(isHidden ? 0 : 1)
         .allowsHitTesting(!isHidden)
-        // The tab bar's bottom accessory already draws its own glass pill, so
-        // the row fills it edge to edge. A second glass capsule inside it (plus
-        // a 480 pt width cap, horizontal padding and a clip) is what put a
-        // smaller rounded end inside the system one and flattened the pill at
-        // both ends.
-        //
-        // A fixed-height strip that sits directly on top of the tab bar.
-        // Without it the row grows with Dynamic Type and covers
-        // Home/Search/Library underneath the player.
         .frame(height: min(accessoryHeight, 56))
     }
 }
@@ -568,10 +514,6 @@ private struct NowPlayingActivityBridge: View {
 }
 
 struct MiniPlayer: View {
-    /// The row in the tab bar accessory is the live one. The player's
-    /// transition draws the same row inside its contracting surface; there the
-    /// artwork slot stays empty, because the player's own artwork is travelling
-    /// into it — unless the player has no artwork on screen (Lyrics, Queue).
     enum Role {
         case live
         case transitionRow
@@ -598,8 +540,6 @@ struct MiniPlayer: View {
                                 .frame(width: MiniPlayerMetrics.artworkSide, height: MiniPlayerMetrics.artworkSide)
                                 .clipShape(RoundedRectangle(cornerRadius: MiniPlayerMetrics.artworkCorner, style: .continuous))
                                 .opacity(role == .transitionRow ? 0 : 1)
-                                // The artwork the player lands on is this one:
-                                // its own frame is the transition's target.
                                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                                     if role == .live { PlayerTransitionCoordinator.shared.miniArtworkFrame = frame }
                                 }
@@ -639,9 +579,6 @@ struct MiniPlayer: View {
                         playPauseButton
                     }
                 }
-                // Symmetric insets: the row fills the accessory pill, so the
-                // artwork and the trailing button sit the same distance from
-                // each curved end.
                 .padding(.trailing, 10)
                 .padding(.vertical, 7)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -658,13 +595,9 @@ struct MiniPlayer: View {
             }
             .clipShape(Capsule(style: .continuous))
             .contentShape(Capsule(style: .continuous))
-            // The player's collapse target is this row's own rectangle, so the
-            // hand-off at the end of the gesture is exact on every display.
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                 if role == .live { PlayerTransitionCoordinator.shared.miniFrame = frame }
             }
-            // The expanded artwork is ready before the row is tapped, so the
-            // artwork that grows out of the row never shows a placeholder.
             .task(id: song.thumbnailUrl) {
                 guard role == .live, let url = song.thumbnailUrl.artworkAt(Art.player) else { return }
                 _ = await ArtworkImageCache.shared.image(for: url, maxPixelSize: Art.player)
@@ -745,12 +678,12 @@ struct MiniPlayer: View {
             Group {
                 if isLiked {
                     Circle()
-                        .fill(Color(red: 0.12, green: 0.84, blue: 0.38))
+                        .fill(AppTheme.accent)
                         .frame(width: 24, height: 24)
                         .overlay {
                             Image(systemName: "checkmark")
                                 .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(.black)
+                                .foregroundStyle(Color.black.opacity(0.78))
                         }
                 } else {
                     Image(systemName: "plus.circle")

@@ -2,9 +2,6 @@ import AEFoundation
 import CAEDSP
 import Foundation
 
-// MARK: - Coefficients
-
-/// Swift-visible biquad coefficients mirroring the real-time kernel layout.
 public struct AEBiquadCoefficients: Sendable, Hashable {
     public var b0: Double
     public var b1: Double
@@ -32,7 +29,6 @@ public struct AEBiquadCoefficients: Sendable, Hashable {
         ae_biquad_coeffs(b0: b0, b1: b1, b2: b2, a1: a1, a2: a2)
     }
 
-    /// Complex response at `frequency` for a given sample rate.
     public func response(at frequency: Double, sampleRate: Double) -> AEComplexResponse {
         guard frequency >= 0, sampleRate > 0 else { return AEComplexResponse(magnitude: 0, phaseRadians: 0) }
         let omega = 2 * Double.pi * frequency / sampleRate
@@ -59,7 +55,6 @@ public struct AEBiquadCoefficients: Sendable, Hashable {
     }
 }
 
-/// Magnitude and phase of a filter at one frequency.
 public struct AEComplexResponse: Sendable, Hashable {
     public var magnitude: Double
     public var phaseRadians: Double
@@ -72,7 +67,6 @@ public struct AEComplexResponse: Sendable, Hashable {
     public var magnitudeDB: Double { 20 * log10(max(magnitude, 1e-12)) }
     public var phaseDegrees: Double { phaseRadians * 180 / .pi }
 
-    /// Unwrapped group delay in samples at `frequency`.
     public func groupDelaySamples(frequency: Double, sampleRate: Double) -> Double {
         guard sampleRate > 0, frequency > 0 else { return 0 }
         let omega = 2 * Double.pi * frequency / sampleRate
@@ -80,7 +74,6 @@ public struct AEComplexResponse: Sendable, Hashable {
     }
 }
 
-/// Combined response of a cascade.
 public struct AEEQResponse: Sendable, Hashable {
     public var magnitudeDB: Double
     public var phaseDegrees: Double
@@ -91,12 +84,6 @@ public struct AEEQResponse: Sendable, Hashable {
     }
 }
 
-// MARK: - Designer
-
-/// Designs and evaluates the 32-band parametric/dynamic EQ.
-///
-/// The designer is pure: it produces coefficient sets for the real-time kernel and real complex
-/// responses for the UI. It never mutates playback state.
 public struct ParametricEQDesigner: Sendable {
     public var sampleRate: Double
     public var bands: [AEEQBand]
@@ -112,7 +99,6 @@ public struct ParametricEQDesigner: Sendable {
         Array(bands.filter(\.isEnabled).prefix(Self.maximumBands))
     }
 
-    /// Samples that can be designed at this rate without violating Nyquist.
     public var designableBands: [AEEQBand] {
         enabledBands.filter { $0.frequency > 1 && $0.frequency < sampleRate * 0.49 }
     }
@@ -130,7 +116,6 @@ public struct ParametricEQDesigner: Sendable {
         }
     }
 
-    /// Butterworth order corresponding to a band's slope, or 0 for single-biquad types.
     public static func butterworthOrder(for band: AEEQBand) -> Int {
         switch band.type {
         case .lowPass, .highPass:
@@ -145,7 +130,6 @@ public struct ParametricEQDesigner: Sendable {
         }
     }
 
-    /// One section (or several for low/high-pass slopes) for a band.
     public func sections(for band: AEEQBand) throws(AEError) -> [AEBiquadCoefficients] {
         guard band.frequency > 0, band.frequency < sampleRate * 0.5, sampleRate > 0 else {
             throw .invalid("Band frequency \(band.frequency) Hz is outside (0, \(sampleRate / 2)).")
@@ -185,7 +169,6 @@ public struct ParametricEQDesigner: Sendable {
         return [AEBiquadCoefficients(output)]
     }
 
-    /// All sections for all enabled bands, in band order.
     public func allSections() throws(AEError) -> [AEBiquadCoefficients] {
         var result: [AEBiquadCoefficients] = []
         for band in designableBands {
@@ -194,7 +177,6 @@ public struct ParametricEQDesigner: Sendable {
         return result
     }
 
-    /// Combined magnitude/phase at one frequency.
     public func response(at frequency: Double) -> AEEQResponse {
         guard frequency >= 0, sampleRate > 0 else {
             return AEEQResponse(magnitudeDB: 0, phaseDegrees: 0)
@@ -217,10 +199,6 @@ public struct ParametricEQDesigner: Sendable {
         response(at: frequency).magnitudeDB
     }
 
-    /// Headroom needed so the cascade never boosts above 0 dB.
-    ///
-    /// Evaluated on a 1/48-octave grid from 20 Hz to 20 kHz (clamped below Nyquist), which is
-    /// dense enough for every supported filter type. Returns a non-positive preamp value.
     public func preampHeadroomDB() -> Double {
         let maximumFrequency = min(20_000, sampleRate * 0.49)
         guard maximumFrequency > 20 else { return 0 }
@@ -234,7 +212,6 @@ public struct ParametricEQDesigner: Sendable {
         return maximum > 0 ? -maximum : 0
     }
 
-    /// Bands scaled by the preamp so the response peak lands at 0 dB.
     public func preampCompensatedBands(maximumAttenuation: Double = 36) -> [AEEQBand] {
         let headroom = max(preampHeadroomDB(), -abs(maximumAttenuation))
         return bands.map { band in
@@ -244,7 +221,6 @@ public struct ParametricEQDesigner: Sendable {
         }
     }
 
-    /// Real impulse response of the cascade, used for verification and the FIR fallback.
     public func impulseResponse(frames: Int = 4_096) -> [Double] {
         guard frames > 0, let sections = try? allSections(), !sections.isEmpty else {
             var impulse = [Double](repeating: 0, count: max(0, frames))

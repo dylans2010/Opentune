@@ -6,7 +6,6 @@ import Foundation
 @preconcurrency import FirebaseFirestore
 @preconcurrency import FirebaseRemoteConfig
 
-/// Target backend environment for OpenSocialKit.
 public enum SocialEnvironment: Sendable, Equatable {
     case production
     case staging
@@ -24,7 +23,6 @@ public enum SocialEnvironment: Sendable, Equatable {
     }
 }
 
-/// Port configuration for the local Firebase Emulator Suite.
 public struct FirebaseEmulatorPorts: Sendable, Equatable {
     public var auth: Int
     public var firestore: Int
@@ -41,7 +39,6 @@ public struct FirebaseEmulatorPorts: Sendable, Equatable {
     }
 }
 
-/// Runtime Firebase configuration state. Never crashes when `GoogleService-Info.plist` is absent.
 public enum SocialConfigurationState: Sendable, Equatable {
     case unconfigured(reason: String)
     case configured
@@ -71,7 +68,6 @@ public enum SocialConfigurationState: Sendable, Equatable {
     }
 }
 
-/// Optional manual overrides when configuring `FirebaseBootstrap`.
 public struct FirebaseBootstrapOptions: Sendable {
     public var environment: SocialEnvironment
     public var plistName: String
@@ -91,7 +87,6 @@ public struct FirebaseBootstrapOptions: Sendable {
     }
 }
 
-/// App Check provider factory selecting App Attest on Apple platforms and Debug provider in DEBUG builds.
 final class OpenSocialAppCheckProviderFactory: NSObject, AppCheckProviderFactory {
     func createProvider(with app: FirebaseApp) -> (any AppCheckProvider)? {
         #if DEBUG
@@ -105,7 +100,6 @@ final class OpenSocialAppCheckProviderFactory: NSObject, AppCheckProviderFactory
     }
 }
 
-/// Coordinates safe, idempotent Firebase initialization, App Check setup, and emulator wiring.
 @MainActor
 public final class FirebaseBootstrap {
     public static let shared = FirebaseBootstrap()
@@ -114,11 +108,6 @@ public final class FirebaseBootstrap {
     public private(set) var environment: SocialEnvironment = .production
 
     #if DEBUG
-    /// One App Check debug token shared by every debug build and installation, so a single
-    /// registration in the Firebase console covers the iPhone and the Mac instead of each
-    /// install generating its own random token. AppCheckCore persists the token under this
-    /// key; seeding it before the provider is created keeps the value stable across launches.
-    /// Debug builds only — a release build attests with App Attest instead.
     private static let debugAppCheckToken = "E3F884AF-7BFF-438D-9817-F4DBC75C4B0E"
     #endif
 
@@ -127,8 +116,6 @@ public final class FirebaseBootstrap {
 
     private init() {}
 
-    /// Safely detects `GoogleService-Info.plist` (or emulator config) and configures Firebase.
-    /// Never crashes or traps when the plist is missing; transitions cleanly to `.unconfigured`.
     @discardableResult
     public func configure(
         options: FirebaseBootstrapOptions = FirebaseBootstrapOptions(),
@@ -197,7 +184,6 @@ public final class FirebaseBootstrap {
         }
     }
 
-    /// Connects Auth, Firestore, and Realtime Database to local emulators.
     public func connectEmulatorsIfNeeded(host: String, ports: FirebaseEmulatorPorts = FirebaseEmulatorPorts()) {
         guard !didConfigureEmulators, FirebaseApp.app() != nil else { return }
         didConfigureEmulators = true
@@ -214,7 +200,6 @@ public final class FirebaseBootstrap {
         Database.database().useEmulator(withHost: host, port: ports.database)
     }
 
-    /// Throws `SocialError.unconfigured` if Firebase has not been initialized.
     public func requireConfigured() throws {
         guard state.isReady, FirebaseApp.app() != nil else {
             if case .unconfigured(let reason) = state {
@@ -227,7 +212,6 @@ public final class FirebaseBootstrap {
         }
     }
 
-    /// Convenience accessors that guard on configuration state.
     public func auth() throws -> Auth {
         try requireConfigured()
         return Auth.auth()
@@ -247,8 +231,6 @@ public final class FirebaseBootstrap {
         try requireConfigured()
         return RemoteConfig.remoteConfig()
     }
-
-    // MARK: - Private
 
     private func locatePlist(named name: String, in bundle: Bundle) -> String? {
         if let path = bundle.path(forResource: name, ofType: "plist") {

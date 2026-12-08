@@ -194,6 +194,7 @@ public final class OpenShareClient: Sendable {
         from input: String, to destination: any OpenShareDestination, options: OpenShareTransferOptions = .automatic,
         playlistName: String? = nil, authorization: (any OpenShareAuthorizationContext)? = nil
     ) async throws -> OpenShareTransferResult {
+        try OpenShareIntegrationGuard.requireHeadlessContext("Transferring without Open Share's interface")
         let handle = try await startTransfer(
             from: input, to: destination, options: options, playlistName: playlistName, authorization: authorization
         )
@@ -204,6 +205,7 @@ public final class OpenShareClient: Sendable {
         from input: String, to destination: any OpenShareDestination, options: OpenShareTransferOptions = .automatic,
         playlistName: String? = nil, authorization: (any OpenShareAuthorizationContext)? = nil
     ) async throws -> OpenShareTransferHandle {
+        try OpenShareIntegrationGuard.requireHeadlessContext("Starting a transfer without Open Share's interface")
         let reference = try await resolver.resolve(input)
         let session = makeSession(
             reference: reference, destination: destination.identity, options: options, customName: playlistName,
@@ -219,6 +221,7 @@ public final class OpenShareClient: Sendable {
         _ document: OpenShareDocument, to destination: any OpenShareDestination, options: OpenShareTransferOptions = .automatic,
         playlistName: String? = nil
     ) async throws -> OpenShareTransferResult {
+        try OpenShareIntegrationGuard.requireHeadlessContext("Transferring without Open Share's interface")
         let handle = try await startTransfer(document, to: destination, options: options, playlistName: playlistName)
         return await handle.result()
     }
@@ -227,6 +230,7 @@ public final class OpenShareClient: Sendable {
         _ document: OpenShareDocument, to destination: any OpenShareDestination, options: OpenShareTransferOptions = .automatic,
         playlistName: String? = nil
     ) async throws -> OpenShareTransferHandle {
+        try OpenShareIntegrationGuard.requireHeadlessContext("Starting a transfer without Open Share's interface")
         let engine = try await documentEngine(
             document, id: UUID().uuidString, destination: destination, options: options, customName: playlistName,
             artworkSelection: options.usesSourceArtwork ? .source : .none
@@ -270,6 +274,7 @@ public final class OpenShareClient: Sendable {
     public func transferNextBatch(
         id: String, to destination: any OpenShareDestination, authorization: (any OpenShareAuthorizationContext)? = nil
     ) async throws -> OpenShareTransferHandle {
+        try OpenShareIntegrationGuard.requireHeadlessContext("Loading a batch without Open Share's interface")
         guard let engine = try await restoredEngine(id: id, destination: destination, authorization: authorization) else {
             throw OpenShareError.transferNotFound(id: id)
         }
@@ -281,6 +286,7 @@ public final class OpenShareClient: Sendable {
     public func resumeTransfer(
         id: String, to destination: any OpenShareDestination, authorization: (any OpenShareAuthorizationContext)? = nil
     ) async throws -> OpenShareTransferHandle {
+        try OpenShareIntegrationGuard.requireHeadlessContext("Resuming a transfer without Open Share's interface")
         guard let engine = try await restoredEngine(id: id, destination: destination, authorization: authorization) else {
             throw OpenShareError.transferNotFound(id: id)
         }

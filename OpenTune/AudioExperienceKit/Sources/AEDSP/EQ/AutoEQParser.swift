@@ -1,9 +1,6 @@
 import AEFoundation
 import Foundation
 
-// MARK: - Profile
-
-/// A parsed AutoEQ-style parametric profile.
 public struct AutoEQProfile: Sendable, Hashable {
     public var preampDB: Double
     public var bands: [AEEQBand]
@@ -15,7 +12,6 @@ public struct AutoEQProfile: Sendable, Hashable {
         self.warnings = warnings
     }
 
-    /// Bands with the file's preamp folded into every gain, so the cascade respects headroom.
     public var compensatedBands: [AEEQBand] {
         bands.map { band in
             var copy = band
@@ -25,14 +21,6 @@ public struct AutoEQProfile: Sendable, Hashable {
     }
 }
 
-// MARK: - Parser
-
-/// Strict parser for AutoEQ `ParametricEQ.txt` files.
-///
-/// Accepted lines:
-/// `Preamp: -6.2 dB`
-/// `Filter 1: ON PK Fc 105 Hz Gain -1.9 dB Q 0.70`
-/// `Filter 2: OFF LSC Fc 60 Hz Gain 2.0 dB Q 0.70`
 public enum AutoEQParser {
 
     public static func parse(_ text: String) throws(AEError) -> AutoEQProfile {
@@ -78,8 +66,6 @@ public enum AutoEQParser {
         }
         return AutoEQProfile(preampDB: preampDB, bands: bands, warnings: warnings)
     }
-
-    // MARK: Internals
 
     private struct ParsedFilter {
         var index: Int
@@ -152,7 +138,6 @@ public enum AutoEQParser {
                 q = value
                 sawQ = true
             default:
-                // Units such as Hz/dB follow their value; unknown key/value pairs are skipped whole.
                 if key == "hz" || key == "db" || key == "khz" {
                     cursor += 1
                 } else {
@@ -197,7 +182,6 @@ public enum AutoEQParser {
         }
     }
 
-    /// Parses a numeric prefix, tolerating a trailing unit such as `Hz`, `dB` or `Q`.
     private static func parseLeadingNumber(_ token: String) -> Double? {
         var characters: [Character] = []
         for character in token {

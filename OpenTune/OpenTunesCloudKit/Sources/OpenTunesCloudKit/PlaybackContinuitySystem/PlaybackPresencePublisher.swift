@@ -1,6 +1,5 @@
 import Foundation
 
-/// Realtime Database paths for OpenTunes Connect.
 public enum RealtimePaths {
     public static func presence(_ firebaseUID: FirebaseUID, deviceID: DeviceID) -> String {
         "presence/\(firebaseUID.rawValue)/\(deviceID.rawValue)"
@@ -31,11 +30,6 @@ public enum RealtimePaths {
     }
 }
 
-/// Publishes the authoritative playback state without writing per audio frame.
-///
-/// A write happens on a meaningful change (track, play/pause, seek, shuffle,
-/// repeat) or, while playing, at most once per `minimumInterval`. Readers
-/// extrapolate between writes, so position stays accurate without traffic.
 public actor PlaybackPresencePublisher {
     private struct Ownership: Codable, Sendable {
         var deviceID: DeviceID
@@ -63,8 +57,6 @@ public actor PlaybackPresencePublisher {
         self.minimumInterval = max(2, minimumInterval)
     }
 
-    /// Publishes when needed. Returns the snapshot actually written, or `nil`
-    /// when the update was coalesced.
     @discardableResult
     public func publish(_ state: PlaybackSnapshot, force: Bool = false) async throws -> PlaybackSnapshot? {
         guard shouldPublish(state, force: force) else { return nil }
@@ -97,7 +89,6 @@ public actor PlaybackPresencePublisher {
         return snapshot
     }
 
-    /// Removes this device from live playback. Used on pause-and-exit or sign-out.
     public func clearPresence() async {
         try? await realtime.remove(at: RealtimePaths.playback(firebaseUID, deviceID: deviceID))
         lastPublished = nil

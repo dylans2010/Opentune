@@ -1,6 +1,5 @@
 import Foundation
 
-/// A single upcoming concert date for an artist.
 struct Concert: Codable, Hashable, Identifiable, Sendable {
     struct Venue: Codable, Hashable, Sendable {
         var name: String?
@@ -69,8 +68,6 @@ struct ConcertCoordinate: Hashable, Sendable {
     var longitude: Double
 }
 
-/// How the concert list is ordered. Nearby is the default once a location is
-/// known; without one it falls back to date so the list is never empty.
 enum ConcertSort: String, CaseIterable, Identifiable {
     case nearby, date, location
 
@@ -86,8 +83,6 @@ enum ConcertSort: String, CaseIterable, Identifiable {
 }
 
 extension Concert {
-    /// Straight-line distance from a coordinate, or nil when the venue has no
-    /// coordinates or the listener has no location.
     func distance(from origin: ConcertCoordinate?) -> Double? {
         guard let origin, let venue = venue.coordinate else { return nil }
         let earthRadiusKm = 6_371.0

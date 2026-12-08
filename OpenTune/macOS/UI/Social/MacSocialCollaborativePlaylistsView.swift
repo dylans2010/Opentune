@@ -74,8 +74,6 @@ struct MacSocialCollaborativePlaylistsView: View {
         .sheet(isPresented: $showMetadataEditor) { metadataEditorSheet }
     }
 
-    // MARK: - Sidebar
-
     private var playlistListSidebar: some View {
         VStack(spacing: 0) {
             HStack {
@@ -146,8 +144,6 @@ struct MacSocialCollaborativePlaylistsView: View {
         }
     }
 
-    // MARK: - Detail Editor
-
     @ViewBuilder
     private var detailEditorView: some View {
         if let state = liveState {
@@ -155,7 +151,6 @@ struct MacSocialCollaborativePlaylistsView: View {
             let isOwner = playlist.ownerUserId == socialCenter.currentUser?.uid
             ScrollView {
                 VStack(alignment: .leading, spacing: MacSpacing.lg) {
-                    // Header
                     HStack(alignment: .top, spacing: MacSpacing.md) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(playlist.title)
@@ -245,7 +240,6 @@ struct MacSocialCollaborativePlaylistsView: View {
                         }
                     }
 
-                    // Tracks
                     VStack(alignment: .leading, spacing: MacSpacing.sm) {
                         Text("Tracks")
                             .font(MacType.sectionHeading)
@@ -267,7 +261,6 @@ struct MacSocialCollaborativePlaylistsView: View {
                         }
                     }
 
-                    // Collaborators RBAC
                     VStack(alignment: .leading, spacing: MacSpacing.sm) {
                         HStack {
                             Text("Collaborators (\(state.members.count))")
@@ -424,8 +417,6 @@ struct MacSocialCollaborativePlaylistsView: View {
         .padding(MacSpacing.sm)
         .macGlassCard(cornerRadius: MacRadius.sm)
     }
-
-    // MARK: - Sheets
 
     private var createPlaylistSheet: some View {
         VStack(alignment: .leading, spacing: MacSpacing.md) {
@@ -676,8 +667,6 @@ struct MacSocialCollaborativePlaylistsView: View {
         .padding(MacSpacing.lg)
         .frame(width: 400)
     }
-
-    // MARK: - Helpers
 
     private func handlePendingDeepLinkIfNeeded() {
         if case .collaborativePlaylist(let pid) = socialCenter.pendingDeepLink {

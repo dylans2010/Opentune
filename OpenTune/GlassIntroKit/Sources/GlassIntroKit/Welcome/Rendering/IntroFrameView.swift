@@ -1,18 +1,9 @@
-//===--- IntroFrameView.swift - GlassIntroKit -------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// Draws one frame of the welcome. Every picture is drawn here; pictures
-/// only describe themselves.
 struct IntroFrameView: View {
     let frame: IntroFrame
     let canvasSize: CGSize
@@ -23,8 +14,6 @@ struct IntroFrameView: View {
             if let scene = frame.scene {
                 SceneLayer(scene: scene, canvasSize: canvasSize, content: content)
             }
-            // One container, so glass close together flows into one piece
-            // and pulls apart like liquid.
             GlassEffectContainer(spacing: 44) {
                 ZStack {
                     ForEach(frame.glass) { piece in
@@ -78,7 +67,6 @@ struct IntroFrameView: View {
     }
 }
 
-/// One piece of glass, its outline placed on the canvas.
 private struct GlassPieceView: View {
     let piece: GlassPiece
     let canvasSize: CGSize
@@ -95,7 +83,6 @@ private struct GlassPieceView: View {
     }
 }
 
-/// An outline already placed on the canvas, as a shape.
 nonisolated struct PlacedPath: Shape {
     let path: Path
 
@@ -104,7 +91,6 @@ nonisolated struct PlacedPath: Shape {
     }
 }
 
-/// A soft diagonal band of light crossing a rounded square once.
 private struct SheenView: View {
     let sheen: SheenSprite
 
@@ -129,7 +115,6 @@ private struct SheenView: View {
     }
 }
 
-/// Grains of warm dust.
 private struct ParticleLayer: View {
     let particles: [ParticleSprite]
 

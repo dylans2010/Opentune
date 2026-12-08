@@ -1,10 +1,5 @@
 import Foundation
 
-/// Errors surfaced by OpenTunesCloudKit.
-///
-/// Messages are safe to show: they never contain tokens, subjects or account
-/// identifiers. Backend-provided messages are only used when they come from a
-/// structured `{ "error": { "code", "message" } }` envelope.
 public enum CloudError: Error, Sendable, Equatable, LocalizedError {
     case notConfigured
     case unauthenticated

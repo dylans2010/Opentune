@@ -314,7 +314,6 @@ struct RankingFixesTests {
         )
         #expect(explanation?.reason == RecommendationExplanation.Reason.favoriteArtist("Beloved Artist"))
 
-        // A seed played once must not claim "you play often".
         let seed = makeItem("seed", artist: "Rarely Played")
         var seedWeights = [Double](repeating: 0, count: RecommendationFeatureVector.count)
         seedWeights[ScoringFeature.seedArtist.rawValue] = 1
@@ -328,7 +327,6 @@ struct RankingFixesTests {
         )
         #expect(unverified == nil)
 
-        // A rediscovery request explains a rediscovered favourite.
         var quiet = UserMusicProfile()
         let deep = makeItem("deep")
         quiet.notePlayed(deep, at: now - 60 * day)
@@ -372,8 +370,6 @@ struct RankingFixesTests {
                 sessionID: oldSession
             ))
         }
-        // Three A|B observations exist, but they are a year old: with a
-        // 30-day half-life the evidence has decayed below the floor.
         let stale = await engine.patterns(now: now)
         #expect(stale.isEmpty)
 

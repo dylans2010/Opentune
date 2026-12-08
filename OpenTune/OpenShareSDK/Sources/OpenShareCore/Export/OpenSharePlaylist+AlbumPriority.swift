@@ -1,16 +1,6 @@
 import Foundation
 
 public extension OpenSharePlaylist {
-    /// Returns the playlist with single releases collapsed into the album
-    /// release of the same recording.
-    ///
-    /// When a song appears both as a standalone single and as a track on an
-    /// album, the album version is the most complete release, so it is the one
-    /// that gets exported and transferred. The album track keeps the slot of
-    /// the first occurrence, so playlist order is otherwise unchanged.
-    ///
-    /// Repeats of the same recording are only collapsed when an album release
-    /// exists; two entries with no album stay untouched.
     func preferringAlbumReleases() -> OpenSharePlaylist {
         guard tracks.count > 1 else { return self }
 
@@ -66,8 +56,6 @@ public extension OpenSharePlaylist {
         return title + "|" + artist
     }
 
-    /// 0 = no album, 2 = album release, 3 = album release with track/disc
-    /// numbering. Higher is more complete.
     private static func albumRank(_ track: OpenShareTrack) -> Int {
         guard let album = track.album, !album.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return 0

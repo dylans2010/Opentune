@@ -1,10 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// A content-addressed file store: `<root>/<aa>/<bb>/<sha256>`.
-///
-/// Writes go to a sibling temp file, are flushed with `synchronizeFile`, then renamed onto the
-/// final path. Reads re-hash the bytes and quarantine anything that no longer matches its name.
 public actor ContentAddressedStore {
     public let root: URL
     public static let quarantineDirectoryName = "Quarantine"
@@ -19,8 +15,6 @@ public actor ContentAddressedStore {
         }
     }
 
-    // MARK: Paths
-
     public nonisolated func fileURL(for digest: String) -> URL {
         let prefix = String(digest.prefix(2))
         let second = digest.count >= 4 ? String(digest.dropFirst(2).prefix(2)) : "00"
@@ -34,8 +28,6 @@ public actor ContentAddressedStore {
         return FileManager.default.fileExists(atPath: fileURL(for: digest).path)
     }
 
-    // MARK: Writing
-
     @discardableResult
     public func store(_ data: Data) throws(AEError) -> String {
         let digest = AESHA256.hexDigest(data)
@@ -47,7 +39,6 @@ public actor ContentAddressedStore {
         return digest
     }
 
-    /// Streams a file into the store while hashing, so multi-gigabyte assets never load at once.
     @discardableResult
     public func store(fileAt source: URL) throws(AEError) -> String {
         guard let handle = try? FileHandle(forReadingFrom: source) else {
@@ -85,8 +76,6 @@ public actor ContentAddressedStore {
         return digest
     }
 
-    // MARK: Reading
-
     public func data(for digest: String, verify: Bool = true) throws(AEError) -> Data {
         guard Self.isValidDigest(digest) else {
             throw .invalid("Malformed content digest.")
@@ -123,8 +112,6 @@ public actor ContentAddressedStore {
         return (attributes?[.size] as? NSNumber)?.int64Value ?? 0
     }
 
-    // MARK: Removal and maintenance
-
     public func remove(_ digest: String) throws(AEError) {
         guard Self.isValidDigest(digest) else { throw .invalid("Malformed content digest.") }
         let url = fileURL(for: digest)
@@ -150,7 +137,6 @@ public actor ContentAddressedStore {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    /// Deletes orphan `.aepart-*` files left by an interrupted write.
     @discardableResult
     public func removeOrphanedStagingFiles() -> Int {
         let manager = FileManager.default
@@ -161,8 +147,6 @@ public actor ContentAddressedStore {
         }
         return removed
     }
-
-    // MARK: Internals
 
     private func makeTemporaryURL() throws(AEError) -> URL {
         let name = Self.temporaryPrefix + UUID().uuidString

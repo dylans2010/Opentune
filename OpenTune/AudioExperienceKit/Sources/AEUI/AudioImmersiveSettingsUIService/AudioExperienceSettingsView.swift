@@ -2,9 +2,6 @@
 import SwiftUI
 import AEFoundation
 
-/// The single Audio Experience settings screen, hosted by OpenTune's Settings hierarchy.
-///
-/// It contains no `NavigationStack`; the host owns navigation and registers this view once.
 public struct AudioExperienceSettingsView: View {
     @ObservedObject private var model: AudioExperienceSettingsModel
 
@@ -49,7 +46,6 @@ public struct AudioExperienceSettingsView: View {
     }
 }
 
-/// A caption used under bypassed or unavailable controls.
 struct AEControlCaption: View {
     var text: String
     var isWarning: Bool = false
@@ -61,7 +57,6 @@ struct AEControlCaption: View {
     }
 }
 
-/// A settings row that is visibly unavailable, with the reason attached.
 struct AEUnavailableRow: View {
     var title: String
     var symbol: String

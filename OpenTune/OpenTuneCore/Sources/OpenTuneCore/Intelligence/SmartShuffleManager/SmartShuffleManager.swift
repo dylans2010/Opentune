@@ -1,14 +1,5 @@
 import Foundation
 
-/// The authoritative coordinator for Smart Shuffle. It owns the account-level
-/// preferences, the portable learned state, the current sitting and the
-/// diagnostics for this launch. Ranking itself lives in
-/// `SmartShuffleRankingPipeline`; this type applies the result to session state
-/// and persistence.
-///
-/// Main-actor isolated because the player asks for an order synchronously when
-/// the user toggles shuffle; candidate preparation happens off the main actor
-/// before it is called.
 @MainActor
 public final class SmartShuffleManager {
     public static let shared = SmartShuffleManager()
@@ -28,8 +19,6 @@ public final class SmartShuffleManager {
         session = .idle
     }
 
-    /// Points the manager at the app's authoritative storage and restores what
-    /// the previous launch left behind.
     public func configureStorage(_ url: URL?) {
         storage = SmartShuffleStorage(url: url)
         if let document = storage.load() {
@@ -37,8 +26,6 @@ public final class SmartShuffleManager {
             learned = document.learned
         }
     }
-
-    // MARK: Preferences
 
     public func updatePreferences(_ update: SmartShufflePreferences) {
         guard update != preferences else { return }
@@ -69,8 +56,6 @@ public final class SmartShuffleManager {
         ))
     }
 
-    // MARK: Session
-
     public func beginSession(at date: Date = Date()) {
         session.begin(at: date)
         diagnostics.sessionStarts += 1
@@ -80,16 +65,12 @@ public final class SmartShuffleManager {
         session.end()
     }
 
-    /// A sitting that has been quiet for `gap` is over. Called when the player
-    /// starts a new list, so yesterday's skips do not shape today's shuffle.
     public func endSessionIfIdle(now: Date = Date(), gap: TimeInterval = 30 * 60) {
         guard let last = session.lastActivityAt else { return }
         if now.timeIntervalSince(last) > gap {
             session.end()
         }
     }
-
-    // MARK: Feedback
 
     public func record(_ event: SmartShuffleFeedbackEvent) {
         SmartShuffleFeedback.apply(
@@ -106,11 +87,6 @@ public final class SmartShuffleManager {
         record(SmartShuffleFeedbackEvent(kind: .started, song: song, energy: energy, at: date))
     }
 
-    // MARK: Ranking
-
-    /// Builds the order for the automatic part of the queue. The caller has
-    /// already assembled candidates (including any external recommendations it
-    /// was allowed to fetch) and filtered what is currently playable.
     public func rank(
         candidates: [SmartShuffleCandidate],
         current: Song?,
@@ -162,8 +138,6 @@ public final class SmartShuffleManager {
         learned.wasExposed(videoId, within: within, now: now)
     }
 
-    // MARK: Portable state
-
     public func portableState() -> SmartShufflePortableState {
         SmartShufflePortableState(
             preferences: preferences,
@@ -172,9 +146,6 @@ public final class SmartShuffleManager {
         )
     }
 
-    /// Restores a signed-in account's document. Local and cloud state are
-    /// merged, so signing in on a new device never discards either device's
-    /// avoid rules or exposures.
     public func restore(_ state: SmartShufflePortableState, merge: Bool = true) {
         let merged = merge
             ? SmartShuffleCloudMerge.merge(local: portableState(), remote: state)

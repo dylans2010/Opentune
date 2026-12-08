@@ -1,8 +1,5 @@
 import Foundation
 
-/// One recurring musical behaviour, learned from real observations with
-/// an explicit observation count and confidence. Coincidences stay at
-/// low confidence instead of being reported as established patterns.
 public struct ListeningPattern: Hashable, Sendable {
     public enum Kind: String, Hashable, Sendable {
         case artistCoOccurrence
@@ -36,9 +33,6 @@ public struct ListeningPattern: Hashable, Sendable {
     }
 }
 
-/// Learns patterns that only exist when they repeat often enough. It
-/// counts observations rather than storing a session log, so memory stays
-/// bounded and every reported pattern carries its own evidence count.
 public actor ListeningPatternEngine {
     private struct Counter {
         var count: Int
@@ -64,7 +58,6 @@ public actor ListeningPatternEngine {
         self.observationHalfLife = observationHalfLife > 0 ? observationHalfLife : 60 * 86_400
     }
 
-    /// Adds the event's evidence. Duplicate events are ignored.
     public func ingest(_ event: ListeningEvent) {
         guard processed.insert(event.id).inserted else { return }
         processedOrder.append(event.id)
@@ -84,8 +77,6 @@ public actor ListeningPatternEngine {
         }
         lastSessionArtist[event.sessionID] = SessionEntry(artist: artist, at: event.occurredAt)
         if lastSessionArtist.count > 128 {
-            // Evict the oldest quarter instead of every session: a long
-            // listen must not lose all of its session state.
             let excess = lastSessionArtist.count - 128
             for key in lastSessionArtist.sorted(by: { $0.value.at < $1.value.at }).prefix(excess).map({ $0.key }) {
                 lastSessionArtist.removeValue(forKey: key)
@@ -117,9 +108,6 @@ public actor ListeningPatternEngine {
         }
     }
 
-    /// A true half-life decay on the evidence: a pattern observed months
-    /// ago is weaker than one observed yesterday, so a stale routine stops
-    /// passing the observation floor on its own.
     private func decayed(_ counter: Counter, now: Date) -> Double {
         let elapsed = now.timeIntervalSince(counter.lastAt)
         guard elapsed > 0 else { return Double(counter.count) }
@@ -144,8 +132,6 @@ public actor ListeningPatternEngine {
         }
     }
 
-    /// Every pattern with enough (decayed) observations, most confident
-    /// first.
     public func patterns(limit: Int = 100, now: Date = Date()) -> [ListeningPattern] {
         var all = patterns(from: coOccurrences, kind: .artistCoOccurrence, now: now)
         all += patterns(from: replays, kind: .trackReplay, now: now).map {
@@ -168,7 +154,6 @@ public actor ListeningPatternEngine {
             .map { $0 }
     }
 
-    /// Artists that this user tends to play right after `artist`.
     public func successors(of artist: String, limit: Int = 10, now: Date = Date()) -> [ListeningPattern] {
         coOccurrences.compactMap { entry -> ListeningPattern? in
             let parts = entry.key.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
@@ -189,8 +174,6 @@ public actor ListeningPatternEngine {
         .map { $0 }
     }
 
-    /// How strongly this user replays the track (0...1), with the
-    /// evidence decayed by its half-life.
     public func replayStrength(for trackID: String, now: Date = Date()) -> Double {
         guard let counter = replays[trackID] else { return 0 }
         return AffinityMath.confidence(observations: decayed(counter, now: now), mass: 3)

@@ -15,8 +15,6 @@ struct DeviceSyncView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    // MARK: - Sections
-
     private var activePresenceSection: some View {
         Section {
             if localSync.activeRemotePresences.isEmpty {
@@ -100,8 +98,6 @@ struct DeviceSyncView: View {
             Toggle("Share What's Playing", isOn: $localSync.sharePlayingEnabled)
         }
     }
-
-    // MARK: - Rows
 
     private func presenceRow(_ presence: RemotePlaybackPresence) -> some View {
         HStack(spacing: AppSpacing.md) {

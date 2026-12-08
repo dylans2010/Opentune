@@ -1,20 +1,12 @@
-//===--- SceneLookTests.swift - GlassIntroKit -------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 import Testing
 @testable import GlassIntroKit
 
 @Suite struct SceneLookTests {
-    /// Every shape fills a half-size this wide; the floor is at its foot.
     private static let half: Float = 0.42
 
     @Test(arguments: [GlassIntroScene.Motion.tumble, .float])
@@ -22,7 +14,6 @@ import Testing
         let look = SceneLook(GlassIntroScene(shape: .cube, motion: motion), customPage: nil)
         for step in 0..<2000 {
             let pose = look.pose(at: Double(step) * 0.01, yawOffset: 0, moves: true)
-            // A cube tipped by `pitch` reaches this far below its center.
             let reach = Self.half * (cos(abs(pose.pitch)) + sin(abs(pose.pitch)))
             #expect(pose.lift * Self.half - (reach - Self.half) >= 0, "at \(Double(step) * 0.01)s")
         }
@@ -37,7 +28,6 @@ import Testing
         let turning = look(.turntable(speed: 1))
         #expect(abs(turning.pose(at: 2, yawOffset: 0, moves: true).yaw - 2.6) < 1e-5)
         #expect(turning.pose(at: 2, yawOffset: 0, moves: true).lift == 0)
-        // Reduce Motion holds every object at its first pose.
         #expect(turning.pose(at: 5, yawOffset: 0, moves: false) == turning.pose(at: 0, yawOffset: 0, moves: false))
     }
 

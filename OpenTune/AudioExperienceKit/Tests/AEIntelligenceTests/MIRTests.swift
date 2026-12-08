@@ -2,8 +2,6 @@ import XCTest
 import AEFoundation
 @testable import AEIntelligence
 
-// MARK: - Fixtures
-
 private enum Fixtures {
     static let sampleRate = 22_050.0
 
@@ -40,7 +38,6 @@ private enum Fixtures {
             }
             time += interval
         }
-        // Keep a small floor so analysis is not dividing by exact zeros.
         for index in 0..<count where samples[index].isNaN { samples[index] = 0 }
         return samples
     }
@@ -73,8 +70,6 @@ private enum Fixtures {
     }
 }
 
-// MARK: - Tempo
-
 final class TempoTests: XCTestCase {
     func testClickTrackTempi() async throws {
         let engine = AEIntelligenceEngine(configuration: .init(enableChords: false))
@@ -103,7 +98,6 @@ final class TempoTests: XCTestCase {
     func testTempoRampProducesRisingMap() async throws {
         let first = Fixtures.clickTrack(bpm: 120, seconds: 8)
         let second = Fixtures.clickTrack(bpm: 140, seconds: 8)
-        // Rebuild the second half's clicks on a continuous timeline.
         let combined = first + second
         let intelligence = try await AEIntelligenceEngine(configuration: .init(enableChords: false)).analyze(
             pcm: Fixtures.pcm([combined]),
@@ -119,8 +113,6 @@ final class TempoTests: XCTestCase {
         }
     }
 }
-
-// MARK: - Key and tuning
 
 final class HarmonicTests: XCTestCase {
     func testAllMajorAndMinorKeys() async throws {
@@ -180,8 +172,6 @@ final class HarmonicTests: XCTestCase {
     }
 }
 
-// MARK: - Loudness and forensics
-
 final class LoudnessTests: XCTestCase {
     func testSineMinus23LUFS() throws {
         let sampleRate = 44_100.0
@@ -230,7 +220,6 @@ final class LoudnessTests: XCTestCase {
         var samples = (0..<Int(2 * sampleRate)).map { index in
             Float(0.4 * sin(2 * Double.pi * 220 * Double(index) / sampleRate))
         }
-        // Seven explicit clipped plateaus of ten samples each.
         for run in 0..<7 {
             let start = 1_000 + run * 2_000
             for offset in 0..<10 {
@@ -243,7 +232,6 @@ final class LoudnessTests: XCTestCase {
     }
 
     func testTruePeakDetectsInterSampleOvers() {
-        // A quarter-rate sine sampled at 45°: every sample is ±0.495 while the analog peak is 0.7.
         let sampleRate = 48_000.0
         let samples = (0..<4_800).map { index -> Float in
             Float(0.7 * sin(2 * Double.pi * 12_000 * Double(index) / sampleRate + Double.pi / 4))
@@ -265,11 +253,8 @@ final class LoudnessTests: XCTestCase {
     }
 }
 
-// MARK: - Structure
-
 final class StructureTests: XCTestCase {
     func testABACStructure() async throws {
-        // Four 8 s sections at 120 BPM: A, B, A, C.
         func section(root: Int, mode: AEKeyEstimate.Mode) -> [Float] {
             let chord = Fixtures.triad(root: root, mode: mode, seconds: 6)
             let beat = Fixtures.clickTrack(bpm: 120, seconds: 6)
@@ -291,7 +276,6 @@ final class StructureTests: XCTestCase {
         for (index, expected) in [6.0, 12.0, 18.0].enumerated() where index < boundaries.count {
             XCTAssertEqual(boundaries[index], expected, accuracy: 2.0, "Boundary \(index) at \(boundaries[index])")
         }
-        // The two A sections should share a label.
         if intelligence.sections.count == 4 {
             XCTAssertEqual(intelligence.sections[0].label, intelligence.sections[2].label)
         }
@@ -314,8 +298,6 @@ final class StructureTests: XCTestCase {
         }
     }
 }
-
-// MARK: - Waveform and fingerprint
 
 final class WaveformAndFingerprintTests: XCTestCase {
     func testWaveformPyramidShape() {

@@ -1,10 +1,6 @@
 import Foundation
 import RecommendationNative
 
-/// Acoustic analysis for authorized audio only. It never blocks playback,
-/// never downloads audio, and never sees a track it was not given samples
-/// for. Results are cached by track identity plus an audio version key,
-/// so a re-decoded file is analysed again instead of reusing stale data.
 public actor AudioIntelligenceEngine {
     private struct Entry {
         var trackID: String
@@ -22,9 +18,6 @@ public actor AudioIntelligenceEngine {
         self.capacity = max(50, capacity)
     }
 
-    /// Analyses `samples` (mono PCM in [-1, 1]) off the main actor. A
-    /// repeated request for the same key and version joins the in-flight
-    /// analysis instead of starting a second one.
     public func features(
         for trackID: String,
         version: String,
@@ -33,8 +26,6 @@ public actor AudioIntelligenceEngine {
     ) async -> RKAudioFeatures? {
         let key = "\(trackID)#\(version)#\(sampleRate)"
         if let entry = cache[key] { return entry.features }
-        // A failed analysis is remembered for this decode version, so the
-        // same unusable buffer is not re-analysed on every request.
         if failures[key] != nil { return nil }
         if let task = inFlight[key] { return await task.value }
         guard !samples.isEmpty, sampleRate > 0 else { return nil }
@@ -54,18 +45,12 @@ public actor AudioIntelligenceEngine {
     }
 
     public func cachedFeatures(for trackID: String, version: String) -> RKAudioFeatures? {
-        // Entries are keyed "trackID#version#sampleRate"; an exact key
-        // without the rate could never match, silently turning every
-        // cache read into a miss.
         cache.values
             .filter { $0.trackID == trackID && $0.version == version }
             .max { $0.analyzedAt < $1.analyzedAt }?
             .features
     }
 
-    /// The cached analysis for a track under any decode version, newest
-    /// first. Used by request-time paths that only read; analysis itself
-    /// is scheduled off the request path.
     public func anyCachedFeatures(for trackID: String) -> RKAudioFeatures? {
         cache.values
             .filter { $0.trackID == trackID }
@@ -73,9 +58,6 @@ public actor AudioIntelligenceEngine {
             .features
     }
 
-    /// Extracts a stable subset of the samples to bound analysis cost:
-    /// acoustic character is measured on up to `maximumSeconds` taken
-    /// from the beginning and middle of the track.
     public nonisolated static func analyse(
         samples: [Float],
         sampleRate: Double,

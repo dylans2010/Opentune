@@ -1,13 +1,6 @@
-//===--- GlassLettering.swift - GlassIntroKit -------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import CoreText
 import SwiftUI
@@ -17,10 +10,7 @@ import UIKit
 import AppKit
 #endif
 
-/// Words as outlines, so glass can take their shape.
 nonisolated enum GlassLettering {
-    /// `string` set in the rounded system font, light, at `size`, centered
-    /// on the origin, y down.
     static func path(for string: String, size: CGFloat) -> Path {
         let font = roundedLightFont(size: size)
         let line = CTLineCreateWithAttributedString(NSAttributedString(
@@ -48,7 +38,6 @@ nonisolated enum GlassLettering {
             }
         }
         let bounds = outline.boundingBoxOfPath
-        // Core Text draws with y up.
         return Path(outline).applying(
             CGAffineTransform(scaleX: 1, y: -1)
                 .translatedBy(x: -bounds.midX, y: -bounds.midY)
@@ -57,7 +46,6 @@ nonisolated enum GlassLettering {
 }
 
 nonisolated extension GlassLettering {
-    /// SF Pro Rounded at a light weight: thin strokes with soft ends.
     static func roundedLightFont(size: CGFloat) -> CTFont {
         #if canImport(UIKit)
         let base = UIFont.systemFont(ofSize: size, weight: .light)
@@ -73,11 +61,6 @@ nonisolated extension GlassLettering {
         #endif
     }
 
-    /// `path`, lying flat in a plane facing the viewer, turned in three
-    /// dimensions about its center, pushed back by `depth`, and seen in
-    /// perspective from `distance` in front, its center landing on
-    /// `position`. Every point, curve controls included, is projected, so
-    /// the near side grows and the far side shrinks as a real turn would.
     static func project(
         _ path: Path,
         turnX: Double,
@@ -94,8 +77,6 @@ nonisolated extension GlassLettering {
             var x = Double(point.x)
             var y = Double(point.y)
             var z = 0.0
-            // In the plane, then about the vertical axis, then about the
-            // horizontal.
             (x, y) = (x * cz - y * sz, x * sz + y * cz)
             (x, z) = (x * cy + z * sy, -x * sy + z * cy)
             (y, z) = (y * cx - z * sx, y * sx + z * cx)

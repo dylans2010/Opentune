@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "OpenShareSDK",
-    platforms: [.iOS(.v26), .macOS(.v13)],
+    platforms: [.iOS(.v26), .macOS(.v26)],
     products: [
         .library(name: "OpenShare", targets: ["OpenShare"]),
         .library(name: "OpenShareApple", targets: ["OpenShareApple"]),
@@ -12,5 +12,6 @@ let package = Package(
         .target(name: "OpenShareCore"),
         .target(name: "OpenShare", dependencies: ["OpenShareCore"]),
         .target(name: "OpenShareApple", dependencies: ["OpenShareCore"]),
+        .testTarget(name: "OpenShareCoreTests", dependencies: ["OpenShareCore"]),
     ]
 )

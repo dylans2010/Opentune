@@ -1,7 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// What a calibration trial is testing.
 public enum AECalibrationAxis: String, Codable, Sendable, CaseIterable, Hashable {
     case frontBack
     case elevation
@@ -14,7 +13,6 @@ public enum AECalibrationAxis: String, Codable, Sendable, CaseIterable, Hashable
     }
 }
 
-/// One A/B trial. `preferredProfileID` stays nil until the listener answers.
 public struct AECalibrationTrial: Codable, Sendable, Hashable, Identifiable {
     public var id: UUID
     public var axis: AECalibrationAxis
@@ -40,10 +38,6 @@ public struct AECalibrationTrial: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// A perceptual localisation calibration session.
-///
-/// The session records real listener choices; it never invents them. A profile is only recommended
-/// after the minimum number of answered trials, and the score reports the raw win rate.
 public struct AEPerceptualCalibrationSession: Codable, Sendable, Hashable {
     public var profileIDs: [String]
     public var trials: [AECalibrationTrial]
@@ -83,7 +77,6 @@ public struct AEPerceptualCalibrationSession: Codable, Sendable, Hashable {
         trials[index].preferredProfileID = preferredProfileID
     }
 
-    /// Win rate per profile over answered trials. Ties (nil answers) are excluded.
     public var scores: [String: Double] {
         var wins = Dictionary(uniqueKeysWithValues: profileIDs.map { ($0, 0.0) })
         var counts = Dictionary(uniqueKeysWithValues: profileIDs.map { ($0, 0.0) })
@@ -101,7 +94,6 @@ public struct AEPerceptualCalibrationSession: Codable, Sendable, Hashable {
         return result
     }
 
-    /// The best profile, or nil when there is not enough evidence.
     public var recommendedProfileID: String? {
         guard answeredTrials.count >= minimumTrialsForRecommendation else { return nil }
         guard let best = scores.max(by: { $0.value < $1.value }) else { return nil }

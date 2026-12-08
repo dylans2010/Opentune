@@ -1,33 +1,20 @@
 import Foundation
 
-// MARK: - Provenance
-
-/// The truthful origin of a recording. Nothing in the SDK may upgrade these values by inference.
 public struct AESourceProvenance: Codable, Sendable, Hashable {
-    /// Original container identifier (`wav`, `aiff`, `flac`, `m4a`, `mp3`, `ae`, `hls`, `http`).
     public var sourceContainer: String
-    /// Original codec identifier (`LPCM`, `ALAC`, `FLAC`, `AAC`, `MP3`, `Opus`, `AELC`).
     public var sourceCodec: String
     public var bitrateKbps: Int?
     public var sampleRate: Double
     public var bitDepth: Int
     public var channelCount: Int
     public var channelLayout: String?
-    /// Encoder/tool that produced the source when known.
     public var encodedBy: String?
-    /// SHA-256 of the source payload, lowercase hex. Empty when never computed.
     public var sourceDigest: String
-    /// True for any source that passed through a lossy encoder at any point.
     public var isLossyOrigin: Bool
-    /// True when the source is a native Audio Experience container.
     public var isNativeContainer: Bool
-    /// True when stems were produced by a separation model rather than delivered by the artist.
     public var stemsAreEstimated: Bool
-    /// True when objects were derived from a stereo/estimated analysis rather than authored.
     public var objectsAreEstimated: Bool
-    /// True when the file was re-wrapped or transcoded by OpenTune.
     public var reencoded: Bool
-    /// Human-readable note about known limitations of the source.
     public var notes: [String]
 
     public init(
@@ -77,7 +64,6 @@ public struct AESourceProvenance: Codable, Sendable, Hashable {
         return parts.joined(separator: " · ")
     }
 
-    /// A lossy source can never become lossless; this mirrors that rule in code.
     public func reprovenancedAsNativeContainer(digest: String) -> AESourceProvenance {
         var copy = self
         copy.isNativeContainer = true
@@ -90,9 +76,6 @@ public struct AESourceProvenance: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Quality tiers
-
-/// Coarse quality classification. Purely descriptive of the source, never of processing.
 public enum AEQualityTier: String, Codable, Sendable, CaseIterable, Hashable {
     case losslessMaster
     case highResolutionLossless
@@ -120,17 +103,10 @@ public enum AEQualityTier: String, Codable, Sendable, CaseIterable, Hashable {
     }
 }
 
-// MARK: - Fidelity classes
-
-/// The three-tier (plus exclusive hardware) truth matrix for an active signal path.
 public enum AEFidelityClass: String, Codable, Sendable, CaseIterable, Hashable {
-    /// Decoder output equals the stored PCM bit for bit.
     case bitPerfectDecoding
-    /// App output equals decoder output; the OS or transport may still alter it downstream.
     case unprocessedApplicationOutput
-    /// Audio Experience processing is active.
     case enhancedAudioExperience
-    /// Verified end-to-end exclusive path on a rate-matched, hogged macOS DAC.
     case bitPerfectHardwarePath
 
     public var displayName: String {
@@ -147,9 +123,6 @@ public enum AEFidelityClass: String, Codable, Sendable, CaseIterable, Hashable {
     }
 }
 
-// MARK: - Capability matrix
-
-/// What the current build, source and hardware can actually do.
 public struct AECapabilityMatrix: Codable, Sendable, Hashable {
     public var decodeAELC = true
     public var encodeAELC = true
@@ -172,7 +145,6 @@ public struct AECapabilityMatrix: Codable, Sendable, Hashable {
     public var optimizationScheduling = true
     public var offlineRendering = true
     public var hardwareRouteKnown = false
-    /// Honest description of anything this environment cannot do.
     public var limitations: [String] = []
 
     public init() {}
@@ -187,9 +159,6 @@ public struct AECapabilityMatrix: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Track descriptor
-
-/// A host-supplied description of a playable item. The SDK never mutates the host's model.
 public struct AETrackDescriptor: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var title: String

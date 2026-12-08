@@ -1,31 +1,14 @@
-//===--- WelcomeView+Flow.swift - GlassIntroKit -----------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-// Modified for OpenTune: reports GlassIntroEvent through GlassIntro.onEvent.
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// How the welcome moves from page to page: the player decides the
-/// picture; this keeps the text, the light, and the clock in step with it.
 extension WelcomeView {
-    /// Starts from the mark as the launch left it and turns to the first
-    /// page.
     func start() async {
-        // The mark is drawn at once, exactly where the launch leaves it, and
-        // rests while symbols are traced; nothing moves until they are.
         clockOrigin = .now
         player = WelcomePlayer(resting: LaunchMotion(entry: .seed, context: context(for: 0)))
         outlines = await SymbolOutlines.outlines(for: content.tracedSymbols)
-        // By now every page's text has been laid out; the pictures are
-        // centered above the highest of it. The mark itself stays put.
         stageBottom = textTops.values.min()
         clockOrigin = .now
         player = WelcomePlayer(resting: LaunchMotion(entry: .seed, context: context(for: 0)))
@@ -41,7 +24,6 @@ extension WelcomeView {
                 riseLight()
             }
         } else {
-            // The light rises out of the black as the first picture forms.
             let rise = max(turn.textTime - 2.8, 0.6)
             content.onEvent?(.lightRising(start: rise, duration: 3.0))
             Task {
@@ -54,7 +36,6 @@ extension WelcomeView {
         await settle(on: 0, after: turn)
     }
 
-    /// Turns from page `index` to the next, or to the last page.
     func advance(from index: Int) {
         guard !isBusy, revealedPage == index, player != nil else {
             return
@@ -73,8 +54,6 @@ extension WelcomeView {
         }
     }
 
-    /// The ending: the words, the black, and the mark filling with colour
-    /// where the launch takes it from.
     func beginFinale() {
         guard !isBusy, !isFinishing, revealedPage == content.readyIndex, var player else {
             return
@@ -96,8 +75,6 @@ extension WelcomeView {
         let blackTime = (player.current.motion as? FinaleMotion)?.blackTime ?? 0
         let finaleStart = player.current.start
         if let finale = player.current.motion as? FinaleMotion {
-            // With Reduce Motion the ending is already at rest: every time
-            // is now.
             let origin = finaleStart - now
             let time = { (moment: Double) in max(origin + moment, 0) }
             content.onEvent?(.finaleBegan(GlassIntroFinale(
@@ -117,8 +94,6 @@ extension WelcomeView {
                 pictureOpacity = 0
             }
             try? await Task.sleep(for: .seconds(max(turn.settleTime - clock(at: .now), reducesMotion ? 0.6 : 0)))
-            // The black gives way to the launch, the mark staying exactly
-            // where the launch draws it.
             withAnimation(.easeInOut(duration: reducesMotion ? 0.2 : 0.5)) {
                 blackOpacity = 0
             }
@@ -127,11 +102,8 @@ extension WelcomeView {
         }
     }
 
-    /// Turns the player to page `index`'s picture at `clock`.
     @discardableResult
     func turn(to index: Int, at clock: Double) -> WelcomePlayer.Turn {
-        // A picture laid out for a window since resized is laid out again,
-        // at rest, before the next one carries on from it.
         layOutAgainIfNeeded()
         guard var player else {
             return WelcomePlayer.Turn(textTime: clock, settleTime: clock)
@@ -152,7 +124,6 @@ extension WelcomeView {
         return turn
     }
 
-    /// Reports a turn made at `clock`, its times counted from then.
     func report(_ turn: WelcomePlayer.Turn, to index: Int, at clock: Double) {
         guard let player else {
             return
@@ -177,8 +148,6 @@ extension WelcomeView {
         )))
     }
 
-    /// Shows page `index`'s text once its picture brings it in, and lets the
-    /// page be turned from then on.
     func settle(on index: Int, after turn: WelcomePlayer.Turn) async {
         let minimum = reducesMotion ? 0.3 : 0.35
         try? await Task.sleep(for: .seconds(max(turn.textTime - clock(at: .now), minimum)))
@@ -192,8 +161,6 @@ extension WelcomeView {
         updateMotion()
     }
 
-    /// Pauses the clock once nothing moves, and lets a picture that can be
-    /// turned by dragging be turned.
     func updateMotion() {
         guard let player else {
             return
@@ -203,9 +170,6 @@ extension WelcomeView {
         isInteractive = player.isInteractive(at: now)
     }
 
-    /// Lays the picture out again for the window's new size once it stops
-    /// changing; a picture still moving is laid out again when it comes to
-    /// rest.
     func scheduleLayout() {
         resizeTask?.cancel()
         resizeTask = Task {
@@ -218,11 +182,7 @@ extension WelcomeView {
         }
     }
 
-    /// Lays the current picture out again, at rest, if it was laid out for
-    /// a window of another size: pictures are laid out for the canvas they
-    /// began on.
     func layOutAgainIfNeeded() {
-        // Before the first page, the launch's mark rests where it is.
         guard var player, !isFinishing, currentPage >= 0 else {
             return
         }
@@ -230,9 +190,6 @@ extension WelcomeView {
         guard player.current.motion.context.canvas != canvas else {
             return
         }
-        // A picture that carried on from the one before is laid out
-        // carrying on from that one, itself laid out again, so the graph's
-        // own nodes still fall, and the fallen nodes still become the icon.
         let continued: Bool
         if case .handoff = player.current.entry {
             continued = true
@@ -249,7 +206,6 @@ extension WelcomeView {
         self.player = player
     }
 
-    /// What page `index`'s picture is told.
     func context(for index: Int) -> IntroContext {
         content.context(page: index, canvas: canvas, outlines: outlines, textTop: textTops[index])
     }

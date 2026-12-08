@@ -1,7 +1,3 @@
-// Auth0 ID token verification shared by the exchange endpoint and the account
-// API. RS256 only, verified against the tenant JWKS; issuer, audience,
-// expiration and not-before are all checked.
-
 const CLOCK_SKEW_SECONDS = 60;
 const JWKS_CACHE_TTL_MS = 60 * 60 * 1000;
 const MAX_TOKEN_LENGTH = 16384;
@@ -94,10 +90,6 @@ function verifySignature(idToken, key, headerSegment, payloadSegment, signatureS
   void domain;
 }
 
-/**
- * Verifies an Auth0 ID token and returns its payload.
- * Throws Auth0Error with a safe message on any failure.
- */
 async function verifyAuth0IDToken(idToken) {
   if (typeof idToken !== "string" || idToken.length === 0 || idToken.length > MAX_TOKEN_LENGTH) {
     throw new Auth0Error(401, "Auth0 ID token is missing or malformed.");
@@ -149,9 +141,6 @@ async function verifyAuth0IDToken(idToken) {
   return payload;
 }
 
-// Firebase Auth UIDs cannot contain '|', so the exchange endpoint has always
-// mapped the Auth0 subject to a stable Firebase UID. Both the token exchange
-// and the account API must use exactly this function.
 function normalizeAuth0Sub(sub) {
   const normalized = String(sub || "").trim().replace(/\|/g, "_").slice(0, 128);
   if (normalized.length === 0) {

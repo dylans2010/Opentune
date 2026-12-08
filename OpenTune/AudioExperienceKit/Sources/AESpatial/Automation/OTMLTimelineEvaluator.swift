@@ -2,9 +2,6 @@ import Foundation
 import AEFoundation
 import AEFormat
 
-// MARK: - Quaternion
-
-/// Unit quaternion used for orientation automation and head tracking.
 public struct AEQuaternion: Codable, Sendable, Hashable {
     public var x: Double
     public var y: Double
@@ -25,7 +22,6 @@ public struct AEQuaternion: Codable, Sendable, Hashable {
         let cy = cos(yaw), sy = sin(yaw)
         let cp = cos(pitch), sp = sin(pitch)
         let cr = cos(roll), sr = sin(roll)
-        // Yaw around +Y, pitch around +X, roll around −Z (forward).
         self.init(
             x: sr * cp * cy - cr * sp * sy,
             y: cr * sp * cy + sr * cp * sy,
@@ -50,7 +46,6 @@ public struct AEQuaternion: Codable, Sendable, Hashable {
         x * other.x + y * other.y + z * other.z + w * other.w
     }
 
-    /// Shortest-path spherical linear interpolation.
     public func slerp(to other: AEQuaternion, t: Double) -> AEQuaternion {
         let clamped = min(max(t, 0), 1)
         var target = other
@@ -82,9 +77,6 @@ public struct AEQuaternion: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Evaluated state
-
-/// The interpolated state of one object at a specific instant.
 public struct AESpatialKeyframeState: Sendable, Hashable {
     public var position: AESphericalPosition
     public var gainDB: Double
@@ -106,12 +98,6 @@ public struct AESpatialKeyframeState: Sendable, Hashable {
     public var linearGain: Double { pow(10, gainDB / 20) }
 }
 
-// MARK: - Timeline evaluator
-
-/// Sample-accurate evaluation of OTML object automation.
-///
-/// Keyframe data is the container's own model (`AEObjectAutomation`), so authored automation and
-/// cached automation share one binary representation (`AEChunkCodec`).
 public struct AETimelineEvaluator: Sendable {
     private let tracks: [UInt16: [AEObjectKeyframe]]
 
@@ -127,7 +113,6 @@ public struct AETimelineEvaluator: Sendable {
         self.init(tracks: scene.automation)
     }
 
-    /// Encodes the automation tracks as an OTML chunk payload.
     public func encodeOTML() throws(AEError) -> Data {
         let ordered = tracks.keys.sorted().map { AEObjectAutomation(objectID: $0, keyframes: tracks[$0] ?? []) }
         return try AEChunkCodec.encodeAutomation(ordered)
@@ -148,7 +133,6 @@ public struct AETimelineEvaluator: Sendable {
             return Self.state(from: keyframes[keyframes.count - 1])
         }
 
-        // Binary search for the segment containing `tick`.
         var low = 0
         var high = keyframes.count - 1
         while high - low > 1 {
@@ -177,8 +161,6 @@ public struct AETimelineEvaluator: Sendable {
     public func state(objectID: UInt16, superclockTicks: Int64) -> AESpatialKeyframeState? {
         state(objectID: objectID, tick: superclockTicks)
     }
-
-    // MARK: Interpolation
 
     private static func state(from keyframe: AEObjectKeyframe) -> AESpatialKeyframeState {
         AESpatialKeyframeState(
@@ -227,7 +209,6 @@ public struct AETimelineEvaluator: Sendable {
             var m0 = 0.5 * (p2 - p0)
             var m1 = 0.5 * (p3 - p1)
             if unwrapAzimuth {
-                // Unwrap neighbours onto the shortest path around p1 so interpolation never spins.
                 let p0u = p1 + shortestDelta(p1, p0)
                 let p2u = p1 + shortestDelta(p1, p2)
                 let p3u = p2u + shortestDelta(p2, p3)
@@ -261,7 +242,6 @@ public struct AETimelineEvaluator: Sendable {
             y: Double(b.elevationDegrees),
             z: Double(b.distanceMeters)
         )
-        // Interpolate unit directions with quaternion slerp expressed in direction space.
         let startDirection = AESphericalPosition(
             azimuthDegrees: Double(a.azimuthDegrees),
             elevationDegrees: Double(a.elevationDegrees),

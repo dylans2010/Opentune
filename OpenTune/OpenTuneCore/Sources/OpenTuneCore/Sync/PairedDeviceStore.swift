@@ -68,8 +68,6 @@ public actor PairedDeviceStore {
             return []
         }
 
-        // Migrate legacy plaintext secrets into the Keychain and hydrate the
-        // in-memory copies used for authentication.
         var hydrated = decoded
         var needsRewrite = false
         for index in hydrated.indices {
@@ -124,7 +122,6 @@ public actor PairedDeviceStore {
         cachedDevices = devices
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        // Never write shared secrets to disk. The Keychain copy is authoritative.
         let redacted = devices.map { device -> PairedDevice in
             var copy = device
             copy.sharedSecret = ""

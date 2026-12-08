@@ -1,11 +1,6 @@
 import Foundation
 
-/// Contextual shaping from information the app already owns: the clock, the
-/// current playback source and the list the listener chose. No location,
-/// motion or microphone permission is involved.
 public enum SmartShuffleContextAnalysis {
-    /// How strongly the listener usually plays music at this hour and weekday.
-    /// A flat history contributes nothing (0.5).
     public static func timeAffinity(memory: MusicMemorySnapshot, at now: Date, calendar: Calendar = .current) -> Double {
         guard memory.isEnabled else { return 0.5 }
         let hour = calendar.component(.hour, from: now)
@@ -70,14 +65,11 @@ public enum SmartShuffleContextAnalysis {
         }
         score += lateNightAffinity(candidate, at: request.now)
         score += sessionContinuity(candidate, request: request)
-        // A context song sits slightly ahead of an unrelated library song when
-        // the user explicitly started that list.
         if candidate.origin == .context { score += 0.08 }
         if candidate.origin == .recommendation { score -= 0.04 }
         if let energy = candidate.signals.audio?.energy {
             switch request.context.source {
             case .station, .radio:
-                // Station playback keeps its energy rather than drifting.
                 score += abs(energy - 0.5) * 0.1
             default:
                 break

@@ -2,9 +2,6 @@ import Foundation
 import Testing
 @testable import OpenTuneCore
 
-/// Minimal stored (uncompressed) ZIP writer for tests: local file headers +
-/// central directory + end-of-central-directory record, with CRC32. Avoids
-/// depending on ZIPFoundation's writer from the test target.
 private func backupImportCRC32(_ data: Data) -> UInt32 {
     var crc: UInt32 = 0xFFFF_FFFF
     for byte in data {
@@ -206,13 +203,10 @@ private func backupImportSong(_ videoId: String) -> BackupSong {
     let directory = backupImportTempDirectory()
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
-    // Target library already has "Road Trip" with song "abc".
     let store = LibraryStore(directory: directory.appendingPathComponent("library"))
     let existingSong = Song(videoId: "abc", title: "Title abc", artist: "Artist", durationText: "3:20")
     let existingId = store.createPlaylist("Road Trip", description: nil, songs: [existingSong], folderId: nil)
 
-    // Backup manifest: same playlist (same name, different source id) with
-    // "abc" again, a new streamed song "def", and a bundled local track.
     let audioBytes = Data(repeating: 0xAA, count: 128)
     let audioURL = directory.appendingPathComponent("audio-local-source1.mp3")
     try audioBytes.write(to: audioURL)
@@ -289,8 +283,6 @@ private func backupImportSong(_ videoId: String) -> BackupSong {
     #expect(store.snapshot().importedTracks.contains { $0.videoId == ingested?.videoId })
     #expect(store.savedSongs.map(\.videoId) == ["def"])
 
-    // A second merge of the same backup adds nothing: same-name dedup plus
-    // videoId dedup make the import idempotent.
     let second = BackupImporter.`import`(from: extracted, into: store, mode: .merge)
     #expect(second.playlistsCreated == 0)
     #expect(second.songsAdded == 0)
@@ -309,7 +301,6 @@ private func backupImportSong(_ videoId: String) -> BackupSong {
     store.flushSync()
     #expect(FileManager.default.fileExists(atPath: directory.appendingPathComponent("library/library.json").path))
 
-    // Backup library document with a different playlist.
     let backupPlaylistJSON: [String: Any] = [
         "id": "pl-backup", "name": "New Playlist", "songs": [] as [[String: Any]],
         "createdAt": Date().timeIntervalSince1970,

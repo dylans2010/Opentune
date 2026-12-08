@@ -1,20 +1,11 @@
-//===--- IconMotionTests.swift - GlassIntroKit ------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 import Testing
 @testable import GlassIntroKit
 
-/// The icon picture: how it starts from the fallen nodes and from the seed,
-/// and what it leaves at rest.
 @Suite struct IconMotionTests {
     private func context(size: CGSize = CGSize(width: 1200, height: 800)) -> IntroContext {
         IntroContext(
@@ -30,7 +21,6 @@ import Testing
         )
     }
 
-    /// Three nodes lying where they fell, one of them tipped.
     private func fallen(on canvas: IntroCanvas) -> PhysicsFrame {
         let center = canvas.graphicCenter
         let symbols = ["arrow.triangle.branch", "rotate.3d.fill", "speaker.wave.2.fill"]
@@ -95,7 +85,6 @@ import Testing
         #expect(frame.glass.count == start.nodes.count)
         for (piece, node) in zip(frame.glass, start.nodes) {
             let bounds = piece.path.boundingRect
-            // A turned tile's outline stays centered on the node.
             #expect(abs(bounds.midX - node.center.x) < 0.5 && abs(bounds.midY - node.center.y) < 0.5)
         }
         #expect(frame.symbols.count == start.nodes.count)
@@ -139,7 +128,6 @@ import Testing
         #expect(frame.glass.map(\.id) == ["icon", "badge"])
         let icon = frame.glass[0].path.boundingRect
         #expect(abs(icon.width - side) < 1 && abs(icon.midX - center.x) < 0.5 && abs(icon.midY - center.y) < 0.5)
-        // The icon is a rounded square, not a circle.
         #expect(!frame.glass[0].path.contains(CGPoint(x: icon.minX + 2, y: icon.minY + 2)))
         #expect(frame.glass[0].path.contains(CGPoint(x: icon.minX + side * 0.3, y: icon.minY + side * 0.3)))
         let badge = frame.glass[1].path.boundingRect

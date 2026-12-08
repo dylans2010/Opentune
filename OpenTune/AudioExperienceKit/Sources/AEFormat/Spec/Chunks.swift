@@ -2,9 +2,6 @@ import Foundation
 import AEFoundation
 import CAERuntime
 
-// MARK: - FourCC registry
-
-/// The chunk identifiers defined by AEBF v1.
 public enum AEFourCC {
     public static let prov = "PROV"
     public static let strm = "STRM"
@@ -26,7 +23,6 @@ public enum AEFourCC {
     public static let xmet = "XMET"
     public static let foot = "FOOT"
 
-    /// Chunks a reader must understand to play the file faithfully.
     public static let critical: Set<String> = [prov, strm, sync, mdat]
 
     public static let known: Set<String> = [
@@ -44,9 +40,6 @@ public enum AEFourCC {
     }
 }
 
-// MARK: - Chunk flags
-
-/// Per-chunk capability bits (the `chunkFlags` field).
 public struct AEChunkFlags: OptionSet, Codable, Sendable, Hashable {
     public let rawValue: UInt32
     public init(rawValue: UInt32) { self.rawValue = rawValue }
@@ -58,9 +51,6 @@ public struct AEChunkFlags: OptionSet, Codable, Sendable, Hashable {
     public static let streamFragment = AEChunkFlags(rawValue: 1 << 4)
 }
 
-// MARK: - Framing
-
-/// A decoded chunk header. The payload lives in the container data and is addressed by the record.
 public struct AEChunkHeader: Sendable, Hashable {
     public static let headerByteCount = 20
 
@@ -77,7 +67,6 @@ public struct AEChunkHeader: Sendable, Hashable {
     }
 }
 
-/// The location of one chunk inside the container, as recorded by the index.
 public struct AEChunkIndexEntry: Codable, Sendable, Hashable {
     public var fourCC: String
     public var byteOffset: UInt64
@@ -92,8 +81,6 @@ public struct AEChunkIndexEntry: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - CRC-32C helpers
-
 public enum AECRC32C {
     public static func checksum(_ data: Data) -> UInt32 {
         data.withUnsafeBytes { buffer in
@@ -101,7 +88,6 @@ public enum AECRC32C {
         }
     }
 
-    /// The chunk CRC covers the 20-byte header fields and the payload, excluding padding.
     static func chunk(
         fourCC: String,
         flags: AEChunkFlags,
@@ -126,10 +112,7 @@ public enum AECRC32C {
     }
 }
 
-// MARK: - Chunk sizing
-
 enum AEChunkFraming {
-    /// Total on-disk size of a chunk, including header, padding and trailing CRC, rounded to 8 bytes.
     static func totalLength(payloadLength: Int) -> Int {
         let unpadded = AEChunkHeader.headerByteCount + payloadLength + 4
         let remainder = unpadded % 8
@@ -140,8 +123,6 @@ enum AEChunkFraming {
         totalLength(payloadLength: payloadLength) - AEChunkHeader.headerByteCount - payloadLength - 4
     }
 }
-
-// MARK: - Chunk payload codec primitives
 
 enum AEChunkIO {
     static func string(_ writer: inout AEBinaryWriter, _ value: String) throws(AEError) {

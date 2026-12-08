@@ -5,7 +5,6 @@ import AudioExperienceKit
 import Charts
 #endif
 
-/// Storage usage for each derived class, clearly separated from protected assets.
 public struct StorageBreakdownChartView: View {
     private let report: AEStorageReport?
 

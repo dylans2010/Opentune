@@ -53,7 +53,6 @@ private func temporaryDirectory() -> URL {
         let file = directory.appendingPathComponent("v\(SonicConfiguration.synthesisVersion)-44100/page-reveal-1.sonic")
         #expect(FileManager.default.fileExists(atPath: file.path))
 
-        // A new cache, as after a relaunch, reads it back without rendering.
         let reloaded = await SonicAudioCache(configuration: configuration, renderer: counter.renderer).storage(for: .pageReveal(1))
         #expect(counter.value == 1)
         #expect(reloaded.buffer == rendered.buffer)
@@ -75,14 +74,12 @@ private func temporaryDirectory() -> URL {
         let directory = temporaryDirectory()
         let counter = RenderCounter()
         let cache = SonicAudioCache(configuration: SonicConfiguration(persistentCacheDirectory: directory), renderer: counter.renderer)
-        // Asked for while a render is still under way: it waits for the write.
         async let pending = cache.storage(for: .completionChord)
         _ = await cache.storage(for: .completionRise)
         await cache.removePersistedAudio()
         _ = await pending
         await cache.removePersistedAudio()
         #expect(!FileManager.default.fileExists(atPath: directory.path))
-        // What is in memory still plays.
         #expect(cache.cached(.completionRise) != nil)
     }
 
@@ -125,8 +122,6 @@ private func temporaryDirectory() -> URL {
         ).storage(for: .signature)
         #expect(!manager.fileExists(atPath: stale.path))
 
-        // Another sample rate is another configuration: rendered afresh, and
-        // the 44.1 kHz audio is cleared out in turn.
         _ = await SonicAudioCache(
             configuration: SonicConfiguration(sampleRate: 48_000, persistentCacheDirectory: directory),
             renderer: counter.renderer

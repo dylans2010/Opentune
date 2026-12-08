@@ -1,6 +1,5 @@
 import Foundation
 
-/// Real, non-fabricated synchronization state for the Cloud Sync screen.
 public struct CloudDiagnosticsSnapshot: Codable, Sendable, Equatable {
     public var accountID: OpenTunesUserID
     public var deviceID: DeviceID
@@ -50,7 +49,6 @@ public struct CloudDiagnosticsSnapshot: Codable, Sendable, Equatable {
     }
 }
 
-/// Collects diagnostics from the live systems on demand.
 public actor SynchronizationDiagnostics {
     private let accountID: OpenTunesUserID
     private let deviceID: DeviceID

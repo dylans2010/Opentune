@@ -2,10 +2,6 @@ import Foundation
 import AEFoundation
 import AEDSP
 
-/// Serializes render-graph topology changes and crossfades between the old and new graphs.
-///
-/// The actor is the only writer of the active graph. A compiled graph is fully allocated before it is
-/// published; the render path reads it and writes into preallocated storage.
 public actor SerializedGraphMutationActor {
     private var current: CompiledRenderGraph?
     private var retiring: CompiledRenderGraph?
@@ -22,7 +18,6 @@ public actor SerializedGraphMutationActor {
     public var activeGraph: CompiledRenderGraph? { current }
     public var isCrossfading: Bool { crossfadeRemaining > 0 }
 
-    /// Installs a new graph. The previous graph keeps rendering during the equal-power fade.
     public func install(_ graph: CompiledRenderGraph, crossfadeFrames: Int = 256) {
         if let current {
             retiring = current
@@ -35,15 +30,12 @@ public actor SerializedGraphMutationActor {
         ensureStorage()
     }
 
-    /// Removes the active graph (used when a session ends).
     public func clear() {
         current = nil
         retiring = nil
         crossfadeRemaining = 0
     }
 
-    /// Releases the preallocated scratch storage. Call once when the playback session ends; the
-    /// actor remains usable and will allocate fresh storage on the next `install`.
     public func shutdown() {
         for pointer in inputStorage { pointer.deallocate() }
         for pointer in outputStorage { pointer.deallocate() }
@@ -55,9 +47,6 @@ public actor SerializedGraphMutationActor {
         retiring = nil
     }
 
-    /// Renders one block through the active graph, crossfading during topology changes.
-    ///
-    /// Returns `nil` when no graph is installed or the block is larger than the compiled maximum.
     public func render(_ input: [[Double]], frames: Int) -> [[Double]]? {
         guard let current, frames > 0, frames <= maximumBlockFrames else { return nil }
         ensureStorage()
@@ -90,8 +79,6 @@ public actor SerializedGraphMutationActor {
         }
         return result
     }
-
-    // MARK: Internals
 
     private func ensureStorage() {
         guard inputStorage.count != channelCount || (inputStorage.first.map { _ in false } ?? true) else { return }

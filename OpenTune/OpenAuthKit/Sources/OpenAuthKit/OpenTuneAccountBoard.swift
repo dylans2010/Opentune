@@ -1,7 +1,6 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
-/// Native SwiftUI authentication board for signing into or creating an OpenTunes account via Auth0.
 public struct OpenTuneAccountBoard: View {
     @EnvironmentObject private var authManager: OpenAuthManager
     @Environment(\.dismiss) private var dismiss

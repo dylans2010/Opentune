@@ -27,8 +27,6 @@ enum MacSettingsDestination: String, CaseIterable, Identifiable {
     }
 }
 
-/// Opens the native Settings scene directly on a page, without touching the
-/// main window or any in-flight pairing session.
 @MainActor
 enum MacSettingsRouter {
     private(set) static var pendingDestination: MacSettingsDestination?

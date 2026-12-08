@@ -1,8 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// A packet queued for playback. `arrivalMicros` is a monotonic host timestamp supplied by the
-/// transport; the buffer uses it to learn arrival variance, never to lie about media time.
 public struct AEJitterPacket: Sendable, Hashable {
     public var sequence: UInt64
     public var mediaTimestampMicros: Int64
@@ -31,10 +29,6 @@ public struct AEJitterStatistics: Sendable, Hashable, Codable {
     public var isStarving: Bool { starvationEvents > 0 }
 }
 
-/// Bounded, lock-protected jitter buffer with an adaptive target depth.
-///
-/// The target grows when observed inter-arrival variance (EWMA) is high, but never beyond the hard
-/// byte ceiling. It never grows the backing storage: the ceiling is enforced on every enqueue.
 public final class AEAdaptiveJitterBuffer: @unchecked Sendable {
     private let lock = NSLock()
     private let maximumBytes: Int
@@ -68,7 +62,6 @@ public final class AEAdaptiveJitterBuffer: @unchecked Sendable {
         targetDepth = self.minimumTargetDepth
     }
 
-    /// Adds a packet. Returns false when the packet was rejected to keep the buffer bounded.
     @discardableResult
     public func enqueue(_ packet: AEJitterPacket) -> Bool {
         lock.lock()
@@ -81,7 +74,6 @@ public final class AEAdaptiveJitterBuffer: @unchecked Sendable {
 
         if let previous = lastArrivalMicros {
             let delta = Double(max(0, packet.arrivalMicros - previous))
-            // Exponentially weighted mean and variance of inter-arrival time.
             let alpha = 0.125
             let difference = delta - arrivalMean
             arrivalMean += alpha * difference
@@ -91,7 +83,6 @@ public final class AEAdaptiveJitterBuffer: @unchecked Sendable {
         }
         lastArrivalMicros = packet.arrivalMicros
 
-        // Keep packets ordered by media timestamp; out-of-order arrivals are a fact of life.
         if let index = packets.firstIndex(where: { $0.mediaTimestampMicros > packet.mediaTimestampMicros }) {
             packets.insert(packet, at: index)
         } else {
@@ -103,8 +94,6 @@ public final class AEAdaptiveJitterBuffer: @unchecked Sendable {
         return true
     }
 
-    /// Removes the next packet. `nil` with a non-empty buffer means the queue has not reached its
-    /// adaptive target depth yet; `nil` with an empty buffer is a starvation event.
     public func dequeue(requireTargetDepth: Bool = true) -> AEJitterPacket? {
         lock.lock()
         defer { lock.unlock() }

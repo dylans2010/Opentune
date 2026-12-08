@@ -2,8 +2,6 @@ import OpenSocialKit
 import OpenTuneCore
 import SwiftUI
 
-// MARK: - Music Rooms Directory
-
 struct SocialMusicRoomsView: View {
     @EnvironmentObject private var socialCenter: SocialCenter
     @Environment(\.openSocial) private var openSocial
@@ -166,8 +164,6 @@ struct SocialMusicRoomsView: View {
         }
     }
 }
-
-// MARK: - Music Room Detail View
 
 struct SocialMusicRoomDetailView: View {
     @PlayerHandle private var player

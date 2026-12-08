@@ -1,25 +1,11 @@
-//===--- SymbolOutlines.swift - GlassIntroKit -------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// SF Symbols as outlines, so glass can take their shape and flow together
-/// with the glass around them. SwiftUI draws symbols but does not hand out
-/// their paths, so each symbol is drawn once into a coverage mask and the
-/// mask's edge is traced.
 @MainActor
 enum SymbolOutlines {
-    /// The traced outlines of `names`, each fitted to a unit square centered
-    /// on the origin. Drawing happens here, on the main actor; tracing runs
-    /// off it.
     static func outlines(for names: [String]) async -> [String: Path] {
         var masks: [(String, CoverageMask)] = []
         for name in names {
@@ -69,19 +55,14 @@ enum SymbolOutlines {
     }
 }
 
-/// A symbol's coverage, one byte a pixel, top row first.
 nonisolated struct CoverageMask: Sendable {
     let width: Int
     let height: Int
     let values: [UInt8]
 }
 
-/// Traces a coverage mask's edge with marching squares, placing each edge
-/// point where coverage crosses one half, so the outline keeps the symbol's
-/// anti-aliased curves rather than its pixel steps.
 nonisolated enum SymbolTracer {
     static func outline(of mask: CoverageMask) -> Path? {
-        // A clear border, so every contour closes inside the grid.
         let width = mask.width + 2
         let height = mask.height + 2
         var values = [Float](repeating: 0, count: width * height)
@@ -95,8 +76,6 @@ nonisolated enum SymbolTracer {
         func value(_ x: Int, _ y: Int) -> Float {
             values[y * width + x]
         }
-        // Edge ids: the horizontal edge from (x, y) to (x + 1, y) is even,
-        // the vertical edge from (x, y) to (x, y + 1) is odd.
         func horizontal(_ x: Int, _ y: Int) -> Int { (y * width + x) * 2 }
         func vertical(_ x: Int, _ y: Int) -> Int { (y * width + x) * 2 + 1 }
 
@@ -162,8 +141,6 @@ nonisolated enum SymbolTracer {
 
         var path = Path()
         var visited = Set<Int>()
-        // In a fixed order: a dictionary's order changes from launch to
-        // launch, and the outline must not.
         for start in neighbours.keys.sorted() where !visited.contains(start) {
             var loop: [CGPoint] = []
             var previous = -1
@@ -193,8 +170,6 @@ nonisolated enum SymbolTracer {
         guard side > 0 else {
             return nil
         }
-        // Holes are found by the even-odd rule, then resolved so the outline
-        // fills correctly by any rule.
         return path
             .applying(
                 CGAffineTransform(scaleX: 1 / side, y: 1 / side)
@@ -204,8 +179,6 @@ nonisolated enum SymbolTracer {
     }
 }
 
-/// Glass in a traced symbol's shape, fitted to its frame; a small circle
-/// until the outline is ready.
 nonisolated struct SymbolGlassShape: Shape {
     let outline: Path?
 

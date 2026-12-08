@@ -2,42 +2,16 @@ import Combine
 import Foundation
 @preconcurrency import FirebaseFirestore
 
-// MARK: - Blend Compatibility Breakdown
-
-/// Transparent, mathematically grounded compatibility breakdown across Blend participants.
-///
-/// Compatibility Formula:
-/// For every unique unordered pair of participants `(A, B)`:
-/// - `artistOverlap(A, B) = 0.5 * Jaccard(artists_A, artists_B) + 0.5 * CosineSimilarity(norm(artists_A), norm(artists_B))`
-/// - `genreOverlap(A, B)  = 0.5 * Jaccard(genres_A, genres_B)  + 0.5 * CosineSimilarity(norm(genres_A), norm(genres_B))`
-/// - `audioAffinity(A, B)` averages available audio feature similarities:
-///   - Energy affinity: `1.0 - min(1.0, |energy_A - energy_B|)`
-///   - Tempo affinity:  `1.0 - min(1.0, |bpm_A - bpm_B| / 120.0)`
-///   - Mood cosine:     `CosineSimilarity(norm(moods_A), norm(moods_B))`
-///
-/// Pairwise scores are averaged across all pairs. The final 0–100 score weights available
-/// dimensions (`0.45` artist, `0.35` genre, `0.20` audio), re-normalizing the denominator
-/// if a dimension has no data so missing metadata never fabricates a score.
 public struct BlendCompatibilityBreakdown: Codable, Sendable, Hashable {
-    /// Overall compatibility score in `0.0...100.0`.
     public var compatibilityScore: Double
-    /// Overall compatibility score normalized to `0.0...1.0`.
     public var normalizedScore: Double
-    /// Artist overlap sub-score in `0.0...100.0`.
     public var artistOverlapScore: Double
-    /// Genre overlap sub-score in `0.0...100.0`.
     public var genreOverlapScore: Double
-    /// Audio feature & mood affinity sub-score in `0.0...100.0`.
     public var audioAffinityScore: Double
-    /// Shared artists ordered by combined normalized affinity.
     public var sharedArtists: [String]
-    /// Shared genres ordered by combined normalized affinity.
     public var sharedGenres: [String]
-    /// Shared top track IDs present in two or more participants' taste summaries.
     public var sharedTrackIds: [String]
-    /// Grounded human-readable summary derived strictly from the computed overlap.
     public var summaryText: String
-    /// Timestamp when this breakdown was computed.
     public var computedAt: Date
 
     public init(
@@ -64,7 +38,6 @@ public struct BlendCompatibilityBreakdown: Codable, Sendable, Hashable {
         self.computedAt = computedAt
     }
 
-    /// Converts this detailed breakdown to the persisted `BlendCompatibilityReport`.
     public func toReport() -> BlendCompatibilityReport {
         BlendCompatibilityReport(
             score: normalizedScore,
@@ -77,20 +50,11 @@ public struct BlendCompatibilityBreakdown: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Pure Blend Calculator
-
-/// Pure, deterministic, testable algorithms for Blend compatibility scoring and fair
-/// multi-user playlist selection.
 public enum BlendCalculator: Sendable {
-
-    /// Configuration controlling Blend track selection fairness and diversity.
     public struct SelectionOptions: Sendable, Hashable {
         public var targetCount: Int
-        /// Controls proportion and boost for novel discovery tracks (`0.0...1.0`).
         public var discoveryIntensity: Double
-        /// Controls preference for shared/familiar tracks vs distinct listener picks (`0.0...1.0`).
         public var familiarityBalance: Double
-        /// Maximum number of tracks allowed from the same artist in the output playlist.
         public var maxTracksPerArtist: Int
 
         public init(
@@ -106,10 +70,6 @@ public enum BlendCalculator: Sendable {
         }
     }
 
-    // MARK: - Compatibility Calculation
-
-    /// Computes a transparent, mathematically grounded compatibility breakdown (0–100)
-    /// across the provided `SocialTasteSummary` records.
     public static func computeCompatibility(
         for summaries: [SocialTasteSummary],
         now: Date = Date()
@@ -128,7 +88,6 @@ public enum BlendCalculator: Sendable {
             )
         }
 
-        // Canonicalize casing while keeping human-readable display names.
         var artistDisplayNames: [String: String] = [:]
         var genreDisplayNames: [String: String] = [:]
 
@@ -217,11 +176,6 @@ public enum BlendCalculator: Sendable {
         )
     }
 
-    // MARK: - Fair Multi-User Track Selection & Interleaving
-
-    /// Selects and fairly interleaves candidate tracks across participants so no single
-    /// high-volume listener dominates, while enforcing artist diversity, respecting
-    /// `discoveryIntensity` and `familiarityBalance`, and attaching grounded explanations.
     public static func selectTracks(
         candidates: [SocialRecommendedTrack],
         participants: [SocialTasteSummary],
@@ -229,7 +183,6 @@ public enum BlendCalculator: Sendable {
     ) -> [SocialRecommendedTrack] {
         guard !candidates.isEmpty else { return [] }
 
-        // Deduplicate candidates by track ID, merging contributor lists and keeping highest base score.
         var dedupedById: [String: SocialRecommendedTrack] = [:]
         for candidate in candidates {
             if var existing = dedupedById[candidate.track.id] {
@@ -255,7 +208,6 @@ public enum BlendCalculator: Sendable {
             uniqueKeysWithValues: participants.map { ($0.userId, Set($0.topTrackIds)) }
         )
 
-        // Score every candidate using normalized per-participant weights so volume never biases output.
         struct ScoredCandidate {
             var track: SocialRecommendedTrack
             var adjustedScore: Double
@@ -326,7 +278,6 @@ public enum BlendCalculator: Sendable {
             )
         }
 
-        // Partition into per-participant buckets plus a shared/discovery pool for fair interleaving.
         var buckets: [String: [ScoredCandidate]] = [:]
         var sharedBucket: [ScoredCandidate] = []
 
@@ -376,8 +327,6 @@ public enum BlendCalculator: Sendable {
             }
         }
 
-        // Deficit-based fair interleaving loop:
-        // Alternates shared bridge tracks with the currently least-represented participant's top pick.
         var turn = 0
         let maxIterations = options.targetCount * 4
         var iterations = 0
@@ -395,7 +344,6 @@ public enum BlendCalculator: Sendable {
                 }
             }
 
-            // Pick the participant with the fewest contributed tracks so far (stable tie-break by ID).
             let orderedParticipants = participantIds.sorted { lhs, rhs in
                 let lc = participantContributionCounts[lhs, default: 0]
                 let rc = participantContributionCounts[rhs, default: 0]
@@ -415,7 +363,6 @@ public enum BlendCalculator: Sendable {
             }
             if picked { continue }
 
-            // Fallback to shared bucket, then relaxed back-to-back constraint across all remaining candidates.
             if let pick = popBest(from: &sharedBucket, preferDiscovery: preferDiscovery, isDiscovery: { $0.track.isDiscovery }, filter: { canAccept($0, relaxBackToBack: false) }) {
                 commit(pick)
                 continue
@@ -446,13 +393,10 @@ public enum BlendCalculator: Sendable {
         return selected
     }
 
-    // MARK: - Math & Explanation Helpers
-
     private static func canonicalKey(_ raw: String) -> String {
         raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
-    /// L1-normalizes a weight dictionary so total listening volume never skews similarity or fairness.
     private static func normalizeVector(
         _ raw: [String: Double],
         displayNames: inout [String: String]
@@ -619,10 +563,6 @@ public enum BlendCalculator: Sendable {
     }
 }
 
-// MARK: - Blend Service
-
-/// Manages multi-user Blend sessions, privacy-preserving taste summary syncing,
-/// invitations, playlist refresh, and local library export.
 @MainActor
 public final class BlendService: ObservableObject {
     @Published public private(set) var blends: [BlendSession] = []
@@ -674,7 +614,6 @@ public final class BlendService: ObservableObject {
         )
     }
 
-    /// Updates host bridges when they become available lazily.
     public func updateBridges(
         recommendation: (any SocialRecommendationBridge)?,
         library: (any SocialLibraryBridge)?
@@ -683,10 +622,6 @@ public final class BlendService: ObservableObject {
         self.libraryBridge = library
     }
 
-    // MARK: - Blend Lifecycle
-
-    /// Creates a new Blend session, syncs ONLY the current user's minimal taste summary
-    /// to `blends/{blendID}/members/{uid}`, and dispatches invitations to invited friends.
     public func createBlend(
         title: String,
         invitedUserIds: [String] = []
@@ -740,7 +675,6 @@ public final class BlendService: ObservableObject {
         return session
     }
 
-    /// Sends Blend invitations to one or more friends.
     @discardableResult
     public func inviteFriends(
         _ userIds: [String],
@@ -782,8 +716,6 @@ public final class BlendService: ObservableObject {
         return created
     }
 
-    /// Accepts a pending Blend invitation, joins the Blend, and syncs ONLY the current user's
-    /// minimal `SocialTasteSummary` to `blends/{blendID}/members/{uid}`.
     public func acceptInvitation(_ invitation: SocialInvitation) async throws -> BlendSession {
         guard invitation.kind == .blend else {
             throw SocialError.invalidPayload("Invitation is not for a Blend.")
@@ -811,7 +743,6 @@ public final class BlendService: ObservableObject {
         return try await refreshBlend(blendId: invitation.targetId)
     }
 
-    /// Declines a pending Blend invitation.
     public func declineInvitation(_ invitation: SocialInvitation) async throws {
         _ = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let db = try bootstrap.firestore()
@@ -822,7 +753,6 @@ public final class BlendService: ObservableObject {
         pendingInvitations.removeAll { $0.id == invitation.id }
     }
 
-    /// Adds a participant UID directly to a Blend's member list.
     public func addParticipant(userId: String, toBlendId blendId: String) async throws {
         _ = try authService.requireAuthenticatedUser(allowAnonymous: false)
         guard !userId.isEmpty else {
@@ -838,7 +768,6 @@ public final class BlendService: ObservableObject {
         await diagnostics.recordFirestoreWrite()
     }
 
-    /// Removes a participant from a Blend and deletes their taste contribution sub-document.
     public func removeParticipant(userId: String, fromBlendId blendId: String) async throws {
         let currentUser = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let db = try bootstrap.firestore()
@@ -864,10 +793,6 @@ public final class BlendService: ObservableObject {
         }
     }
 
-    // MARK: - Privacy-Preserving Taste Sync
-
-    /// Syncs ONLY the current user's minimal, privacy-preserving `SocialTasteSummary`
-    /// to `blends/{blendID}/members/{uid}` — NEVER raw listening history.
     @discardableResult
     public func syncLocalTasteSummary(forBlendId blendId: String) async throws -> BlendMemberContribution {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
@@ -888,10 +813,6 @@ public final class BlendService: ObservableObject {
         return contribution
     }
 
-    // MARK: - Refresh & Generation
-
-    /// Refreshes a Blend's compatibility breakdown and generates a fair, diverse,
-    /// explanation-annotated playlist via `SocialRecommendationBridge` + `BlendCalculator`.
     public func refreshBlend(
         blendId: String,
         options: BlendCalculator.SelectionOptions = BlendCalculator.SelectionOptions()
@@ -924,7 +845,6 @@ public final class BlendService: ObservableObject {
         let breakdown = BlendCalculator.computeCompatibility(for: tasteSummaries)
         latestBreakdowns[blendId] = breakdown
 
-        // Request an expanded candidate pool so BlendCalculator can enforce artist diversity & fairness.
         let candidateLimit = min(100, max(options.targetCount * 2, options.targetCount + 15))
         let rawCandidates = try await recommendationBridge.recommendTracks(
             for: tasteSummaries,
@@ -953,9 +873,6 @@ public final class BlendService: ObservableObject {
         return session
     }
 
-    // MARK: - Library Export & Sharing
-
-    /// Saves selected tracks from a Blend into the user's local library.
     public func saveTracksToLibrary(_ tracks: [SocialTrackRef]) async throws {
         guard let libraryBridge else {
             throw SocialError.unconfigured(reason: "SocialLibraryBridge is not configured.")
@@ -964,7 +881,6 @@ public final class BlendService: ObservableObject {
         try await libraryBridge.addTracksToLibrary(tracks)
     }
 
-    /// Exports a Blend playlist into a new local playlist via `SocialLibraryBridge`.
     @discardableResult
     public func exportBlendToLocalPlaylist(
         blendId: String,
@@ -986,7 +902,6 @@ public final class BlendService: ObservableObject {
         )
     }
 
-    /// Generates a shareable universal link for a Blend session.
     public func shareBlendLink(
         blendId: String,
         baseURL: URL = QRCodeGenerator.defaultBaseURL
@@ -994,7 +909,6 @@ public final class BlendService: ObservableObject {
         baseURL.appendingPathComponent("blend").appendingPathComponent(blendId)
     }
 
-    /// Fetches a Blend document by ID.
     public func fetchBlend(id blendId: String) async throws -> BlendSession {
         if let cached = blends.first(where: { $0.id == blendId }) {
             return cached
@@ -1007,9 +921,6 @@ public final class BlendService: ObservableObject {
         return session
     }
 
-    // MARK: - Live Observation
-
-    /// Starts observing all Blends the current user belongs to and any pending Blend invitations.
     public func startObserving() async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let db = try bootstrap.firestore()
@@ -1060,16 +971,11 @@ public final class BlendService: ObservableObject {
         await listenerRegistry.registerFirestoreListener(scope: Self.invitationsScope, registration: invitesReg)
     }
 
-    /// Stops observing Blends and Blend invitations.
     public func stopObserving() async {
         await listenerRegistry.removeScope(Self.blendsScope)
         await listenerRegistry.removeScope(Self.invitationsScope)
     }
 
-    // MARK: - Private Helpers
-
-    /// Builds a privacy-minimized `BlendMemberContribution` from `SocialRecommendationBridge.localTasteProfile()`.
-    /// Strips `recentTrackRefs` and caps vector sizes so raw listening history is never uploaded.
     private func buildLocalContribution(for uid: String, now: Date) async -> BlendMemberContribution? {
         guard let recommendationBridge else { return nil }
         let rawProfile = await recommendationBridge.localTasteProfile()
@@ -1082,7 +988,6 @@ public final class BlendService: ObservableObject {
         )
     }
 
-    /// Strips raw history and bounds map sizes to a privacy-preserving summary.
     public static func sanitizeTasteSummary(
         _ summary: SocialTasteSummary,
         userId: String,

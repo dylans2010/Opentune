@@ -187,10 +187,6 @@ public enum PlaylistGenerator {
         }
     }
 
-    /// Finds one replacement for a generated track. Radio siblings of the removed song come first,
-    /// then a search for the same artist; library-only requests stay in the library. Every
-    /// candidate is a real catalogue/library entry, and nil means the caller keeps the original
-    /// track — a failed replacement never drops a song from the preview.
     public static func replacement(
         for song: Song,
         excluding excludedIds: Set<String>,

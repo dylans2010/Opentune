@@ -7,10 +7,6 @@ import AEIntelligence
 import AEOptimization
 
 public extension AudioExperience {
-
-    // MARK: Analysis
-
-    /// Decodes a local file and runs the full MIR pipeline. Never blocks playback.
     @discardableResult
     func analyzeFile(
         at url: URL,
@@ -29,16 +25,10 @@ public extension AudioExperience {
         )
     }
 
-    /// Reuses a cached analysis record when the content digest matches.
     func cachedAnalysis(for digest: String) async -> AEMusicalIntelligence? {
         await intelligence.cached(digest: digest)
     }
 
-    // MARK: Optimization
-
-    /// Compiles and verifies an optimization profile for one track.
-    ///
-    /// The returned profile is only `optimized` when every required verification gate ran and passed.
     func optimize(
         track: AETrackDescriptor,
         intelligence analysis: AEMusicalIntelligence?,
@@ -54,7 +44,6 @@ public extension AudioExperience {
         )
     }
 
-    /// Queues background optimization. Returns nil when no persistent scheduler is configured.
     func enqueueOptimization(
         for track: AETrackDescriptor,
         intelligence analysis: AEMusicalIntelligence? = nil
@@ -63,7 +52,6 @@ public extension AudioExperience {
         return try await scheduler.enqueueOptimization(for: track, intelligence: analysis)
     }
 
-    /// Runs one bounded scheduler pass (launch, download completion, BGProcessingTask).
     func runSchedulerPass(maximumJobs: Int = 8) async -> AEWorkerRunSummary? {
         guard let scheduler else { return nil }
         return await scheduler.start(maximumJobs: maximumJobs)
@@ -82,22 +70,17 @@ public extension AudioExperience {
         await scheduler?.resume()
     }
 
-    // MARK: Storage & diagnostics
-
     func storageReport() async -> AEStorageReport? {
         guard let persistence else { return nil }
         return await persistence.storageReport()
     }
 
-    /// Clears disposable analysis caches. Protected originals are never touched.
     @discardableResult
     func clearDisposableAnalysisCache() async throws(AEError) -> Int {
         guard let persistence else { return 0 }
         return try await persistence.clearDisposableAnalysisCache()
     }
 
-    /// Writes a privacy-safe diagnostic bundle (a directory, not a ZIP).
-    
     func exportDiagnostics(to directory: URL) async throws(AEError) -> AEDiagnosticBundle {
         return try await diagnostics.export(
             to: directory,

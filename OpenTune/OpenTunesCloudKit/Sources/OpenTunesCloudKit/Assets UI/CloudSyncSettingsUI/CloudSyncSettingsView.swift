@@ -2,7 +2,6 @@
 import Observation
 import SwiftUI
 
-/// Real synchronization state for the Cloud Sync screen.
 @Observable
 @MainActor
 public final class CloudSyncModel {
@@ -14,9 +13,6 @@ public final class CloudSyncModel {
     public private(set) var restorationMessage: String?
     public private(set) var isRestoring = false
 
-    /// Runs before every sync to capture subsystem changes (for example
-    /// playlists) into the outbox. Failures stop the sync rather than silently
-    /// syncing a partial snapshot.
     public var prepareForSync: (@Sendable () async throws -> Void)?
 
     private let engine: CloudSyncEngine
@@ -69,8 +65,6 @@ public final class CloudSyncModel {
         await refresh()
     }
 
-    /// Re-reads account data through the resumable restoration coordinator.
-    /// Only stages that actually completed are reported as complete.
     public func restoreFromCloud() async {
         guard let restorationCoordinator, !isRestoring else { return }
         isRestoring = true
@@ -92,7 +86,6 @@ public final class CloudSyncModel {
     }
 }
 
-/// Native Cloud Sync destination shared by iOS and macOS.
 public struct CloudSyncSettingsView: View {
     @State private var model: CloudSyncModel
     @State private var confirmRestore = false
@@ -202,7 +195,6 @@ public struct CloudSyncSettingsView: View {
     }
 }
 
-/// Raw, honest synchronization diagnostics.
 public struct CloudDiagnosticsView: View {
     public let model: CloudSyncModel
 

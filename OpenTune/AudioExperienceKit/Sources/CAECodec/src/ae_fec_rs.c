@@ -3,7 +3,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* GF(2^8) with primitive polynomial x^8 + x^4 + x^3 + x^2 + 1 (0x11d), generator 2. */
 static uint8_t g_exp[512];
 static uint8_t g_log[256];
 static int g_tables_ready = 0;
@@ -45,7 +44,6 @@ int ae_fec_configuration_is_valid(int data_count, int parity_count) {
     return 0;
 }
 
-/* Lagrange coefficient of data point `j` evaluated at `p` among points 1..data_count. */
 static uint8_t gf_lagrange(int data_count, int j, uint8_t p) {
     uint8_t numerator = 1;
     uint8_t denominator = 1;
@@ -90,7 +88,6 @@ int ae_fec_encode(const uint8_t *const *data,
     return 0;
 }
 
-/* Inverts a k×k GF(256) matrix in place; returns 0 on success. */
 static int gf_invert(uint8_t *matrix, int k) {
     uint8_t *inverse = (uint8_t *)calloc((size_t)k * (size_t)k, 1);
     if (inverse == NULL) { return -1; }

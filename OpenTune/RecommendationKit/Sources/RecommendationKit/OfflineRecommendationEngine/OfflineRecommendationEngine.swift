@@ -1,8 +1,5 @@
 import Foundation
 
-/// Generates recommendations without network connectivity. It only
-/// considers catalog items the application reports as downloaded, so an
-/// explicitly offline session never receives an unplayable recommendation.
 public struct OfflineRecommendationEngine: Sendable {
     public init() {}
 

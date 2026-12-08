@@ -38,8 +38,6 @@ final class AppPlaybackBridge: PlaybackControlling {
             .store(in: &cancellables)
     }
 
-    /// The widget snapshot publisher was removed with the widget
-    /// extension; the protocol hook stays for the playback intents.
     func syncWidgetSnapshot() {}
 
     func togglePlayback() -> Bool {

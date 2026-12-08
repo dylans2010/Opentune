@@ -5,9 +5,6 @@ import AEDSP
 import AEOptimization
 import AEHardware
 
-// MARK: - State
-
-/// The single playback state machine. There is exactly one host per process.
 public enum AEPlaybackState: Sendable, Equatable {
     case stopped
     case loading
@@ -20,7 +17,6 @@ public enum AEPlaybackState: Sendable, Equatable {
     public var isPlaying: Bool { self == .playing }
 }
 
-/// Everything the host needs to render one item.
 public struct AELoadedAudio: Sendable {
     public var pcm: AEIntegerPCM
     public var provenance: AESourceProvenance
@@ -35,14 +31,6 @@ public struct AELoadedAudio: Sendable {
     }
 }
 
-// MARK: - Host
-
-/// The unified playback host.
-///
-/// The host owns position, state and the compiled processing graph. It deliberately does not start
-/// its own `AVAudioEngine` inside this tier's deterministic core: the Apple runtime path is provided
-/// by `AERealtimeAudioOutput` (see below), while the same `render` functions drive tests, export and
-/// the offline verification tools. No analysis or stem work is ever awaited before playback starts.
 public actor AEUnifiedPlaybackHost {
     public private(set) var state: AEPlaybackState = .stopped
     public private(set) var positionFrames: Int64 = 0
@@ -75,8 +63,6 @@ public actor AEUnifiedPlaybackHost {
         self.lastTelemetry = budgetMonitor.telemetry()
     }
 
-    // MARK: Lifecycle
-
     public var isPlaying: Bool { state == .playing }
     public var durationFrames: Int64 { Int64(loaded?.pcm.frameCount ?? 0) }
     public var durationSeconds: Double {
@@ -88,7 +74,6 @@ public actor AEUnifiedPlaybackHost {
         return Double(positionFrames) / loaded.pcm.format.sampleRate
     }
 
-    /// Loads already-decoded PCM. The host is `ready` immediately; playback starts on `play()`.
     public func load(_ audio: AELoadedAudio) {
         loaded = audio
         positionFrames = 0
@@ -97,7 +82,6 @@ public actor AEUnifiedPlaybackHost {
         emitSignalPath()
     }
 
-    /// Fast path used by the codec tier: decode is done before this call, so start is immediate.
     public func loadAndPlay(_ audio: AELoadedAudio) throws(AEError) {
         load(audio)
         try play()
@@ -138,8 +122,6 @@ public actor AEUnifiedPlaybackHost {
         try seek(toFrame: min(frame, durationFrames))
     }
 
-    // MARK: Configuration
-
     public func setProcessingMode(_ mode: AEProcessingMode) throws(AEError) {
         processingMode = mode
         emitSignalPath()
@@ -150,18 +132,15 @@ public actor AEUnifiedPlaybackHost {
         emitSignalPath()
     }
 
-    /// Supplies the next deck's decoded audio. It can arrive before or after the plan.
     public func preloadNext(_ audio: AELoadedAudio) throws(AEError) {
         nextAudio = audio
         if let plan = pendingTransition { try prepareTransition(plan) }
     }
 
-    /// Preloads the next deck and validates the transition plan against real duration/cues.
     public func scheduleTransition(_ plan: AETransitionPlan, to nextTrack: AETrackDescriptor) throws(AEError) {
         try scheduleTransition(plan, to: nextTrack, next: nil)
     }
 
-    /// Schedules a transition and, when supplied, its already-decoded next deck.
     public func scheduleTransition(
         _ plan: AETransitionPlan,
         to nextTrack: AETrackDescriptor,
@@ -179,7 +158,6 @@ public actor AEUnifiedPlaybackHost {
         if nextAudio != nil { try prepareTransition(plan) }
     }
 
-    /// Renders the crossfade region once, so the handoff itself is a buffer swap, not a re-render.
     private func prepareTransition(_ plan: AETransitionPlan) throws(AEError) {
         guard let current = loaded, let next = nextAudio else { return }
         guard actualFrameCountsAgree(current, next) else {
@@ -229,9 +207,6 @@ public actor AEUnifiedPlaybackHost {
         return (pendingTransition, pendingNextTrack)
     }
 
-    // MARK: Rendering
-
-    /// Renders the next block. Original Audio returns the source samples unchanged (no gain).
     public func renderBlock(frames: Int) throws(AEError) -> AEIntegerPCM {
         guard let loaded else { throw .invalidState("No audio is loaded.") }
         if let mix = transitionMix, transitionMixIndex < mix.frameCount, positionFrames >= transitionCueFrame {
@@ -279,12 +254,10 @@ public actor AEUnifiedPlaybackHost {
         return result
     }
 
-    /// Renders to floating point for the platform output layer.
     public func renderFloats(frames: Int) throws(AEError) -> [[Float]] {
         try renderBlock(frames: frames).floats().channels
     }
 
-    /// Deterministic Original Audio verification over the whole loaded item.
     public func verifyOriginalAudioNull() throws(AEError) -> AEOriginalAudioRenderResult {
         guard let loaded else { throw .invalidState("No audio is loaded.") }
         return bypass.render(loaded.pcm)
@@ -296,8 +269,6 @@ public actor AEUnifiedPlaybackHost {
         let preamp = pow(10, configuration.preampDB / 20)
         let scale = gain * preamp
         let ceiling = pow(10, configuration.limiter.ceilingDBTP / 20)
-        // The deterministic in-tier path is gain and limiter only. The full adaptive kernels are
-        // owned by CAEDSP/AEDSP and are applied by the live graph, not reinvented here.
         let output = floats.map { plane in
             plane.map { sample in
                 var value = Double(sample) * scale
@@ -310,8 +281,6 @@ public actor AEUnifiedPlaybackHost {
         let processed = AEFloatPCM(format: slice.format, channels: output)
         return AEIntegerPCM.quantize(processed, to: slice.format, dither: false)
     }
-
-    // MARK: Telemetry
 
     public func recordRenderTime(microseconds: Double, underrun: Bool = false) -> AERealtimeTelemetry {
         budgetMonitor.record(renderMicroseconds: microseconds, underrun: underrun)
@@ -347,8 +316,6 @@ public actor AEUnifiedPlaybackHost {
 
     private func removeSignalContinuation(_ id: UUID) { signalContinuations[id] = nil }
     private func removeTelemetryContinuation(_ id: UUID) { telemetryContinuations[id] = nil }
-
-    // MARK: Signal path
 
     public func buildSignalPath(route: AEHardwareRoute? = nil) -> AESignalPathReport {
         var nodes: [AESignalPathNode] = []

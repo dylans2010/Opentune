@@ -1,6 +1,5 @@
 import Foundation
 
-/// A settings value in a schema-neutral form.
 public enum SettingValue: Codable, Hashable, Sendable {
     case string(String)
     case bool(Bool)
@@ -54,21 +53,14 @@ public enum SettingValue: Codable, Hashable, Sendable {
     }
 }
 
-/// Where a setting belongs.
 public enum SettingScope: String, Codable, Sendable {
-    /// Follows the account everywhere.
     case account
-    /// Belongs to one installation only and is never uploaded.
     case device
 }
 
-/// How a setting participates in synchronization.
 public enum SettingSyncPolicy: String, Codable, Sendable {
-    /// Core preference: synchronized by default.
     case required
-    /// Sensitive or optional: synchronized only when the user opted in.
     case optional
-    /// Never synchronized.
     case localOnly
 }
 
@@ -100,8 +92,6 @@ public enum SettingValidation: Sendable, Hashable {
     }
 }
 
-/// Static description of one setting. New account-level settings must be
-/// registered here so they join synchronization automatically.
 public struct SettingDescriptor: Hashable, Sendable, Identifiable {
     public var id: String { key }
     public var key: String
@@ -112,8 +102,6 @@ public struct SettingDescriptor: Hashable, Sendable, Identifiable {
     public var schemaVersion: Int
     public var validation: SettingValidation
     public var platforms: Set<DeviceMetadata.Platform>?
-    /// The cloud key is stable; a platform may already store the same
-    /// preference under a different local `UserDefaults` key.
     public var storageKeyOverrides: [DeviceMetadata.Platform: String]
 
     public init(
@@ -147,12 +135,6 @@ public struct SettingDescriptor: Hashable, Sendable, Identifiable {
     }
 }
 
-/// The central registry of OpenTunes settings.
-///
-/// The catalog mirrors the keys the app already persists in `UserDefaults`
-/// (see `BackupSettingsCollector`) plus the cloud-only preferences introduced
-/// for synchronization. Hardware-specific values are registered as `.device`
-/// so they are never uploaded.
 public struct SettingsRegistry: Sendable {
     public private(set) var descriptors: [String: SettingDescriptor]
 
@@ -172,7 +154,6 @@ public struct SettingsRegistry: Sendable {
         values[key]
     }
 
-    /// Keys that may be sent to the cloud for `platform`.
     public func synchronizableKeys(for platform: DeviceMetadata.Platform) -> [String] {
         descriptors.values
             .filter { $0.isSynchronizable }
@@ -181,14 +162,7 @@ public struct SettingsRegistry: Sendable {
             .sorted()
     }
 
-    // MARK: - Catalog
-
-    /// The complete, explicit settings inventory. File-backed stores (audio
-    /// profiles, transitions, DJ voice profiles, section repeat documents) are
-    /// uploaded as typed payloads by their own sync adapters rather than as
-    /// scalar values; their owning preferences are listed here.
     public static let catalog: [SettingDescriptor] = [
-        // General
         SettingDescriptor(key: "general.language", type: .string),
         SettingDescriptor(key: "general.region", type: .string),
         SettingDescriptor(key: "general.startupTab", type: .string),
@@ -197,13 +171,10 @@ public struct SettingsRegistry: Sendable {
         SettingDescriptor(key: "cloud.sync.intelligenceEnabled", type: .bool, defaultValue: .bool(true), syncPolicy: .optional),
         SettingDescriptor(key: "cloud.sync.listeningHistoryEnabled", type: .bool, defaultValue: .bool(true), syncPolicy: .optional),
 
-        // Appearance
         SettingDescriptor(key: "appearance.colorScheme", type: .string, validation: .oneOf(["system", "light", "dark", "amoled"])),
         SettingDescriptor(key: "appearance.artworkColors", type: .bool, defaultValue: .bool(true)),
         SettingDescriptor(key: "appearance.font", type: .string),
         SettingDescriptor(key: "appearance.weight", type: .string),
-        // The iOS app stores the accent as `appearance.accentPreset`; macOS as
-        // `appearance.accent`. The cloud key is shared.
         SettingDescriptor(
             key: "appearance.accentPreset",
             type: .string,
@@ -211,14 +182,12 @@ public struct SettingsRegistry: Sendable {
         ),
         SettingDescriptor(key: "appearance.motionArtwork", type: .string),
 
-        // Library
         SettingDescriptor(key: "library.layoutGrid", type: .bool, defaultValue: .bool(false)),
         SettingDescriptor(key: "library.tab", type: .string),
         SettingDescriptor(key: "library.sortField", type: .string),
         SettingDescriptor(key: "library.sortAscending", type: .bool, defaultValue: .bool(true)),
         SettingDescriptor(key: "discovery.personalizationEnabled", type: .bool, defaultValue: .bool(true)),
 
-        // Playback
         SettingDescriptor(key: "player.background", type: .string),
         SettingDescriptor(key: "player.defaultSleepMinutes", type: .int, validation: .closedRange(0...1440)),
         SettingDescriptor(key: "player.repeat", type: .string),
@@ -233,10 +202,8 @@ public struct SettingsRegistry: Sendable {
         SettingDescriptor(key: "player.shuffleIncludeRecommendations", type: .bool, defaultValue: .bool(false)),
         SettingDescriptor(key: "smartShuffle.preferences", type: .string),
         SettingDescriptor(key: "smartShuffle.state", type: .string),
-        // Hardware-attached stream output: device scope, never uploaded.
         SettingDescriptor(key: "audio.outputDeviceID", type: .string, scope: .device, syncPolicy: .localOnly),
 
-        // Audio Experience / Transition Studio / Equalizer
         SettingDescriptor(key: "player.audioEffects", type: .json),
         SettingDescriptor(key: "player.transitionProfile", type: .json),
         SettingDescriptor(key: "player.loudness", type: .json),
@@ -245,7 +212,6 @@ public struct SettingsRegistry: Sendable {
         SettingDescriptor(key: "audio.transition.crossfadeSeconds", type: .double, validation: .closedRange(0...20)),
         SettingDescriptor(key: "audio.intelligentVolume.enabled", type: .bool, defaultValue: .bool(false)),
 
-        // Lyrics
         SettingDescriptor(key: "lyrics.fontSize", type: .string),
         SettingDescriptor(key: "player.lyricsPreview", type: .bool, defaultValue: .bool(false)),
         SettingDescriptor(key: "lyrics.translation.automatic", type: .bool, defaultValue: .bool(false)),
@@ -253,23 +219,19 @@ public struct SettingsRegistry: Sendable {
         SettingDescriptor(key: "lyrics.translation.targetLanguage", type: .string),
         SettingDescriptor(key: "lyrics.translation.engine", type: .string),
 
-        // Downloads
         SettingDescriptor(key: "downloads.wifiOnly", type: .bool, defaultValue: .bool(true)),
         SettingDescriptor(key: "downloads.preferredQuality", type: .string),
         SettingDescriptor(key: "downloads.intelligent.enabled", type: .bool, defaultValue: .bool(false)),
 
-        // Haptics
         SettingDescriptor(key: "appearance.hapticsEnabled", type: .bool, defaultValue: .bool(true)),
         SettingDescriptor(key: "haptics.audioReactive.enabled", type: .bool, defaultValue: .bool(false)),
         SettingDescriptor(key: "haptics.audioReactive.streamedSongs", type: .bool, defaultValue: .bool(false)),
         SettingDescriptor(key: "haptics.audioReactive.strength", type: .string),
 
-        // Privacy
         SettingDescriptor(key: "privacy.recordHistory", type: .bool, defaultValue: .bool(true)),
         SettingDescriptor(key: "privacy.shareListeningStatus", type: .bool, defaultValue: .bool(true), syncPolicy: .optional),
         SettingDescriptor(key: "privacy.socialEnabled", type: .bool, defaultValue: .bool(true), syncPolicy: .optional),
 
-        // DJ
         SettingDescriptor(key: "dj.explanations", type: .bool, defaultValue: .bool(true)),
         SettingDescriptor(key: "djvoice.enabled", type: .bool, defaultValue: .bool(true)),
         SettingDescriptor(key: "djvoice.automaticFallback", type: .bool, defaultValue: .bool(true)),
@@ -279,18 +241,14 @@ public struct SettingsRegistry: Sendable {
         SettingDescriptor(key: "djvoice.volume", type: .double, defaultValue: .double(0.8), validation: .closedRange(0...1)),
         SettingDescriptor(key: "dj.announcementFrequency", type: .string),
 
-        // Sing
         SettingDescriptor(key: "sing.vocalLevel", type: .double, defaultValue: .double(0.5), validation: .closedRange(0...1)),
 
-        // Radio
         SettingDescriptor(key: "radio.preferredGenre", type: .string),
         SettingDescriptor(key: "radio.explicitAllowed", type: .bool, defaultValue: .bool(false), syncPolicy: .optional),
 
-        // Search / content
         SettingDescriptor(key: "search.historyEnabled", type: .bool, defaultValue: .bool(true), syncPolicy: .optional),
         SettingDescriptor(key: "content.explicitAllowed", type: .bool, defaultValue: .bool(false)),
 
-        // OpenShare
         SettingDescriptor(
             key: "openShare.backgroundSyncEnabled",
             type: .bool,
@@ -299,7 +257,6 @@ public struct SettingsRegistry: Sendable {
             storageKeyOverrides: [.iOS: "openShare.backgroundSyncEnabled"]
         ),
 
-        // Widget / hardware-only state
         SettingDescriptor(key: "widget.snapshot", type: .json, scope: .device, syncPolicy: .localOnly),
         SettingDescriptor(key: "audio.profileRouteAssignments", type: .json, scope: .device, syncPolicy: .localOnly),
     ]

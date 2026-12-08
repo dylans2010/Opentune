@@ -4,7 +4,6 @@ import Testing
 
 private let sampleRate = 48_000.0
 
-/// Upward zero crossings per second: the frequency of a clean tone.
 private func measuredFrequency(_ signal: [Float]) -> Double {
     var crossings = 0
     for index in 1..<signal.count where signal[index - 1] < 0 && signal[index] >= 0 {
@@ -34,7 +33,6 @@ private func rms(_ signal: [Float]) -> Float {
     }
 
     @Test func softSawStaysBelowNyquist() {
-        // A fundamental this high leaves room for one harmonic only: a sine.
         let oscillator = OscillatorEngine(sampleRate: sampleRate)
         let saw = oscillator.render(.softSaw, frequency: 12_000, frameCount: 4800)
         let sine = oscillator.render(.sine, frequency: 12_000, frameCount: 4800)
@@ -144,7 +142,6 @@ private func rms(_ signal: [Float]) -> Float {
         let late = rms(Array(wet.left[72_000..<91_200]))
         #expect(early > 0)
         #expect(late < early * 0.25)
-        // The two ears hear different tails.
         #expect(abs(StereoProcessor.correlation(wet)) < 0.9)
     }
 

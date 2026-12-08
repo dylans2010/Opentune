@@ -1,13 +1,6 @@
-//===--- SymbolsMotionTests.swift - GlassIntroKit ---------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 import Testing
@@ -82,7 +75,6 @@ import Testing
             #expect(bubbles.count == context.symbols.count)
             let ids = Set(frame.glass.map(\.id))
             #expect(ids.count == frame.glass.count)
-            // Every symbol has settled inside the canvas.
             let canvas = CGRect(origin: .zero, size: context.canvas.size)
             for bubble in bubbles {
                 #expect(canvas.contains(bubble.path.boundingRect))
@@ -90,7 +82,6 @@ import Testing
         }
     }
 
-    /// The symbols are still easing the last fraction of a point at rest.
     @Test func framesAfterSettlingStayPut() async {
         let motion = SymbolsMotion(entry: .handoff(.mark), context: await Self.context())
         let at = motion.frame(at: motion.settleTime, interaction: IntroInteraction())

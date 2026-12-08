@@ -1,11 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// One frame of an AELC stream, located inside the encoded bytes.
-///
-/// AELC frames are self-synchronizing (`0xFFF8`) and carry their own byte length, sample position
-/// and frame count, which lets the container split a bitstream into independently addressable
-/// packets without re-encoding anything.
 public struct AELCFrame: Sendable, Hashable, Identifiable {
     public var index: Int
     public var firstFrame: Int64
@@ -26,7 +21,6 @@ public struct AELCFrame: Sendable, Hashable, Identifiable {
     }
 }
 
-/// A parsed AELC stream: the decoder header plus every self-contained frame.
 public struct AELCFrameStream: Sendable {
     public static let streamHeaderByteCount = 20
     public static let frameFixedByteCount = 22
@@ -110,7 +104,6 @@ public struct AELCFrameStream: Sendable {
         self.frames = frames
     }
 
-    /// Reassembles a bitstream from a header packet and its frame packets, in order.
     public static func reassemble(header: Data, frames: [Data]) throws(AEError) -> Data {
         guard header.count == streamHeaderByteCount else {
             throw .malformed("AELC header packet has the wrong size.")
@@ -122,7 +115,6 @@ public struct AELCFrameStream: Sendable {
         return combined
     }
 
-    /// Concatenates container packets back into one AELC bitstream.
     public static func concatenate(_ packets: [Data]) -> Data {
         var combined = Data(capacity: packets.reduce(0) { $0 + $1.count })
         for packet in packets { combined.append(packet) }

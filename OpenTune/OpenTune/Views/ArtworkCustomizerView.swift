@@ -6,14 +6,15 @@ struct ArtworkCustomizerView: View {
 
     let onSave: (UIImage) -> Void
 
-    // MARK: - Models & Presets
-
     enum BackgroundStyle: String, CaseIterable, Identifiable, Sendable {
         case horizontal = "Horizontal"
         case vertical = "Vertical"
         case radial = "Radial"
         case corners = "Corners"
         case solid = "Solid"
+        case angular = "Angular"
+        case diagonal = "Diagonal"
+        case spotlight = "Spotlight"
 
         var id: String { rawValue }
 
@@ -24,6 +25,9 @@ struct ArtworkCustomizerView: View {
             case .radial: return "circle.circle"
             case .corners: return "square.grid.2x2"
             case .solid: return "square.fill"
+            case .angular: return "circle.dotted.circle"
+            case .diagonal: return "arrow.up.right"
+            case .spotlight: return "light.max"
             }
         }
     }
@@ -34,6 +38,10 @@ struct ArtworkCustomizerView: View {
         case dots = "Dots"
         case grid = "Grid"
         case vinylGrooves = "Vinyl"
+        case stripes = "Stripes"
+        case halftone = "Halftone"
+        case sunburst = "Sunburst"
+        case checker = "Checker"
 
         var id: String { rawValue }
 
@@ -44,6 +52,10 @@ struct ArtworkCustomizerView: View {
             case .dots: return "circle.grid.3x3.fill"
             case .grid: return "grid"
             case .vinylGrooves: return "opticaldisc"
+            case .stripes: return "line.diagonal"
+            case .halftone: return "circle.dotted"
+            case .sunburst: return "sun.max"
+            case .checker: return "checkerboard.rectangle"
             }
         }
     }
@@ -55,6 +67,9 @@ struct ArtworkCustomizerView: View {
         case parentalAdvisory = "OPENTUNE Badge"
         case polaroid = "Polaroid"
         case neonGlow = "Neon Glow"
+        case filmStrip = "Film Strip"
+        case doubleBorder = "Double Border"
+        case cornerTicks = "Corner Marks"
 
         var id: String { rawValue }
 
@@ -66,6 +81,9 @@ struct ArtworkCustomizerView: View {
             case .parentalAdvisory: return "checkmark.seal.fill"
             case .polaroid: return "photo.artframe"
             case .neonGlow: return "sparkles.rectangle.stack"
+            case .filmStrip: return "film"
+            case .doubleBorder: return "square.on.square"
+            case .cornerTicks: return "viewfinder"
             }
         }
     }
@@ -239,6 +257,7 @@ struct ArtworkCustomizerView: View {
         var opacity: Double
         var blurRadius: CGFloat
         var offset: CGSize
+        var flipped = false
 
         init(
             id: UUID = UUID(),
@@ -265,6 +284,7 @@ struct ArtworkCustomizerView: View {
                 && lhs.opacity == rhs.opacity
                 && lhs.blurRadius == rhs.blurRadius
                 && lhs.offset == rhs.offset
+                && lhs.flipped == rhs.flipped
         }
     }
 
@@ -276,6 +296,11 @@ struct ArtworkCustomizerView: View {
         case warm = "Warm"
         case cool = "Cool"
         case noir = "Noir"
+        case vintage = "Vintage"
+        case faded = "Faded"
+        case cinematic = "Cinematic"
+        case dreamy = "Dreamy"
+        case cyber = "Cyber"
 
         var id: String { rawValue }
 
@@ -287,6 +312,11 @@ struct ArtworkCustomizerView: View {
             case .monochrome, .noir: 0
             case .warm: 1.08
             case .cool: 1.05
+            case .vintage: 0.78
+            case .faded: 0.6
+            case .cinematic: 1.1
+            case .dreamy: 0.9
+            case .cyber: 1.5
             }
         }
 
@@ -298,6 +328,11 @@ struct ArtworkCustomizerView: View {
             case .monochrome: 1.08
             case .cool: 1.06
             case .noir: 1.45
+            case .vintage: 0.92
+            case .faded: 0.78
+            case .cinematic: 1.22
+            case .dreamy: 0.85
+            case .cyber: 1.2
             }
         }
 
@@ -307,6 +342,11 @@ struct ArtworkCustomizerView: View {
             case .soft: 0.06
             case .warm: 0.02
             case .noir: -0.035
+            case .vintage: 0.03
+            case .faded: 0.1
+            case .cinematic: -0.04
+            case .dreamy: 0.08
+            case .cyber: -0.02
             }
         }
 
@@ -314,6 +354,10 @@ struct ArtworkCustomizerView: View {
             switch self {
             case .warm: Color(red: 1, green: 0.78, blue: 0.54)
             case .cool: Color(red: 0.60, green: 0.78, blue: 1)
+            case .vintage: Color(red: 0.95, green: 0.82, blue: 0.6)
+            case .cinematic: Color(red: 0.55, green: 0.85, blue: 0.9)
+            case .dreamy: Color(red: 1, green: 0.8, blue: 0.95)
+            case .cyber: Color(red: 0.9, green: 0.45, blue: 1)
             default: nil
             }
         }
@@ -388,6 +432,24 @@ struct ArtworkCustomizerView: View {
         var textLayers: [TextLayer]
         var stickerLayers: [StickerLayer]
         var imageLayers: [ImageLayer]
+        var adjust: CanvasAdjust
+        var duotoneEnabled: Bool
+        var duotoneShadow: Color
+        var duotoneHighlight: Color
+        var lightLeakIntensity: Double
+        var scanlineIntensity: Double
+        var backgroundBlur: Double
+    }
+
+    struct CanvasAdjust: Equatable {
+        var brightness: Double = 0
+        var contrast: Double = 1
+        var saturation: Double = 1
+        var hue: Double = 0
+        var warmth: Double = 0
+        var softness: Double = 0
+
+        var isNeutral: Bool { self == CanvasAdjust() }
     }
 
     private enum ActiveSelection: Equatable {
@@ -396,15 +458,11 @@ struct ArtworkCustomizerView: View {
         case image(UUID)
     }
 
-    // MARK: - Default Values
-
     private static let defaultColors: [Color] = [
         Color(red: 0.36, green: 0.17, blue: 0.45),
         Color(red: 0.78, green: 0.28, blue: 0.38),
         Color(red: 0.95, green: 0.56, blue: 0.32),
     ]
-
-    // MARK: - Canvas State
 
     @State private var backgroundColors: [Color] = defaultColors
     @State private var backgroundStyle: BackgroundStyle = .corners
@@ -425,13 +483,21 @@ struct ArtworkCustomizerView: View {
     @State private var imageLayers: [ImageLayer] = []
     @State private var selection: ActiveSelection?
 
-    // MARK: - Undo Stack
+    @State private var adjust = CanvasAdjust()
+    @State private var duotoneEnabled = false
+    @State private var duotoneShadow = Color(red: 0.12, green: 0.05, blue: 0.35)
+    @State private var duotoneHighlight = Color(red: 1, green: 0.55, blue: 0.45)
+    @State private var lightLeakIntensity: Double = 0
+    @State private var scanlineIntensity: Double = 0
+    @State private var backgroundBlur: Double = 0
+    @State private var showGuides = false
+    @State private var showAdjustSheet = false
+    @State private var showDuotoneSheet = false
+    @State private var showLayersSheet = false
 
     @State private var undoStack: [CanvasSnapshot] = []
     @State private var dragStartOffset: CGSize?
     @State private var dragStartSnapshot: CanvasSnapshot?
-
-    // MARK: - Sheets & Drafts
 
     @State private var showBackgroundSheet = false
     @State private var showLooksSheet = false
@@ -462,8 +528,6 @@ struct ArtworkCustomizerView: View {
 
     @State private var showPhotoPicker = false
     @State private var photoItem: PhotosPickerItem?
-
-    // MARK: - Sticker Catalog
 
     private static let musicStickers = [
         "music.note", "music.note.list", "headphones", "waveform",
@@ -497,8 +561,6 @@ struct ArtworkCustomizerView: View {
     private static let presetPalette: [Color] = [
         .red, .orange, .yellow, .green, .mint, .teal, .cyan, .blue, .indigo, .purple, .pink, .white, .black,
     ]
-
-    // MARK: - Body
 
     var body: some View {
         NavigationStack {
@@ -580,6 +642,21 @@ struct ArtworkCustomizerView: View {
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
             }
+            .sheet(isPresented: $showAdjustSheet) {
+                adjustSheet
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $showDuotoneSheet) {
+                duotoneSheet
+                    .presentationDetents([.medium])
+                    .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $showLayersSheet) {
+                layersSheet
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
             .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
             .onChange(of: photoItem) { _, item in
                 guard let item else { return }
@@ -597,8 +674,6 @@ struct ArtworkCustomizerView: View {
         }
     }
 
-    // MARK: - Canvas
-
     private var canvasPreview: some View {
         canvasContent(interactive: true)
     }
@@ -607,8 +682,11 @@ struct ArtworkCustomizerView: View {
     private func canvasContent(interactive: Bool) -> some View {
         ZStack {
             ZStack {
-                backgroundFillView
-                backgroundPatternView
+                ZStack {
+                    backgroundFillView
+                    backgroundPatternView
+                }
+                .blur(radius: backgroundBlur * 20, opaque: true)
 
                 ForEach(imageLayers) { layer in
                     imageLayerView(layer, interactive: interactive)
@@ -623,6 +701,30 @@ struct ArtworkCustomizerView: View {
                         .fill(tint.opacity(0.22 * filterStrength))
                         .blendMode(.multiply)
                         .allowsHitTesting(false)
+                }
+            }
+            .brightness(adjust.brightness)
+            .contrast(adjust.contrast)
+            .saturation(adjust.saturation)
+            .hueRotation(.degrees(adjust.hue))
+            .blur(radius: adjust.softness * 6)
+            .overlay {
+                if abs(adjust.warmth) > 0.01 {
+                    Rectangle()
+                        .fill(adjust.warmth > 0 ? Color(red: 1, green: 0.6, blue: 0.2) : Color(red: 0.2, green: 0.5, blue: 1))
+                        .opacity(abs(adjust.warmth) * 0.35)
+                        .blendMode(.softLight)
+                        .allowsHitTesting(false)
+                }
+            }
+            .grayscale(duotoneEnabled ? 1 : 0)
+            .overlay {
+                if duotoneEnabled {
+                    ZStack {
+                        Rectangle().fill(duotoneHighlight).blendMode(.multiply)
+                        Rectangle().fill(duotoneShadow).blendMode(.lighten)
+                    }
+                    .allowsHitTesting(false)
                 }
             }
 
@@ -644,8 +746,58 @@ struct ArtworkCustomizerView: View {
                     .allowsHitTesting(false)
             }
 
+            if lightLeakIntensity > 0.005 {
+                lightLeakOverlay
+                    .allowsHitTesting(false)
+            }
+
+            if scanlineIntensity > 0.005 {
+                Canvas { context, size in
+                    var path = Path()
+                    for y in stride(from: 0, to: size.height, by: 3) {
+                        path.addRect(CGRect(x: 0, y: y, width: size.width, height: 1.2))
+                    }
+                    context.fill(path, with: .color(.black.opacity(scanlineIntensity * 0.55)))
+                }
+                .allowsHitTesting(false)
+            }
+
             frameOverlay
                 .allowsHitTesting(false)
+
+            if interactive && showGuides {
+                guidesOverlay
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    private var lightLeakOverlay: some View {
+        ZStack {
+            RadialGradient(colors: [Color(red: 1, green: 0.55, blue: 0.2), .clear], center: .topLeading, startRadius: 0, endRadius: 240)
+            RadialGradient(colors: [Color(red: 1, green: 0.25, blue: 0.5), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 200)
+            LinearGradient(colors: [.clear, Color(red: 1, green: 0.85, blue: 0.5).opacity(0.6), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+        .blendMode(.screen)
+        .opacity(lightLeakIntensity)
+    }
+
+    private var guidesOverlay: some View {
+        Canvas { context, size in
+            var path = Path()
+            for fraction in [1.0 / 3, 2.0 / 3] {
+                path.move(to: CGPoint(x: size.width * fraction, y: 0))
+                path.addLine(to: CGPoint(x: size.width * fraction, y: size.height))
+                path.move(to: CGPoint(x: 0, y: size.height * fraction))
+                path.addLine(to: CGPoint(x: size.width, y: size.height * fraction))
+            }
+            context.stroke(path, with: .color(.white.opacity(0.45)), style: StrokeStyle(lineWidth: 0.75, dash: [4, 4]))
+            var center = Path()
+            center.move(to: CGPoint(x: size.width / 2 - 8, y: size.height / 2))
+            center.addLine(to: CGPoint(x: size.width / 2 + 8, y: size.height / 2))
+            center.move(to: CGPoint(x: size.width / 2, y: size.height / 2 - 8))
+            center.addLine(to: CGPoint(x: size.width / 2, y: size.height / 2 + 8))
+            context.stroke(center, with: .color(.white.opacity(0.7)), lineWidth: 1)
         }
     }
 
@@ -654,6 +806,7 @@ struct ArtworkCustomizerView: View {
         let isSelected = interactive && selection == .image(layer.id)
         Image(uiImage: layer.image)
             .resizable()
+            .scaleEffect(x: layer.flipped ? -1 : 1, y: 1)
             .scaledToFit()
             .frame(width: 240 * layer.scale, height: 240 * layer.scale)
             .blur(radius: layer.blurRadius)
@@ -815,8 +968,6 @@ struct ArtworkCustomizerView: View {
             }
     }
 
-    // MARK: - Background & Pattern Views
-
     @ViewBuilder
     private var backgroundFillView: some View {
         let palette = backgroundColors.isEmpty ? [Color.purple] : backgroundColors
@@ -842,6 +993,19 @@ struct ArtworkCustomizerView: View {
                 startRadius: 10,
                 endRadius: 210
             )
+        case .angular:
+            AngularGradient(colors: palette.count == 1 ? [palette[0], palette[0].opacity(0.6), palette[0]] : palette + [palette[0]], center: .center)
+        case .diagonal:
+            LinearGradient(
+                colors: palette.count == 1 ? [palette[0], palette[0].opacity(0.6)] : palette,
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        case .spotlight:
+            ZStack {
+                Rectangle().fill(palette.last ?? .black)
+                EllipticalGradient(colors: [palette[0], (palette.last ?? .black).opacity(0)], center: UnitPoint(x: 0.5, y: 0.3), startRadiusFraction: 0, endRadiusFraction: 0.75)
+            }
         case .corners:
             let c0 = palette[0]
             let c1 = palette.count > 1 ? palette[1] : c0.opacity(0.8)
@@ -906,6 +1070,55 @@ struct ArtworkCustomizerView: View {
                 }
                 context.stroke(path, with: .color(.white.opacity(patternOpacity)), lineWidth: 0.75)
             }
+        case .stripes:
+            Canvas { context, size in
+                var path = Path()
+                let spacing: CGFloat = 16
+                var x: CGFloat = -size.height
+                while x < size.width {
+                    path.move(to: CGPoint(x: x, y: size.height))
+                    path.addLine(to: CGPoint(x: x + size.height, y: 0))
+                    x += spacing
+                }
+                context.stroke(path, with: .color(.white.opacity(patternOpacity)), lineWidth: 5)
+            }
+        case .halftone:
+            Canvas { context, size in
+                let spacing: CGFloat = 12
+                for y in stride(from: spacing * 0.5, through: size.height, by: spacing) {
+                    for x in stride(from: spacing * 0.5, through: size.width, by: spacing) {
+                        let radius = 0.6 + 4.2 * (x + y) / (size.width + size.height)
+                        let rect = CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)
+                        context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(patternOpacity)))
+                    }
+                }
+            }
+        case .sunburst:
+            Canvas { context, size in
+                let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                let radius = max(size.width, size.height)
+                let rays = 24
+                for index in stride(from: 0, to: rays, by: 2) {
+                    let a0 = Double(index) / Double(rays) * 2 * .pi
+                    let a1 = Double(index + 1) / Double(rays) * 2 * .pi
+                    var path = Path()
+                    path.move(to: center)
+                    path.addLine(to: CGPoint(x: center.x + cos(a0) * radius, y: center.y + sin(a0) * radius))
+                    path.addLine(to: CGPoint(x: center.x + cos(a1) * radius, y: center.y + sin(a1) * radius))
+                    path.closeSubpath()
+                    context.fill(path, with: .color(.white.opacity(patternOpacity * 0.6)))
+                }
+            }
+        case .checker:
+            Canvas { context, size in
+                let cell: CGFloat = 26
+                for row in 0..<Int(size.height / cell + 1) {
+                    for column in 0..<Int(size.width / cell + 1) where (row + column) % 2 == 0 {
+                        context.fill(Path(CGRect(x: CGFloat(column) * cell, y: CGFloat(row) * cell, width: cell, height: cell)),
+                                     with: .color(.white.opacity(patternOpacity * 0.7)))
+                    }
+                }
+            }
         case .vinylGrooves:
             Canvas { context, size in
                 let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
@@ -922,8 +1135,6 @@ struct ArtworkCustomizerView: View {
         }
     }
 
-    // MARK: - Effects & Frame Overlays
-
     private var vignetteOverlay: some View {
         RadialGradient(
             colors: [.clear, .clear, .black.opacity(vignetteIntensity * 0.85)],
@@ -935,7 +1146,6 @@ struct ArtworkCustomizerView: View {
 
     private var filmGrainOverlay: some View {
         Canvas { context, size in
-            // Deterministic LCG PRNG so grain renders consistently in live view & ImageRenderer.
             var seed: UInt64 = 0x5EED_CAFE_1234
             let step: CGFloat = 3
             for y in stride(from: 0, to: size.height, by: step) {
@@ -1020,10 +1230,55 @@ struct ArtworkCustomizerView: View {
                 .strokeBorder(frameColor, lineWidth: max(2, frameWidth * 0.7))
                 .shadow(color: frameColor.opacity(0.95), radius: 8)
                 .shadow(color: frameColor.opacity(0.7), radius: 16)
+        case .filmStrip:
+            GeometryReader { geometry in
+                let band = 14 + frameWidth
+                let holes = Int(geometry.size.width / 22)
+                VStack(spacing: 0) {
+                    filmBand(holes: holes, height: band)
+                    Spacer()
+                    filmBand(holes: holes, height: band)
+                }
+            }
+        case .doubleBorder:
+            ZStack {
+                RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous)
+                    .strokeBorder(frameColor, lineWidth: max(2, frameWidth * 0.6))
+                RoundedRectangle(cornerRadius: AppRadius.xl - 6, style: .continuous)
+                    .strokeBorder(frameColor.opacity(0.75), lineWidth: 1.2)
+                    .padding(frameWidth + 6)
+            }
+        case .cornerTicks:
+            Canvas { context, size in
+                let inset: CGFloat = 16
+                let length: CGFloat = 26
+                var path = Path()
+                for (x, dx) in [(inset, 1.0), (size.width - inset, -1.0)] {
+                    for (y, dy) in [(inset, 1.0), (size.height - inset, -1.0)] {
+                        path.move(to: CGPoint(x: x + dx * length, y: y))
+                        path.addLine(to: CGPoint(x: x, y: y))
+                        path.addLine(to: CGPoint(x: x, y: y + dy * length))
+                    }
+                }
+                context.stroke(path, with: .color(frameColor), style: StrokeStyle(lineWidth: max(1.5, frameWidth * 0.4), lineCap: .round))
+            }
         }
     }
 
-    // MARK: - Selection Controls
+    private func filmBand(holes: Int, height: CGFloat) -> some View {
+        ZStack {
+            Rectangle().fill(Color.black.opacity(0.88))
+            HStack(spacing: 0) {
+                ForEach(0..<max(holes, 1), id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .fill(frameColor.opacity(0.9))
+                        .frame(width: 9, height: height * 0.42)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .frame(height: height)
+    }
 
     @ViewBuilder
     private var selectedLayerControls: some View {
@@ -1175,6 +1430,15 @@ struct ArtworkCustomizerView: View {
                 }
 
                 Button {
+                    recordUndoSnapshot()
+                    imageLayers[idx].flipped.toggle()
+                } label: {
+                    Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right")
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Flip image")
+
+                Button {
                     duplicateImageLayer(at: idx)
                 } label: {
                     Image(systemName: "plus.square.on.square")
@@ -1213,8 +1477,6 @@ struct ArtworkCustomizerView: View {
         .padding(.horizontal, AppSpacing.sm)
     }
 
-    // MARK: - Bottom Toolbar
-
     private var toolbarRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: AppSpacing.xs) {
@@ -1226,6 +1488,25 @@ struct ArtworkCustomizerView: View {
                     prepareNewTextDraft()
                     showTextEditorSheet = true
                 }
+
+                Menu {
+                    ForEach(QuickTitle.all) { preset in
+                        Button(preset.name) { addQuickTitle(preset) }
+                    }
+                } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: "textformat.size")
+                            .font(.title3.weight(.semibold))
+                            .frame(width: 46, height: 46)
+                            .liquidGlass(in: Circle(), interactive: true)
+                        Text("Titles")
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(AppTheme.primaryText)
+                            .lineLimit(1)
+                    }
+                    .frame(width: 64)
+                }
+                .buttonStyle(.plain)
 
                 toolButton(title: "Image", systemImage: "photo.on.rectangle") {
                     showPhotoPicker = true
@@ -1245,6 +1526,26 @@ struct ArtworkCustomizerView: View {
 
                 toolButton(title: "Background", systemImage: "paintpalette") {
                     showBackgroundSheet = true
+                }
+
+                toolButton(title: "Adjust", systemImage: "slider.horizontal.3") {
+                    showAdjustSheet = true
+                }
+
+                toolButton(title: "Duotone", systemImage: "circle.lefthalf.striped.horizontal") {
+                    showDuotoneSheet = true
+                }
+
+                toolButton(title: "Layers", systemImage: "square.3.layers.3d") {
+                    showLayersSheet = true
+                }
+
+                toolButton(title: "Shuffle", systemImage: "dice") {
+                    shuffleLook()
+                }
+
+                toolButton(title: showGuides ? "Hide Guides" : "Guides", systemImage: "grid") {
+                    showGuides.toggle()
                 }
             }
             .padding(.horizontal, AppSpacing.xs)
@@ -1271,8 +1572,6 @@ struct ArtworkCustomizerView: View {
         }
         .buttonStyle(.plain)
     }
-
-    // MARK: - Looks & Filters
 
     private var looksSheet: some View {
         NavigationStack {
@@ -1402,12 +1701,40 @@ struct ArtworkCustomizerView: View {
         }
     }
 
-    // MARK: - Background Studio Sheet
-
     private var backgroundSheet: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: AppSpacing.md) {
+                    VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                        Text("Color Harmonies")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppTheme.subtle)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: AppSpacing.xs) {
+                                ForEach(ColorHarmony.allCases) { harmony in
+                                    Button {
+                                        recordUndoSnapshot()
+                                        backgroundColors = harmony.colors(from: backgroundColors.first ?? .purple)
+                                        Haptics.selection()
+                                    } label: {
+                                        VStack(spacing: 4) {
+                                            HStack(spacing: 0) {
+                                                ForEach(Array(harmony.colors(from: backgroundColors.first ?? .purple).enumerated()), id: \.offset) { _, color in
+                                                    Rectangle().fill(color)
+                                                }
+                                            }
+                                            .frame(width: 72, height: 30)
+                                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                            Text(harmony.rawValue)
+                                                .font(.caption2.weight(.medium))
+                                        }
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+
                     VStack(alignment: .leading, spacing: AppSpacing.xs) {
                         Text("Colors")
                             .font(.subheadline.weight(.semibold))
@@ -1479,6 +1806,16 @@ struct ArtworkCustomizerView: View {
                                 Haptics.selection()
                             }
                             .font(.subheadline.weight(.semibold))
+                            .buttonStyle(.bordered)
+                        }
+
+                        if !imageLayers.isEmpty {
+                            Button {
+                                paletteFromPhoto()
+                            } label: {
+                                Label("Use Photo Colors", systemImage: "eyedropper.halffull")
+                                    .font(.subheadline.weight(.semibold))
+                            }
                             .buttonStyle(.bordered)
                         }
                     }
@@ -1577,8 +1914,6 @@ struct ArtworkCustomizerView: View {
         }
     }
 
-    // MARK: - Frames & Effects Sheet
-
     private var effectsSheet: some View {
         NavigationStack {
             ScrollView {
@@ -1652,6 +1987,27 @@ struct ArtworkCustomizerView: View {
                             Slider(value: $vignetteIntensity, in: 0...1)
                                 .tint(AppTheme.accent)
                         }
+
+                        HStack {
+                            Label("Scanlines", systemImage: "line.3.horizontal")
+                                .font(.subheadline)
+                            Slider(value: $scanlineIntensity, in: 0...1)
+                                .tint(AppTheme.accent)
+                        }
+
+                        HStack {
+                            Label("Background Blur", systemImage: "camera.aperture")
+                                .font(.subheadline)
+                            Slider(value: $backgroundBlur, in: 0...1)
+                                .tint(AppTheme.accent)
+                        }
+
+                        HStack {
+                            Label("Light Leak", systemImage: "sun.haze")
+                                .font(.subheadline)
+                            Slider(value: $lightLeakIntensity, in: 0...0.9)
+                                .tint(AppTheme.accent)
+                        }
                     }
                 }
                 .padding(AppSpacing.md)
@@ -1665,8 +2021,6 @@ struct ArtworkCustomizerView: View {
             }
         }
     }
-
-    // MARK: - Text Editor Sheet
 
     private var textEditorSheet: some View {
         NavigationStack {
@@ -1812,8 +2166,6 @@ struct ArtworkCustomizerView: View {
         }
     }
 
-    // MARK: - Sticker Sheet
-
     private var stickerSheet: some View {
         NavigationStack {
             VStack(spacing: AppSpacing.sm) {
@@ -1907,8 +2259,6 @@ struct ArtworkCustomizerView: View {
         }
     }
 
-    // MARK: - Helpers & Undo
-
     private var canReset: Bool {
         !textLayers.isEmpty
             || !stickerLayers.isEmpty
@@ -1921,6 +2271,11 @@ struct ArtworkCustomizerView: View {
             || artworkFilter != .original
             || filterStrength != 0.85
             || backgroundColors != Self.defaultColors
+            || !adjust.isNeutral
+            || duotoneEnabled
+            || lightLeakIntensity > 0
+            || scanlineIntensity > 0
+            || backgroundBlur > 0
     }
 
     private func applyLook(_ look: ArtworkLook) {
@@ -1953,7 +2308,14 @@ struct ArtworkCustomizerView: View {
             filterStrength: filterStrength,
             textLayers: textLayers,
             stickerLayers: stickerLayers,
-            imageLayers: imageLayers
+            imageLayers: imageLayers,
+            adjust: adjust,
+            duotoneEnabled: duotoneEnabled,
+            duotoneShadow: duotoneShadow,
+            duotoneHighlight: duotoneHighlight,
+            lightLeakIntensity: lightLeakIntensity,
+            scanlineIntensity: scanlineIntensity,
+            backgroundBlur: backgroundBlur
         )
     }
 
@@ -1996,6 +2358,13 @@ struct ArtworkCustomizerView: View {
         textLayers = previous.textLayers
         stickerLayers = previous.stickerLayers
         imageLayers = previous.imageLayers
+        adjust = previous.adjust
+        duotoneEnabled = previous.duotoneEnabled
+        duotoneShadow = previous.duotoneShadow
+        duotoneHighlight = previous.duotoneHighlight
+        lightLeakIntensity = previous.lightLeakIntensity
+        scanlineIntensity = previous.scanlineIntensity
+        backgroundBlur = previous.backgroundBlur
         selection = nil
         Haptics.selection()
     }
@@ -2016,8 +2385,281 @@ struct ArtworkCustomizerView: View {
         textLayers = []
         stickerLayers = []
         imageLayers = []
+        adjust = CanvasAdjust()
+        duotoneEnabled = false
+        lightLeakIntensity = 0
+        scanlineIntensity = 0
+        backgroundBlur = 0
         selection = nil
         Haptics.selection()
+    }
+
+    enum ColorHarmony: String, CaseIterable, Identifiable {
+        case complementary = "Complementary"
+        case analogous = "Analogous"
+        case triadic = "Triadic"
+        case split = "Split"
+        case monochrome = "Monochrome"
+        case pastel = "Pastel"
+
+        var id: String { rawValue }
+
+        func colors(from base: Color) -> [Color] {
+            var h: CGFloat = 0, sat: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            UIColor(base).getHue(&h, saturation: &sat, brightness: &b, alpha: &a)
+            func color(_ dh: CGFloat, _ s: CGFloat? = nil, _ v: CGFloat? = nil) -> Color {
+                Color(hue: Double((h + dh).truncatingRemainder(dividingBy: 1) + ((h + dh) < 0 ? 1 : 0)), saturation: Double(s ?? sat), brightness: Double(v ?? max(0.35, b)))
+            }
+            switch self {
+            case .complementary: return [color(0), color(0.5)]
+            case .analogous: return [color(-0.08), color(0), color(0.08)]
+            case .triadic: return [color(0), color(1.0 / 3), color(2.0 / 3)]
+            case .split: return [color(0), color(0.42), color(0.58)]
+            case .monochrome: return [color(0, sat, 0.25), color(0, sat * 0.8, 0.55), color(0, sat * 0.5, 0.9)]
+            case .pastel: return [color(0, 0.3, 0.95), color(0.12, 0.28, 0.95), color(0.24, 0.3, 0.92)]
+            }
+        }
+    }
+
+    private struct QuickTitle: Identifiable {
+        let name: String
+        let size: CGFloat
+        let font: LabelFontStyle
+        let spacing: CGFloat
+        let pill: Bool
+        let italic: Bool
+        var id: String { name }
+
+        static let all: [QuickTitle] = [
+            QuickTitle(name: "Headline", size: 44, font: .boldCondensed, spacing: -1, pill: false, italic: false),
+            QuickTitle(name: "Minimal", size: 22, font: .modernSans, spacing: 6, pill: false, italic: false),
+            QuickTitle(name: "Editorial", size: 34, font: .editorialSerif, spacing: 0, pill: false, italic: true),
+            QuickTitle(name: "Badge", size: 20, font: .rounded, spacing: 1, pill: true, italic: false),
+            QuickTitle(name: "Mono Tag", size: 16, font: .monospace, spacing: 3, pill: true, italic: false),
+        ]
+    }
+
+    private func addQuickTitle(_ preset: QuickTitle) {
+        recordUndoSnapshot()
+        let layer = TextLayer(
+            text: preset.name == "Minimal" ? "MY PLAYLIST" : "My Playlist",
+            color: .white,
+            fontSize: preset.size,
+            fontStyle: preset.font,
+            isBold: preset.font != .modernSans,
+            isItalic: preset.italic,
+            letterSpacing: preset.spacing,
+            hasDropShadow: !preset.pill,
+            hasPillBadge: preset.pill
+        )
+        textLayers.append(layer)
+        selection = .text(layer.id)
+        Haptics.selection()
+    }
+
+    private func shuffleLook() {
+        recordUndoSnapshot()
+        let hue = Double.random(in: 0...1)
+        backgroundColors = (0..<3).map { index in
+            Color(hue: (hue + Double(index) * Double.random(in: 0.08...0.22)).truncatingRemainder(dividingBy: 1),
+                  saturation: Double.random(in: 0.55...0.9), brightness: Double.random(in: 0.35...0.95))
+        }
+        backgroundStyle = BackgroundStyle.allCases.randomElement() ?? .corners
+        backgroundPattern = Bool.random() ? .none : (BackgroundPattern.allCases.randomElement() ?? .none)
+        patternOpacity = Double.random(in: 0.12...0.28)
+        vignetteIntensity = Double.random(in: 0...0.35)
+        filmGrainIntensity = Bool.random() ? Double.random(in: 0.05...0.25) : 0
+        Haptics.impact(.light)
+    }
+
+    private func paletteFromPhoto() {
+        guard let image = imageLayers.last?.image ?? imageLayers.first?.image, let cg = image.cgImage else { return }
+        recordUndoSnapshot()
+        let width = cg.width
+        let colors: [Color] = (0..<3).compactMap { band in
+            let rect = CGRect(x: width * band / 3, y: 0, width: max(1, width / 3), height: cg.height)
+            guard let slice = cg.cropping(to: rect),
+                  let tint = ArtworkColorExtractor.blendedTint([UIImage(cgImage: slice)]) else { return nil }
+            return Color(uiColor: tint)
+        }
+        if !colors.isEmpty { backgroundColors = colors }
+        Haptics.selection()
+    }
+
+    private func adjustRow(_ title: LocalizedStringKey, systemImage: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+        HStack {
+            Label(title, systemImage: systemImage)
+                .font(.subheadline)
+                .frame(width: 130, alignment: .leading)
+            Slider(value: value, in: range) { editing in
+                if editing { recordUndoSnapshot() }
+            }
+            .tint(AppTheme.accent)
+        }
+    }
+
+    private var adjustSheet: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    adjustRow("Brightness", systemImage: "sun.max", value: $adjust.brightness, range: -0.4...0.4)
+                    adjustRow("Contrast", systemImage: "circle.righthalf.filled", value: $adjust.contrast, range: 0.5...1.6)
+                    adjustRow("Saturation", systemImage: "drop", value: $adjust.saturation, range: 0...2)
+                    adjustRow("Hue", systemImage: "paintbrush", value: $adjust.hue, range: -180...180)
+                    adjustRow("Warmth", systemImage: "thermometer.medium", value: $adjust.warmth, range: -1...1)
+                    adjustRow("Softness", systemImage: "aqi.medium", value: $adjust.softness, range: 0...1)
+                }
+                Section {
+                    Button("Reset Adjustments") {
+                        recordUndoSnapshot()
+                        adjust = CanvasAdjust()
+                    }
+                    .disabled(adjust.isNeutral)
+                }
+            }
+            .navigationTitle("Adjust")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showAdjustSheet = false }
+                }
+            }
+        }
+    }
+
+    private static let duotonePairs: [(Color, Color)] = [
+        (Color(red: 0.12, green: 0.05, blue: 0.35), Color(red: 1, green: 0.55, blue: 0.45)),
+        (Color(red: 0.0, green: 0.15, blue: 0.3), Color(red: 0.3, green: 1, blue: 0.8)),
+        (Color(red: 0.25, green: 0.0, blue: 0.2), Color(red: 1, green: 0.85, blue: 0.3)),
+        (Color(red: 0.05, green: 0.05, blue: 0.05), Color(red: 1, green: 0.2, blue: 0.3)),
+        (Color(red: 0.1, green: 0.2, blue: 0.1), Color(red: 0.85, green: 1, blue: 0.6)),
+        (Color(red: 0.2, green: 0.1, blue: 0.4), Color(red: 0.6, green: 0.85, blue: 1)),
+    ]
+
+    private var duotoneSheet: some View {
+        NavigationStack {
+            Form {
+                Toggle("Duotone", isOn: Binding(get: { duotoneEnabled }, set: { recordUndoSnapshot(); duotoneEnabled = $0 }))
+                if duotoneEnabled {
+                    Section("Presets") {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 10)], spacing: 10) {
+                            ForEach(Array(Self.duotonePairs.enumerated()), id: \.offset) { _, pair in
+                                Button {
+                                    recordUndoSnapshot()
+                                    duotoneShadow = pair.0
+                                    duotoneHighlight = pair.1
+                                    Haptics.selection()
+                                } label: {
+                                    LinearGradient(colors: [pair.0, pair.1], startPoint: .bottomLeading, endPoint: .topTrailing)
+                                        .frame(width: 52, height: 52)
+                                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    Section("Colors") {
+                        ColorPicker("Shadows", selection: $duotoneShadow, supportsOpacity: false)
+                        ColorPicker("Highlights", selection: $duotoneHighlight, supportsOpacity: false)
+                    }
+                }
+            }
+            .navigationTitle("Duotone")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showDuotoneSheet = false }
+                }
+            }
+        }
+    }
+
+    private var layersSheet: some View {
+        NavigationStack {
+            List {
+                if textLayers.isEmpty && stickerLayers.isEmpty && imageLayers.isEmpty {
+                    Text("Add labels, stickers or images to see them here.")
+                        .foregroundStyle(AppTheme.subtle)
+                }
+                if !textLayers.isEmpty {
+                    Section("Labels") {
+                        ForEach(textLayers) { layer in
+                            layerRow(title: layer.text.isEmpty ? "Label" : layer.text, systemImage: "textformat", selected: selection == .text(layer.id)) {
+                                selection = .text(layer.id)
+                            } center: {
+                                if let index = textLayers.firstIndex(where: { $0.id == layer.id }) { recordUndoSnapshot(); textLayers[index].offset = .zero }
+                            }
+                        }
+                        .onMove { recordUndoSnapshot(); textLayers.move(fromOffsets: $0, toOffset: $1) }
+                        .onDelete { recordUndoSnapshot(); textLayers.remove(atOffsets: $0); selection = nil }
+                    }
+                }
+                if !stickerLayers.isEmpty {
+                    Section("Stickers") {
+                        ForEach(stickerLayers) { layer in
+                            layerRow(title: layer.isSymbol ? "Sticker" : layer.content, systemImage: layer.isSymbol ? layer.content : "face.smiling", selected: selection == .sticker(layer.id)) {
+                                selection = .sticker(layer.id)
+                            } center: {
+                                if let index = stickerLayers.firstIndex(where: { $0.id == layer.id }) { recordUndoSnapshot(); stickerLayers[index].offset = .zero }
+                            }
+                        }
+                        .onMove { recordUndoSnapshot(); stickerLayers.move(fromOffsets: $0, toOffset: $1) }
+                        .onDelete { recordUndoSnapshot(); stickerLayers.remove(atOffsets: $0); selection = nil }
+                    }
+                }
+                if !imageLayers.isEmpty {
+                    Section("Images") {
+                        ForEach(imageLayers) { layer in
+                            layerRow(title: "Image", systemImage: "photo", selected: selection == .image(layer.id)) {
+                                selection = .image(layer.id)
+                            } center: {
+                                if let index = imageLayers.firstIndex(where: { $0.id == layer.id }) { recordUndoSnapshot(); imageLayers[index].offset = .zero }
+                            }
+                        }
+                        .onMove { recordUndoSnapshot(); imageLayers.move(fromOffsets: $0, toOffset: $1) }
+                        .onDelete { recordUndoSnapshot(); imageLayers.remove(atOffsets: $0); selection = nil }
+                        Button {
+                            paletteFromPhoto()
+                        } label: {
+                            Label("Use Photo Colors for Background", systemImage: "eyedropper.halffull")
+                        }
+                    }
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle("Layers")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showLayersSheet = false }
+                }
+            }
+        }
+    }
+
+    private func layerRow(title: String, systemImage: String, selected: Bool, select: @escaping () -> Void, center: @escaping () -> Void) -> some View {
+        HStack(spacing: AppSpacing.sm) {
+            Image(systemName: systemImage)
+                .frame(width: 26)
+                .foregroundStyle(selected ? AppTheme.accent : AppTheme.primaryText)
+            Text(title)
+                .lineLimit(1)
+            Spacer()
+            Button {
+                center()
+                Haptics.selection()
+            } label: {
+                Image(systemName: "dot.circle.and.hand.point.up.left.fill")
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Center layer")
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            select()
+            showLayersSheet = false
+        }
     }
 
     private func duplicateTextLayer(at index: Int) {

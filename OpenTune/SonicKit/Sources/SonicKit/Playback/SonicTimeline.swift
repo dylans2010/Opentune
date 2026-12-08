@@ -1,11 +1,8 @@
 import Foundation
 
-/// Which sounds play when, in seconds from one shared moment — the moment the
-/// animation they belong to reported.
 public struct SonicTimeline: Sendable, Equatable {
     public struct Entry: Sendable, Equatable {
         public var cue: SonicCue
-        /// Seconds after the timeline's anchor.
         public var offset: Double
         public var gain: Float
 

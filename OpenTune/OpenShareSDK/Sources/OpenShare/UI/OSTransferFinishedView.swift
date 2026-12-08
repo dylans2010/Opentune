@@ -15,6 +15,7 @@ struct OSTransferFinishedView: View {
     @State private var showsAllTransferred = false
     @State private var expandedFailedIDs: Set<String> = []
     @State private var expandedTransferredIDs: Set<String> = []
+    @State private var celebrated = false
 
     private static let collapsedTransferredCount = 25
 
@@ -22,9 +23,9 @@ struct OSTransferFinishedView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: OSMetrics.spacingXL) {
-                    header
-                    summary
-                    actions(proxy)
+                    header.osAppear(0)
+                    summary.osAppear(1)
+                    actions(proxy).osAppear(2)
                     if coordinator.syncLink != nil { syncSection }
                     if !result.failedTracks.isEmpty { failedSection.id(Anchor.failed) }
                     if !result.transferredTracks.isEmpty { transferredSection }
@@ -37,6 +38,8 @@ struct OSTransferFinishedView: View {
         }
         .background(OSColor.groupedBackground.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) { doneBar }
+        .sensoryFeedback(result.failedTracks.isEmpty ? .success : .warning, trigger: celebrated)
+        .onAppear { celebrated = true }
         .sheet(item: $reviewing) { failed in
             OSMatchReviewSheet(failed: failed, destinationName: coordinator.destinationName) { track in
                 Task { await coordinator.resolve(itemID: failed.id, with: track) }
@@ -95,12 +98,21 @@ struct OSTransferFinishedView: View {
             )
             .shadow(color: .primary.opacity(0.18), radius: 14, y: 6)
             .overlay(alignment: .bottomTrailing) {
-                Image(systemName: isBatchCheckpoint ? "checkmark.circle.fill" : result.outcome.symbolName)
-                    .font(.largeTitle.bold())
-                    .foregroundStyle(isBatchCheckpoint ? OSColor.done : result.outcome.color)
-                    .background(Circle().fill(OSColor.cardBackground))
-                    .background(Circle().fill(OSColor.groupedBackground).padding(-3))
-                    .accessibilityHidden(true)
+                Group {
+                    if isBatchCheckpoint || result.outcome == .completed {
+                        OSSuccessMark(size: 44)
+                            .background(Circle().fill(OSColor.groupedBackground).padding(-3))
+                    } else {
+                        Image(systemName: result.outcome.symbolName)
+                            .font(.largeTitle.bold())
+                            .foregroundStyle(result.outcome.color)
+                            .symbolEffect(.bounce, value: celebrated)
+                            .background(Circle().fill(OSColor.cardBackground))
+                            .background(Circle().fill(OSColor.groupedBackground).padding(-3))
+                    }
+                }
+                .offset(x: 8, y: 8)
+                .accessibilityHidden(true)
             }
             Text(isBatchCheckpoint ? "Batch Complete" : result.outcome.title)
                 .font(.title.bold())

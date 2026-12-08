@@ -1,14 +1,6 @@
 import OpenTuneCore
 import SwiftUI
 
-/// macOS Customize Voice pane, following MacSettingsView conventions
-/// (Settings-style grouped Form, MacTheme tokens). Same sections and same
-/// profile manager as iOS, adapted to macOS. The iOS voice manager and
-/// playback coordinator are not part of the macOS target, so this pane has
-/// no preview playback and no model download controls — the voice model is
-/// optional and the DJ speaks with the system voice without it, and the UI
-/// says so rather than faking download state. No model name appears in any
-/// user-facing string here.
 struct MacDJVoiceSettingsView: View {
     @ObservedObject private var profileManager = DJVoiceProfileManager.shared
 
@@ -224,7 +216,6 @@ struct MacDJVoiceSettingsView: View {
         )
     }
 
-    /// Bindings into `processing` flip the preset to `.custom` on write.
     private func processingBinding<Value>(_ keyPath: WritableKeyPath<DJVoiceProcessingConfig, Value>) -> Binding<Value> {
         Binding(
             get: { profileManager.activeProfile.processing[keyPath: keyPath] },

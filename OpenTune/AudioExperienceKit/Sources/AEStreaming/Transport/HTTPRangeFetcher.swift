@@ -4,7 +4,6 @@ import AEFoundation
 import FoundationNetworking
 #endif
 
-/// One HTTP range response, already validated against the request.
 public struct AEHTTPRangeResponse: Sendable, Hashable {
     public var data: Data
     public var totalLength: Int64?
@@ -27,11 +26,6 @@ public struct AEHTTPRangeResponse: Sendable, Hashable {
     }
 }
 
-/// Range transport for progressive `.ae` playback over HTTP.
-///
-/// It issues real `Range` requests, honours `If-Range`/ETag, retries transient failures with
-/// exponential backoff and refuses to silently accept a full-body `200` as if it were the requested
-/// slice. A custom `URLSession` can be injected (tests use a `URLProtocol` stub).
 public struct AEHTTPRangeFetcher: Sendable {
     public var maximumRetries: Int
     public var retryBaseDelayMilliseconds: Int
@@ -60,7 +54,6 @@ public struct AEHTTPRangeFetcher: Sendable {
         self.timeoutSeconds = timeoutSeconds
     }
 
-    /// Fetches an inclusive byte range.
     public func fetch(
         url: URL,
         range: ClosedRange<Int64>,
@@ -91,8 +84,6 @@ public struct AEHTTPRangeFetcher: Sendable {
         }
         throw lastError ?? .io("The range request failed.", url: url)
     }
-
-    // MARK: Request
 
     private func perform(
         url: URL,
@@ -143,8 +134,6 @@ public struct AEHTTPRangeFetcher: Sendable {
                 returnedRange: returned ?? range
             )
         case 200:
-            // The server ignored Range and returned the whole body. Accept only when the whole body
-            // actually covers the requested slice, and slice it explicitly.
             guard let total, Int64(data.count) == total,
                   range.upperBound < Int64(data.count)
             else {
@@ -187,8 +176,6 @@ public struct AEHTTPRangeFetcher: Sendable {
         }
     }
 
-    // MARK: Header parsing
-
     static func contentLength(from response: HTTPURLResponse) -> Int64? {
         if let value = response.value(forHTTPHeaderField: "Content-Range"),
            let total = parseContentRange(value)?.total {
@@ -206,7 +193,6 @@ public struct AEHTTPRangeFetcher: Sendable {
         return range
     }
 
-    /// Parses `bytes 0-1023/4096` (and `bytes */4096` for 416 responses).
     public static func parseContentRange(_ value: String) -> (range: ClosedRange<Int64>?, total: Int64?)? {
         let trimmed = value.trimmingCharacters(in: .whitespaces)
         guard trimmed.lowercased().hasPrefix("bytes ") else { return nil }

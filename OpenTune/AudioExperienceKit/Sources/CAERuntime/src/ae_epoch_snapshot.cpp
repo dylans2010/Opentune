@@ -86,8 +86,5 @@ uint64_t ae_epoch_generation(const ae_epoch_snapshot *snapshot) {
 }
 
 void ae_epoch_reclaim(ae_epoch_snapshot *snapshot) {
-    // Slots are preallocated for the lifetime of the cell, so reclamation is a no-op. The function
-    // exists so control threads have a documented place to advance their bookkeeping and so tests
-    // can assert that reclamation never allocates or frees on the render path.
     (void)snapshot;
 }

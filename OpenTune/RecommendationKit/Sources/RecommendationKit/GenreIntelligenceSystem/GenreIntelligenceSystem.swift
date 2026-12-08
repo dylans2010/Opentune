@@ -1,8 +1,5 @@
 import Foundation
 
-/// One genre association. `path` preserves the separators the catalog
-/// actually exposes ("Rock / Alternative"), so a hierarchy is only built
-/// from real metadata, never invented.
 public struct GenreIntelligence: Hashable, Sendable {
     public var key: String
     public var path: [String]
@@ -26,10 +23,6 @@ public struct GenreIntelligence: Hashable, Sendable {
 }
 
 public enum GenreIntelligenceSystem {
-    /// The catalog's own genre path, split on the hierarchy separators
-    /// "/" and ">" only. A comma is part of a genre name ("Rock, Pop"),
-    /// not a hierarchy separator, so it is never split. A single genre
-    /// is a path of one element: no hierarchy is invented.
     public static func path(from genreName: String) -> [String] {
         let normalized = genreName.replacingOccurrences(of: ">", with: "/")
         return normalized
@@ -53,7 +46,6 @@ public enum GenreIntelligenceSystem {
         )
     }
 
-    /// Genres this user likes most, with their real subgenre paths.
     public static func topGenres(
         profile: UserMusicProfile,
         now: Date = Date(),
@@ -72,8 +64,6 @@ public enum GenreIntelligenceSystem {
             .map { $0 }
     }
 
-    /// Parent affinity for a subgenre: the learned affinity of the
-    /// top-level genre its path belongs to.
     public static func parentAffinity(
         for genre: GenreIntelligence,
         profile: UserMusicProfile,
@@ -83,7 +73,6 @@ public enum GenreIntelligenceSystem {
         return profile.genres.value(for: parent, at: now)
     }
 
-    /// Genres that are genuinely disliked (confident negative).
     public static func dislikedGenres(
         profile: UserMusicProfile,
         minimumConfidence: Double = 0.35,

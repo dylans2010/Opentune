@@ -3,12 +3,6 @@ import AEFoundation
 import AEOptimization
 import AEPersistence
 
-// MARK: - Integration container
-
-/// Wires the host adapters together from one configuration.
-///
-/// Every member is optional except the read-only summary index, so a host can adopt the SDK in
-/// stages and never receives a capability it did not actually provide.
 public struct AEHostIntegration: Sendable {
     public let summaries: AEIntelligenceSummaryIndex
     public let recommendations: AERecommendationFeatureAdapter
@@ -58,7 +52,6 @@ public struct AEHostIntegration: Sendable {
         sing = AESingStemAdapter(provider: separator)
     }
 
-    /// Starts playback telemetry forwarding when a playback host is present.
     public func start() async {
         await playback?.startForwarding()
     }

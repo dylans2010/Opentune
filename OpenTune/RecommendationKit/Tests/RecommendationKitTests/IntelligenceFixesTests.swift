@@ -5,7 +5,6 @@ import Testing
 
 @Suite("Intelligence fixes")
 struct IntelligenceFixesTests {
-    // MARK: Evaluation and experiments
 
     @Test("Precision@k divides by k, not by the candidate count")
     func precisionUsesStandardDenominator() {
@@ -81,8 +80,6 @@ struct IntelligenceFixesTests {
         #expect(comparison.pValue == nil)
     }
 
-    // MARK: Temporal and contextual
-
     @Test("dominantBand returns a band, never an hour key")
     func dominantBandReturnsBand() {
         var profile = UserMusicProfile(now: Date(timeIntervalSince1970: 0))
@@ -142,8 +139,6 @@ struct IntelligenceFixesTests {
         #expect(ContextualIntelligenceSystem.band(hour: 24) == "lateNight")
     }
 
-    // MARK: Genre, album, embedding
-
     @Test("Genre paths never split a comma inside a genre name")
     func genrePathDoesNotSplitCommas() {
         #expect(GenreIntelligenceSystem.path(from: "Rock, Pop") == ["Rock, Pop"])
@@ -190,8 +185,6 @@ struct IntelligenceFixesTests {
         )
         #expect(left.vector == repeatLeft.vector)
     }
-
-    // MARK: Feature extraction and graph
 
     @Test("Energy bucket stays inside its documented range")
     func energyBucketIsBounded() {

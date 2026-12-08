@@ -1,10 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// The on-disk layout owned by Audio Experience.
-///
-/// Authoritative user assets (containers, custom spatial metadata, mix presets) are kept in
-/// protected directories; analysis, profiles, waveforms, stems and range caches are disposable.
 public struct AEPersistenceDirectories: Sendable, Hashable {
     public let root: URL
     public let catalog: URL
@@ -45,11 +41,9 @@ public struct AEPersistenceDirectories: Sendable, Hashable {
         ]
     }
 
-    /// Paths that must never be evicted.
     public var protectedRoots: [URL] { [containers, spatialMetadata, mixPresets] }
 }
 
-/// Composes the catalog, content-addressed store and eviction policy into one facade.
 public actor AEPersistenceStore {
     public let directories: AEPersistenceDirectories
     public let catalog: AECatalogStore
@@ -87,9 +81,6 @@ public actor AEPersistenceStore {
         await catalog.close()
     }
 
-    // MARK: Storage accounting
-
-    /// Real byte counts measured from the filesystem, separated by storage class.
     public func storageReport() async -> AEStorageReport
     {
         let catalogBytes = await catalog.databaseBytes()
@@ -104,10 +95,6 @@ public actor AEPersistenceStore {
         )
     }
 
-    /// Registers disposable caches with the eviction policy.
-    ///
-    /// Priorities: profiles are cheap to rebuild but expensive to compute (1), stems and waveforms
-    /// are expensive (2), analysis (3), and byte-range cache is the most disposable (4).
     public func refreshEvictionRegistrations() async {
         await eviction.register(contentsOf: directories.profiles, priority: 1)
         await eviction.register(contentsOf: directories.stems, priority: 2)
@@ -122,8 +109,6 @@ public actor AEPersistenceStore {
         return try await eviction.evictIfNeeded()
     }
 
-    /// Removes disposable derived data only; protected containers, spatial metadata and mix presets
-    /// are untouched by construction.
     @discardableResult
     public func clearDisposableAnalysisCache() async throws(AEError) -> Int {
         try await clear(directories: [directories.analysis, directories.waveforms])
@@ -151,8 +136,6 @@ public actor AEPersistenceStore {
         }
         return removed
     }
-
-    // MARK: Sync
 
     public func deviceSyncManifest(limit: Int = 10_000) async throws(AEError) -> AEDeviceSyncManifest {
         let records = try await catalog.allTracks(limit: limit)

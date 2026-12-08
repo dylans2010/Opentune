@@ -1,12 +1,6 @@
 import Foundation
 import OpenSocialKit
 
-/// Keeps a live SharePlay session in step with this device's playback.
-///
-/// While a real `GroupSession` is joined, a track change or play/pause the user
-/// makes here is broadcast to the group; commands arriving from the group are
-/// applied through `OpenTuneSocialPlaybackBridge`, which marks its own
-/// programmatic changes as suppressed, so they are never echoed back.
 @MainActor
 final class SharePlaySessionCoordinator {
     private weak var socialCenter: SocialCenter?
@@ -54,8 +48,6 @@ final class SharePlaySessionCoordinator {
                 playbackRate: event.playbackRate
             )
         } catch {
-            // A failed broadcast must never interrupt local playback; the service
-            // records the error for its own UI.
         }
     }
 }

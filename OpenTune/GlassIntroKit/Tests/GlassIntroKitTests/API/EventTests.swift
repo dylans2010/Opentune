@@ -1,12 +1,6 @@
-//===--- EventTests.swift - GlassIntroKit -----------------------------------===//
-//
-// This file is not part of the upstream GlassIntroKit project. It was added
 // to OpenTune's vendored copy of GlassIntroKit 0.2.0 and is licensed under
 // the Apache License, Version 2.0, like the rest of the package.
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 #if canImport(AppKit)
 import AppKit
@@ -14,8 +8,6 @@ import SwiftUI
 import Testing
 @testable import GlassIntroKit
 
-/// The intro played for real in a window, with what it reports recorded
-/// against the clock.
 @Suite(.serialized)
 struct EventTests {
     private final class Recorder {
@@ -65,8 +57,6 @@ struct EventTests {
         let recorder = Recorder()
         let window = show(makeIntro(recorder))
         defer { window.close() }
-        // The rest of the suite keeps the main actor busy, so this waits for
-        // the events rather than for a length of time.
         for _ in 0..<1200 where recorder.events.count < 4 {
             try await Task.sleep(for: .milliseconds(100))
         }
@@ -76,8 +66,6 @@ struct EventTests {
         try #require(events.count >= 4)
         #expect(events[0].event == .began(GlassIntroBeginning(presentsWelcome: true, reducesMotion: false)))
         #expect(events[1].event == .markAppeared(duration: 0.55))
-        // The mark comes up 0.15 s in, and the welcome follows its 1.35 s on
-        // the frosted glass: never sooner, however busy the machine.
         #expect(events[1].time - events[0].time > 0.14)
         guard case .pageTurned(let turn) = events[2].event else {
             Issue.record("expected the first page, got \(events[2].event)")
@@ -86,8 +74,6 @@ struct EventTests {
         #expect(events[2].time - events[0].time > 1.45)
         #expect(turn.index == 0 && turn.isFirstPage && !turn.isLastPage)
         #expect(turn.pageCount == 3)
-        // The greeting carries straight on from the mark: it rests, gathers
-        // into the pen's point, and is written.
         let canvas = IntroCanvas(size: CGSize(width: 800, height: 600), bodyDiameterRatio: 1)
         let plan = GreetingPlan(canvas: canvas, start: .launch)
         #expect(turn.pictureStart == 0)

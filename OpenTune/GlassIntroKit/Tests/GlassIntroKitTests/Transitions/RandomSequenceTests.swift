@@ -1,22 +1,12 @@
-//===--- RandomSequenceTests.swift - GlassIntroKit --------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 import Testing
 @testable import GlassIntroKit
 
-/// Welcomes of every shape: random pages in random order, each turned at a
-/// random time. None may jump or produce an outline that is not a number.
 @Suite struct RandomSequenceTests {
-    /// A repeatable sequence of random numbers.
     struct Generator: RandomNumberGenerator {
         var state: UInt64
 

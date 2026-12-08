@@ -6,7 +6,6 @@ import Darwin
 import Glibc
 #endif
 
-/// `ae` — the Audio Experience mastering, inspection and analysis tool.
 @main
 struct AECLI {
     static func main() async {

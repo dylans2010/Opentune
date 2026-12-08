@@ -3,32 +3,17 @@ import Foundation
 import UIKit
 #endif
 
-/// Plays timelines of generated sound for one experience at a time.
-///
-/// A session begins when an experience starts and ends when it does. While it
-/// is open, timelines are scheduled against the anchor of the event they
-/// belong to. Beginning a new session fades out whatever the last one left
-/// playing, so two can never sound together; ending one either lets the last
-/// sounds ring out or fades them, and then releases the engine, the session
-/// and the audio held in memory.
 @MainActor
 public final class SonicPlaybackController {
     public enum Ending: Sendable, Equatable {
-        /// Schedule nothing more, and release everything once the sounds
-        /// already playing have decayed.
         case ringOut
-        /// Fade everything out over the given time, then release.
         case fadeOut(TimeInterval)
     }
 
-    /// How much quieter sounds are when the app's music is playing.
     public static let mixedGain: Float = 0.6
 
     public let accessibility: SonicAccessibilityManager
     public let session: SonicAudioSession
-    /// Whether generated audio is also kept on disk. Read when a session's
-    /// cache is created: worth it for an experience that will be shown again
-    /// soon, not for one that is seen once.
     public var persistsAudio = true
 
     private let persistentCacheDirectory: URL?
@@ -43,7 +28,6 @@ public final class SonicPlaybackController {
     private var gain: Float = 1
     private var lastVoiceEnd: UInt64 = 0
     private var lifecycleObservers: [any NSObjectProtocol] = []
-    /// Interface sound does not follow the app into the background.
     private var isInBackground = false
 
     public private(set) var isSessionActive = false
@@ -96,12 +80,9 @@ public final class SonicPlaybackController {
         #endif
     }
 
-    /// The engine in use and the preparation under way, for tests.
     var currentEngine: SonicEngine? { engine }
     var preparation: Task<Void, Never>? { prepareTask }
 
-    /// Starts making `cues` ready in the background, in the order given, so
-    /// they can be scheduled without waiting on synthesis.
     public func prepare(_ cues: [SonicCue]) {
         let cache = currentCache()
         let previous = prepareTask
@@ -111,14 +92,10 @@ public final class SonicPlaybackController {
         }
     }
 
-    /// Opens a session. Returns false, and plays nothing until the next
-    /// session, if the audio session's owner refuses or the output is muted.
     @discardableResult
     public func beginSession(intensity: SonicIntensity = .full) -> Bool {
         releaseTask?.cancel()
         releaseTask = nil
-        // An experience restarted before it ended, or while the last one was
-        // still ringing out: that sound goes before this one starts.
         engine?.fadeOut(over: 0.12)
         sessionID += 1
         lastVoiceEnd = 0
@@ -133,15 +110,10 @@ public final class SonicPlaybackController {
         }
         gain = intensity.gain * (grant == .mixedWithPlayback ? Self.mixedGain : 1)
         isSessionActive = true
-        // Starting an engine takes a moment. It is spent here, as the
-        // experience opens and before anything in it moves, so that no sound
-        // scheduled later has to wait for it.
         startEngine(sampleRate: currentCache().configuration.sampleRate)
         return true
     }
 
-    /// Schedules `timeline` relative to `anchor` — by default, now. A cue that
-    /// is not ready yet joins in step as soon as it is.
     public func play(_ timeline: SonicTimeline, anchor: SonicAnchor? = nil) {
         guard isSessionActive, !timeline.isEmpty else { return }
         let anchor = anchor ?? synchronizer.now()
@@ -180,7 +152,6 @@ public final class SonicPlaybackController {
     }
 
     private func schedule(_ storage: SonicPCMStorage, _ entry: SonicTimeline.Entry, anchor: SonicAnchor) {
-        // Running already, unless an interruption stopped it since.
         guard !isInBackground, let engine = startEngine(sampleRate: storage.sampleRate) else { return }
         let now = synchronizer.now().hostTime
         let start = synchronizer.hostTime(for: entry.offset, after: anchor, outputLatency: engine.outputLatency, now: now)
@@ -197,7 +168,6 @@ public final class SonicPlaybackController {
             try engine.start()
             return engine
         } catch {
-            // No output to play through (a call in progress, no hardware).
             return nil
         }
     }
@@ -213,8 +183,6 @@ public final class SonicPlaybackController {
         return cache
     }
 
-    /// Deletes every sound kept on disk; they are generated again when next
-    /// needed. For after a session has ended: nothing further is prepared.
     public func removePersistedAudio() {
         guard let persistentCacheDirectory else { return }
         prepareTask?.cancel()
@@ -225,7 +193,6 @@ public final class SonicPlaybackController {
         }
     }
 
-    /// Releases the engine, the audio session and everything in memory.
     private func finishRelease() {
         prepareTask?.cancel()
         prepareTask = nil

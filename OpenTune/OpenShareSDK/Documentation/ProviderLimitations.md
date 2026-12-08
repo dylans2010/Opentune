@@ -195,3 +195,17 @@ tests), so both were deleted in the security slice; nothing in the app uses Musi
 YouTube/Innertube-based), so the MusicKit App Service, developer token and
 `NSAppleMusicUsageDescription` for this flow can be dropped from the Xcode project —
 that removal itself is a Mac-gate step, listed in the §32 report.
+
+
+## Every other service
+
+Deezer playlists and albums are read from Deezer's public, key-free API (`api.deezer.com`), with
+full song lists, durations and explicit flags. YouTube and YouTube Music playlists are read from the
+public playlist page's own data (the first 100 videos; Mixes are personal and are refused).
+
+Every other service is read by `OpenShareWebPlaylistProvider` from what its public share page
+publishes for search engines and link previews: schema.org JSON-LD (`MusicPlaylist`, `MusicAlbum`,
+`ItemList`), microdata, or Open Graph `music:song` links (each followed on the same host, up to 200).
+Services that render their song list only with JavaScript, or behind sign-in, publish none of that;
+Open Share then says so and suggests a file export or a pasted track list. Nothing is guessed.
+Links to private network names (`.local`, single-label hosts and similar) are never fetched.

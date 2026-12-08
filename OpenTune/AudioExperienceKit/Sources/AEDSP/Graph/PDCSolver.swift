@@ -1,15 +1,9 @@
 import AEFoundation
 import Foundation
 
-// MARK: - PDC plan
-
-/// The result of latency analysis for a render graph.
 public struct AEPDCPlan: Sendable, Hashable {
-    /// Sample delay inserted on each edge so converging branches arrive together.
     public var edgeDelays: [AEGraphEdge: Int]
-    /// Intrinsic latency reported by each node's kernel.
     public var nodeLatency: [Int: Int]
-    /// Arrival time at the graph output, in frames.
     public var totalLatency: Int
 
     public init(
@@ -25,13 +19,6 @@ public struct AEPDCPlan: Sendable, Hashable {
     public func delay(for edge: AEGraphEdge) -> Int { edgeDelays[edge] ?? 0 }
 }
 
-// MARK: - Solver
-
-/// Computes automatic plugin-delay compensation for an acyclic graph.
-///
-/// Arrival(`v`) is the number of frames between a sample entering the graph input and it appearing
-/// at node `v`'s output. For every node with several incoming edges the solver inserts exactly
-/// enough delay on the shorter branches that every input sample arrives at the same frame.
 public enum PDCSolver {
 
     public static func solve(_ description: AERenderGraphDescription) throws(AEError) -> AEPDCPlan {
@@ -70,7 +57,6 @@ public enum PDCSolver {
             arrival[id] = target + latency
         }
 
-        // The output is a sink: compensate its incoming branches too.
         var outputArrivals: [AEGraphEdge] = []
         for edge in graph.incomingEdges(to: .output) { outputArrivals.append(edge) }
         guard !outputArrivals.isEmpty else {
@@ -90,13 +76,11 @@ public enum PDCSolver {
         return AEPDCPlan(edgeDelays: edgeDelays, nodeLatency: nodeLatency, totalLatency: outputArrival)
     }
 
-    /// Latency a node's kernel adds, as reported by the node itself.
     public static func intrinsicLatency(of node: AENodeDescriptor, sampleRate: Double) -> Int {
         if node.isBypassed { return 0 }
         switch node.kind {
         case .limiter:
             guard node.limiter.isEnabled else { return 0 }
-            // Mirrors CAEDSP: lookahead is clamped to 1.5...5 ms and rounded to samples.
             let milliseconds = min(max(node.limiter.lookaheadMilliseconds, 1.5), 5)
             return Int((milliseconds / 1_000 * sampleRate).rounded())
         case .resampler:

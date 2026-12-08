@@ -1,10 +1,6 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
-/// The SDK's single glass surface treatment.
-///
-/// Uses the native Liquid Glass effect where the OS provides it and falls back to a system material
-/// otherwise. It never fakes refraction with custom blurs.
 public struct AEGlassSurfaceModifier: ViewModifier {
     public var cornerRadius: CGFloat
     public var tint: Color?
@@ -39,7 +35,6 @@ public extension View {
     }
 }
 
-/// Layout constants shared by the SDK's own screens.
 public enum AELayout {
     public static let cardCornerRadius: CGFloat = 22
     public static let sectionSpacing: CGFloat = 18

@@ -132,8 +132,6 @@ struct MacLyricsView: View {
         let isHovered = hoveredIndex == index
         let displayText = line.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "•••" : line.text
 
-        // No button: a click on a lyric must never seek playback. The row is
-        // informational, exactly like the iOS surface.
         HStack(alignment: .firstTextBaseline, spacing: MacSpacing.xs) {
             if hasSyncedTimestamps {
                 Text(formatTimestamp(ms: line.startMs))

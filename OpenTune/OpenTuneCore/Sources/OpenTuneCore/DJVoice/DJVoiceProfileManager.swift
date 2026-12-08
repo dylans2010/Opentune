@@ -1,24 +1,6 @@
 import Combine
 import Foundation
 
-// MARK: - DJ voice profile store
-//
-// Durable home of the listener's DJ voice profiles. Profiles live in
-// `Application Support/OpenTune/DJVoice/profiles.json` (authoritative user
-// data, alongside the other feature stores); the active profile id lives in
-// UserDefaults under `djvoice.activeProfileId` so it can be read without
-// touching the file.
-//
-// Loading never crashes and never throws: a missing file means a fresh
-// install (built-ins), a corrupt file means the same fallback with a note
-// recorded in `loadNotes`. Validation on load: an unknown voice id falls
-// back to the default voice with a note, out-of-range numbers are clamped
-// by the profile decoder, and unknown enum raw values fall back to their
-// defaults by the same decoder. Imported profiles are validated strictly
-// instead (see `importProfile`).
-
-/// The on-disk shape of the DJ voice store. Versioned so a future schema
-/// can migrate instead of discarding the listener's profiles.
 public struct DJVoiceProfileStoreDocument: Codable, Sendable, Equatable {
     public static let currentSchemaVersion = 1
 
@@ -52,15 +34,11 @@ public struct DJVoiceProfileStoreDocument: Codable, Sendable, Equatable {
     }
 }
 
-/// Errors from importing a DJ voice profile. Descriptions are generic
-/// user-facing copy; they never name the model.
 public enum DJVoiceProfileImportError: Error, LocalizedError, Sendable {
     case invalidData
     case unsupportedSchemaVersion(Int)
     case wrongKind(String?)
     case missingField(String)
-    /// The profile names a voice that is not in the catalog. `fallbackVoiceId`
-    /// is the voice the caller can offer as a replacement.
     case unknownVoice(id: String, fallbackVoiceId: String)
 
     public var errorDescription: String? {
@@ -83,7 +61,6 @@ public enum DJVoiceProfileImportError: Error, LocalizedError, Sendable {
 public final class DJVoiceProfileManager: ObservableObject {
     public static let shared = DJVoiceProfileManager()
 
-    /// UserDefaults key for the active profile id.
     public static let activeProfileDefaultsKey = "djvoice.activeProfileId"
     public static let maxRecentlyUsedVoices = 8
 
@@ -93,8 +70,6 @@ public final class DJVoiceProfileManager: ObservableObject {
     @Published public private(set) var activeProfile: DJVoiceProfile
     @Published public private(set) var favoriteVoiceIds: Set<String>
     @Published public private(set) var recentlyUsedVoiceIds: [String]
-    /// Notes recorded while loading (unknown voice corrected, corrupt file
-    /// replaced with defaults). Read-only diagnostics for settings UI.
     @Published public private(set) var loadNotes: [String]
 
     public init() {
@@ -120,8 +95,6 @@ public final class DJVoiceProfileManager: ObservableObject {
         }
     }
 
-    // MARK: - Persistence
-
     public static var storeDirectory: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("OpenTune/DJVoice", isDirectory: true)
@@ -137,9 +110,6 @@ public final class DJVoiceProfileManager: ObservableObject {
         var hadFile: Bool
     }
 
-    /// Raw voice ids straight from the stored JSON, before the profile
-    /// decoder normalizes them. Used to notice — and note — voices that
-    /// had to fall back to the default.
     private static func rawVoiceIds(in data: Data) -> [String] {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let profiles = json["profiles"] as? [[String: Any]] else { return [] }
@@ -181,14 +151,10 @@ public final class DJVoiceProfileManager: ObservableObject {
             encoder.outputFormatting = [.sortedKeys]
             try encoder.encode(document).write(to: url, options: .atomic)
         } catch {
-            // Best effort: profiles stay live in memory for this session.
-            // A failed save must never crash the DJ or lose the session.
         }
         UserDefaults.standard.set(activeProfile.id.uuidString, forKey: Self.activeProfileDefaultsKey)
     }
 
-    /// Re-reads the store from disk, replacing in-memory state. Used after
-    /// a backup restore writes a new profiles file.
     public func reloadFromDisk() {
         let loaded = Self.loadFromDisk()
         var profiles = loaded.document.profiles
@@ -208,8 +174,6 @@ public final class DJVoiceProfileManager: ObservableObject {
             self.activeProfile = profiles.first ?? DJVoiceProfile.default
         }
     }
-
-    // MARK: - CRUD
 
     @discardableResult
     public func createProfile(named name: String, basedOn: DJVoiceProfile?) -> DJVoiceProfile {
@@ -267,10 +231,6 @@ public final class DJVoiceProfileManager: ObservableObject {
         save()
     }
 
-    /// Mutates the active profile in place. The voice id is re-validated
-    /// after the mutation (unknown -> default voice) and the language
-    /// follows the voice, so a profile can never end up with a voice and
-    /// language that disagree.
     public func updateActiveProfile(_ mutate: (inout DJVoiceProfile) -> Void) {
         var profile = activeProfile
         mutate(&profile)
@@ -287,17 +247,12 @@ public final class DJVoiceProfileManager: ObservableObject {
         save()
     }
 
-    /// Restores the built-in profile set and makes the default profile
-    /// active. Favorites and recently used voices are the listener's own
-    /// voice choices, not profiles, so they are left alone.
     public func resetToDefaults() {
         profiles = Self.builtInProfiles
         activeProfile = DJVoiceProfile.default
         loadNotes = []
         save()
     }
-
-    // MARK: - Favorites & recents
 
     public func toggleFavoriteVoice(_ id: String) {
         guard DJVoiceCatalog.contains(id: id) else { return }
@@ -319,17 +274,12 @@ public final class DJVoiceProfileManager: ObservableObject {
         save()
     }
 
-    // MARK: - Import / export
-
     private struct ExportEnvelope: Codable {
         var schemaVersion: Int
         var kind: String
         var profile: DJVoiceProfile
     }
 
-    /// Exports one profile as versioned JSON. The export carries the
-    /// profile only — never listening history, cached commentary,
-    /// credentials or model weights.
     public func exportProfile(_ id: UUID) throws -> Data {
         guard let profile = profiles.first(where: { $0.id == id }) else {
             throw DJVoiceProfileImportError.missingField("profile")
@@ -340,20 +290,6 @@ public final class DJVoiceProfileManager: ObservableObject {
         return try encoder.encode(envelope)
     }
 
-    /// Imports a profile exported by `exportProfile`. Validation:
-    /// - the JSON must decode and carry `schemaVersion` 1 and kind
-    ///   `opentune.djvoice.profile`;
-    /// - `id`, `name` and `voiceId` must be present and non-empty
-    ///   (checked against the raw JSON, since the profile decoder
-    ///   supplies defaults for missing keys);
-    /// - the voice id must exist in the catalog — otherwise a typed
-    ///   `unknownVoice` error is thrown naming the voice and offering the
-    ///   default voice as a replacement (the caller UI handles the offer);
-    /// - the language must be one the catalog supports for that voice; a
-    ///   mismatched language is corrected to the voice's language;
-    /// - out-of-range numbers are clamped by the profile decoder.
-    /// An imported profile whose id already exists gets a fresh id. The
-    /// profile is stored but not selected; the caller decides.
     public func importProfile(_ data: Data) throws -> DJVoiceProfile {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw DJVoiceProfileImportError.invalidData
@@ -392,8 +328,6 @@ public final class DJVoiceProfileManager: ObservableObject {
         } catch {
             throw DJVoiceProfileImportError.invalidData
         }
-        // The profile decoder already clamped ranges and unknown enums;
-        // the language follows the voice by construction.
         if profiles.contains(where: { $0.id == profile.id }) {
             profile.id = UUID()
         }

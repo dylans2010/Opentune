@@ -1,18 +1,6 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// AudioExperienceKit — 7-tier DAG.
-//
-// Tier 0: CAERuntime, CAEDSP, CAECodec      (C17 / C++20, real-time safe)
-// Tier 1: AEFoundation, AEFormat, AECodec   (portable Swift)
-// Tier 2: AEDSP, AEIntelligence, AEOptimization
-// Tier 3: AEHardware, AESpatial, AEStudio, AEStreaming, AEPlayback
-// Tier 4: AEPersistence, AEScheduler, AEDiagnostics, AEHostAdapters
-// Tier 5: AudioExperienceKit                (public facade)
-// Tier 6: AEUI, AECLI
-//
-// A target may only depend on targets in a strictly lower tier.
-
 var cliDependencies: [Target.Dependency] = [
     "AEFoundation", "AEFormat", "AECodec", "AEDSP", "AEIntelligence", "AEOptimization",
 ]
@@ -38,7 +26,6 @@ let package = Package(
         .executable(name: "ae", targets: ["AECLI"]),
     ],
     targets: [
-        // ── Tier 0 ───────────────────────────────────────────────────────────
         .target(
             name: "CAERuntime",
             path: "Sources/CAERuntime",
@@ -63,7 +50,6 @@ let package = Package(
             cxxSettings: [.headerSearchPath("include"), .headerSearchPath("../CAERuntime/include")]
         ),
 
-        // ── Tier 1 ───────────────────────────────────────────────────────────
         .target(name: "AEFoundation", path: "Sources/AEFoundation"),
         .target(
             name: "AEFormat",
@@ -76,7 +62,6 @@ let package = Package(
             path: "Sources/AECodec"
         ),
 
-        // ── Tier 2 ───────────────────────────────────────────────────────────
         .target(
             name: "AEDSP",
             dependencies: ["AEFoundation", "CAERuntime", "CAEDSP"],
@@ -93,7 +78,6 @@ let package = Package(
             path: "Sources/AEOptimization"
         ),
 
-        // ── Tier 3 ───────────────────────────────────────────────────────────
         .target(name: "AEHardware", dependencies: ["AEFoundation"], path: "Sources/AEHardware"),
         .target(
             name: "AESpatial",
@@ -119,7 +103,6 @@ let package = Package(
             path: "Sources/AEPlayback"
         ),
 
-        // ── Tier 4 ───────────────────────────────────────────────────────────
         .target(
             name: "AEPersistence",
             dependencies: ["AEFoundation", "AEFormat", "AEIntelligence", "AEOptimization"],
@@ -145,7 +128,6 @@ let package = Package(
             path: "Sources/AEHostAdapters"
         ),
 
-        // ── Tier 5 ───────────────────────────────────────────────────────────
         .target(
             name: "AudioExperienceKit",
             dependencies: [
@@ -156,7 +138,6 @@ let package = Package(
             path: "Sources/AudioExperienceKit"
         ),
 
-        // ── Tier 6 ───────────────────────────────────────────────────────────
         .target(name: "AEUI", dependencies: ["AudioExperienceKit"], path: "Sources/AEUI"),
         .executableTarget(
             name: "AECLI",
@@ -165,7 +146,6 @@ let package = Package(
             swiftSettings: cliSwiftSettings
         ),
 
-        // ── Tests ────────────────────────────────────────────────────────────
         .testTarget(name: "CAERuntimeTests", dependencies: ["CAERuntime"], path: "Tests/CAERuntimeTests"),
         .testTarget(name: "AEFormatTests", dependencies: ["AEFormat", "AEFoundation"], path: "Tests/AEFormatTests"),
         .testTarget(

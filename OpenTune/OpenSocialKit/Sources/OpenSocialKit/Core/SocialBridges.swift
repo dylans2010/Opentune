@@ -1,8 +1,5 @@
 import Foundation
 
-// MARK: - Playback Bridge
-
-/// Snapshot of local playback state reported by the host app.
 public struct SocialPlaybackEvent: Sendable, Hashable {
     public var currentTrack: SocialTrackRef?
     public var isPlaying: Bool
@@ -25,7 +22,6 @@ public struct SocialPlaybackEvent: Sendable, Hashable {
     }
 }
 
-/// Host-app playback integration protocol. Keeps OpenSocialKit decoupled from OpenTune's `Player`.
 public protocol SocialPlaybackBridge: Sendable {
     var currentTrack: SocialTrackRef? { get async }
     var isPlaying: Bool { get async }
@@ -42,9 +38,6 @@ public protocol SocialPlaybackBridge: Sendable {
     func playbackEvents() -> AsyncStream<SocialPlaybackEvent>
 }
 
-// MARK: - Library Bridge
-
-/// Lightweight summary of a host-app local playlist.
 public struct SocialLocalPlaylistSummary: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var title: String
@@ -67,7 +60,6 @@ public struct SocialLocalPlaylistSummary: Codable, Sendable, Hashable, Identifia
     }
 }
 
-/// Host-app library integration protocol. Keeps OpenSocialKit decoupled from OpenTune's `Library`.
 public protocol SocialLibraryBridge: Sendable {
     func localPlaylists() async -> [SocialLocalPlaylistSummary]
     func songsInPlaylist(id: String) async -> [SocialTrackRef]
@@ -77,10 +69,6 @@ public protocol SocialLibraryBridge: Sendable {
     func replaceLocalPlaylistTracks(id: String, tracks: [SocialTrackRef]) async throws
 }
 
-// MARK: - Recommendation Bridge
-
-/// Host-app recommendation and intelligence integration protocol.
-/// Keeps OpenSocialKit decoupled from `RecommendationKit` and `OpenTuneCore`.
 public protocol SocialRecommendationBridge: Sendable {
     func localTasteProfile() async -> SocialTasteSummary
     func recommendTracks(
@@ -97,17 +85,11 @@ public protocol SocialRecommendationBridge: Sendable {
     ) async throws -> [SocialTrackRef]
 }
 
-// MARK: - Catalog Bridge
-
-/// Host-app catalog resolution and search protocol.
 public protocol SocialCatalogBridge: Sendable {
     func resolveTrack(id: String) async throws -> SocialTrackRef?
     func searchTracks(query: String, limit: Int) async throws -> [SocialTrackRef]
 }
 
-// MARK: - Cache Bridge
-
-/// Metrics snapshot reported by `SocialCacheManager` to the host app's `GlobalCacheManager`.
 public struct SocialCacheMetrics: Sendable, Hashable {
     public var diskBytes: Int64
     public var entryCount: Int
@@ -120,7 +102,6 @@ public struct SocialCacheMetrics: Sendable, Hashable {
     }
 }
 
-/// Host-app cache coordination protocol (e.g., for `GlobalCacheManager`).
 public protocol SocialCacheBridge: Sendable {
     func registerSocialCache(
         identifier: String,
@@ -131,9 +112,6 @@ public protocol SocialCacheBridge: Sendable {
     func reportCacheMetrics(_ metrics: SocialCacheMetrics, for identifier: String) async
 }
 
-// MARK: - Bridge Container
-
-/// Bundles optional host-app bridges injected into `SocialEcosystem`.
 public struct SocialHostBridges: Sendable {
     public var playback: (any SocialPlaybackBridge)?
     public var library: (any SocialLibraryBridge)?

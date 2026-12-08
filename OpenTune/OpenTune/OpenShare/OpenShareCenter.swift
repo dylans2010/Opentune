@@ -64,7 +64,7 @@ final class OpenShareCenter: ObservableObject {
 
     init(library: Library) {
         self.library = library
-        let providers: [any OpenShareProvider] = [SpotifyEmbedProvider(), AppleMusicPageProvider()]
+        let providers = OpenShareProviders.all()
         configuration = OpenShareConfiguration(
             destination: OpenTuneDestinationAdapter(library: library),
             providers: providers,
@@ -72,10 +72,6 @@ final class OpenShareCenter: ObservableObject {
             onCompletion: { [weak library] result in
                 guard result.destinationPlaylistID != nil, let library else { return }
                 SpotlightIndexer.shared.indexLibrary(library)
-                // Import landing (slice D's single entry point): the transferred
-                // tracks are new library songs, so queue lyric-translation
-                // preparation for them. Fire-and-forget; the job validates the
-                // cache and the lyrics hash first, so unchanged lyrics are a no-op.
                 let songs = result.transferredTracks.compactMap {
                     try? OpenTuneDestinationAdapter.song(from: $0.destination)
                 }

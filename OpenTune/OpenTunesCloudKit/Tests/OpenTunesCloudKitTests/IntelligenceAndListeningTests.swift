@@ -36,8 +36,6 @@ final class IntelligenceSnapshotTests: XCTestCase {
     }
 
     func testLargeSnapshotsMoveToObjectStorage() throws {
-        // Incompressible bytes, so the sealed artifact genuinely exceeds the
-        // inline Firestore budget.
         var generator = SystemRandomNumberGenerator()
         var bytes = [UInt8]()
         bytes.reserveCapacity(900_000)

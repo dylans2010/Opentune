@@ -45,7 +45,6 @@ struct SocialSettingsView: View {
                 }
             }
 
-            // Connection (Firebase + Auth0)
             Section("Connection") {
                 HStack(spacing: AppSpacing.sm) {
                     Image(systemName: ecosystem.configurationState.isReady ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
@@ -77,7 +76,6 @@ struct SocialSettingsView: View {
                     .textSelection(.enabled)
             }
 
-            // 1. Account
             Section("Account") {
                 if let user = authManager.currentUser {
                     NavigationLink(value: SocialDestination.account) {
@@ -100,7 +98,6 @@ struct SocialSettingsView: View {
                 }
             }
 
-            // 2. Profile
             Section("Profile") {
                 NavigationLink(value: SocialDestination.account) {
                     Label("Edit Display Name, Bio & Username", systemImage: "pencil")
@@ -110,7 +107,6 @@ struct SocialSettingsView: View {
                 }
             }
 
-            // 3. Friends
             Section("Friends") {
                 NavigationLink(value: SocialDestination.friends) {
                     Label("Manage Friends & Requests", systemImage: "person.2")
@@ -120,7 +116,6 @@ struct SocialSettingsView: View {
                 }
             }
 
-            // 4. Listening Status
             Section("Listening Status") {
                 Toggle("Incognito Listening", isOn: $socialCenter.incognitoListening)
                 visibilityPicker("Listening Activity Visibility", selection: privacy.listeningVisibility) { newVal in
@@ -132,7 +127,6 @@ struct SocialSettingsView: View {
                 ))
             }
 
-            // 5. Discoverability
             Section("Discoverability") {
                 visibilityPicker("Online Presence Visibility", selection: privacy.presenceVisibility) { newVal in
                     updatePrivacy { $0.presenceVisibility = newVal }
@@ -143,7 +137,6 @@ struct SocialSettingsView: View {
                 ))
             }
 
-            // 6. Messaging
             Section("Messaging") {
                 visibilityPicker("Who Can Message You", selection: privacy.messagingPreference) { newVal in
                     updatePrivacy { $0.messagingPreference = newVal }
@@ -154,7 +147,6 @@ struct SocialSettingsView: View {
                 ))
             }
 
-            // 7. Notifications
             Section("Notifications") {
                 NavigationLink(value: SocialDestination.notifications) {
                     Label("Notifications Inbox", systemImage: "bell")
@@ -171,7 +163,6 @@ struct SocialSettingsView: View {
                 }
             }
 
-            // 8. Privacy
             Section("Privacy") {
                 visibilityPicker("Session & Room Invites From", selection: privacy.allowSessionInvitesFrom) { newVal in
                     updatePrivacy { $0.allowSessionInvitesFrom = newVal }
@@ -182,7 +173,6 @@ struct SocialSettingsView: View {
                 ))
             }
 
-            // 9. Blocked Users
             Section("Blocked Users") {
                 if ecosystem.moderationService.blockedUsers.isEmpty {
                     Text("No blocked users.")
@@ -209,7 +199,6 @@ struct SocialSettingsView: View {
                 }
             }
 
-            // 10. Music Drop
             Section("Music Drop") {
                 Toggle("Allow Nearby Discovery", isOn: Binding(
                     get: { privacy.allowNearbyDiscovery },
@@ -228,7 +217,6 @@ struct SocialSettingsView: View {
                 }
             }
 
-            // 11. Shared Playlists
             Section("Shared Playlists") {
                 NavigationLink(value: SocialDestination.sharedPlaylists) {
                     Label("Shared Playlists & SharePlay", systemImage: "music.note.list")
@@ -239,7 +227,6 @@ struct SocialSettingsView: View {
                 )
             }
 
-            // 12. Data Management
             Section("Data Management") {
                 Button {
                     exportPersonalData()
@@ -255,7 +242,6 @@ struct SocialSettingsView: View {
                 }
             }
 
-            // 13. Account Deletion
             Section {
                 Button("Delete Social Account", role: .destructive) {
                     confirmDeleteAccount = true

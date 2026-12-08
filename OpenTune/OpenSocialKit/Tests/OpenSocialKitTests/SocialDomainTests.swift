@@ -8,33 +8,26 @@ import CoreGraphics
 
 @Suite("OpenSocialKit Domain Logic & Ecosystem Tests")
 struct SocialDomainTests {
-
-    // MARK: - 1. PermissionEvaluator RBAC
-
     @Test("PermissionEvaluator enforces 5-tier Collaborative Playlist RBAC and hierarchy")
     func collaborativePlaylistRBAC() {
-        // Viewer: read-only
         #expect(PermissionEvaluator.canPerform(.viewPlaylist, as: CollaborativePlaylistRole.viewer))
         #expect(PermissionEvaluator.canPerform(.viewRevisions, as: CollaborativePlaylistRole.viewer))
         #expect(!PermissionEvaluator.canPerform(.addTrack, as: CollaborativePlaylistRole.viewer))
         #expect(!PermissionEvaluator.canPerform(.removeOwnTrack, as: CollaborativePlaylistRole.viewer))
         #expect(!PermissionEvaluator.canPerform(.reorderTracks, as: CollaborativePlaylistRole.viewer))
 
-        // Contributor: add/remove own track, cannot reorder or remove others' tracks
         #expect(PermissionEvaluator.canPerform(.addTrack, as: CollaborativePlaylistRole.contributor))
         #expect(PermissionEvaluator.canPerform(.removeOwnTrack, as: CollaborativePlaylistRole.contributor))
         #expect(!PermissionEvaluator.canPerform(.removeAnyTrack, as: CollaborativePlaylistRole.contributor))
         #expect(!PermissionEvaluator.canPerform(.reorderTracks, as: CollaborativePlaylistRole.contributor))
         #expect(!PermissionEvaluator.canPerform(.editMetadata, as: CollaborativePlaylistRole.contributor))
 
-        // Editor: remove any track, reorder, edit metadata; cannot invite or revert revisions
         #expect(PermissionEvaluator.canPerform(.removeAnyTrack, as: CollaborativePlaylistRole.editor))
         #expect(PermissionEvaluator.canPerform(.reorderTracks, as: CollaborativePlaylistRole.editor))
         #expect(PermissionEvaluator.canPerform(.editMetadata, as: CollaborativePlaylistRole.editor))
         #expect(!PermissionEvaluator.canPerform(.inviteCollaborator, as: CollaborativePlaylistRole.editor))
         #expect(!PermissionEvaluator.canPerform(.revertRevision, as: CollaborativePlaylistRole.editor))
 
-        // Administrator: invite, revert revisions, remove/change roles strictly below admin
         #expect(PermissionEvaluator.canPerform(.inviteCollaborator, as: CollaborativePlaylistRole.administrator))
         #expect(PermissionEvaluator.canPerform(.revertRevision, as: CollaborativePlaylistRole.administrator))
         #expect(PermissionEvaluator.canPerform(.removeCollaborator, as: CollaborativePlaylistRole.administrator, targetRole: .editor))
@@ -45,12 +38,10 @@ struct SocialDomainTests {
         #expect(!PermissionEvaluator.canPerform(.deletePlaylist, as: CollaborativePlaylistRole.administrator))
         #expect(!PermissionEvaluator.canPerform(.transferOwnership, as: CollaborativePlaylistRole.administrator))
 
-        // Owner: full authority including delete and transfer ownership
         #expect(PermissionEvaluator.canPerform(.deletePlaylist, as: CollaborativePlaylistRole.owner))
         #expect(PermissionEvaluator.canPerform(.transferOwnership, as: CollaborativePlaylistRole.owner))
         #expect(PermissionEvaluator.canPerform(.removeCollaborator, as: CollaborativePlaylistRole.owner, targetRole: .administrator))
 
-        // Model-based overload
         let playlist = CollaborativePlaylist(
             id: "pl-1",
             title: "Road Trip",
@@ -68,7 +59,6 @@ struct SocialDomainTests {
 
     @Test("PermissionEvaluator enforces Music Room RBAC and moderation hierarchy")
     func musicRoomRBAC() {
-        // Member
         #expect(PermissionEvaluator.canPerform(.viewRoom, as: MusicRoomPermissionRole.member))
         #expect(PermissionEvaluator.canPerform(.sendMessage, as: MusicRoomPermissionRole.member))
         #expect(PermissionEvaluator.canPerform(.deleteOwnMessage, as: MusicRoomPermissionRole.member))
@@ -76,7 +66,6 @@ struct SocialDomainTests {
         #expect(!PermissionEvaluator.canPerform(.pinItem, as: MusicRoomPermissionRole.member))
         #expect(!PermissionEvaluator.canPerform(.kickMember, as: MusicRoomPermissionRole.member, targetRole: .member))
 
-        // Moderator
         #expect(PermissionEvaluator.canPerform(.deleteAnyMessage, as: MusicRoomPermissionRole.moderator))
         #expect(PermissionEvaluator.canPerform(.pinItem, as: MusicRoomPermissionRole.moderator))
         #expect(PermissionEvaluator.canPerform(.unpinItem, as: MusicRoomPermissionRole.moderator))
@@ -86,7 +75,6 @@ struct SocialDomainTests {
         #expect(!PermissionEvaluator.canPerform(.kickMember, as: MusicRoomPermissionRole.moderator, targetRole: .owner))
         #expect(!PermissionEvaluator.canPerform(.editRoomSettings, as: MusicRoomPermissionRole.moderator))
 
-        // Administrator
         #expect(PermissionEvaluator.canPerform(.linkPlaylist, as: MusicRoomPermissionRole.administrator))
         #expect(PermissionEvaluator.canPerform(.startListeningSession, as: MusicRoomPermissionRole.administrator))
         #expect(PermissionEvaluator.canPerform(.inviteMember, as: MusicRoomPermissionRole.administrator))
@@ -96,12 +84,10 @@ struct SocialDomainTests {
         #expect(!PermissionEvaluator.canPerform(.manageAdministrators, as: MusicRoomPermissionRole.administrator))
         #expect(!PermissionEvaluator.canPerform(.deleteRoom, as: MusicRoomPermissionRole.administrator))
 
-        // Owner
         #expect(PermissionEvaluator.canPerform(.manageAdministrators, as: MusicRoomPermissionRole.owner))
         #expect(PermissionEvaluator.canPerform(.deleteRoom, as: MusicRoomPermissionRole.owner))
         #expect(PermissionEvaluator.canPerform(.transferOwnership, as: MusicRoomPermissionRole.owner))
 
-        // Model-based overload
         let room = MusicRoom(
             id: "room-1",
             name: "Late Night Synth",
@@ -118,25 +104,21 @@ struct SocialDomainTests {
 
     @Test("PermissionEvaluator enforces Shared Playlist RBAC across playback modes")
     func sharedPlaylistRBAC() {
-        // Host-controlled mode restricts queue & playback to coHost+
         #expect(!PermissionEvaluator.canPerform(.addToQueue, as: SharedPlaylistRole.participant, playbackMode: .hostControlled))
         #expect(!PermissionEvaluator.canPerform(.controlPlayback, as: SharedPlaylistRole.participant, playbackMode: .hostControlled))
         #expect(PermissionEvaluator.canPerform(.addToQueue, as: SharedPlaylistRole.coHost, playbackMode: .hostControlled))
         #expect(PermissionEvaluator.canPerform(.controlPlayback, as: SharedPlaylistRole.coHost, playbackMode: .hostControlled))
 
-        // Collaborative mode permits participants to add & control playback
         #expect(PermissionEvaluator.canPerform(.addToQueue, as: SharedPlaylistRole.participant, playbackMode: .collaborative))
         #expect(PermissionEvaluator.canPerform(.controlPlayback, as: SharedPlaylistRole.participant, playbackMode: .collaborative))
         #expect(!PermissionEvaluator.canPerform(.removeAnyQueueItem, as: SharedPlaylistRole.participant, playbackMode: .collaborative))
         #expect(!PermissionEvaluator.canPerform(.voteQueue, as: SharedPlaylistRole.listener, playbackMode: .collaborative))
 
-        // Democratic mode lets even listeners vote on queue, but restricts direct playback control to coHost+
         #expect(PermissionEvaluator.canPerform(.voteQueue, as: SharedPlaylistRole.listener, playbackMode: .democratic))
         #expect(PermissionEvaluator.canPerform(.addToQueue, as: SharedPlaylistRole.participant, playbackMode: .democratic))
         #expect(!PermissionEvaluator.canPerform(.controlPlayback, as: SharedPlaylistRole.participant, playbackMode: .democratic))
         #expect(PermissionEvaluator.canPerform(.controlPlayback, as: SharedPlaylistRole.coHost, playbackMode: .democratic))
 
-        // Host-only & hierarchy checks
         #expect(PermissionEvaluator.canPerform(.removeParticipant, as: SharedPlaylistRole.coHost, targetRole: .participant))
         #expect(!PermissionEvaluator.canPerform(.removeParticipant, as: SharedPlaylistRole.coHost, targetRole: .coHost))
         #expect(!PermissionEvaluator.canPerform(.endSession, as: SharedPlaylistRole.coHost))
@@ -144,7 +126,6 @@ struct SocialDomainTests {
         #expect(PermissionEvaluator.canPerform(.promoteCoHost, as: SharedPlaylistRole.host))
         #expect(PermissionEvaluator.canPerform(.transferHost, as: SharedPlaylistRole.host))
 
-        // Model-based overload
         let session = SharedPlaylistSession(
             id: "sess-1",
             title: "Friday Listening",
@@ -162,8 +143,6 @@ struct SocialDomainTests {
         #expect(!PermissionEvaluator.canPerform(.listen, userId: "outsider", in: session))
     }
 
-    // MARK: - 2. PlaybackSyncMath
-
     @Test("PlaybackSyncMath projects position accurately for playing, paused, and scheduled starts")
     func playbackSyncProjection() {
         let track = SocialTrackRef(id: "trk1", title: "Pulse", artist: "Synth", durationSeconds: 200.0)
@@ -178,21 +157,18 @@ struct SocialDomainTests {
             updatedByUserId: "host1"
         )
 
-        // 4 seconds elapsed at 1.25x = +5.0s -> 35.0s
         let projected = PlaybackSyncMath.projectedPositionSeconds(
             for: playingState,
             estimatedServerTimeMs: 1_004_000
         )
         #expect(abs(projected - 35.0) < 0.0001)
 
-        // Clamps to track duration
         let clamped = PlaybackSyncMath.projectedPositionSeconds(
             for: playingState,
             estimatedServerTimeMs: 2_000_000
         )
         #expect(abs(clamped - 200.0) < 0.0001)
 
-        // Paused state stays anchored at positionSeconds
         var pausedState = playingState
         pausedState.isPlaying = false
         let pausedPos = PlaybackSyncMath.projectedPositionSeconds(
@@ -201,7 +177,6 @@ struct SocialDomainTests {
         )
         #expect(abs(pausedPos - 30.0) < 0.0001)
 
-        // Scheduled future start holds at base position before start, then advances after start
         let scheduledStart: Int64 = 1_010_000
         let beforeStart = PlaybackSyncMath.projectedPositionSeconds(
             for: playingState,
@@ -220,14 +195,12 @@ struct SocialDomainTests {
 
     @Test("PlaybackSyncMath classifies drift thresholds into none, rateNudge, and seek")
     func playbackSyncDriftThresholds() {
-        // |drift| < 0.15s -> .none
         let withinDeadband = PlaybackSyncMath.correctionAction(
             expectedPositionSeconds: 40.10,
             actualPositionSeconds: 40.00
         )
         #expect(withinDeadband == .none)
 
-        // 0.15s <= drift < 0.80s (behind) -> .rateNudge > 1.0
         let behindNudge = PlaybackSyncMath.correctionAction(
             expectedPositionSeconds: 40.40,
             actualPositionSeconds: 40.00,
@@ -240,7 +213,6 @@ struct SocialDomainTests {
             Issue.record("Expected .rateNudge for +0.40s drift, got \(behindNudge)")
         }
 
-        // -0.80s < drift <= -0.15s (ahead) -> .rateNudge < 1.0
         let aheadNudge = PlaybackSyncMath.correctionAction(
             expectedPositionSeconds: 39.65,
             actualPositionSeconds: 40.00,
@@ -253,7 +225,6 @@ struct SocialDomainTests {
             Issue.record("Expected .rateNudge for -0.35s drift, got \(aheadNudge)")
         }
 
-        // |drift| >= 0.80s -> .seek(expected)
         let hardSeek = PlaybackSyncMath.correctionAction(
             expectedPositionSeconds: 41.20,
             actualPositionSeconds: 40.00
@@ -270,16 +241,13 @@ struct SocialDomainTests {
             sequenceNumber: 10
         )
 
-        // Initial state accepted
         #expect(PlaybackSyncMath.validateRevision(incoming: base, current: nil) == .accept)
 
-        // Higher sequence accepted
         var newer = base
         newer.sequenceNumber = 11
         newer.serverTimestampMs = 1_000_500
         #expect(PlaybackSyncMath.validateRevision(incoming: newer, current: base) == .accept)
 
-        // Lower sequence rejected out-of-order
         var outOfOrder = base
         outOfOrder.sequenceNumber = 9
         outOfOrder.serverTimestampMs = 1_001_000
@@ -288,7 +256,6 @@ struct SocialDomainTests {
                 == .rejectedOutOfOrder(incomingSequence: 9, currentSequence: 10)
         )
 
-        // Duplicate sequence with same or older timestamp rejected
         var duplicate = base
         duplicate.serverTimestampMs = 1_000_000
         #expect(
@@ -300,13 +267,10 @@ struct SocialDomainTests {
         stale.serverTimestampMs = 999_000
         #expect(!PlaybackSyncMath.validateRevision(incoming: stale, current: base).isAccepted)
 
-        // Same sequence with strictly newer timestamp accepted (tie-break)
         var refreshed = base
         refreshed.serverTimestampMs = 1_000_250
         #expect(PlaybackSyncMath.validateRevision(incoming: refreshed, current: base) == .accept)
     }
-
-    // MARK: - 3. CollaborativePlaylistMerger
 
     @Test("CollaborativePlaylistMerger converges concurrent adds, removes, and reorders deterministically")
     func collaborativePlaylistMergerConvergence() throws {
@@ -319,7 +283,6 @@ struct SocialDomainTests {
         let remote: [CollaborativeTrackEntry] = [
             CollaborativeTrackEntry(id: "e1", track: t1, orderKey: keys[0], addedByUserId: "u1"),
             CollaborativeTrackEntry(id: "e2", track: t2, orderKey: keys[1], addedByUserId: "u1"),
-            // e3 was removed remotely (tombstone)
             CollaborativeTrackEntry(id: "e3", track: t3, orderKey: keys[2], addedByUserId: "u2", isRemoved: true),
         ]
 
@@ -327,7 +290,6 @@ struct SocialDomainTests {
         let now = Date()
 
         let pendingOps: [PendingPlaylistOperation] = [
-            // Concurrent reorder of tombstoned e3 must NOT resurrect e3
             PendingPlaylistOperation(
                 id: "op1",
                 playlistId: "pl1",
@@ -336,7 +298,6 @@ struct SocialDomainTests {
                 newOrderKey: beforeFirstKey,
                 createdAt: now
             ),
-            // Move e2 before e1
             PendingPlaylistOperation(
                 id: "op2",
                 playlistId: "pl1",
@@ -345,7 +306,6 @@ struct SocialDomainTests {
                 newOrderKey: beforeFirstKey,
                 createdAt: now.addingTimeInterval(1)
             ),
-            // Concurrent add of e4 at the same orderKey as e1 (tie-break by entry id: "e1" < "e4")
             PendingPlaylistOperation(
                 id: "op3",
                 playlistId: "pl1",
@@ -366,7 +326,6 @@ struct SocialDomainTests {
         #expect(merged.map(\.id) == ["e2", "e1", "e4"])
         #expect(!merged.contains(where: { $0.id == "e3" }))
 
-        // Local removal wins over an earlier add/reorder of the same entry
         let removeOp = PendingPlaylistOperation(
             id: "op4",
             playlistId: "pl1",
@@ -382,11 +341,8 @@ struct SocialDomainTests {
         #expect(afterRemove.map(\.id) == ["e2", "e4"])
     }
 
-    // MARK: - 4. BlendCalculator
-
     @Test("BlendCalculator computes transparent compatibility scores grounded in real overlap")
     func blendCompatibilityScoring() {
-        // Fewer than 2 participants yields 0
         let single = BlendCalculator.computeCompatibility(for: [
             SocialTasteSummary(userId: "u1", topGenres: ["Indie": 10], topArtists: ["Radiohead": 10])
         ])
@@ -403,7 +359,7 @@ struct SocialDomainTests {
         )
         let tasteIdentical = SocialTasteSummary(
             userId: "u2",
-            topGenres: ["Indie Rock": 10, "Electronic": 5], // 10x lower volume, same proportions
+            topGenres: ["Indie Rock": 10, "Electronic": 5],
             topArtists: ["Radiohead": 10, "Bonobo": 6],
             moodWeights: ["chill": 0.7, "focused": 0.3],
             topTrackIds: ["t-shared", "t-b1"],
@@ -440,7 +396,6 @@ struct SocialDomainTests {
 
     @Test("BlendCalculator fairly interleaves listeners, prevents volume dominance, enforces artist diversity, and attaches explanations")
     func blendFairSelectionAndDiversity() {
-        // User A has 1000x higher raw play counts than User B
         let highVolumeUser = SocialTasteSummary(
             userId: "heavy",
             topGenres: ["Pop": 10_000],
@@ -453,7 +408,6 @@ struct SocialDomainTests {
         )
 
         var candidates: [SocialRecommendedTrack] = []
-        // 4 artists for heavy user, 3 tracks per artist (12 tracks)
         for a in 1...4 {
             for t in 1...3 {
                 candidates.append(
@@ -465,7 +419,6 @@ struct SocialDomainTests {
                 )
             }
         }
-        // 4 artists for light user, 3 tracks per artist (12 tracks)
         for b in 1...4 {
             for t in 1...3 {
                 candidates.append(
@@ -492,24 +445,19 @@ struct SocialDomainTests {
 
         #expect(selected.count == 10)
 
-        // Fair representation: neither listener should dominate (expect near 50/50 split)
         let heavyCount = selected.filter { $0.contributorUserIds.contains("heavy") }.count
         let lightCount = selected.filter { $0.contributorUserIds.contains("light") }.count
         #expect(heavyCount >= 4 && heavyCount <= 6)
         #expect(lightCount >= 4 && lightCount <= 6)
 
-        // Artist diversity cap respected (maxTracksPerArtist == 2)
         var perArtist: [String: Int] = [:]
         for item in selected {
             perArtist[item.track.artist, default: 0] += 1
         }
         #expect(perArtist.values.allSatisfy { $0 <= 2 })
 
-        // Every track carries a non-empty grounded explanation
         #expect(selected.allSatisfy { !($0.reason ?? "").isEmpty })
     }
-
-    // MARK: - 5. GroupDiscoveryRanker
 
     @Test("GroupDiscoveryRanker ranks by votes, skips, rejection, artist diversity, fairness, and generates recaps")
     func groupDiscoveryRankingAndRecap() {
@@ -549,7 +497,6 @@ struct SocialDomainTests {
             ),
             votes: ["u1": .like]
         )
-        // Artist diversity & fairness: Artist One repeat vs Artist Five from under-exposed u2
         let trackSameArtist = GroupDiscoveryTrack(
             id: "gd-same-artist",
             recommendation: SocialRecommendedTrack(
@@ -576,19 +523,14 @@ struct SocialDomainTests {
             participantIds: ["u1", "u2"]
         )
 
-        // Rejected track excluded
         #expect(!ranked.contains(where: { $0.id == "gd-reject" }))
-        // Highest voted track placed first
         #expect(ranked.first?.id == "gd-save")
-        // Second slot favors u2's distinct artist over back-to-back Artist One from already-exposed u1
         #expect(ranked[1].id == "gd-fair")
-        // Skipped and double-passed tracks sink to the bottom
         let passIndex = ranked.firstIndex(where: { $0.id == "gd-pass" })!
         let skipIndex = ranked.firstIndex(where: { $0.id == "gd-skip" })!
         #expect(passIndex > 1)
         #expect(skipIndex > 1)
 
-        // Recap generation
         let session = GroupDiscoverySession(
             id: "disc-1",
             title: "Sunday Crate Digging",
@@ -613,8 +555,6 @@ struct SocialDomainTests {
         #expect(recap.genresExplored.contains("Electronic"))
         #expect(recap.genresExplored.contains("Synthwave"))
     }
-
-    // MARK: - 6. SocialDeepLinkParser
 
     @Test("SocialDeepLinkParser round-trips Universal Links and custom scheme URLs for all destinations")
     func deepLinkRoundTripAllDestinations() throws {
@@ -648,14 +588,11 @@ struct SocialDomainTests {
             #expect(parser.parse(custom) == destination)
         }
 
-        // Foreign host and unknown route return nil
         let foreign = URL(string: "https://evil.example.com/social/u/dylan")!
         #expect(parser.parse(foreign) == nil)
         let unknown = URL(string: "opentune://social/nonexistent/123")!
         #expect(parser.parse(unknown) == nil)
     }
-
-    // MARK: - 7. PrivacyService & ModerationService Helpers
 
     @Test("PrivacyService evaluates visibility scopes, self access, and block overrides")
     func privacyVisibilityEvaluation() {
@@ -671,21 +608,17 @@ struct SocialDomainTests {
             )
         )
 
-        // Self always allowed (unless blocked flag is explicitly set)
         #expect(PrivacyService.canViewProfile(target: friendsOnlyProfile, viewerId: "owner1", isFriend: false))
         #expect(PrivacyService.canViewListeningActivity(target: friendsOnlyProfile, viewerId: "owner1", isFriend: false))
 
-        // Friend vs stranger
         #expect(PrivacyService.canViewProfile(target: friendsOnlyProfile, viewerId: "friend1", isFriend: true))
         #expect(!PrivacyService.canViewProfile(target: friendsOnlyProfile, viewerId: "stranger1", isFriend: false))
         #expect(!PrivacyService.canViewListeningActivity(target: friendsOnlyProfile, viewerId: "friend1", isFriend: true))
         #expect(PrivacyService.canViewPresence(target: friendsOnlyProfile, viewerId: "stranger1", isFriend: false))
 
-        // Block always denies access
         #expect(!PrivacyService.canViewProfile(target: friendsOnlyProfile, viewerId: "friend1", isFriend: true, isBlocked: true))
         #expect(!PrivacyService.canViewPresence(target: friendsOnlyProfile, viewerId: "stranger1", isFriend: false, isBlocked: true))
 
-        // Friend request policy
         #expect(PrivacyService.canSendFriendRequest(to: friendsOnlyProfile, from: "stranger1", isFriend: false))
         #expect(!PrivacyService.canSendFriendRequest(to: friendsOnlyProfile, from: "friend1", isFriend: true))
         #expect(!PrivacyService.canSendFriendRequest(to: friendsOnlyProfile, from: "owner1", isFriend: false))
@@ -753,8 +686,6 @@ struct SocialDomainTests {
         #expect(moderation.filterInvitations(invitations).map(\.id) == ["i1"])
     }
 
-    // MARK: - 8. Message Serialization & Idempotent Client Message ID Deduplication
-
     @Test("SocialMessage serializes rich attachments cleanly and outbox deduplicates by clientMessageId")
     func messageSerializationAndIdempotentOutbox() async throws {
         let track = SocialTrackRef(id: "vid99", title: "Midnight City", artist: "M83")
@@ -787,7 +718,6 @@ struct SocialDomainTests {
         #expect(decoded.reactions["🔥"] == ["u2"])
         #expect(decoded.deliveryState == .pending)
 
-        // Idempotent client message ID deduplication in SocialLocalStore outbox
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("OpenSocialKitOutboxTests-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
@@ -795,7 +725,6 @@ struct SocialDomainTests {
         let store = SocialLocalStore(baseDirectory: tempDir)
         try await store.enqueueOutboxMessage(original, for: "u1")
 
-        // Enqueue retry with the same clientMessageId ("client-msg-uuid-1") -> must replace, not duplicate
         var retried = original
         retried.deliveryState = .failed
         try await store.enqueueOutboxMessage(retried, for: "u1")
@@ -818,8 +747,6 @@ struct SocialDomainTests {
         #expect(remaining.map(\.id) == ["client-msg-uuid-2"])
     }
 
-    // MARK: - 9. QRCodeGenerator
-
     @Test("QRCodeGenerator produces a valid CGImage for social links")
     func qrCodeGeneration() throws {
         #if canImport(CoreImage) && canImport(CoreGraphics)
@@ -837,12 +764,9 @@ struct SocialDomainTests {
         #expect(image.height >= 200)
         #expect(image.width == image.height)
 
-        // Empty string returns nil safely
         #expect(QRCodeGenerator.generate(from: "") == nil)
         #endif
     }
-
-    // MARK: - 10. SocialEcosystem Initialization & Lifecycle Transitions
 
     @Test("SocialEcosystem wires all domain services and handles start, background, foreground, logout, and stop cleanly")
     @MainActor
@@ -864,18 +788,15 @@ struct SocialDomainTests {
             diagnostics: SocialDiagnostics()
         )
 
-        // Verify all wired services are accessible and SharePlay authority hook is connected
         #expect(ecosystem.lifecycleState == .idle)
         #expect(ecosystem.sharePlayService.onSharePlayAuthorityChanged != nil)
         #expect(ecosystem.deepLinkParser == SocialDeepLinkParser())
 
-        // Start in unconfigured mode (missing plist must never crash)
         await ecosystem.start(
             options: FirebaseBootstrapOptions(environment: .production, plistName: "NonExistent-GoogleService-Info")
         )
         #expect(ecosystem.lifecycleState == .running)
 
-        // Foreground listener registration cleared on background
         _ = await ecosystem.listenerRegistry.register(scope: "foreground:test") {}
         #expect(await ecosystem.listenerRegistry.activeCount() == 1)
 
@@ -886,7 +807,6 @@ struct SocialDomainTests {
         await ecosystem.handleForeground()
         #expect(ecosystem.lifecycleState == .running)
 
-        // SharePlay authority handoff yields SharedPlaylistService & PlaybackSyncEngine
         ecosystem.sharePlayService.onSharePlayAuthorityChanged?(true)
         try? await Task.sleep(nanoseconds: 50_000_000)
         let yieldedState = await ecosystem.sharedPlaylistService.currentState()
@@ -897,16 +817,13 @@ struct SocialDomainTests {
         let reclaimedState = await ecosystem.sharedPlaylistService.currentState()
         #expect(reclaimedState.playbackAuthority == .sharedPlaylist)
 
-        // Update bridges cleanly
         ecosystem.updateBridges(SocialHostBridges())
 
-        // Logout cleans up listeners and caches
         _ = await ecosystem.listenerRegistry.register(scope: "session:test") {}
         await ecosystem.handleLogout(clearLocalData: true)
         #expect(await ecosystem.listenerRegistry.activeCount() == 0)
         #expect(ecosystem.activeUserId == nil)
 
-        // Stop transitions to .stopped
         await ecosystem.stop()
         #expect(ecosystem.lifecycleState == .stopped)
     }

@@ -1,9 +1,6 @@
 import Foundation
 import AEFoundation
 
-// MARK: - Sanitizer
-
-/// Inspects and canonicalizes untrusted containers.
 public enum AEContainerSanitizer {
     public enum IssueKind: String, Codable, Sendable, Hashable {
         case badMagic
@@ -56,7 +53,6 @@ public enum AEContainerSanitizer {
         }
     }
 
-    /// Full structural and CRC audit without trusting any length field.
     public static func inspect(_ data: Data) -> Report {
         var issues: [Issue] = []
         guard data.count >= AESuperblockHeader.byteCount else {
@@ -88,7 +84,6 @@ public enum AEContainerSanitizer {
         var hasFooter = false
         while offset + AEChunkHeader.headerByteCount <= data.count {
             guard let chunk = try? AEContainerScanner.scanChunk(in: data, at: offset, verifyCRC: true) else {
-                // Distinguish a framing failure from a CRC failure by scanning the header alone.
                 let record = headerRecords[offset]
                 if record == nil {
                     issues.append(Issue(
@@ -184,8 +179,6 @@ public enum AEContainerSanitizer {
         )
     }
 
-    /// Rebuilds a canonical container from the decoded model, dropping unknown chunks and
-    /// recomputing all CRCs, digests and offsets. Throws if the source is not decodable.
     public static func sanitized(_ data: Data, includeMerkle: Bool = true) throws(AEError) -> Data {
         let reader: AEContainerReader
         do {
@@ -218,11 +211,6 @@ public enum AEContainerSanitizer {
         return try writer.encoded()
     }
 
-    /// Attempts Reed-Solomon recovery of a damaged container using its RSFE chunk.
-    ///
-    /// Returns the repaired bytes plus the byte ranges that had to be reconstructed. Recovery is
-    /// only possible when the RSFE chunk itself is intact and the number of damaged shards does not
-    /// exceed its parity count.
     public static func repair(_ data: Data) throws(AEError) -> (data: Data, repairedRanges: [Range<Int>]) {
         let records = AEContainerScanner.scanChunkHeaders(in: data)
         guard let rsfeRecord = records.first(where: { $0.fourCC == AEFourCC.rsfe }) else {
@@ -243,7 +231,6 @@ public enum AEContainerSanitizer {
         }
         let regionData = Data(data[(data.startIndex + rangeStart)..<(data.startIndex + rangeStart + rangeLength)])
 
-        // Locate chunk-level CRC failures and mark the shards that overlap them as erasures.
         var damaged: [Range<Int>] = []
         for record in records where record.offset >= rangeStart && record.offset < rangeStart + rangeLength {
             let payloadStart = record.offset + AEChunkHeader.headerByteCount
@@ -313,7 +300,6 @@ public enum AEContainerSanitizer {
             (repaired.startIndex + rangeStart)..<(repaired.startIndex + rangeStart + rangeLength),
             with: recovered
         )
-        // Verify the repaired container before returning it.
         _ = try AEContainerReader(data: repaired, verifyMerkle: false)
         return (repaired, damaged.map { ($0.lowerBound - rangeStart)..<($0.upperBound - rangeStart) })
     }

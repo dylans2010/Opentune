@@ -1,19 +1,11 @@
-//===--- WelcomeOutcomeTests.swift - GlassIntroKit --------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import Foundation
 import Testing
 @testable import GlassIntroKit
 
-/// What counts as having seen the welcome.
 @Suite @MainActor struct WelcomeOutcomeTests {
     private func intro(_ defaults: UserDefaults) -> GlassIntro {
         GlassIntro(
@@ -49,13 +41,10 @@ import Testing
         }
     }
 
-    /// The app is quit mid-welcome: nothing was recorded, so the next
-    /// process, with a fresh launch state, plays the whole intro again.
     @Test func aQuitMidWelcomePlaysItAllAtTheNextLaunch() throws {
         try withDefaults { defaults in
             let firstProcess = LaunchProcessState()
             #expect(firstProcess.claimSequence(isAnimationEnabled: intro(defaults).isWelcomePending) == .full)
-            // Quit here: neither recorded nor completed.
 
             let nextProcess = LaunchProcessState()
             let intro = intro(defaults)
@@ -64,8 +53,6 @@ import Testing
         }
     }
 
-    /// Once seen, a later launch plays only the short launch, or nothing
-    /// when that is turned off.
     @Test func aSeenWelcomeDoesNotReturn() throws {
         try withDefaults { defaults in
             intro(defaults).record(.skipped)

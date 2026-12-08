@@ -1,11 +1,6 @@
 import OpenTuneCore
 import SwiftUI
 
-/// Voice preview: custom text, the default script, or a scripted scenario.
-/// Playback goes through the single playback coordinator, so at most one
-/// preview ever plays at a time — Play is disabled while another preview is
-/// preparing, generating or speaking. The state shown is the coordinator's
-/// real state, never a simulated one.
 struct DJVoicePreviewView: View {
     @ObservedObject private var profileManager = DJVoiceProfileManager.shared
     @ObservedObject private var coordinator = DJVoicePlaybackCoordinator.shared
@@ -15,9 +10,6 @@ struct DJVoicePreviewView: View {
     @State private var scenario: PreviewScenario = .sessionIntro
     @State private var useScenario = false
 
-    /// Previewable scenarios. `DJVoiceScriptGenerator.Context` is not
-    /// `CaseIterable` (it has an associated-value case), so the picker runs
-    /// on this local enum and maps to a context when playing.
     private enum PreviewScenario: String, CaseIterable {
         case sessionIntro, songIntro, artistDiscovery, favoriteSong, lateNight, energeticTransition, relaxedTransition, sessionSummary
 

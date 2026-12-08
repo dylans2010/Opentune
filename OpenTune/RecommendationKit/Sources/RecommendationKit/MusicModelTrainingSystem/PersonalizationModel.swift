@@ -1,10 +1,6 @@
 import Foundation
 import RecommendationRankingCXX
 
-/// The trainable parameters of one user's ranking model. It starts from
-/// the documented objective defaults and is improved only by real
-/// feedback through the incremental trainer; it never contains
-/// hardcoded per-user recommendations.
 public struct PersonalizationModel: Hashable, Codable, Sendable {
     public var version: Int
     public var objective: RecommendationObjective
@@ -52,7 +48,6 @@ public struct PersonalizationModel: Hashable, Codable, Sendable {
             ?? RecommendationPipeline.pipelineVersion
     }
 
-    /// An untrained model using the documented objective defaults.
     public static func untrained(
         objective: RecommendationObjective,
         version: Int = 1,
@@ -63,9 +58,6 @@ public struct PersonalizationModel: Hashable, Codable, Sendable {
         weights.withUnsafeMutableBufferPointer { buffer in
             rk_default_weights(objective.nativeIdentifier, buffer.baseAddress, &bias)
         }
-        // `rk_default_weights` reports no status, so its output is
-        // validated instead: a malformed default set falls back to the
-        // documented zero weights rather than an undefined model.
         if weights.count != RecommendationFeatureVector.count
             || !weights.allSatisfy(\.isFinite) || !bias.isFinite {
             weights = [Double](repeating: 0, count: RecommendationFeatureVector.count)
@@ -88,10 +80,6 @@ public struct PersonalizationModel: Hashable, Codable, Sendable {
         return value.isFinite ? value : 0
     }
 
-    /// A trained model is only used once it has seen the same number of
-    /// real examples the trainer requires before training at all, so no
-    /// model is ever trained, version-bumped and persisted while being
-    /// silently ignored at ranking time.
     public func usable(
         minimumExamples: Int = MusicModelTrainingSystem.minimumTrainingExamples
     ) -> PersonalizationModel {

@@ -1,12 +1,6 @@
 import SwiftUI
 import AudioExperienceKit
 
-// MARK: - Response math
-
-/// Real biquad magnitude-response evaluation for the EQ curve.
-///
-/// Coefficients follow the RBJ audio cookbook forms and are evaluated at the requested frequency
-/// through the transfer function H(z), so the drawn curve is the filter's actual response.
 public enum AEEQCurveMath {
     public struct Coefficients: Sendable, Hashable {
         public var b0: Double
@@ -71,7 +65,6 @@ public enum AEEQCurveMath {
             let a0 = 1 + alpha
             return Coefficients(b0: (1 - alpha) / a0, b1: (-2 * cosW) / a0, b2: 1, a1: (-2 * cosW) / a0, a2: (1 - alpha) / a0)
         case .tiltShelf:
-            // A tilt is a mirrored pair of shelves; evaluate it as a low shelf at -gain/2.
             var copy = band
             copy.type = .lowShelf
             copy.gainDB = -band.gainDB / 2
@@ -79,7 +72,6 @@ public enum AEEQCurveMath {
         }
     }
 
-    /// Magnitude in dB at one frequency.
     public static func magnitudeDB(band: AEEQBand, at frequency: Double, sampleRate: Double) -> Double {
         guard let c = coefficients(for: band, sampleRate: sampleRate) else { return 0 }
         let w = 2 * Double.pi * frequency / sampleRate
@@ -93,7 +85,6 @@ public enum AEEQCurveMath {
         return 20 * log10(max(numeratorMagnitude / denominatorMagnitude, 1e-12))
     }
 
-    /// Combined response of all enabled bands.
     public static func responseDB(
         bands: [AEEQBand],
         frequencies: [Double],
@@ -116,12 +107,6 @@ public enum AEEQCurveMath {
     }
 }
 
-// MARK: - Editor
-
-/// Interactive multi-band EQ canvas with a real response curve.
-///
-/// The optional spectrum overlay is only drawn when the host supplies measured magnitudes; it is
-/// never synthesised to look live.
 public struct ParametricEQEditorView: View {
     @Binding private var bands: [AEEQBand]
     private let sampleRate: Double
@@ -198,7 +183,6 @@ public struct ParametricEQEditorView: View {
                 return CGPoint(x: x, y: y)
             }
 
-            // Grid at octave centres.
             for frequency in [20.0, 100, 1_000, 10_000, 20_000] {
                 var line = Path()
                 line.move(to: CGPoint(x: point(frequency: frequency, dB: 0).x, y: 0))

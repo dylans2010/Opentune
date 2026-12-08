@@ -3,8 +3,6 @@ import Foundation
 @preconcurrency import FirebaseDatabase
 @preconcurrency import FirebaseFirestore
 
-/// Manages user blocking (direct Firestore + RTDB cleanup + local cache), moderation reporting
-/// (direct Firestore write), and consistent block filtering across all social surfaces.
 @MainActor
 public final class ModerationService: ObservableObject {
     @Published public private(set) var blockedUsers: [BlockedUserRecord] = []
@@ -32,9 +30,6 @@ public final class ModerationService: ObservableObject {
         self.diagnostics = diagnostics
     }
 
-    // MARK: - Block Observation & Lookup
-
-    /// Loads cached blocked IDs and starts observing `users/{uid}/blocks`.
     public func observeBlockedUsers() async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: true)
         let firestore = try bootstrap.firestore()
@@ -75,27 +70,20 @@ public final class ModerationService: ObservableObject {
         await listenerRegistry.registerFirestoreListener(scope: Self.listenerScope, registration: registration)
     }
 
-    /// Stops observing the block list.
     public func stopObserving() async {
         await listenerRegistry.removeScope(Self.listenerScope)
     }
 
-    /// Returns true if `userId` is currently blocked by the active user.
     public func isBlocked(_ userId: String) -> Bool {
         blockedUserIds.contains(userId)
     }
 
-    /// Throws `SocialError.blocked(userId:)` if `userId` is blocked.
     public func assertNotBlocked(_ userId: String) throws {
         if blockedUserIds.contains(userId) {
             throw SocialError.blocked(userId: userId)
         }
     }
 
-    // MARK: - Block / Unblock
-
-    /// Blocks `targetUserId` via a Firestore batch, removes any friendship & RTDB allowedReaders,
-    /// purges their cached data, and updates the local block cache.
     public func blockUser(_ targetUserId: String, reason: String? = nil) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         guard targetUserId != user.uid else {
@@ -145,7 +133,6 @@ public final class ModerationService: ObservableObject {
         }
     }
 
-    /// Unblocks `targetUserId` via a Firestore batch and updates the local block cache.
     public func unblockUser(_ targetUserId: String) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let firestore = try bootstrap.firestore()
@@ -170,9 +157,6 @@ public final class ModerationService: ObservableObject {
         }
     }
 
-    // MARK: - Reporting
-
-    /// Submits an abuse/harassment/spam report directly to Firestore `reports/{reportId}`.
     @discardableResult
     public func submitReport(
         targetType: ModerationReport.TargetType,
@@ -222,8 +206,6 @@ public final class ModerationService: ObservableObject {
         }
     }
 
-    // MARK: - Cross-Surface Block Filtering Helpers
-
     public func filterProfiles(_ profiles: [SocialUserProfile]) -> [SocialUserProfile] {
         guard !blockedUserIds.isEmpty else { return profiles }
         return profiles.filter { !blockedUserIds.contains($0.id) }
@@ -256,8 +238,6 @@ public final class ModerationService: ObservableObject {
         guard !blockedUserIds.isEmpty else { return invitations }
         return invitations.filter { !blockedUserIds.contains($0.inviterUserId) }
     }
-
-    // MARK: - Private
 
     internal func applyBlockedRecords(_ records: [BlockedUserRecord]) {
         self.blockedUsers = records.sorted { $0.blockedAt > $1.blockedAt }

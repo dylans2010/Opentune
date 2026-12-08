@@ -1,14 +1,10 @@
 import Foundation
 import AEFoundation
 
-// MARK: - Assembler input
-
-/// Everything the signal-path inspector is allowed to state, supplied by the playback host.
 public struct AESignalPathInput: Sendable {
     public var source: AESourceProvenance?
     public var decoderName: String
     public var processingMode: AEProcessingMode
-    /// Active DSP stages in execution order. Bypassed stages are ignored.
     public var stages: [AESignalPathNode]
     public var sourceSampleRate: Double
     public var outputSampleRate: Double
@@ -18,7 +14,6 @@ public struct AESignalPathInput: Sendable {
     public var isSoftwareVolumeActive: Bool
     public var isRateMatched: Bool
     public var isExclusive: Bool
-    /// Extra truthful limitations reported by the host (e.g. an HLS transport).
     public var notes: [String]
 
     public init(
@@ -52,13 +47,6 @@ public struct AESignalPathInput: Sendable {
     }
 }
 
-// MARK: - Assembler
-
-/// Builds the honest, verifiable account of one playback session.
-///
-/// The classifying rules are intentionally conservative: `bitPerfectHardwarePath` requires Original
-/// Audio, no active processing, no software volume scaling, a rate-matched exclusive wired DAC and
-/// no application resampling. Anything less is reported as unprocessed output or an enhanced path.
 public struct RealTimeSignalPathAssembler: Sendable {
     public init() {}
 

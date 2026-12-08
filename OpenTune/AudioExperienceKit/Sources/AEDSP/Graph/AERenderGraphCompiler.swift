@@ -2,12 +2,6 @@ import AEFoundation
 import CAEDSP
 import Foundation
 
-// MARK: - Compiled graph
-
-/// An executable render graph with all memory allocated up front.
-///
-/// `process` performs no allocation, takes no locks and never touches the file system. It is the
-/// only entry point safe to call from a real-time thread.
 public final class CompiledRenderGraph: @unchecked Sendable {
     public let description: AERenderGraphDescription
     public let plan: AEPDCPlan
@@ -161,10 +155,6 @@ public final class CompiledRenderGraph: @unchecked Sendable {
         }
     }
 
-    // MARK: Processing
-
-    /// Toggles one node's bypass. Control thread only; republish a compiled graph when audio is
-    /// running so the render thread observes a consistent snapshot.
     public func setBypass(_ bypassed: Bool, nodeID: Int) {
         runtimes[nodeID]?.isBypassed = bypassed
     }
@@ -173,8 +163,6 @@ public final class CompiledRenderGraph: @unchecked Sendable {
         runtimes[nodeID]?.isBypassed ?? false
     }
 
-    /// Processes one quantum. Returns `false` when the block size is unsupported (a convolver is
-    /// present and `frames` is not `maximumBlockFrames`).
     @discardableResult
     public func process(
         input: UnsafePointer<UnsafePointer<Double>?>,
@@ -258,9 +246,6 @@ public final class CompiledRenderGraph: @unchecked Sendable {
     }
 }
 
-// MARK: - Compiler
-
-/// Public entry point for compiling a graph description.
 public enum AERenderGraphCompiler {
     public static func compile(_ description: AERenderGraphDescription) throws(AEError) -> CompiledRenderGraph {
         try CompiledRenderGraph(description: description)

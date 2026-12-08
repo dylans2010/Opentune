@@ -2,11 +2,6 @@ import Foundation
 import OpenTuneCore
 import SwiftUI
 
-/// App-side adapter for UserMusicChoicesEngine.
-///
-/// Gathers signals the app already owns (library document, Music Memory,
-/// recent searches, catalog candidates) and coordinates multi-stage
-/// recommendations, real catalog enrichment, and cursor-based pagination.
 @MainActor
 final class UserMusicChoicesCoordinator: ObservableObject {
     static let shared = UserMusicChoicesCoordinator()
@@ -30,8 +25,6 @@ final class UserMusicChoicesCoordinator: ObservableObject {
         UserDefaults.standard.object(forKey: "discovery.personalizationEnabled") as? Bool ?? true
     }
 
-    /// Loads the last snapshot (even a stale one) so the browse state is never
-    /// empty on launch, then refreshes from current signals.
     func activate(library: Library) {
         guard !activated else { return }
         activated = true
@@ -153,8 +146,6 @@ final class UserMusicChoicesCoordinator: ObservableObject {
         }
     }
 }
-
-// MARK: - Shared Recommendation Shelf Views
 
 struct UserMusicChoicesShelfView: View {
     @PlayerHandle private var player

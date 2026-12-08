@@ -2,9 +2,6 @@ import Foundation
 import OpenTunesCloudKit
 import OpenTuneCore
 
-/// Feeds the app's single listening-event source into the durable account
-/// pipeline. Events are persisted locally first and removed only after the
-/// backend accepts or de-duplicates them.
 @MainActor
 final class CloudListeningSync {
     private weak var services: CloudAccountServices?
@@ -33,7 +30,6 @@ final class CloudListeningSync {
         self.uploader = uploader
 
         task = Task { [weak self] in
-            // Flush anything captured before the account connected.
             try? await uploader.uploadPending()
 
             for await event in ListeningEventBus.shared.events() {

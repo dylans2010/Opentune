@@ -171,10 +171,9 @@ targets:
               public.mime-type: [application/xspf+xml]
         UISupportsDocumentBrowser: false
         LSSupportsOpeningDocumentsInPlace: false
-        # ProMotion: let Core Animation / SwiftUI render above 60 Hz on
-        # 120 Hz displays instead of clamping the minimum frame duration.
         CADisableMinimumFrameDurationOnPhone: true
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSPhotoLibraryAddUsageDescription: OpenTune saves the share cards you style after a screenshot to your photo library.
         UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationPortraitUpsideDown

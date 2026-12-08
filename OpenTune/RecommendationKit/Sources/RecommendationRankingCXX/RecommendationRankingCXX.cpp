@@ -19,29 +19,25 @@ bool all_finite(const double *values, size_t count) {
     return true;
 }
 
-// The base weight profile: taste first (artist > genre), a real liked
-// boost, a skip penalty that can outweigh any single affinity term, and
-// affinity-independent signals (recency, play, context) as small
-// contributors. See rk_default_weights for per-objective adjustments.
 const double kGenericWeights[FeatureCount] = {
-    /* artist       */ 0.50,
-    /* genre        */ 0.25,
-    /* album        */ 0.18,
-    /* track        */ 0.40,
-    /* recency      */ 0.10,
-    /* play         */ 0.12,
-    /* skip         */ -0.45,
-    /* liked        */ 0.30,
-    /* downloaded   */ 0.06,
-    /* duration     */ 0.05,
-    /* seedArtist   */ 0.20,
-    /* seedGenre    */ 0.08,
-    /* context      */ 0.18,
-    /* temporal     */ 0.14,
-    /* similarity   */ 0.30,
-    /* sequence     */ 0.22,
-    /* negative     */ -0.60,
-    /* novelty      */ 0.08,
+    0.50,
+    0.25,
+    0.18,
+    0.40,
+    0.10,
+    0.12,
+    -0.45,
+    0.30,
+    0.06,
+    0.05,
+    0.20,
+    0.08,
+    0.18,
+    0.14,
+    0.30,
+    0.22,
+    -0.60,
+    0.08,
 };
 
 double base_score(const double *features, const double *weights, double bias) {
@@ -55,14 +51,12 @@ struct ScoredRow {
     size_t row;
 };
 
-// Descending score, ascending input index; the single tie-break rule
-// shared by every ranking path.
 bool ranks_before(const ScoredRow &left, const ScoredRow &right) {
     if (left.score != right.score) return left.score > right.score;
     return left.row < right.row;
 }
 
-} // namespace
+}
 
 void rk_default_weights(int32_t objective, double *weights_out, double *bias_out) {
     if (weights_out == nullptr) return;
@@ -71,44 +65,44 @@ void rk_default_weights(int32_t objective, double *weights_out, double *bias_out
 
     switch (objective) {
     case RK_OBJECTIVE_DISCOVERY:
-        weights_out[0] = 0.35;   // artist
-        weights_out[3] = 0.30;   // track
-        weights_out[17] = 0.40;  // novelty
-        weights_out[16] = -0.55; // negative evidence
+        weights_out[0] = 0.35;
+        weights_out[3] = 0.30;
+        weights_out[17] = 0.40;
+        weights_out[16] = -0.55;
         break;
     case RK_OBJECTIVE_REDISCOVERY:
-        weights_out[4] = -0.20;  // recency: older listens win
-        weights_out[5] = 0.30;   // play history
-        weights_out[3] = 0.50;   // track affinity
-        weights_out[7] = 0.35;   // previously liked
+        weights_out[4] = -0.20;
+        weights_out[5] = 0.30;
+        weights_out[3] = 0.50;
+        weights_out[7] = 0.35;
         break;
     case RK_OBJECTIVE_QUICK_PICKS:
-        weights_out[4] = 0.32;   // recency dominates
+        weights_out[4] = 0.32;
         weights_out[3] = 0.45;
         weights_out[17] = 0.0;
         break;
     case RK_OBJECTIVE_DJ:
-        weights_out[15] = 0.42;  // sequence
-        weights_out[14] = 0.34;  // similarity
-        weights_out[12] = 0.20;  // context
+        weights_out[15] = 0.42;
+        weights_out[14] = 0.34;
+        weights_out[12] = 0.20;
         break;
     case RK_OBJECTIVE_SHUFFLE:
         weights_out[14] = 0.32;
         weights_out[0] = 0.45;
         break;
     case RK_OBJECTIVE_SIMILAR:
-        weights_out[10] = 0.42;  // seed artist
-        weights_out[11] = 0.22;  // seed genre
-        weights_out[14] = 0.55;  // similarity
+        weights_out[10] = 0.42;
+        weights_out[11] = 0.22;
+        weights_out[14] = 0.55;
         weights_out[15] = 0.18;
         break;
     case RK_OBJECTIVE_OFFLINE:
-        weights_out[8] = 0.90;   // availability first
+        weights_out[8] = 0.90;
         weights_out[14] = 0.20;
         break;
     case RK_OBJECTIVE_MOOD:
-        weights_out[12] = 0.48;  // context
-        weights_out[13] = 0.20;  // temporal
+        weights_out[12] = 0.48;
+        weights_out[13] = 0.20;
         weights_out[17] = 0.20;
         break;
     case RK_OBJECTIVE_SEARCH:
@@ -168,8 +162,6 @@ RKRankStatus rk_rank_candidates(
     }
 
     if (diversity_weight <= 0.0 || artist_keys == nullptr) {
-        // No diversity term depends on the result order, so one sort is
-        // enough — no per-position re-scan.
         std::sort(ranked.begin(), ranked.end(), ranks_before);
         for (size_t position = 0; position < count; ++position) {
             ranked_out[position] = (int32_t)ranked[position].row;
@@ -177,10 +169,6 @@ RKRankStatus rk_rank_candidates(
         return RK_RANK_OK;
     }
 
-    // Diversity penalty grows with the number of already ranked artists
-    // (and the immediately previous one), so the pass is sequential.
-    // Artist counts live in a hash map: O(1) lookup per candidate
-    // instead of a linear scan over every distinct artist seen so far.
     std::unordered_map<uint64_t, size_t> artist_repeat;
     artist_repeat.reserve(count);
     bool has_previous_artist = false;
@@ -250,15 +238,10 @@ double rk_train_step(
         if (!std::isfinite(updated[i])) return invalid;
     }
 
-    // The bias is shared by both sides of the pair, so it cancels out of
-    // the margin: pairwise training has no bias gradient. Only the L2
-    // shrink applies, otherwise the bias ratchets against its clamp.
     double current_bias = bias != nullptr ? *bias : 0.0;
     double updated_bias = current_bias * (1.0 - learning_rate * l2);
     if (!std::isfinite(updated_bias)) updated_bias = current_bias;
 
-    // Commit only after every value is known to be finite, so a failed
-    // step leaves the caller's weights and bias untouched.
     std::memcpy(weights, updated, sizeof(updated));
     if (bias != nullptr) *bias = updated_bias;
     return -std::log(std::max(probability, 1e-12));
@@ -300,8 +283,6 @@ int32_t rk_topk_cosine(
             dot += query[d] * vector[d];
             norm_squared += vector[d] * vector[d];
         }
-        // A true cosine: a zero-norm vector (or query) has no defined
-        // direction, so it scores 0 rather than its raw dot product.
         double similarity = 0.0;
         if (query_norm > 0.0 && norm_squared > 0.0) {
             double value = dot / (query_norm * std::sqrt(norm_squared));
@@ -309,9 +290,6 @@ int32_t rk_topk_cosine(
         }
         const ScoredRow candidate{similarity, row};
         if (best.size() < limit) {
-            // Linear insertion into the k-best list: k is a small limit,
-            // so this is O(k) per row and never a re-sort of the whole
-            // list.
             auto position = std::lower_bound(best.begin(), best.end(), candidate, ranks_before);
             best.insert(position, candidate);
         } else if (ranks_before(candidate, best.back())) {
@@ -346,8 +324,6 @@ RKRankStatus rk_kmeans(
         return RK_RANK_ERR_TOO_LARGE;
     }
     if (!all_finite(points, count * dims)) return RK_RANK_ERR_INVALID;
-    // A caller-supplied iteration count is bounded here; an unbounded
-    // `size_t` would otherwise mean an unbounded loop.
     if (iterations > RK_RANK_MAX_ITERATIONS) iterations = RK_RANK_MAX_ITERATIONS;
 
     auto distance = [&](size_t row, const double *centroid) {
@@ -362,7 +338,6 @@ RKRankStatus rk_kmeans(
     std::vector<double> centroids(k * dims, 0.0);
     std::copy_n(points, dims, centroids.begin());
 
-    // Farthest-first seeding: deterministic, no randomness.
     std::vector<double> nearest(count, std::numeric_limits<double>::infinity());
     for (size_t seed = 1; seed < k; ++seed) {
         size_t farthest = 0;

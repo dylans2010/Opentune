@@ -1,17 +1,11 @@
 import Foundation
 
-/// Multi-band spectral-flux onset strength function.
 public struct AEOnsetEnvelope: Sendable {
     public let values: [Double]
     public let lowBand: [Double]
     public let midBand: [Double]
     public let highBand: [Double]
     public let frameRate: Double
-    /// How late the *acoustic* onset is relative to the frame that first detects it.
-    ///
-    /// Spectral flux rises as a transient enters the analysis window, so a frame-aligned STFT
-    /// reports an onset roughly half a window early. Consumers that need wall-clock times (the
-    /// beat grid, cue points) add this offset; feature extraction does not need it.
     public let timeOffsetSeconds: Double
 
     public init(
@@ -82,7 +76,6 @@ public struct OnsetDetector: Sendable {
             total[frame] = sum
         }
 
-        // Remove the local mean so sustained material does not dominate the tempo estimate.
         let window = max(3, Int(0.4 * spectrogram.frameRate))
         var centered = [Double](repeating: 0, count: frames)
         var prefix = [Double](repeating: 0, count: frames + 1)
@@ -100,8 +93,6 @@ public struct OnsetDetector: Sendable {
             guard maximum > 0 else { return values }
             return values.map { $0 / maximum }
         }
-        // fftSize / 2 in seconds: the window used to detect a transient starts that far before the
-        // transient's true position, so onset frames lead the audible event by this much.
         let timeOffset = Double(spectrogram.binCount - 1) / spectrogram.sampleRate
         return AEOnsetEnvelope(
             values: centered,

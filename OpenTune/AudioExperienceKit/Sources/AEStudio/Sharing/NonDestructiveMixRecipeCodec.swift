@@ -1,8 +1,6 @@
 import Foundation
 import AEFoundation
 
-// MARK: - Recipe
-
 /// A copyright-safe mix recipe: content identity plus mixer settings, never audio.
 public struct AEMixRecipe: Codable, Sendable, Hashable {
     public static let currentSchemaVersion = 1
@@ -43,12 +41,6 @@ public struct AEMixRecipe: Codable, Sendable, Hashable {
     public var isSupported: Bool { schemaVersion <= Self.currentSchemaVersion }
 }
 
-// MARK: - Codec
-
-/// JSON recipe codec for OpenShare and device sync.
-///
-/// Importing requires a matching content fingerprint, so a recipe can never be applied to a
-/// different recording than the one it was authored against.
 public enum AEMixRecipeCodec {
 
     public static func encode(_ recipe: AEMixRecipe) throws(AEError) -> Data {

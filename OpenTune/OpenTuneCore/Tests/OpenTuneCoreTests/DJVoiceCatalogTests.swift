@@ -2,24 +2,7 @@ import Foundation
 import Testing
 @testable import OpenTuneCore
 
-// DJVoice catalog tests (slice E, 2026-12-03; reconciled to the landed
-// DJVoiceCatalog.swift the same day).
-//
-// Dylan's decision (2026-12-03): the FULL multilingual catalog ships from day
-// one, not English-first. Every one of the 54 v1.0 voices is synthesizable.
-// There is deliberately no English-only carve-out anywhere in this file.
-//
-// The landed API uses full BCP 47 tags with region ("es-ES", "pt-BR",
-// "zh-CN", …) and the Mandarin list carries "zm_yunyang", not "zm_yunjie".
-// Language/accent/gender all derive from the voice-id prefix: first letter
-// = language family (a = American English, b = British English, e = Spanish,
-// f = French, h = Hindi, i = Italian, j = Japanese, p = Brazilian
-// Portuguese, z = Mandarin Chinese); second letter = gender (f/m); English
-// voices also carry an accent (a = .us, b = .uk), non-English voices nil.
-
-/// (voice id, BCP-47 language, gender) for every Kokoro-82M v1.0 voice.
 private let djVoiceAll54: [(id: String, language: String, gender: DJVoiceGender)] = [
-    // en-US (20)
     ("af_alloy", "en-US", .female), ("af_aoede", "en-US", .female), ("af_bella", "en-US", .female),
     ("af_heart", "en-US", .female), ("af_jessica", "en-US", .female), ("af_kore", "en-US", .female),
     ("af_nicole", "en-US", .female), ("af_nova", "en-US", .female), ("af_river", "en-US", .female),
@@ -27,26 +10,18 @@ private let djVoiceAll54: [(id: String, language: String, gender: DJVoiceGender)
     ("am_adam", "en-US", .male), ("am_echo", "en-US", .male), ("am_eric", "en-US", .male),
     ("am_fenrir", "en-US", .male), ("am_liam", "en-US", .male), ("am_michael", "en-US", .male),
     ("am_onyx", "en-US", .male), ("am_puck", "en-US", .male), ("am_santa", "en-US", .male),
-    // en-GB (8)
     ("bf_alice", "en-GB", .female), ("bf_emma", "en-GB", .female),
     ("bf_isabella", "en-GB", .female), ("bf_lily", "en-GB", .female),
     ("bm_daniel", "en-GB", .male), ("bm_fable", "en-GB", .male),
     ("bm_george", "en-GB", .male), ("bm_lewis", "en-GB", .male),
-    // Spanish (3)
     ("ef_dora", "es-ES", .female), ("em_alex", "es-ES", .male), ("em_santa", "es-ES", .male),
-    // French (1)
     ("ff_siwis", "fr-FR", .female),
-    // Hindi (4)
     ("hf_alpha", "hi-IN", .female), ("hf_beta", "hi-IN", .female),
     ("hm_omega", "hi-IN", .male), ("hm_psi", "hi-IN", .male),
-    // Italian (2)
     ("if_sara", "it-IT", .female), ("im_nicola", "it-IT", .male),
-    // Japanese (5)
     ("jf_alpha", "ja-JP", .female), ("jf_gongitsune", "ja-JP", .female),
     ("jf_nezumi", "ja-JP", .female), ("jf_tebukuro", "ja-JP", .female), ("jm_kumo", "ja-JP", .male),
-    // Brazilian Portuguese (3)
     ("pf_dora", "pt-BR", .female), ("pm_alex", "pt-BR", .male), ("pm_santa", "pt-BR", .male),
-    // Mandarin Chinese (8)
     ("zf_xiaobei", "zh-CN", .female), ("zf_xiaoni", "zh-CN", .female),
     ("zf_xiaoxiao", "zh-CN", .female), ("zf_xiaoyi", "zh-CN", .female),
     ("zm_yunjian", "zh-CN", .male), ("zm_yunxi", "zh-CN", .male),
@@ -78,8 +53,6 @@ private let djVoiceAll54: [(id: String, language: String, gender: DJVoiceGender)
 }
 
 @Test func djVoiceEveryVoiceIsSynthesizableInV1() throws {
-    // Full multilingual catalog from day one (Dylan, 2026-12-03): no language
-    // is gated behind a later release, so every entry must be synthesizable.
     #expect(DJVoiceCatalog.all.allSatisfy { $0.isSynthesizableInV1 })
     for expected in djVoiceAll54 {
         #expect(DJVoiceCatalog.entry(for: expected.id)?.isSynthesizableInV1 == true)
@@ -155,8 +128,6 @@ private let djVoiceAll54: [(id: String, language: String, gender: DJVoiceGender)
 }
 
 @Test func djVoiceCatalogAvailabilityReflectsModelDownloadState() throws {
-    // The model is an optional on-demand download, so catalog entries start
-    // out requiring it; availability is install state, never language.
     for entry in DJVoiceCatalog.all {
         #expect(entry.availability == .requiresModelDownload)
         #expect(entry.resolvedAvailability(modelDownloaded: false) == .requiresModelDownload)
@@ -165,9 +136,6 @@ private let djVoiceAll54: [(id: String, language: String, gender: DJVoiceGender)
 }
 
 @Test func djVoiceCatalogDisplayNamesNeverNameTheModel() throws {
-    // Dylan's decision (2026-12-03): no user-facing string may contain the
-    // model name. Catalog display names are UI strings, so none may contain
-    // "Kokoro" (or any other model name) in any casing.
     for entry in DJVoiceCatalog.all {
         #expect(!entry.displayName.isEmpty, "Voice \(entry.id) needs a display name")
         #expect(!entry.displayName.localizedCaseInsensitiveContains("kokoro"), "Display name for \(entry.id) must not name the model")

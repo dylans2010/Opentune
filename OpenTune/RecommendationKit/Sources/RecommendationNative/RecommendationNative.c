@@ -9,9 +9,6 @@
 #define RK_MAX_WINDOWS 16
 #define RK_HANN_SCALE (RK_WINDOW - 1)
 
-// Tempo analysis: the onset envelope is built with at most this many
-// frames, so the hop follows the buffer length and the 0.3 ... 1.5 s lag
-// range stays fully representable at every sample rate.
 #define RK_TEMPO_MAX_ONSETS 1024
 #define RK_TEMPO_MIN_ONSETS 8
 #define RK_TEMPO_MAX_ANALYSIS_SECONDS 30.0
@@ -50,8 +47,6 @@ int32_t rk_l2_normalize(double *values, size_t count) {
     for (size_t i = 0; i < count; i++) {
         if (!rk_finite(values[i])) return RK_ERR_INVALID;
         sum += values[i] * values[i];
-        // The squared magnitude overflows long before any single input
-        // does; refuse instead of scaling by an infinite norm.
         if (!rk_finite(sum)) return RK_ERR_INVALID;
     }
     if (sum <= 0.0) return RK_OK;
@@ -62,18 +57,12 @@ int32_t rk_l2_normalize(double *values, size_t count) {
 }
 
 
-// Hann window for one RK_WINDOW frame, filled once per analysis call so
-// the window is not recomputed for every DFT bin.
 static void rk_hann_window(double *hann) {
     for (int n = 0; n < RK_WINDOW; n++) {
         hann[n] = 0.5 - 0.5 * cos(RK_TWO_PI * (double)n / (double)RK_HANN_SCALE);
     }
 }
 
-// Hann-windowed DFT magnitude for RK_BINS bins of one RK_WINDOW frame.
-// The window is supplied by the caller and each bin's twiddle factor is
-// advanced by a rotation instead of two fresh trig calls per sample, with
-// periodic renormalisation against accumulated rounding error.
 static void rk_spectrum(const float *frame, const double *hann, double *magnitude) {
     for (int k = 0; k < RK_BINS; k++) {
         double real = 0.0;
@@ -130,9 +119,6 @@ RKStatus rk_analyse_audio(const float *samples, size_t frame_count, double sampl
 
     size_t available_windows = frame_count / RK_WINDOW;
     if (available_windows == 0) {
-        // Too short for a spectrum: report the time-domain features that
-        // were measured, and say the analysis is incomplete instead of
-        // claiming a full result.
         return RK_ERR_INSUFFICIENT;
     }
     size_t windows = available_windows < RK_MAX_WINDOWS ? available_windows : RK_MAX_WINDOWS;
@@ -169,8 +155,6 @@ RKStatus rk_analyse_audio(const float *samples, size_t frame_count, double sampl
                 break;
             }
         }
-        // Flux is measured on normalised magnitudes, so it stays in
-        // 0 ... 1 no matter how loud the track is.
         if (w > 0) {
             for (int k = 0; k < RK_BINS; k++) {
                 double current = frame_total > 0.0 ? magnitude[k] / frame_total : 0.0;
@@ -254,8 +238,6 @@ RKStatus rk_estimate_tempo(const float *samples, size_t frame_count, double samp
     double seconds = (double)best_lag * hop_seconds;
     if (!(seconds > 0.0) || !rk_finite(seconds)) return RK_ERR_NO_ESTIMATE;
     double bpm = 60.0 / seconds;
-    // Fold the octave-ambiguous estimate into the 50 ... 200 BPM range
-    // that music uses.
     while (bpm > 200.0) bpm /= 2.0;
     while (bpm < 50.0) bpm *= 2.0;
     if (!rk_finite(bpm) || bpm < 50.0 || bpm > 200.0) return RK_ERR_NO_ESTIMATE;

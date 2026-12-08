@@ -33,9 +33,6 @@ struct PersonalChartsView: View {
         .navigationBarTitleDisplayMode(.large)
     }
 
-    /// Axis labels reserve layout space from their full text, so a long song or
-    /// album name squeezes the bars to nothing. The full name stays visible in
-    /// the ranked list below the chart.
     private func chartName(_ name: String) -> String {
         name.count > 30 ? String(name.prefix(30)).trimmingCharacters(in: .whitespaces) + "…" : name
     }

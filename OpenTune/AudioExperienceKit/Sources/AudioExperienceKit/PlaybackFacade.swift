@@ -5,10 +5,6 @@ import AEHardware
 import AEPlayback
 
 public extension AudioExperience {
-
-    /// Decodes a local file and starts playback through the single unified host.
-    ///
-    /// Playback starts as soon as the first buffer is decoded; analysis never blocks it.
     func playFile(
         at url: URL,
         track: AETrackDescriptor,
@@ -35,7 +31,6 @@ public extension AudioExperience {
         )
     }
 
-    /// Loads a buffer the host already produced (for example from a stream).
     func play(_ audio: AELoadedAudio, mode: AEProcessingMode? = nil) async throws(AEError) {
         if let mode { try await playback.setProcessingMode(mode) }
         try await playback.loadAndPlay(audio)
@@ -52,7 +47,6 @@ public extension AudioExperience {
         try await playback.seek(toFrame: Int64((max(0, seconds) * rate).rounded()))
     }
 
-    /// The live signal path, using the current hardware route when available.
     func signalPath() async -> AESignalPathReport {
         await playback.signalPath(route: await hardware.currentRoute())
     }
@@ -60,12 +54,10 @@ public extension AudioExperience {
     var signalPathStream: AsyncStream<AESignalPathReport> { playback.signalPathStream }
     var telemetryStream: AsyncStream<AERealtimeTelemetry> { playback.telemetryStream }
 
-    /// Verifies the Original Audio guarantee on the loaded buffer: decoded PCM must equal output PCM.
     func verifyOriginalAudio() async throws(AEError) -> AEOriginalAudioRenderResult {
         try await playback.host.verifyOriginalAudioNull()
     }
 
-    /// Applies an EBU R128 / BS.1770 loudness-matched gain without compressing dynamics.
     func applyLoudnessMatch(trackLUFS: Double, truePeakDBTP: Double) async throws(AEError) {
         var dsp = configuration.dspConfiguration
         dsp.loudnessMode = .track

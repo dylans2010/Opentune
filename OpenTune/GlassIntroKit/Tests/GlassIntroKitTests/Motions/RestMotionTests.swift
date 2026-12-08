@@ -1,13 +1,6 @@
-//===--- RestMotionTests.swift - GlassIntroKit ------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 import Testing
@@ -56,7 +49,6 @@ import Testing
             Issue.record("expected the last page to start from nothing")
             return
         }
-        // Halfway, the mark is still where it was, not gathered to the seed.
         let rest = mark.frame(at: 100, interaction: IntroInteraction())
         let halfway = player.frame(at: 10 + WelcomePlayer.dissolveDuration / 2, interaction: IntroInteraction())
         let restBounds = rest.glass.map(\.path.boundingRect).reduce(CGRect.null) { $0.union($1) }

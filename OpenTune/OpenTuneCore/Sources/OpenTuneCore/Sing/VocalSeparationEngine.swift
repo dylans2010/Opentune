@@ -82,9 +82,6 @@ public final class VocalSeparationEngine: @unchecked Sendable {
             throw SingError.modelNotConfigured(model.conversionStatus ?? "This model has no verified download yet.")
         }
         let key = Self.preparationKey(videoId: videoId, modelID: model.id)
-        // If proactive preparation is already running for this exact track and
-        // model, join it instead of cancelling and starting the whole DSP pass
-        // again. The cached result appears as soon as that pass commits.
         if let existing = lock.withLock({ backgroundPrepKey == key ? backgroundPrepTask : nil }) {
             await existing.value
             if let cached = await stemCache.stems(for: videoId, sourceURL: sourceURL, modelID: model.id) {
@@ -115,8 +112,6 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         #endif
     }
 
-    /// Proactively compiles and loads the preferred Sing model if it is already
-    /// downloaded, without interrupting active playback.
     public func prepareModelIfReady() async {
         #if canImport(CoreML) && canImport(AVFoundation)
         guard let model = modelManager.preferredReadyModel(), model.downloadable else { return }
@@ -128,8 +123,6 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         #endif
     }
 
-    /// Proactively separates stems for an eligible local track in the background
-    /// via `BackgroundWorkCoordinator` so Sing activates immediately when requested.
     public func prepareTrackInBackground(
         sourceURL: URL,
         videoId: String,
@@ -180,13 +173,6 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         sourceURL: URL, videoId: String, model: SingModelDescriptor,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> SingSeparatedStems {
-        // The DSP accepts exactly the FFT sizes SingFFT supports
-        // (power-of-two via radix-2, any other size up to
-        // SingFFT.maxSupportedSize via Bluestein) and the bin counts the
-        // model contract allows (dim_f <= fftSize / 2 + 1; UVR drops the
-        // Nyquist bin, so dim_f = fftSize / 2 there). Anything else is a
-        // catalog error and must fail here, loudly, before a single frame
-        // is decoded — never silently emit empty spectrograms or silence.
         guard SingFFT.isSupportedSize(model.fftSize),
               model.hopSize > 0, model.segmentSamples >= 2,
               model.framesPerSegment > 0, model.sampleRate > 0,
@@ -197,13 +183,6 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         let file = try openAudioFile(sourceURL)
         let totalFrames = estimatedFrames44k(file)
         let sourceSampleRate = file.processingFormat.sampleRate
-        // The reference pipeline normalizes the mix before the STFT (the
-        // exported model's fp16 I/O is only safe, and the model only sees
-        // its training distribution, for a normalized input). Normalize by
-        // the whole-track peak so every segment shares one gain — a
-        // per-segment gain would pump at the crossfades — and multiply it
-        // back exactly after the iSTFT, so the stems come out at the
-        // original level. A silent track normalizes by 1.
         let peak = try peakAmplitude(of: sourceURL, sampleRate: model.sampleRate)
         let gain: Float = peak > 0 ? peak : 1
         let segmentSamples = model.segmentSamples
@@ -305,11 +284,6 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         try vocalsWriter.finalize()
         try instrumentalWriter.finalize()
         progress(1)
-        // The stems must come back at the source's sample rate: the player
-        // only activates stems whose rate matches the original file, so a
-        // 48 kHz song separated at the model's 44.1 kHz would otherwise
-        // never play. Resample the finished stems back; at 44.1 kHz this
-        // is a no-op.
         let finalVocalsURL: URL
         let finalInstrumentalURL: URL
         if sourceSampleRate != model.sampleRate {
@@ -342,9 +316,6 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         return Int64(Double(file.length) / rate * 44_100)
     }
 
-    /// Whole-track peak amplitude at the model's sample rate, streaming so
-    /// memory stays bounded. One extra decode pass; decode is orders of
-    /// magnitude cheaper than inference.
     private func peakAmplitude(of url: URL, sampleRate: Double) throws -> Float {
         let reader = try SingAudioReader(url: url, targetSampleRate: sampleRate, chunkFrames: 65_536)
         var peak: Float = 0
@@ -362,7 +333,6 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         return peak
     }
 
-    /// Resamples a finished stem WAV to another sample rate, streaming.
     private func resampleWAV(from sourceURL: URL, to targetURL: URL, sampleRate: Double) throws {
         let reader = try SingAudioReader(url: sourceURL, targetSampleRate: sampleRate, chunkFrames: 65_536)
         let writer = try SingWAVWriter(url: targetURL, sampleRate: sampleRate, channels: 2)
@@ -379,16 +349,6 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         try writer.finalize()
     }
 
-    /// Decodes an audio file to stereo float32 PCM at a target sample rate,
-    /// streaming in chunks. AVAudioFile does not sample-rate-convert — it
-    /// reads in the file's own processing format — so anything that is not
-    /// already the target format goes through an AVAudioConverter, which
-    /// also upmixes mono to stereo and downmixes anything wider. The fast
-    /// path keeps the previous direct read when the source already matches
-    /// the target, so the common 44.1 kHz stereo download costs nothing
-    /// extra. Previously a 48 kHz or mono file was read into a 44.1 kHz
-    /// stereo buffer and silently misinterpreted (or the read loop broke
-    /// out on a missing second channel and produced empty stems).
     private final class SingAudioReader {
         private let file: AVAudioFile
         private let converter: AVAudioConverter?
@@ -426,8 +386,6 @@ public final class VocalSeparationEngine: @unchecked Sendable {
                     throw SingError.undecodableFile("Could not create the sample-rate converter.")
                 }
                 self.converter = converter
-                // Upsampling can emit more frames than it consumes; size
-                // the output buffer for the rate ratio plus filter delay.
                 let ratio = max(1, (targetSampleRate / sourceFormat.sampleRate).rounded(.up))
                 let outCapacity = AVAudioFrameCount(Double(chunkFrames) * ratio) + 1024
                 guard let input = AVAudioPCMBuffer(pcmFormat: sourceFormat, frameCapacity: chunkFrames),
@@ -439,11 +397,6 @@ public final class VocalSeparationEngine: @unchecked Sendable {
             }
         }
 
-        /// Next chunk of decoded audio, or nil at end of file. A converted
-        /// chunk may hold fewer frames than requested; the converter keeps
-        /// its resampling state across calls, and the tail it still holds
-        /// at EOF is at most its filter delay (tens of samples) — negligible
-        /// against the zero-padded final segment.
         func read() throws -> (left: [Float], right: [Float])? {
             while true {
                 if !reachedEOF {
@@ -455,8 +408,6 @@ public final class VocalSeparationEngine: @unchecked Sendable {
                             do {
                                 try file.read(into: inputBuffer, frameCount: framesToRead)
                             } catch let error as NSError where error.domain == NSOSStatusErrorDomain && error.code == -39 {
-                                // ExtAudioFileRead can return eofErr (-39) at true EOF
-                                // when a container's estimated length exceeds decoded frames.
                                 if inputBuffer.frameLength == 0 {
                                     reachedEOF = true
                                 }
@@ -583,10 +534,6 @@ public final class VocalSeparationEngine: @unchecked Sendable {
     }
 
     private func packInput(left: SingSpectrogram, right: SingSpectrogram, bins: Int, frames: Int, dataType: SingMultiArrayDataType) throws -> MLMultiArray {
-        // The tensor layout is the publisher's contract: [1, 4, dim_f,
-        // dim_t], planes [L_re, L_im, R_re, R_im]. Use the array's actual
-        // strides rather than assuming packed row-major layout, because
-        // Core ML / ANE allocations may pad inner dimensions.
         let input = try MLMultiArray(shape: [1, 4, bins, frames] as [NSNumber], dataType: dataType == .float16 ? .float16 : .float32)
         let strides = input.strides.map(\.intValue)
         guard strides.count == 4, strides.allSatisfy({ $0 >= 0 }) else {
@@ -641,9 +588,6 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         mixLeft: SingSpectrogram, mixRight: SingSpectrogram, bins: Int, frames: Int
     ) throws -> (SingSpectrogram, SingSpectrogram, SingSpectrogram, SingSpectrogram) {
         let shape = output.shape.map { $0.intValue }
-        // The output is read in the catalog's dtype. A mismatch (e.g. the
-        // artifact actually returns float32 where the catalog says fp16)
-        // would silently reinterpret the bytes, so check first, loudly.
         let expectedDataType: MLMultiArrayDataType = model.ioDataType == .float16 ? .float16 : .float32
         guard output.dataType == expectedDataType else {
             throw SingError.unexpectedModelOutput(

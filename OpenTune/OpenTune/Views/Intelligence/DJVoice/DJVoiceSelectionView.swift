@@ -1,11 +1,6 @@
 import OpenTuneCore
 import SwiftUI
 
-/// Full voice catalog: every voice, every language, no English-only default.
-/// Language and accent filters are derived from the catalog itself so the
-/// list stays complete as voices are added. Selecting a voice records its use
-/// and makes it the active profile's voice; the per-row preview plays the
-/// default script in that voice, so previewing selects the voice first.
 struct DJVoiceSelectionView: View {
     @ObservedObject private var profileManager = DJVoiceProfileManager.shared
     @ObservedObject private var coordinator = DJVoicePlaybackCoordinator.shared
@@ -16,8 +11,6 @@ struct DJVoiceSelectionView: View {
     @State private var accentFilter: DJVoiceAccent?
     @State private var favoritesOnly = false
 
-    /// The full catalog as published by slice B. Every voice in every
-    /// language is shown; nothing is filtered to English by default.
     private var catalog: [DJVoiceCatalogEntry] { DJVoiceCatalog.all }
 
     private var languages: [String] {

@@ -1,36 +1,16 @@
-//===--- HelloLettering.swift - GlassIntroKit -------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// The welcome's handwritten "hello", kept as one continuous pen stroke
-/// rather than as font outlines: a glyph's outline has two edges, and
-/// trimming it would trace the letters' borders instead of writing them.
 nonisolated enum HelloLettering {
-    /// The lettering's bounds in design units.
     static let designSize = CGSize(width: 839, height: 255.7)
 
-    /// The pen's thickness in design units.
     static let lineWidth: CGFloat = 25
 
-    /// How much larger the word is when the pen sets off than once it is
-    /// written; it settles to its resting size as the writing goes on.
     static let startingGrowth: CGFloat = 0.24
 
-    /// The pen's centerline in design units, from the lead-in at the lower
-    /// left to the flourish leaving the "o", as cubic Bézier segments
-    /// (start, control, control, end). Each segment runs between key points
-    /// at the letters' extremes, where the line turns exactly horizontal or
-    /// vertical, as a letterer would draw it; the h's stem is the one
-    /// corner, where the pen reverses up its own line.
     private static let centerline: [[(CGFloat, CGFloat)]] = [
         [(0.0, 238.7), (44.4, 231.3), (169.3, 86.3), (169.3, 36.4)],
         [(169.3, 36.4), (169.3, 17.4), (167.0, 0.0), (143.4, 0.0)],
@@ -60,22 +40,11 @@ nonisolated enum HelloLettering {
         [(793.0, 141.2), (814.3, 141.2), (822.3, 133.0), (839.0, 119.7)],
     ]
 
-    /// The stroke resampled at even steps of the pen's travel, so a fraction
-    /// of the progress is the same fraction of the writing and the pen keeps
-    /// a steady speed through tight loops and long strokes alike.
     private static let samples: [CGPoint] = resample(
         flattened(centerline.map { segment in segment.map { CGPoint(x: $0.0, y: $0.1) } }),
         count: 1_600
     )
 
-    /// For each sample, the word's x that sits under the screen's center.
-    ///
-    /// Through the first half of the word the pen's overall progress to the
-    /// right is cancelled, so the pen stays near the center and the word
-    /// slides left beneath it; loops still swing the pen from side to side,
-    /// since only the pen's broad drift is followed. Once the word's middle
-    /// reaches the center the word comes to rest, centered, and the pen
-    /// carries on to the right.
     private static let anchors: [CGFloat] = {
         let drift = gaussianSmoothed(samples.map(\.x), sigma: 110)
         let middle = designSize.width / 2
@@ -83,8 +52,6 @@ nonisolated enum HelloLettering {
         let followed = drift.indices.map { $0 < resting ? drift[$0] : middle }
         return gaussianSmoothed(followed, sigma: 90)
     }()
-
-    // MARK: Lookup
 
     static func designPoint(at progress: Double) -> CGPoint {
         let (index, fraction) = position(of: progress)
@@ -98,14 +65,12 @@ nonisolated enum HelloLettering {
         return anchors[index] + (anchors[index + 1] - anchors[index]) * fraction
     }
 
-    /// The word's size relative to its resting size.
     static func growth(at progress: Double) -> CGFloat {
         let t = CGFloat(min(max(progress, 0), 1))
         let eased = t * t * t * (t * (t * 6 - 15) + 10)
         return 1 + startingGrowth * (1 - eased)
     }
 
-    /// The samples the pen passes between `start` and `progress`.
     static func samplePoints(from start: Double, through progress: Double) -> ArraySlice<CGPoint> {
         let (first, _) = position(of: start)
         let (last, _) = position(of: progress)
@@ -118,9 +83,6 @@ nonisolated enum HelloLettering {
         return (index, CGFloat(position - Double(index)))
     }
 
-    // MARK: Construction
-
-    /// The segments flattened finely into one polyline.
     private static func flattened(_ segments: [[CGPoint]]) -> [CGPoint] {
         var result = [segments[0][0]]
         let steps = 48
@@ -142,7 +104,6 @@ nonisolated enum HelloLettering {
         return result
     }
 
-    /// The polyline resampled at `count` points spaced evenly along it.
     private static func resample(_ points: [CGPoint], count: Int) -> [CGPoint] {
         var lengths = [CGFloat](repeating: 0, count: points.count)
         for index in 1..<points.count {
@@ -169,7 +130,6 @@ nonisolated enum HelloLettering {
         return result
     }
 
-    /// The values blurred along their order, holding the ends.
     private static func gaussianSmoothed(_ values: [CGFloat], sigma: Int) -> [CGFloat] {
         let radius = sigma * 3
         let weights = (-radius...radius).map { offset in
@@ -187,13 +147,9 @@ nonisolated enum HelloLettering {
     }
 }
 
-/// Where the word sits on screen as it is written: it starts a little
-/// larger with the pen near the center, slides and settles while the pen
-/// writes, and comes to rest in `restingFrame`.
 nonisolated struct HelloLayout: Equatable, Sendable {
     let restingFrame: CGRect
 
-    /// Screen points per design unit at the resting size.
     private var unit: CGFloat {
         restingFrame.width / HelloLettering.designSize.width
     }
@@ -202,7 +158,6 @@ nonisolated struct HelloLayout: Equatable, Sendable {
         unit * HelloLettering.growth(at: progress)
     }
 
-    /// A point of the word on screen, while the pen is at `progress`.
     func place(_ point: CGPoint, at progress: Double) -> CGPoint {
         let scale = scale(at: progress)
         return CGPoint(
@@ -219,8 +174,6 @@ nonisolated struct HelloLayout: Equatable, Sendable {
         scale(at: progress) * HelloLettering.lineWidth
     }
 
-    /// The word's centerline on screen between `start` and `progress` of
-    /// the writing, with the camera where it is at `progress`.
     func centerline(from start: Double = 0, through progress: Double) -> Path {
         var path = Path()
         guard progress > start else {
@@ -240,8 +193,6 @@ nonisolated struct HelloLayout: Equatable, Sendable {
 }
 
 nonisolated extension HelloLayout {
-    /// Where the word rests on `canvas`: centered at the pictures' height,
-    /// a third of the width across, two thirds on a narrow canvas.
     static func resting(in canvas: IntroCanvas) -> HelloLayout {
         let width = min(420, canvas.size.width * (canvas.isCompact ? 0.68 : 0.34))
         let height = width * HelloLettering.designSize.height / HelloLettering.designSize.width

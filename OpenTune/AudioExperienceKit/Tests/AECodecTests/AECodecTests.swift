@@ -3,9 +3,6 @@ import CAECodec
 import AEFoundation
 
 final class AECodecTests: XCTestCase {
-
-    // MARK: - Planar storage helper
-
     private final class Planar {
         let pointer: UnsafeMutablePointer<UnsafeMutablePointer<Int32>?>
         let readPointer: UnsafeMutablePointer<UnsafePointer<Int32>?>
@@ -45,8 +42,6 @@ final class AECodecTests: XCTestCase {
             readPointer.deallocate()
         }
     }
-
-    // MARK: - Fixtures
 
     private func fullScale(_ bitDepth: Int) -> Int32 {
         Int32((1 << (bitDepth - 1)) - 1)
@@ -121,8 +116,6 @@ final class AECodecTests: XCTestCase {
         XCTAssertEqual(decoded, planes, "round trip mismatch for \(kind), \(bitDepth)-bit, \(channels) ch, profile \(profile)")
     }
 
-    // MARK: - Round trips
-
     func testRoundTripAllBitDepthsMonoAndStereo() throws {
         let kinds = ["silence", "dc", "impulse", "extremes", "padded", "sine", "noise"]
         for bitDepth in [16, 24, 32] {
@@ -159,8 +152,6 @@ final class AECodecTests: XCTestCase {
         try assertRoundTrip(kind: "sweep", channels: 2, frames: frames, bitDepth: 16, profile: Int32(AE_AELC_PROFILE_BALANCED.rawValue))
     }
 
-    // MARK: - Compression behaviour
-
     func testTonalMaterialCompressesAndNoiseStaysBounded() throws {
         let frames = 44_100
         let rawBytes = frames * 2 * 2
@@ -178,8 +169,6 @@ final class AECodecTests: XCTestCase {
         XCTAssertLessThan(silenceData.count, rawBytes / 10, "Silence should be extremely compact")
         print("AELC ratios: sine \(sineData.count)/\(rawBytes), noise \(noiseData.count)/\(rawBytes), silence \(silenceData.count)/\(rawBytes)")
     }
-
-    // MARK: - Corruption
 
     func testTruncatedStreamsFailCleanly() throws {
         let planes = makePlanes(kind: "sine", channels: 2, frames: 4_000, bitDepth: 24)
@@ -209,8 +198,6 @@ final class AECodecTests: XCTestCase {
         }
         XCTAssertNotEqual(status, AE_AELC_OK)
     }
-
-    // MARK: - Incremental decoding and seeking
 
     func testIncrementalFeedAndSeek() throws {
         let frames = 20_000
@@ -267,8 +254,6 @@ final class AECodecTests: XCTestCase {
         XCTAssertEqual(Array(values[1]), Array(planes[1][Int(seekTarget)...]))
     }
 
-    // MARK: - Inspection
-
     func testInspectReportsHeader() throws {
         let planes = makePlanes(kind: "dc", channels: 2, frames: 1_000, bitDepth: 24)
         let encoded = try XCTUnwrap(encode(planes, bitDepth: 24, profile: Int32(AE_AELC_PROFILE_FAST.rawValue)))
@@ -287,8 +272,6 @@ final class AECodecTests: XCTestCase {
         XCTAssertEqual(profile, Int32(AE_AELC_PROFILE_FAST.rawValue))
         XCTAssertNotEqual(crc, 0)
     }
-
-    // MARK: - Reed-Solomon FEC
 
     private final class FECImmutable {
         let pointers: UnsafeMutablePointer<UnsafePointer<UInt8>?>
@@ -390,8 +373,6 @@ final class AECodecTests: XCTestCase {
         }
         XCTAssertEqual(status, -1)
     }
-
-    // MARK: - Bitstream
 
     func testBitstreamRoundTripAndBounds() {
         var buffer = [UInt8](repeating: 0, count: 64)

@@ -6,8 +6,6 @@ import Darwin
 import Glibc
 #endif
 
-// MARK: - Exit codes
-
 enum CLIExitCode: Int32 {
     case ok = 0
     case generic = 1
@@ -28,11 +26,6 @@ func usageError(_ message: String) -> CLIError { CLIError(code: .usage, message:
 func validationError(_ message: String) -> CLIError { CLIError(code: .validation, message: message) }
 func unsupportedError(_ message: String) -> CLIError { CLIError(code: .unsupported, message: message) }
 
-// MARK: - Arguments
-
-/// Minimal, dependency-free argument parser.
-///
-/// Supports `--name value`, `--name=value`, `-o value`, and boolean `--flag` tokens.
 struct CLIArguments {
     var positionals: [String] = []
     var values: [String: String] = [:]
@@ -101,8 +94,6 @@ struct CLIArguments {
     }
 }
 
-// MARK: - Files
-
 enum CLIFiles {
     static func requireReadable(_ path: String) throws -> URL {
         let url = URL(fileURLWithPath: path).standardizedFileURL
@@ -134,7 +125,6 @@ enum CLIFiles {
         return url
     }
 
-    /// Writes atomically through a sibling temp file so a crash never leaves a torn output.
     static func writeAtomically(_ data: Data, to url: URL) throws {
         let temporary = url.deletingLastPathComponent()
             .appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
@@ -157,8 +147,6 @@ enum CLIFiles {
         return name.isEmpty ? fallback : name
     }
 }
-
-// MARK: - Output
 
 enum CLIOutput {
     static func json<T: Encodable>(_ value: T) throws {

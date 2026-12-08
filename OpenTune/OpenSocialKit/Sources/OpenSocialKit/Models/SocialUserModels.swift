@@ -1,13 +1,11 @@
 import Foundation
 
-/// Controls who can view a user's profile attributes, presence, or social activity.
 public enum VisibilityScope: String, Codable, Sendable, Hashable, CaseIterable {
     case everyone
     case friendsOnly
     case nobody
 }
 
-/// User-configurable privacy preferences synced with their social profile.
 public struct SocialPrivacySettings: Codable, Sendable, Hashable {
     public static let currentSchemaVersion = 1
 
@@ -57,7 +55,6 @@ public struct SocialPrivacySettings: Codable, Sendable, Hashable {
     }
 }
 
-/// Public/shared user profile stored in Firestore.
 public struct SocialUserProfile: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -73,7 +70,6 @@ public struct SocialUserProfile: Codable, Sendable, Hashable, Identifiable {
     public var updatedAt: Date
     public var schemaVersion: Int
 
-    /// Top-level visibility fields the security rules store on `users/{uid}`.
     private enum VisibilityKeys: String, CodingKey {
         case profileVisibility
         case listeningVisibility
@@ -117,8 +113,6 @@ public struct SocialUserProfile: Codable, Sendable, Hashable, Identifiable {
         self.favoriteGenres = try c.decodeIfPresent([String].self, forKey: .favoriteGenres) ?? []
         self.isAnonymous = try c.decodeIfPresent(Bool.self, forKey: .isAnonymous) ?? false
         var privacy = try c.decodeIfPresent(SocialPrivacySettings.self, forKey: .privacy) ?? SocialPrivacySettings()
-        // Stored profiles keep visibility as top-level rule-shaped fields; mirror them back into
-        // the privacy struct so reads reflect what the security rules actually expose.
         if let visibility = try? decoder.container(keyedBy: VisibilityKeys.self) {
             if let scope = try? visibility.decodeIfPresent(VisibilityScope.self, forKey: .profileVisibility) {
                 privacy.profileVisibility = scope
@@ -140,7 +134,6 @@ public struct SocialUserProfile: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Represents a bidirectional friendship between two users.
 public struct Friendship: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -182,7 +175,6 @@ public struct Friendship: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Lifecycle state of a friend request.
 public enum FriendRequestStatus: String, Codable, Sendable, Hashable {
     case pending
     case accepted
@@ -190,7 +182,6 @@ public enum FriendRequestStatus: String, Codable, Sendable, Hashable {
     case cancelled
 }
 
-/// Represents a pending or resolved friend request between two users.
 public struct FriendRequest: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -236,7 +227,6 @@ public struct FriendRequest: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Snapshot of what a user is currently listening to.
 public struct ListeningStatusSnapshot: Codable, Sendable, Hashable {
     public static let currentSchemaVersion = 1
 
@@ -274,7 +264,6 @@ public struct ListeningStatusSnapshot: Codable, Sendable, Hashable {
     }
 }
 
-/// Real-time presence record backed by RTDB.
 public struct UserPresence: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -315,7 +304,6 @@ public struct UserPresence: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Record indicating that the current user has blocked another user.
 public struct BlockedUserRecord: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -346,7 +334,6 @@ public struct BlockedUserRecord: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// User-submitted moderation report for abuse, harassment, or spam.
 public struct ModerationReport: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 

@@ -1,11 +1,9 @@
 import Foundation
 
-/// Pitch-class naming and Camelot/Open Key helpers shared across the MIR engine.
 public enum AEMusicTheory {
     public static let pitchClassNames = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
     public static let asciiPitchClassNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
-    /// Camelot wheel number for a major key, indexed from C.
     private static let majorCamelot = [8, 3, 10, 5, 12, 7, 2, 9, 4, 11, 6, 1]
     private static let minorCamelot = [5, 12, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10]
 
@@ -22,10 +20,8 @@ public enum AEMusicTheory {
         }
     }
 
-    /// Open Key notation: 1d = C major, 1m = A minor, increasing by fifths.
     public static func openKey(pitchClass: Int, mode: AEKeyEstimate.Mode) -> String {
         let index = ((pitchClass % 12) + 12) % 12
-        // Position on the circle of fifths relative to C (major) / A (minor).
         let majorPosition = (index * 7) % 12
         let minorPosition = ((index - 9 + 12) % 12 * 7) % 12
         switch mode {
@@ -34,7 +30,6 @@ public enum AEMusicTheory {
         }
     }
 
-    /// Krumhansl–Kessler key profiles.
     public static let majorProfile: [Double] = [
         6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88,
     ]
@@ -60,7 +55,6 @@ public enum AEMusicTheory {
         return numerator / (denomA.squareRoot() * denomB.squareRoot())
     }
 
-    /// Chord templates as pitch-class sets with weights.
     public static func chordTemplate(root: Int, quality: AEChordEstimate.Quality) -> [Double] {
         var weights = [Double](repeating: 0, count: 12)
         func add(_ interval: Int, _ weight: Double) {

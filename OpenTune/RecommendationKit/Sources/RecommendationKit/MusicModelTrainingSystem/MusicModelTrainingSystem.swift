@@ -1,12 +1,5 @@
 import Foundation
 
-/// Trains the personalization models off the recommendation path.
-///
-/// It only trains from real feedback records of the current profile,
-/// bounds the work per pass, yields to playback through the injected
-/// scheduler, and registers a new model only after training produced a
-/// meaningful change. It never fabricates training data or model
-/// parameters.
 public actor MusicModelTrainingSystem {
     public static let minimumTrainingExamples = 8
 
@@ -19,10 +12,6 @@ public actor MusicModelTrainingSystem {
     private var trainingTask: Task<Void, Never>?
     public private(set) var lastReport: TrainingReport?
     public private(set) var isTraining = false
-    /// Optional quality gate: when set, a pass is registered only when it
-    /// returns true, so a worsening update is never deployed. Nil keeps
-    /// the documented behaviour (register on a meaningful change) until
-    /// the evaluation pipeline can supply a holdout comparison.
     public var activationGate: (@Sendable (TrainingReport) -> Bool)?
     private var isScheduled = false
     private var scheduledAt: Date?
@@ -41,12 +30,10 @@ public actor MusicModelTrainingSystem {
         self.scheduler = scheduler
     }
 
-    /// Every active model, for persistence.
     public func activeModels() -> [PersonalizationModel] {
         active.values.sorted { $0.objective.rawValue < $1.objective.rawValue }
     }
 
-    /// The active model for an objective, or the untrained defaults.
     public func model(for objective: RecommendationObjective) async -> PersonalizationModel {
         if let active = active[objective] { return active }
         if let stored = await registry.activeModel(for: objective) {
@@ -56,7 +43,6 @@ public actor MusicModelTrainingSystem {
         return .untrained(objective: objective)
     }
 
-    /// Restores a previously persisted model at launch.
     public func restore(from models: [PersonalizationModel]) async {
         for model in models {
             if let best = ModelVersioningSystem.best(
@@ -70,8 +56,6 @@ public actor MusicModelTrainingSystem {
         }
     }
 
-    /// Schedules a training pass. Repeated calls coalesce into one
-    /// in-flight pass instead of spawning parallel trainers.
     public func scheduleTraining(objectives: [RecommendationObjective]? = nil) {
         guard reserveSchedulingSlot() else { return }
         let slogger = logger
@@ -82,11 +66,7 @@ public actor MusicModelTrainingSystem {
         }
     }
 
-    /// Runs one bounded training pass immediately.
     public func trainNow(objectives: [RecommendationObjective]? = nil) async {
-        // Re-entry guard lives inside the actor, not only in the
-        // scheduling wrappers, so a second caller cannot start a
-        // concurrent pass over the same models.
         guard !isTraining else { return }
         isTraining = true
         defer {
@@ -134,9 +114,6 @@ public actor MusicModelTrainingSystem {
         }
     }
 
-    /// Runs training through the injected scheduler so it respects
-    /// playback and thermal/energy conditions. Exactly one pass is
-    /// scheduled per trigger: the scheduler is the only invocation path.
     public func scheduleTrainingRespectingResources(objectives: [RecommendationObjective]? = nil) {
         guard reserveSchedulingSlot() else { return }
         scheduler.schedule { [weak self] in
@@ -144,9 +121,6 @@ public actor MusicModelTrainingSystem {
         }
     }
 
-    /// Removes every in-memory model and pending pass. The delete path
-    /// calls this so a later flush cannot resurrect models a user asked
-    /// to delete.
     public func purge() async {
         trainingTask?.cancel()
         trainingTask = nil
@@ -157,8 +131,6 @@ public actor MusicModelTrainingSystem {
         scheduledAt = nil
     }
 
-    /// Reserves the single scheduling slot, resetting a stale reservation
-    /// whose scheduler never ran the work.
     private func reserveSchedulingSlot() -> Bool {
         if isTraining { return false }
         if isScheduled {

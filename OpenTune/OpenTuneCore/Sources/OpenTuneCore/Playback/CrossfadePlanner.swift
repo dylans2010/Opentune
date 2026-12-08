@@ -258,18 +258,9 @@ public struct TransitionProfile: Codable, Hashable, Sendable {
 
     public var crossfades: Bool { crossfadeDuration > 0 }
 
-    /// Duration used when automatic transitions are on but no crossfade length was set.
-    /// The stored profile keeps `crossfadeDuration == 0` so "Off" still means off for a
-    /// manual profile; the automatic engine substitutes this at plan time instead of
-    /// treating a missing saved transition as "no transition".
     public static let automaticFallbackDuration: Double = 8
     public static let automaticFallbackOverlap: Double = 7
 
-    /// The profile automatic transitions actually execute with. Identical to `self`
-    /// unless automatic mode is on with no crossfade length, in which case the
-    /// fallback duration above is substituted so every eligible pair still gets a
-    /// transition. Never fabricates analysis — `TransitionPlanner` still applies the
-    /// real cached analysis (or none) on top of this profile.
     public var effectiveForAutomatic: TransitionProfile {
         guard automatic, crossfadeDuration <= 0 else { return self }
         var copy = self
@@ -280,10 +271,6 @@ public struct TransitionProfile: Codable, Hashable, Sendable {
 
     public static let standard = TransitionProfile()
 
-    /// Fresh / reset default now that automatic transitions are the default: gapless
-    /// on, no stored crossfade length, automatic on with Smooth Power curves, Warm
-    /// Blend EQ handoff, phrase alignment, and loudness matching (resolving to the
-    /// 8-second / 7-second overlap automatic fallback at plan time).
     public static let standardAutomatic = TransitionProfile(
         fadeOutCurve: .smoothPower,
         fadeInCurve: .smoothPower,
@@ -347,11 +334,6 @@ public struct TransitionPreset: Codable, Hashable, Identifiable, Sendable {
     ]
 }
 
-/// Where the transition profile for one pair of songs came from, in precedence order.
-/// (1) pair override, (2) the user's designated automatic preset, (3) automatically
-/// generated from the global profile, (4) the global default. (5) normal playback is
-/// not a profile source — it is what happens when the resolved profile yields no plan
-/// (too short, blocked, or unsupported), reported via `TransitionStrategy`.
 public enum AutomaticTransitionSource: String, Sendable, CaseIterable {
     case pairOverride, userPreset, automatic, globalDefault, normalPlayback
 
@@ -391,10 +373,6 @@ public struct AutomaticTransitionResolution: Sendable, Equatable {
     }
 }
 
-/// What will actually happen for a pair, given the resolved profile and what the
-/// playback sources can do. This is a prediction for display/diagnostics: execution
-/// still only reports a premixed crossfade when `TransitionMixBuilder` really built
-/// one, and only reports gapless when the engine really queued the next track.
 public enum TransitionStrategy: String, Sendable, CaseIterable {
     case premixedEngine, twoPlayerCrossfade, gaplessJoin, normalPlayback
 
@@ -441,11 +419,6 @@ public struct TransitionCapability: Sendable, Equatable {
 }
 
 public enum AutomaticTransitionPolicy {
-    /// Predicts the strategy for a resolved profile. Section loops and Repeat One
-    /// always win (no transition to another song). Sing stems block the engine
-    /// premix/gapless join — `AudioEnginePlayer.queueNext` refuses while stems are
-    /// loaded — so a crossfade falls back to the two-player fade, exactly as the
-    /// runtime already does; nothing here claims a join the engine refused.
     public static func strategy(profile: TransitionProfile, capability: TransitionCapability) -> TransitionStrategy {
         guard !capability.sectionLooping, !capability.repeatOne else { return .normalPlayback }
         if profile.crossfades {
@@ -464,9 +437,6 @@ public enum AutomaticTransitionPolicy {
 public struct TransitionLibrary: Codable, Hashable, Sendable {
     public var presets: [TransitionPreset]
     public var overrides: [String: TransitionProfile]
-    /// Preset applied to pairs with no saved override while automatic transitions
-    /// are on (precedence step 2). `nil` means automatic transitions are generated
-    /// from the global profile instead (step 3).
     public var automaticPresetId: String?
 
     public init(presets: [TransitionPreset] = [], overrides: [String: TransitionProfile] = [:], automaticPresetId: String? = nil) {
@@ -495,13 +465,6 @@ public struct TransitionLibrary: Codable, Hashable, Sendable {
         overrides[TransitionProfile.pairKey(outgoing: outgoing, incoming: incoming ?? "")] ?? fallback
     }
 
-    /// Resolves the profile for one pair in precedence order:
-    /// (1) explicit pair override, (2) the designated automatic preset (only while
-    /// automatic is on), (3) automatically generated from the global profile,
-    /// (4) the global profile itself. A missing saved transition never disables
-    /// the system — with automatic on, step (3) always yields a usable profile.
-    /// (5) normal playback is the caller's fallback when the resolved profile
-    /// yields no `TransitionPlan` (see `TransitionStrategy`).
     public func resolve(outgoing: String?, incoming: String?, global: TransitionProfile) -> AutomaticTransitionResolution {
         if let outgoing, let incoming,
            let pair = overrides[TransitionProfile.pairKey(outgoing: outgoing, incoming: incoming)] {
@@ -616,14 +579,6 @@ public enum TransitionPlanner {
         return [1.0, 2.0, 0.5].contains { abs(a / b - $0) / $0 <= tempoTolerance }
     }
 
-    /// Plans with the automatic fallback applied: when automatic mode is on but the
-    /// profile has no crossfade length, the 6-second automatic fallback is used so
-    /// the pair still gets a transition instead of silently playing normally.
-    /// Analysis-driven adjustments (silence skip, quiet-ending shortening, beat
-    /// alignment) still only use real cached analysis; with no analysis the plan
-    /// is the plain fallback crossfade, never a fabricated beat/tempo plan.
-    /// Returns nil exactly when `plan` would (too short, invalid durations) — the
-    /// caller then falls back to gapless or normal playback.
     public static func planAutomatic(profile raw: TransitionProfile, outgoing: Track, incoming: Track) -> TransitionPlan? {
         plan(profile: raw.effectiveForAutomatic, outgoing: outgoing, incoming: incoming)
     }
@@ -675,10 +630,6 @@ public enum TransitionPlanner {
         if profile.automatic, let analysis = outgoing.analysis, let bpm = analysis.tempoBPM, bpm > 0 {
             let period = 60 / bpm
             let entry = end - overlap
-            // A shift may not push the outgoing fade past the end of the
-            // track or before its start; the nearest phrase beat outside
-            // that window is skipped instead of silently abandoning the
-            // alignment entirely.
             let shiftRange = (-fadeStart + 1e-9)...(outgoing.duration - end)
             let phraseBeat = profile.phraseAlign
                 ? nearestPhraseBeat(

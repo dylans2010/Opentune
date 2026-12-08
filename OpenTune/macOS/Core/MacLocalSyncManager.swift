@@ -106,8 +106,6 @@ final class MacLocalSyncManager: ObservableObject {
         transport.pairingSession(id: id)
     }
 
-    // MARK: - Private
-
     private func bindTransport() {
         transport.$discoveredPeers
             .assign(to: &$discoveredPeers)

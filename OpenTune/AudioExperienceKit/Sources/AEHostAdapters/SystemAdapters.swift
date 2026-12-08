@@ -5,12 +5,6 @@ import AEPersistence
 import AEStudio
 import AEIntelligence
 
-// MARK: - Download optimization hook
-
-/// The outcome of the download-time optimization hook.
-///
-/// A failed or skipped hook is never a download failure. The host keeps the file and can retry
-/// optimization later from the scheduler.
 public struct AEDownloadOptimizationOutcome: Sendable {
     public enum State: String, Sendable, Codable, Hashable {
         case optimized
@@ -30,10 +24,6 @@ public struct AEDownloadOptimizationOutcome: Sendable {
     }
 }
 
-/// Runs the verified optimization pipeline after a download completes.
-///
-/// The hook is deliberately non-throwing: the download manager must never mark a completed
-/// download as failed because optional analysis could not run.
 public actor AEDownloadOptimizationHook {
     private let engine: AEOptimizationEngine
     private let configuration: AEConfiguration
@@ -92,16 +82,11 @@ public actor AEDownloadOptimizationHook {
     }
 }
 
-// MARK: - Background updates
-
-/// The host's scheduler boundary (BGProcessingTask on iOS, NSBackgroundActivityScheduler on macOS).
 public protocol AEBackgroundTaskScheduling: Sendable {
-    /// Returns `true` when the system accepted the request.
     func scheduleOptimization(earliest: Date) async -> Bool
     func cancelScheduledOptimization() async
 }
 
-/// Bridges the SDK's optimization scheduler to the host's OS scheduler.
 public struct AEBackgroundUpdateAdapter: Sendable {
     private let scheduler: (any AEBackgroundTaskScheduling)?
 
@@ -109,7 +94,6 @@ public struct AEBackgroundUpdateAdapter: Sendable {
         self.scheduler = scheduler
     }
 
-    /// `false` when the host has not supplied a scheduler; the UI must not claim background work.
     public var isAvailable: Bool { scheduler != nil }
 
     public func schedule(earliest: Date = Date()) async -> Bool {
@@ -122,9 +106,6 @@ public struct AEBackgroundUpdateAdapter: Sendable {
     }
 }
 
-// MARK: - Device sync
-
-/// Exports lightweight, metadata-only sync manifests from the persistence tier.
 public struct AEDeviceSyncAdapter: Sendable {
     private let store: AEPersistenceStore
 
@@ -142,9 +123,6 @@ public struct AEDeviceSyncAdapter: Sendable {
     }
 }
 
-// MARK: - Internet radio
-
-/// A snapshot of live-radio processing. Absent measurements stay `nil`.
 public struct AELiveRadioSnapshot: Codable, Sendable, Hashable {
     public var momentaryLUFS: Double?
     public var shortTermLUFS: Double?
@@ -167,13 +145,11 @@ public struct AELiveRadioSnapshot: Codable, Sendable, Hashable {
     }
 }
 
-/// The bounded live-radio processor boundary, implemented by the streaming tier.
 public protocol AELiveRadioProcessing: Sendable {
     func ingest(_ samples: [Float], sampleRate: Double) async -> AELiveRadioSnapshot
     func reset() async
 }
 
-/// Host adapter that exposes live-radio telemetry only when a processor is attached.
 public struct AELiveRadioAdapter: Sendable {
     private let processor: (any AELiveRadioProcessing)?
 
@@ -187,8 +163,6 @@ public struct AELiveRadioAdapter: Sendable {
         await processor?.ingest(samples, sampleRate: sampleRate)
     }
 }
-
-// MARK: - OpenShare recipes
 
 /// Exports and imports copyright-safe stem mix recipes through OpenShare.
 public struct AEOpenShareRecipeAdapter: Sendable {
@@ -207,7 +181,6 @@ public struct AEOpenShareRecipeAdapter: Sendable {
         return try AEMixRecipeCodec.decode(try AEMixRecipeCodec.encode(recipe), matching: fingerprint)
     }
 
-    /// A recipe always carries settings only; this returns the exact byte count of the payload.
     public func payloadSize(of recipe: AEMixRecipe) throws(AEError) -> Int {
         try encoded(recipe).count
     }

@@ -179,8 +179,6 @@ final class MarketingPresentationTests: XCTestCase {
 #if os(macOS)
 import AppKit
 
-/// Real offscreen renders of the shipped SwiftUI views. These catch a blank or crashed view tree that
-/// logic tests cannot: the bitmap is produced by `ImageRenderer` from the actual view bodies.
 @MainActor
 final class AEUIRenderTests: XCTestCase {
     private func render(_ view: some View, width: CGFloat, height: CGFloat) throws -> NSBitmapImageRep {
@@ -210,8 +208,6 @@ final class AEUIRenderTests: XCTestCase {
     }
 
     func testSettingsScreenRendersNonUniformBitmap() throws {
-        // `Form` lays out through AppKit on macOS, so the screen is hosted in an NSHostingView and
-        // drawn through its cache display. That is still the real view tree, not a mock.
         let model = AudioExperienceSettingsModel(isSDKAvailable: true)
         let host = NSHostingView(rootView: AudioExperienceSettingsView(model: model))
         host.frame = NSRect(x: 0, y: 0, width: 900, height: 1_400)

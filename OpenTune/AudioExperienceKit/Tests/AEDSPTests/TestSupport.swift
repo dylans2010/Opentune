@@ -34,7 +34,6 @@ enum TestSignal {
     }
 }
 
-/// Builds stable pointer arrays for planar C APIs.
 func withPlanarPointers<R>(_ channels: [[Double]], _ body: ([UnsafePointer<Double>]) -> R) -> R {
     func recurse(_ index: Int, _ accumulated: [UnsafePointer<Double>]) -> R {
         if index == channels.count { return body(accumulated) }
@@ -65,7 +64,6 @@ func withMutablePlanarPointers<R>(_ channels: inout [[Double]], _ body: ([Unsafe
     return result
 }
 
-/// Calls a C function expecting `const double *const *`.
 func withConstChannelPointer<R>(
     _ pointers: [UnsafePointer<Double>],
     _ body: (UnsafePointer<UnsafePointer<Double>?>?) -> R

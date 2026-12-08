@@ -1,18 +1,9 @@
-//===--- SceneLayer.swift - GlassIntroKit -----------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// The live Metal scene: seen through a lens, or across the canvas,
-/// softened toward the text at the bottom.
 struct SceneLayer: View {
     let scene: SceneSprite
     let canvasSize: CGSize
@@ -22,7 +13,6 @@ struct SceneLayer: View {
         ZStack {
             if let page = scene.look.customPage, page < content.pages.count,
                let custom = content.pages[page].customContent {
-                // The page's own view, across the whole canvas.
                 custom()
                     .frame(width: canvasSize.width, height: canvasSize.height)
                     .environment(\.colorScheme, .dark)
@@ -47,9 +37,6 @@ struct SceneLayer: View {
         .accessibilityHidden(true)
     }
 
-    /// The object on its floor, ray marched. The scene's unit spans the
-    /// canvas's shorter side, so a tall phone shows the object as a wide
-    /// window does rather than filling its width.
     private var rendered: some View {
         Rectangle()
             .fill(Color.black)

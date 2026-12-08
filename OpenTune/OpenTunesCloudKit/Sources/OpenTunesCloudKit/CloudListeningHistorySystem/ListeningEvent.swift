@@ -1,10 +1,5 @@
 import Foundation
 
-/// A durable, account-level listening event.
-///
-/// Every event carries a stable, device-generated identifier; ingestion is
-/// idempotent and order-independent, so duplicated or reordered uploads can
-/// never inflate recommendation weights or statistics.
 public struct ListeningEvent: Codable, Hashable, Sendable, Identifiable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
         case songStarted
@@ -62,14 +57,11 @@ public struct ListeningEvent: Codable, Hashable, Sendable, Identifiable {
         self.source = source
     }
 
-    /// Whether the play reached the completion threshold (a skip is anything
-    /// shorter, tracked separately).
     public var isCompletion: Bool {
         kind == .songCompleted
     }
 }
 
-/// Pure, order-independent aggregates derived from a set of events.
 public struct ListeningAggregates: Codable, Sendable, Equatable {
     public var playCounts: [String: Int]
     public var completionCounts: [String: Int]
@@ -109,8 +101,6 @@ public struct ListeningAggregates: Codable, Sendable, Equatable {
         self.lastEventAt = lastEventAt
     }
 
-    /// Builds aggregates from events. Duplicate identifiers are ignored, so
-    /// calling this twice over an over-delivered batch yields identical results.
     public static func aggregate(
         _ events: [ListeningEvent],
         calendar: Calendar = ListeningAggregates.utcCalendar

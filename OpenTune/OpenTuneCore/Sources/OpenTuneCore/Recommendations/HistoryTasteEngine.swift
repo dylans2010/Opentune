@@ -1,14 +1,5 @@
 import Foundation
 
-// History / taste recommendations: top-artist / top-genre / time-of-day seeds
-// from the locally built taste profile (RecommendationEngine.buildTasteProfile,
-// which reads the LibraryStore snapshot — never a passed-in history payload),
-// ranked by local affinity via MusicMemoryStore.snapshot().
-// Fresh (non-library) tracks come from RecommendationEngine.fetchFreshCandidates.
-// With no LibraryStore, the engine falls back to the memory snapshot's ranked
-// artists/genres for its search queries; with neither store nor memory it
-// returns an empty result, never fabricated tracks.
-
 public struct HistoryTasteRecommendationEngine: MusicRecommendationEngine, Sendable {
     public var id: String { "history-taste" }
     public var displayName: String { "Your Taste" }

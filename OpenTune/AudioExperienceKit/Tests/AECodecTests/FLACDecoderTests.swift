@@ -3,8 +3,6 @@ import Foundation
 import AEFoundation
 @testable import AECodec
 
-/// Decodes FLAC files produced by ffmpeg's reference encoder and compares every sample against the
-/// uncompressed WAV that was encoded, which is the only meaningful bit-exactness proof.
 final class FLACDecoderTests: XCTestCase {
     private func fixture(_ name: String, _ ext: String) throws -> URL {
         guard let url = Bundle.module.url(forResource: name, withExtension: ext)

@@ -1,8 +1,5 @@
 import Foundation
 
-/// Trains the model of exactly one user from exactly that user's
-/// feedback. It refuses to train (and never borrows another user's
-/// history) when there is not enough evidence for a meaningful update.
 public struct UserModelTrainer: Sendable {
     public struct Result: Hashable, Sendable {
         public var trained: Bool

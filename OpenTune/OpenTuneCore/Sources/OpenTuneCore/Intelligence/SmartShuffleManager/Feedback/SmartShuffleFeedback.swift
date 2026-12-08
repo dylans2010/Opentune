@@ -1,7 +1,5 @@
 import Foundation
 
-/// Feedback is processed here instead of in the manager so the exact reaction
-/// to each playback event is testable and shared by every caller.
 public enum SmartShuffleFeedbackKind: String, Codable, Hashable, Sendable {
     case started
     case completed
@@ -30,9 +28,6 @@ public struct SmartShuffleFeedbackEvent: Sendable {
 }
 
 public enum SmartShuffleFeedback {
-    /// Updates session state and the portable learned state. A single skip is
-    /// treated as a session signal (and a short cooldown), never as a permanent
-    /// dislike; only an explicit rejection avoids a song or artist.
     public static func apply(
         _ event: SmartShuffleFeedbackEvent,
         session: inout SmartShuffleSession,
@@ -60,8 +55,6 @@ public enum SmartShuffleFeedback {
             session.skippedSongIds.insert(songId)
             learned.skipCounts[songId, default: 0] += 1
         case .replayed:
-            // An intentional replay is a strong positive signal and overrides
-            // the cooldown for this song within the sitting.
             session.recordCompletedSong(event.song)
             session.skippedSongIds.remove(songId)
             learned.skipCounts[songId] = 0
@@ -79,8 +72,6 @@ public enum SmartShuffleFeedback {
             learned.rejectedSongIds.insert(songId)
             session.rejectedSongIds.insert(songId)
         case .manualSelection:
-            // Choosing a song by hand means the listener wants it now; take it
-            // off cooldown rather than fighting the decision.
             learned.avoidedSongIds.remove(songId)
             session.skippedSongIds.remove(songId)
         }

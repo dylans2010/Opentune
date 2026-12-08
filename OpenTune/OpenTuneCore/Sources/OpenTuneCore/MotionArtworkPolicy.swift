@@ -178,9 +178,6 @@ public enum MotionArtworkPolicy {
         return "artistname:\(normalized)"
     }
 
-    /// Lookup keys for an artist-level motion-artwork request (e.g. an immersive
-    /// artist header). A record matches only when it was installed with one of
-    /// these keys; the header's static artwork is always shown first.
     public static func artistKeys(browseId: String?, name: String?) -> [String] {
         unique([artistKey(browseId: browseId), artistNameKey(name)])
     }

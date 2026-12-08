@@ -1,6 +1,5 @@
 import Foundation
 
-/// Privacy-preserving summary of a user's music taste used for Blends and Group Discovery.
 public struct SocialTasteSummary: Codable, Sendable, Hashable {
     public static let currentSchemaVersion = 1
 
@@ -54,7 +53,6 @@ public struct SocialTasteSummary: Codable, Sendable, Hashable {
     }
 }
 
-/// Recommendation produced for a Blend or Group Discovery session.
 public struct SocialRecommendedTrack: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -93,7 +91,6 @@ public struct SocialRecommendedTrack: Codable, Sendable, Hashable, Identifiable 
     }
 }
 
-/// A member's taste contribution to a Blend session.
 public struct BlendMemberContribution: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -128,11 +125,9 @@ public struct BlendMemberContribution: Codable, Sendable, Hashable, Identifiable
     }
 }
 
-/// Computed musical compatibility summary across Blend members.
 public struct BlendCompatibilityReport: Codable, Sendable, Hashable {
     public static let currentSchemaVersion = 1
 
-    /// Normalized score in 0.0...1.0.
     public var score: Double
     public var sharedGenres: [String]
     public var sharedArtists: [String]
@@ -171,7 +166,6 @@ public struct BlendCompatibilityReport: Codable, Sendable, Hashable {
     }
 }
 
-/// Multi-user taste-blended playlist session.
 public struct BlendSession: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -225,7 +219,6 @@ public struct BlendSession: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// A track candidate inside a Group Discovery session with per-member votes.
 public struct GroupDiscoveryTrack: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 
@@ -265,7 +258,6 @@ public struct GroupDiscoveryTrack: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Post-session summary of a Group Discovery session.
 public struct GroupDiscoveryRecap: Codable, Sendable, Hashable {
     public static let currentSchemaVersion = 1
 
@@ -303,7 +295,6 @@ public struct GroupDiscoveryRecap: Codable, Sendable, Hashable {
     }
 }
 
-/// Interactive group music discovery session.
 public struct GroupDiscoverySession: Codable, Sendable, Hashable, Identifiable {
     public static let currentSchemaVersion = 1
 

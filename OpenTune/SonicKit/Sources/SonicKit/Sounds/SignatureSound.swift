@@ -1,16 +1,7 @@
 import Accelerate
 import Foundation
 
-/// OpenTune's sonic identity.
-///
-/// Everything is in D major and built on open fifths — the "open" in the name.
-/// The motif climbs A–D–E–A, a fourth, a step and a fourth, and hangs there:
-/// suspended, bright, unresolved. Only the ending lets it fall to F♯, the warm
-/// third of the home chord, over a D major ninth. The onboarding plays the
-/// climb as the greeting is written and keeps the resolution for the moment
-/// the mark fills with colour.
 public enum SignatureSound {
-    /// The motif as MIDI notes: A4, D5, E5, A5, and the F♯5 it resolves to.
     public static let motif: [Float] = [69, 74, 76, 81, 78]
     private static let motifPans: [Float] = [-0.28, 0.16, -0.1, 0.26, 0]
     private static let motifBrightness: [Float] = [0.45, 0.5, 0.5, 0.6, 0.55]
@@ -19,7 +10,6 @@ public enum SignatureSound {
         440 * pow(2, (midi - 69) / 12)
     }
 
-    /// One note of the motif, in glass, with its own room around it.
     public static func motifNote(_ index: Int, sampleRate: Double) -> SonicBuffer {
         let note = min(max(index, 0), motif.count - 1)
         var mix = SonicBuffer(frameCount: 0, sampleRate: sampleRate)
@@ -28,15 +18,12 @@ public enum SignatureSound {
             pan: motifPans[note]
         )
         if note == 3 {
-            // The top of the climb carries a little light with it.
             mix.mix(shimmer(duration: 1.2, count: 6, seed: 104, sampleRate: sampleRate), at: 0.04, gain: 0.22)
         }
         let wet = ReverbProcessor(decay: 2.8, damping: 5600, predelay: 0.02, mix: 0.38).process(mix)
         return DynamicsProcessor.master(wet, peak: 0.32, fadeOut: 0.5)
     }
 
-    /// The whole signature as one piece: air, the rise, the climb, and the
-    /// resolution into the home chord.
     public static func render(sampleRate: Double) -> SonicBuffer {
         var mix = SonicBuffer(frameCount: 0, sampleRate: sampleRate)
         mix.mix(OnboardingSound.atmosphere(sampleRate: sampleRate))
@@ -48,11 +35,6 @@ public enum SignatureSound {
         return DynamicsProcessor.master(mix, peak: 0.5, fadeOut: 1.0)
     }
 
-    // MARK: Voices
-
-    /// A struck glass tone: frequency modulation gives the first tenth of a
-    /// second its bright, slightly metallic edge, then the tone clears to
-    /// inharmonic glass partials over a soft sine an octave below.
     public static func glassTone(midi: Float, duration: Double, brightness: Float, seed: UInt64, sampleRate: Double) -> [Float] {
         let frames = Int(duration * sampleRate)
         guard frames > 0 else { return [] }
@@ -80,9 +62,6 @@ public enum SignatureSound {
         return FilterProcessor(sampleRate: sampleRate).apply(.lowpass, frequency: min(pitch * 9, 11_000), to: tone)
     }
 
-    /// A slow, wide chord: each note is three slightly detuned voices of sine,
-    /// triangle and soft saw, drifting in pitch and level on their own slow
-    /// cycles, behind a lowpass that opens as the chord swells.
     public static func warmPad(
         midis: [Float],
         duration: Double,
@@ -117,7 +96,6 @@ public enum SignatureSound {
                     modulator.tremolo(rate: 0.11 + 0.2 * random.nextUnit(), depth: 0.18, frameCount: frames, phase: random.nextUnit() * 2 * .pi),
                     result: &tone
                 )
-                // Lower notes sit a little forward; voices fan out across the field.
                 let weight = 1 / (Float(midis.count * detunes.count) * (1 + 0.12 * Float(note)))
                 mix.mix(mono: tone, gain: weight * 3, pan: Float(voice - 1) * 0.55 + (random.nextUnit() - 0.5) * 0.2)
             }
@@ -136,9 +114,6 @@ public enum SignatureSound {
         return mix
     }
 
-    /// A low resonance that settles up into its pitch as it swells. Its
-    /// harmonics are nearly as strong as its fundamental, so it is still
-    /// there on speakers too small for the fundamental.
     public static func subResonance(midi: Float, duration: Double, attack: Double, sampleRate: Double) -> [Float] {
         let frames = Int(duration * sampleRate)
         guard frames > 0 else { return [] }
@@ -151,14 +126,11 @@ public enum SignatureSound {
         for (harmonic, level) in [(Float(2), Float(0.6)), (3, 0.3), (4, 0.1)] {
             vDSP.add(multiplication: (oscillator.render(.sine, frequencies: vDSP.multiply(harmonic, pitches)), level), tone, result: &tone)
         }
-        // A touch of saturation rounds it without adding edge.
         tone = vDSP.multiply(1 / 1.2, vForce.tanh(vDSP.multiply(1.2, tone)))
         vDSP.multiply(tone, EnvelopeGenerator.swell(frameCount: frames, peak: Float(attack / duration)), result: &tone)
         return tone
     }
 
-    /// Band-limited pink noise, different in each ear, swelling to `peak` (a
-    /// fraction of its length) and away again.
     public static func air(duration: Double, low: Float, high: Float, peak: Float, seed: UInt64, sampleRate: Double) -> SonicBuffer {
         let frames = Int(duration * sampleRate)
         let filter = FilterProcessor(sampleRate: sampleRate)
@@ -172,8 +144,6 @@ public enum SignatureSound {
         return buffer
     }
 
-    /// A scatter of very quiet, very high glass tones from the D pentatonic,
-    /// placed across the field: light catching on something.
     public static func shimmer(duration: Double, count: Int, seed: UInt64, sampleRate: Double) -> SonicBuffer {
         let scale: [Float] = [86, 88, 90, 93, 95, 98]
         var random = NoiseGenerator(seed: seed)
@@ -189,8 +159,6 @@ public enum SignatureSound {
         return mix
     }
 
-    /// A harmonic tone gliding up between two notes through an opening filter,
-    /// with a breath of noise following the pitch.
     public static func harmonicSweep(from start: Float, to end: Float, duration: Double, seed: UInt64, sampleRate: Double) -> SonicBuffer {
         let frames = Int(duration * sampleRate)
         guard frames > 0 else { return SonicBuffer(frameCount: 0, sampleRate: sampleRate) }

@@ -1,8 +1,6 @@
 import Accelerate
 import Foundation
 
-/// Fixed biquad filters (through vDSP) and a swept state-variable filter for
-/// cutoffs that move.
 public struct FilterProcessor: Sendable {
     public enum Kind: Sendable {
         case lowpass
@@ -18,8 +16,6 @@ public struct FilterProcessor: Sendable {
         self.sampleRate = sampleRate
     }
 
-    /// Robert Bristow-Johnson's cookbook coefficients, as `[b0, b1, b2, a1, a2]`
-    /// normalized by `a0`.
     public func coefficients(_ kind: Kind, frequency: Float, q: Float = 0.7071) -> [Double] {
         let clamped = Double(min(max(frequency, 10), Float(sampleRate) * 0.45))
         let omega = 2 * Double.pi * clamped / sampleRate
@@ -82,8 +78,6 @@ public struct FilterProcessor: Sendable {
         case bandpass
     }
 
-    /// Filters along `cutoffs`, one cutoff per sample, with a zero-delay-feedback
-    /// state-variable filter that stays stable however fast the cutoff moves.
     public func swept(_ response: SweptResponse, cutoffs: [Float], q: Float = 0.7071, to signal: [Float]) -> [Float] {
         let count = min(signal.count, cutoffs.count)
         guard count > 0 else { return [] }

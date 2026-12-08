@@ -2,11 +2,6 @@ import Foundation
 import AEFoundation
 import AEIntelligence
 
-// MARK: - Feature summary
-
-/// A compact, measurable feature vector shared with the host's discovery systems.
-///
-/// Fields that were not measured stay `nil`; a missing measurement never becomes a zero.
 public struct AEMusicalFeatureSummary: Codable, Sendable, Hashable {
     public var contentDigest: String
     public var bpm: Double?
@@ -65,14 +60,10 @@ public struct AEMusicalFeatureSummary: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Read-only provider
-
-/// The only thing discovery systems may do with musical intelligence: read a summary by content.
 public protocol AEMusicalFeatureProviding: Sendable {
     func summary(forContentDigest digest: String) async -> AEMusicalFeatureSummary?
 }
 
-/// An in-memory index keyed by content digest. The host owns the durable cache.
 public actor AEIntelligenceSummaryIndex {
     private var summaries: [String: AEMusicalFeatureSummary] = [:]
 
@@ -124,9 +115,6 @@ public actor AEIntelligenceSummaryIndex {
     }
 }
 
-// MARK: - Host-facing adapters
-
-/// RecommendationKit reads a read-only summary; unknown content yields `nil`.
 public struct AERecommendationFeatureAdapter: AEMusicalFeatureProviding, Sendable {
     private let index: AEIntelligenceSummaryIndex
     public init(index: AEIntelligenceSummaryIndex) { self.index = index }
@@ -135,7 +123,6 @@ public struct AERecommendationFeatureAdapter: AEMusicalFeatureProviding, Sendabl
     }
 }
 
-/// Intelligent Shuffle reads the same summaries; it never triggers analysis from a row body.
 public struct AEIntelligentShuffleAdapter: AEMusicalFeatureProviding, Sendable {
     private let index: AEIntelligenceSummaryIndex
     public init(index: AEIntelligenceSummaryIndex) { self.index = index }
@@ -144,7 +131,6 @@ public struct AEIntelligentShuffleAdapter: AEMusicalFeatureProviding, Sendable {
     }
 }
 
-/// Music Memory reads summaries for listening context, without writing to host stores.
 public struct AEMusicMemoryAdapter: AEMusicalFeatureProviding, Sendable {
     private let index: AEIntelligenceSummaryIndex
     public init(index: AEIntelligenceSummaryIndex) { self.index = index }
@@ -153,7 +139,6 @@ public struct AEMusicMemoryAdapter: AEMusicalFeatureProviding, Sendable {
     }
 }
 
-/// A batch read used by queue-building code so each track's digest is looked up once.
 public extension AEMusicalFeatureProviding {
     func summaries(forContentDigests digests: [String]) async -> [String: AEMusicalFeatureSummary] {
         var result: [String: AEMusicalFeatureSummary] = [:]

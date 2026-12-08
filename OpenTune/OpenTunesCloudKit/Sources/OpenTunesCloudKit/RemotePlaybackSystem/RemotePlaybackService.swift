@@ -1,8 +1,5 @@
 import Foundation
 
-/// Sends authorized remote commands and receives the ones targeted at this
-/// device. The backend authorizes every command; the Realtime Database only
-/// delivers it.
 public actor RemotePlaybackService {
     private let firebaseUID: FirebaseUID
     private let deviceID: DeviceID
@@ -21,8 +18,6 @@ public actor RemotePlaybackService {
         self.realtime = realtime
     }
 
-    /// The acknowledgement states the server report; `delivered` means queued
-    /// on the target, not executed.
     public func send(_ command: RemoteCommand) async throws -> RemoteCommandAck {
         guard command.sourceDeviceID == deviceID else {
             throw CloudError.permissionDenied
@@ -37,7 +32,6 @@ public actor RemotePlaybackService {
         return try await client.send(request, as: RemoteCommandAck.self)
     }
 
-    /// Reports the actual execution result from the target device.
     public func acknowledge(_ commandID: String, state: RemoteCommandState, detail: String? = nil) async throws -> RemoteCommandAck {
         struct Payload: Encodable {
             var commandID: String
@@ -58,8 +52,6 @@ public actor RemotePlaybackService {
         return try await client.send(request, as: RemoteCommandAck.self)
     }
 
-    /// Live stream of commands addressed to this device. Commands are yielded
-    /// once each; replay protection is also enforced by `RemoteCommandLedger`.
     public func incomingCommands() async -> AsyncThrowingStream<RemoteCommand, Error> {
         let stream = await realtime.changes(at: RealtimePaths.remoteCommands(firebaseUID, deviceID: deviceID))
         return AsyncThrowingStream { continuation in

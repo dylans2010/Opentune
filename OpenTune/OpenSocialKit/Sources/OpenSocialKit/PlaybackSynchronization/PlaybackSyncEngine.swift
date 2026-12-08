@@ -1,18 +1,11 @@
 import Foundation
 
-// MARK: - Drift Correction & Revision Validation
-
-/// Action recommended by `PlaybackSyncMath` to align local playback with authoritative session state.
 public enum DriftCorrectionAction: Sendable, Equatable, Hashable {
-    /// Drift is within the acceptable deadband (`|drift| < 0.15s`); no correction required.
     case none
-    /// Mild drift (`0.15s <= |drift| < 0.80s`); temporarily adjust playback rate to converge smoothly.
     case rateNudge(Float)
-    /// Large drift (`|drift| >= 0.80s`); perform a direct seek to the projected target position.
     case seek(Double)
 }
 
-/// Outcome of validating an incoming `AuthoritativePlaybackState` against the last applied revision.
 public enum PlaybackRevisionValidation: Sendable, Equatable, Hashable {
     case accept
     case rejectedOutOfOrder(incomingSequence: Int64, currentSequence: Int64)
@@ -24,25 +17,13 @@ public enum PlaybackRevisionValidation: Sendable, Equatable, Hashable {
     }
 }
 
-/// Pure, deterministic synchronization math helpers for `PlaybackSyncEngine`.
 public enum PlaybackSyncMath {
-    /// Below 150ms drift, no playback correction is applied.
     public static let deadbandSeconds: Double = 0.15
-    /// At or above 800ms drift, hard seek to the projected position.
     public static let seekThresholdSeconds: Double = 0.80
-    /// Maximum rate delta applied during smooth rate nudging.
     public static let maxRateNudgeDelta: Double = 0.06
-    /// Minimum allowed playback rate after nudging.
     public static let minPlaybackRate: Double = 0.5
-    /// Maximum allowed playback rate after nudging.
     public static let maxPlaybackRate: Double = 2.0
 
-    /// Projects the expected track position in seconds for `state` at `estimatedServerTimeMs`.
-    /// - Parameters:
-    ///   - state: Authoritative playback state anchored to server time.
-    ///   - estimatedServerTimeMs: Estimated current server epoch time in milliseconds.
-    ///   - scheduledStartServerMs: Optional future server timestamp at which playback is scheduled to begin.
-    /// - Returns: Clamped expected position in seconds.
     public static func projectedPositionSeconds(
         for state: AuthoritativePlaybackState,
         estimatedServerTimeMs: Int64,
@@ -80,8 +61,6 @@ public enum PlaybackSyncMath {
         return projected
     }
 
-    /// Computes signed drift in seconds (`expected - actual`).
-    /// Positive drift means local playback is behind the authoritative clock; negative means ahead.
     public static func driftSeconds(
         expectedPositionSeconds: Double,
         actualPositionSeconds: Double
@@ -89,10 +68,6 @@ public enum PlaybackSyncMath {
         expectedPositionSeconds - actualPositionSeconds
     }
 
-    /// Evaluates the drift correction action for the given expected and actual positions.
-    /// - `|drift| < 0.15s` -> `.none`
-    /// - `0.15s <= |drift| < 0.80s` -> `.rateNudge(Float)`
-    /// - `|drift| >= 0.80s` -> `.seek(Double)`
     public static func correctionAction(
         expectedPositionSeconds: Double,
         actualPositionSeconds: Double,
@@ -125,8 +100,6 @@ public enum PlaybackSyncMath {
         return .rateNudge(Float(clampedRate))
     }
 
-    /// Validates whether an incoming `AuthoritativePlaybackState` should be applied over `current`.
-    /// Rejects out-of-order (lower sequence) and duplicate/stale revisions.
     public static func validateRevision(
         incoming: AuthoritativePlaybackState,
         current: AuthoritativePlaybackState?
@@ -156,9 +129,6 @@ public enum PlaybackSyncMath {
     }
 }
 
-// MARK: - Sync Status
-
-/// High-level synchronization status exposed by `PlaybackSyncEngine`.
 public enum PlaybackSyncStatus: Sendable, Equatable {
     case idle
     case syncing(sessionId: String)
@@ -171,20 +141,13 @@ public enum PlaybackSyncStatus: Sendable, Equatable {
     case yieldedToExternalAuthority(reason: String)
 }
 
-// MARK: - PlaybackSyncEngine
-
-/// Actor coordinating synchronized playback against an `AuthoritativePlaybackState` stream,
-/// `ServerClockSync`, and a host-app `SocialPlaybackBridge`.
 public actor PlaybackSyncEngine {
     private var playbackBridge: (any SocialPlaybackBridge)?
     private let clockSync: ServerClockSync
     private let diagnostics: SocialDiagnostics
 
-    /// Duration after any programmatic playback command during which local observer callbacks
-    /// are suppressed to prevent echo loops back to Firebase.
     public let echoSuppressionWindowSeconds: TimeInterval
 
-    /// Interval between periodic drift evaluations while actively playing.
     public let driftPollIntervalSeconds: TimeInterval
 
     private var activeSessionId: String?
@@ -222,14 +185,10 @@ public actor PlaybackSyncEngine {
         self.driftPollIntervalSeconds = max(0.25, driftPollIntervalSeconds)
     }
 
-    /// Updates the host playback bridge if initialized lazily.
     public func updatePlaybackBridge(_ bridge: (any SocialPlaybackBridge)?) {
         self.playbackBridge = bridge
     }
 
-    // MARK: - Lifecycle
-
-    /// Begins synchronizing local playback for `sessionId`.
     public func start(sessionId: String) {
         if activeSessionId != sessionId {
             stopInternal()
@@ -251,44 +210,35 @@ public actor PlaybackSyncEngine {
         startDriftMonitorIfNeeded()
     }
 
-    /// Stops all synchronization timers, scheduled starts, and local event observation.
     public func stop() {
         stopInternal()
         updateStatus(.idle)
     }
 
-    /// Current sync status snapshot.
     public func currentStatus() -> PlaybackSyncStatus {
         status
     }
 
-    /// Last accepted authoritative playback state.
     public func latestAuthoritativeState() -> AuthoritativePlaybackState? {
         currentAuthoritativeState
     }
 
-    /// Set of track IDs reported unavailable during the active session.
     public func unavailableTracks() -> Set<String> {
         unavailableTrackIds
     }
 
-    /// Returns true if local playback observer events are currently within the echo-suppression window.
     public func isSuppressingLocalEcho() -> Bool {
         DispatchTime.now().uptimeNanoseconds < echoSuppressionUntilNanos
     }
 
-    /// Configures a callback invoked whenever a track fails to load or is reported unavailable.
     public func setOnUnavailableTrack(_ handler: (@Sendable (String, String?) -> Void)?) {
         self.onUnavailableTrack = handler
     }
 
-    /// Configures a callback invoked for genuine user-initiated local playback events
-    /// (never fired during programmatic sync commands inside the echo-suppression window).
     public func setOnLocalPlaybackIntent(_ handler: (@Sendable (SocialPlaybackEvent) -> Void)?) {
         self.onLocalPlaybackIntent = handler
     }
 
-    /// Stream emitting the current sync status and all subsequent transitions.
     public func statusStream() -> AsyncStream<PlaybackSyncStatus> {
         let id = UUID()
         let current = status
@@ -303,10 +253,6 @@ public actor PlaybackSyncEngine {
         }
     }
 
-    // MARK: - Authority Coordination
-
-    /// Yields local playback authority to an external coordinator (such as Apple SharePlay).
-    /// Incoming authoritative states are still recorded so resuming later reconciles cleanly.
     public func yieldAuthority(reason: String) {
         externalAuthorityReason = reason
         scheduledStartTask?.cancel()
@@ -315,7 +261,6 @@ public actor PlaybackSyncEngine {
         SocialLogger.sync.info("PlaybackSyncEngine yielded authority: \(reason, privacy: .public)")
     }
 
-    /// Reclaims local playback authority and immediately reconciles against the latest state.
     public func resumeAuthority() async {
         externalAuthorityReason = nil
         if let state = currentAuthoritativeState {
@@ -330,10 +275,6 @@ public actor PlaybackSyncEngine {
         }
     }
 
-    // MARK: - Authoritative State Application
-
-    /// Validates and applies an incoming authoritative playback state transition.
-    /// Returns the revision validation result so callers and tests can inspect acceptance/rejection.
     @discardableResult
     public func applyAuthoritativeState(
         _ incoming: AuthoritativePlaybackState,
@@ -369,9 +310,6 @@ public actor PlaybackSyncEngine {
         return .accept
     }
 
-    // MARK: - Buffering, Reconnection, Host Lifecycle
-
-    /// Updates local buffering status. Drift corrections pause while buffering and reconcile on exit.
     public func setBuffering(_ buffering: Bool) async {
         guard isBuffering != buffering else { return }
         isBuffering = buffering
@@ -389,7 +327,6 @@ public actor PlaybackSyncEngine {
         }
     }
 
-    /// Reconciles playback after a network disconnection/reconnection event.
     public func handleReconnection(latestState: AuthoritativePlaybackState?) async {
         guard let sessionId = activeSessionId else { return }
         isBuffering = false
@@ -399,7 +336,6 @@ public actor PlaybackSyncEngine {
         await applyAuthoritativeState(latestState, scheduledStartServerMs: nil, force: true)
     }
 
-    /// Handles host disconnection by updating sync status and optionally pausing playback.
     public func handleHostDisconnected(hostUserId: String, pauseLocalPlayback: Bool = false) async {
         guard let sessionId = activeSessionId else { return }
         isHostDisconnected = true
@@ -412,7 +348,6 @@ public actor PlaybackSyncEngine {
         SocialLogger.sync.notice("Host disconnected in session \(sessionId, privacy: .public)")
     }
 
-    /// Handles host migration to a new host and reconciles with the latest playback state.
     public func handleHostMigrated(
         newHostUserId: String,
         latestState: AuthoritativePlaybackState?
@@ -428,7 +363,6 @@ public actor PlaybackSyncEngine {
         }
     }
 
-    /// Records that a track is unavailable on this device/region and notifies observers.
     public func reportUnavailableTrack(trackId: String, reason: String? = nil) {
         unavailableTrackIds.insert(trackId)
         if let sessionId = activeSessionId {
@@ -438,7 +372,6 @@ public actor PlaybackSyncEngine {
         SocialLogger.sync.warning("Track unavailable during sync: \(trackId, privacy: .public)")
     }
 
-    /// Performs an immediate drift check against the local playback bridge.
     @discardableResult
     public func evaluateAndCorrectDrift() async -> DriftCorrectionAction {
         guard externalAuthorityReason == nil,
@@ -512,8 +445,6 @@ public actor PlaybackSyncEngine {
         return action
     }
 
-    // MARK: - Private Helpers
-
     private func applyStateToPlayer(
         _ state: AuthoritativePlaybackState,
         previousState: AuthoritativePlaybackState?,
@@ -547,7 +478,6 @@ public actor PlaybackSyncEngine {
             || previousState?.currentEntryId != state.currentEntryId
             || localTrackId != track.id
 
-        // Handle scheduled future start
         if state.isPlaying, let scheduledStartServerMs, scheduledStartServerMs > serverNowMs {
             let delaySeconds = Double(scheduledStartServerMs - serverNowMs) / 1000.0
             do {
@@ -585,7 +515,6 @@ public actor PlaybackSyncEngine {
             return
         }
 
-        // Same track: apply play/pause, rate, and position reconciliation
         let localIsPlaying = await bridge.isPlaying
         if state.isPlaying && !localIsPlaying {
             armEchoSuppression()

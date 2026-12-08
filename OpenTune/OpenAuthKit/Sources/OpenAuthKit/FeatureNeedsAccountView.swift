@@ -1,7 +1,6 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
-/// Prompt displayed when a user opens an account-gated feature while signed out.
 public struct FeatureNeedsAccountView: View {
     public let featureName: String
     public let systemImage: String
@@ -19,12 +18,10 @@ public struct FeatureNeedsAccountView: View {
         self.detailText = detailText
     }
 
-    /// Exact title string required for account-gated features.
     public nonisolated static func title(for featureName: String) -> String {
         "\(featureName) needs you to have a OpenTunes account."
     }
 
-    /// Default detail copy shown beneath the title when no custom `detailText` is supplied.
     public nonisolated static func defaultDetailText(for featureName: String) -> String {
         "Sign in or create an OpenTunes account to use \(featureName). You can keep listening to your local library without an account."
     }
@@ -80,7 +77,6 @@ public struct FeatureNeedsAccountView: View {
     }
 }
 
-/// Convenience wrapper that renders `content` when authenticated, or `FeatureNeedsAccountView` when signed out.
 public struct OpenAuthGate<Content: View>: View {
     @EnvironmentObject private var authManager: OpenAuthManager
 

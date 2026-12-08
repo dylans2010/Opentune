@@ -1,82 +1,29 @@
 import Foundation
 import ZIPFoundation
 
-/// The extracted form of a backup archive. Nested in
-/// ``BackupArchiveReader``; this alias keeps call sites short.
 public typealias ExtractedBackup = BackupArchiveReader.ExtractedBackup
 
-/// Manifest-aware, secure extraction of an OpenTune backup ZIP.
-///
-/// Do NOT route a backup ZIP through ``ZipAudioArchive``: it is audio-only
-/// and skips `manifest.json` / `settings.json` as unsupported. This reader
-/// extracts exactly the backup layout — `manifest.json`, `settings.json`
-/// (optional), `library.json`, `artwork/…` and `audio/…` — and nothing else.
-///
-/// It reuses ``ZipAudioArchive/Limits`` and its security rules verbatim:
-/// - absolute paths, `..` components and NUL bytes are rejected;
-/// - symlinks are never followed or extracted;
-/// - at most `maxEntries` central-directory entries are inspected;
-/// - per-entry expanded size, total expanded size and compression-ratio caps
-///   (decompression-bomb defence);
-/// - enough free disk space for the whole expanded payload plus headroom must
-///   exist before anything is written;
-/// - CRC validation happens in ZIPFoundation during extraction: a corrupt
-///   entry fails on its own and does not abort the remaining entries.
-///
-/// Unlike ``ZipAudioArchive``, the archive's directory structure *is*
-/// recreated under the temp dir (`artwork/…`, `audio/…`), because the
-/// importer maps payload files back to tracks by path. Every destination is
-/// containment-checked against the standardized temp directory before the
-/// write, so a hostile path can never escape it.
-///
-/// The caller owns `directory` and must delete it when the import finishes
-/// (success, failure or cancellation). Files already extracted stay in place
-/// when extraction is cancelled or fails part-way.
 public enum BackupArchiveReader {
-
-    /// One extracted payload file.
     public struct ExtractedEntry: Sendable {
-        /// The entry's path inside the archive, as stored.
         public var archivePath: String
-        /// The extracted file, inside the caller-supplied temp directory.
         public var fileURL: URL
-        /// Expanded byte count, verified against the file on disk.
         public var byteCount: Int64
     }
 
-    /// Everything extracted from a backup archive.
     public struct ExtractedBackup: Sendable {
-        /// Caller-owned temp directory holding the extracted files.
         public var directory: URL
-        /// The decoded manifest (nil when `manifest.json` didn't decode —
-        /// the importer treats that as already-invalidated input).
         public var manifest: BackupManifest?
-        /// `<directory>/manifest.json`.
         public var manifestURL: URL
-        /// `<directory>/settings.json`, when the archive had one.
         public var settingsURL: URL?
-        /// `<directory>/library.json`.
         public var libraryURL: URL
-        /// `<directory>/artwork`, when the archive had artwork entries.
         public var artworkDirectory: URL?
-        /// Extracted `audio/…` payload files, in archive order.
         public var audioFiles: [ExtractedEntry]
-        /// Extracted `artwork/…` payload files, in archive order.
         public var artworkFiles: [ExtractedEntry]
-        /// Backup entries found (extracted + failed + oversize).
         public var backupEntriesFound: Int
-        /// Entries ignored because they are not part of the backup layout
-        /// (directories, unrelated files, empty payload files).
         public var skippedUnsupported: Int
-        /// Entries ignored because they are unsafe
-        /// (symlinks, absolute paths, `..` components, NUL bytes).
         public var skippedUnsafe: Int
-        /// Backup entries skipped for exceeding a size/ratio limit.
         public var skippedOversize: Int
-        /// Archive paths of entries that failed extraction
-        /// (corrupt data, CRC mismatch, I/O error), capped at 10.
         public var failedEntries: [String]
-        /// Total expanded bytes of the extracted files.
         public var totalExpandedBytes: Int64
     }
 
@@ -109,17 +56,6 @@ public enum BackupArchiveReader {
         }
     }
 
-    /// Extracts the backup files from `archiveURL` into `directory`
-    /// (created if needed), returning the extracted backup plus a full
-    /// accounting of everything found, skipped or failed.
-    ///
-    /// - Parameters:
-    ///   - archiveURL: The backup ZIP. Opened read-only, never modified.
-    ///   - directory: Temp directory receiving the extracted files.
-    ///   - limits: Security limits, shared with ``ZipAudioArchive``.
-    ///   - shouldCancel: Checked between entries; a `true` answer aborts
-    ///     with ``Failure/cancelled``. Files already extracted stay in
-    ///     `directory` for the caller to keep or delete.
     public static func extract(
         from archiveURL: URL,
         into directory: URL,
@@ -131,8 +67,6 @@ public enum BackupArchiveReader {
             throw Failure.unreadableArchive
         }
 
-        // Pass 1 — inspect only. No bytes are written until every candidate
-        // has passed the size/ratio checks and the disk-space check below.
         var candidates: [Entry] = []
         var backupFound = 0
         var skippedUnsupported = 0
@@ -150,9 +84,6 @@ public enum BackupArchiveReader {
                 continue
             }
             guard entry.type == .file else {
-                // Directories and symlinks: symlinks are unsafe by
-                // construction (their target is attacker-controlled);
-                // directories carry no backup content.
                 if entry.type == .symlink { skippedUnsafe += 1 } else { skippedUnsupported += 1 }
                 continue
             }
@@ -173,7 +104,6 @@ public enum BackupArchiveReader {
                 skippedOversize += 1
                 continue
             }
-            // Saturating add: a lying header must not wrap the total.
             totalExpanded = totalExpanded.addingReportingOverflow(Int64(uncompressed)).partialValue
             candidates.append(entry)
         }
@@ -189,10 +119,6 @@ public enum BackupArchiveReader {
             }
         }
 
-        // Pass 2 — extract the validated candidates, one at a time, keeping
-        // their relative paths under the temp directory. A failure here
-        // (corrupt entry, CRC mismatch, I/O error) is recorded and the rest
-        // of the archive still extracts.
         let containedDirectory = directory.standardizedFileURL
         var audioFiles: [ExtractedEntry] = []
         var artworkFiles: [ExtractedEntry] = []
@@ -262,13 +188,10 @@ public enum BackupArchiveReader {
         )
     }
 
-    /// Records a failed archive path (capped at 10 entries for display).
     private static func recordFailed(_ path: String, in list: inout [String]) {
         if list.count < 10 { list.append(path) }
     }
 
-    /// Whether the path is part of the backup layout. Anything else is
-    /// ignored, never executed and never copied onward.
     static func isBackupPath(_ path: String) -> Bool {
         path == BackupManifestValidator.manifestEntryPath
             || path == BackupManifestValidator.settingsEntryPath
@@ -277,9 +200,6 @@ public enum BackupArchiveReader {
             || path.hasPrefix(BackupManifestValidator.audioEntryPrefix)
     }
 
-    /// The destination for `path` inside `directory`, or nil when the
-    /// resolved path would escape it. Splits on both `/` and `\` so a
-    /// Windows-authored archive cannot smuggle a separator through.
     static func containedDestination(for path: String, under directory: URL) -> URL? {
         let components = path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).map(String.init)
         guard !components.isEmpty, !components.contains("..") else { return nil }
@@ -292,8 +212,6 @@ public enum BackupArchiveReader {
         return standardized
     }
 
-    /// Rejects absolute paths, `..` components and NUL bytes. Shared with
-    /// ``BackupManifestValidator`` so both stages apply the same rule.
     static func isSafePath(_ path: String) -> Bool {
         guard !path.isEmpty, !path.hasPrefix("/"), !path.hasPrefix("\\"), !path.contains("\0") else { return false }
         let components = path.split(whereSeparator: { $0 == "/" || $0 == "\\" })

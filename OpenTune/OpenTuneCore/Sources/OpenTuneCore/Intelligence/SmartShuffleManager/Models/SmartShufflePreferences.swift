@@ -1,32 +1,17 @@
 import Foundation
 
-/// Account-level Smart Shuffle choices. These are preferences, not the current
-/// shuffle selection: `ShuffleMode` decides whether Smart Shuffle is active on
-/// this device right now.
 public struct SmartShufflePreferences: Codable, Hashable, Sendable {
-    /// 0 = lean toward favourites, 1 = lean toward music outside the usual rotation.
     public var discovery: Double
-    /// 0 = off, 1 = strongly resurface music that has not been played in a while.
     public var rediscovery: Double
-    /// How many different artists should appear within a short run.
     public var artistDiversity: Int
-    /// How many different genres should appear within a short run.
     public var genreDiversity: Int
-    /// Hours a played or skipped song stays de-prioritised (0 disables the cooldown).
     public var repetitionWindow: Double
-    /// How strongly beat, energy and loudness continuity steer the order.
     public var transitionCompatibility: Double
-    /// How much the current sitting may adjust familiarity and diversity.
     public var sessionAdaptation: Double
-    /// Shuffling a playlist stays inside that playlist, whatever discovery says.
     public var playlistOnly: Bool
-    /// Allow related music from outside the current list to be suggested.
     public var allowExternalDiscovery: Bool
-    /// Keep recently played songs out of the early part of a session.
     public var avoidRecentlyPlayed: Bool
-    /// Respect the explicit-content restriction for generated songs.
     public var allowExplicit: Bool
-    /// Only use downloaded/local recordings, even when online.
     public var offlineOnly: Bool
 
     public static let `default` = SmartShufflePreferences()
@@ -79,8 +64,6 @@ public struct SmartShufflePreferences: Codable, Hashable, Sendable {
 
     public var isDefault: Bool { self == Self.default }
 
-    /// Discovery is never allowed to leave a playlist the user chose, and an
-    /// offline device cannot rely on external recommendations at all.
     public func normalized(for context: SmartShuffleContext) -> SmartShufflePreferences {
         var copy = self
         if context.source == .playlist || context.source == .album || context.source == .artist {

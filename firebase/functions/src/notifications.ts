@@ -30,7 +30,6 @@ async function dispatchNotification(payload: NotificationPayload): Promise<void>
     Array.isArray(mutedConversations) &&
     mutedConversations.includes(payload.conversationID);
 
-  // Always record the in-app notification item so the inbox stays consistent.
   await firestore
     .collection("notifications")
     .doc(payload.recipientID)
@@ -49,7 +48,6 @@ async function dispatchNotification(payload: NotificationPayload): Promise<void>
     return;
   }
 
-  // Respect quiet-mode/privacy preference that hides message previews on lock screen.
   const hidePreview = prefs.hideMessagePreview === true;
   const pushBody =
     payload.category === "messages" && hidePreview
@@ -85,7 +83,6 @@ async function dispatchNotification(payload: NotificationPayload): Promise<void>
     },
   });
 
-  // Clean up invalid / unregistered FCM tokens.
   const staleDeletes: Promise<unknown>[] = [];
   response.responses.forEach((res, index) => {
     if (!res.success && res.error) {

@@ -10,11 +10,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 #endif
 
-/// A self-contained, shareable report of the Firebase connectivity run.
-///
-/// It contains everything the debug screen shows plus the runtime counters and
-/// raw SDK error domains/codes for failed probes, never credentials, tokens or
-/// full account identifiers.
 public struct FirebaseDebugExport: Codable, Sendable {
     public struct Environment: Codable, Sendable {
         public var appName: String
@@ -56,7 +51,6 @@ public struct FirebaseDebugExport: Codable, Sendable {
     public var exportedAt: Date
     public var environment: Environment
     public var checks: [Check]
-    /// Failed probes only, repeated at the top so API issues are easy to find.
     public var issues: [Check]
     public var runtime: Runtime?
 
@@ -120,7 +114,6 @@ public struct FirebaseDebugExport: Codable, Sendable {
         }
     }
 
-    /// Pretty-printed JSON, stable enough to attach to a bug report.
     public func jsonData() throws -> Data {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -149,7 +142,6 @@ public struct FirebaseDebugExport: Codable, Sendable {
 }
 
 #if canImport(SwiftUI)
-/// File wrapper used by both apps' “Export” buttons.
 public struct FirebaseDebugReportDocument: FileDocument {
     public static var readableContentTypes: [UTType] { [.json] }
     public static var writableContentTypes: [UTType] { [.json] }

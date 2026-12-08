@@ -2,8 +2,6 @@ import OpenSocialKit
 import OpenTuneCore
 import SwiftUI
 
-// MARK: - Collaborative Playlists List & Creation
-
 struct SocialCollaborativePlaylistsView: View {
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var socialCenter: SocialCenter
@@ -146,8 +144,6 @@ struct SocialCollaborativePlaylistsView: View {
         }
     }
 }
-
-// MARK: - Collaborative Playlist Detail View
 
 struct SocialCollaborativePlaylistDetailView: View {
     @PlayerHandle private var player

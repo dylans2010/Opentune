@@ -2,10 +2,6 @@ import Foundation
 import Testing
 @testable import RecommendationKit
 
-// Album continuation wiring (§30): `AlbumIntelligenceSystem` learned
-// sequential albums must change the diversity pass, and the
-// `RecommendationOrchestrator` consumes that knowledge on the live path.
-
 private struct AlbumItem {
     static func make(_ id: String, album: String, artist: String, score: Double)
         -> RecommendationRankingEngine.Ranked
@@ -65,11 +61,9 @@ struct AlbumContinuationTests {
             id: "t2", title: "T2", artistID: "z2", artistName: "z2",
             albumID: "OTHER", albumName: "OTHER", durationSeconds: 200
         )
-        // Unobserved order: never a learned album run.
         #expect(AlbumIntelligenceSystem.sequentialStrength(
             albumKey: album.albumKey, observed: [album, other], profile: profile
         ) >= 0)
-        // Two back-to-back plays inside the album, seen by the profile.
         profile.notePlayed(album, at: Date())
         let strong = AlbumIntelligenceSystem.sequentialStrength(
             albumKey: album.albumKey, observed: [album, album], profile: profile

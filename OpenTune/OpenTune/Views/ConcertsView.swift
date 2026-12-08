@@ -1,9 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// Upcoming concerts for an artist, ordered by proximity to the listener's
-/// location when one is available, or by date/location otherwise. Dates come
-/// from the concert service; nothing is generated when the list is empty.
 struct ConcertsView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
@@ -204,8 +201,6 @@ struct ConcertsView: View {
         }
     }
 
-    // MARK: Sections
-
     @ViewBuilder
     private var locationSection: some View {
         Section {
@@ -303,8 +298,6 @@ struct ConcertsView: View {
         }
     }
 
-    // MARK: Rows
-
     private func concertRow(_ concert: Concert) -> some View {
         HStack(alignment: .top, spacing: AppSpacing.sm) {
             dateBadge(concert.startDate)
@@ -401,8 +394,6 @@ struct ConcertsView: View {
         return formatter
     }()
 
-    // MARK: Actions
-
     private func askForLocationIfNeeded() {
         guard !didAskForLocation, !location.hasLocation, !location.denied else { return }
         didAskForLocation = true
@@ -469,8 +460,6 @@ struct ConcertsView: View {
         }
     }
 
-    // MARK: Loading
-
     private func load() async {
         phase = .loading
         do {
@@ -489,7 +478,6 @@ struct ConcertsView: View {
         }
     }
 }
-/// Small sheet for typing a city when location permission isn't available.
 private struct CityEntrySheet: View {
     @Environment(\.dismiss) private var dismiss
 

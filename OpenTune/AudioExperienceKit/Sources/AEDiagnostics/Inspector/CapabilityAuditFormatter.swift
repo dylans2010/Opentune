@@ -1,7 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// An honest capability audit: what this build can do, what it cannot, and why.
 public struct AECapabilityAudit: Codable, Sendable, Hashable {
     public struct Entry: Codable, Sendable, Hashable {
         public var capability: String
@@ -40,8 +39,6 @@ public struct AECapabilityAudit: Codable, Sendable, Hashable {
     }
 }
 
-/// Formats `AECapabilityMatrix` truthfully. The formatter can only repeat booleans that the
-/// matrix actually contains; it never infers a capability from the platform name.
 public enum AECapabilityAuditFormatter {
     private static func capabilityEntries() -> [(String, (AECapabilityMatrix) -> Bool)] {
         [

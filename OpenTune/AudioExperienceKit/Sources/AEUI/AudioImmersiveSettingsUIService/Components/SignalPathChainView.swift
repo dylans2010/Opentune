@@ -1,7 +1,6 @@
 import SwiftUI
 import AudioExperienceKit
 
-/// Node-by-node view of the active signal path.
 public struct SignalPathChainView: View {
     private let report: AESignalPathReport
 

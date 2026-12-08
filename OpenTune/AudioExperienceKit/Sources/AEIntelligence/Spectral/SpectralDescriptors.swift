@@ -1,6 +1,5 @@
 import Foundation
 
-/// Frame-level spectral descriptors.
 public enum AESpectralDescriptors {
 
     public struct Frame {
@@ -68,7 +67,6 @@ public enum AESpectralDescriptors {
         }
         let bandwidth = (variance / max(1e-12, energy)).squareRoot()
 
-        // Rolloff is computed over the power distribution.
         var cumulative: [Double] = []
         cumulative.reserveCapacity(peaks.count)
         var running = 0.0
@@ -87,7 +85,6 @@ public enum AESpectralDescriptors {
         let geometric = exp(logSum / Double(max(1, count)))
         let flatness = arithmetic > 0 ? min(1, geometric / arithmetic) : 0
 
-        // Seven octave-ish bands between 40 Hz and 16 kHz.
         let edges: [Double] = [40, 100, 250, 600, 1_500, 3_500, 7_000, 16_000]
         var contrast = [Double](repeating: 0, count: 7)
         let meanPower = max(1e-12, energy / Double(max(1, count)))
@@ -118,7 +115,6 @@ public enum AESpectralDescriptors {
         )
     }
 
-    /// Median-filter HPSS ratio: harmonic energy over total energy.
     public static func harmonicPercussiveRatio(spectrogram: AESpectrogram, timeRadius: Int = 4, frequencyRadius: Int = 4) -> Double {
         guard spectrogram.frameCount > 0 else { return 0 }
         let stride = max(1, spectrogram.frameCount / 200)
@@ -149,7 +145,6 @@ public enum AESpectralDescriptors {
     }
 }
 
-/// Aggregates frame descriptors into the persisted spectral summary.
 public struct AESpectralAccumulator: Sendable {
     private(set) var centroidSum = 0.0
     private(set) var bandwidthSum = 0.0

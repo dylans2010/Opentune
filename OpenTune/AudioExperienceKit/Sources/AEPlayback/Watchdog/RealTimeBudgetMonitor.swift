@@ -1,10 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// Rolling render-time statistics for the audio callback.
-///
-/// The monitor is a plain value type with a fixed-size ring, so the render thread can record a
-/// sample without allocating or blocking. It is not itself thread-safe; the playback host owns it.
 public struct RealTimeBudgetMonitor: Sendable {
     public var sampleRate: Double
     public var framesPerQuantum: Int
@@ -63,7 +59,6 @@ public struct RealTimeBudgetMonitor: Sendable {
     }
 }
 
-/// Watches render timing across quanta and reports a pressure level.
 public actor RealTimeBudgetMonitorActor {
     private var monitor: RealTimeBudgetMonitor
     private var qualityLevel: Int = 0
@@ -86,7 +81,6 @@ public actor RealTimeBudgetMonitorActor {
     public var shedLevel: Int { qualityLevel }
 }
 
-/// The stress classes used by the deterministic quality ladder.
 public enum AEResourcePressure: Int, Sendable, Comparable {
     case nominal = 0
     case elevated = 1

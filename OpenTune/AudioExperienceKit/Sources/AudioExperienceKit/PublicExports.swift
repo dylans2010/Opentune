@@ -2,12 +2,6 @@ import Foundation
 
 @_exported import AEFoundation
 
-// Audio Experience — the public umbrella.
-//
-// This module re-exports the portable domain types (`AEFoundation`) and curates the rest of the
-// SDK behind facades. No raw pointers, C structs or internal kernel types cross this boundary.
-
-/// The public technology name. Never render internal codenames.
 public enum AudioExperienceBrand {
     public static let technologyName = "Audio Experience"
     public static let optimizationBadgeText = "OpenTunes Optimized"
@@ -22,7 +16,6 @@ public typealias AudioExperienceProvenance = AESourceProvenance
 public typealias AudioExperienceSignalPath = AESignalPathReport
 public typealias AudioExperienceTelemetry = AERealtimeTelemetry
 
-/// Version and build information for diagnostics and the CLI.
 public enum AudioExperienceVersion {
     public static var sdk: String { AEVersionInfo.sdkVersion }
     public static var containerSpec: String { AEVersionInfo.containerSpecVersion }
@@ -31,15 +24,10 @@ public enum AudioExperienceVersion {
     public static var buildFlags: [String] { AEVersionInfo.buildFlags }
 }
 
-/// A host bridge that ignores events. Useful for tests, the CLI and previews.
 public struct AEDefaultHostBridge: AEHostBridge {
     public init() {}
 }
 
-/// Persists `AEConfiguration` as additive JSON.
-///
-/// The host remains free to store settings in its own system; this exists so headless tools and
-/// the SDK's own diagnostics can round-trip the configuration without a host dependency.
 public actor AEConfigurationStore {
     public private(set) var url: URL
     private var cached: AEConfiguration?

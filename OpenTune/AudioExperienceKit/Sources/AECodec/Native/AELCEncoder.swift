@@ -2,13 +2,7 @@ import Foundation
 import AEFoundation
 import CAECodec
 
-/// Lossless AELC v1 encoding.
 public enum AELCEncoder {
-
-    /// Encodes planar integer PCM into a complete AELC stream.
-    ///
-    /// Throws when the PCM layout is invalid or the codec rejects the input. The caller owns the
-    /// returned bitstream; nothing is written to disk.
     public static func encode(
         _ pcm: AEIntegerPCM,
         profile: AELCProfile = .balanced
@@ -68,7 +62,6 @@ public enum AELCEncoder {
         return AELCEncodedStream(data: data, info: info)
     }
 
-    /// Reads the AELC stream header without decoding audio.
     public static func inspect(_ data: Data) throws(AEError) -> AELCStreamInfo {
         var channels: Int32 = 0
         var bitDepth: Int32 = 0

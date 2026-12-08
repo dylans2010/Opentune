@@ -29,19 +29,11 @@ public enum SingModelOutputKind: String, Codable, Sendable {
     case vocalsOnly
 }
 
-/// The numeric type of a model's Core ML multi-array I/O. UVR MDX-Net
-/// ships real fp16 I/O (fp16 weights, fp16 compute, fp16 boundary); a model
-/// whose converted artifact has not been inspected yet stays float32 until
-/// its conversion records the real dtype.
 public enum SingMultiArrayDataType: String, Codable, Sendable {
     case float16
     case float32
 }
 
-/// Load-time accelerator policy for one model. UVR MDX-Net is a plain conv
-/// U-Net, so `.all` (ANE first) is what its publisher recommends; SCNet
-/// carries an LSTM, which is not stable on the Neural Engine, so it stays
-/// on `.cpuAndGPU` until its conversion proves otherwise.
 public enum SingComputeUnits: String, Codable, Sendable {
     case all
     case cpuAndGPU
@@ -70,12 +62,7 @@ public struct SingModelDescriptor: Codable, Sendable, Hashable {
     public var framesPerSegment: Int
     public var fftSize: Int
     public var hopSize: Int
-    /// Spectrogram height the model expects (dim_f). Nil means the full
-    /// `fftSize / 2 + 1` bins (Nyquist kept). UVR MDX-Net drops the Nyquist
-    /// bin, so its descriptors record `fftSize / 2` (3072 for n_fft 6144);
-    /// feeding 3073 bins to that model would fail its shape check.
     public var frequencyBins: Int?
-    /// The spectrogram height actually fed to the model.
     public var dimF: Int { frequencyBins ?? fftSize / 2 + 1 }
     public var outputKind: SingModelOutputKind
     public var vocalsStemIndex: Int

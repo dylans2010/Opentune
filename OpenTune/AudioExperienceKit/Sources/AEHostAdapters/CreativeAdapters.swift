@@ -4,12 +4,6 @@ import AEIntelligence
 import AEOptimization
 import AEStudio
 
-// MARK: - Sing
-
-/// Resolves stems for Sing through the SDK's single separation pipeline.
-///
-/// Native studio stems always win; the adapter never runs a second model and never relabels an
-/// estimated separation as a studio multitrack.
 public struct AESingStemAdapter: Sendable {
     private let orchestrator: AEUnifiedSeparationOrchestrator
 
@@ -26,12 +20,6 @@ public struct AESingStemAdapter: Sendable {
     }
 }
 
-// MARK: - Lyrics
-
-/// Keeps synchronized lyrics aligned when the practice engine changes playback speed.
-///
-/// A speed of `0.5x` makes every moment arrive twice as late in wall-clock time, so the stored
-/// superclock ticks are divided by the speed. Ticks are never resampled through floating seconds.
 public struct AELyricTimingAdapter: Sendable {
     public init() {}
 
@@ -46,7 +34,6 @@ public struct AELyricTimingAdapter: Sendable {
         }
     }
 
-    /// The lyric line that is current at a playback position, if any.
     public func activeLine(in lines: [AETimedLyricLine], atTicks ticks: Int64) -> AETimedLyricLine? {
         lines.last { line in
             guard line.startTicks <= ticks else { return false }
@@ -56,9 +43,6 @@ public struct AELyricTimingAdapter: Sendable {
     }
 }
 
-// MARK: - DJ Voice
-
-/// Ducking settings for the dedicated voice bus.
 public struct AEDuckConfiguration: Codable, Sendable, Hashable {
     public var midBandReductionDB: Double
     public var broadbandReductionDB: Double
@@ -81,10 +65,6 @@ public struct AEDuckConfiguration: Codable, Sendable, Hashable {
     }
 }
 
-/// A sample-accurate ducking envelope for the decks while DJ Voice speaks.
-///
-/// This is the control signal only: it is applied by the dual-deck mixer, not by a second
-/// compressor. The envelope is one-pole attack/release with a hold stage.
 public struct AEDuckEnvelope: Sendable {
     public let configuration: AEDuckConfiguration
     private var currentReductionDB: Double = 0
@@ -96,13 +76,11 @@ public struct AEDuckEnvelope: Sendable {
 
     public var reductionDB: Double { currentReductionDB }
 
-    /// Advances the envelope by one sample and returns the mid-band reduction in dB (negative).
     public mutating func midBandGainDB(isSpeaking: Bool, sampleRate: Double) -> Double {
         advance(isSpeaking: isSpeaking, sampleRate: sampleRate)
         return -currentReductionDB * (configuration.midBandReductionDB / max(configuration.midBandReductionDB, 1e-9))
     }
 
-    /// Advances the envelope by one sample and returns the broadband gain in dB (negative).
     public mutating func broadbandGainDB(isSpeaking: Bool, sampleRate: Double) -> Double {
         advance(isSpeaking: isSpeaking, sampleRate: sampleRate)
         let ratio = configuration.broadbandReductionDB / max(configuration.midBandReductionDB, 1e-9)
@@ -130,9 +108,6 @@ public struct AEDuckEnvelope: Sendable {
     }
 }
 
-// MARK: - Transition Studio
-
-/// Plans a transition from the SDK's cached musical intelligence.
 public struct AETransitionAdapter: Sendable {
     public init() {}
 
@@ -173,9 +148,6 @@ public struct AETransitionAdapter: Sendable {
     }
 }
 
-// MARK: - DJ
-
-/// Read-only DJ view of analysed cue points. The DJ never invents cues that analysis did not find.
 public struct AEDJAdapter: Sendable {
     public init() {}
 

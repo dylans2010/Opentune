@@ -3,12 +3,6 @@ import Foundation
 import AEFoundation
 import AEFormat
 
-// Deterministic mutation harness for the AEBF parser.
-//
-// It builds a structurally valid superblock and provenance payload, mutates them with a seeded
-// xorshift generator, and feeds every mutation to the real decoder. The invariant is simple: the
-// process must survive every input and every rejection must be an `AEError`, never a trap.
-
 struct SplitMix64 {
     var state: UInt64
     init(seed: UInt64) { state = seed }

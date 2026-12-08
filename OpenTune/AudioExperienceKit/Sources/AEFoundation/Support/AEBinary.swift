@@ -1,7 +1,5 @@
 import Foundation
 
-// MARK: - Hex
-
 public enum AEHex {
     public static func encode(_ bytes: [UInt8]) -> String {
         let alphabet = Array("0123456789abcdef".utf8)
@@ -36,11 +34,6 @@ public enum AEHex {
     }
 }
 
-// MARK: - Bounded reader
-
-/// A bounds-checked little-endian reader over `Data`.
-///
-/// Every read validates remaining length and throws `AEError.malformed` rather than trapping.
 public struct AEBinaryReader: Sendable {
     public let data: Data
     public private(set) var offset: Int
@@ -129,7 +122,6 @@ public struct AEBinaryReader: Sendable {
         return string
     }
 
-    /// LEB128 unsigned varint, capped at 64 bits.
     public mutating func readVarint() throws(AEError) -> UInt64 {
         var result: UInt64 = 0
         var shift: UInt64 = 0
@@ -142,7 +134,6 @@ public struct AEBinaryReader: Sendable {
         throw AEError(code: .malformedContainer, message: "Varint exceeds 64 bits.")
     }
 
-    /// ZigZag-decoded signed varint.
     public mutating func readSignedVarint() throws(AEError) -> Int64 {
         let raw = try readVarint()
         return Int64(bitPattern: (raw >> 1) ^ (~(raw & 1) &+ 1))
@@ -167,9 +158,6 @@ public struct AEBinaryReader: Sendable {
     }
 }
 
-// MARK: - Writer
-
-/// A little-endian builder mirroring `AEBinaryReader`.
 public struct AEBinaryWriter: Sendable {
     public private(set) var data: Data
 
@@ -236,7 +224,6 @@ public struct AEBinaryWriter: Sendable {
         if remainder != 0 { appendZeros(alignment - remainder) }
     }
 
-    /// Patches a previously written 32-bit little-endian value.
     public mutating func patchUInt32(at offset: Int, _ value: UInt32) throws(AEError) {
         guard offset >= 0, offset + 4 <= data.count else {
             throw AEError(code: .invalidArgument, message: "Patch offset \(offset) out of range.")
@@ -255,8 +242,6 @@ public struct AEBinaryWriter: Sendable {
         }
     }
 }
-
-// MARK: - Version
 
 public enum AEVersionInfo {
     public static let sdkVersion = "1.0.0"

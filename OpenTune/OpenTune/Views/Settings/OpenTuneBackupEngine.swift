@@ -2,47 +2,11 @@ import Foundation
 import OpenTuneCore
 import UIKit
 
-// MARK: - Backup engine adapter
-//
-// The real `BackupEngine` over the Core engine slices: export via
-// `BackupExporter`, inspection via `BackupManifestValidator`, import via
-// `BackupManifestValidator` + `BackupArchiveReader` + `BackupImporter`.
-// This is the default engine used by the UI (`BackupEngineProvider.shared`).
-//
-// Two types named `BackupSettingsSnapshot` exist on purpose and are NOT
-// renamed (renaming would churn both slices):
-// - the app's (`BackupSettingsCollector.swift`) — the allowlist shape the UI
-//   collects and applies, with `String` enum raw values;
-// - Core's (`OpenTuneCore.BackupSettingsSnapshot`) — the engine shape the
-//   manifest carries, now covering the same allowlist (wiring slice).
-// The adapter converts between them at the boundary: app → Core on export
-// (the UI hands the engine encoded app JSON), Core → app on import (the UI
-// applies the returned settings JSON through `BackupSettingsCollector`).
-// Every conversion is field-by-field below; groups with no counterpart are
-// dropped and noted (Core `audioAnalysis` and the `gapless`/`monoAudio`/
-// `stereoBalance` playback fields have no app-side field; Core
-// `playback.animatedBackground`/`playback.lyricsPreview` are the same
-// underlying keys the app keeps under appearance/lyrics).
-//
-// Threading: the engine pieces are synchronous, so export and import run
-// in a detached task (`runDetached`) — the UI never blocks on a ZIP write
-// and the running job stays cancellable between phases. The store is handed
-// across that boundary in `LibraryStoreBox`; `LibraryStore` serializes all
-// state access on its own queue, so one detached job at a time is safe
-// (the UI also guards with `isBusy`). Settings are NOT applied here: the
-// importer runs with no settings applier and the adapter returns the
-// converted settings JSON for the view model to apply, exactly as the
-// `BackupEngine` contract promises.
-
-/// Hands a `LibraryStore` across the detached-task boundary. See above.
 private struct LibraryStoreBox: @unchecked Sendable {
     var store: LibraryStore
 }
 
 final class OpenTuneBackupEngine: BackupEngine, @unchecked Sendable {
-
-    /// Set once from the main actor before any export/import (the view model
-    /// configures it from the live `Library`); never mutated afterwards.
     private var libraryStore: LibraryStore?
     private weak var library: Library?
 
@@ -51,8 +15,6 @@ final class OpenTuneBackupEngine: BackupEngine, @unchecked Sendable {
         self.library = library
         self.libraryStore = library.intelligenceStore
     }
-
-    // MARK: - Export
 
     func createBackup(
         settingsJSON: Data,
@@ -68,8 +30,6 @@ final class OpenTuneBackupEngine: BackupEngine, @unchecked Sendable {
         let coreSnapshot = OpenTuneCore.BackupSettingsSnapshot(appSnapshot)
         let destination = FileManager.default.temporaryDirectory
             .appendingPathComponent(BackupArchiveWriter.fileName())
-        // Device info is read here, on the calling task — not inside the
-        // detached task below.
         let options = BackupExporter.Options(
             includeAudio: includeAudio,
             appVersion: Self.appVersion,
@@ -100,8 +60,6 @@ final class OpenTuneBackupEngine: BackupEngine, @unchecked Sendable {
         return report.archiveURL
     }
 
-    // MARK: - Inspection
-
     func inspectBackup(at url: URL) async throws -> BackupInspection {
         try Task.checkCancellation()
         let validation: BackupValidationReport
@@ -119,14 +77,10 @@ final class OpenTuneBackupEngine: BackupEngine, @unchecked Sendable {
             includesAudio: manifest.includesAudio,
             playlistCount: manifest.playlists.count,
             trackCount: manifest.playlists.reduce(0) { $0 + $1.songs.count },
-            // The validator warns `missingSettings` when settings.json is
-            // absent (the settings also live inside the manifest).
             settingsIncluded: !validation.issues.contains { $0.code == "missingSettings" },
             audioFileCount: manifest.audio.count
         )
     }
-
-    // MARK: - Import
 
     func importBackup(
         at url: URL,
@@ -149,14 +103,10 @@ final class OpenTuneBackupEngine: BackupEngine, @unchecked Sendable {
         onProgress(BackupProgressEvent(phase: .importing, fraction: 0.3))
         let box = LibraryStoreBox(store: store)
         let outcome = try await runDetached {
-            // Caller-owned temp dir, deleted afterwards whatever happens.
             let extractDir = FileManager.default.temporaryDirectory
                 .appendingPathComponent("OpenTune-Import-\(UUID().uuidString)", isDirectory: true)
             defer { try? FileManager.default.removeItem(at: extractDir) }
             let extracted = try BackupArchiveReader.extract(from: url, into: extractDir, shouldCancel: { Task.isCancelled })
-            // No settings applier: the importer would report settings as
-            // skipped, but the adapter returns the settings JSON for the
-            // view model to apply through `BackupSettingsCollector` instead.
             let report = BackupImporter.`import`(
                 from: extracted,
                 into: box.store,
@@ -167,9 +117,6 @@ final class OpenTuneBackupEngine: BackupEngine, @unchecked Sendable {
             return (report: report, settingsData: Self.settingsData(from: extracted))
         }
         if outcome.report.cancelled { throw CancellationError() }
-        // One refresh for the whole import: the importer writes per item
-        // through store primitives, so the library mirrors are rebuilt once
-        // here instead of once per item.
         if let library {
             await library.refreshAfterImport()
         }
@@ -186,16 +133,12 @@ final class OpenTuneBackupEngine: BackupEngine, @unchecked Sendable {
         )
     }
 
-    // MARK: - Helpers
-
     private static var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
     }
 
     @MainActor
     private static var sourceDevice: BackupSourceDevice {
-        // Model and OS only — never identifiers (no device name, serial,
-        // UDID, account or advertising id).
         BackupSourceDevice(
             model: UIDevice.current.model,
             osName: UIDevice.current.systemName,
@@ -203,12 +146,6 @@ final class OpenTuneBackupEngine: BackupEngine, @unchecked Sendable {
         )
     }
 
-    /// Runs synchronous engine work on a background thread, cancelling the
-    /// detached task when the caller is cancelled. The engine's own
-    /// `shouldCancel` closures read the detached task's flag, so a cancel
-    /// between phases stops the work; a cancel during the synchronous ZIP
-    /// write only takes effect once the write returns (the writer has no
-    /// mid-write hook) — the finished file is then dropped by the caller.
     private func runDetached<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
         let task = Task.detached(priority: .userInitiated, operation: work)
         do {
@@ -224,8 +161,6 @@ final class OpenTuneBackupEngine: BackupEngine, @unchecked Sendable {
         }
     }
 
-    /// The engine's cancellation failures become `CancellationError` so the
-    /// view model takes its cancelled path; everything else passes through.
     private static func mapError(_ error: Error) -> Error {
         if error is CancellationError { return error }
         if let failure = error as? BackupExporter.Failure, case .cancelled = failure { return CancellationError() }
@@ -239,9 +174,6 @@ final class OpenTuneBackupEngine: BackupEngine, @unchecked Sendable {
         return reasons.isEmpty ? "That file isn't a valid OpenTune backup." : reasons.joined(separator: " ")
     }
 
-    /// The backup's settings as the app's snapshot JSON, for the view model
-    /// to apply. Prefers the standalone `settings.json`; falls back to the
-    /// copy embedded in the manifest (the importer's rule).
     private static func settingsData(from extracted: ExtractedBackup) -> Data? {
         if let settingsURL = extracted.settingsURL,
            let data = try? Data(contentsOf: settingsURL),
@@ -252,12 +184,6 @@ final class OpenTuneBackupEngine: BackupEngine, @unchecked Sendable {
         return try? JSONEncoder().encode(BackupSettingsSnapshot(core))
     }
 
-    /// Turns importer warnings into per-item failures for the UI. Two
-    /// warnings are not failures and are dropped: the settings-applier note
-    /// (the adapter returns the settings JSON for the view model to apply
-    /// instead) and the Merge playback-session note (by design — Merge never
-    /// restores the source session). Capped so one bad backup can't flood
-    /// the summary.
     private static func failedItems(from warnings: [String]) -> [BackupFailedItem] {
         var items: [BackupFailedItem] = []
         var dropped = 0
@@ -286,14 +212,6 @@ final class OpenTuneBackupEngine: BackupEngine, @unchecked Sendable {
         return BackupFailedItem(name: "Library", reason: warning)
     }
 }
-
-// MARK: - Snapshot conversion (app <-> Core)
-//
-// The app snapshot is the allowlist shape; the Core snapshot is the engine
-// shape. Both now cover the same allowlist — these inits are mechanical
-// field mappings, plus the two cross-group keys (`player.animatedBackground`
-// and `player.lyricsPreview`, which the app keeps under appearance/lyrics
-// and Core keeps under playback).
 
 extension OpenTuneCore.BackupSettingsSnapshot {
     init(_ app: BackupSettingsSnapshot) {

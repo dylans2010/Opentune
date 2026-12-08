@@ -5,15 +5,8 @@ import OpenTuneCore
 import SwiftUI
 import UIKit
 
-/// Where the song is playing: the outputs the session reports, the device
-/// volume, the real format, and every receiver the app can hear.
-///
-/// iOS owns the AirPlay list, so this sheet never invents one — it lists what
-/// the session is on, what Bonjour can hear, and hands switching to the system
-/// picker. It carries no song actions; those stay on the player's like check.
 struct MediaOutputView: View {
     let song: Song?
-    /// Open the player's own sound screens from here; the sheet is replaced.
     var onOpenAudioSettings: (() -> Void)?
     var onOpenAutoMix: (() -> Void)?
 
@@ -172,8 +165,6 @@ struct MediaOutputView: View {
         seconds > 0 ? String(format: "%.0f ms", seconds * 1000) : String(localized: "Not reported")
     }
 
-    /// What is being decoded for the song that is playing, straight from the
-    /// player's own diagnostics.
     private var streamSection: some View {
         let diagnostics = player.diagnostics
         return Section {
@@ -201,8 +192,6 @@ struct MediaOutputView: View {
         }
     }
 
-    /// Whether the player's own processing is really running on this song,
-    /// with the way in to change it.
     private var soundSection: some View {
         let diagnostics = player.diagnostics
         return Section {
@@ -244,8 +233,6 @@ struct MediaOutputView: View {
             : String(localized: "Off")
     }
 
-    /// Every row here is an output the song is really on, so each carries its
-    /// check; tapping one opens the system picker to move the song elsewhere.
     private func outputRow(_ output: MediaOutputRoute) -> some View {
         ZStack {
             HStack(spacing: AppSpacing.sm) {
@@ -282,8 +269,6 @@ struct MediaOutputView: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    /// A receiver discovered over Bonjour, checked when the song is already on
-    /// it; tapping hands the choice to the system picker, which owns switching.
     private func nearbyRow(_ device: String) -> some View {
         let playingHere = route.outputs.contains {
             $0.name.localizedCaseInsensitiveContains(device) || device.localizedCaseInsensitiveContains($0.name)
@@ -326,8 +311,6 @@ struct MediaOutputView: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    /// What is being sent where, without the player's own actions: those stay
-    /// on the player's like check.
     private func nowPlayingCard(_ song: Song) -> some View {
         VStack(spacing: AppSpacing.sm) {
             HStack(spacing: AppSpacing.sm) {
@@ -405,8 +388,6 @@ struct MediaOutputView: View {
     }
 }
 
-/// A row that looks like a button and is one: the system route picker sits over
-/// it with almost no opacity, so a tap opens AirPlay exactly as the system does.
 struct AirPlayRouteButton: View {
     var body: some View {
         ZStack {
@@ -447,7 +428,6 @@ struct AirPlayRoutePicker: UIViewRepresentable {
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
 }
 
-/// One output the audio session reports, and whether the song is on it.
 struct MediaOutputRoute: Identifiable, Equatable {
     let id: String
     let name: String
@@ -458,13 +438,6 @@ struct MediaOutputRoute: Identifiable, Equatable {
     var spatialAudio = false
 }
 
-/// AirPlay receivers advertised on the local network, found with Bonjour.
-///
-/// iOS has no public route enumeration, but receivers do publish `_airplay`
-/// services, so their names are real and can be listed here; actually switching
-/// output still belongs to the system picker. Browsing needs the local network
-/// permission declared in Info.plist (`NSLocalNetworkUsageDescription` and the
-/// `_airplay._tcp` entry in `NSBonjourServices`).
 @MainActor
 final class LocalAirPlayDiscovery: ObservableObject {
     static let shared = LocalAirPlayDiscovery()
@@ -497,8 +470,6 @@ final class LocalAirPlayDiscovery: ObservableObject {
         devices = names
     }
 
-    /// Receivers advertise "DeviceID@Living Room"; the listener only needs the
-    /// human half.
     private nonisolated static func deviceName(for result: NWBrowser.Result) -> String? {
         guard case let .service(name: name, type: _, domain: _, interface: _) = result.endpoint else {
             return nil
@@ -509,7 +480,6 @@ final class LocalAirPlayDiscovery: ObservableObject {
     }
 }
 
-/// The audio route the song is on, kept current from the system notifications.
 @MainActor
 final class AudioRouteMonitor: ObservableObject {
     static let shared = AudioRouteMonitor()
@@ -542,7 +512,6 @@ final class AudioRouteMonitor: ObservableObject {
         refresh()
         detector.isRouteDetectionEnabled = true
         guard routeObserver == nil else { return }
-        // KVO reports off the main thread.
         volumeObservation = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.initial, .new]) { @Sendable session, _ in
             let value = session.outputVolume
             Task { @MainActor in
@@ -556,12 +525,9 @@ final class AudioRouteMonitor: ObservableObject {
         ) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
-        // The detector updates asynchronously and without a callback of its
-        // own that is safe to rely on here, so it is read while the sheet is up.
         polling = Task { [weak self] in
             while !Task.isCancelled {
                 self?.readDetection()
-                // Latency and buffer size move without a route change.
                 self?.refresh()
                 try? await Task.sleep(for: .seconds(1))
             }

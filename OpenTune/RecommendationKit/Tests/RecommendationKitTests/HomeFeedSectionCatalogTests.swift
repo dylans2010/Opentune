@@ -31,7 +31,6 @@ struct HomeFeedSectionCatalogTests {
     @Test("per-artist, per-genre and per-playlist expansion grows the catalog")
     func expansionGrowsCatalog() {
         let catalog = HomeFeedSectionCatalog.catalog(for: richContext())
-        // 7 artist recipes for each of 8 artists, plus genres and playlists.
         #expect(catalog.count >= HomeFeedSectionCatalog.baseSectionCount + 56)
         #expect(catalog.count >= 160)
     }
@@ -81,7 +80,6 @@ struct HomeFeedSectionCatalogTests {
         let popular = sections.first { $0.title == "Popular Albums & Singles" }
         #expect(popular != nil)
         if case .popularReleases? = popular?.recipe {
-            // expected
         } else {
             Issue.record("Popular Albums & Singles must resolve through .popularReleases")
         }

@@ -2,11 +2,6 @@
 import SwiftUI
 import AEFoundation
 
-/// The Audio Experience capability showcase.
-///
-/// The type name is mandated internally; the public identity is always **Audio Experience**. When a
-/// live telemetry snapshot is supplied the mini meter shows those measured values, otherwise it is
-/// explicitly labelled as an illustration. It never presents art as live measured audio.
 public struct OAXImmersiveMarketingUI: View {
     public enum Variant: Sendable {
         case compactCard
@@ -14,7 +9,6 @@ public struct OAXImmersiveMarketingUI: View {
         case onboardingFlow
     }
 
-    /// The mandated presentation cases, also used by the host's navigation.
     public enum Presentation: String, Sendable, CaseIterable {
         case compactCard
         case expandedSheet
@@ -60,8 +54,6 @@ public struct OAXImmersiveMarketingUI: View {
         }
         .tint(.accentColor)
     }
-
-    // MARK: Variants
 
     private var compactCard: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -135,8 +127,6 @@ public struct OAXImmersiveMarketingUI: View {
         .tabViewStyle(.page)
         #endif
     }
-
-    // MARK: Pieces
 
     private func header(compact: Bool) -> some View {
         HStack(alignment: .firstTextBaseline) {
@@ -212,8 +202,6 @@ public struct OAXImmersiveMarketingUI: View {
             }
         }
     }
-
-    // MARK: Content
 
     struct Feature {
         var title: String

@@ -305,8 +305,6 @@ public enum RecommendationEngine {
             .sorted { lhs, rhs in
                 let left = lhs.playCount * 2 + (lhs.isLiked ? 3 : 0) - lhs.skipCount
                 let right = rhs.playCount * 2 + (rhs.isLiked ? 3 : 0) - rhs.skipCount
-                // Scores tie constantly for an unplayed library; without a
-                // stable final key the mix order changes on every launch.
                 return left == right ? lhs.song.videoId < rhs.song.videoId : left > right
             }
             .map(\.song)

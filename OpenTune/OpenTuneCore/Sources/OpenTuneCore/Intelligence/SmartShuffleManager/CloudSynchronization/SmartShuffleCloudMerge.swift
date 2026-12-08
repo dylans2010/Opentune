@@ -1,9 +1,5 @@
 import Foundation
 
-/// Merging of two devices' Smart Shuffle documents. Preferences follow the
-/// most recently written document; avoid rules are the union (a rule once made
-/// on either device is honoured), while recommendation exposures keep the
-/// newest timestamp so a suggestion is not repeated after a round trip.
 public enum SmartShuffleCloudMerge {
     public static func merge(
         local: SmartShufflePortableState,

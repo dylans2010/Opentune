@@ -1,31 +1,13 @@
-//===--- SceneMotion+Exit.swift - GlassIntroKit -----------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
 nonisolated extension SceneMotion {
-    /// How much of its leaving the sweep line fades over.
     static let sweepFadeShare = 0.2
-    /// The share of the canvas the closing lens covers when the scene
-    /// starts to fade out of it.
     static let fadingLensShare: CGFloat = 0.08
 
-    /// The scene gathering into the seed.
-    ///
-    /// The sweep line is a thin strip that crosses the whole canvas; gathered
-    /// with the rest it would sweep across the picture while it shrinks, so
-    /// it stays on its own path and fades as the rest gathers. The scene
-    /// stays fully lit while the lens closes over the canvas, and fades only
-    /// once the lens is small, so that a wide picture never changes
-    /// brightness all at once.
     func exitFrame(from frame: IntroFrame, at time: Double, progress: Double) -> IntroFrame {
         let canvas = context.canvas
         var rest = frame

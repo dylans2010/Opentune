@@ -1,13 +1,6 @@
-//===--- SceneMotionTests.swift - GlassIntroKit -----------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 import Testing
@@ -70,7 +63,6 @@ import Testing
         #expect(abs(bounds.midX - seed.center.x) < 0.5)
         #expect(abs(bounds.midY - seed.center.y) < 0.5)
         #expect(abs(bounds.width - seed.diameter) < 0.5)
-        // The scene is not yet in view inside the drop.
         #expect((frame.scene?.opacity ?? 0) < 0.001)
     }
 

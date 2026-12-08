@@ -1,5 +1,3 @@
-// Device registration and presentation helpers.
-
 const { admin, db } = require("./admin");
 const { iso, safeName } = require("./util");
 
@@ -75,7 +73,6 @@ async function registerDevice(accountID, deviceID, body, { reactivate = false } 
       update.revocationState = "active";
     }
     await ref.update(update);
-    // Sessions for a reactivated device are fresh.
     if (reactivate) {
       await revokeSessions(accountID, deviceID).catch(() => {});
     }
@@ -110,7 +107,6 @@ async function markSynced(accountID, deviceID) {
       lastSyncedAt: admin.firestore.FieldValue.serverTimestamp(),
     });
   } catch {
-    // best effort
   }
 }
 

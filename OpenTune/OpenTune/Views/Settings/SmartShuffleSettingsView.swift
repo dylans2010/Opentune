@@ -1,8 +1,6 @@
 import OpenTuneCore
 import SwiftUI
 
-/// Account-level Smart Shuffle preferences. The Shuffle Mode sheet stays a
-/// two-choice decision; the controls that need explaining live here.
 struct SmartShuffleSettingsView: View {
     @ObservedObject private var controller = SmartShuffleController.shared
     @ObservedObject private var memory = MusicMemoryManager.shared

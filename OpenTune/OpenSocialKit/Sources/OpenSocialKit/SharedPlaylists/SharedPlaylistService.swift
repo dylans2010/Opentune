@@ -2,37 +2,28 @@ import Foundation
 @preconcurrency import FirebaseDatabase
 @preconcurrency import FirebaseFirestore
 
-// MARK: - Shared Playlists Types
-
-/// Visibility setting for a live Shared Playlists session.
 public enum SharedPlaylistVisibility: String, Codable, Sendable, Hashable, CaseIterable {
     case inviteOnly
     case friendsOnly
     case linkOnly
 }
 
-/// Playback synchronization mode for a Shared Playlists session.
 public enum SharedPlaylistSyncMode: String, Codable, Sendable, Hashable, CaseIterable {
-    /// Every participant plays audio in sync on their own device via `PlaybackSyncEngine`.
     case individualDevices
-    /// The host outputs audio on a shared speaker while participants control the queue, votes, and reactions.
     case sharedSpeaker
 }
 
-/// Explicit playback authority owner to avoid competing controllers (e.g., SharePlay vs Shared Playlists).
 public enum SharedPlaylistPlaybackAuthority: String, Codable, Sendable, Hashable {
     case sharedPlaylist
     case sharePlay
     case external
 }
 
-/// Configuration options for creating a new Shared Playlists session.
 public struct SharedPlaylistSessionOptions: Sendable, Hashable {
     public var name: String
     public var visibility: SharedPlaylistVisibility
     public var playbackMode: SessionPlaybackMode
     public var syncMode: SharedPlaylistSyncMode
-    /// Fraction of connected participants required to trigger an automatic skip (default: 50%).
     public var skipVoteThresholdRatio: Double
     public var requireHostApproval: Bool
     public var expiresInSeconds: TimeInterval
@@ -56,7 +47,6 @@ public struct SharedPlaylistSessionOptions: Sendable, Hashable {
     }
 }
 
-/// Metadata stored at `sessions/{sessionID}/metadata`.
 public struct SharedPlaylistMetadata: Codable, Sendable, Hashable {
     public var id: String
     public var title: String
@@ -132,11 +122,8 @@ public struct SharedPlaylistMetadata: Codable, Sendable, Hashable {
     }
 }
 
-/// Live vote tally snapshot under `sessions/{sessionID}/votes`.
 public struct SharedPlaylistVoteState: Codable, Sendable, Hashable {
-    /// Entry ID -> (User ID -> vote value: +1 upvote, -1 downvote).
     public var trackVotes: [String: [String: Int]]
-    /// User IDs who voted to skip the current track.
     public var skipVoters: [String: Bool]
 
     public init(
@@ -162,7 +149,6 @@ public struct SharedPlaylistVoteState: Codable, Sendable, Hashable {
     }
 }
 
-/// Complete live state snapshot emitted by `SharedPlaylistService`.
 public struct SharedPlaylistLiveState: Sendable, Hashable {
     public var session: SharedPlaylistSession?
     public var metadata: SharedPlaylistMetadata?
@@ -194,9 +180,6 @@ public struct SharedPlaylistLiveState: Sendable, Hashable {
     }
 }
 
-// MARK: - SharedPlaylistService
-
-/// Live Shared Playlists session service backed by Firebase Realtime Database and `PlaybackSyncEngine`.
 public actor SharedPlaylistService {
     private let bootstrap: FirebaseBootstrap
     private let authService: SocialAuthService
@@ -241,7 +224,6 @@ public actor SharedPlaylistService {
         self.diagnostics = diagnostics
     }
 
-    /// Updates host bridges when they become available lazily.
     public func updateBridges(
         library: (any SocialLibraryBridge)?,
         recommendation: (any SocialRecommendationBridge)?
@@ -250,14 +232,10 @@ public actor SharedPlaylistService {
         self.recommendationBridge = recommendation
     }
 
-    // MARK: - Observation
-
-    /// Current live snapshot of the active Shared Playlists session.
     public func currentState() -> SharedPlaylistLiveState {
         buildLiveState()
     }
 
-    /// Async stream emitting the current state immediately and all subsequent live updates.
     public func stateStream() -> AsyncStream<SharedPlaylistLiveState> {
         let id = UUID()
         let snapshot = buildLiveState()
@@ -272,15 +250,10 @@ public actor SharedPlaylistService {
         }
     }
 
-    /// Exposes the underlying `PlaybackSyncEngine` for callers such as `ListenAlongService`.
     public nonisolated var playbackSyncEngine: PlaybackSyncEngine {
         syncEngine
     }
 
-    // MARK: - Session Lifecycle
-
-    /// Creates a new Shared Playlists session, registers the current user as host,
-    /// publishes a 6-character join code, and attaches real-time RTDB listeners.
     @discardableResult
     public func createSession(
         options: SharedPlaylistSessionOptions,
@@ -403,7 +376,6 @@ public actor SharedPlaylistService {
         return session
     }
 
-    /// Joins an active Shared Playlists session by its 6-character session code.
     @discardableResult
     public func joinSession(
         code: String,
@@ -434,7 +406,6 @@ public actor SharedPlaylistService {
         return try await joinSession(sessionId: sessionId, role: role)
     }
 
-    /// Joins an active Shared Playlists session by its session ID.
     @discardableResult
     public func joinSession(
         sessionId: String,
@@ -505,7 +476,6 @@ public actor SharedPlaylistService {
         return session
     }
 
-    /// Leaves the currently active Shared Playlists session and tears down listeners.
     public func leaveSession() async throws {
         guard let sessionId = activeSessionId else { return }
 
@@ -522,7 +492,6 @@ public actor SharedPlaylistService {
         await teardownActiveSession(sessionId: sessionId)
     }
 
-    /// Ends the active Shared Playlists session (host only).
     public func endSession() async throws {
         let user = try await requireUser(allowAnonymous: true)
         guard let sessionId = activeSessionId, let meta = metadata else {
@@ -545,9 +514,6 @@ public actor SharedPlaylistService {
         await teardownActiveSession(sessionId: sessionId)
     }
 
-    // MARK: - Playback Controls (Discrete Event Writes Only)
-
-    /// Starts playing a specific track/entry and broadcasts authoritative state.
     public func play(
         track: SocialTrackRef,
         entryId: String? = nil,
@@ -572,7 +538,6 @@ public actor SharedPlaylistService {
         broadcastState()
     }
 
-    /// Pauses authoritative playback at the projected current position.
     public func pause() async throws {
         try await assertCanControlPlayback()
         let nowMs = await clockSync.estimatedServerTimeMs()
@@ -586,7 +551,6 @@ public actor SharedPlaylistService {
         )
     }
 
-    /// Resumes authoritative playback from the current paused position.
     public func resume() async throws {
         try await assertCanControlPlayback()
         try await writePlaybackTransition(
@@ -598,7 +562,6 @@ public actor SharedPlaylistService {
         )
     }
 
-    /// Seeks authoritative playback to `positionSeconds`.
     public func seek(to positionSeconds: Double) async throws {
         try await assertCanControlPlayback()
         try await writePlaybackTransition(
@@ -610,7 +573,6 @@ public actor SharedPlaylistService {
         )
     }
 
-    /// Updates authoritative playback rate.
     public func setPlaybackRate(_ rate: Double) async throws {
         try await assertCanControlPlayback()
         let clampedRate = min(PlaybackSyncMath.maxPlaybackRate, max(PlaybackSyncMath.minPlaybackRate, rate))
@@ -625,15 +587,11 @@ public actor SharedPlaylistService {
         )
     }
 
-    /// Advances playback to the next unplayed entry in the shared queue and resets skip votes.
     public func skipToNext() async throws {
         try await assertCanControlPlayback()
         try await advanceToNextQueueEntry()
     }
 
-    // MARK: - Shared Queue Operations
-
-    /// Appends a track to the end of the shared queue using `FractionalOrderIndex`.
     @discardableResult
     public func addSong(_ track: SocialTrackRef) async throws -> SharedQueueEntry {
         let user = try await requireUser(allowAnonymous: true)
@@ -660,7 +618,6 @@ public actor SharedPlaylistService {
         return entry
     }
 
-    /// Inserts a track immediately after the currently playing entry in the shared queue.
     @discardableResult
     public func playNext(_ track: SocialTrackRef) async throws -> SharedQueueEntry {
         let user = try await requireUser(allowAnonymous: true)
@@ -699,7 +656,6 @@ public actor SharedPlaylistService {
         return entry
     }
 
-    /// Removes a track entry from the shared queue.
     public func removeSong(entryId: String) async throws {
         let user = try await requireUser(allowAnonymous: true)
         try assertCanEditQueue(userId: user.uid)
@@ -715,7 +671,6 @@ public actor SharedPlaylistService {
         broadcastState()
     }
 
-    /// Reorders a queue entry between optional `afterEntryId` and `beforeEntryId` using `FractionalOrderIndex`.
     public func reorderSong(
         entryId: String,
         afterEntryId: String?,
@@ -743,19 +698,14 @@ public actor SharedPlaylistService {
         broadcastState()
     }
 
-    // MARK: - Votes & Reactions
-
-    /// Upvotes a track in the shared queue (+1).
     public func upvoteSong(entryId: String) async throws {
         try await setTrackVote(entryId: entryId, value: 1)
     }
 
-    /// Downvotes a track in the shared queue (-1).
     public func downvoteSong(entryId: String) async throws {
         try await setTrackVote(entryId: entryId, value: -1)
     }
 
-    /// Casts a vote to skip the current track. Automatically advances when the session threshold is met.
     @discardableResult
     public func castSkipVote() async throws -> Bool {
         let user = try await requireUser(allowAnonymous: true)
@@ -781,7 +731,6 @@ public actor SharedPlaylistService {
         return false
     }
 
-    /// Emits a live emoji reaction into `sessions/{sessionID}/reactions`.
     public func sendReaction(emoji: String, trackId: String? = nil) async throws {
         let trimmed = emoji.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -806,19 +755,14 @@ public actor SharedPlaylistService {
         await diagnostics.recordRTDBWrite()
     }
 
-    // MARK: - Participant & Host Governance
-
-    /// Promotes a participant to co-host (host only).
     public func promoteToCoHost(userId targetUserId: String) async throws {
         try await updateParticipantRole(targetUserId: targetUserId, newRole: .coHost)
     }
 
-    /// Demotes a co-host back to contributor (host only).
     public func demoteCoHost(userId targetUserId: String) async throws {
         try await updateParticipantRole(targetUserId: targetUserId, newRole: .contributor)
     }
 
-    /// Removes a participant from the active session (host or co-host only).
     public func removeParticipant(userId targetUserId: String) async throws {
         let actor = try await requireUser(allowAnonymous: true)
         guard let sessionId = activeSessionId, let meta = metadata else {
@@ -839,7 +783,6 @@ public actor SharedPlaylistService {
         broadcastState()
     }
 
-    /// Transfers host ownership to another connected participant (host only).
     public func transferHostOwnership(to newHostUserId: String) async throws {
         let actor = try await requireUser(allowAnonymous: true)
         guard let sessionId = activeSessionId, let meta = metadata else {
@@ -867,10 +810,6 @@ public actor SharedPlaylistService {
         broadcastState()
     }
 
-    // MARK: - Persistence, Local Playlist Export, & Group DJ
-
-    /// Loads recently joined/hosted Shared Playlists sessions from Firestore
-    /// (`users/{uid}/sharedPlaylists`). Session history is backend-owned; nothing is read from disk.
     public func recentSessions() async throws -> [SharedPlaylistSession] {
         let user = try await requireUser(allowAnonymous: true)
         let firestore = try await requireFirestore()
@@ -887,7 +826,6 @@ public actor SharedPlaylistService {
         }
     }
 
-    /// Saves the active session's queue (and played history) as a normal local playlist via `SocialLibraryBridge`.
     @discardableResult
     public func saveQueueAsLocalPlaylist(
         title: String? = nil,
@@ -914,7 +852,6 @@ public actor SharedPlaylistService {
         )
     }
 
-    /// Fills the shared queue with Group DJ recommendations via `SocialRecommendationBridge`.
     @discardableResult
     public func fillQueueWithGroupDJ(
         participantTastes: [SocialTasteSummary] = [],
@@ -945,9 +882,6 @@ public actor SharedPlaylistService {
         return addedEntries
     }
 
-    // MARK: - Playback Authority Coordination
-
-    /// Yields local playback authority (e.g., when SharePlay becomes active).
     public func yieldPlaybackAuthority(to authority: SharedPlaylistPlaybackAuthority, reason: String = "External session active") async {
         playbackAuthority = authority
         if authority != .sharedPlaylist {
@@ -956,7 +890,6 @@ public actor SharedPlaylistService {
         broadcastState()
     }
 
-    /// Reclaims local playback authority for Shared Playlists and reconciles playback.
     public func reclaimPlaybackAuthority() async {
         playbackAuthority = .sharedPlaylist
         if metadata?.syncMode == .individualDevices {
@@ -965,15 +898,12 @@ public actor SharedPlaylistService {
         broadcastState()
     }
 
-    // MARK: - Private RTDB Wiring & Helpers
-
     private func attachSessionListeners(sessionId: String, database: Database) async {
         let scope = Self.listenerScope(for: sessionId)
         await listenerRegistry.removeScope(scope)
 
         let sessionRef = database.reference(withPath: "sessions/\(sessionId)")
 
-        // 1. Metadata
         let metaRef = sessionRef.child("metadata")
         let metaHandle = metaRef.observe(.value) { [weak self] snapshot in
             let decoded = RTDBCodec.decode(SharedPlaylistMetadata.self, from: snapshot)
@@ -983,7 +913,6 @@ public actor SharedPlaylistService {
         }
         await listenerRegistry.registerDatabaseObserver(scope: scope, reference: metaRef, handle: metaHandle)
 
-        // 2. Participants
         let participantsRef = sessionRef.child("participants")
         let participantsHandle = participantsRef.observe(.value) { [weak self] snapshot in
             let decoded = RTDBCodec.decodeMap(SessionParticipant.self, from: snapshot)
@@ -993,7 +922,6 @@ public actor SharedPlaylistService {
         }
         await listenerRegistry.registerDatabaseObserver(scope: scope, reference: participantsRef, handle: participantsHandle)
 
-        // 3. Playback
         let playbackRef = sessionRef.child("playback")
         let playbackHandle = playbackRef.observe(.value) { [weak self] snapshot in
             let decoded = RTDBCodec.decode(AuthoritativePlaybackState.self, from: snapshot)
@@ -1003,7 +931,6 @@ public actor SharedPlaylistService {
         }
         await listenerRegistry.registerDatabaseObserver(scope: scope, reference: playbackRef, handle: playbackHandle)
 
-        // 4. Queue
         let queueRef = sessionRef.child("queue")
         let queueHandle = queueRef.observe(.value) { [weak self] snapshot in
             let decoded = RTDBCodec.decodeMap(SharedQueueEntry.self, from: snapshot)
@@ -1013,7 +940,6 @@ public actor SharedPlaylistService {
         }
         await listenerRegistry.registerDatabaseObserver(scope: scope, reference: queueRef, handle: queueHandle)
 
-        // 5. Votes
         let votesRef = sessionRef.child("votes")
         let votesHandle = votesRef.observe(.value) { [weak self] snapshot in
             let decoded = RTDBCodec.decode(SharedPlaylistVoteState.self, from: snapshot) ?? SharedPlaylistVoteState()
@@ -1023,7 +949,6 @@ public actor SharedPlaylistService {
         }
         await listenerRegistry.registerDatabaseObserver(scope: scope, reference: votesRef, handle: votesHandle)
 
-        // 6. Reactions
         let reactionsRef = sessionRef.child("reactions")
         let reactionsHandle = reactionsRef.observe(.value) { [weak self] snapshot in
             let decoded = RTDBCodec.decodeMap(SessionReaction.self, from: snapshot)
@@ -1366,8 +1291,6 @@ public actor SharedPlaylistService {
         }
     }
 
-    /// `FirebaseBootstrap` is main-actor isolated, so Firestore is handed to this actor in a
-    /// box. The SDK's own instance is thread-safe.
     private struct FirestoreBox: @unchecked Sendable {
         let value: Firestore
     }
@@ -1380,8 +1303,6 @@ public actor SharedPlaylistService {
         "session:\(sessionId)"
     }
 }
-
-// MARK: - Internal RTDB Codec
 
 enum RTDBCodec {
     static func encode<T: Encodable>(_ value: T) throws -> Any {

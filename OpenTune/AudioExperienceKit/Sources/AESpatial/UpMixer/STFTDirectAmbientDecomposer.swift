@@ -2,20 +2,13 @@ import Foundation
 import AEFoundation
 import CAEDSP
 
-// MARK: - Configuration
-
-/// Stereo-to-immersive decomposition settings.
 public struct AEStereoUpmixConfiguration: Codable, Sendable, Hashable {
-    /// STFT size (1024 or 2048), power of two.
     public var fftSize: Int
-    /// Analysis/synthesis overlap. 4 = 75 % overlap (COLA with a periodic Hann window).
     public var overlap: Int
     public var spatialIntensity: Double
     public var heightIntensity: Double
     public var bassAnchor: Double
-    /// Below this frequency the signal stays strictly coherent and centred.
     public var bassCrossoverHz: Double
-    /// Largest allowed coherent-centre gain reduction (0…1).
     public var maximumAmbientGain: Double
 
     public init(
@@ -37,36 +30,18 @@ public struct AEStereoUpmixConfiguration: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Result
-
-/// The decomposed soundfield and the measurements that justify the claims made about it.
 public struct AEStereoUpmixResult: Sendable {
     public var soundfield: AEFloatPCM
     public var provenance: AEImmersiveProvenance
-    /// Correlation between the original mid signal and the decoded omni channel.
     public var monoCorrelation: Double
-    /// Largest 1/3-octave energy difference between mid and omni, in dB.
     public var spectralDeviationDB: Double
-    /// Mean coherence below the bass crossover.
     public var bassCoherence: Double
-    /// Per-ERB-band inter-channel level difference in dB (positive = left louder).
     public var interChannelLevelDB: [Double]
-    /// Per-ERB-band inter-channel phase difference in radians.
     public var interChannelPhaseRadians: [Double]
-    /// Fraction of analysis frames that were bypassed as transients.
     public var transientBypassFraction: Double
     public var isMeasured: Bool
 }
 
-// MARK: - Up-mixer
-
-/// Direct / ambient stereo decomposition into a first-to-third order HOA soundfield.
-///
-/// Analysis is a COLA STFT with a periodic Hann window. Per band it estimates inter-channel
-/// coherence and level difference; coherent centre content is anchored forward, lateral content is
-/// placed at ±60°, and the decorrelated remainder is spread over the field with a deterministic
-/// all-pass phase diffuser. Sub-bass stays coherent, and fast broadband transients bypass the
-/// spread so kick and snare attacks never smear.
 public struct AEStereoUpmixer: Sendable {
     public var configuration: AEStereoUpmixConfiguration
 
@@ -92,7 +67,6 @@ public struct AEStereoUpmixer: Sendable {
         let window = AEWindow.periodicHann(fftSize)
         let frames = max(1, (left.count + hop - 1) / hop)
 
-        // ── Pass 1: spectra and per-band statistics ─────────────────────────────
         let bandCount = ERBBands.count
         var crossReal = [Double](repeating: 0, count: bandCount)
         var crossImaginary = [Double](repeating: 0, count: bandCount)
@@ -132,7 +106,6 @@ public struct AEStereoUpmixer: Sendable {
                 let delta = magnitudes[bin] - previousMagnitudes[bin]
                 if delta > 0 { flux += delta }
                 if let band = ERBBands.band(forFrequency: Double(bin) * sampleRate / Double(fftSize)) {
-                    // L·conj(R)
                     let re = lr[bin] * rr[bin] + li[bin] * ri[bin]
                     let im = li[bin] * rr[bin] - lr[bin] * ri[bin]
                     crossReal[band] += re
@@ -157,7 +130,6 @@ public struct AEStereoUpmixer: Sendable {
                 : 0
         }
 
-        // ── Pass 2: decomposition and HOA synthesis ─────────────────────────────
         var channelReal = [[Double]](repeating: [Double](repeating: 0, count: fftSize), count: channels)
         var channelImaginary = [[Double]](repeating: [Double](repeating: 0, count: fftSize), count: channels)
         var output = [[Double]](repeating: [Double](repeating: 0, count: frames * hop + fftSize), count: channels)
@@ -210,7 +182,6 @@ public struct AEStereoUpmixer: Sendable {
                 let sideRe = (lr - rr) * 0.5
                 let sideIm = (li - ri) * 0.5
 
-                // Deterministic all-pass diffusion for the ambient component.
                 let phase = Double(band) * 0.7 + Double(bin) * 0.13
                 let cosPhase = cos(phase)
                 let sinPhase = sin(phase)
@@ -250,7 +221,6 @@ public struct AEStereoUpmixer: Sendable {
             }
         }
 
-        // Normalize the overlap-add and produce planar float channels.
         for channel in 0..<channels {
             for index in 0..<output[channel].count {
                 let power = windowPower[index]
@@ -267,7 +237,6 @@ public struct AEStereoUpmixer: Sendable {
         let planar = output.map { $0.prefix(left.count).map(Float.init) }
         let soundfield = AEFloatPCM(format: format, channels: planar)
 
-        // ── Measurements ───────────────────────────────────────────────────────
         let mid = (0..<left.count).map { (Double(left[$0]) + Double(right[$0])) * 0.5 }
         let omni = output.first ?? []
         let correlation = Self.correlation(mid, omni, count: left.count)
@@ -300,8 +269,6 @@ public struct AEStereoUpmixer: Sendable {
         )
     }
 
-    // MARK: Measurement helpers
-
     private static func correlation(_ a: [Double], _ b: [Double], count: Int) -> Double {
         let n = min(count, min(a.count, b.count))
         guard n > 0 else { return 0 }
@@ -329,8 +296,6 @@ public struct AEStereoUpmixer: Sendable {
                 bandEnergy(b, low: low, high: high, sampleRate: sampleRate, count: count)
             )
         }
-        // Only bands carrying meaningful program energy are compared; a −80 dB band is dominated
-        // by window leakage and would report a meaningless ratio.
         let reference = energies.map { max($0.a, $0.b) }.max() ?? 0
         guard reference > 1e-18 else { return 0 }
         var maximum = 0.0
@@ -342,7 +307,6 @@ public struct AEStereoUpmixer: Sendable {
     }
 
     private static func bandEnergy(_ signal: [Double], low: Double, high: Double, sampleRate: Double, count: Int) -> Double {
-        // Goertzel-style single-bin energy sums over a coarse grid in the band.
         let n = min(count, signal.count)
         guard n > 0 else { return 0 }
         var total = 0.0
@@ -368,10 +332,7 @@ public struct AEStereoUpmixer: Sendable {
     }
 }
 
-// MARK: - ERB bands
-
 enum ERBBands {
-    /// Fixed ERB-scale band edges in Hz.
     static let edges: [Double] = [
         20, 100, 200, 300, 400, 510, 630, 770, 920, 1_080, 1_270, 1_480, 1_720, 2_000,
         2_320, 2_700, 3_150, 3_700, 4_400, 5_300, 6_400, 7_700, 9_500, 12_000, 15_500, 20_000,

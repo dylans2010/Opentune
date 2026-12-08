@@ -1,22 +1,11 @@
 import Foundation
 import RecommendationRankingCXX
 
-/// Which stage owns the diversity pass for a ranking call. Exactly one
-/// stage applies diversity: the native kernel (`kernel`, the legacy
-/// default) or `RecommendationDiversityEngine` (`swift`). Selecting
-/// `swift` calls the kernel with its diversity weighting disabled, so the
-/// pass is never applied twice.
 public enum RankingDiversityStage: String, Hashable, Sendable {
     case kernel
     case swift
 }
 
-/// Ranks scored candidates through the C++ kernel, which applies the
-/// weights, confidence scaling and the artist diversity penalty in one
-/// bounded pass. It ranks only; scoring lives in
-/// `RecommendationScoringEngine`. The returned order is sorted by the
-/// returned `score`, so a result's displayed score always explains its
-/// position.
 public struct RecommendationRankingEngine: Sendable {
     public struct Ranked: Hashable, Sendable {
         public var item: MusicItem
@@ -30,9 +19,6 @@ public struct RecommendationRankingEngine: Sendable {
         }
     }
 
-    /// The outcome of one ranking call, including whether the Swift
-    /// fallback had to be used after a kernel failure. The fallback is
-    /// reported instead of being silent.
     public struct RankingOutcome: Hashable, Sendable {
         public var ranked: [Ranked]
         public var usedFallback: Bool
@@ -59,10 +45,6 @@ public struct RecommendationRankingEngine: Sendable {
         ).ranked
     }
 
-    /// Ranks the candidates, optionally letting the Swift diversity engine
-    /// own the only diversity pass. A kernel failure falls back to the
-    /// Swift scoring + diversity path and reports it through
-    /// `usedFallback` (never a silent downgrade).
     public func rankWithDiagnostics(
         _ candidates: [(item: MusicItem, score: Double, vector: RecommendationFeatureVector)],
         model: PersonalizationModel,
@@ -156,8 +138,6 @@ public struct RecommendationRankingEngine: Sendable {
         return RankingOutcome(ranked: ranked, usedFallback: false, diversityStage: .kernel)
     }
 
-    /// The Swift path: confidence-scaled model scores, then exactly one
-    /// diversity pass that also produces the final score.
     private func swiftRanking(
         _ candidates: [(item: MusicItem, score: Double, vector: RecommendationFeatureVector)],
         model: PersonalizationModel,
@@ -195,9 +175,6 @@ public struct RecommendationRankingEngine: Sendable {
         }
     }
 
-    /// A stable 64-bit hash of the artist key, used only for grouping
-    /// (and thus for the diversity penalty); the value itself is
-    /// meaningless.
     private static func artistHash(_ item: MusicItem) -> UInt64 {
         let key = item.artistKey
         guard !key.isEmpty else { return 0 }

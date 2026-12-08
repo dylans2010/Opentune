@@ -2,8 +2,6 @@ import OpenSocialKit
 import OpenTuneCore
 import SwiftUI
 
-// MARK: - Blend Hub
-
 struct SocialBlendView: View {
     @EnvironmentObject private var socialCenter: SocialCenter
     @Environment(\.openSocial) private var openSocial
@@ -146,8 +144,6 @@ struct SocialBlendView: View {
         }
     }
 }
-
-// MARK: - Blend Detail View
 
 struct SocialBlendDetailView: View {
     @PlayerHandle private var player
@@ -392,8 +388,6 @@ struct SocialBlendDetailView: View {
         }
     }
 }
-
-// MARK: - Group Discovery Hub & Session
 
 struct SocialGroupDiscoveryView: View {
     @EnvironmentObject private var socialCenter: SocialCenter

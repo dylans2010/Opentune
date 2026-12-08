@@ -1,35 +1,20 @@
-//===--- WelcomeRun.swift - GlassIntroKit -----------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 @testable import GlassIntroKit
 
-/// A whole welcome played without a window, as `WelcomeView` plays it: the
-/// launch, each page turned some time after its text comes in, the last
-/// page, and the ending.
 nonisolated struct WelcomeRun: Sendable {
-    /// The player after each turn, and when that turn was made.
     private(set) var snapshots: [(clock: Double, player: WelcomePlayer)] = []
-    /// When each turn was made.
     var turnTimes: [Double] {
         snapshots.map(\.clock)
     }
     let canvas: IntroCanvas
     let interaction: IntroInteraction
-    /// When the last page is at rest, and when the ending is over.
     private(set) var readyEnd: Double = 0
     private(set) var end: Double = 0
 
-    /// Plays `pages`, turning each page `delay(index)` seconds after its text
-    /// comes in.
     @MainActor
     init(
         pages: [GlassIntroPage],
@@ -51,7 +36,6 @@ nonisolated struct WelcomeRun: Sendable {
         var player = WelcomePlayer(resting: LaunchMotion(entry: .seed, context: context(0)))
         var clock = 0.0
         for index in 0...content.pageCount {
-            // The pages, the last page, then the ending.
             let picture: IntroPicture = index < content.pageCount ? content.picture(at: index) : .finale
             let pictureContext = context(index)
             let turn = player.turn(
@@ -70,7 +54,6 @@ nonisolated struct WelcomeRun: Sendable {
         }
     }
 
-    /// The frame at `clock`, from the player as it was then.
     func frame(at clock: Double) -> IntroFrame {
         let snapshot = snapshots.last { $0.clock <= clock } ?? snapshots[0]
         return snapshot.player.frame(at: clock, interaction: interaction)
@@ -82,7 +65,6 @@ nonisolated struct WelcomeRun: Sendable {
     }
 }
 
-/// Traced outlines for every symbol the tests use, traced once.
 @MainActor
 enum TestOutlines {
     private static var cached: [String: Path]?
@@ -99,7 +81,6 @@ enum TestOutlines {
     }
 }
 
-/// One page of every picture, for tests.
 @MainActor
 enum TestPages {
     static func page(_ visual: GlassIntroPage.Visual) -> GlassIntroPage {

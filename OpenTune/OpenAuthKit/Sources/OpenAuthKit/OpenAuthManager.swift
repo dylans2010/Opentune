@@ -2,7 +2,6 @@ import Auth0
 import Combine
 import Foundation
 
-/// Pure JWT payload decoder for extracting standard OpenID Connect user claims from an Auth0 ID token.
 public enum OpenAuthJWTDecoder: Sendable {
     private struct Payload: Decodable {
         let sub: String?
@@ -22,8 +21,6 @@ public enum OpenAuthJWTDecoder: Sendable {
         }
     }
 
-    /// Decodes an `OpenAuthUser` from the payload segment of a JWT ID token.
-    /// Returns `nil` if the token is malformed or missing a non-empty `sub` claim.
     public static func decodeUser(from idToken: String) -> OpenAuthUser? {
         guard let payloadData = decodePayloadData(from: idToken),
               let payload = try? JSONDecoder().decode(Payload.self, from: payloadData),
@@ -47,7 +44,6 @@ public enum OpenAuthJWTDecoder: Sendable {
         )
     }
 
-    /// Base64URL-decodes the payload (second segment) of a standard three-part JWT.
     public static func decodePayloadData(from jwt: String) -> Data? {
         let segments = jwt.split(separator: ".", omittingEmptySubsequences: false)
         guard segments.count == 3 else { return nil }
@@ -68,34 +64,26 @@ public enum OpenAuthJWTDecoder: Sendable {
     }
 }
 
-/// Central authentication manager for OpenTunes accounts backed by Auth0 Universal Login
-/// and `CredentialsManager`.
 @MainActor
 public final class OpenAuthManager: ObservableObject {
     @Published public private(set) var state: OpenAuthState = .signedOut
     @Published public private(set) var currentUser: OpenAuthUser?
     @Published public var lastErrorMessage: String?
 
-    /// Whether a user is currently signed in.
     public var isAuthenticated: Bool {
         currentUser != nil
     }
 
-    /// Whether `Auth0.plist` is present and valid in the configured bundle.
     public var isConfigured: Bool {
         OpenAuthConfiguration.isConfigured(in: bundle)
     }
 
-    /// Privacy-safe view of the Auth0 configuration and the callback scheme (safe for settings screens).
     public var configurationDiagnostics: OpenAuthDiagnostics {
         OpenAuthConfiguration.diagnostics(in: bundle)
     }
 
-    /// Optional hook invoked after Auth0 authentication/restoration so Firebase Auth or other
-    /// downstream services can exchange the Auth0 ID token without a circular package dependency.
     public var onFirebaseTokenExchange: (@Sendable (_ idToken: String) async throws -> Void)?
 
-    /// Optional hook invoked during sign-out to clear downstream service sessions (e.g. Firebase).
     public var onSignOutCleanup: (@Sendable () async -> Void)?
 
     private let bundle: Bundle
@@ -107,7 +95,6 @@ public final class OpenAuthManager: ObservableObject {
         self.bundle = bundle
     }
 
-    /// Lazily instantiates Auth0's `CredentialsManager` only after verifying `Auth0.plist` is configured.
     private func resolvedCredentialsManager() -> CredentialsManager? {
         guard isConfigured else { return nil }
         if let existing = _credentialsManager {
@@ -119,7 +106,6 @@ public final class OpenAuthManager: ObservableObject {
         return manager
     }
 
-    /// Silently restores an existing Auth0 session from Keychain if renewable credentials exist.
     public func restoreSession() async {
         guard let credentialsManager = resolvedCredentialsManager() else {
             currentUser = nil
@@ -154,17 +140,14 @@ public final class OpenAuthManager: ObservableObject {
         }
     }
 
-    /// Presents Auth0 Universal Login for signing into an existing OpenTunes account.
     public func signIn() async {
         await authenticate(screenHint: nil)
     }
 
-    /// Presents Auth0 Universal Login directly on the sign-up screen for creating a new OpenTunes account.
     public func createAccount() async {
         await authenticate(screenHint: "signup")
     }
 
-    /// Clears the Auth0 browser session, removes stored Keychain credentials, and runs `onSignOutCleanup`.
     public func signOut() async {
         if isConfigured {
             do {
@@ -174,7 +157,6 @@ public final class OpenAuthManager: ObservableObject {
                     try await Auth0.webAuth(bundle: bundle).clearSession()
                 }
             } catch {
-                // Continue clearing local credentials even if the browser logout sheet was dismissed.
             }
             _ = resolvedCredentialsManager()?.clear()
         }
@@ -188,7 +170,6 @@ public final class OpenAuthManager: ObservableObject {
         lastErrorMessage = nil
     }
 
-    /// Returns a fresh Auth0 ID token, renewing stored credentials via `CredentialsManager` if needed.
     public func freshIDToken() async throws -> String {
         guard let credentialsManager = resolvedCredentialsManager() else {
             throw OpenAuthError.missingConfiguration
@@ -220,8 +201,6 @@ public final class OpenAuthManager: ObservableObject {
             return
         }
 
-        // Auth0.swift returns to the bundle identifier, so an unregistered scheme means Universal
-        // Login can never come back to us. Fail with an actionable message instead of a silent cancel.
         let diagnostics = OpenAuthConfiguration.diagnostics(in: bundle)
         guard diagnostics.isRedirectSchemeRegistered else {
             state = .signedOut

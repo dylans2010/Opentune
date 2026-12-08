@@ -53,8 +53,6 @@ func recencyHalvesAtHalfLife() {
 func confidenceIsNotMagnitudeScaled() {
     let now = Date()
     var table = AffinityTable(halfLife: 30 * day)
-    // Many observations with a small magnitude: the confidence must still
-    // reflect the evidence rather than collapsing to zero.
     table.entries["t1"] = AffinityEntry(value: 0.05, confidence: 0.9, observations: 40, lastUpdated: now)
     let confidence = table.confidence(for: "t1", at: now)
     #expect(confidence > 0.5, "confidence must not be rescaled by the value, got \(confidence)")
@@ -65,7 +63,6 @@ func confidenceIsNotMagnitudeScaled() {
 func pruneUsesDecayedStrength() {
     let now = Date()
     var table = AffinityTable(halfLife: 10 * day)
-    // An entry that was strong long ago has faded to nothing.
     table.entries["old-strong"] = AffinityEntry(
         value: 0.9, confidence: 1, observations: 50, lastUpdated: now.addingTimeInterval(-100 * day)
     )
@@ -126,7 +123,6 @@ func playCounting() async {
     let afterCompletion = await system.snapshot()
     #expect(afterCompletion.playCounts["t1"] == 1)
 
-    // The same event twice never teaches twice.
     await system.learn(from: completed)
     let afterDuplicate = await system.snapshot()
     #expect(afterDuplicate.playCounts["t1"] == 1)

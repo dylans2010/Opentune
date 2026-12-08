@@ -1,7 +1,6 @@
 import AEFoundation
 import Foundation
 
-/// Parameters for a unitary feedback-delay-network late reverberator.
 public struct AEFDNParameters: Sendable, Hashable {
     public var delayMilliseconds: [Double]
     public var rt60LowSeconds: Double
@@ -46,14 +45,7 @@ public struct AEFDNParameters: Sendable, Hashable {
     }
 }
 
-/// Maps room profiles to physically plausible FDN delay lengths.
-///
-/// Delay lengths are chosen as distinct primes **in samples at the design sample rate**, which makes
-/// them pairwise coprime and keeps the mode density even. Because a prime in samples only remains
-/// prime at that rate, the parameters carry the rate they were solved for.
 public enum FDNParameterSolver {
-
-    /// Base delays in milliseconds at a 44.1 kHz design rate.
     public static let baseDelays: [Double] = [43.1, 47.9, 53.7, 59.3, 61.7, 67.1, 71.9, 73.3]
     public static let defaultDesignRate = 44_100.0
 
@@ -76,7 +68,6 @@ public enum FDNParameterSolver {
         )
     }
 
-    /// Distinct prime delay lengths near the scaled base values.
     public static func primeDelaySamples(roomScale: Double, sampleRate: Double) -> [Int] {
         var result: [Int] = []
         var minimum = 31
@@ -90,13 +81,11 @@ public enum FDNParameterSolver {
         return result
     }
 
-    /// Absorption gain per feedback pass for a delay, so the line decays to -60 dB in `rt60`.
     public static func feedbackGain(rt60Seconds: Double, delaySeconds: Double) -> Double {
         guard rt60Seconds > 0, delaySeconds > 0 else { return 0 }
         return pow(10, -3 * delaySeconds / rt60Seconds)
     }
 
-    /// Per-line feedback gains for each band.
     public static func feedbackGains(parameters: AEFDNParameters) -> (low: [Double], mid: [Double], high: [Double]) {
         let delays = parameters.delayMilliseconds.map { $0 / 1_000 }
         return (
@@ -106,7 +95,6 @@ public enum FDNParameterSolver {
         )
     }
 
-    /// Total late-reverb energy estimate for diagnostics (limiter/ducking decisions).
     public static func wetEnergy(parameters: AEFDNParameters) -> Double {
         let gains = feedbackGains(parameters: parameters)
         return gains.mid.reduce(0) { $0 + $1 * $1 } / Double(max(1, gains.mid.count))

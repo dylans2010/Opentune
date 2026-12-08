@@ -2,10 +2,6 @@ import Foundation
 import Testing
 @testable import OpenTuneCore
 
-/// Guard behaviour of `LibraryStore.reorderPlaylist` / `setPlaylistSongs` —
-/// the persistence contract the Edit Playlist sheet relies on: reorders must
-/// submit a complete array with the same song set and count, and Save commits
-/// deletions through `setPlaylistSongs` instead.
 private func playlistTestDirectory() -> URL {
     FileManager.default.temporaryDirectory.appendingPathComponent("library-playlist-tests-\(UUID().uuidString)", isDirectory: true)
 }

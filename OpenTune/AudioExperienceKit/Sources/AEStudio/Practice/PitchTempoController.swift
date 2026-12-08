@@ -2,16 +2,9 @@ import Foundation
 import AEFoundation
 import CAEDSP
 
-// MARK: - Configuration
-
-/// Practice controls: tempo and key transposition.
 public struct AEPitchTempoConfiguration: Codable, Sendable, Hashable {
-    /// 0.5 … 2.0. 1.0 leaves duration unchanged.
     public var speed: Double
-    /// −12 … +12 semitones.
     public var semitones: Double
-    /// Requests spectral-envelope preservation. When the active kernel cannot honour it, the
-    /// controller throws instead of silently shifting formants.
     public var formantPreservation: Bool
 
     public init(speed: Double = 1, semitones: Double = 0, formantPreservation: Bool = false) {
@@ -21,14 +14,6 @@ public struct AEPitchTempoConfiguration: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - Controller
-
-/// Streaming pitch/tempo processor backed by the real-time WSOLA kernel.
-///
-/// The controller is a control-thread object. Feed it blocks and drain the returned frames; the
-/// kernel keeps its overlap state between calls so playback does not click at block boundaries.
-/// Formant preservation is applied after the kernel by `FormantPreserver`, which restores the
-/// source spectral envelope without undoing the new pitch.
 public final class AEPitchTempoController: @unchecked Sendable {
     public let sampleRate: Double
     public let channelCount: Int
@@ -78,7 +63,6 @@ public final class AEPitchTempoController: @unchecked Sendable {
         }
     }
 
-    /// Processes a block and drains every frame the kernel can render for it.
     public func process(_ input: AEFloatPCM) throws(AEError) -> AEFloatPCM {
         guard input.channelCount >= channelCount else {
             throw AEError(code: .invalidArgument, message: "Input has fewer channels than the controller.")
@@ -92,7 +76,6 @@ public final class AEPitchTempoController: @unchecked Sendable {
         guard frames > 0 else {
             return AEFloatPCM(format: format, channels: Array(repeating: [], count: channelCount))
         }
-        // Unity is a true passthrough: no WSOLA state, no envelope stage, no length change.
         if configuration.speed == 1, configuration.semitones == 0 {
             return AEFloatPCM(
                 format: format,

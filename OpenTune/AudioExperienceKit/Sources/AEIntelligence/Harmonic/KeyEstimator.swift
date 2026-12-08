@@ -1,6 +1,5 @@
 import Foundation
 
-/// Krumhansl–Schmuckler key estimation over a folded chroma profile.
 public struct KeyEstimator: Sendable {
     public init() {}
 
@@ -16,8 +15,6 @@ public struct KeyEstimator: Sendable {
                 let profile = mode == .major ? AEMusicTheory.majorProfile : AEMusicTheory.minorProfile
                 let rotated = (0..<12).map { profile[((($0 - pitchClass) % 12) + 12) % 12] }
                 let profileScore = AEMusicTheory.correlation(normalized, rotated)
-                // Combine the broad key profile with direct tonic-triad evidence. Without the
-                // second term a bare C major triad correlates strongly with E minor's profile.
                 let triad = AEMusicTheory.chordTemplate(root: pitchClass, quality: mode == .major ? .major : .minor)
                 let triadScore = AEMusicTheory.correlation(normalized, triad)
                 let score = profileScore * 0.7 + triadScore * 0.3
@@ -39,8 +36,6 @@ public struct KeyEstimator: Sendable {
         )
     }
 
-    /// Harmonic compatibility used by DJ/shuffle planning: 1.0 for identical keys, 0.9 for
-    /// neighbours on the Camelot wheel, 0.75 for the relative major/minor.
     public func harmonicCompatibility(_ a: AEKeyEstimate, _ b: AEKeyEstimate) -> Double {
         if a.pitchClass == b.pitchClass && a.mode == b.mode { return 1 }
         let numberA = Int(a.camelot.dropLast()) ?? 0

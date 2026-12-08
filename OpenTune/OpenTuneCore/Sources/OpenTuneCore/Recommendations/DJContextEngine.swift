@@ -1,15 +1,5 @@
 import Foundation
 
-// DJ-context recommendations: queue-context picks that fit the current
-// session. The engine builds a DJIntent from the context itself — the seed
-// and playlist artists/genres, plus the time-of-day mood — and seeds from
-// the same planner the DJ uses, DJEngine.searchQueries, combined with radio
-// after the seed. DJReason / DJPick text is produced by the DJ session at
-// pick time (DJEngine.reason); this engine does not invent reasons, it only
-// resolves the DJ planner's queries against the catalog. Every returned
-// song is catalog-resolved; an empty or failing catalog yields an empty
-// result, never a fabricated track.
-
 public struct DJContextRecommendationEngine: MusicRecommendationEngine, Sendable {
     public var id: String { "dj-context" }
     public var displayName: String { "DJ Context" }

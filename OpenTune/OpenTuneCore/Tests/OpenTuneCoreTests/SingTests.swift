@@ -9,18 +9,8 @@ import AVFoundation
 import CoreML
 #endif
 
-/// Sing tests — added by the Sing repair (slice I). Before this file there
-/// were zero Sing tests despite tools/sing/README.md claiming otherwise.
-/// The DSP tests run anywhere; the end-to-end separation tests need
-/// CoreML + AVFoundation (macOS) and a mock runner standing in for the
-/// real UVR .mlpackage, which only exists on Dylan's Mac.
 struct SingTests {
-
-    // MARK: - FFT
-
     @Test func fft6144RoundTrip() throws {
-        // 6144 = 2^11 * 3: the UVR MDX-Net size that used to throw
-        // "Invalid model DSP parameters" before any inference ran.
         let samples = pseudoRandom(count: 6144, seed: 0x5EED)
         var real = samples
         var imag = [Float](repeating: 0, count: samples.count)
@@ -71,12 +61,7 @@ struct SingTests {
         #expect(!SingFFT.isSupportedSize(SingFFT.maxSupportedSize + 1))
     }
 
-    // MARK: - STFT / ISTFT
-
     @Test func stftIstftRoundTrip6144UVRShape() throws {
-        // The exact UVR geometry: n_fft 6144, hop 1024, dim_f 3072
-        // (Nyquist dropped). A broken transform used to return an
-        // empty spectrogram / silence here; now it must round-trip.
         let samples = mixSignal(frames: 44_100 * 2)
         let spec = try SingDSP.stft(samples, fftSize: 6144, hopSize: 1024, frequencyBins: 3072)
         #expect(spec.bins == 3072)
@@ -126,8 +111,6 @@ struct SingTests {
         }
     }
 
-    // MARK: - Catalog contract
-
     @Test func uvrCatalogMatchesPublisherContract() {
         let model = SingModelCatalog.uvrmdxVocFT
         #expect(model.fftSize == 6144)
@@ -150,8 +133,6 @@ struct SingTests {
         #expect(model.dimF == 2049)
         #expect(model.framesPerSegment == 476)
     }
-
-    // MARK: - Helpers
 
     private func pseudoRandom(count: Int, seed: UInt64) -> [Float] {
         var state = seed
@@ -196,11 +177,6 @@ struct SingTests {
 #if canImport(CoreML) && canImport(AVFoundation)
 @Suite(.serialized)
 struct SingSeparationTests {
-
-    /// Identity runner: returns the model's input unchanged, so the
-    /// vocals stem must come back equal to the mix and the instrumental
-    /// stem must come back silent. The real UVR model is never in this
-    /// repo; its contract ([1, 4, 3072, 256] fp16) is what this exercises.
     private struct IdentityRunner: SingModelRunner {
         func predict(input: MLMultiArray) throws -> MLMultiArray { input }
     }
@@ -232,17 +208,12 @@ struct SingSeparationTests {
         let instrumental = try readWAV(url: stems.instrumentalURL)
         #expect(vocals.count == source.count)
         #expect(instrumental.count == source.count)
-        // Vocals == mix (identity model), so this must NOT be silent:
-        // silence here was the old failure mode.
         #expect(rms(vocals) > 0.2)
         #expect(rmsDiff(vocals, source) < 0.02)
         #expect(maxAbsDiff(vocals, source) < 0.08)
-        // Instrumental == mix - vocals == silence.
         #expect(rms(instrumental) < 0.02)
         #expect(maxAbs(instrumental) < 0.08)
 
-        // Second call hits the stem cache and short-circuits before any
-        // model check.
         engine.setTestRunner(nil)
         let cached = try await engine.separate(sourceURL: sourceURL, videoId: "test-song", model: model)
         #expect(cached.vocalsURL == stems.vocalsURL)
@@ -309,11 +280,6 @@ struct SingSeparationTests {
         }
     }
 
-    // MARK: - Test scaffolding
-
-    /// Writes the descriptor's files as sparse files of the recorded
-    /// sizes plus a download sidecar, so `isReadyOnDisk` passes without
-    /// a real model download. Test scaffolding only — never shipped.
     private func makeReadyModelDir(base: URL, descriptor: SingModelDescriptor) throws {
         let manager = SingModelManager(baseDirectory: base)
         let dir = manager.modelDirectory(for: descriptor.id)

@@ -3,10 +3,6 @@ import Combine
 import OpenTuneCore
 import SwiftUI
 
-/// Presents pairing as a real AppKit sheet on whichever OpenTune window is
-/// key at the time (main window, a second library window, or Settings). A
-/// SwiftUI `.sheet` on the root view would duplicate itself per window and
-/// would be hidden behind the Settings scene.
 @MainActor
 final class MacPairingSheetPresenter {
     static let shared = MacPairingSheetPresenter()
@@ -37,8 +33,6 @@ final class MacPairingSheetPresenter {
             self.suppressedRequestID = nil
         }
 
-        // Leave a terminal result on screen until the user closes it; never
-        // replace the sheet mid-transition.
         if let presentedSessionID,
            sessions.contains(where: { $0.id == presentedSessionID }) {
             return
@@ -52,10 +46,6 @@ final class MacPairingSheetPresenter {
         present(requestID: next.id)
     }
 
-    /// Opens the native Settings window on Device Sync without rejecting,
-    /// cancelling, or restarting the request. The sheet is dismissed so the
-    /// Settings window is usable; the same session is not immediately
-    /// re-presented while the user is acting on it there.
     func openDeviceSync(for requestID: String?) {
         if let requestID {
             suppressedRequestID = requestID
@@ -67,7 +57,6 @@ final class MacPairingSheetPresenter {
     private func present(requestID: String) {
         guard sheetWindow == nil, let syncManager else { return }
         guard let host = preferredHostWindow() else {
-            // The app can still be finishing launch; try once the window exists.
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .milliseconds(250))
                 guard let self, self.sheetWindow == nil else { return }

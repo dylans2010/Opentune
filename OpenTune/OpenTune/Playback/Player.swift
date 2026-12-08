@@ -129,8 +129,6 @@ enum PlaybackSource: Equatable, Hashable {
     case route(title: String, icon: String, route: Route)
     case library(title: String, icon: String, destination: LibraryDestination)
     case dj
-    /// A source that is named but has no page of its own to return to
-    /// (Recently Played, Search, a shelf, Shortcuts).
     case label(title: String, icon: String)
 
     static func named(_ title: String, icon: String = "music.note.list") -> PlaybackSource {
@@ -196,9 +194,6 @@ final class Player: ObservableObject {
     let status = NowPlayingStatus()
     private var statusCancellables: Set<AnyCancellable> = []
     @Published private(set) var error: String?
-    /// Set when playback was asked for a track that is not downloaded while
-    /// the device is offline. The UI presents the "No Internet" alert and
-    /// clears this when the listener dismisses it.
     @Published var offlineBlockedSong: Song?
     @Published private(set) var lyrics: Lyrics?
     @Published private(set) var lyricsLoading = false
@@ -242,9 +237,6 @@ final class Player: ObservableObject {
             if !autoplay { clearPendingRadioAdvance() }
         }
     }
-    /// After Playlist mode: what happens when a playlist finishes and
-    /// autoplay continues. The autoplay toggle above stays the master
-    /// on/off; this only chooses what autoplay continues *with*.
     @Published var afterPlaylistMode: AfterPlaylistMode = AfterPlaylistMode.current {
         didSet {
             AfterPlaylistMode.current = afterPlaylistMode
@@ -266,9 +258,6 @@ final class Player: ObservableObject {
         return FileManager.default.fileExists(atPath: offline.url.path) ? .eligible : .localFileUnavailable
     }
 
-    /// Remembers that the user actually wants separated vocals on. Background
-    /// preparation must never turn Sing on by itself: cached stems are only
-    /// activated automatically for a user who has opted in.
     static let singEnabledKey = "sing.userEnabled"
     static var singUserEnabled: Bool { UserDefaults.standard.bool(forKey: singEnabledKey) }
 
@@ -280,9 +269,6 @@ final class Player: ObservableObject {
             return
         }
         singTask?.cancel()
-        // Re-separating after "Play Original Mix" is an explicit re-enable: without
-        // this, completion hits the !singBypassed guard in activateSingStems(_:for:)
-        // and singState sticks at .separating(1.0) forever.
         singBypassed = false
         singState = .separating(progress: 0)
         let videoId = song.videoId
@@ -319,9 +305,6 @@ final class Player: ObservableObject {
             singState = .failed(.noLocalFile)
             return
         }
-        // "Use Separated Vocals" after "Play Original Mix": the bypass flag must be
-        // lifted here or activateSingStems(_:for:) silently no-ops on !singBypassed
-        // and the control stays dead on .ready until the track changes.
         singBypassed = false
         Task { [weak self] in
             guard let self else { return }
@@ -332,9 +315,6 @@ final class Player: ObservableObject {
             guard let stems = await SingStemCache.shared.stems(
                 for: song.videoId, sourceURL: offline.url, modelID: modelID
             ) else {
-                // The cache may have been pruned between the ready state and the
-                // tap. Fall back to a real separation instead of a dead "Sing"
-                // control; separate() re-checks the cache first.
                 self.separateVocalsForCurrentSong()
                 return
             }
@@ -369,15 +349,10 @@ final class Player: ObservableObject {
         if Self.singUserEnabled {
             activateSingStems(stems, for: song)
         } else if singState == .notSeparated {
-            // Stems are ready from the background pass; let the user choose
-            // "Use Separated Vocals" instead of changing the mix silently.
             singState = .ready
         }
     }
 
-    /// Schedules automatic, bounded Sing preparation for downloaded tracks.
-    /// Playback is untouched while it runs; a cached result just shortens the
-    /// wait when the user opens Sing.
     private func prepareSingInBackground(for song: Song) {
         guard !singBypassed else { return }
         SingPreparationCoordinator.shared.schedule(
@@ -387,13 +362,6 @@ final class Player: ObservableObject {
         )
     }
 
-    /// Re-evaluates proactive Sing preparation after its settings change.
-    /// Restores every playback preference to its factory default.
-    ///
-    /// AutoMix is deliberately untouched: `transitionProfile` and the keys it
-    /// mirrors (`player.transitionProfile`, `player.crossfadeDuration`,
-    /// `player.crossfadeCurve`, `player.gapless`) never change here, so configured
-    /// transitions survive the reset.
     func resetPlaybackDefaults() {
         repeatMode = .off
         shuffleMode = .standard
@@ -551,10 +519,6 @@ final class Player: ObservableObject {
         didSet { UserDefaults.standard.set(cellularQuality, forKey: "player.cellularQuality") }
     }
 
-    // MARK: - High-fidelity playback preferences
-
-    /// Plays local lossless files at their native sample rate and removes the
-    /// bitrate ceiling for streams, so the best source the catalogue offers is used.
     @Published var losslessAudio: Bool = UserDefaults.standard.bool(forKey: "player.losslessAudio") {
         didSet {
             guard losslessAudio != oldValue else { return }
@@ -563,9 +527,6 @@ final class Player: ObservableObject {
         }
     }
 
-    /// Enables system spatialization for stereo and multichannel content. On the
-    /// engine path this inserts an HRTF environment node; on the AVPlayer path it
-    /// sets `allowedAudioSpatializationFormats` on the current item.
     @Published var spatialAudioEnabled: Bool = UserDefaults.standard.bool(forKey: "player.spatialAudio") {
         didSet {
             guard spatialAudioEnabled != oldValue else { return }
@@ -574,8 +535,6 @@ final class Player: ObservableObject {
         }
     }
 
-    /// Prefers multichannel (Dolby Atmos) rendering when the current local file
-    /// actually contains a multichannel bed. Streaming sources have no Atmos track.
     @Published var dolbyAtmosEnabled: Bool = UserDefaults.standard.bool(forKey: "player.dolbyAtmos") {
         didSet {
             guard dolbyAtmosEnabled != oldValue else { return }
@@ -592,14 +551,13 @@ final class Player: ObservableObject {
         }
     }
 
+    @Published private(set) var outputVoicing: AudioOutputVoicing = AudioOutputRoute.currentVoicing
+
     private var currentLocalChannelCount: Int = 2
     private var currentLocalIsLossless = false
 
-    /// `true` only when the current local file is actually lossless.
     var isLosslessActive: Bool { losslessAudio && currentLocalIsLossless }
-    /// `true` only when the current local file really has more than two channels.
     var isDolbyAtmosActive: Bool { dolbyAtmosEnabled && currentLocalChannelCount > 2 }
-    /// `true` when spatial rendering is attached to the live pipeline.
     var isSpatialAudioActive: Bool {
         guard spatialAudioEnabled || isDolbyAtmosActive else { return false }
         if isUsingAudioEngine { return audioEnginePlayer.isSpatialRendering }
@@ -635,7 +593,10 @@ final class Player: ObservableObject {
     var audioLevelStatus: String {
         if audioLevel == .low { return String(localized: "Off") }
         if current == nil { return String(localized: "Ready for the next track") }
-        if isUsingAudioEngine || streamTap != nil { return String(localized: "Active — \(audioLevel.title)") }
+        if isUsingAudioEngine || streamTap != nil {
+            if audioLevel.maximizerDrive > 0 { return String(localized: "Active — \(audioLevel.title), tuned for \(outputVoicing.title)") }
+            return String(localized: "Active — \(audioLevel.title)")
+        }
         return String(localized: "Not available for this stream")
     }
 
@@ -667,14 +628,6 @@ final class Player: ObservableObject {
         updateNowPlaying()
     }
 
-    /// Stops publishing the recording code for the current track.
-    ///
-    /// Music Haptics are played by the system from the Now Playing session:
-    /// iOS matches a haptic track by the ISRC in the Now Playing info, and
-    /// there is no API to switch that off. Removing the code and re-publishing
-    /// the info is therefore the only way to stop the system haptic track when
-    /// the listener turns Music Haptics off — leaving it in place let haptics
-    /// keep playing after the app's toggle said they were off.
     func clearPublishedISRC() {
         guard currentISRC != nil else { return }
         currentISRC = nil
@@ -683,11 +636,17 @@ final class Player: ObservableObject {
     var upNext: ArraySlice<Song> { queueState.upNext }
 
     private var player = AVPlayer()
+    @Published private(set) var videoSurface: AVPlayer?
+
+    nonisolated static let videoExtensions: Set<String> = ["mp4", "m4v", "mov"]
+
+    nonisolated static func isVideoFile(_ url: URL) -> Bool {
+        videoExtensions.contains(url.pathExtension.lowercased())
+    }
+
+    var currentIsVideo: Bool { videoSurface != nil }
     private let audioEnginePlayer = AudioEnginePlayer()
     private var isUsingAudioEngine = false
-    /// Set when radio takes the audio session and the engine graph was torn
-    /// down. The next library play must rebuild the graph at the current
-    /// hardware format instead of resuming stale nodes.
     private var radioSuspended = false
     private let library: Library
 
@@ -730,21 +689,12 @@ final class Player: ObservableObject {
     private var stallRecoveryTask: Task<Void, Never>?
     private var loadBackgroundTaskID: UIBackgroundTaskIdentifier = .invalid
     private var playbackIntent = false
-    /// True once playback has actually started in this process. A queue
-    /// restored from the previous launch does not count.
     private var publishedPlaybackSinceLaunch = false
     private var radioAdvancePending = false
     private var pendingRadioSeedEntryId: Int?
     private var pendingRadioSeedVideoId: String?
     private var radioPrefetchAttemptedEntryId: Int?
 
-    /// The playlist whose end the After Playlist mode acts on: the songs of
-    /// the list most recently started with `play()`, plus the generation
-    /// that was current when it started. A manual queue replacement bumps
-    /// the generation and replaces this run, so a stale run can never
-    /// restart an old playlist after the user chose something else.
-    /// Distinct from `RepeatMode.all`, which repeats the queue: this
-    /// restarts the playlist that just finished, from its first song.
     private struct AfterPlaylistRun: Sendable {
         var songs: [Song]
         var generation: UUID
@@ -752,11 +702,6 @@ final class Player: ObservableObject {
 
     private var afterPlaylistRun: AfterPlaylistRun?
     private var afterPlaylistGeneration = UUID()
-    /// Set by `play()` / `jump(to:)` when the user manually picks something,
-    /// consumed by the next `load()`: the recommendations system must hear
-    /// the manual selection *before* the new track's prefetch seeds, or the
-    /// invalidation would wipe the fresh context (`noteManualSelection`
-    /// clears it, and `nextSongs` returns [] without one).
     private var pendingManualSelectionNote = false
     private var lastFailureRecoveryItem: ObjectIdentifier?
     @Published private(set) var playbackDiagnosticsEvents: [PlaybackDiagnosticsEvent] = []
@@ -827,13 +772,6 @@ final class Player: ObservableObject {
     private var baseVolume: Float = 1
     private var fade: Float = 1
 
-    /// DJ voice duck factor (1 = full music volume, 0 = silent). Applied in
-    /// `applyVolume()` to both the AVPlayer and engine paths. Driven only by
-    /// `DJVoicePlaybackCoordinator` while voice speech plays; it never pauses
-    /// music and never touches `baseVolume`, `fade`, or `handoverFade`.
-    /// During an active crossfade `applyVolume()` is bypassed by design (the
-    /// crossfade drives volumes directly), so the factor is stored here and
-    /// re-applied when the crossfade hands over or is cancelled.
     private(set) var djVoiceDuckFactor: Float = 1
     private var djVoiceDuckTask: Task<Void, Never>?
 
@@ -872,13 +810,6 @@ final class Player: ObservableObject {
         ))
     }
 
-    /// One-time migration making automatic transitions the default (spec Part XII
-    /// §43): the first launch after this change turns automatic on for the loaded
-    /// profile — stored duration, curves and gapless are untouched, so a profile
-    /// with no crossfade length resolves to the 6-second automatic fallback at
-    /// plan time rather than to no transition. The flag is set before returning
-    /// so an explicit later off is never re-applied; the user can turn automatic
-    /// off in AutoMix at any time.
     nonisolated private static func withAutomaticDefaultApplied(_ profile: TransitionProfile) -> TransitionProfile {
         let defaults = UserDefaults.standard
         guard defaults.object(forKey: "player.transitionAutomaticDefaultApplied") == nil else { return profile }
@@ -909,9 +840,6 @@ final class Player: ObservableObject {
         configureAudioEngine()
         configureSession()
         configureRemoteCommands()
-        // MotionArtworkManager is the second Now Playing writer; give it live
-        // Player state so its async artwork writes re-derive rate/elapsed
-        // instead of preserving a stale dict.
         MotionArtworkManager.shared.nowPlayingStateProvider = { [weak self] in
             guard let self else { return (false, 0, 1) }
             return (self.isPlaying, self.precisePosition, Double(self.speed))
@@ -981,6 +909,7 @@ final class Player: ObservableObject {
         target.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
         target.defaultRate = speed
         player = target
+        if videoSurface != nil { videoSurface = target }
 
         timeObserver = target.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] time in
             MainActor.assumeIsolated { self?.tick(time.seconds) }
@@ -1003,7 +932,7 @@ final class Player: ObservableObject {
 
     private func configureAudioEngine() {
         audioEnginePlayer.applyEffects(audioEffects, bypassed: effectsBypassed)
-        audioEnginePlayer.setAudioLevel(audioLevel)
+        audioEnginePlayer.setAudioLevel(audioLevel, voicing: outputVoicing)
         audioEnginePlayer.setSpatialAudio(spatialAudioEnabled || isDolbyAtmosActive)
         audioEnginePlayer.setVocalLevel(Float(singVocalLevel))
         audioEnginePlayer.setRate(speed, keepPitch: keepPitch)
@@ -1070,13 +999,15 @@ final class Player: ObservableObject {
             fullChain: true,
             trackGainDb: Float(loudnessGain.gainDb),
             limiter: audioEffects.clippingProtection,
-            levelGainDb: audioLevel.gainDb
+            levelGainDb: audioLevel.gainDb,
+            maximizerDrive: audioLevel.maximizerDrive,
+            voicing: outputVoicing
         )
     }
 
     private func syncEffects() {
         audioEnginePlayer.applyEffects(audioEffects, bypassed: effectsBypassed)
-        audioEnginePlayer.setAudioLevel(audioLevel)
+        audioEnginePlayer.setAudioLevel(audioLevel, voicing: outputVoicing)
         audioEnginePlayer.setSpatialAudio(spatialAudioEnabled || isDolbyAtmosActive)
         streamTap?.relay.submit(tapParameters)
         ensureStreamTapIfNeeded()
@@ -1084,7 +1015,7 @@ final class Player: ObservableObject {
     }
 
     private func applyAudioPreferences() {
-        audioEnginePlayer.setAudioLevel(audioLevel)
+        audioEnginePlayer.setAudioLevel(audioLevel, voicing: outputVoicing)
         audioEnginePlayer.setSpatialAudio(spatialAudioEnabled || isDolbyAtmosActive)
         applySpatializationToCurrentItem()
         if let tap = streamTap {
@@ -1174,22 +1105,14 @@ final class Player: ObservableObject {
         return effectiveTransitionResolution.profile
     }
 
-    /// Where the effective profile came from, in precedence order (pair override,
-    /// automatic preset, automatically generated, global default). A missing saved
-    /// transition never disables the system: with automatic on, resolution always
-    /// yields a usable profile.
     private var effectiveTransitionResolution: AutomaticTransitionResolution {
         TransitionStore.shared.resolveProfile(
             outgoing: current?.videoId, incoming: nextTransitionSong?.videoId, default: transitionProfile
         )
     }
 
-    /// Whether automatic transitions govern the current pair.
     var automaticTransitionsEnabled: Bool { effectiveTransitionProfile.automatic }
 
-    /// What will actually happen for the current pair, from the resolved profile
-    /// and what the two sources can do. Display/diagnostics only — execution
-    /// still only reports a premix or gapless join when the engine really does it.
     var effectiveTransitionStrategy: TransitionStrategy {
         AutomaticTransitionPolicy.strategy(profile: effectiveTransitionProfile, capability: transitionCapability)
     }
@@ -1230,10 +1153,6 @@ final class Player: ObservableObject {
     }
 
     func audioAnalysisDidFinish(_ analysis: TrackAudioAnalysis) {
-        // Analysis for the outgoing or incoming track arrived after the join was
-        // already queued (as a plain gapless join or an unanalyzed fallback premix).
-        // Rebuild once before the crossfade begins so real analysis can drive
-        // silence skipping / beat alignment instead of the fallback plan.
         if analysis.videoId == current?.videoId || analysis.videoId == nextTransitionSong?.videoId,
            isUsingAudioEngine, gaplessEntryId != nil, !engineCrossfadeActive,
            audioEnginePlayer.queuedTransition.map({ precisePosition < $0.outgoingFadeStart }) ?? true,
@@ -1249,17 +1168,6 @@ final class Player: ObservableObject {
     private var lastAnalysisRequestKey: String?
 
     private func requestAnalysisForLocalTracks() {
-        // Prioritised preparation, cheapest first: current track, then the next
-        // queued tracks, then the most-played downloaded tracks beyond the queue.
-        // Only reads the shared analysis cache (`AudioAnalysisStore.cached`, via
-        // `AudioAnalysisCoordinator.requestAutomatic`); nothing is analysed twice
-        // for an unchanged recording — the coordinator returns the cached result
-        // — and nothing here delays playback startup: analysis runs on the
-        // background `.intelligence` lane, gated by Low Power Mode / thermal state.
-        // The key dedupes repeat calls (e.g. from `refreshGapless` on every queue
-        // change) so re-requesting with a new queue cancels the obsolete
-        // preparation: `BackgroundWorkCoordinator.schedule` replaces the previous
-        // `audio-analysis.auto` task when a new list is issued.
         guard let song = current else { return }
         let upcoming = Array(queueState.upNext.prefix(4))
         let key = ([song] + upcoming).map(\.videoId).joined(separator: "|")
@@ -1273,9 +1181,6 @@ final class Player: ObservableObject {
         }
         append(song)
         upcoming.forEach(append)
-        // Lowest priority: frequently played downloaded tracks beyond the queue,
-        // so their transitions are ready when they come up in a station, shuffle
-        // or Offline Mix. One bounded pass; no re-analysis of cached recordings.
         var frequent: [(song: Song, plays: Int)] = []
         for candidate in library.allLibrarySongs
         where !seen.contains(candidate.videoId) && library.downloadedIds.contains(candidate.videoId) {
@@ -1473,16 +1378,11 @@ final class Player: ObservableObject {
 
     func play(_ songs: [Song], from start: Int = 0, source: PlaybackSource? = nil) {
         guard songs.indices.contains(start) else { return }
-        // A selection is playback starting in this launch: from here on the
-        // system player may show the track.
         publishedPlaybackSinceLaunch = true
         playbackSource = source
         cancelCrossfade()
         cancelRadioTask()
         radioPrefetchAttemptedEntryId = nil
-        // Manual selection replaces the queue, so it ends any After Playlist
-        // repeat run: the new list is the playlist from here on. A single
-        // song is not a playlist, so there is nothing to repeat.
         afterPlaylistGeneration = UUID()
         afterPlaylistRun = songs.count > 1
             ? AfterPlaylistRun(songs: songs, generation: afterPlaylistGeneration)
@@ -1534,10 +1434,6 @@ final class Player: ObservableObject {
         recordSkipIfEarly()
         if let cur = current { recordQueueHistory(cur) }
         recordPlaybackEvent(.queueTransition, song: current, message: "Jumped to track \(i + 1) of \(queue.count)", detail: queue[i].title)
-        // Jumping to a song outside the playlist that is repeating ends the
-        // repeat run: the user picked something else, so do not yank them
-        // back to the old playlist when the queue ends. Jumping within the
-        // playlist keeps the run.
         if let run = afterPlaylistRun, !run.songs.contains(where: { $0.videoId == queue[i].videoId }) {
             afterPlaylistRun = nil
         }
@@ -1601,9 +1497,6 @@ final class Player: ObservableObject {
         }
     }
 
-    /// Applies a chosen shuffle mode immediately without interrupting the
-    /// playing song. Used by the Shuffle Mode sheet; plain `toggleShuffle()`
-    /// stays the toggle for ordinary shuffle controls.
     func selectShuffleMode(_ mode: ShuffleMode, enable: Bool = true) {
         guard current != nil else { return }
         let effective = FeatureFlags.isEnabled(FeatureFlags.smartShuffle) ? mode : .standard
@@ -1700,16 +1593,8 @@ final class Player: ObservableObject {
         finishListening(.stopped)
     }
 
-    /// Stream-path restore seek deferred until the AVPlayerItem reports
-    /// .readyToPlay: seeking immediately after replaceCurrentItem is
-    /// unreliable for HLS / the StreamResourceLoader proxy and silently left
-    /// restored streams starting at 0. Set only by load() for a non-autoplay
-    /// load with a positive seek (i.e. session restore).
     private var pendingRestoreSeek: Double?
 
-    /// Throttle for the periodic position save in tick(): saves at most
-    /// every 8 s while playing; pause/seek/track-change/background saves
-    /// bypass the throttle by calling saveSession() directly.
     private var lastSessionSaveAt: Date?
 
     func saveSession() {
@@ -1726,8 +1611,6 @@ final class Player: ObservableObject {
             wasPlaying: isPlaying
         )
         library.saveSession(state)
-        // The origin travels with the session, so a restored queue still says
-        // where it came from. The DJ restores its own session.
         let defaults = UserDefaults.standard
         if let source = playbackSource, source != .dj, !source.title.isEmpty {
             defaults.set(source.title, forKey: Self.sessionSourceTitleKey)
@@ -1835,9 +1718,6 @@ final class Player: ObservableObject {
         if let mode = RepeatMode(rawValue: state.repeatMode) {
             repeatMode = mode
         }
-        // Clamp the saved position against the catalog duration: a position
-        // at/past the end means the track had completed, so restart it
-        // instead of restoring to the end and immediately firing track-end.
         var restoredPosition = max(0, state.position)
         if let song = queueState.current {
             let catalogDuration = Double(song.durationMs) / 1000
@@ -1913,10 +1793,6 @@ final class Player: ObservableObject {
         pausePlayers()
     }
 
-    /// Hands the audio session to a live radio stream. The song, queue and
-    /// playhead are preserved, but the AVAudioEngine graph is stopped so a
-    /// route/sample-rate change cannot leave stale nodes behind. The next
-    /// library play rebuilds it through `load(seekTo:)`.
     func prepareForRadio() {
         guard !RadioPlaybackManager.shared.isActive else { return }
         let usedEngine = isUsingAudioEngine
@@ -1925,9 +1801,6 @@ final class Player: ObservableObject {
         if usedEngine {
             audioEnginePlayer.stop()
         }
-        // Even the AVPlayer path must remember that the library was paused for
-        // radio; otherwise a later play command could start a song underneath
-        // the live stream.
         if hadTrack { radioSuspended = true }
     }
 
@@ -1944,17 +1817,9 @@ final class Player: ObservableObject {
         } else {
             player.pause()
         }
-        // Authoritative and synchronous on BOTH paths: the stream path used
-        // to rely on the timeControlStatus KVO delivery to flip isPlaying
-        // and re-publish Now Playing, so a missed/coalesced delivery left
-        // Control Center / Lock Screen showing Playing (and Music Haptics
-        // running) while the audio was paused. The KVO sink stays only as a
-        // confirming source.
         position = precisePosition
         isPlaying = false
         syncNowPlayingState()
-        // The system surfaces can keep the pre-pause rate for a moment while
-        // AVPlayer settles; re-assert the paused state once they have.
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(200))
             guard let self, !self.isPlaying else { return }
@@ -1974,15 +1839,10 @@ final class Player: ObservableObject {
             if let outgoing { recordQueueHistory(outgoing) }
             recordPlaybackEvent(.queueTransition, song: outgoing, message: "Advanced to next track", detail: current.map { "now playing: \($0.title)" })
             load()
-            // Persist the new track immediately (load() also saves, but the
-            // outgoing track's position must not survive as the new track's).
             saveSession()
         } else {
             radioPrefetchAttemptedEntryId = nil
             if continuePastQueueEnd() {
-                // Queue exhausted: the shared continuation restarted the
-                // playlist (After Playlist -> Repeat) or kicked off a
-                // recommendations/radio extension when autoplay is on.
                 saveSession()
             }
         }
@@ -2022,8 +1882,6 @@ final class Player: ObservableObject {
                 Task { @MainActor in self?.syncNowPlayingState() }
             }
         }
-        // Persist immediately: a seek followed by a kill/relaunch must
-        // restore to the seeked position, not the pre-seek one.
         saveSession()
     }
 
@@ -2081,21 +1939,15 @@ final class Player: ObservableObject {
         prefetchingVideoId = nil
     }
 
-    /// A track can start with no network only when it is already on disk.
     private func canStartWithoutNetwork(_ song: Song) -> Bool {
         if song.isLocalTrack || library.isDownloaded(song) { return true }
         return !ConnectionStatusMonitor.shared.isOffline
     }
 
     private func load(autoplay play: Bool = true, seekTo initialPosition: Double? = nil, resetRecovery: Bool = true) {
-        // Library playback always wins the audio session: a live station must
-        // not keep streaming underneath the song.
         RadioPlaybackManager.shared.stop()
         radioSuspended = false
         guard let song = current else { return }
-        // A stream that is not on disk cannot start without a network. Stop
-        // here and let the UI explain it instead of leaving a spinner that
-        // never resolves. Downloaded and imported tracks are unaffected.
         if !canStartWithoutNetwork(song) {
             offlineBlockedSong = song
             error = nil
@@ -2111,14 +1963,6 @@ final class Player: ObservableObject {
         prefetchAttemptedVideoId = nil
         radioPrefetchAttemptedEntryId = nil
         if listenTracker?.song.videoId != song.videoId || initialPosition == nil { finishListening(.replaced) }
-        // After Playlist: tell the recommendations system a track started
-        // and warm its ready list for the next handover. Detached and
-        // fire-and-forget on a utility Task: playback never waits on
-        // recommendations. A manual selection noted here runs first, so its
-        // invalidation cannot wipe the fresh context (noteManualSelection
-        // clears it, and nextSongs returns [] without one). Every skip
-        // flows through load(), so this also tops the ready list back up
-        // after next()/previous().
         let noteManualSelectionFirst = pendingManualSelectionNote
         pendingManualSelectionNote = false
         let afterPlaylistSongs = afterPlaylistRun?.songs
@@ -2188,13 +2032,29 @@ final class Player: ObservableObject {
         player.pause()
         player.replaceCurrentItem(with: nil)
         resourceLoader = nil
-        // Never leave isPlaying true for a dead/empty item (AGENTS.md):
-        // the old track was playing, the new one is not loaded yet, and
-        // the KVO confirmation arrives asynchronously.
         isPlaying = false
+        if videoSurface != nil { videoSurface = nil }
         syncNowPlayingState()
         loadLyrics(for: song)
         saveSession()
+
+        if let offline = library.offline(song.videoId), Self.isVideoFile(offline.url) {
+            isUsingAudioEngine = false
+            currentLocalChannelCount = 2
+            currentLocalIsLossless = false
+            let item = AVPlayerItem(url: offline.url)
+            updateDiagnostics(
+                codec: Self.inferLocalCodec(from: offline.url),
+                bitrateKbps: Self.inferLocalBitrateKbps(url: offline.url, duration: duration),
+                isHLS: false,
+                isOffline: true,
+                loudnessDb: offline.loudnessDb
+            )
+            applyNormalization()
+            videoSurface = player
+            start(item, playing: play, seekTo: initialPosition)
+            return
+        }
 
         if let offline = library.offline(song.videoId) {
             setLoudness(offline.loudnessDb, replayGain: cachedReplayGain(offline.url))
@@ -2222,7 +2082,6 @@ final class Player: ObservableObject {
                 if let initialPosition, initialPosition > 0 {
                     audioEnginePlayer.seek(to: initialPosition)
                     position = initialPosition
-                    // Engine seeks are synchronous: the restore seek is done.
                     pendingRestoreSeek = nil
                 }
                 if isSectionLooping { applySectionLoop() }
@@ -2363,9 +2222,6 @@ final class Player: ObservableObject {
         let source = current.map { library.offline($0.videoId) != nil ? "Local track started (AVPlayer fallback)" : "Stream track started" } ?? "Track started"
         recordPlaybackEvent(.trackLoaded, song: current, message: source, detail: playing ? "playing" : "paused")
         if pendingRestoreSeek != nil {
-            // Deferred until the item reports .readyToPlay (see
-            // applyPendingRestoreSeekIfReady): a pre-ready seek is dropped
-            // by AVPlayer for HLS / proxied streams.
             applyPendingRestoreSeekIfReady(for: item)
         } else if let initialPosition, initialPosition > 0 {
             let t = CMTime(seconds: initialPosition, preferredTimescale: 600)
@@ -2531,11 +2387,6 @@ final class Player: ObservableObject {
         audioEnginePlayer.setVolume(fade * djVoiceDuckFactor)
     }
 
-    /// Ramps the DJ voice duck factor toward `factor` (0...1, clamped).
-    /// Cancellable: a new ramp replaces the running one, and the final value
-    /// is always applied exactly. Any failure path restores 1.0 via
-    /// `restoreDJVoiceDuck()`; the ramp never changes base volume, sleep
-    /// fade, or crossfade state.
     func setDJVoiceDuckFactor(_ factor: Float, animated: Bool, duration: TimeInterval) {
         let target = min(1, max(0, factor))
         djVoiceDuckTask?.cancel()
@@ -2557,7 +2408,6 @@ final class Player: ObservableObject {
                 if progress >= 1 || Task.isCancelled { break }
                 try? await Task.sleep(for: .milliseconds(40))
             }
-            // Land exactly on the target unless a newer ramp replaced this one.
             if !Task.isCancelled {
                 self.djVoiceDuckFactor = target
                 self.applyVolume()
@@ -2565,9 +2415,6 @@ final class Player: ObservableObject {
         }
     }
 
-    /// Ramps music back to full volume after DJ voice speech ends. Safe to
-    /// call from any voice exit path (skip, session end, interruption, route
-    /// change, mute); a running duck ramp is replaced by the restore ramp.
     func restoreDJVoiceDuck(duration: TimeInterval = 0.5) {
         setDJVoiceDuckFactor(1, animated: true, duration: duration)
     }
@@ -2690,8 +2537,6 @@ final class Player: ObservableObject {
                         to: CMTime(seconds: plan.incomingStart, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero
                     )
                 }
-                // Wait briefly for the incoming item to become ready/buffered so it
-                // doesn't cut in silently while still buffering.
                 for _ in 0..<60 {
                     guard !Task.isCancelled, self.current?.videoId == outgoingSong.videoId else {
                         self.cancelCrossfade()
@@ -2985,10 +2830,6 @@ final class Player: ObservableObject {
     }
 
     private func refreshGapless() {
-        // Queue changes (replace/reorder/skip) re-issue analysis preparation for
-        // the new upcoming tracks; the dedup key inside
-        // `requestAnalysisForLocalTracks` makes this cheap and cancels the
-        // obsolete preparation for the old queue.
         requestAnalysisForLocalTracks()
         guard isUsingAudioEngine, !isSectionLooping else {
             transitionBuildTask?.cancel()
@@ -3082,16 +2923,7 @@ final class Player: ObservableObject {
             let incomingLinear = Float(LoudnessGain.compute(
                 settings: loudnessSettings, track: incomingTrack, album: incomingAlbum, pipelineCanBoost: true
             ).linear)
-            // StageAudioUnit already applies outgoingLinear during the overlap
-            // buffer, so scale incoming relative to outgoing to avoid a jump.
             let relativeIncomingGain = incomingLinear / outgoingLinear
-            // Automatic plan: with automatic on and no stored length, the
-            // fallback crossfade is substituted here; with no cached analysis the
-            // plan is the plain fallback, never a fabricated beat/tempo plan.
-            // If the premix cannot be built (different formats), `transition`
-            // stays nil and the pair is rejected below so the two-player fade in
-            // `startCrossfadeIfNeeded` can run — the engine never claims a premix
-            // it did not build.
             let plan = TransitionPlanner.planAutomatic(
                 profile: profile,
                 outgoing: .init(duration: outgoingDuration, analysis: outgoingAnalysis),
@@ -3135,11 +2967,6 @@ final class Player: ObservableObject {
                 load()
                 saveSession()
             } else {
-                // No next track was queued into the engine: this is a
-                // queue-end, not just a gapless miss. Finish the session
-                // as a natural end, then run the same continuation as
-                // next(): playlist restart or recommendations/radio
-                // extension when autoplay is on, otherwise stop.
                 if continuePastQueueEnd() {
                     saveSession()
                 } else {
@@ -3155,13 +2982,6 @@ final class Player: ObservableObject {
         crossfadeRejectedEntryId = nil
         engineCrossfadeActive = false
         activeTransitionPlan = nil
-        // Gapless handover changes the track without going through load():
-        // mirror its Sing reset or the old song's separation state (including an
-        // in-flight singTask, which would otherwise complete against the new
-        // song and stick at .separating(1.0)) leaks into the new track. Stems
-        // can never be active here — queueNext refuses while singStems != nil,
-        // and activating stems after queueing clears the pending handover, so
-        // this handler never fires — so no deactivate/activate call belongs here.
         singTask?.cancel()
         singTask = nil
         singBypassed = false
@@ -3264,11 +3084,6 @@ final class Player: ObservableObject {
         }
     }
 
-    /// Applies a deferred restore seek once the stream item is ready, then
-    /// starts audible playback only if playback was intended (restore itself
-    /// never autoplays). No-op unless a restore seek is pending and the
-    /// current item is ready; also called from start() in case the item is
-    /// already ready when it is installed.
     private func applyPendingRestoreSeekIfReady(for item: AVPlayerItem? = nil) {
         guard let target = pendingRestoreSeek,
               let currentItem = player.currentItem,
@@ -3448,22 +3263,10 @@ final class Player: ObservableObject {
         !queueState.isEmpty && index >= queueState.entries.count - 1
     }
 
-    /// Repeat mode used by *automatic* advancement (gapless, crossfade, and
-    /// natural track end).
-    ///
-    /// After Playlist -> Recommended means the playlist is over at its last
-    /// song: `RepeatMode.all` is suppressed to `.off` so the queue never wraps
-    /// silently back to song one instead of playing recommended songs.
-    /// `RepeatMode.one` is still honoured. A manual Next still honours the
-    /// repeat setting — this only governs what happens on its own.
     private var autoAdvanceRepeatMode: RepeatMode {
         afterPlaylistMode.automaticRepeatMode(from: repeatMode, atQueueEnd: isAtQueueEnd)
     }
 
-    /// Natural track-end advancement. Finishes the outgoing session as a
-    /// natural end, then either moves to the next queued song or runs the
-    /// shared queue-end continuation (recommendations, or a playlist restart
-    /// when After Playlist is Repeat).
     private func advanceAfterTrackEnd() {
         cancelCrossfade()
         let outgoing = current
@@ -3489,10 +3292,6 @@ final class Player: ObservableObject {
     private func tick(_ seconds: Double) {
         guard seconds.isFinite else { return }
         position = seconds
-        // Throttled periodic save while playing: the persisted position was
-        // previously only written at load time, so a kill/relaunch restored
-        // a stale (near-zero) position. Pause/seek/track-change/background
-        // saves bypass this throttle by calling saveSession() directly.
         if isPlaying, lastSessionSaveAt.map({ Date().timeIntervalSince($0) >= 8 }) ?? true {
             saveSession()
         }
@@ -3545,12 +3344,6 @@ final class Player: ObservableObject {
         startCrossfadeIfNeeded(at: seconds)
     }
 
-    /// Shared queue-end continuation: the queue is exhausted. Restarts the
-    /// playlist for After Playlist -> Repeat, otherwise extends the queue
-    /// with recommendations/radio when autoplay is on. Returns false when
-    /// nothing continues (autoplay off), so the caller can stop playback.
-    /// The autoplay toggle stays the master on/off: with autoplay off this
-    /// never auto-plays anything.
     @discardableResult
     private func continuePastQueueEnd() -> Bool {
         guard autoplay else { return false }
@@ -3559,16 +3352,6 @@ final class Player: ObservableObject {
         return true
     }
 
-    /// Restarts the playlist that just finished, for After Playlist ->
-    /// Repeat. Replays the songs recorded when the playlist started
-    /// playing, from the first song (re-shuffled when shuffle was on).
-    /// Distinct from `RepeatMode.all`, which repeats the queue: this
-    /// restarts the playlist itself, so it also works when the queue has
-    /// grown with recommended songs. Returns false when there is no live
-    /// playlist run to restart (single-song queue, or a manual selection
-    /// ended the run). Finishes the outgoing session as a skip when it is
-    /// still open (manual Next at the last track); a natural end was
-    /// already finished as `.finished` by the caller, so that call no-ops.
     @discardableResult
     private func restartAfterPlaylist() -> Bool {
         guard let run = afterPlaylistRun, run.generation == afterPlaylistGeneration, !run.songs.isEmpty else { return false }
@@ -3599,10 +3382,6 @@ final class Player: ObservableObject {
 
     private func extendWithRadio(thenAdvance: Bool = false) {
         guard let seed = queue.last else { return }
-        // Repeat mode with a live playlist run needs no fetch: the restart
-        // in continuePastQueueEnd() owns the handover. (A thenAdvance call
-        // never reaches here with a live run — next() restarts first — so
-        // no pending advance can strand here.)
         if afterPlaylistMode == .repeatPlaylist, afterPlaylistRun != nil { return }
         if thenAdvance {
             if isUsingAudioEngine {
@@ -3628,12 +3407,6 @@ final class Player: ObservableObject {
                 }
             }
             guard let self else { return }
-            // After Playlist -> Recommended feeds the queue from the
-            // recommendations system, via the existing appendAutoplay /
-            // pending-advance path. The legacy radio path is only the
-            // fallback when recommendations come back empty, so autoplay
-            // never stalls on an empty ready list. Recommendations are
-            // computed locally, so they are tried before the network gate.
             let excluding = Set(self.queueState.songs.map(\.videoId))
             let kitRecommendations = await UserMusicRecommendationManager.shared.automaticQueueRecommendations(
                 seed: self.current,
@@ -3698,9 +3471,6 @@ final class Player: ObservableObject {
         let seedEntryId = pendingRadioSeedEntryId
         let seedVideoId = pendingRadioSeedVideoId
         clearPendingRadioAdvance()
-        // appendAutoplay just grew the queue after the finished track, so
-        // `index + 1 < queue.count` (never `index == queue.count - 1`) confirms
-        // the new recommended songs are waiting right ahead of the same track.
         guard let seedVideoId,
               current?.videoId == seedVideoId,
               (seedEntryId == nil || queueState.currentEntry?.id == seedEntryId),
@@ -3783,10 +3553,6 @@ final class Player: ObservableObject {
         if let song = current {
             customLyricsByVideoId[song.videoId] = imported
             Task { await AuthoritativeLyricsStore.shared.save(imported, for: song.videoId) }
-            // Manual lyric import (slice D's single entry point): the lyrics for
-            // the now-playing song just changed, so queue translation
-            // preparation. Fire-and-forget; the job re-validates the lyrics hash
-            // first and no-ops if nothing changed.
             Task(priority: .utility) {
                 await LyricsTranslationManager.shared.enqueuePreparation(for: [song], priority: .nowPlaying)
             }
@@ -3951,9 +3717,6 @@ final class Player: ObservableObject {
         }
     }
 
-    /// Reads the real channel count and whether the source is lossless straight from
-    /// the file's audio format. Used only to report the truth in Playback settings:
-    /// streaming catalogue audio is never lossless and never multichannel.
     private static func localAudioFacts(url: URL) -> (channels: Int, isLossless: Bool) {
         var fileID: AudioFileID?
         if AudioFileOpenURL(url as CFURL, .readPermission, 0, &fileID) == noErr, let fileID {
@@ -4012,11 +3775,6 @@ final class Player: ObservableObject {
 
     private var interfaceSoundHasSession = false
 
-    /// Lets a short interface sound (SonicKit) use the session while nothing is
-    /// loaded: the ambient category obeys the silent switch and leaves other
-    /// apps' audio alone. With a song loaded the session is left as it is.
-    /// Every path that starts playback goes through `ensureAudioSessionActive()`,
-    /// which takes the playback category straight back.
     func lendAudioSessionToInterfaceSound() {
         let session = AVAudioSession.sharedInstance()
         guard !interfaceSoundHasSession, current == nil, !isPlaying, session.category == .playback else { return }
@@ -4032,7 +3790,6 @@ final class Player: ObservableObject {
         guard interfaceSoundHasSession else { return }
         interfaceSoundHasSession = false
         let session = AVAudioSession.sharedInstance()
-        // Playback that started meanwhile has already taken the category back.
         guard session.category == .ambient else { return }
         do {
             try session.setCategory(.playback, mode: .default, policy: .longFormAudio)
@@ -4093,9 +3850,12 @@ final class Player: ObservableObject {
                 if let raw, AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable {
                     self.pause()
                 }
+                let voicing = AudioOutputRoute.currentVoicing
+                if voicing != self.outputVoicing {
+                    self.outputVoicing = voicing
+                    self.applyAudioPreferences()
+                }
                 self.updateDiagnostics()
-                // Even when the route change does not pause, the system
-                // controls must be re-synced from authoritative state.
                 self.syncNowPlayingState()
             }
         }
@@ -4140,12 +3900,6 @@ final class Player: ObservableObject {
         }
     }
 
-    /// MediaPlayer does not promise which queue invokes a remote handler.
-    /// Never call `MainActor.assumeIsolated` unconditionally: doing that on a
-    /// background callback is itself a Swift 6 executor trap (the old radio
-    /// crash path). If the callback is already on the main thread, run it
-    /// synchronously so the command result is accurate; otherwise hand the
-    /// work to the main actor and return an optimistic success.
     private nonisolated static func performRemoteCommand(
         _ action: @escaping @MainActor @Sendable () -> Void
     ) {
@@ -4188,15 +3942,6 @@ final class Player: ObservableObject {
             }
             return .success
         }
-        // A live stream has no next/previous item and no seek target. The
-        // handler status has to be returned synchronously, so only read the
-        // radio singleton when MediaPlayer called us on the main thread;
-        // otherwise dispatch to the main actor and return an optimistic
-        // success, matching play/pause. The handlers must call next() /
-        // previous() — the same queue-advance path the in-app buttons use,
-        // which records the ListeningEventBus handover — or Control Center,
-        // the Lock Screen and the Dynamic Island show enabled buttons that
-        // silently do nothing.
         c.nextTrackCommand.addTarget { [weak self] _ in
             if Thread.isMainThread {
                 return MainActor.assumeIsolated {
@@ -4236,17 +3981,8 @@ final class Player: ObservableObject {
         }
     }
 
-    /// The single authoritative Now Playing sync point. Player.isPlaying is
-    /// the source of truth — the stream KVO sink and the engine callback only
-    /// confirm it — so every state transition (pause, play, interruption,
-    /// route change, seek, track change) funnels through here instead of
-    /// writing the dict from a stale snapshot. Derives the published rate
-    /// and elapsed time from current Player state at call time.
     private func syncNowPlayingState() {
         if !isUsingAudioEngine, let item = player.currentItem, item.status != .readyToPlay {
-            // The hardware cannot be playing an item that is not ready; a
-            // stale true here is exactly how a paused stream kept showing
-            // as Playing in Control Center / Lock Screen.
             isPlaying = false
         }
         updateNowPlaying()
@@ -4254,13 +3990,8 @@ final class Player: ObservableObject {
 
     private func updateNowPlaying() {
         defer { AppPlaybackBridge.shared.syncWidgetSnapshot() }
-        // Radio owns Now Playing while a station is live; writing the paused
-        // song here would replace the station on the Lock Screen.
         guard !RadioPlaybackManager.shared.isActive else { return }
         if isPlaying { publishedPlaybackSinceLaunch = true }
-        // A restored queue is not a selection. Until something actually plays
-        // in this launch, publish nothing, so the system player never reports
-        // a song as active on a cold start where nothing was chosen.
         if !publishedPlaybackSinceLaunch {
             MotionArtworkManager.shared.clearNowPlaying()
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -4303,10 +4034,6 @@ final class Player: ObservableObject {
                     guard let self, self.current?.videoId == song.videoId else { return }
                     var now = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? info
                     now[MPMediaItemPropertyArtwork] = artwork
-                    // Re-derive rate/elapsed from live Player state at write
-                    // time: this Task resolves asynchronously, and a pause
-                    // that lands while artwork is loading must not be
-                    // overwritten by the stale rate captured above.
                     now[MPNowPlayingInfoPropertyPlaybackRate] = self.isPlaying ? Double(self.speed) : 0.0
                     now[MPNowPlayingInfoPropertyElapsedPlaybackTime] = self.precisePosition
                     MPNowPlayingInfoCenter.default().nowPlayingInfo = now

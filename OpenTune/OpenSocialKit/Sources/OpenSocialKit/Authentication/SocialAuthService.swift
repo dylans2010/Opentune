@@ -3,7 +3,6 @@ import Foundation
 @preconcurrency import FirebaseDatabase
 @preconcurrency import FirebaseFirestore
 
-/// Authenticated user snapshot exposed by `SocialAuthService`.
 public struct SocialAuthUser: Sendable, Hashable, Identifiable {
     public var id: String { uid }
     public var uid: String
@@ -43,7 +42,6 @@ public struct SocialAuthUser: Sendable, Hashable, Identifiable {
     }
 }
 
-/// High-level authentication state of the social subsystem.
 public enum SocialAuthState: Sendable, Equatable {
     case unconfigured
     case signedOut
@@ -61,7 +59,6 @@ public enum SocialAuthState: Sendable, Equatable {
     }
 }
 
-/// Observable authentication service wrapping `FirebaseAuth` with graceful unconfigured fallback.
 @MainActor
 public final class SocialAuthService: ObservableObject {
     @Published public private(set) var authState: SocialAuthState = .unconfigured
@@ -96,7 +93,6 @@ public final class SocialAuthService: ObservableObject {
         keychain.string(forKey: Self.lastUserIdKey)
     }
 
-    /// Starts observing `FirebaseAuth` state changes. Safe to call when Firebase is unconfigured.
     public func startListening() {
         guard bootstrap.state.isReady, let auth = try? bootstrap.auth() else {
             updateAuthState(.unconfigured)
@@ -128,7 +124,6 @@ public final class SocialAuthService: ObservableObject {
         }
     }
 
-    /// Stops observing auth changes.
     public func stopListening() {
         if let handle = authStateHandle, let auth = try? bootstrap.auth() {
             auth.removeStateDidChangeListener(handle)
@@ -136,7 +131,6 @@ public final class SocialAuthService: ObservableObject {
         authStateHandle = nil
     }
 
-    /// Async stream emitting the current auth state immediately and all subsequent transitions.
     public func authStateStream() -> AsyncStream<SocialAuthState> {
         let id = UUID()
         let current = authState
@@ -151,9 +145,6 @@ public final class SocialAuthService: ObservableObject {
         }
     }
 
-    // MARK: - Sign In / Sign Up
-
-    /// Signs in using a Firebase custom token minted by the backend.
     public func signInWithCustomToken(_ customToken: String) async throws -> SocialAuthUser {
         let trimmed = customToken.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -175,13 +166,6 @@ public final class SocialAuthService: ObservableObject {
         }
     }
 
-    /// Bridges an Auth0 ID token into Firebase Auth.
-    ///
-    /// Auth0 owns account identity end to end. The token is verified by the
-    /// `exchangeAuth0Token` Cloud Function, which mints a Firebase custom token for the
-    /// Auth0 subject. Firebase only holds the resulting session so Firestore and
-    /// Realtime Database security rules can identify the caller; no Firebase sign-in
-    /// provider (Email/Password, anonymous, …) is involved.
     public func signInWithAuth0IDToken(_ idToken: String) async throws -> SocialAuthUser {
         let trimmed = idToken.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -195,8 +179,6 @@ public final class SocialAuthService: ObservableObject {
         return try await signInWithCustomToken(customToken)
     }
 
-    /// Returns a Firebase ID token for the signed-in user, refreshing it when
-    /// needed. Used by account sync as the Firebase credential.
     public func freshIDToken(forceRefresh: Bool = false) async throws -> String {
         guard let auth = try? bootstrap.auth(), let user = auth.currentUser else {
             throw SocialError.unauthenticated
@@ -212,10 +194,6 @@ public final class SocialAuthService: ObservableObject {
         }
     }
 
-    /// Calls the Auth0 token exchange endpoint and returns the minted Firebase custom token.
-    ///
-    /// The endpoint is an ordinary HTTPS function (Vercel), not a Firebase callable, so the
-    /// Firebase project can stay on the free Spark plan.
     private func exchangeAuth0TokenForCustomToken(_ idToken: String) async throws -> String {
         var request = URLRequest(url: Auth0ExchangeConfiguration.url())
         request.httpMethod = "POST"
@@ -277,7 +255,6 @@ public final class SocialAuthService: ObservableObject {
         }
     }
 
-    /// Refreshes and returns the current Firebase ID token.
     public func refreshIDToken(forceRefresh: Bool = true) async throws -> String {
         let auth = try bootstrap.auth()
         guard let currentFirebaseUser = auth.currentUser else {
@@ -300,7 +277,6 @@ public final class SocialAuthService: ObservableObject {
         }
     }
 
-    /// Signs out of Firebase Auth and clears the cached user marker.
     public func signOut() throws {
         guard bootstrap.state.isReady, let auth = try? bootstrap.auth() else {
             keychain.removeValue(forKey: Self.lastUserIdKey)
@@ -316,8 +292,6 @@ public final class SocialAuthService: ObservableObject {
         }
     }
 
-    /// Performs direct Spark-plan cleanup of the user's Firestore/RTDB records,
-    /// deletes the Firebase Auth user, and clears local auth markers.
     public func deleteAccount() async throws {
         let auth = try bootstrap.auth()
         guard let currentFirebaseUser = auth.currentUser else {
@@ -354,7 +328,6 @@ public final class SocialAuthService: ObservableObject {
         }
     }
 
-    /// Guard helper requiring an authenticated user (optionally rejecting anonymous sessions).
     public func requireAuthenticatedUser(allowAnonymous: Bool = false) throws -> SocialAuthUser {
         guard let user = currentUser else {
             throw SocialError.unauthenticated
@@ -364,8 +337,6 @@ public final class SocialAuthService: ObservableObject {
         }
         return user
     }
-
-    // MARK: - Private
 
     private func updateAuthState(_ newState: SocialAuthState) {
         guard authState != newState else { return }

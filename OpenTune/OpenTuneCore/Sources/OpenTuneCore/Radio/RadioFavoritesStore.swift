@@ -1,6 +1,5 @@
 import Foundation
 
-/// A station the user listened to, with the time of the most recent play.
 public struct RadioRecentStation: Codable, Hashable, Sendable, Identifiable {
     public var station: RadioStation
     public var playedAt: Date
@@ -19,8 +18,6 @@ public struct RadioRecentStation: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
-/// Authoritative radio user data: favourites and recently played stations.
-/// Lives in Application Support/OpenTune/Radio, never in the disposable cache.
 public actor RadioFavoritesStore {
     public static let shared = RadioFavoritesStore()
 
@@ -73,8 +70,6 @@ public actor RadioFavoritesStore {
         directory.appendingPathComponent("recents.json")
     }
 
-    // MARK: Favourites
-
     public func favorites() -> [RadioStation] {
         ensureLoaded()
         return favoriteStations
@@ -85,8 +80,6 @@ public actor RadioFavoritesStore {
         return favoriteIDs.contains(id)
     }
 
-    /// Adds the station when it is not a favourite and removes it otherwise.
-    /// Returns the resulting state.
     @discardableResult
     public func toggleFavorite(_ station: RadioStation) -> Bool {
         ensureLoaded()
@@ -121,9 +114,6 @@ public actor RadioFavoritesStore {
         saveFavorites()
     }
 
-    // MARK: Recents
-
-    /// Records a play, newest first, one entry per station, capped at 50.
     public func recordPlayed(_ station: RadioStation, at date: Date = Date()) {
         ensureLoaded()
         guard !station.id.isEmpty else { return }
@@ -146,8 +136,6 @@ public actor RadioFavoritesStore {
         recents.removeAll()
         saveRecents()
     }
-
-    // MARK: Persistence
 
     private func ensureLoaded() {
         guard !loaded else { return }

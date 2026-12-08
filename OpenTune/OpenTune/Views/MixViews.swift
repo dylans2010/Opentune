@@ -1,10 +1,6 @@
 import OpenTuneCore
 import SwiftUI
 
-// Shared mix views: the mix cover/card and the mix-list / track-collection
-// detail sheets used by Search, Home, Library and Offline Mix. (The Discover
-// tab itself is gone — its sections now live in SearchView's browse state.)
-
 struct MixCover: View {
     let songs: [Song]
     var corner: CGFloat = AppRadius.sm

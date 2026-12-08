@@ -1,19 +1,10 @@
-//===--- PhysicsMotion+Frame.swift - GlassIntroKit --------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// How the physics page's two movements are drawn.
 nonisolated extension PhysicsMotion {
-    /// The nodes swelling out of the seed, in the shared glass.
     func grownFrame(_ growth: PhysicsGrowth, at time: Double) -> IntroFrame {
         var frame = IntroFrame()
         let remaining = growth.seedScale(at: time)
@@ -37,8 +28,6 @@ nonisolated extension PhysicsMotion {
         return frame
     }
 
-    /// The nodes falling: each its own piece of glass, never merging, and
-    /// the wires and beads drawing back in the shared glass.
     func fallingFrame(_ physics: PhysicsFrame) -> IntroFrame {
         var frame = IntroFrame()
         if let wires = wireGlass(physics) {
@@ -79,7 +68,6 @@ nonisolated extension PhysicsMotion {
         "symbol.\(index)"
     }
 
-    /// The graph's wires and beads, as the glass they were in before.
     private func wireGlass(_ physics: PhysicsFrame) -> GlassPiece? {
         var glass = GlassFrame()
         glass.wires = physics.wires

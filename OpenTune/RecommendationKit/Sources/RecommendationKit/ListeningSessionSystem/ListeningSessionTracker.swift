@@ -1,8 +1,5 @@
 import Foundation
 
-/// A bounded summary of one listening session, derived from real events.
-/// Session summaries are what "recurring listening behaviour" is learned
-/// from; a single song never defines a routine.
 public struct ListeningSessionSummary: Hashable, Sendable {
     public var sessionID: UUID
     public var startedAt: Date
@@ -40,10 +37,6 @@ public struct ListeningSessionSummary: Hashable, Sendable {
     }
 }
 
-/// Groups events into listening sessions: a session ends on an explicit
-/// `sessionEnded`, on a gap longer than `maximumGap`, or when the app
-/// starts reporting a different session identifier. Nothing is invented:
-/// a summary is only emitted for a session with real events.
 public actor ListeningSessionTracker {
     public static let maximumGap: TimeInterval = 20 * 60
 
@@ -61,9 +54,6 @@ public actor ListeningSessionTracker {
         self.completedLimit = max(10, completedLimit)
     }
 
-    /// Records the event and returns a summary when it closes a session
-    /// (this event's own, or a previous session closed by a gap or by a
-    /// session-identifier change).
     public func record(_ event: ListeningEvent) -> ListeningSessionSummary? {
         var closed: ListeningSessionSummary?
         if let lastEventAt, let lastSessionID,
@@ -86,7 +76,6 @@ public actor ListeningSessionTracker {
         return closed
     }
 
-    /// Flushes every open session (used at app termination).
     public func flush(at date: Date = Date()) -> [ListeningSessionSummary] {
         var summaries: [ListeningSessionSummary] = []
         for id in open.keys {

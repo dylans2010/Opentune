@@ -1,7 +1,5 @@
 import Foundation
 
-/// Precomputed signals that are expensive or graph-based and are filled
-/// by the orchestrator before scoring.
 public struct CandidateSignals: Hashable, Sendable {
     public var similarity: Double
     public var sequence: Double
@@ -16,9 +14,6 @@ public struct CandidateSignals: Hashable, Sendable {
     }
 }
 
-/// One scored candidate, with the confidence value that decided whether it
-/// survived `minimumConfidence` and the exploration flag that says whether
-/// the selected set reserved a slot for it.
 public struct ScoredCandidate: Hashable, Sendable {
     public var item: MusicItem
     public var score: Double
@@ -41,16 +36,6 @@ public struct ScoredCandidate: Hashable, Sendable {
     }
 }
 
-/// Turns a candidate, the learned profile and the request context into
-/// the feature vector the ranking kernel consumes. It computes features
-/// only; scoring uses the trainable model, and nothing here invents a
-/// preference that was not observed.
-///
-/// Training features never depend on a ranking-time policy knob: a skip is
-/// penalised once (through `.skip`), explicit negative evidence once
-/// (through `.negative`), and `diversityWeight` is not multiplied into
-/// any feature, so the same (item, outcome) pair trains the same vector
-/// under every policy.
 public struct RecommendationScoringEngine: Sendable {
     public init() {}
 
@@ -104,9 +89,6 @@ public struct RecommendationScoringEngine: Sendable {
             return max(0, 1 - difference / 240)
         }()
 
-        // Novelty comes from observed signals (relationship distance of
-        // unplayed material), never from a fixed constant keyed on the
-        // library state.
         let novelty = AffinityMath.clamp(signals.novelty, 0, 1)
 
         var vector = RecommendationFeatureVector([
@@ -139,10 +121,6 @@ public struct RecommendationScoringEngine: Sendable {
         return vector
     }
 
-    /// Scores one vector with the model. The trained score is the only
-    /// per-item score: policy thresholding and the exploration quota
-    /// operate on the whole candidate list in `scored(_:model:policy:)`,
-    /// because they cannot be expressed by one candidate on its own.
     public func score(
         _ vector: RecommendationFeatureVector,
         model: PersonalizationModel,
@@ -152,13 +130,6 @@ public struct RecommendationScoringEngine: Sendable {
         return base.isFinite ? base : 0
     }
 
-    /// Applies the request policy to a whole candidate set: it drops
-    /// candidates below `minimumConfidence` when confident alternatives
-    /// remain (never returning an empty set from thresholding alone) and
-    /// reserves `explorationRate` of the selected slots for the
-    /// best-scoring unfamiliar candidates. Selection is deterministic and
-    /// never invents a preference: exploratory slots are filled only from
-    /// candidates the catalog actually returned.
     public func scored(
         _ candidates: [(item: MusicItem, vector: RecommendationFeatureVector, confidence: Double)],
         model: PersonalizationModel,
@@ -213,17 +184,11 @@ public struct RecommendationScoringEngine: Sendable {
         }
     }
 
-    /// The number of selected slots reserved for unfamiliar material, or
-    /// zero when exploration is disabled. A non-zero rate without any
-    /// unfamiliar candidate simply yields fewer exploratory slots.
     public static func explorationQuota(limit: Int, rate: Double) -> Int {
         guard limit > 0, rate.isFinite, rate > 0 else { return 0 }
         return min(limit, Int((min(rate, 1) * Double(limit)).rounded()))
     }
 
-    /// Whether a candidate is unfamiliar material: no observed play in the
-    /// profile and no explicit like. It is a data question, not a policy
-    /// knob.
     public static func isExploration(_ candidate: ScoredCandidate) -> Bool {
         candidate.vector[.novelty] >= 0.5
             && candidate.vector[.play] <= 0

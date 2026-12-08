@@ -3,25 +3,16 @@ import AEFoundation
 import AEOptimization
 import AEPlayback
 
-// MARK: - Playback host boundary
-
-/// The narrow contract a host playback engine implements so `AEPlaybackBridge` can drive it.
-///
-/// This deliberately contains no concrete `AVAudioEngine`: the SDK's playback tier owns that
-/// engine, and hosts that already have one adapt it here instead of starting a second graph.
 public protocol AEPlaybackHosting: Sendable {
     func load(_ track: AETrackDescriptor, mode: AEProcessingMode) async throws(AEError)
     func play() async throws(AEError)
     func pause() async
     func stop() async
     func seek(toSeconds seconds: Double) async
-    /// The currently truthful signal path, or `nil` before a track is loaded.
     func currentSignalPath() async -> AESignalPathReport?
-    /// Real-time telemetry produced by the render callback.
     var telemetry: AsyncStream<AERealtimeTelemetry> { get async }
 }
 
-/// Commands a host UI can send through the bridge without knowing the engine.
 public enum AEPlaybackCommand: Sendable, Hashable {
     case play
     case pause
@@ -30,21 +21,10 @@ public enum AEPlaybackCommand: Sendable, Hashable {
     case setMode(AEProcessingMode)
 }
 
-/// Coordinates a host playback engine and the SDK's host bridge.
-///
-/// The bridge owns no audio itself. It forwards now-playing, signal-path and optimization-state
-/// changes to the host, and consumes real render telemetry. A host that has not supplied an engine
-/// can use `AEPlaybackBridge`'s command methods to reach it later.
-/// Supplies decoded PCM for a track. Decoding stays with the codec tier; this boundary only lets a
-/// host hand the already-decoded audio to the SDK playback host.
 public protocol AELoadedAudioProviding: Sendable {
     func loadedAudio(for track: AETrackDescriptor) async throws(AEError) -> AELoadedAudio
 }
 
-/// The concrete adapter over the SDK's unified playback host.
-///
-/// The host supplies decoded audio through `AELoadedAudioProviding`; this adapter never starts a
-/// second `AVAudioEngine` and never decodes inside the playback tier.
 public struct AEUnifiedHostPlaybackAdapter: AEPlaybackHosting {
     private let host: AEUnifiedPlaybackHost
     private let source: any AELoadedAudioProviding
@@ -91,7 +71,6 @@ public actor AEPlaybackBridge {
         forwarding?.cancel()
     }
 
-    /// Starts consuming the engine's telemetry stream. Safe to call more than once.
     public func startForwarding() async {
         guard forwarding == nil else { return }
         let stream = await host.telemetry
@@ -111,8 +90,6 @@ public actor AEPlaybackBridge {
     private func recordTelemetry(_ telemetry: AERealtimeTelemetry) {
         latestTelemetry = telemetry
     }
-
-    // MARK: Transport
 
     @discardableResult
     public func load(_ track: AETrackDescriptor, mode: AEProcessingMode? = nil) async throws(AEError) -> AESignalPathReport? {
@@ -139,7 +116,6 @@ public actor AEPlaybackBridge {
         }
     }
 
-    /// Reads the engine's current signal path and forwards it to the host.
     @discardableResult
     public func publishSignalPath() async -> AESignalPathReport? {
         guard let report = await host.currentSignalPath() else { return nil }

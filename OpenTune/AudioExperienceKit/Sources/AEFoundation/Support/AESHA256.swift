@@ -1,9 +1,5 @@
 import Foundation
 
-/// A portable, dependency-free SHA-256 implementation.
-///
-/// Used for content identity, profile invalidation keys and diagnostic manifests on platforms where
-/// CryptoKit is unavailable (including Linux CI).
 public enum AESHA256 {
     public static let digestByteCount = 32
 
@@ -89,7 +85,6 @@ public enum AESHA256 {
         hexDigest(Data(string.utf8))
     }
 
-    /// Streaming file digest. Reads in bounded chunks so large files never load into memory.
     public static func fileDigest(at url: URL) throws(AEError) -> String {
         guard let stream = InputStream(url: url) else {
             throw .io("Unable to open \(url.lastPathComponent).", url: url)
@@ -115,7 +110,6 @@ public enum AESHA256 {
     }
 }
 
-/// Incremental SHA-256 for streamed input.
 public struct SHA256Streaming: Sendable {
     private var state: [UInt32] = [
         0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,

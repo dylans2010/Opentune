@@ -1,10 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// Controls what the diagnostic bundle is allowed to contain.
-///
-/// Both switches default to on: even a bundle the user explicitly exports must not leak their home
-/// directory or the names of their recordings unless a caller deliberately opts out.
 public struct AEDiagnosticRedactionPolicy: Codable, Sendable, Hashable {
     public var redactPaths: Bool
     public var redactFileNames: Bool
@@ -31,7 +27,6 @@ public struct AEDiagnosticRedactionPolicy: Codable, Sendable, Hashable {
         }
     }
 
-    /// Keys whose values are always replaced wholesale when path redaction is on.
     private static let sensitiveKeyFragments = ["path", "file", "url", "directory", "folder", "filename"]
 
     public func redact(_ text: String) -> String {
@@ -91,9 +86,6 @@ public struct AEDiagnosticRedactionPolicy: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - System information
-
-/// Privacy-safe environment description. Contains no serial numbers, user names or file paths.
 public struct AEDiagnosticSystemInfo: Codable, Sendable, Hashable {
     public var sdkVersion: String
     public var containerSpecVersion: String

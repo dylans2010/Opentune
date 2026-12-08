@@ -1,8 +1,5 @@
 import Foundation
 
-// MARK: - EQ band
-
-/// One parametric EQ band. Dynamic parameters are ignored unless `isDynamic` is set.
 public struct AEEQBand: Codable, Sendable, Hashable, Identifiable {
     public enum FilterType: String, Codable, Sendable, CaseIterable, Hashable {
         case highPass
@@ -105,9 +102,6 @@ public struct AEEQBand: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-// MARK: - Limiter
-
-/// True-peak limiter configuration.
 public struct AELimiterConfiguration: Codable, Sendable, Hashable {
     public var isEnabled: Bool
     public var ceilingDBTP: Double
@@ -139,9 +133,6 @@ public struct AELimiterConfiguration: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - DSP configuration
-
-/// Everything the render graph compiler needs. Sent to the real-time engine as an immutable snapshot.
 public struct AEDSPConfiguration: Codable, Sendable, Hashable {
     public enum Precision: String, Codable, Sendable, CaseIterable, Hashable {
         case float32
@@ -260,7 +251,6 @@ public struct AEDSPConfiguration: Codable, Sendable, Hashable {
         volume = try c.decodeIfPresent(Double.self, forKey: .volume) ?? 1
     }
 
-    /// The configuration with every optional processor disabled. Original Audio uses this.
     public static var bypass: AEDSPConfiguration {
         var config = AEDSPConfiguration(limiter: AELimiterConfiguration(isEnabled: false), dither: .off, volume: 1)
         config.oversamplingFactor = 1

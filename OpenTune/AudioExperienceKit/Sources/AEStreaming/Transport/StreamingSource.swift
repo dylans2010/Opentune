@@ -1,20 +1,13 @@
 import Foundation
 import AEFoundation
 
-// MARK: - Source
-
-/// A byte source that can serve bounded ranges. Implementations must be safe to call
-/// concurrently; the transport never assumes ordering.
 public protocol AEStreamingSource: Sendable {
-    /// Total length when known. Progressive HTTP servers sometimes omit it.
     var contentLength: Int64? { get }
-    /// Stable identity used for partial-file resume keys.
     var identifier: String { get }
 
     func read(range: ClosedRange<Int64>) async throws(AEError) -> Data
 }
 
-/// Reads from a local file. Used for downloaded tracks, imports and tests.
 public struct AELocalFileSource: AEStreamingSource {
     public let url: URL
     public let contentLength: Int64?
@@ -56,9 +49,6 @@ public struct AELocalFileSource: AEStreamingSource {
     }
 }
 
-// MARK: - Pacing
-
-/// Cooperative pacing used by tests and live-radio rehearsal. Production callers never need it.
 public enum AEStreamingPacing {
     public static func pause(milliseconds: Int) async {
         guard milliseconds > 0 else { return }

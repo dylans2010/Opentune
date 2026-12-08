@@ -36,13 +36,11 @@ private func firstAudibleFrame(_ signal: [Float]) -> Int? {
     @Test func startsOnTheExactSampleOfItsHostTime() {
         let storage = tone(seconds: 0.1)
         let now: UInt64 = 5_000_000_000
-        // 10 ms ahead is 480 frames at 48 kHz.
         #expect(core.arm(storage, startHostTime: now + 10_000_000, delayFrames: 0, gain: 1, generation: 1) != nil)
         let output = render(hostTime: now, frames: 1024)
         #expect(!output.silent)
         #expect(output.left[0..<480].allSatisfy { $0 == 0 })
         #expect(Array(output.left[480..<1024]) == Array(storage.buffer.left[0..<544]))
-        // The next buffer carries straight on.
         let next = render(hostTime: now + 21_333_333, frames: 1024)
         #expect(Array(next.left[0..<1024]) == Array(storage.buffer.left[544..<1568]))
     }
@@ -58,7 +56,6 @@ private func firstAudibleFrame(_ signal: [Float]) -> Int? {
     @Test func joinsALateSoundInStepAndWithoutAClick() {
         let storage = tone(seconds: 1)
         let now: UInt64 = 5_000_000_000
-        // Should have started 0.5 s ago: it joins 24,000 frames in.
         _ = core.arm(storage, startHostTime: now - 500_000_000, delayFrames: 0, gain: 1, generation: 1)
         let output = render(hostTime: now, frames: 1024)
         #expect(output.left[0] == 0)
@@ -87,7 +84,6 @@ private func firstAudibleFrame(_ signal: [Float]) -> Int? {
         core.fadeGeneration.store(1, ordering: .relaxed)
         _ = core.arm(new, startHostTime: now + 20_000_000, delayFrames: 0, gain: 1, generation: 2)
         let output = render(hostTime: now + 20_000_000, frames: 960)
-        // Past the fade, only the new sound is left, untouched.
         #expect(Array(output.left[600..<960]) == Array(new.buffer.left[600..<960]))
         let steps = zip(output.left.dropFirst(), output.left).map { abs($0 - $1) }
         #expect(steps.max()! < 0.06)
@@ -128,7 +124,6 @@ private func firstAudibleFrame(_ signal: [Float]) -> Int? {
         #expect(engine.schedule(storage, atHostTime: start, gain: 0.5))
         let output = try engine.renderOffline(frameCount: 24_000)
         let first = try #require(firstAudibleFrame(output.left))
-        // 0.25 s is 12,000 frames; scheduling itself takes a few samples' time.
         #expect(abs(first - 12_000) < 200)
         #expect(abs(output.peak - 0.25) < 0.01)
         #expect(output.left == output.right)
@@ -148,7 +143,6 @@ private func firstAudibleFrame(_ signal: [Float]) -> Int? {
         #expect(steps.max()! < 0.05)
         #expect(output.left[4096...].allSatisfy { $0 == 0 })
         #expect(!engine.hasActiveVoices)
-        // What is scheduled after a fade plays in full.
         engine.schedule(tone(seconds: 0.05), atHostTime: 0)
         #expect(try engine.renderOffline(frameCount: 2400).peak > 0.45)
         engine.shutdown()
@@ -165,14 +159,11 @@ private func firstAudibleFrame(_ signal: [Float]) -> Int? {
         engine.shutdown()
     }
 
-    /// Through the real output, silently: the render thread must see the voice
-    /// start on the host clock and play it to its end.
     @Test func realOutputPlaysAVoiceOnTheHostClock() async throws {
         let engine = SonicEngine(sampleRate: sampleRate)
         do {
             try engine.start()
         } catch {
-            // No output device on this machine.
             return
         }
         let scheduled = synchronizer.now().hostTime
@@ -181,8 +172,6 @@ private func firstAudibleFrame(_ signal: [Float]) -> Int? {
             try await Task.sleep(for: .milliseconds(5))
         }
         #expect(!engine.hasActiveVoices)
-        // Played to its end no sooner than its start time plus its length:
-        // it waited for its moment rather than starting at once.
         #expect(synchronizer.seconds(from: scheduled, to: synchronizer.now().hostTime) > 0.28)
         engine.shutdown()
         #expect(!engine.isRunning)

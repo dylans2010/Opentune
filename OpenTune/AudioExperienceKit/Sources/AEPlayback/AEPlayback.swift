@@ -2,9 +2,6 @@ import Foundation
 import AEFoundation
 import AEOptimization
 
-// MARK: - Public controller contract
-
-/// The playback surface exposed to hosts. All state transitions are async and typed.
 public protocol AEPlaybackController: Sendable {
     var signalPathStream: AsyncStream<AESignalPathReport> { get }
     var telemetryStream: AsyncStream<AERealtimeTelemetry> { get }
@@ -13,9 +10,6 @@ public protocol AEPlaybackController: Sendable {
     func scheduleTransition(_ plan: AETransitionPlan, to nextTrack: AETrackDescriptor) async throws(AEError)
 }
 
-// MARK: - Broadcast channel
-
-/// A small lock-protected broadcast used to expose actor-owned streams as nonisolated values.
 public final class AEStreamChannel<Element: Sendable>: @unchecked Sendable {
     private let lock = NSLock()
     private var continuations: [UUID: AsyncStream<Element>.Continuation] = [:]
@@ -63,9 +57,6 @@ public final class AEStreamChannel<Element: Sendable>: @unchecked Sendable {
     }
 }
 
-// MARK: - Engine
-
-/// Actor wrapper that adapts `AEUnifiedPlaybackHost` to the public contract.
 public actor AEPlaybackEngine: AEPlaybackController {
     public let host: AEUnifiedPlaybackHost
     private let signalChannel = AEStreamChannel<AESignalPathReport>()

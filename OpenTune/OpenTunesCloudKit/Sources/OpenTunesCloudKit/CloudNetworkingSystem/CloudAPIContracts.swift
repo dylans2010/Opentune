@@ -1,7 +1,5 @@
 import Foundation
 
-// MARK: - Account
-
 public struct AccountProfile: Codable, Hashable, Sendable {
     public var openTunesUserID: OpenTunesUserID
     public var auth0SubjectID: Auth0SubjectID
@@ -43,8 +41,6 @@ public struct AccountProfile: Codable, Hashable, Sendable {
 }
 
 public struct BootstrapRequest: Codable, Sendable {
-    /// Verified by the backend; the account is resolved from this token, never
-    /// from a client-supplied account identifier.
     public var auth0IDToken: String
     public var deviceID: DeviceID
     public var displayName: String
@@ -66,8 +62,6 @@ public struct BootstrapRequest: Codable, Sendable {
     }
 }
 
-/// Registers or refreshes this installation on an already established
-/// session. Ownership comes from the session, never from this body.
 public struct RegisterDeviceRequest: Codable, Sendable {
     public var deviceID: DeviceID
     public var displayName: String
@@ -93,7 +87,6 @@ public struct BootstrapResponse: Codable, Sendable {
     public var device: RegisteredDevice
     public var sessionID: SessionID
     public var sessionExpiresAt: Date?
-    /// Firebase custom token minted for the permanent account identity.
     public var firebaseCustomToken: String?
 
     public init(
@@ -120,8 +113,6 @@ public struct ProfileResponse: Codable, Sendable {
         self.identities = identities
     }
 }
-
-// MARK: - Devices
 
 public struct RegisteredDevice: Codable, Hashable, Sendable, Identifiable {
     public enum RevocationState: String, Codable, Sendable {
@@ -182,7 +173,6 @@ public struct RegisteredDevice: Codable, Hashable, Sendable, Identifiable {
         self.isCurrentDevice = isCurrentDevice
     }
 
-    /// The name shown in Manage Devices: the user's own label when set.
     public var resolvedName: String {
         if let customName, !customName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return customName
@@ -220,8 +210,6 @@ public struct RevokeDevicesResponse: Codable, Sendable {
     public var revoked: [DeviceID]
     public init(revoked: [DeviceID]) { self.revoked = revoked }
 }
-
-// MARK: - Synchronization
 
 public struct SyncPushOperation: Codable, Hashable, Sendable, Identifiable {
     public enum Action: String, Codable, Sendable {
@@ -372,8 +360,6 @@ public struct SyncBatchRequest: Codable, Sendable {
     public init(operations: [SyncPushOperation]) { self.operations = operations }
 }
 
-// MARK: - Intelligence
-
 public struct IntelligenceEventEnvelope: Codable, Hashable, Sendable, Identifiable {
     public var id: String
     public var type: String
@@ -451,8 +437,6 @@ public struct SnapshotResponse: Codable, Sendable {
         self.serverRevision = serverRevision
     }
 }
-
-// MARK: - Playback
 
 public struct RemotePlaybackCommandRequest: Codable, Sendable {
     public var command: RemoteCommand

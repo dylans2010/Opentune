@@ -1,12 +1,5 @@
 import Foundation
 
-/// Learns which tracks and artists follow which inside real listening
-/// sessions, with observation counts, and predicts the next candidate's
-/// likelihood. Nothing here is a neural sequence model unless one is
-/// actually trained; this is a count-based first-order transition model.
-/// Counts decay with a true half-life, so a transition observed months
-/// ago no longer competes with a recent one, and session state is
-/// evicted oldest-first instead of being wiped wholesale.
 public actor MusicSequencePredictionEngine {
     private struct Counter {
         var count: Int
@@ -28,8 +21,6 @@ public actor MusicSequencePredictionEngine {
 
     private let maximumSessions = 128
 
-    /// `transitionHalfLife` is the time after which a transition count
-    /// counts half as much. It is a true half-life, not an e-folding time.
     public init(transitionHalfLife: TimeInterval = 30 * 86_400) {
         self.transitionHalfLife = transitionHalfLife > 0 ? transitionHalfLife : 30 * 86_400
     }
@@ -64,8 +55,6 @@ public actor MusicSequencePredictionEngine {
         for event in events { ingest(event) }
     }
 
-    /// Evicts the oldest quarter of the session map instead of clearing
-    /// every session, so a long listen does not lose all session state.
     private func evictSessions(_ map: inout [UUID: SessionEntry]) {
         guard map.count > maximumSessions else { return }
         let excess = map.count - maximumSessions
@@ -101,9 +90,6 @@ public actor MusicSequencePredictionEngine {
         return Double(counter.count) * pow(0.5, elapsed / transitionHalfLife)
     }
 
-    /// How likely `candidate` is to follow `current` (0...1), from track
-    /// transitions with artist transitions as a weaker fallback. Older
-    /// transitions carry less weight (they decay with a half-life).
     public func likelihood(of candidate: MusicItem, after current: MusicItem?, now: Date = Date()) -> Double {
         guard let current else { return 0 }
         var score = 0.0
@@ -120,7 +106,6 @@ public actor MusicSequencePredictionEngine {
         return AffinityMath.clamp(score, 0, 1)
     }
 
-    /// The most likely successors of `current`, with their probabilities.
     public func successors(of current: MusicItem, limit: Int = 10, now: Date = Date()) -> [(trackID: String, probability: Double)] {
         guard let targets = trackTransitions[current.id] else { return [] }
         let total = targets.values.reduce(0) { $0 + weight($1, now: now) }

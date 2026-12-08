@@ -3,7 +3,6 @@ import Foundation
 @preconcurrency import FirebaseDatabase
 @preconcurrency import FirebaseFirestore
 
-/// All structured message kinds supported by `MessagingService`.
 public enum StructuredMessageKind: String, Codable, Sendable, Hashable, CaseIterable {
     case text
     case song
@@ -17,7 +16,6 @@ public enum StructuredMessageKind: String, Codable, Sendable, Hashable, CaseIter
     case groupDiscoveryInvite
     case image
 
-    /// Maps into the canonical Phase A `MessageType` for `SocialMessage`.
     public var canonicalMessageType: MessageType {
         switch self {
         case .text, .image:
@@ -34,7 +32,6 @@ public enum StructuredMessageKind: String, Codable, Sendable, Hashable, CaseIter
     }
 }
 
-/// Outgoing message draft supporting all structured content types, replies, and offline queueing.
 public struct OutgoingMessageDraft: Sendable, Hashable {
     public var clientMessageId: String
     public var kind: StructuredMessageKind
@@ -72,7 +69,6 @@ public struct OutgoingMessageDraft: Sendable, Hashable {
     }
 }
 
-/// Result of a bounded cursor-based message history page fetch.
 public struct MessagePageResult: Sendable, Hashable {
     public var messages: [SocialMessage]
     public var hasMore: Bool
@@ -85,14 +81,10 @@ public struct MessagePageResult: Sendable, Hashable {
     }
 }
 
-/// Direct & group messaging service with bounded cursor pagination, active-conversation-only
-/// live observation, in-memory outbox retry, structured music shares/invites, reactions, replies,
-/// edits, soft deletes, read receipts, mute/archive, message requests, group administration,
-/// and debounced RTDB typing indicators.
 @MainActor
 public final class MessagingService: ObservableObject {
     public static let defaultPageSize = 40
-    public static let maxImageBytes = 120_000 // 120 KB inline Firestore data URL budget
+    public static let maxImageBytes = 120_000
 
     @Published public private(set) var conversations: [Conversation] = []
     @Published public private(set) var messageRequests: [Conversation] = []
@@ -136,9 +128,6 @@ public final class MessagingService: ObservableObject {
         self.moderationService = moderationService
     }
 
-    // MARK: - Conversation List Observation
-
-    /// Loads cached conversations & pending outbox and observes the user's conversation list.
     public func observeConversations() async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let firestore = try bootstrap.firestore()
@@ -146,7 +135,6 @@ public final class MessagingService: ObservableObject {
 
         let uid = user.uid
 
-        // Conversations always come from Firestore; there is no local cache to fall back to.
         let query = firestore
             .collection("conversations")
             .whereField("memberIds", arrayContains: uid)
@@ -194,15 +182,11 @@ public final class MessagingService: ObservableObject {
         await listenerRegistry.registerFirestoreListener(scope: Self.conversationsScope, registration: registration)
     }
 
-    /// Stops observing the conversation list and any active conversation.
     public func stopObservingAll() async {
         await stopObservingActiveConversation()
         await listenerRegistry.removeScope(Self.conversationsScope)
     }
 
-    // MARK: - Creating Conversations
-
-    /// Creates or retrieves the canonical 1-to-1 direct conversation with `otherUserId`.
     @discardableResult
     public func createOrGetDirectConversation(
         with otherUserId: String,
@@ -247,7 +231,6 @@ public final class MessagingService: ObservableObject {
         return conversation
     }
 
-    /// Creates a new group conversation with the specified title and initial members.
     @discardableResult
     public func createGroupConversation(
         title: String,
@@ -287,10 +270,6 @@ public final class MessagingService: ObservableObject {
         return conversation
     }
 
-    // MARK: - Active Conversation Live Listener & Bounded Cursor Pagination
-
-    /// Attaches a real-time listener for the single active conversation (page size 40) and its RTDB typing status.
-    /// Automatically detaches any previously active conversation listener.
     public func openConversation(_ conversationId: String, pageSize: Int = MessagingService.defaultPageSize) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let firestore = try bootstrap.firestore()
@@ -302,7 +281,6 @@ public final class MessagingService: ObservableObject {
         let boundedSize = max(1, min(pageSize, SocialQueryLimits.maxConversationMessagesPage))
         let uid = user.uid
 
-        // Messages are read from Firestore only; nothing is hydrated from disk.
         let query = firestore
             .collection("conversations")
             .document(conversationId)
@@ -337,7 +315,6 @@ public final class MessagingService: ObservableObject {
         await observeTypingStatus(for: conversationId, currentUserId: uid)
     }
 
-    /// Loads the next older page of messages using the stored Firestore cursor (default page size 40).
     public func loadOlderMessages(
         in conversationId: String,
         pageSize: Int = MessagingService.defaultPageSize
@@ -384,7 +361,6 @@ public final class MessagingService: ObservableObject {
         )
     }
 
-    /// Detaches the active conversation and typing listeners.
     public func stopObservingActiveConversation() async {
         if let activeId = activeConversationId {
             await clearTypingStatus(in: activeId)
@@ -397,10 +373,6 @@ public final class MessagingService: ObservableObject {
         activeMessages = []
     }
 
-    // MARK: - Sending Messages & Offline Outbox Queue
-
-    /// Composes a structured message, queues it in `SocialLocalStore` for offline durability,
-    /// and commits it idempotently to Firestore using `draft.clientMessageId`.
     @discardableResult
     public func sendMessage(
         in conversationId: String,
@@ -441,7 +413,6 @@ public final class MessagingService: ObservableObject {
             deliveryState: .pending
         )
 
-        // Track the send in memory only; the message itself lives in Firestore.
         upsertOutboxLocally(pendingMessage)
 
         if activeConversationId == conversationId {
@@ -466,8 +437,6 @@ public final class MessagingService: ObservableObject {
         }
     }
 
-    /// Validates image bytes (<= 120 KB), encodes as a `data:<mime>;base64,...` URL directly in
-    /// the message attachment (no Cloud Storage required), and sends an `.image` structured message.
     @discardableResult
     public func sendImageMessage(
         in conversationId: String,
@@ -531,7 +500,6 @@ public final class MessagingService: ObservableObject {
         return nil
     }
 
-    /// Retries every failed in-memory message idempotently using its client `messageID`.
     public func flushPendingOutbox() async {
         guard authService.currentUser != nil, bootstrap.state.isReady else { return }
         let queued = pendingOutboxMessages
@@ -547,9 +515,6 @@ public final class MessagingService: ObservableObject {
         }
     }
 
-    // MARK: - Edit, Soft-Delete, Reactions & Read Receipts
-
-    /// Edits the text of a message sent by the current user.
     public func editMessage(
         in conversationId: String,
         messageId: String,
@@ -577,7 +542,6 @@ public final class MessagingService: ObservableObject {
         await diagnostics.recordFirestoreWrite()
     }
 
-    /// Soft-deletes a message (clears text/attachment and stamps `deletedAt`).
     public func softDeleteMessage(in conversationId: String, messageId: String) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let firestore = try bootstrap.firestore()
@@ -597,7 +561,6 @@ public final class MessagingService: ObservableObject {
         await diagnostics.recordFirestoreWrite()
     }
 
-    /// Toggles an emoji reaction for the signed-in user on a message.
     public func toggleReaction(
         emoji: String,
         in conversationId: String,
@@ -631,7 +594,6 @@ public final class MessagingService: ObservableObject {
         await diagnostics.recordFirestoreWrite()
     }
 
-    /// Marks the conversation read up to `lastMessageId` if the user's privacy settings enable read receipts.
     public func markAsRead(conversationId: String, lastMessageId: String) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let receiptsEnabled = privacyService?.settings.readReceiptsEnabled ?? true
@@ -654,9 +616,6 @@ public final class MessagingService: ObservableObject {
         await diagnostics.recordFirestoreWrite()
     }
 
-    // MARK: - Mute, Archive & Message Requests
-
-    /// Mutes or unmutes notifications for `conversationId` for the signed-in user.
     public func setMuted(_ isMuted: Bool, for conversationId: String) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let firestore = try bootstrap.firestore()
@@ -670,7 +629,6 @@ public final class MessagingService: ObservableObject {
         await diagnostics.recordFirestoreWrite()
     }
 
-    /// Archives or unarchives `conversationId` for the signed-in user.
     public func setArchived(_ isArchived: Bool, for conversationId: String) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let firestore = try bootstrap.firestore()
@@ -684,7 +642,6 @@ public final class MessagingService: ObservableObject {
         await diagnostics.recordFirestoreWrite()
     }
 
-    /// Accepts a pending message request, moving the conversation into the primary inbox.
     public func acceptMessageRequest(conversationId: String) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let firestore = try bootstrap.firestore()
@@ -695,7 +652,6 @@ public final class MessagingService: ObservableObject {
         await diagnostics.recordFirestoreWrite()
     }
 
-    /// Declines a pending message request and removes the current user from the conversation.
     public func declineMessageRequest(conversationId: String) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         let firestore = try bootstrap.firestore()
@@ -707,9 +663,6 @@ public final class MessagingService: ObservableObject {
         await diagnostics.recordFirestoreWrite()
     }
 
-    // MARK: - Group Admin & Member Management
-
-    /// Adds a member to a group conversation (owner or admin only).
     public func addGroupMember(_ targetUserId: String, to conversationId: String) async throws {
         try moderationService?.assertNotBlocked(targetUserId)
         try await mutateGroupConversation(conversationId) { conversation, actorRole in
@@ -723,7 +676,6 @@ public final class MessagingService: ObservableObject {
         }
     }
 
-    /// Removes a member from a group conversation (self-leave or admin/owner kick).
     public func removeGroupMember(_ targetUserId: String, from conversationId: String) async throws {
         let user = try authService.requireAuthenticatedUser(allowAnonymous: false)
         try await mutateGroupConversation(conversationId) { conversation, actorRole in
@@ -739,7 +691,6 @@ public final class MessagingService: ObservableObject {
         }
     }
 
-    /// Promotes or demotes a member's role in a group conversation (owner only).
     public func updateGroupMemberRole(
         _ targetUserId: String,
         role newRole: ConversationMember.Role,
@@ -756,7 +707,6 @@ public final class MessagingService: ObservableObject {
         }
     }
 
-    /// Renames a group conversation (owner or admin only).
     public func renameGroupConversation(_ conversationId: String, newTitle: String) async throws {
         let trimmed = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -770,9 +720,6 @@ public final class MessagingService: ObservableObject {
         }
     }
 
-    // MARK: - RTDB Typing Status (Debounced + Auto-Clear)
-
-    /// Signals that the current user is typing in `conversationId` with 300ms debounce and 5s auto-clear.
     public func setTyping(_ isTyping: Bool, in conversationId: String) {
         typingDebounceTask?.cancel()
         typingAutoClearTask?.cancel()
@@ -796,8 +743,6 @@ public final class MessagingService: ObservableObject {
             await self.clearTypingStatus(in: conversationId)
         }
     }
-
-    // MARK: - Private
 
     private func commitMessageToFirestore(
         _ message: SocialMessage,

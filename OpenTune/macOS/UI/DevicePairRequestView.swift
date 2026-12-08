@@ -5,19 +5,12 @@ struct PairingSheetRoute: Identifiable, Equatable {
     let id: String
 }
 
-/// The single, window-level pairing sheet. It is presented from the app root,
-/// not from Device Sync, so requests are never lost when the user is browsing
-/// another destination. The sheet keeps its identity while the session moves
-/// through verification, connection, success, or failure.
 struct DevicePairRequestView: View {
     @EnvironmentObject private var syncManager: MacLocalSyncManager
     @Environment(\.dismiss) private var dismiss
 
     let requestID: String
-    /// Supplied by the AppKit sheet presenter; SwiftUI's dismiss action only
-    /// works for SwiftUI-presented sheets.
     var onClose: (() -> Void)?
-    /// Opens the native Settings window without disturbing this request.
     var onOpenSettings: (() -> Void)?
     @State private var activeRequestID: String
 

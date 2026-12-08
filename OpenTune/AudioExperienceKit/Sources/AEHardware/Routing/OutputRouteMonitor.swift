@@ -8,9 +8,6 @@ import CoreAudio
 import AVFoundation
 #endif
 
-/// Watches the platform output route and publishes truthful `AEHardwareRoute` snapshots.
-///
-/// The monitor never changes the audio session category; activation is the host's decision.
 public final class OutputRouteMonitor: @unchecked Sendable {
     private let lock = NSLock()
     private let controller = AudioDeviceController()
@@ -27,7 +24,6 @@ public final class OutputRouteMonitor: @unchecked Sendable {
         stop()
     }
 
-    /// A stream of route snapshots. The current route is yielded immediately.
     public func routeChanges() -> AsyncStream<AEHardwareRoute?> {
         AsyncStream(bufferingPolicy: .bufferingNewest(8)) { continuation in
             lock.lock()

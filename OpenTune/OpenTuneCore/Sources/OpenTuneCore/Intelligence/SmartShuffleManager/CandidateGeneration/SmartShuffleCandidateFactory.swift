@@ -1,8 +1,5 @@
 import Foundation
 
-/// Builds candidates from the real library. Signals come from Music Memory,
-/// the downloaded registry, dates the library already stores and measured
-/// audio analyses; nothing is synthesized.
 public enum SmartShuffleCandidateFactory {
     public static func candidates(
         songs: [Song],
@@ -50,8 +47,6 @@ public enum SmartShuffleCandidateFactory {
         return result
     }
 
-    /// Songs from the current queue that were queued by hand. Smart Shuffle
-    /// never reorders or deletes them.
     public static func manualSongs(_ upNext: [Song], isManual: (Song) -> Bool) -> [Song] {
         upNext.filter(isManual)
     }

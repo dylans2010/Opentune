@@ -1,13 +1,6 @@
-//===--- GraphLayoutTests.swift - GlassIntroKit -----------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 import Testing
@@ -50,7 +43,6 @@ import Testing
         )
         #expect(layout.nodes.map(\.column) == [0, 1, 1, 2])
         #expect(layout.columnCount == 3)
-        // Every wire runs left to right.
         for link in layout.links {
             #expect(layout.nodes[link.from].rect.maxX < layout.nodes[link.to].rect.minX)
         }
@@ -89,9 +81,7 @@ import Testing
         let rest = reveal.frame(at: reveal.settleTime)
         #expect(rest.nodes.map(\.rect) == reveal.layout.nodes.map(\.rect))
         #expect(rest.nodes.map(\.symbol) == ["a", "b", "c", "d"])
-        // Nothing moves after.
         #expect(reveal.frame(at: reveal.settleTime + 5).nodes.map(\.rect) == rest.nodes.map(\.rect))
-        // A longer chain takes longer.
         #expect(reveal.settleTime > GraphReveal.nodeStart(column: 1) + GraphReveal.nodeSettle)
     }
 }

@@ -2,27 +2,6 @@ import Foundation
 import Testing
 @testable import OpenTuneCore
 
-// DJVoice import/export tests (slice E, 2026-12-03; reconciled to the landed
-// DJVoiceProfileManager.swift the same day).
-//
-// Landed API (verified by reading the source):
-// - `exportProfile(_ id: UUID) throws -> Data` — the envelope is NESTED:
-//   {"schemaVersion": 1, "kind": "opentune.djvoice.profile",
-//    "profile": {…DJVoiceProfile…}}.
-// - `importProfile(_ data: Data) throws -> DJVoiceProfile` (no `from:`
-//   label). Strict validation: schemaVersion must be 1, kind must match,
-//   the nested profile must carry a non-empty name and a known voiceId.
-// - `DJVoiceProfileImportError` is NOT Equatable, so these tests catch and
-//   pattern-match the error instead of `#expect(throws: <value>)`.
-//   Cases: .invalidData, .unsupportedSchemaVersion(Int), .wrongKind(String?),
-//   .missingField(String), .unknownVoice(id:fallbackVoiceId:).
-// - Out-of-range numbers are CLAMPED by the profile decoder on import.
-// - An imported profile whose id already exists gets a FRESH id, and its
-//   updatedAt is stamped at import time — round-trip comparisons below
-//   compare fields, not whole-profile equality.
-// - The manager is @MainActor and persists to disk, so every test here is
-//   @MainActor + .serialized (shared on-disk store).
-
 @Suite(.serialized)
 @MainActor
 struct DJVoiceImportExportTests {

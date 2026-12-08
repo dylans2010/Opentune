@@ -1,21 +1,9 @@
-//===--- MarkMotion.swift - GlassIntroKit -----------------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 
-/// The mark in glass, its detail opening.
-///
-/// Carrying on from the word, the word is taken back into a point that
-/// grows into the mark. From anywhere else the mark grows out of the seed,
-/// which already is its body.
 nonisolated struct MarkMotion: PageMotion {
     let context: IntroContext
     private let route: Route
@@ -59,7 +47,6 @@ nonisolated struct MarkMotion: PageMotion {
         }
     }
 
-    /// The seed is the mark's own body, so the mark grows from it in place.
     var absorbsSeed: Bool {
         if case .bloom = route {
             return true

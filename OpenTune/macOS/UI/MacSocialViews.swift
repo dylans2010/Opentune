@@ -4,8 +4,6 @@ import OpenSocialKit
 import OpenTuneCore
 import SwiftUI
 
-// MARK: - Root Container
-
 struct MacSocialRootContainer: View {
     @EnvironmentObject private var socialCenter: MacSocialCenter
 
@@ -59,8 +57,6 @@ struct MacSocialRootContainer: View {
         }
     }
 }
-
-// MARK: - Shared Reusable Social Components
 
 struct MacSocialInlineBanners: View {
     @EnvironmentObject private var socialCenter: MacSocialCenter
@@ -191,8 +187,6 @@ struct MacSocialQRCodeView: View {
         .padding(MacSpacing.lg)
     }
 }
-
-// MARK: - Track Picker Sheet (Library + Real Catalog Search)
 
 struct MacSocialTrackPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -329,8 +323,6 @@ struct MacSocialTrackPickerSheet: View {
         }
     }
 }
-
-// MARK: - Share Composer Sheet (Messages / Music Drop)
 
 enum MacSocialShareItem: Identifiable {
     case song(Song)
@@ -603,8 +595,6 @@ struct MacSocialShareComposerSheet: View {
     }
 }
 
-// MARK: - Social Hub View
-
 struct MacSocialHubView: View {
     @EnvironmentObject private var authManager: OpenAuthManager
     @EnvironmentObject private var socialCenter: MacSocialCenter
@@ -663,8 +653,6 @@ struct MacSocialHubView: View {
         }
     }
 
-    // MARK: - Active Session Banner
-
     private var activeSessionBanner: some View {
         HStack(spacing: MacSpacing.md) {
             Image(systemName: socialCenter.ecosystem.sharePlayService.isSharePlayActive ? "shareplay" : "waveform.badge.plus")
@@ -694,8 +682,6 @@ struct MacSocialHubView: View {
         .padding(MacSpacing.md)
         .macGlassCard(cornerRadius: MacRadius.md, tint: MacTheme.accent.opacity(0.14))
     }
-
-    // MARK: - Account Card
 
     private var accountCard: some View {
         VStack(alignment: .leading, spacing: MacSpacing.md) {
@@ -773,8 +759,6 @@ struct MacSocialHubView: View {
         .padding(MacSpacing.md)
         .macGlassCard(cornerRadius: MacRadius.md)
     }
-
-    // MARK: - Friends Listening Activity
 
     private var friendsListeningActivitySection: some View {
         let activeFriends = friendshipService.friendships.compactMap { friendship -> (Friendship, ListeningStatusSnapshot)? in
@@ -860,8 +844,6 @@ struct MacSocialHubView: View {
         }
     }
 
-    // MARK: - Invitations & Notifications Summary
-
     private var invitationsAndNotificationsSummary: some View {
         let pendingInvites = invitationService.incomingInvitations.filter { $0.status == .pending }
         let unreadNotes = notificationService.notifications.filter { !$0.isRead }
@@ -917,8 +899,6 @@ struct MacSocialHubView: View {
         }
     }
 
-    // MARK: - Quick Navigation Grid
-
     private var quickNavigationGrid: some View {
         let sections = MacSocialSection.allCases.filter { $0 != .hub }
         let columns = [GridItem(.adaptive(minimum: 210), spacing: MacSpacing.sm)]
@@ -957,8 +937,6 @@ struct MacSocialHubView: View {
             }
         }
     }
-
-    // MARK: - Profile Editor Sheet
 
     private var profileEditorSheet: some View {
         VStack(alignment: .leading, spacing: MacSpacing.md) {
@@ -1002,8 +980,6 @@ struct MacSocialHubView: View {
         .padding(MacSpacing.lg)
         .frame(width: 440, height: 340)
     }
-
-    // MARK: - Profile Actions
 
     private func saveProfile() async {
         let genres = editGenres

@@ -1,15 +1,10 @@
 import Foundation
 import AEFoundation
 
-// MARK: - Provenance
-
-/// Where an HRIR set came from. Rendering code must never upgrade this value.
 public enum AEHRTFProvenance: Codable, Sendable, Hashable {
-    /// Generated from a rigid-sphere head model. Not a measurement of any person.
     case syntheticSphericalHead
     /// A measured dataset, named with its license.
     case measured(dataset: String, license: String)
-    /// A user-supplied SOFA file.
     case userImported(fileName: String)
 
     public var displayName: String {
@@ -37,19 +32,12 @@ public enum AEHRTFProvenance: Codable, Sendable, Hashable {
     }
 }
 
-// MARK: - HRIR set
-
-/// A set of head-related impulse responses on a sphere of directions.
-///
-/// Storage is `[direction][ear][tap]` flattened, with ear 0 = left and ear 1 = right.
 public struct AEHRIRSet: Sendable {
     public var provenance: AEHRTFProvenance
     public var sampleRate: Double
     public var directions: [AESphericalPosition]
     public var taps: Int
-    /// Flat `[direction][ear][tap]` impulse responses.
     public var impulseResponses: [Float]
-    /// Optional per-direction per-ear delay in samples, when the dataset carries it.
     public var delays: [Float]?
 
     public init(
@@ -100,7 +88,6 @@ public struct AEHRIRSet: Sendable {
         return delays[directionIndex * 2 + ear]
     }
 
-    /// Index of the measured direction closest to the requested one (great-circle distance).
     public func nearestDirection(azimuthDegrees: Double, elevationDegrees: Double) -> Int {
         let target = AESphericalPosition(
             azimuthDegrees: azimuthDegrees,
@@ -120,9 +107,6 @@ public struct AEHRIRSet: Sendable {
     }
 }
 
-// MARK: - Speaker layout
-
-/// One loudspeaker direction for AllRAD decoding.
 public struct AESpeaker: Codable, Sendable, Hashable, Identifiable {
     public var id: Int
     public var name: String

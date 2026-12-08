@@ -1,13 +1,6 @@
 import Foundation
 import OpenTuneCore
 
-// MARK: - Suggestion models
-
-/// One ranked card in the predictive carousel on Home.
-///
-/// Everything here comes from real signals (Music Memory, library, history,
-/// mixes, Rediscover, a live DJ session). Nothing is fabricated: a card only
-/// exists when its backing content exists and is playable/openable.
 struct PredictiveHomeSuggestion: Codable, Hashable, Identifiable, Sendable {
     enum Kind: String, Codable, Sendable {
         case song
@@ -34,8 +27,6 @@ struct PredictiveHomeSuggestion: Codable, Hashable, Identifiable, Sendable {
     var score: Double = 0
 }
 
-/// One cell in the Frequently Accessed grid on Home. Ranked from real play
-/// counts with a recency decay; never padded to fill the grid.
 struct FrequentHomeItem: Codable, Hashable, Identifiable, Sendable {
     enum Kind: String, Codable, Sendable {
         case song
@@ -57,7 +48,6 @@ struct FrequentHomeItem: Codable, Hashable, Identifiable, Sendable {
     var songs: [Song] = []
     var score: Double = 0
 
-    /// Normalized primary-artist key used to enforce one Quick Picks slot per artist.
     var artistKey: String {
         if let firstSong = songs.first {
             return MusicMemorySnapshot.artistKey(for: firstSong)
@@ -67,9 +57,6 @@ struct FrequentHomeItem: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
-/// The cached Home prediction payload. Stored in the Discovery cache
-/// (`DiscoveryCache.shared.storage`, key `predictive-home`) so it survives
-/// restarts and is restored immediately at startup, then refreshed async.
 struct PredictiveHomePayload: Codable, Sendable {
     var suggestions: [PredictiveHomeSuggestion]
     var frequent: [FrequentHomeItem]
@@ -77,8 +64,6 @@ struct PredictiveHomePayload: Codable, Sendable {
     var historyCount: Int
 }
 
-/// Everything the ranking needs, gathered on the main actor by the caller.
-/// The engine itself is pure and synchronous so it can run off the main actor.
 struct PredictiveHomeInputs: Sendable {
     var now: Date
     var snapshot: MusicMemorySnapshot
@@ -99,25 +84,6 @@ struct PredictiveHomeInputs: Sendable {
     var lastPlayedDates: [String: Date]
 }
 
-// MARK: - Engine
-
-/// Ranks Home's predictive carousel and Frequently Accessed grid from real
-/// listening signals. No network, no fabricated history.
-///
-/// Track score (0...~1.2) combines, in order of weight:
-/// - `MusicMemorySnapshot.preference` — artist/genre affinity (60-day decay),
-///   per-track plays/completions/skips, likes and feedback.
-/// - Recency of the last play (30-day half-life).
-/// - Frequency (log-scaled plays + completions).
-/// - Skip-rate penalty.
-/// - Context bonuses: unfinished recent play (+0.15), replay after a 30-day
-///   gap (+0.10), late-night regular at night (+0.08), liked (+0.08),
-///   playing in a habitual hour for this user (+0.05).
-///
-/// Diversity: at most 2 song cards, 2 album cards, 2 artist cards, 1 playlist,
-/// 2 mixes, 1 Rediscover card, 1 DJ card; at most 2 cards per artist; 10
-/// cards total. A card is only emitted when its destination is real and
-/// resolvable (non-empty videoId / browseId / songs).
 enum PredictiveHomeEngine {
     static let maxSuggestions = 10
     static let maxFrequentItems = 8
@@ -138,8 +104,6 @@ enum PredictiveHomeEngine {
         )
     }
 
-    // MARK: Ranked suggestions
-
     private static func rankedSuggestions(_ inputs: PredictiveHomeInputs) -> [PredictiveHomeSuggestion] {
         let now = inputs.now
         let snapshot = inputs.snapshot
@@ -151,7 +115,6 @@ enum PredictiveHomeEngine {
             return Double(snapshot.hourlyPlays[hour]) / Double(snapshot.totalPlays)
         }()
 
-        // Unfinished recent plays: started in the last 48h, listened >= 30s, never completed.
         let unfinishedCutoff = now.addingTimeInterval(-48 * 3_600)
         var unfinishedIds = Set<String>()
         for record in inputs.history where record.playedAt >= unfinishedCutoff {
@@ -160,7 +123,6 @@ enum PredictiveHomeEngine {
             }
         }
 
-        // Merge every known copy of each song, preferring the Music Memory copy (it carries genre).
         var songsById: [String: Song] = [:]
         for song in inputs.allLibrarySongs where songsById[song.videoId] == nil { songsById[song.videoId] = song }
         for record in inputs.history where songsById[record.song.videoId] == nil { songsById[record.song.videoId] = record.song }
@@ -186,7 +148,6 @@ enum PredictiveHomeEngine {
         var usedArtistCounts: [String: Int] = [:]
         var suggestions: [PredictiveHomeSuggestion] = []
 
-        // 1. Songs — at most two, at most two per artist.
         var songCards = 0
         for entry in scored where songCards < 2 {
             let key = MusicMemorySnapshot.artistKey(for: entry.song)
@@ -207,7 +168,6 @@ enum PredictiveHomeEngine {
             ))
         }
 
-        // 2. Albums — groups of 2+ recently played songs, or any album with a browse id.
         var albumGroups: [String: [Song]] = [:]
         for song in inputs.recent + inputs.history.map(\.song) {
             guard let key = RecentlyPlayedEntry.albumKey(for: song) else { continue }
@@ -242,7 +202,6 @@ enum PredictiveHomeEngine {
             ))
         }
 
-        // 3. Artists — strongest affinities that resolve to a real artist page.
         let browseIds = artistBrowseIds(inputs)
         var artistCards = 0
         for ranked in snapshot.rankedArtists(limit: 6) where artistCards < 2 {
@@ -267,7 +226,6 @@ enum PredictiveHomeEngine {
             ))
         }
 
-        // 4. Playlists — the local playlist whose songs were played most recently.
         let recentCutoff = now.addingTimeInterval(-30 * 86_400)
         var playlistCandidates: [(playlist: LocalPlaylist, score: Double)] = []
         for playlist in inputs.playlists where !playlist.songs.isEmpty {
@@ -296,7 +254,6 @@ enum PredictiveHomeEngine {
             ))
         }
 
-        // 5. Mixes — seed-artist affinity plus a time-of-day bonus.
         var mixCandidates: [(mix: IntelligentMix, score: Double)] = []
         for mix in inputs.intelligentMixes where !mix.songs.isEmpty {
             var score = 0.3
@@ -322,7 +279,6 @@ enum PredictiveHomeEngine {
             ))
         }
 
-        // 6. Rediscover — at most one card, only when a collection actually has songs.
         if let collection = inputs.rediscoverCollections.first(where: { !$0.songs.isEmpty }) {
             suggestions.append(PredictiveHomeSuggestion(
                 id: "rediscover:\(collection.kind.rawValue)",
@@ -337,7 +293,6 @@ enum PredictiveHomeEngine {
             ))
         }
 
-        // 7. DJ — only while a live session exists.
         if inputs.djActive {
             var djSongs: [Song] = []
             if let current = inputs.djCurrent { djSongs.append(current) }
@@ -364,7 +319,6 @@ enum PredictiveHomeEngine {
     ) -> Double {
         let preference = snapshot.preference(for: song, now: now)
         guard let memory = snapshot.tracks[song.videoId] else {
-            // No memory yet: a recent play still counts for something.
             return recentIds.contains(song.videoId) ? 0.35 : 0
         }
         let age = max(0, now.timeIntervalSince(memory.lastPlayedAt))
@@ -393,10 +347,6 @@ enum PredictiveHomeEngine {
         return "On repeat lately"
     }
 
-    // MARK: Cold start (no memory, no history)
-
-    /// Real library content only — recently added, liked, saved, mixes.
-    /// Never fabricates history. Empty library yields an empty carousel.
     private static func coldStartSuggestions(_ inputs: PredictiveHomeInputs) -> [PredictiveHomeSuggestion] {
         var suggestions: [PredictiveHomeSuggestion] = []
         var seen = Set<String>()
@@ -482,13 +432,6 @@ enum PredictiveHomeEngine {
         return Array(suggestions.prefix(maxSuggestions))
     }
 
-    // MARK: Frequently Accessed
-
-    /// Ranked from real play counts with a 45-day recency decay. Quick Picks
-    /// shows albums and artists only (≥ 3 aggregate plays) and enforces at most
-    /// one slot per artist so an artist and their album never occupy two slots.
-    /// The grid shows fewer than 8 rather than inventing entries. Order is
-    /// cached in the payload so the grid does not rearrange on every launch.
     private static func rankFrequent(_ inputs: PredictiveHomeInputs) -> [FrequentHomeItem] {
         let now = inputs.now
         var items: [FrequentHomeItem] = []
@@ -503,7 +446,6 @@ enum PredictiveHomeEngine {
             return log(1 + Double(plays)) * (0.35 + 0.65 * recency)
         }
 
-        // Albums.
         var albumGroups: [String: [Song]] = [:]
         for record in inputs.history {
             guard let key = RecentlyPlayedEntry.albumKey(for: record.song) else { continue }
@@ -527,7 +469,6 @@ enum PredictiveHomeEngine {
             ))
         }
 
-        // Artists.
         let browseIds = artistBrowseIds(inputs)
         var artistPlays: [String: Int] = [:]
         var artistLatest: [String: Date] = [:]
@@ -559,8 +500,6 @@ enum PredictiveHomeEngine {
             ))
         }
 
-        // One slot per artist, balanced between albums and artists first, then
-        // filled up to maxFrequentItems if one kind has fewer candidates.
         let sorted = items.sorted { $0.score == $1.score ? $0.id < $1.id : $0.score > $1.score }
         let balancedCap = maxFrequentItems / 2
         var kindCounts: [FrequentHomeItem.Kind: Int] = [:]
@@ -596,8 +535,6 @@ enum PredictiveHomeEngine {
         return capped
     }
 
-    // MARK: Helpers
-
     private static func dedupeSongs(_ songs: [Song]) -> [Song] {
         var seen = Set<String>()
         var out: [Song] = []
@@ -605,7 +542,6 @@ enum PredictiveHomeEngine {
         return out
     }
 
-    /// artistKey -> browseId. Saved artists win; song artistIds fill the rest.
     private static func artistBrowseIds(_ inputs: PredictiveHomeInputs) -> [String: String] {
         var map: [String: String] = [:]
         for artist in inputs.savedArtists where !artist.browseId.isEmpty {
@@ -620,13 +556,6 @@ enum PredictiveHomeEngine {
     }
 }
 
-// MARK: - Cache
-
-/// Prediction persistence. Reuses the Discovery cache subsystem
-/// (`DiscoveryCache.shared.storage`, category `.discovery`, fresh 15 min /
-/// stale 3 days) — no new cache directory, no Core changes. Clearing the
-/// Discovery cache in Settings also clears predictions, which simply
-/// regenerate on the next Home visit.
 enum PredictiveHomeCache {
     static let key = "predictive-home"
 

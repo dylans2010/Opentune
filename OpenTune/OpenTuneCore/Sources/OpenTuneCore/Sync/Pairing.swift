@@ -4,10 +4,6 @@ import Foundation
 import Security
 #endif
 
-// MARK: - Pairing state
-
-/// The complete lifecycle of one pairing attempt. Both devices move through the
-/// same states; the UI reads the state instead of inventing its own booleans.
 public enum PairingState: String, Codable, CaseIterable, Sendable {
     case idle
     case discovering
@@ -75,8 +71,6 @@ public struct PairingSession: Identifiable, Codable, Hashable, Sendable {
     public var peerName: String
     public var platform: SyncDevicePlatform
     public var direction: Direction
-    /// Six-digit code shown on both devices. Empty until the responder has
-    /// published its ephemeral key.
     public var verificationCode: String
     public var state: PairingState
     public var createdAt: Date
@@ -109,16 +103,11 @@ public struct PairingSession: Identifiable, Codable, Hashable, Sendable {
 }
 
 public enum PairingRegistration: Sendable {
-    /// A new request that still needs the user.
     case created(PairingSession)
-    /// Same request ID seen again: resend the cached reply, never prompt twice.
     case duplicate(PairingSession)
-    /// A different request from a peer that already has one awaiting a decision.
     case busy(existing: PairingSession)
 }
 
-/// Pure, deterministic pairing bookkeeping. Keeping this out of the Network
-/// code makes the no-duplicate/no-restart rules testable without two devices.
 public struct PairingSessionRegistry: Sendable {
     public private(set) var sessions: [String: PairingSession] = [:]
     public private(set) var processedRequestIDs: Set<String> = []
@@ -265,8 +254,6 @@ public struct PairingSessionRegistry: Sendable {
     }
 }
 
-// MARK: - Cryptography
-
 public enum PairingCryptoError: LocalizedError, Sendable {
     case invalidPublicKey
     case keyAgreementFailed
@@ -285,9 +272,6 @@ public enum PairingCryptoError: LocalizedError, Sendable {
     }
 }
 
-/// Ephemeral X25519 key agreement for pairing, then AES-GCM for the long-lived
-/// sync secret. The six-digit code is derived from the same transcript, so a
-/// man-in-the-middle produces two different codes on the two screens.
 public enum PairingCrypto {
     public static let protocolVersion = 2
     private static let pairingSalt = Data("OpenTune-Pairing-v2".utf8)
@@ -319,7 +303,6 @@ public enum PairingCrypto {
         }
     }
 
-    /// Deterministic transcript binding the request ID and both public keys.
     public static func transcript(
         requestID: String,
         initiatorPublicKey: Data,
@@ -341,7 +324,6 @@ public enum PairingCrypto {
         )
     }
 
-    /// 6 digits derived from the pairing key and transcript.
     public static func verificationCode(pairingKey: SymmetricKey, transcript: Data) -> String {
         let keyData = pairingKey.withUnsafeBytes { Data($0) }
         let digest = SHA256.hash(data: transcript + keyData)
@@ -389,8 +371,6 @@ public enum PairingCrypto {
     }
 }
 
-// MARK: - Secret storage
-
 public protocol SyncSecretStore: Sendable {
     func secret(for deviceID: String) -> String?
     func setSecret(_ secret: String?, for deviceID: String)
@@ -419,7 +399,6 @@ public final class InMemorySyncSecretStore: SyncSecretStore, @unchecked Sendable
     }
 }
 
-/// Long-lived sync secrets live in the Keychain, not in paired-devices.json.
 public final class KeychainSyncSecretStore: SyncSecretStore, @unchecked Sendable {
     private let service: String
 
@@ -472,8 +451,6 @@ public final class KeychainSyncSecretStore: SyncSecretStore, @unchecked Sendable
     }
     #endif
 }
-
-// MARK: - Wire helpers
 
 public enum SyncWireError: LocalizedError, Sendable {
     case incompatibleProtocol(Int)

@@ -80,8 +80,6 @@ static inline unsigned ae_aelc_bit_length(uint64_t v) {
     return v == 0 ? 0u : (unsigned)(64 - ae_aelc_clz64(v));
 }
 
-/* ── Fixed polynomial predictors (orders 0...4) ───────────────────────────── */
-
 static inline int64_t ae_aelc_fixed_predict(const int64_t *history, int index, int order) {
     switch (order) {
     case 0: return 0;
@@ -100,8 +98,6 @@ static inline void ae_aelc_fixed_residuals(const int64_t *samples, int count, in
         residuals[i] = samples[i] - ae_aelc_fixed_predict(samples, i, order);
     }
 }
-
-/* ── LPC (autocorrelation + Levinson-Durbin, Q12 coefficients) ────────────── */
 
 static inline int ae_aelc_lpc_coefficients(const int64_t *samples, int count, int order, int16_t *quantized) {
     if (order < 1 || order > 32 || count <= order + 4) { return 0; }
@@ -156,8 +152,6 @@ static inline void ae_aelc_lpc_residuals(const int64_t *samples, int count, cons
         residuals[i] = i < order ? samples[i] : samples[i] - ae_aelc_lpc_predict(samples, i, coefficients, order);
     }
 }
-
-/* ── Integer NLMS second stage (archival) ─────────────────────────────────── */
 
 static inline int32_t ae_aelc_nlms_scale(int32_t value) {
     const int32_t limit = 1 << 20;
@@ -214,8 +208,6 @@ static inline void ae_aelc_nlms_apply(const int64_t *errors, int count, int64_t 
     }
 }
 
-/* ── Golomb-Rice ──────────────────────────────────────────────────────────── */
-
 static inline int ae_aelc_partition_count(int exp) { return 1 << (exp < 0 ? 0 : (exp > 6 ? 6 : exp)); }
 
 static inline int ae_aelc_partition_bounds(int count, int exp, int partition, int *start, int *length) {
@@ -229,7 +221,6 @@ static inline int ae_aelc_partition_bounds(int count, int exp, int partition, in
     return 1;
 }
 
-/* Chooses the cheapest Rice parameter for one partition using a bit-length histogram. */
 static inline uint8_t ae_aelc_rice_choose_k(const int64_t *residuals, int start, int length) {
     unsigned histogram[65];
     memset(histogram, 0, sizeof(histogram));
@@ -263,10 +254,9 @@ static inline uint8_t ae_aelc_rice_choose_k(const int64_t *residuals, int start,
     return best_k;
 }
 
-/* Returns the exact encoded size in bytes for the chosen partition layout. */
 static inline size_t ae_aelc_rice_encoded_size(const int64_t *residuals, int count, int exp) {
     const int parts = ae_aelc_partition_count(exp);
-    size_t bits = 8; /* partition exponent */
+    size_t bits = 8;
     for (int part = 0; part < parts; ++part) {
         int start = 0;
         int length = 0;
@@ -344,8 +334,6 @@ static inline int ae_aelc_rice_decode(const uint8_t *payload, size_t size, int c
     return 0;
 }
 
-/* ── rANS (32-bit state, 12-bit probabilities) ────────────────────────────── */
-
 #define AE_RANS_SCALE_BITS 12
 #define AE_RANS_TOTAL (1 << AE_RANS_SCALE_BITS)
 #define AE_RANS_LOWER (1u << 23)
@@ -361,7 +349,6 @@ static inline uint32_t ae_aelc_rans_symbol(int64_t residual) {
     return mapped < AE_RANS_ESCAPE_SYMBOL ? (uint32_t)mapped : AE_RANS_ESCAPE_SYMBOL;
 }
 
-/* Builds normalized frequencies summing to 4096. Returns 0 on success. */
 static inline int ae_aelc_rans_build_frequencies(const int64_t *residuals, int count, uint16_t *frequencies) {
     uint32_t counts[AE_RANS_MAX_SYMBOLS];
     memset(counts, 0, sizeof(counts));
@@ -412,7 +399,6 @@ static inline void ae_aelc_rans_cumulative(const uint16_t *frequencies, uint16_t
     }
 }
 
-/* Encodes into `out`; returns bytes written (0 on failure). */
 static inline size_t ae_aelc_rans_encode(const int64_t *residuals, int count, uint8_t *out, size_t capacity) {
     if (count <= 0 || capacity < 4096) { return 0; }
     uint16_t frequencies[AE_RANS_MAX_SYMBOLS];
@@ -430,7 +416,6 @@ static inline size_t ae_aelc_rans_encode(const int64_t *residuals, int count, ui
     if (escape_buffer == NULL) { return 0; }
     size_t escape_size = 0;
     uint32_t escape_count = 0;
-    /* Escape values are written in forward order so the decoder reads them in stream order. */
     for (int i = 0; i < count; ++i) {
         if (ae_aelc_rans_symbol(residuals[i]) == AE_RANS_ESCAPE_SYMBOL) {
             escape_size += ae_varint_encode(ae_zigzag_encode(residuals[i]), escape_buffer + escape_size);
@@ -572,9 +557,6 @@ static inline int ae_aelc_rans_decode(const uint8_t *payload, size_t size, int c
     return 0;
 }
 
-/* ── Transforms ───────────────────────────────────────────────────────────── */
-
-/* Applies the reversible transform into `out` planes (each `count` samples). */
 static inline void ae_aelc_transform_encode(int64_t *const *in, int channels, int count, int transform, const int16_t *weights, int64_t *const *out) {
     for (int c = 0; c < channels; ++c) {
         if (transform == AE_TRANSFORM_MID_SIDE && c == 0) {
@@ -626,7 +608,6 @@ static inline void ae_aelc_transform_decode(int64_t *const *in, int channels, in
     }
 }
 
-/* Chooses the correlation weight in Q12 for the lifting chain. */
 static inline int16_t ae_aelc_lifting_weight(const int64_t *current, const int64_t *reference, int count) {
     double correlation = 0;
     double energy = 0;
@@ -651,4 +632,4 @@ static inline int64_t ae_aelc_plane_energy(const int64_t *plane, int count) {
     return sum;
 }
 
-#endif /* AE_AELC_INTERNAL_H */
+#endif

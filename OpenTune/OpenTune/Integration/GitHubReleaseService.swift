@@ -180,7 +180,6 @@ actor GitHubReleaseService {
             }
         }
 
-        // `/releases/latest` returns 404 when only prereleases exist or no releases exist yet.
         let releases = try await fetchReleases(forceRefresh: true)
         return releases.first
     }
@@ -213,12 +212,10 @@ actor GitHubReleaseService {
             }
         }
 
-        // If semantic versions match, compare build numbers if the tag carries one (e.g. v0.2.0+3 or v0.2.0-3).
         if let remoteBuild = remote.build, let localBuild = Int(current.buildNumber) {
             return remoteBuild > localBuild
         }
 
-        // A stable release is newer than a prerelease of the same version.
         if local.isPrerelease && !remote.isPrerelease && !release.prerelease {
             return true
         }

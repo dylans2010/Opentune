@@ -41,9 +41,6 @@ public enum DownloadFailureCategory: String, Codable, Hashable, Sendable {
     case serverError
     case persistenceFailed
     case unknown
-    // Content, authorization and format failures. These are deliberately
-    // distinct from extraction/network errors: a restricted recording needs a
-    // different user message and a different retry decision.
     case authenticationRequired
     case contentUnavailable
     case contentRestricted
@@ -78,8 +75,6 @@ public enum DownloadFailureCategory: String, Codable, Hashable, Sendable {
         }
     }
 
-    /// A concise sentence safe to show in place of a provider error. It never
-    /// includes raw HTTP bodies, stack traces or extraction internals.
     public var userMessage: String {
         switch self {
         case .authenticationRequired:
@@ -105,9 +100,6 @@ public enum DownloadFailureCategory: String, Codable, Hashable, Sendable {
         }
     }
 
-    /// Permanent failures are not retried automatically: retrying an access
-    /// restriction only loops. A manual retry is still allowed, for example
-    /// after the listener signs in.
     public var isPermanent: Bool {
         switch self {
         case .contentRestricted, .downloadNotPermitted, .recordingNotFound, .unsupportedFormat:
@@ -117,8 +109,6 @@ public enum DownloadFailureCategory: String, Codable, Hashable, Sendable {
         }
     }
 
-    /// Files that may exist from an interrupted attempt are safe to discard for
-    /// these categories.
     public var invalidatesPartialFile: Bool {
         switch self {
         case .invalidMedia, .corruptedAudio, .unsupportedFormat, .contentRestricted, .downloadNotPermitted:
@@ -134,10 +124,6 @@ public enum DownloadOrigin: String, Codable, Hashable, Sendable {
     case automatic
 }
 
-/// Whether the downloaded audio has passed post-transfer validation.
-/// Distinct from `DownloadJobState.verifying` (validation in progress): this is
-/// the durable outcome, so a playlist is never reported as downloaded while any
-/// of its jobs still sits at `.pending` or `.failed` here.
 public enum DownloadVerificationState: String, Codable, Hashable, Sendable {
     case pending
     case verified
@@ -163,33 +149,15 @@ public struct DownloadJob: Codable, Sendable, Identifiable, Hashable {
     public var origin: DownloadOrigin
     public var createdAt: Date
     public var updatedAt: Date
-    /// Identifier of the live background `URLSessionDownloadTask` owning this job,
-    /// if any. Non-nil means the transfer is daemon-owned: the foreground pump must
-    /// not start it, and `resumeOnLaunch` must not re-queue it until reconciliation
-    /// proves the task is gone.
     public var transferTaskIdentifier: Int?
-    /// Resume data captured by cancelling a background download task. Single-use:
-    /// consumed when a new background task is created from it, cleared when the
-    /// task fails (stale resume data fails fast). Kept across pause/resume so a
-    /// later background handoff can continue mid-file; never used by the
-    /// foreground piece-wise fetcher, which resumes from the `.part` file instead.
     public var resumeData: Data?
-    /// Durable outcome of audio validation for this job (see
-    /// `DownloadVerificationState`).
     public var verificationState: DownloadVerificationState
-    /// Last resolved stream URL (diagnostics / expiry detection only). Stream URLs
-    /// expire, so this is never fetched directly: an expired source is always
-    /// re-resolved through Innertube, with 403s going through `reportStreamBlocked`.
     public var sourceURL: String?
 
     public var isAutomatic: Bool { origin == .automatic }
 
-    /// True while a background URLSession task owns this job's transfer.
     public var isBackgroundOwned: Bool { transferTaskIdentifier != nil }
 
-    /// Clears background-transfer ownership without touching `resumeData`, which
-    /// stays valid across pause/resume and retry. Callers that discard the partial
-    /// file or finish the job terminally must clear `resumeData` separately.
     public mutating func resetTransferState() {
         transferTaskIdentifier = nil
         verificationState = .pending

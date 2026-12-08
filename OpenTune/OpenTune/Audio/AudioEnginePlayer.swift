@@ -29,9 +29,6 @@ final class AudioEnginePlayer {
     private let sourceMixer = AVAudioMixerNode()
     private let timePitch = AVAudioUnitTimePitch()
     private let effects = EngineEffectsChain()
-    /// Spatial renderer. A stereo file is downmixed to mono into this node so
-    /// `AVAudioEnvironmentNode` can apply HRTF headphone spatialization; a
-    /// multichannel (Dolby Atmos) file feeds its channels through directly.
     private let environment = AVAudioEnvironmentNode()
     private let spatialMixer = AVAudioMixerNode()
     private var spatialEnabled = false
@@ -85,7 +82,6 @@ final class AudioEnginePlayer {
 
     var isLooping: Bool { loop != nil }
     var supportsStageEffects: Bool { effects.supportsStage }
-    /// Channel count of the file currently loaded in the engine (2 for stereo).
     var channelCount: Int { Int(audioFile?.processingFormat.channelCount ?? 2) }
     var isSpatialRendering: Bool { spatialEnabled && audioFile != nil && !singStemsActive }
 
@@ -263,11 +259,6 @@ final class AudioEnginePlayer {
                 onPlaybackStateChanged?(false)
                 return
             }
-            // Resuming into a freshly started engine: re-arm the segment from
-            // the paused frame, because buffers scheduled before the engine
-            // paused are not guaranteed to survive the restart and the node
-            // would then play from a stale position (the "cut off for a
-            // second" gap) before settling.
             generation &+= 1
             stopPlaybackNodes()
             schedule(fromFrame: seekFrameOffset)
@@ -410,10 +401,6 @@ final class AudioEnginePlayer {
         if engine.isRunning {
             engine.pause()
         }
-        // The engine is the source of truth for its own state: Player only
-        // learns about an engine pause through this callback, so omitting it
-        // left Player.isPlaying (and therefore Now Playing / Music Haptics)
-        // stale after any pause not routed through Player.pausePlayers().
         onPlaybackStateChanged?(false)
     }
 
@@ -439,8 +426,6 @@ final class AudioEnginePlayer {
         if engine.isRunning {
             engine.pause()
         }
-        // See pause(): stopping must also report the state change, otherwise
-        // Player keeps showing the stopped track as playing.
         onPlaybackStateChanged?(false)
     }
 
@@ -473,12 +458,10 @@ final class AudioEnginePlayer {
         effects.setTrackGain(db)
     }
 
-    func setAudioLevel(_ level: AudioLevel) {
-        effects.setAudioLevel(level)
+    func setAudioLevel(_ level: AudioLevel, voicing: AudioOutputVoicing) {
+        effects.setAudioLevel(level, voicing: voicing)
     }
 
-    /// Toggles spatial rendering. Rebuilds the graph at the current position so a
-    /// live track never restarts from the beginning.
     func setSpatialAudio(_ enabled: Bool) {
         guard spatialEnabled != enabled else { return }
         spatialEnabled = enabled
@@ -645,12 +628,9 @@ final class AudioEnginePlayer {
             engine.connect(instrumentalNode, to: sourceMixer, format: format)
         } else if spatialEnabled {
             if format.channelCount > 2 {
-                // Multichannel (Dolby Atmos) source: let the environment render the
-                // real channel bed to binaural stereo instead of folding it down first.
                 playerNode.renderingAlgorithm = .auto
                 engine.connect(playerNode, to: environment, format: format)
             } else {
-                // Stereo source: downmix to mono so HRTF can place it in the headphone field.
                 playerNode.renderingAlgorithm = .HRTFHQ
                 engine.connect(playerNode, to: spatialMixer, format: format)
                 let mono = AVAudioFormat(standardFormatWithSampleRate: format.sampleRate, channels: 1) ?? format

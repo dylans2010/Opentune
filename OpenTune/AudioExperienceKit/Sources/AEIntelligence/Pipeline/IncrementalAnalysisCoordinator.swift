@@ -1,14 +1,12 @@
 import Foundation
 import AEFoundation
 
-/// Host-provided cache for analysis sidecars. The SDK never opens a second store.
 public protocol AESidecarCache: Sendable {
     func loadAnalysis(digest: String) async -> AEMusicalIntelligence?
     func storeAnalysis(_ intelligence: AEMusicalIntelligence, digest: String) async
     func removeAnalysis(digest: String) async
 }
 
-/// In-memory cache used by the CLI and tests.
 public actor AEInMemoryAnalysisCache: AESidecarCache {
     private var storage: [String: AEMusicalIntelligence] = [:]
     public init() {}
@@ -17,10 +15,6 @@ public actor AEInMemoryAnalysisCache: AESidecarCache {
     public func removeAnalysis(digest: String) async { storage.removeValue(forKey: digest) }
 }
 
-/// Bounded rolling analysis for live radio.
-///
-/// Only the most recent `maximumSeconds` of audio are retained (fixed memory, no disk growth), and
-/// full-track-only products (structure, waveform pyramid, fingerprint) are intentionally absent.
 public actor IncrementalAnalysisCoordinator {
     private let maximumSeconds: Double
     private var channels: [[Float]] = []
@@ -59,7 +53,6 @@ public actor IncrementalAnalysisCoordinator {
         }
     }
 
-    /// Returns a partial analysis of the retained window. Structure and full-track cues are omitted.
     public func analyzeWindow(engine: AEIntelligenceEngine) async throws(AEError) -> AEMusicalIntelligence? {
         guard !channels.isEmpty, let first = channels.first, !first.isEmpty, sampleRate > 0 else { return nil }
         let format = AEAudioFormat(sampleRate: sampleRate, sampleFormat: .float32, channelLayout: .stereo, codec: "LPCM")

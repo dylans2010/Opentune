@@ -1,7 +1,5 @@
 import Foundation
 
-// MARK: - Discovery models
-
 public struct RadioGenreSection: Codable, Hashable, Sendable, Identifiable {
     public var title: String
     public var stations: [RadioStation]
@@ -41,8 +39,6 @@ public struct RadioDiscoverySnapshot: Codable, Hashable, Sendable {
     }
 }
 
-// MARK: - Cache policy
-
 public enum RadioCachePolicy {
     public static let stationsTTL: TimeInterval = 15 * 60
     public static let discoveryTTL: TimeInterval = 15 * 60
@@ -80,11 +76,6 @@ enum RadioCacheKey {
     }
 }
 
-// MARK: - Service
-
-/// Cached, offline-tolerant facade over RadioBrowserClient. The cache is
-/// disposable data under Caches/OpenTune/Radio; user favourites and recents
-/// live in RadioFavoritesStore instead.
 public actor RadioService: FeatureCacheParticipant {
     public static let shared = RadioService()
 
@@ -103,10 +94,6 @@ public actor RadioService: FeatureCacheParticipant {
         cache.directory
     }
 
-    // MARK: Discovery
-
-    /// Returns whatever snapshot is on disk, fresh or not. Nil when nothing was
-    /// ever cached.
     public func cachedSections() async -> RadioDiscoverySnapshot? {
         await cache.load(RadioDiscoverySnapshot.self, key: RadioCacheKey.discovery, allowStale: true)
     }
@@ -153,8 +140,6 @@ public actor RadioService: FeatureCacheParticipant {
         return snapshot
     }
 
-    /// Fetches genre rows with at most four requests in flight and keeps the
-    /// tag order stable. A failing genre is skipped, never faked.
     private func makeGenreSections(from facets: [RadioFacet], perGenreLimit: Int) async -> [RadioGenreSection] {
         guard !facets.isEmpty else { return [] }
         let maximumConcurrent = 4
@@ -201,8 +186,6 @@ public actor RadioService: FeatureCacheParticipant {
         return (index, RadioGenreSection(title: Self.displayTitle(for: tag), stations: stations))
     }
 
-    // MARK: Stations
-
     public func search(text: String? = nil, filter: RadioFilter = RadioFilter()) async throws -> [RadioStation] {
         let merged = filter.merging(search: text)
         let key = RadioCacheKey.search(merged)
@@ -245,8 +228,6 @@ public actor RadioService: FeatureCacheParticipant {
         }
     }
 
-    // MARK: Facets
-
     public func tags(limit: Int = 50) async throws -> [RadioFacet] {
         try await facets(RadioCacheKey.tags(limit: limit)) {
             try await self.client.tags(limit: limit)
@@ -264,8 +245,6 @@ public actor RadioService: FeatureCacheParticipant {
             try await self.client.languages()
         }
     }
-
-    // MARK: FeatureCacheParticipant
 
     public func cacheMetrics() async -> FeatureCacheMetrics {
         let usage = FeatureCacheDirectory.usage(of: cache.directory)
@@ -290,8 +269,6 @@ public actor RadioService: FeatureCacheParticipant {
     public func pruneCache() async {
         await cache.pruneDisk()
     }
-
-    // MARK: Helpers
 
     private func stationList(
         key: String,

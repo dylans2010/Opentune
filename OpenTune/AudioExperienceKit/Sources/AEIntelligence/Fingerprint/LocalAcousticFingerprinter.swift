@@ -1,11 +1,6 @@
 import Foundation
 import AEFoundation
 
-/// Local-only constellation fingerprint used for content identity across re-imports.
-///
-/// Peaks are quantized to semitones and 100 ms cells, paired forward in time and hashed. The result
-/// is robust to modest gain changes and tolerant of small resampling shifts, but it is not a
-/// cryptographic signature and never leaves the device.
 public struct LocalAcousticFingerprinter: Sendable {
     public var fftSize: Int
     public var hopSize: Int

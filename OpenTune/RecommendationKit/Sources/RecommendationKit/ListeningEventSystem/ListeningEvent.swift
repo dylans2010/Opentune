@@ -1,8 +1,5 @@
 import Foundation
 
-/// Every interaction the application can actually observe. The package
-/// records only events the app reports; a download or a queue insertion
-/// is never treated as a play.
 public enum ListeningEventKind: String, Codable, Hashable, Sendable, CaseIterable {
     case playbackStarted
     case playbackPaused
@@ -32,7 +29,6 @@ public enum ListeningEventKind: String, Codable, Hashable, Sendable, CaseIterabl
     case sessionStarted
     case sessionEnded
 
-    /// Whether this event kind can carry preference evidence at all.
     public var carriesPreference: Bool {
         switch self {
         case .playbackCompleted, .playbackAbandoned, .skipped, .favorited, .unfavorited,
@@ -48,8 +44,6 @@ public enum ListeningEventKind: String, Codable, Hashable, Sendable, CaseIterabl
     }
 }
 
-/// Who initiated the interaction. `user` means an explicit choice;
-/// `automatic` and `queue` mean the app played it with no user decision.
 public enum ListeningEventOrigin: String, Codable, Hashable, Sendable, CaseIterable {
     case user
     case automatic
@@ -58,10 +52,6 @@ public enum ListeningEventOrigin: String, Codable, Hashable, Sendable, CaseItera
     case system
 }
 
-/// One observed listening interaction, with enough context to learn from
-/// it and to reject unreliable evidence. The explicit `id` makes
-/// duplicate ingestion detectable, so the same interaction never teaches
-/// the model twice.
 public struct ListeningEvent: Hashable, Codable, Sendable, Identifiable {
     public var id: UUID
     public var kind: ListeningEventKind
@@ -107,7 +97,6 @@ public struct ListeningEvent: Hashable, Codable, Sendable, Identifiable {
         self.isOffline = isOffline
     }
 
-    /// Convenience for a finished playback with its measured duration.
     public static func completed(
         item: MusicItem,
         origin: ListeningEventOrigin = .user,

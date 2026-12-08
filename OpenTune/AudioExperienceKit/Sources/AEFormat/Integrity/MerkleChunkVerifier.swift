@@ -1,12 +1,6 @@
 import Foundation
 import AEFoundation
 
-// MARK: - Merkle tree
-
-/// A SHA-256 Merkle tree over packet payloads.
-///
-/// Leaves are domain-separated (`0x00 || payload`) and internal nodes are `0x01 || left || right`,
-/// which prevents second-preimage confusion between a leaf and an internal node.
 public struct AEMerkleTree: Sendable, Hashable {
     public let leaves: [[UInt8]]
     public let root: [UInt8]
@@ -58,7 +52,6 @@ public struct AEMerkleTree: Sendable, Hashable {
         return level[0]
     }
 
-    /// Recomputes every leaf hash and the root from payloads.
     public func matches(packetData: [Data]) -> Bool {
         let rebuilt = AEMerkleTree.build(packetData: packetData)
         guard rebuilt.leaves.count == leaves.count else { return false }
@@ -67,9 +60,6 @@ public struct AEMerkleTree: Sendable, Hashable {
     }
 }
 
-// MARK: - MRKL chunk
-
-/// Encodes and verifies the `MRKL` chunk.
 public enum AEMerkleChunkVerifier {
     public static func encode(_ tree: AEMerkleTree) throws(AEError) -> Data {
         guard tree.leaves.count <= AELimits.maximumSeekEntries else { throw .limit("Too many Merkle leaves.") }
@@ -101,7 +91,6 @@ public enum AEMerkleChunkVerifier {
         return tree
     }
 
-    /// Verifies packet payloads against a decoded tree. Returns the first mismatching index.
     public static func verify(packetData: [Data], tree: AEMerkleTree) -> Int? {
         guard packetData.count == tree.leaves.count else { return min(packetData.count, tree.leaves.count) }
         for (index, payload) in packetData.enumerated() {

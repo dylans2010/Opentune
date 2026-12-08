@@ -1,7 +1,5 @@
 import Foundation
 
-/// Where a candidate came from. Retrieval keeps the provenance so an
-/// explanation can name a real source instead of inventing one.
 public enum CandidateSource: String, Hashable, Sendable, CaseIterable {
     case library
     case relatedToSeed
@@ -25,12 +23,6 @@ public struct RecommendationCandidate: Hashable, Sendable {
     }
 }
 
-/// Retrieves candidate tracks from the application's catalog provider.
-/// It never scans an entire remote catalog: every call is bounded, the
-/// provider is asked for a handful of related/searched lists, and the
-/// result set is capped before scoring. All provider calls run
-/// concurrently, and the configured exploration share is filled with the
-/// best unfamiliar candidates the catalog actually returned.
 public struct CandidateRetrievalEngine: Sendable {
     public struct Configuration: Sendable, Hashable {
         public var maximumCandidates: Int
@@ -71,9 +63,6 @@ public struct CandidateRetrievalEngine: Sendable {
         self.configuration = configuration
     }
 
-    /// Gathers candidates from the bounded sources concurrently and
-    /// assembles them in a fixed source order, so concurrency never
-    /// changes the result order.
     public func candidates(
         for request: RecommendationRequest,
         profile: UserMusicProfile,
@@ -90,10 +79,6 @@ public struct CandidateRetrievalEngine: Sendable {
         )
     }
 
-    /// Same retrieval, plus the sequence prediction engine as a real
-    /// candidate source. The sequencer only proposes ids; every item is
-    /// resolved through the catalog, so a missing entity is dropped, not
-    /// invented.
     public func candidates(
         for request: RecommendationRequest,
         profile: UserMusicProfile,
@@ -112,8 +97,6 @@ public struct CandidateRetrievalEngine: Sendable {
         )
     }
 
-    /// Splits a catalog genre key into normalised components, so a value
-    /// like "Rock, Pop" never matches or misses as a single opaque key.
     public static func genreComponents(_ genreKey: String) -> Set<String> {
         let separators = CharacterSet(charactersIn: ",/;&|+")
         let parts = genreKey
@@ -205,11 +188,6 @@ public struct CandidateRetrievalEngine: Sendable {
                 jobs.append(.sequence(ids: successors.map(\.trackID)))
             }
         }
-        // Relationship-graph source: tracks the user really continued
-        // playing after the seed (or a freshly played track). Ids only
-        // propose; every item is resolved through the catalog below, so
-        // a pruned or deleted track contributes nothing rather than an
-        // invented candidate.
         if let graph, configuration.coOccurrenceLimit > 0 {
             var keys: [String] = []
             if let seed { keys.append(seed.id) }
@@ -284,12 +262,6 @@ public struct CandidateRetrievalEngine: Sendable {
         }
     }
 
-    /// Interleaves sources round-robin, dedupes by catalog id, drops
-    /// non-track entities and caps the total. When an exploration quota
-    /// is requested, the best unfamiliar candidates outside the cap
-    /// replace the lowest-ranked familiar ones, so the requested share of
-    /// unfamiliar music is real (never invented when the catalog has
-    /// none to offer).
     private func merge(
         _ collected: [(source: CandidateSource, items: [MusicItem])],
         excluding: Set<String>,

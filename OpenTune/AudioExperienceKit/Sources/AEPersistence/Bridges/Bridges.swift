@@ -1,9 +1,6 @@
 import Foundation
 import AEFoundation
 
-// MARK: - Host cache budgets
-
-/// One cache registration reported to the host's global cache manager.
 public struct AECacheBudgetReport: Sendable, Codable, Hashable, Identifiable {
     public var name: String
     public var bytes: Int64
@@ -20,15 +17,10 @@ public struct AECacheBudgetReport: Sendable, Codable, Hashable, Identifiable {
     }
 }
 
-/// Implemented by any subsystem that can shed memory/disk under storage pressure.
 public protocol AECachePressureResponder: Sendable {
     func cachePressureChanged(freeBytes: Int64) async
 }
 
-/// Registration and budget reporting for the host's global cache manager.
-///
-/// The SDK owns no global state: the host registers its caches here, forwards pressure, and reads
-/// the same numbers the Audio Experience settings screen shows.
 public actor AECacheBudgetRegistry {
     private var reports: [String: AECacheBudgetReport] = [:]
     private var responders: [UUID: any AECachePressureResponder] = [:]
@@ -71,8 +63,6 @@ public actor AECacheBudgetRegistry {
     }
 }
 
-// MARK: - Device sync manifest
-
 /// Lightweight, copyright-safe state that Device Sync can exchange.
 public struct AEDeviceSyncManifest: Sendable, Codable, Hashable {
     public struct Entry: Sendable, Codable, Hashable {
@@ -113,7 +103,6 @@ public struct AEDeviceSyncManifest: Sendable, Codable, Hashable {
         self.entries = entries
     }
 
-    /// Encodes a deterministic manifest: stable keys, sorted entries, no audio payloads.
     public func encoded() throws(AEError) -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -161,7 +150,6 @@ public struct AEDeviceSyncManifest: Sendable, Codable, Hashable {
     }
 }
 
-/// Builds a sync manifest from catalog rows without exporting any audio.
 public struct DeviceSyncMetadataExporter: Sendable {
     public init() {}
 

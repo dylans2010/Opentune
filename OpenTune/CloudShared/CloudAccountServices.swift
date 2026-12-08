@@ -4,11 +4,6 @@ import OpenAuthKit
 import OpenTunesCloudKit
 import SwiftUI
 
-/// App-level bridge between Auth0/Firebase and the account cloud layer.
-///
-/// It owns the real `CloudAPIClient`, session, bootstrap, settings sync, sync
-/// engine, diagnostics, device registry and restoration coordinator. Nothing
-/// here fabricates state: every value comes from the backend or local files.
 @MainActor
 public final class CloudAccountServices: ObservableObject {
     public enum Status: Equatable {
@@ -31,10 +26,7 @@ public final class CloudAccountServices: ObservableObject {
     public private(set) var manageDevicesModel: ManageDevicesModel?
     public private(set) var cloudSyncModel: CloudSyncModel?
     public private(set) var sessionID: SessionID?
-    /// The live Realtime Database connection for presence and remote commands.
     public let realtime: FirebaseRealtimeClient
-    /// Runs when the account is fully connected. The app uses it to start
-    /// playback presence and command handling.
     public var onReady: (@MainActor () -> Void)?
 
     public static var currentPlatform: DeviceMetadata.Platform {
@@ -85,8 +77,6 @@ public final class CloudAccountServices: ObservableObject {
         self.deviceIdentity = DeviceIdentityStore()
     }
 
-    /// Begins observing the Auth0 session. Signing in bootstraps the account;
-    /// signing out stops cloud work without deleting cloud or pending data.
     public func attach(
         authManager: OpenAuthManager,
         firebaseToken: @escaping @Sendable () async throws -> String,
@@ -115,7 +105,6 @@ public final class CloudAccountServices: ObservableObject {
         }
     }
 
-    /// Retries a failed bootstrap using the current Auth0 session.
     public func retry() async {
         guard authManager?.currentUser != nil else { return }
         await connect()
@@ -132,12 +121,8 @@ public final class CloudAccountServices: ObservableObject {
 
     public var currentAccountID: OpenTunesUserID? { account?.openTunesUserID }
 
-    /// The authenticated account client, for subsystem services (playback,
-    /// intelligence) that need to call the trusted API.
     public var cloudClient: CloudAPIClient { client }
 
-    /// Queues one local change for the next sync. Used by subsystem bridges
-    /// (for example playlists) so their edits reach the cloud.
     public func enqueue(
         _ category: SyncCategory,
         _ recordID: String,
@@ -158,20 +143,15 @@ public final class CloudAccountServices: ObservableObject {
         lastSyncAt = diagnostics?.lastSyncAt
     }
 
-    /// Called when the app becomes active.
     public func handleForeground() async {
         guard case .ready = status else { return }
         await syncNow()
     }
 
-    /// Called when the app goes to the background. Pending work stays in the
-    /// durable outbox and is retried on the next foreground or sync.
     public func handleBackground() async {
         guard case .ready = status else { return }
         try? await settingsSync?.flush()
     }
-
-    // MARK: - Bootstrap
 
     private func connect() async {
         guard status != .connecting else { return }
@@ -199,8 +179,6 @@ public final class CloudAccountServices: ObservableObject {
             self.bootstrapService = bootstrap
             let result = try await bootstrap.bootstrap(auth0IDToken: auth0Token)
 
-            // Every renewal uses a fresh Auth0 token, never the token captured
-            // at sign-in.
             await bootstrap.setRefreshHandler {
                 let renewedAuth0 = try await authManager.freshIDToken()
                 let renewedFirebase = try await firebaseTokenProvider()
@@ -227,8 +205,6 @@ public final class CloudAccountServices: ObservableObject {
     private func configure(account: AccountIdentity, device: RegisteredDevice, sessionID: SessionID) async throws {
         let deviceID = await deviceIdentity.deviceID()
         if device.id != deviceID {
-            // The backend is authoritative; a mismatch means this installation
-            // was not the device that was registered.
             throw CloudError.invalidPayload("The registered device does not match this installation.")
         }
 
@@ -301,8 +277,6 @@ public final class CloudAccountServices: ObservableObject {
         self.cloudSyncModel = syncModel
     }
 
-    // MARK: - Session lifecycle
-
     private func disconnect() async {
         syncLoop?.cancel()
         syncLoop = nil
@@ -336,7 +310,6 @@ public final class CloudAccountServices: ObservableObject {
     }
 }
 
-/// Returns the tokens already obtained by the app for the initial bootstrap.
 private struct PreloadedTokenExchanger: AccountBootstrapExchanging {
     let tokens: CloudTokens
 
@@ -345,9 +318,6 @@ private struct PreloadedTokenExchanger: AccountBootstrapExchanging {
     }
 }
 
-/// Runs real synchronization for the stages that own cloud data. Stages with
-/// no synchronous work are completed by the coordinator without pretending
-/// they performed a network request.
 public struct CloudRestorationRunner: RestorationStageRunning {
     private let sync: @Sendable () async throws -> Void
 

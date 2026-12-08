@@ -2,8 +2,6 @@ import Foundation
 import AEFoundation
 import AEIntelligence
 
-/// Live telemetry for an unbounded radio stream. Every value is measured over a rolling window;
-/// nothing accumulates for the life of the stream.
 public struct AELiveRadioTelemetry: Codable, Sendable, Hashable {
     public var momentaryLUFS: Double
     public var shortTermLUFS: Double
@@ -20,11 +18,6 @@ public struct AELiveRadioTelemetry: Codable, Sendable, Hashable {
     public var isWithinMemoryCeiling: Bool { allocatedSampleBytes <= maximumBytes }
 }
 
-/// Bounded rolling processor for live internet radio.
-///
-/// It keeps a 3-second loudness window, an 8-second onset envelope, one 1024-point analysis window
-/// and the filter states — a fixed amount of memory independent of how long the stream runs. No file
-/// is written and no full-track analysis or optimization is attempted.
 public final class AEBoundedRollingRadioProcessor: @unchecked Sendable {
     private let lock = NSLock()
     private let sampleRate: Double
@@ -32,7 +25,6 @@ public final class AEBoundedRollingRadioProcessor: @unchecked Sendable {
     private let maximumBytes: Int
     private let targetLUFS: Double
 
-    // Loudness windows (block sums, 100 ms blocks).
     private let blockFrames: Int
     private var momentaryBlocks: [Double]
     private var shortTermBlocks: [Double]
@@ -46,7 +38,6 @@ public final class AEBoundedRollingRadioProcessor: @unchecked Sendable {
     private var analysisStride: Int
     private var samplesSinceAnalysis = 0
 
-    // K-weighting filters, per channel and stage.
     private var shelfZ1: [Double]
     private var shelfZ2: [Double]
     private var highPassZ1: [Double]
@@ -54,7 +45,6 @@ public final class AEBoundedRollingRadioProcessor: @unchecked Sendable {
     private let shelf: AERadioBiquad
     private let highPass: AERadioBiquad
 
-    // Onset envelope at 100 Hz for tempo.
     private let envelopeBlockFrames: Int
     private var envelope: [Double]
     private var envelopeIndex = 0
@@ -62,7 +52,6 @@ public final class AEBoundedRollingRadioProcessor: @unchecked Sendable {
     private var envelopeSquare = 0.0
     private var envelopeFill = 0
 
-    // Spectral analysis.
     private var analysisBuffer: [Double]
     private var analysisFill = 0
     private var analysisFFT: AERadioFFT
@@ -126,7 +115,6 @@ public final class AEBoundedRollingRadioProcessor: @unchecked Sendable {
         return samples * MemoryLayout<Double>.size
     }
 
-    /// Processes a block of planar audio. Channel count must match the configured count.
     @discardableResult
     public func process(_ channels: [[Float]], startFrame: Int64 = 0) -> AELiveRadioTelemetry {
         lock.lock()
@@ -191,8 +179,6 @@ public final class AEBoundedRollingRadioProcessor: @unchecked Sendable {
         underruns = 0
     }
 
-    // MARK: Internals
-
     private func processSlice(_ channels: [[Float]], offset: Int, count: Int) {
         for index in 0..<count { frameEnergy[index] = 0 }
         for channel in 0..<channelCount {
@@ -213,8 +199,6 @@ public final class AEBoundedRollingRadioProcessor: @unchecked Sendable {
             highPassZ2[channel] = z2High
         }
 
-        // BS.1770 sums the weighted mean square of every channel; identical channels therefore add
-        // 3 dB, which is what the offline analyzer reports for the same signal.
         for index in 0..<count {
             let energy = frameEnergy[index]
             envelopeSquare += energy
@@ -285,7 +269,6 @@ public final class AEBoundedRollingRadioProcessor: @unchecked Sendable {
         )
     }
 
-    /// Autocorrelation over the last 8 s of the 100 Hz onset envelope, restricted to 60–200 BPM.
     private func estimateBPM() -> Double? {
         guard envelopeFilled >= 400 else { return nil }
         guard processedFrames - lastBPMFrame >= Int64(sampleRate) else { return estimatedBPM }
@@ -298,8 +281,8 @@ public final class AEBoundedRollingRadioProcessor: @unchecked Sendable {
         }
         let mean = values.reduce(0, +) / Double(count)
         for index in 0..<count { values[index] -= mean }
-        let minimumLag = 30   // 200 BPM
-        let maximumLag = 100  // 60 BPM
+        let minimumLag = 30
+        let maximumLag = 100
         guard count > maximumLag + 1 else { return nil }
         var bestLag = 0
         var bestScore = 0.0
@@ -318,7 +301,6 @@ public final class AEBoundedRollingRadioProcessor: @unchecked Sendable {
             estimatedBPM = nil
             return nil
         }
-        // Refuse ambiguous peaks that are almost as strong at half/double the lag.
         let doubleLag = bestLag * 2
         if doubleLag <= maximumLag, scores[doubleLag] > bestScore * 0.92 {
             estimatedBPM = 6_000 / Double(doubleLag)
@@ -329,10 +311,7 @@ public final class AEBoundedRollingRadioProcessor: @unchecked Sendable {
     }
 }
 
-// MARK: - Loudness helpers
-
 enum AERadioLoudness {
-    /// BS.1770 gated absolute floor is -70 LUFS; a momentary window below that is reported as silence.
     static func lufs(blocks: [Double], filled: Int) -> Double {
         guard filled > 0 else { return -120 }
         let slice = blocks.prefix(filled)
@@ -341,8 +320,6 @@ enum AERadioLoudness {
         return -0.691 + 10 * log10(meanSquare)
     }
 }
-
-// MARK: - Biquad
 
 struct AERadioBiquad: Sendable {
     var b0: Double
@@ -358,7 +335,6 @@ struct AERadioBiquad: Sendable {
         return output
     }
 
-    /// ITU-R BS.1770 stage 1: high shelf.
     static func kWeightingShelf(sampleRate: Double) -> AERadioBiquad {
         let f0 = 1_681.974450955533
         let gainDB = 3.999843853973347
@@ -376,7 +352,6 @@ struct AERadioBiquad: Sendable {
         )
     }
 
-    /// ITU-R BS.1770 stage 2: high pass.
     static func kWeightingHighPass(sampleRate: Double) -> AERadioBiquad {
         let f0 = 38.13547087602444
         let q = 0.5003270373238773
@@ -392,9 +367,6 @@ struct AERadioBiquad: Sendable {
     }
 }
 
-// MARK: - FFT
-
-/// Small radix-2 FFT used only for the radio spectral-centroid readout.
 struct AERadioFFT: Sendable {
     let size: Int
     private let reversed: [Int]

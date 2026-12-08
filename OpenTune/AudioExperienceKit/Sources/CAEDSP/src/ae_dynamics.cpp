@@ -20,7 +20,6 @@ double coefficientFor(double milliseconds, double fs) {
     return std::exp(-1.0 / (milliseconds * 0.001 * fs));
 }
 
-/// 4x oversampled peak using a short windowed-sinc interpolator.
 double oversampledPeak(const double *samples, int frames) {
     constexpr int halfTaps = 10;
     constexpr int phases = 4;
@@ -44,9 +43,7 @@ double oversampledPeak(const double *samples, int frames) {
     return peak;
 }
 
-} // namespace
-
-// ── Compressor ──────────────────────────────────────────────────────────────
+}
 
 struct ae_compressor {
     int channels = 2;
@@ -157,8 +154,6 @@ double ae_compressor_gain_reduction_db(const ae_compressor *compressor) {
     return compressor == nullptr ? 0.0 : compressor->gainReduction;
 }
 
-// ── Limiter ─────────────────────────────────────────────────────────────────
-
 struct ae_limiter {
     int channels = 2;
     double fs = 48000;
@@ -169,7 +164,7 @@ struct ae_limiter {
     double gain = 1.0;
     double gainReductionDB = 0;
     std::vector<std::vector<double>> delay;
-    std::vector<double> control;   // desired gain history, aligned with the delay line
+    std::vector<double> control;
     int writeIndex = 0;
     std::vector<double> windowScratch;
 };
@@ -230,7 +225,6 @@ void ae_limiter_process(
     double maximumReductionDB = 0.0;
 
     for (int frame = 0; frame < frames; ++frame) {
-        // Desired gain from the lookahead window starting at the current input sample.
         double peak = 0.0;
         for (int offset = 0; offset < lookahead; ++offset) {
             const int index = std::min(frame + offset, frames - 1);
@@ -240,9 +234,6 @@ void ae_limiter_process(
         }
         const double desired = peak > ceiling ? ceiling / peak : 1.0;
 
-        // Instant attack via minimum-hold, musical release upwards. The gain trajectory is stored
-        // alongside the delayed samples, so the gain computed while a peak is still ahead of the
-        // cursor is the one applied when that peak actually reaches the output.
         if (desired < limiter->gain) {
             limiter->gain = desired;
         } else {

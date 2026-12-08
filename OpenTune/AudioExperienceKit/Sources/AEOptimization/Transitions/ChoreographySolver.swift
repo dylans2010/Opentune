@@ -3,9 +3,6 @@ import AEDSP
 import AEIntelligence
 import Foundation
 
-// MARK: - Choreography
-
-/// The six transition choreographies.
 public enum AEChoreography: String, Codable, Sendable, CaseIterable, Hashable {
     case gaplessPurist
     case equalPowerCrossfade
@@ -32,8 +29,6 @@ public enum AEChoreography: String, Codable, Sendable, CaseIterable, Hashable {
         }
     }
 }
-
-// MARK: - Settings
 
 public struct AETransitionSettings: Codable, Sendable, Hashable {
     public var allowTempoStretch: Bool
@@ -68,9 +63,6 @@ public struct AETransitionSettings: Codable, Sendable, Hashable {
     public static let standard = AETransitionSettings()
 }
 
-// MARK: - Plan
-
-/// A sample-accurate transition plan. Times are absolute in each deck's own timeline.
 public struct AETransitionPlan: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var outgoingTrackID: String
@@ -136,12 +128,7 @@ public struct AETransitionPlan: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-// MARK: - Planner
-
 public enum AETransitionPlanner {
-
-    // MARK: Public entry points
-
     public static func plan(
         outgoing: AETrackTransitionProfile,
         incoming: AETrackTransitionProfile,
@@ -179,7 +166,6 @@ public enum AETransitionPlanner {
         compatibility: AECompatibilityVector,
         settings: AETransitionSettings
     ) -> AEChoreography {
-        // A continuous album boundary is a splice, not a blend.
         if let silence = outgoing.trailingSilenceSeconds, silence <= 0.02,
            let lead = incoming.leadingSilenceSeconds, lead <= 0.02 {
             return .gaplessPurist
@@ -226,7 +212,6 @@ public enum AETransitionPlanner {
         }
         let crossfade = min(max(barSeconds * Double(requestedBars), 0), max(0.5, outgoing.durationSeconds - 0.05))
 
-        // Outgoing cue: the last downbeat that leaves room for the blend.
         let desiredOut = max(0, outgoing.durationSeconds - max(crossfade, 0.01))
         let outgoingCue = snapOutgoing(desired: desiredOut, profile: outgoing)
         let incomingCue = choreography == .silenceTrimGainMatched
@@ -238,7 +223,6 @@ public enum AETransitionPlanner {
             notes.append("Mix-out moved to the preceding downbeat to stay on the grid.")
         }
 
-        // Bass swap at a bar boundary inside the blend.
         var bassSwap: Double?
         if choreography == .bassSwapEQ || choreography == .stemAware {
             if let bpm = outgoing.bpm ?? incoming.bpm, bpm > 0, crossfade >= barSeconds {
@@ -307,8 +291,6 @@ public enum AETransitionPlanner {
         )
     }
 
-    // MARK: Helpers
-
     public static func secondsPerBar(
         outgoing: AETrackTransitionProfile,
         incoming: AETrackTransitionProfile,
@@ -323,7 +305,6 @@ public enum AETransitionPlanner {
         return 60 / bpm * Double(settings.beatsPerBar)
     }
 
-    /// Snaps to the last downbeat at or before `desired`, else the last beat, else the raw time.
     public static func snapOutgoing(desired: Double, profile: AETrackTransitionProfile) -> Double {
         if let downbeat = profile.downbeats.last(where: { $0 <= desired + 1e-6 }) {
             return downbeat
@@ -334,7 +315,6 @@ public enum AETransitionPlanner {
         return max(0, min(desired, profile.durationSeconds))
     }
 
-    /// Snaps to the first downbeat at or after `desired`, else the first beat, else the raw time.
     public static func snapIncoming(desired: Double, profile: AETrackTransitionProfile) -> Double {
         if let downbeat = profile.downbeats.first(where: { $0 >= desired - 1e-6 }) {
             return downbeat
@@ -345,7 +325,6 @@ public enum AETransitionPlanner {
         return max(0, min(desired, profile.durationSeconds))
     }
 
-    /// True when `time` is within `tolerance` of a real beat.
     public static func isOnBeat(_ time: Double, profile: AETrackTransitionProfile, tolerance: Double = 0.03) -> Bool {
         profile.beats.contains { abs($0 - time) <= tolerance }
             || profile.downbeats.contains { abs($0 - time) <= tolerance }

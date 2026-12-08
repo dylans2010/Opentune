@@ -3,8 +3,6 @@ import Foundation
 import AEFoundation
 import AEStudio
 
-// MARK: - Helpers
-
 private func monoStem(id: String, samples: [Double]) -> AEStudioStem {
     AEStudioStem(id: id, role: id, name: id, origin: .studioNative, channels: [samples])
 }
@@ -19,8 +17,6 @@ private func tempDirectory(_ name: String) throws -> URL {
 private func sine(frames: Int, frequency: Double = 440, amplitude: Double = 0.5, sampleRate: Double = 48_000) -> [Double] {
     (0..<frames).map { amplitude * sin(2 * .pi * frequency * Double($0) / sampleRate) }
 }
-
-// MARK: - Mixer
 
 final class MultiStemSyncMixerTests: XCTestCase {
     private let sampleRate = 48_000.0
@@ -167,8 +163,6 @@ final class MultiStemSyncMixerTests: XCTestCase {
     }
 }
 
-// MARK: - Presets
-
 final class MixPresetStoreTests: XCTestCase {
     private var directory: URL!
     private var store: AEMixPresetStore!
@@ -276,8 +270,6 @@ final class MixPresetStoreTests: XCTestCase {
         }
     }
 }
-
-// MARK: - Pitch and tempo
 
 final class PitchTempoControllerTests: XCTestCase {
     private let sampleRate = 48_000.0

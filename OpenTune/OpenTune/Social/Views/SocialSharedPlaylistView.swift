@@ -2,8 +2,6 @@ import OpenSocialKit
 import OpenTuneCore
 import SwiftUI
 
-// MARK: - Shared Playlists Directory & Launcher
-
 struct SocialSharedPlaylistsView: View {
     @PlayerHandle private var player
     @EnvironmentObject private var socialCenter: SocialCenter
@@ -206,8 +204,6 @@ struct SocialSharedPlaylistsView: View {
         }
     }
 }
-
-// MARK: - Live Shared Playlist Session View
 
 struct SocialSharedPlaylistSessionView: View {
     @PlayerHandle private var player
@@ -651,8 +647,6 @@ struct SocialSharedPlaylistSessionView: View {
         }
     }
 }
-
-// MARK: - Shared Catalog Track Picker
 
 struct SocialTrackSearchPickerSheet: View {
     @EnvironmentObject private var socialCenter: SocialCenter

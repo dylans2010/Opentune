@@ -5,9 +5,6 @@ import AEFoundation
 @preconcurrency import CoreMotion
 #endif
 
-// MARK: - Quaternion
-
-/// A portable rotation quaternion (no simd dependency so the type stays testable everywhere).
 public struct AESimdQuaternion: Sendable, Hashable, Codable {
     public var x: Double
     public var y: Double
@@ -23,7 +20,6 @@ public struct AESimdQuaternion: Sendable, Hashable, Codable {
         self.w = w
     }
 
-    /// Builds a Y-up rotation: yaw around +Y, pitch around +X, roll around +Z.
     public init(yawDegrees: Double, pitchDegrees: Double = 0, rollDegrees: Double = 0) {
         let yaw = yawDegrees * .pi / 360
         let pitch = pitchDegrees * .pi / 360
@@ -57,7 +53,6 @@ public struct AESimdQuaternion: Sendable, Hashable, Codable {
         )
     }
 
-    /// Rotates a direction by this quaternion (Y-up rotation matrix).
     public func rotate(x: Double, y: Double, z: Double) -> (x: Double, y: Double, z: Double) {
         let q = normalized
         let xx = q.x * q.x, yy = q.y * q.y, zz = q.z * q.z
@@ -73,7 +68,6 @@ public struct AESimdQuaternion: Sendable, Hashable, Codable {
         )
     }
 
-    /// Yaw around the listener's up (+Y) axis, in degrees.
     public var yawDegrees: Double {
         let q = normalized
         let forwardX = 2 * (q.x * q.z + q.w * q.y)
@@ -111,10 +105,7 @@ public struct AESimdQuaternion: Sendable, Hashable, Codable {
     }
 }
 
-// MARK: - Updates
-
 public struct AEHeadTrackingUpdate: Sendable, Hashable {
-    /// Rotation relative to the captured reference orientation, in the listener frame.
     public var quaternion: AESimdQuaternion
     public var timestamp: TimeInterval
     public var isTracked: Bool
@@ -143,12 +134,6 @@ public enum AEHeadTrackingAvailability: Sendable, Hashable {
     }
 }
 
-// MARK: - Provider
-
-/// Head-tracking provider backed by `CMHeadphoneMotionManager` where the OS exposes it.
-///
-/// The manager itself lives behind `CoreMotion`; the smoothing, reference capture, recentering and
-/// auto-recenter math is portable and unit tested.
 public final class HeadTrackingProvider: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: AsyncStream<AEHeadTrackingUpdate>.Continuation?
@@ -161,13 +146,9 @@ public final class HeadTrackingProvider: @unchecked Sendable {
     private var current = AESimdQuaternion.identity
     private var motionLink: AnyObject?
 
-    /// One-pole SLERP weight applied to each incoming sample. Lower is smoother.
     public var smoothingFactor: Double = 0.22
-    /// Slowly rotates the reference toward sustained turns so the user does not end up facing away.
     public var autoRecenterEnabled = true
-    /// Yaw magnitude that starts the auto-recenter timer.
     public var autoRecenterThresholdDegrees: Double = 55
-    /// How long the listener must hold that yaw before auto-recentering.
     public var autoRecenterDelay: TimeInterval = 3
 
     public init() {}
@@ -200,7 +181,6 @@ public final class HeadTrackingProvider: @unchecked Sendable {
         return current
     }
 
-    /// Emits orientation updates relative to the latest reference. Yields the current value first.
     public func updates() -> AsyncStream<AEHeadTrackingUpdate> {
         AsyncStream(bufferingPolicy: .bufferingNewest(4)) { continuation in
             lock.lock()
@@ -255,7 +235,6 @@ public final class HeadTrackingProvider: @unchecked Sendable {
         #endif
     }
 
-    /// Captures the current smoothed orientation as forward and resets the reported rotation.
     public func recenter() {
         lock.lock()
         reference = smoothed
@@ -267,9 +246,6 @@ public final class HeadTrackingProvider: @unchecked Sendable {
         continuation?.yield(AEHeadTrackingUpdate(quaternion: .identity, timestamp: 0, isTracked: running))
     }
 
-    /// Feeds one raw orientation into the smoothing / reference pipeline.
-    ///
-    /// Exposed for tests and for a host that already owns a motion source.
     public func ingest(_ quaternion: AESimdQuaternion, timestamp: TimeInterval) {
         lock.lock()
         let target = quaternion.normalized
@@ -289,7 +265,6 @@ public final class HeadTrackingProvider: @unchecked Sendable {
             if yaw > autoRecenterThresholdDegrees {
                 offAxisSeconds += delta
                 if offAxisSeconds >= autoRecenterDelay {
-                    // Drift the forward reference toward the current heading at a gentle rate.
                     reference = reference.slerp(to: smoothed, t: 0.02)
                     offAxisSeconds = max(0, autoRecenterDelay - 0.5)
                     relative = (reference.conjugated() * smoothed).normalized
@@ -308,8 +283,6 @@ public final class HeadTrackingProvider: @unchecked Sendable {
         continuation?.yield(AEHeadTrackingUpdate(quaternion: relative, timestamp: timestamp, isTracked: running))
     }
 }
-
-// MARK: - CoreMotion link
 
 #if canImport(CoreMotion)
 @available(iOS 14.0, macOS 14.0, *)

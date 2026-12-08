@@ -1,8 +1,3 @@
-// Shared HTTP helpers for the OpenTunes account API.
-//
-// Every handler returns JSON, never a stack trace. Error messages are safe to
-// display; internal errors are logged with the request id only.
-
 class ApiError extends Error {
   constructor(status, code, message) {
     super(message);
@@ -69,9 +64,6 @@ async function readJson(req) {
   }
 }
 
-// Per-instance sliding window. It complements, but never replaces, Firebase
-// App Check and the rules; a global limiter is tracked in Firestore for the
-// account creation path where duplicates matter most.
 const buckets = new Map();
 
 function rateLimit(key, limit, windowMs) {

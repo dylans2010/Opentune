@@ -1,10 +1,5 @@
 import Foundation
 
-/// Structural segmentation from a self-similarity matrix and checkerboard novelty kernel.
-///
-/// Labels are structural identities (A, B, C …), not semantic guesses. When a boundary's novelty
-/// does not clear the confidence gate the section is labelled `Segment N` instead of inventing a
-/// musical role.
 public struct AESSegmenter: Sendable {
     public var minimumSectionSeconds: Double
     public var checkerboardRadius: Int
@@ -26,8 +21,6 @@ public struct AESSegmenter: Sendable {
             return [AESection(index: 0, startSeconds: 0, endSeconds: duration, label: "Segment 1", confidence: 0, energy: energy.max() ?? 0)]
         }
 
-        // Light temporal smoothing reduces single-frame descriptor noise without blurring a
-        // section boundary by more than one analysis window.
         let smoothed: [[Double]] = features.indices.map { index in
             guard index > 0, index + 1 < features.count else { return features[index] }
             let previous = features[index - 1]
@@ -41,7 +34,6 @@ public struct AESSegmenter: Sendable {
             return vector.map { $0 / norm }
         }
 
-        // Self-similarity matrix (cosine), bounded for large tracks.
         let count = normalized.count
         var similarity = [[Double]](repeating: [Double](repeating: 0, count: count), count: count)
         for row in 0..<count {
@@ -55,7 +47,6 @@ public struct AESSegmenter: Sendable {
             }
         }
 
-        // Checkerboard novelty.
         let radius = min(checkerboardRadius, count / 4)
         guard radius >= 2 else { return fallback(duration: duration, energy: energy) }
         var novelty = [Double](repeating: 0, count: count)
@@ -73,9 +64,6 @@ public struct AESSegmenter: Sendable {
             novelty[center] = sum / Double(radius * radius)
         }
 
-        // Boundary contrast: cosine distance between the mean feature vector of the preceding
-        // window and the following window. Where the checkerboard kernel is broad, this term is
-        // sharp and localizes a change exactly. The two are combined after normalization.
         var contrast = [Double](repeating: 0, count: count)
         if count > radius * 2 {
             let dimension = normalized[0].count
@@ -109,8 +97,6 @@ public struct AESSegmenter: Sendable {
             combined[frame] = 0.4 * noveltyUnit[frame] + 0.6 * contrastUnit[frame]
         }
 
-        // Robust peak picking. The standard deviation is replaced by a MAD-based estimate so a
-        // single very strong boundary does not raise the threshold above every real one.
         let mean = combined.reduce(0, +) / Double(combined.count)
         let deviations = combined.map { abs($0 - mean) }.sorted()
         let medianDeviation = deviations.isEmpty ? 0 : deviations[deviations.count / 2]
@@ -124,7 +110,6 @@ public struct AESSegmenter: Sendable {
             candidates.append((frame, combined[frame]))
         }
 
-        // Accept boundaries strongest-first so a weak early peak cannot block a real boundary.
         let minimumGap = max(2, Int(minimumSectionSeconds * frameRate))
         var accepted: [Int] = []
         for candidate in candidates.sorted(by: { $0.value > $1.value }) {
@@ -137,19 +122,16 @@ public struct AESSegmenter: Sendable {
 
         var boundaries = [0] + accepted.sorted()
         if boundaries.last != count { boundaries.append(count) }
-        // Drop degenerate sections that survived the edge filter.
         boundaries = boundaries.enumerated().filter { index, value in
             index == 0 || index == boundaries.count - 1 || value - boundaries[index - 1] >= 1
         }.map(\.element)
         guard boundaries.count >= 2 else { return fallback(duration: duration, energy: energy) }
 
-        // Build raw sections and their average chroma for repetition labelling.
         var raw: [(start: Int, end: Int, chroma: [Double], energy: Double, novelty: Double)] = []
         for index in 0..<(boundaries.count - 1) {
             let start = boundaries[index]
             let end = min(count, boundaries[index + 1])
             guard end > start else { continue }
-            // Repetition identity is harmonic: use the chroma bins only, not MFCC/energy.
             let chromaCount = min(12, normalized[start].count)
             var chroma = [Double](repeating: 0, count: chromaCount)
             var energySum = 0.0
@@ -163,7 +145,6 @@ public struct AESSegmenter: Sendable {
             raw.append((start, end, chroma, energySum / length, noveltyValue))
         }
 
-        // Repetition labelling by chroma correlation.
         var labels: [Int] = []
         var clusterRepresentatives: [[Double]] = []
         for section in raw {

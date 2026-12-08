@@ -2,7 +2,6 @@ import Foundation
 import AEFoundation
 import CAERuntime
 
-/// Cumulative counters read from the real-time watchdog plus the most recent telemetry snapshots.
 public struct AETelemetryDrain: Codable, Sendable, Hashable {
     public var underrunCount: Int
     public var watchdogViolations: Int
@@ -28,11 +27,6 @@ public struct AETelemetryDrain: Codable, Sendable, Hashable {
     }
 }
 
-/// Drains the C runtime's atomic counters and keeps a bounded history of render telemetry.
-///
-/// The watchdog counters live in `CAERuntime` and are read with plain atomic loads, so draining
-/// never disturbs the audio thread. The bounded snapshot ring is guarded by a lock, but it is only
-/// ever touched by the control/diagnostic thread — never from a render callback.
 public final class AELockFreeTelemetryDrainer: @unchecked Sendable {
     private let lock = NSLock()
     private var snapshots: [AERealtimeTelemetry] = []
@@ -44,7 +38,6 @@ public final class AELockFreeTelemetryDrainer: @unchecked Sendable {
         baselineUnderruns = ae_rt_watchdog_underruns()
     }
 
-    /// Reads the runtime counters and optionally appends one telemetry snapshot.
     @discardableResult
     public func drain(snapshot: AERealtimeTelemetry? = nil) -> AETelemetryDrain {
         let underruns = ae_rt_watchdog_underruns()
@@ -84,7 +77,6 @@ public final class AELockFreeTelemetryDrainer: @unchecked Sendable {
         return snapshots
     }
 
-    /// Aggregates recorded render times into a histogram.
     public func histogram() -> AELatencyHistogram {
         var histogram = AELatencyHistogram()
         for snapshot in snapshotsSnapshot() where snapshot.renderTimeMicroseconds >= 0 {

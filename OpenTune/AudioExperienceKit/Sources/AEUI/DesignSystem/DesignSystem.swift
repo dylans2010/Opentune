@@ -3,9 +3,6 @@ import SwiftUI
 import Foundation
 import AEFoundation
 
-// MARK: - Colour math
-
-/// An sRGB colour with the components needed for WCAG contrast work.
 public struct AEColorComponents: Sendable, Hashable {
     public var red: Double
     public var green: Double
@@ -22,7 +19,6 @@ public struct AEColorComponents: Sendable, Hashable {
     public static let black = AEColorComponents(red: 0, green: 0, blue: 0)
     public static let white = AEColorComponents(red: 1, green: 1, blue: 1)
 
-    /// WCAG 2.x relative luminance (linearised sRGB).
     public var relativeLuminance: Double {
         func linear(_ channel: Double) -> Double {
             channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
@@ -52,7 +48,6 @@ public struct AEColorComponents: Sendable, Hashable {
     public var color: Color { Color(.sRGB, red: red, green: green, blue: blue, opacity: alpha) }
 }
 
-/// Picks a readable foreground for text drawn over artwork.
 public enum ArtworkContrastResolver {
     public static func contrastRatio(_ first: AEColorComponents, _ second: AEColorComponents) -> Double {
         let a = first.relativeLuminance
@@ -78,14 +73,9 @@ public enum ArtworkContrastResolver {
     }
 }
 
-// MARK: - Verified badge gate
-
-/// The single source of truth for whether the verified badge may appear.
 public enum AESupportedLabelGate {
     public static let text = "OpenTunes Optimized"
 
-    /// `.partiallySupported` is included only because the verification policy can disclose a
-    /// verified subset; every unverified state is excluded.
     public static func isVisible(_ state: AEOptimizationState, policyAllowsPartial: Bool = true) -> Bool {
         if case .optimized = state { return true }
         if case .partiallySupported = state { return policyAllowsPartial }
@@ -99,9 +89,6 @@ public enum AESupportedLabelGate {
     }
 }
 
-// MARK: - Feature copy
-
-/// Honest feature copy shared by the marketing surface and its tests.
 public struct AudioExperienceFeature: Identifiable, Sendable, Hashable {
     public var id: String { title }
     public var title: String
@@ -148,9 +135,6 @@ public struct AudioExperienceFeature: Identifiable, Sendable, Hashable {
     ]
 }
 
-// MARK: - Shared modifiers & controls
-
-/// Dims a section while Original Audio bypasses it and explains why.
 public struct AEOriginalAudioBypassNote: View {
     public init() {}
 
@@ -167,7 +151,6 @@ public extension View {
     }
 }
 
-/// A byte quota control with a gigabyte scale.
 public struct ByteQuotaSlider: View {
     var title: String
     @Binding var bytes: Int64

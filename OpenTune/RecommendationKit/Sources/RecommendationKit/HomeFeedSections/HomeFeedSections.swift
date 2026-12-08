@@ -1,15 +1,6 @@
 import Foundation
 
-// MARK: - Recipes
-//
-// A section is a *recipe*, not content: it names a family of real library,
-// listening-history or catalogue data. The app resolves recipes against the
-// user's own data and drops any section that cannot be filled, so nothing in
-// the feed is invented.
-
-/// One way of slicing the user's music for a Home section.
 public enum HomeFeedRecipe: Hashable, Sendable {
-    // Recency and library facts.
     case recentSongs
     case recentWindow(days: Int)
     case recentAlbums
@@ -27,7 +18,6 @@ public enum HomeFeedRecipe: Hashable, Sendable {
     case longUnplayed
     case downloads
 
-    // Likes and plays.
     case likedLibrary
     case pickedFromLikes
     case shuffleLikes
@@ -36,7 +26,6 @@ public enum HomeFeedRecipe: Hashable, Sendable {
     case topAlbums
     case onRepeatAlbums
 
-    // Rotation and momentum.
     case heavyRotation
     case onRepeat(days: Int)
     case keepComingBack
@@ -44,11 +33,7 @@ public enum HomeFeedRecipe: Hashable, Sendable {
     case forgottenFavorites
     case weekGainers
 
-    // Catalogue and discovery.
-    /// Catalogue releases of one shape (albums, singles or EPs) from shelves
-    /// whose title matches one of the keywords.
     case catalogueReleases(HomeFeedReleaseType, shelfKeywords: [String])
-    /// Albums, EPs and singles interleaved by their real release type.
     case popularReleases
     case trendingYouLike
     case mixes
@@ -58,7 +43,6 @@ public enum HomeFeedRecipe: Hashable, Sendable {
     case discoveryToday
     case popularInGenres
 
-    // Artists.
     case favouriteArtists
     case mostPlayedArtists
     case likedArtistCatalogue
@@ -71,11 +55,9 @@ public enum HomeFeedRecipe: Hashable, Sendable {
     case stationsForYou
     case trendingNow
 
-    // Playlists the user owns.
     case playlists
     case playlistSongs(name: String)
 
-    // Descriptive slices.
     case songLength(minSeconds: Int?, maxSeconds: Int?)
     case decade(Int)
     case throwbacks
@@ -84,15 +66,11 @@ public enum HomeFeedRecipe: Hashable, Sendable {
     case weekdayListening
     case summerListening
     case winterListening
-    /// Whole-word attribute tokens taken from the track title itself (live,
-    /// acoustic, remix, feat …). Matching is on words, so "live" never matches
-    /// "alive" and "remix" never matches "premixed".
     case titleKeyword([String])
     case yearlyRecap(offset: Int)
     case discovered(withinDays: Int)
     case albumOpeners
 
-    // Artist-scoped and genre-scoped expansion.
     case artistSongs(name: String, kind: HomeFeedArtistRecipe)
     case genre(String)
 }
@@ -101,8 +79,6 @@ public enum HomeFeedTimeOfDay: String, Hashable, Sendable, CaseIterable {
     case morning, afternoon, evening, lateNight
 }
 
-/// Physical release shape, read from the catalogue row's own type token
-/// ("Album • …", "Single • …", "EP • …").
 public enum HomeFeedReleaseType: String, Hashable, Sendable, CaseIterable {
     case album, single, ep, any
 }
@@ -111,20 +87,13 @@ public enum HomeFeedArtistRecipe: String, Hashable, Sendable, CaseIterable {
     case moreLike, fansOf, becauseYouLiked, essentials, deepCuts, newFrom, similarTo
 }
 
-// MARK: - Section descriptor
-
 public struct HomeFeedSectionDescriptor: Identifiable, Hashable, Sendable {
-    /// Stable identity, so the feed can diff and keep scroll position.
     public let id: String
     public let title: String
-    /// Short line under the title. Empty when the title says it all.
     public let strapline: String
     public let recipe: HomeFeedRecipe
-    /// Never show the section with fewer real items than this.
     public let minimumItems: Int
-    /// Most items the section will ever show.
     public let maximumItems: Int
-    /// Lower runs earlier. Facts about the user come first, exploration last.
     public let priority: Int
 
     public init(
@@ -146,11 +115,6 @@ public struct HomeFeedSectionDescriptor: Identifiable, Hashable, Sendable {
     }
 }
 
-// MARK: - Context
-
-/// What the user's data can support right now. The catalog uses it only to
-/// decide which templated sections (`More like {artist}`, `For fans of
-/// {artist}`, genres, playlists) exist for this listener.
 public struct HomeFeedContext: Hashable, Sendable {
     public var recentSongCount: Int
     public var recentAlbumCount: Int
@@ -194,17 +158,7 @@ public struct HomeFeedContext: Hashable, Sendable {
     }
 }
 
-// MARK: - Catalog
-
-/// Every section Home can feature, for this listener.
-///
-/// The untemplated catalog is 100 sections; artist, genre and playlist
-/// expansion add one group per subject, so a listener with any history gets
-/// well over a hundred available sections. The app resolves them against real
-/// data and keeps whatever it can fill.
 public enum HomeFeedSectionCatalog {
-    /// Number of sections before per-artist, per-genre and per-playlist
-    /// expansion. Kept above 100 on purpose.
     public static let baseSectionCount = allTitles.count
 
     public static let allTitles: [String] = base().map(\.title)
@@ -212,10 +166,6 @@ public enum HomeFeedSectionCatalog {
     public static func catalog(for context: HomeFeedContext) -> [HomeFeedSectionDescriptor] {
         var sections = base()
 
-        // Artist-scoped sections. Saved artists lead, then artists the
-        // listener actually plays, then anyone in the library, so the group
-        // exists even for a small library — and every section is still
-        // resolved against real songs.
         var artistNames: [String] = []
         for name in context.favouriteArtistNames + context.topArtistNames + context.libraryArtistNames {
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -240,7 +190,6 @@ public enum HomeFeedSectionCatalog {
             }
         }
 
-        // Genre sections, from genres already present on the listener's songs.
         for (index, genre) in context.topGenres.prefix(6).enumerated() {
             sections.append(
                 HomeFeedSectionDescriptor(
@@ -255,7 +204,6 @@ public enum HomeFeedSectionCatalog {
             )
         }
 
-        // The listener's own playlists, each as its own shelf.
         for (index, name) in context.playlistNames.prefix(12).enumerated() {
             sections.append(
                 HomeFeedSectionDescriptor(
@@ -273,8 +221,6 @@ public enum HomeFeedSectionCatalog {
         return sections
     }
 
-    /// Highest priority value the fixed (non-templated) catalog uses, so
-    /// per-playlist shelves sit after the curated ones.
     private static let forYouPlaylistPriority = 700
 
     private static func title(for kind: HomeFeedArtistRecipe, artist: String) -> String {
@@ -330,11 +276,9 @@ public enum HomeFeedSectionCatalog {
         return out.isEmpty ? "unknown" : out
     }
 
-    /// The fixed catalog: one entry per distinct recipe slice.
     private static func base() -> [HomeFeedSectionDescriptor] {
         let currentYear = Calendar(identifier: .gregorian).component(.year, from: Date())
         return [
-            // Recency — what actually happened, most recent first.
             HomeFeedSectionDescriptor(id: "recents", title: "Recents", strapline: "Picked up where you left off", recipe: .recentSongs, minimumItems: 2, priority: 100),
             HomeFeedSectionDescriptor(id: "recent-listening", title: "Recent Listening", strapline: "What you've had on lately", recipe: .recentWindow(days: 14), minimumItems: 4, priority: 101),
             HomeFeedSectionDescriptor(id: "recent-days", title: "The Last Few Days", recipe: .recentWindow(days: 3), minimumItems: 4, priority: 102),
@@ -353,7 +297,6 @@ public enum HomeFeedSectionCatalog {
             HomeFeedSectionDescriptor(id: "discovered-year", title: "Discovered This Year", recipe: .discovered(withinDays: 365), minimumItems: 4, priority: 114),
             HomeFeedSectionDescriptor(id: "discovered-week", title: "Discovered This Week", recipe: .discovered(withinDays: 7), minimumItems: 3, priority: 115),
 
-            // Likes.
             HomeFeedSectionDescriptor(id: "liked-library", title: "All Your Likes", recipe: .likedLibrary, minimumItems: 4, priority: 130),
             HomeFeedSectionDescriptor(id: "picked-from-likes", title: "Picked From Your Likes", recipe: .pickedFromLikes, minimumItems: 4, priority: 131),
             HomeFeedSectionDescriptor(id: "shuffle-likes", title: "Shuffle Your Likes", recipe: .shuffleLikes, minimumItems: 4, priority: 132),
@@ -369,7 +312,6 @@ public enum HomeFeedSectionCatalog {
             HomeFeedSectionDescriptor(id: "liked-albums", title: "Albums Featuring Songs You Like", recipe: .likedAlbums, minimumItems: 2, priority: 141),
             HomeFeedSectionDescriptor(id: "album-openers", title: "Album Openers", recipe: .albumOpeners, minimumItems: 4, priority: 142),
 
-            // Rotation.
             HomeFeedSectionDescriptor(id: "heavy-rotation", title: "Your Heavy Rotation", recipe: .heavyRotation, minimumItems: 4, priority: 160),
             HomeFeedSectionDescriptor(id: "on-repeat-week", title: "On Repeat This Week", recipe: .onRepeat(days: 7), minimumItems: 4, priority: 161),
             HomeFeedSectionDescriptor(id: "on-repeat-fortnight", title: "On Repeat These Two Weeks", recipe: .onRepeat(days: 14), minimumItems: 4, priority: 162),
@@ -382,7 +324,6 @@ public enum HomeFeedSectionCatalog {
             HomeFeedSectionDescriptor(id: "gainers", title: "Biggest Gainers This Week", recipe: .weekGainers, minimumItems: 3, priority: 168),
             HomeFeedSectionDescriptor(id: "abandoned", title: "Songs You Didn't Finish", recipe: .abandonedSongs, minimumItems: 4, priority: 169),
 
-            // Catalogue and discovery.
             HomeFeedSectionDescriptor(id: "new-releases-for-you", title: "New Releases For You", strapline: "Albums, EPs and singles", recipe: .catalogueReleases(.any, shelfKeywords: ["new", "release", "fresh", "debut"]), minimumItems: 3, priority: 200),
             HomeFeedSectionDescriptor(id: "top-picks-new-music", title: "Top Picks in New Music", recipe: .catalogueReleases(.any, shelfKeywords: ["top picks", "new music", "new release"]), minimumItems: 3, priority: 201),
             HomeFeedSectionDescriptor(id: "popular-albums-singles", title: "Popular Albums & Singles", recipe: .popularReleases, minimumItems: 3, priority: 202),
@@ -397,7 +338,6 @@ public enum HomeFeedSectionCatalog {
             HomeFeedSectionDescriptor(id: "stations-for-you", title: "Stations For You", recipe: .stationsForYou, minimumItems: 2, priority: 211),
             HomeFeedSectionDescriptor(id: "playlist-suggestions", title: "Playlists You Might Like", recipe: .playlistSuggestions, minimumItems: 2, priority: 212),
 
-            // Artists and albums as entities.
             HomeFeedSectionDescriptor(id: "favourite-artists", title: "Your Favorite Artists", recipe: .favouriteArtists, minimumItems: 2, priority: 230),
             HomeFeedSectionDescriptor(id: "most-played-artists", title: "Most Played Artists", recipe: .mostPlayedArtists, minimumItems: 2, priority: 231),
             HomeFeedSectionDescriptor(id: "saved-artist-songs", title: "Songs From Artists You Follow", recipe: .savedArtistSongs, minimumItems: 4, priority: 232),
@@ -406,10 +346,8 @@ public enum HomeFeedSectionCatalog {
             HomeFeedSectionDescriptor(id: "artists-like-recent", title: "Artists Like The Ones You Play", recipe: .artistsLikeRecent, minimumItems: 3, priority: 235),
             HomeFeedSectionDescriptor(id: "album-from-liked-artist", title: "New Albums From Artists You Like", recipe: .albumFromLikedArtist, minimumItems: 2, priority: 236),
 
-            // Owned playlists.
             HomeFeedSectionDescriptor(id: "your-playlists", title: "Your Playlists", strapline: "Everything you've made", recipe: .playlists, minimumItems: 1, maximumItems: 12, priority: 250),
 
-            // Length.
             HomeFeedSectionDescriptor(id: "short-songs", title: "Short Songs, Quick Listen", recipe: .songLength(minSeconds: nil, maxSeconds: 150), minimumItems: 4, priority: 280),
             HomeFeedSectionDescriptor(id: "under-two", title: "Under Two Minutes", recipe: .songLength(minSeconds: nil, maxSeconds: 120), minimumItems: 3, priority: 281),
             HomeFeedSectionDescriptor(id: "three-minutes", title: "Around Three Minutes", recipe: .songLength(minSeconds: 150, maxSeconds: 210), minimumItems: 4, priority: 282),
@@ -418,7 +356,6 @@ public enum HomeFeedSectionCatalog {
             HomeFeedSectionDescriptor(id: "epic-length", title: "Epic Length", recipe: .songLength(minSeconds: 420, maxSeconds: nil), minimumItems: 3, priority: 285),
             HomeFeedSectionDescriptor(id: "five-minute", title: "Five Minute Favorites", recipe: .songLength(minSeconds: 240, maxSeconds: 300), minimumItems: 4, priority: 119),
 
-            // Decades.
             HomeFeedSectionDescriptor(id: "decade-2020", title: "2020s Favorites", recipe: .decade(2020), minimumItems: 4, priority: 300),
             HomeFeedSectionDescriptor(id: "decade-2010", title: "2010s Throwbacks", recipe: .decade(2010), minimumItems: 4, priority: 301),
             HomeFeedSectionDescriptor(id: "decade-2000", title: "2000s Favorites", recipe: .decade(2000), minimumItems: 4, priority: 302),
@@ -428,7 +365,6 @@ public enum HomeFeedSectionCatalog {
             HomeFeedSectionDescriptor(id: "decade-1960", title: "60s Classics", recipe: .decade(1960), minimumItems: 3, priority: 120),
             HomeFeedSectionDescriptor(id: "throwbacks", title: "Throwbacks You Love", recipe: .throwbacks, minimumItems: 4, priority: 306),
 
-            // When you listen.
             HomeFeedSectionDescriptor(id: "morning", title: "Morning Listening", recipe: .timeOfDay(.morning), minimumItems: 4, priority: 330),
             HomeFeedSectionDescriptor(id: "afternoon", title: "Afternoon Listening", recipe: .timeOfDay(.afternoon), minimumItems: 4, priority: 331),
             HomeFeedSectionDescriptor(id: "evening", title: "Evening Listening", recipe: .timeOfDay(.evening), minimumItems: 4, priority: 332),
@@ -438,13 +374,11 @@ public enum HomeFeedSectionCatalog {
             HomeFeedSectionDescriptor(id: "summer", title: "Sounds Of Summer", recipe: .summerListening, minimumItems: 4, priority: 336),
             HomeFeedSectionDescriptor(id: "winter", title: "Winter Warmers", recipe: .winterListening, minimumItems: 4, priority: 337),
 
-            // Mood-shaped slices of real songs.
             HomeFeedSectionDescriptor(id: "liked-never-played", title: "Liked, Never Played", strapline: "Saved but not heard yet", recipe: .likedNeverPlayed, minimumItems: 3, priority: 360),
             HomeFeedSectionDescriptor(id: "played-back-to-back", title: "Songs You Replayed Straight Away", recipe: .playedBackToBack, minimumItems: 3, priority: 361),
             HomeFeedSectionDescriptor(id: "completed-albums", title: "Albums You Played Through", recipe: .completedAlbums, minimumItems: 2, priority: 362),
             HomeFeedSectionDescriptor(id: "album-played-once", title: "Albums You Started Once", recipe: .albumPlayedOnce, minimumItems: 2, priority: 363),
 
-            // Musical attributes named in the tracks themselves.
             HomeFeedSectionDescriptor(id: "acoustic", title: "Acoustic & Stripped Back", recipe: .titleKeyword(["acoustic", "unplugged"]), minimumItems: 3, priority: 390),
             HomeFeedSectionDescriptor(id: "live", title: "Live Versions", recipe: .titleKeyword(["live"]), minimumItems: 3, priority: 391),
             HomeFeedSectionDescriptor(id: "instrumental", title: "Instrumental Focus", recipe: .titleKeyword(["instrumental"]), minimumItems: 3, priority: 392),
@@ -454,7 +388,6 @@ public enum HomeFeedSectionCatalog {
             HomeFeedSectionDescriptor(id: "remastered", title: "Remastered Classics", recipe: .titleKeyword(["remaster", "remastered"]), minimumItems: 3, priority: 396),
             HomeFeedSectionDescriptor(id: "intros", title: "Intros & Interludes", recipe: .titleKeyword(["intro", "interlude", "outro"]), minimumItems: 3, priority: 397),
 
-            // Recaps.
             HomeFeedSectionDescriptor(id: "recap-year", title: "Your \(currentYear) In Songs", recipe: .yearlyRecap(offset: 0), minimumItems: 4, priority: 420),
             HomeFeedSectionDescriptor(id: "recap-last-year", title: "Your \(currentYear - 1) In Songs", recipe: .yearlyRecap(offset: 1), minimumItems: 4, priority: 421),
             HomeFeedSectionDescriptor(id: "recap-two-years", title: "Your \(currentYear - 2) In Songs", recipe: .yearlyRecap(offset: 2), minimumItems: 4, priority: 422)
@@ -462,13 +395,7 @@ public enum HomeFeedSectionCatalog {
     }
 }
 
-// MARK: - Planner
-
-/// Turns the catalog into the ordered list Home actually renders.
 public enum HomeFeedPlanner {
-    /// Keeps the highest-priority sections, drops duplicate ids and duplicate
-    /// titles (two artists with the same display name must not produce two
-    /// shelves that read the same), and stops at `limit`.
     public static func plan(
         _ sections: [HomeFeedSectionDescriptor],
         limit: Int = 40

@@ -1,10 +1,6 @@
 import SwiftUI
 import AudioExperienceKit
 
-/// Guided front/back and elevation clarity comparison.
-///
-/// The wizard records the listener's actual responses. It does not invent a preference score and
-/// does not claim measured correction without a matching validated profile.
 public struct HeadphoneCalibrationWizardView: View {
     public struct Profile: Identifiable, Sendable, Hashable {
         public var id: String

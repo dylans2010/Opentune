@@ -2,32 +2,13 @@ import Foundation
 import Testing
 @testable import OpenTuneCore
 
-// Multilingual DJ commentary tests (2026-12-03).
-//
-// Coverage: every catalog language has a complete template table, every
-// context produces a non-nil script in every language, no English
-// template string leaks into a non-English script, previews are
-// localized per language, and unknown languages still get nothing.
-//
-// Two deliberate omissions, not bugs: the pick's reason text and
-// `DJEngine.elapsedText` are generated in English by `DJEngine`, so
-// non-English scripts omit them rather than speaking English through a
-// non-English voice. Song titles, artist names, album names and genre
-// names are data, not template text, and pass through unchanged — the
-// leak checks below target English template wording, never proper nouns.
-// A profile with an unsupported language cannot be constructed at all:
-// `DJVoiceProfile` derives its language from its voice, so the
-// unknown-language case is covered at `supportsCommentaryLanguage` and
-// `templates(for:)` level.
-
 private typealias DJVoiceContext = DJVoiceScriptGenerator.Context
 
-private let djVoiceMultiMidday = Date(timeIntervalSince1970: 1_780_318_800) // 2026-06-01 13:00 UTC
-private let djVoiceMultiMorning = Date(timeIntervalSince1970: 1_780_300_800) // 2026-06-01 08:00 UTC
-private let djVoiceMultiEvening = Date(timeIntervalSince1970: 1_780_347_600) // 2026-06-01 21:00 UTC
-private let djVoiceMultiLateNight = Date(timeIntervalSince1970: 1_780_362_000) // 2026-06-02 01:00 UTC
+private let djVoiceMultiMidday = Date(timeIntervalSince1970: 1_780_318_800)
+private let djVoiceMultiMorning = Date(timeIntervalSince1970: 1_780_300_800)
+private let djVoiceMultiEvening = Date(timeIntervalSince1970: 1_780_347_600)
+private let djVoiceMultiLateNight = Date(timeIntervalSince1970: 1_780_362_000)
 
-/// One catalog voice per language, in catalog order.
 private let djVoiceMultiVoiceIds: [(language: String, voiceId: String)] = [
     ("en-US", "af_heart"), ("en-GB", "bf_alice"), ("es-ES", "ef_dora"),
     ("fr-FR", "ff_siwis"), ("hi-IN", "hf_alpha"), ("it-IT", "if_sara"),
@@ -36,9 +17,6 @@ private let djVoiceMultiVoiceIds: [(language: String, voiceId: String)] = [
 
 private let djVoiceMultiNonEnglishLanguages = ["es-ES", "fr-FR", "hi-IN", "it-IT", "ja-JP", "zh-CN", "pt-BR"]
 
-/// English template wording. A non-English script must contain none of
-/// these (lowercased comparison). Song/artist/album data is excluded on
-/// purpose: proper nouns are not template text.
 private let djVoiceMultiEnglishFragments = [
     "good morning", "good afternoon", "good evening",
     "up next", "coming up", "thanks for listening", "that wraps up",

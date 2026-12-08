@@ -36,8 +36,6 @@ struct MacSocialBlendView: View {
         .sheet(isPresented: $showCreateSheet) { createBlendSheet }
     }
 
-    // MARK: - Sidebar
-
     private var blendSidebar: some View {
         VStack(spacing: 0) {
             HStack {
@@ -118,15 +116,12 @@ struct MacSocialBlendView: View {
         }
     }
 
-    // MARK: - Detail
-
     @ViewBuilder
     private var blendDetailView: some View {
         if let blend = selectedBlend {
             let breakdown = blendService.latestBreakdowns[blend.id]
             ScrollView {
                 VStack(alignment: .leading, spacing: MacSpacing.lg) {
-                    // Header
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(blend.title)
@@ -165,10 +160,8 @@ struct MacSocialBlendView: View {
                         }
                     }
 
-                    // Compatibility Breakdown Card
                     compatibilityCard(blend: blend, breakdown: breakdown)
 
-                    // Tuning Sliders + Refresh
                     VStack(alignment: .leading, spacing: MacSpacing.sm) {
                         HStack {
                             Text("Blend Tuning")
@@ -219,7 +212,6 @@ struct MacSocialBlendView: View {
                     .padding(MacSpacing.md)
                     .macGlassCard(cornerRadius: MacRadius.md)
 
-                    // Tracks with Explanations
                     VStack(alignment: .leading, spacing: MacSpacing.sm) {
                         Text("Blended Tracks (\(blend.tracks.count))")
                             .font(MacType.sectionHeading)
@@ -345,8 +337,6 @@ struct MacSocialBlendView: View {
         .background(MacTheme.elevatedSurface.opacity(0.7), in: RoundedRectangle(cornerRadius: MacRadius.sm))
     }
 
-    // MARK: - Create Sheet
-
     private var createBlendSheet: some View {
         VStack(alignment: .leading, spacing: MacSpacing.md) {
             Text("Create a Blend")
@@ -413,8 +403,6 @@ struct MacSocialBlendView: View {
         .padding(MacSpacing.lg)
         .frame(width: 420)
     }
-
-    // MARK: - Actions
 
     private func handlePendingDeepLinkIfNeeded() {
         if case .blend(let blendId) = socialCenter.pendingDeepLink {

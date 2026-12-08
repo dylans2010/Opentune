@@ -1,14 +1,7 @@
 import Foundation
 import AEFoundation
 
-/// Reads and writes uncompressed AIFF / AIFF-C LPCM files.
-///
-/// Supported: `NONE` (big-endian) and `sowt` (little-endian) signed integer PCM at 16/24/32-bit.
-/// Compressed AIFF-C (IMA4, ALAC, etc.) and float AIFF are rejected with a truthful reason.
 public enum AIFFCodec {
-
-    // MARK: Decode
-
     public static func decode(_ data: Data, name: String = "audio.aiff") throws(AEError) -> AEDecodedAudio {
         guard data.count >= 12 else { throw .malformed("AIFF file is shorter than a FORM header.") }
         var reader = try AEBigEndianReader(data: data)
@@ -48,10 +41,9 @@ public enum AIFFCodec {
                 sampleRate = try readExtended80(data: data, offset: comm.offset)
                 if formType == "AIFC" {
                     guard chunkSize >= 22 else { throw .malformed("AIFC COMM chunk is truncated.") }
-                    _ = try comm.u16() // compression version
+                    _ = try comm.u16()
                     compression = try comm.fourCC()
                     if chunkSize > 22 {
-                        // Pascal string compression name; ignored but bounds-checked.
                         let nameBytes = try comm.bytes(chunkSize - 22)
                         _ = nameBytes
                     }
@@ -61,7 +53,7 @@ public enum AIFFCodec {
                 guard chunkSize >= 8 else { throw .malformed("AIFF SSND chunk is truncated.") }
                 var ssnd = AEBigEndianReader(data: data, offset: payloadStart)
                 let offset = Int(try ssnd.u32())
-                _ = try ssnd.u32() // block size
+                _ = try ssnd.u32()
                 let audioStart = payloadStart + 8 + offset
                 guard audioStart <= payloadStart + chunkSize else {
                     throw .malformed("AIFF SSND offset points outside the chunk.")
@@ -140,8 +132,6 @@ public enum AIFFCodec {
         return AEDecodedAudio(pcm: pcm, provenance: provenance, kind: .aiff, metadata: metadata)
     }
 
-    // MARK: Encode
-
     public static func encode(_ audio: AEDecodedAudio, bitDepth: Int? = nil) throws(AEError) -> Data {
         let pcm = try convert(audio.pcm, bitDepth: bitDepth)
         let format = pcm.format
@@ -185,8 +175,6 @@ public enum AIFFCodec {
         file.bytes([UInt8](body.data))
         return file.data
     }
-
-    // MARK: Helpers
 
     private static func convert(_ pcm: AEIntegerPCM, bitDepth: Int?) throws(AEError) -> AEIntegerPCM {
         guard let bitDepth, bitDepth != pcm.format.sampleFormat.bitDepth else { return pcm }
@@ -264,7 +252,6 @@ public enum AIFFCodec {
         if payload.count % 2 == 1 { writer.u8(0) }
     }
 
-    /// Reads an 80-bit IEEE 754 extended precision value (AIFF sample rate).
     private static func readExtended80(data: Data, offset: Int) throws(AEError) -> Double {
         guard offset >= 0, offset + 10 <= data.count else {
             throw .malformed("AIFF sample rate field is truncated.")
@@ -283,7 +270,6 @@ public enum AIFFCodec {
         return sign ? -value : value
     }
 
-    /// Encodes a positive finite value as 80-bit IEEE 754 extended precision.
     static func extended80(_ value: Double) -> [UInt8] {
         guard value > 0, value.isFinite else { return [UInt8](repeating: 0, count: 10) }
         let exponent = Int(floor(log2(value)))

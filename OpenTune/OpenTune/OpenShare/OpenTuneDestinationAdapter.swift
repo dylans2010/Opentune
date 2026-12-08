@@ -291,9 +291,6 @@ extension OpenTuneDestinationAdapter: OpenSharePlaylistLibrary {
         return OpenShareArtwork(url: parsed)
     }
 
-    /// Every artist credited on a song: the names in the artist credit plus
-    /// any featured guests named in the title. Deduplicated case-insensitively
-    /// so "A feat. B" and "A, B" both export as A and B.
     private static func creditedArtists(_ song: Song) -> [String] {
         var names: [String] = []
         var seen = Set<String>()

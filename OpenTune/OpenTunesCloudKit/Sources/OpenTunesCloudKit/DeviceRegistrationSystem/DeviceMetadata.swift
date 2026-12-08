@@ -1,6 +1,5 @@
 import Foundation
 
-/// Platform-independent description of the physical installation.
 public struct DeviceMetadata: Codable, Hashable, Sendable {
     public enum Platform: String, Codable, Sendable, CaseIterable {
         case iOS
@@ -37,8 +36,6 @@ public protocol DeviceMetadataProviding: Sendable {
     func currentMetadata() async -> DeviceMetadata
 }
 
-/// Real metadata from the running process and bundle. No device fingerprinting:
-/// this is descriptive registration information, not an identity source.
 public struct DefaultDeviceMetadataProvider: DeviceMetadataProviding {
     private let bundle: Bundle
 
@@ -82,7 +79,6 @@ public struct DefaultDeviceMetadataProvider: DeviceMetadataProviding {
 private extension ProcessInfo {
     var machineModel: String? {
         #if os(iOS)
-        // `utsname` is a stable, descriptive model family, not a hardware identifier.
         var systemInfo = utsname()
         uname(&systemInfo)
         let mirror = Mirror(reflecting: systemInfo.machine)

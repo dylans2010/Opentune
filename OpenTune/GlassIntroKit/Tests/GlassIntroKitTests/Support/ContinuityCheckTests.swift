@@ -1,20 +1,11 @@
-//===--- ContinuityCheckTests.swift - GlassIntroKit -------------------------===//
-//
-// This source file is part of the GlassIntroKit open source project
-//
 // Copyright (c) 2026 Jiaxu Li
 // Licensed under the Apache License, Version 2.0
-//
 // See LICENSE for license information
-//
-//===----------------------------------------------------------------------===//
 
 import SwiftUI
 import Testing
 @testable import GlassIntroKit
 
-/// The jump finder itself: it must catch a jump, also during other motion,
-/// and must not mistake fast, smooth motion for one.
 @Suite struct ContinuityCheckTests {
     private let canvas = IntroCanvas(size: CGSize(width: 1200, height: 800), bodyDiameterRatio: 0.76)
 

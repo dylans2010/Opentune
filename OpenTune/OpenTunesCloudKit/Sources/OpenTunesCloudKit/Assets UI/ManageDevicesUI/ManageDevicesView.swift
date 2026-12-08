@@ -1,7 +1,6 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
-/// Native Manage Devices destination shared by iOS and macOS.
 public struct ManageDevicesView: View {
     @State private var model: ManageDevicesModel
     @State private var renameTarget: RegisteredDevice?
@@ -172,7 +171,6 @@ public struct ManageDevicesView: View {
     }
 }
 
-/// Details and destructive actions for one registered device.
 public struct DeviceDetailsView: View {
     public let device: RegisteredDevice
     @State private var model: ManageDevicesModel

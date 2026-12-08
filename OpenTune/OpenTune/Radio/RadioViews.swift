@@ -2,8 +2,6 @@ import OpenTuneCore
 import SwiftUI
 import UIKit
 
-// MARK: - Browse
-
 struct RadioBrowseView: View {
     @PlayerHandle private var player
     @Environment(\.openRoute) private var openRoute
@@ -72,8 +70,6 @@ struct RadioBrowseView: View {
         .task { await load() }
         .refreshable { await load(force: true) }
     }
-
-    // MARK: Sticky Filter Bar
 
     private var filterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -202,8 +198,6 @@ struct RadioBrowseView: View {
             interactive: true
         )
     }
-
-    // MARK: Sections
 
     @ViewBuilder
     private var browseSections: some View {
@@ -359,8 +353,6 @@ struct RadioBrowseView: View {
         return parts.isEmpty ? "Live radio" : parts.joined(separator: " · ")
     }
 
-    // MARK: Actions
-
     private func open(_ station: RadioStation) {
         Haptics.selection()
         player.prepareForRadio()
@@ -427,8 +419,6 @@ struct RadioBrowseView: View {
         }
     }
 }
-
-// MARK: - Mini Player
 
 struct RadioMiniPlayer: View {
     @ObservedObject private var radio = RadioPlaybackManager.shared
@@ -552,8 +542,6 @@ struct RadioMiniPlayer: View {
     }
 }
 
-// MARK: - Now Playing
-
 struct RadioNowPlayingView: View {
     @PlayerHandle private var player
     @ObservedObject private var radio = RadioPlaybackManager.shared
@@ -562,8 +550,6 @@ struct RadioNowPlayingView: View {
     @State private var similar: [RadioStation] = []
 
 
-    /// Follows the live station so switching through "More like this" keeps
-    /// one screen instead of stacking identical players.
     private var current: RadioStation { radio.station ?? station }
 
     private var isCurrent: Bool { radio.station?.id == current.id }

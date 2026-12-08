@@ -2,15 +2,10 @@ import Foundation
 import AEFoundation
 import AEOptimization
 
-// MARK: - Sources
-
-/// One deck's audio and level information.
 public struct AEDeckSource: Sendable, Equatable {
     public var id: String
-    /// Non-interleaved planes. All planes share one length.
     public var channels: [[Double]]
     public var gainDB: Double
-    /// Measured integrated loudness when available; used for gain matching.
     public var loudnessLUFS: Double?
 
     public init(id: String, channels: [[Double]], gainDB: Double = 0, loudnessLUFS: Double? = nil) {
@@ -25,7 +20,6 @@ public struct AEDeckSource: Sendable, Equatable {
     public var linearGain: Double { pow(10, gainDB / 20) }
 }
 
-/// Announcement / DJ voice bus (Bus C).
 public struct AEVoiceBusSource: Sendable, Equatable {
     public var channels: [[Double]]
     public var gainDB: Double
@@ -38,8 +32,6 @@ public struct AEVoiceBusSource: Sendable, Equatable {
     public var frameCount: Int { channels.first?.count ?? 0 }
     public var channelCount: Int { channels.count }
 }
-
-// MARK: - Settings
 
 public struct AEDualDeckSettings: Sendable, Equatable {
     public var sampleRate: Double
@@ -81,9 +73,6 @@ public struct AEDualDeckSettings: Sendable, Equatable {
     public var ceilingLinear: Double { pow(10, ceilingDBTP / 20) }
 }
 
-// MARK: - Result
-
-/// A deterministic offline render of the 3-bus mixer.
 public struct AEDualDeckRender: Sendable {
     public var channels: [[Double]]
     public var deckAGainCurve: [Double]
@@ -114,22 +103,9 @@ public struct AEDualDeckRender: Sendable {
     public var staysUnderCeiling: Bool { peak <= ceiling + 1e-9 }
 }
 
-// MARK: - Scheduler
-
-/// Deck A + Deck B + Bus C sample-accurate mixer.
-///
-/// This type performs the actual mixing math and is shared by the live host and the offline tests.
-/// The live host feeds it preallocated scratch buffers; the offline API allocates only the result.
 public struct DualDeckScheduler: Sendable {
     public init() {}
 
-    /// Renders both decks across a crossfade. The result has `frames` samples.
-    ///
-    /// - Deck A fades out with `cos`, Deck B fades in with `sin` (constant power).
-    /// - When `isBassSwapEnabled`, energy below `bassSwapFrequency` stays on Deck A until the
-    ///   midpoint of the fade, then swaps to Deck B over a short smoothstep window.
-    /// - Bus C ducks the mixed program with a frequency-shaped (mid-band + broadband) gain.
-    /// - The final bus is limited to `ceilingDBTP`.
     public func render(
         deckA: AEDeckSource?,
         deckB: AEDeckSource?,
@@ -149,7 +125,6 @@ public struct DualDeckScheduler: Sendable {
         var gainB = [Double](repeating: 0, count: total)
         var duckCurve = [Double](repeating: 1, count: total)
 
-        // Band split and ducking state, one per channel.
         var lowA = [AEBiquadState](repeating: .init(), count: channelCount)
         var lowB = [AEBiquadState](repeating: .init(), count: channelCount)
         var duckLowPass = [AEBiquadState](repeating: .init(), count: channelCount)
@@ -166,7 +141,6 @@ public struct DualDeckScheduler: Sendable {
         let voiceGain = pow(10, settings.voiceGainDB / 20)
 
         for frame in 0..<total {
-            // Crossfade progress relative to the fade window.
             let relative = frame - fadeStart
             let progress: Double
             if relative < 0 {
@@ -181,7 +155,6 @@ public struct DualDeckScheduler: Sendable {
             gainA[frame] = weightA
             gainB[frame] = weightB
 
-            // Bass swap weight (0 = deck A low band, 1 = deck B low band).
             let bassWeight: Double
             if settings.isBassSwapEnabled {
                 bassWeight = smoothstep(progress, 0.42, 0.58)
@@ -189,7 +162,6 @@ public struct DualDeckScheduler: Sendable {
                 bassWeight = progress
             }
 
-            // Bus C envelope, sample accurate.
             if let voice, frame < voice.frameCount {
                 var voiceSample = 0.0
                 for channel in 0..<voice.channelCount where channel < channelCount {
@@ -210,9 +182,6 @@ public struct DualDeckScheduler: Sendable {
 
                 var mixed: Double
                 if settings.isBassSwapEnabled {
-                    // Only the low band follows the swap weight; everything above the crossover keeps
-                    // the equal-power crossfade. Because the low band is exactly complementary, using
-                    // one weight on each deck keeps total low energy constant through the swap.
                     let aLow = lowCoeffs.process(&lowA[channel], aSample)
                     let bLow = lowCoeffs.process(&lowB[channel], bSample)
                     let low = aLow * (1 - bassWeight) + bLow * bassWeight
@@ -222,7 +191,6 @@ public struct DualDeckScheduler: Sendable {
                     mixed = aSample * weightA + bSample * weightB
                 }
 
-                // Frequency-shaped duck: attenuate only the 300–3500 Hz band by the duck gain.
                 let midLow = duckLow.process(&duckLowPass[channel], mixed)
                 let mid = duckHigh.process(&duckHighPass[channel], midLow)
                 mixed = mixed - mid + mid * duck
@@ -234,8 +202,6 @@ public struct DualDeckScheduler: Sendable {
             }
         }
 
-        // Lookahead-free peak limiting with program-dependent release is applied sample by sample.
-        // A final hard guard guarantees the ceiling exactly; it only engages on residual peaks.
         var peak = 0.0
         for channel in 0..<channelCount {
             var gain = 1.0
@@ -283,9 +249,6 @@ public struct DualDeckScheduler: Sendable {
     }
 }
 
-// MARK: - Biquad support
-
-/// Minimal RBJ biquad used by the offline deck mixer.
 public struct AEBiquadCoefficients: Sendable, Equatable {
     public var b0: Double
     public var b1: Double

@@ -47,8 +47,6 @@ final class HardwareTests: XCTestCase {
         )
     }
 
-    // MARK: Signal path truth
-
     func testWiredExclusiveMatchedRateIsBitPerfectHardware() {
         let report = RealTimeSignalPathAssembler().assemble(
             originalAudioInput(route(.usbDAC, exclusive: true), exclusive: true, matched: true)
@@ -109,8 +107,6 @@ final class HardwareTests: XCTestCase {
         XCTAssertTrue(report.limitations.contains { $0.contains("not identified") })
     }
 
-    // MARK: Audiogram
-
     func testAudiogramCompensationIsCappedAndMonotonic() {
         let points = [
             AEAudiogramSensitivityPoint(frequencyHz: 125, leftThresholdDBHL: 10, rightThresholdDBHL: 15),
@@ -149,8 +145,6 @@ final class HardwareTests: XCTestCase {
         XCTAssertTrue(AudiogramImporter.unavailabilityReason.contains("HealthKit"))
         #endif
     }
-
-    // MARK: Head tracking math
 
     func testQuaternionSmoothingConvergesToTarget() {
         let provider = HeadTrackingProvider()
@@ -191,8 +185,6 @@ final class HardwareTests: XCTestCase {
         XCTAssertEqual(mid.magnitude, 1, accuracy: 1e-9)
         XCTAssertEqual(abs(mid.yawDegrees), 90, accuracy: 1)
     }
-
-    // MARK: Hardware enumeration
 
     func testDefaultOutputDeviceIsEnumeratedWhenPresent() throws {
         #if os(macOS)

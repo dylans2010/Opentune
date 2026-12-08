@@ -2,26 +2,6 @@ import Foundation
 import OpenShare
 import OpenTuneCore
 
-// MARK: - Backup settings snapshot
-//
-// The explicit allowlist for Backup & Restore. Every setting that may leave
-// the device in a backup is named here — nothing else is read or written.
-// Whole-UserDefaults dumps are never used: there is no central settings
-// store, so each key is read and written individually.
-//
-// Excluded on purpose (see the settings inventory audit):
-// - `statistics.liveTrackingStartedAt`, widget snapshots, `transfer.onboardingShown`,
-//   the transition migration flag, Open Share sync links/history, legacy
-//   `player.eq*` keys, anything under Caches/.
-// - Secrets: the repo has zero Keychain usage and no sign-in; no credential
-//   is ever collected, so none can leak into a backup.
-// - Audio-profile route assignments are hardware-specific and are dropped;
-//   only the named profiles themselves are kept.
-
-/// Versioned, allowlisted settings snapshot carried inside a backup's
-/// `settings.json`. Every field is optional: a missing or unparseable value
-/// is skipped (and reported) instead of failing the whole backup, and
-/// unknown keys from newer app versions are ignored on import.
 public struct BackupSettingsSnapshot: Codable, Sendable, Equatable {
     public static let currentSchemaVersion = 1
 
@@ -37,20 +17,11 @@ public struct BackupSettingsSnapshot: Codable, Sendable, Equatable {
     public var dj: DJ?
     public var sing: Sing?
 
-    /// Whole `IntelligentDownloads/preferences.json` document.
     public var intelligentDownloads: IntelligentDownloadPreferences?
-    /// `MusicMemory/settings.json` — `isEnabled` only; learned preferences
-    /// and listening history are never backed up.
     public var musicMemoryEnabled: Bool?
-    /// Open Share background-sync flag only (from the SDK sync store's
-    /// `links.json`); sync links and history are never backed up.
     public var openShareBackgroundSyncEnabled: Bool?
-    /// Named audio profiles only — route assignments are dropped because
-    /// they describe this device's hardware.
     public var audioProfiles: [AudioEffectsProfile]?
-    /// Transition presets, pair overrides and the automatic preset id.
     public var transitions: TransitionLibrary?
-    /// Saved repeat sections, keyed by video id.
     public var sectionRepeat: [String: SavedRepeatSections]?
 
     public init(
@@ -134,7 +105,6 @@ public struct BackupSettingsSnapshot: Codable, Sendable, Equatable {
         public var defaultSleepMinutes: Int?
         public var repeatMode: String?
         public var shuffleMode: String?
-        /// Clamped to 0.5...2.0 on apply.
         public var speed: Float?
         public var keepPitch: Bool?
         public var autoplay: Bool?
@@ -143,11 +113,8 @@ public struct BackupSettingsSnapshot: Codable, Sendable, Equatable {
         public var cellularQuality: String?
         public var effectsBypassed: Bool?
         public var shuffleIncludeRecommendations: Bool?
-        /// `player.audioEffects` blob, stored as decoded JSON (not raw data).
         public var audioEffects: AudioEffectsProfile?
-        /// `player.transitionProfile` blob, stored as decoded JSON.
         public var transitionProfile: TransitionProfile?
-        /// `player.loudness` blob, stored as decoded JSON.
         public var loudness: LoudnessSettings?
         public init(
             background: String? = nil, defaultSleepMinutes: Int? = nil, repeatMode: String? = nil,
@@ -249,16 +216,9 @@ public struct BackupSettingsSnapshot: Codable, Sendable, Equatable {
 
     public struct DJ: Codable, Sendable, Equatable {
         public var showExplanations: Bool?
-        /// Global "Use Voice Model for DJ" switch (`djvoice.useVoiceModel`).
-        /// The toggle itself is owned by slice A; this snapshot only
-        /// carries its value. Absent when the model has never been enabled.
         public var useVoiceModel: Bool?
-        /// The listener's DJ voice profiles (the `DJVoice/profiles.json`
-        /// document). Listening history, cached commentary, credentials
-        /// and model weights are never backed up — profiles only.
         public var voiceProfiles: [DJVoiceProfile]?
         public var activeVoiceProfileId: UUID?
-        /// Favorite voice ids, filtered to voices in the catalog on apply.
         public var favoriteVoiceIds: [String]?
         public init(
             showExplanations: Bool? = nil,
@@ -276,7 +236,6 @@ public struct BackupSettingsSnapshot: Codable, Sendable, Equatable {
     }
 
     public struct Sing: Codable, Sendable, Equatable {
-        /// Clamped to 0...1 on apply.
         public var vocalLevel: Double?
         public init(vocalLevel: Double? = nil) { self.vocalLevel = vocalLevel }
     }
@@ -309,9 +268,6 @@ public struct BackupSettingsSnapshot: Codable, Sendable, Equatable {
     }
 }
 
-// MARK: - Reports
-
-/// One allowlisted key that was skipped while collecting or applying, with why.
 public struct BackupSettingsSkippedKey: Sendable, Equatable, Identifiable {
     public let id = UUID()
     public var key: String
@@ -330,8 +286,6 @@ public struct BackupSettingsCollectReport: Sendable, Equatable {
 public struct BackupSettingsApplyReport: Sendable, Equatable {
     public var appliedCount: Int
     public var skipped: [BackupSettingsSkippedKey]
-    /// Human-readable notes for values that were applied to disk but only
-    /// take effect after the app restarts (stores that load once at launch).
     public var restartNotes: [String]
     public init(appliedCount: Int = 0, skipped: [BackupSettingsSkippedKey] = [], restartNotes: [String] = []) {
         self.appliedCount = appliedCount
@@ -340,19 +294,8 @@ public struct BackupSettingsApplyReport: Sendable, Equatable {
     }
 }
 
-// MARK: - Collector
-
-/// Reads the allowlisted settings into a snapshot for backup, and applies a
-/// snapshot back. Runs on the main actor because it talks to the live
-/// `Player`, `MusicHapticsManager` and feature stores.
 @MainActor
 public enum BackupSettingsCollector {
-
-    // MARK: Collect
-
-    /// Reads every allowlisted setting. Absent keys are simply left `nil`
-    /// (the device default applies on import); unparseable stored values
-    /// are skipped and reported, never fatal.
     public static func collect(openShareStorage: OpenShareStorage?) async -> (snapshot: BackupSettingsSnapshot, report: BackupSettingsCollectReport) {
         var skipped: [BackupSettingsSkippedKey] = []
         let defaults = UserDefaults.standard
@@ -436,8 +379,6 @@ public enum BackupSettingsCollector {
         )
         snapshot.dj = BackupSettingsSnapshot.DJ(
             showExplanations: bool(DJSession.explanationsKey),
-            // Slice A owns this key; read by literal so the snapshot still
-            // collects when the toggle exists. Absent means never enabled.
             useVoiceModel: bool("djvoice.useVoiceModel"),
             voiceProfiles: voiceDocument?.profiles,
             activeVoiceProfileId: voiceDocument?.activeProfileId,
@@ -445,12 +386,10 @@ public enum BackupSettingsCollector {
         )
         snapshot.sing = BackupSettingsSnapshot.Sing(vocalLevel: double("sing.vocalLevel"))
 
-        // File-backed stores (all under Application Support/OpenTune/).
         snapshot.intelligentDownloads = await IntelligentDownloadLedgerStore.shared.preferences()
         snapshot.musicMemoryEnabled = MusicMemoryManager.shared.isEnabled
         snapshot.openShareBackgroundSyncEnabled = await readOpenShareBackgroundSync(storage: openShareStorage)
         if let profiles = await AudioDocumentFile.read(AudioProfileLibrary.self, from: AudioDocumentFile.url(folder: "AudioProfiles", file: "profiles.json")) {
-            // Route assignments are hardware-specific and never leave the device.
             snapshot.audioProfiles = profiles.profiles
         }
         snapshot.transitions = await AudioDocumentFile.read(TransitionLibrary.self, from: AudioDocumentFile.url(folder: "Transitions", file: "transitions.json"))
@@ -459,14 +398,6 @@ public enum BackupSettingsCollector {
         return (snapshot, BackupSettingsCollectReport(skipped: skipped))
     }
 
-    // MARK: Apply
-
-    /// Applies a snapshot. Values that fail validation are skipped and
-    /// reported — never written, never fatal. Live singletons are updated
-    /// where one exists (`Player`, haptics manager, shuffle controller);
-    /// `@AppStorage`-backed keys are written straight to UserDefaults, which
-    /// those views observe. A few file-backed stores load once at launch, so
-    /// their restored values are noted as restart-only in the report.
     @discardableResult
     static func apply(
         _ snapshot: BackupSettingsSnapshot,
@@ -546,7 +477,6 @@ public enum BackupSettingsCollector {
                 }
             }
             if let speed = playback.speed {
-                // Player clamps on read; clamp here too so the stored value is in range.
                 player.speed = max(0.5, min(2.0, speed))
                 applied += 1
             }
@@ -644,10 +574,6 @@ public enum BackupSettingsCollector {
             setBool(dj.showExplanations, key: DJSession.explanationsKey)
             setBool(dj.useVoiceModel, key: "djvoice.useVoiceModel")
             if let voiceProfiles = dj.voiceProfiles, !voiceProfiles.isEmpty {
-                // Profiles decode through DJVoiceProfile, so unknown
-                // voices already fell back to the default voice and ranges
-                // were clamped. Keep only favorites for known voices, and
-                // drop an active id that names no restored profile.
                 let favorites = Set((dj.favoriteVoiceIds ?? []).filter(DJVoiceCatalog.contains(id:)))
                 let activeId = voiceProfiles.contains(where: { $0.id == dj.activeVoiceProfileId })
                     ? dj.activeVoiceProfileId
@@ -672,7 +598,6 @@ public enum BackupSettingsCollector {
             applied += 1
         }
 
-        // File-backed stores.
         if let preferences = snapshot.intelligentDownloads {
             await IntelligentDownloadLedgerStore.shared.setPreferences(preferences)
             applied += 1
@@ -690,7 +615,6 @@ public enum BackupSettingsCollector {
             }
         }
         if let profiles = snapshot.audioProfiles {
-            // Assignments are dropped on export, so the restored library has none.
             let library = AudioProfileLibrary(profiles: profiles, assignments: [])
             AudioDocumentFile.write(library, to: AudioDocumentFile.url(folder: "AudioProfiles", file: "profiles.json"))
             applied += 1
@@ -711,12 +635,6 @@ public enum BackupSettingsCollector {
         return BackupSettingsApplyReport(appliedCount: applied, skipped: skipped, restartNotes: restartNotes)
     }
 
-    // MARK: Open Share sync flag
-
-    /// The SDK keeps its sync settings inside `Sync/links.json` (settings +
-    /// links in one document) and exposes no public setter from the app, so
-    /// the collector reads the boolean straight from that file. Links and
-    /// history are never touched.
     private static func readOpenShareBackgroundSync(storage: OpenShareStorage?) async -> Bool? {
         guard let storage else { return nil }
         let url = storage.syncDirectory.appendingPathComponent("links.json", isDirectory: false)
@@ -729,8 +647,6 @@ public enum BackupSettingsCollector {
         }.value
     }
 
-    /// Patches only `settings.backgroundSyncEnabled` in `Sync/links.json`,
-    /// preserving links, history and every other key. Atomic write.
     private static func writeOpenShareBackgroundSync(_ enabled: Bool, storage: OpenShareStorage?) async -> Bool {
         guard let storage else { return false }
         let url = storage.syncDirectory.appendingPathComponent("links.json", isDirectory: false)

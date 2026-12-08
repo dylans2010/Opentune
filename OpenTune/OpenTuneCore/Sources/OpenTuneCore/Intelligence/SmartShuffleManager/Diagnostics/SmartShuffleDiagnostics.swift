@@ -1,7 +1,5 @@
 import Foundation
 
-/// Lightweight, in-memory counters for support and diagnostics. They describe
-/// what this launch actually did; they are never shown as listening data.
 public struct SmartShuffleDiagnostics: Codable, Equatable, Sendable {
     public var queueBuilds: Int
     public var coldStartBuilds: Int
@@ -76,7 +74,6 @@ public struct SmartShuffleDiagnostics: Codable, Equatable, Sendable {
         }
     }
 
-    /// A short, factual description for the diagnostics screen.
     public func summary() -> String {
         guard queueBuilds > 0 else { return "No Smart Shuffle queues built yet." }
         let average = lastBuildDurationMs

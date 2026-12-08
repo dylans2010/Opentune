@@ -193,10 +193,6 @@ final class MacLibrary: ObservableObject {
         refresh()
     }
 
-    /// Conservative per-device playlist download removal: a file is deleted
-    /// only when no other playlist still references it and it is not the
-    /// current track. Mac has no download-association registry, so every
-    /// other playlist is treated as an active association.
     func removeDownloads(forPlaylist playlistId: String, excluding currentVideoId: String? = nil) {
         guard let playlist = playlists.first(where: { $0.id == playlistId }) else { return }
         let otherIds = Set(
@@ -291,8 +287,6 @@ final class MacLibrary: ObservableObject {
         let snap = store.snapshot(recentLimit: 50)
         return LibraryDocument(snapshot: snap)
     }
-
-    // MARK: - Account sync
 
     func applyCloudPlaylist(_ playlist: LocalPlaylist) {
         if store.upsertCloudPlaylist(playlist) {

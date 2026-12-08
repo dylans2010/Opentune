@@ -4,11 +4,6 @@ import Foundation
 import FoundationModels
 #endif
 
-// MARK: - Model
-
-/// The discovery rows OpenTune can build from real user activity and catalog
-/// content. This is a capability list, not a fixed layout: the engine only
-/// emits a row when it can ground it in data the user actually produced.
 public enum UserMusicChoiceKind: String, Codable, CaseIterable, Sendable {
     case moreForYou
     case dailyMix
@@ -49,11 +44,8 @@ public enum UserMusicChoiceCategory: String, Codable, Hashable, Sendable {
 }
 
 public enum UserMusicChoiceLayout: String, Codable, Sendable {
-    /// Artwork-first hero cards (For You Right Now / More for You).
     case hero
-    /// Standard horizontal shelf.
     case shelf
-    /// Compact row of square artwork.
     case compact
 }
 
@@ -195,7 +187,6 @@ public struct UserMusicChoiceSection: Codable, Identifiable, Hashable, Sendable 
     public var songs: [Song]
     public var items: [UserMusicChoiceItem]
     public var seedArtists: [String]
-    /// 0...100, higher is more relevant right now. Used for ordering only.
     public var relevance: Double
     public var batchIndex: Int
     public var generatedAt: Date
@@ -339,8 +330,6 @@ public struct UserMusicChoicesSnapshot: Codable, Equatable, Sendable {
     public static let schemaVersion = 2
     public var schemaVersion: Int
     public var generatedAt: Date
-    /// Cheap fingerprint of the signals that produced this snapshot. The app
-    /// refreshes only when this changes or when the cache age is exceeded.
     public var contextSignature: String
     public var sections: [UserMusicChoiceSection]
     public var cursor: UserMusicChoicesCursor
@@ -372,8 +361,6 @@ public struct UserMusicChoicesSnapshot: Codable, Equatable, Sendable {
     public var isEmpty: Bool { sections.isEmpty }
 }
 
-// MARK: - Catalog Source
-
 public protocol UserMusicChoicesCatalogSource: Sendable {
     func search(_ query: String, params: String?) async throws -> [SearchResult]
 }
@@ -392,8 +379,6 @@ public struct InnertubeUserMusicChoicesCatalogSource: UserMusicChoicesCatalogSou
         return try await MusicCatalogSearch.shared.results(query, retry: .none)
     }
 }
-
-// MARK: - Taste Profile & Graph
 
 public enum UserMusicAcousticCluster: String, CaseIterable, Sendable {
     case highEnergy
@@ -442,15 +427,6 @@ public struct UserMusicChoicesTasteProfile: Sendable {
     )
 }
 
-// MARK: - Engine
-
-/// Builds personalized discovery rows from signals the app already owns:
-/// the library document, play/skip history, Music Memory, the recent search
-/// history and whatever the catalog actually returned.
-///
-/// The engine never invents content. Each row is a pure function of its
-/// inputs and the current time, so offline launches keep a stable interface
-/// and tests can assert exact output.
 public enum UserMusicChoicesEngine {
     private struct Signal {
         let song: Song
@@ -557,8 +533,6 @@ public enum UserMusicChoicesEngine {
         let isWeekend = calendar.isDateInWeekend(now)
         let signals = buildSignals(from: store, memory: memory, now: now)
         let profile = buildTasteProfile(from: store, memory: memory, signals: signals, now: now)
-        // Dictionary iteration order is randomised per process, so every row
-        // starts from a stable order and every comparator has a full tie-break.
         let orderedSignals = signals.values.sorted { $0.song.videoId < $1.song.videoId }
         let librarySongs = store.allLibrarySongs()
         let ownedIds = Set(librarySongs.map(\.videoId))
@@ -611,8 +585,6 @@ public enum UserMusicChoicesEngine {
             )
         }
 
-        // MARK: Catalog-backed rows
-
         if !personalizedFresh.isEmpty {
             let artistLine = topArtistNames.prefix(2).joined(separator: ", ")
             add(
@@ -663,8 +635,6 @@ public enum UserMusicChoicesEngine {
                 )
             }
         }
-
-        // MARK: Library-backed rows
 
         add(
             .recents,
@@ -755,8 +725,6 @@ public enum UserMusicChoicesEngine {
             )
         }
 
-        // MARK: Real Daily Mix, only when RecommendationEngine can build one
-
         let mixes = RecommendationEngine.generateMixes(
             from: store,
             candidateTracks: fresh,
@@ -774,8 +742,6 @@ public enum UserMusicChoicesEngine {
                 relevance: 60
             )
         }
-
-        // MARK: Time-aware rows, only when the matching history exists
 
         let history = store.history
 
@@ -824,8 +790,6 @@ public enum UserMusicChoicesEngine {
             relevance: hour >= 9 && hour < 18 && !isWeekend ? 48 : 24
         )
 
-        // MARK: Relevance ordering
-
         candidates.sort { lhs, rhs in
             if lhs.relevance != rhs.relevance { return lhs.relevance > rhs.relevance }
             let lhsRank = kindRank(lhs.kind)
@@ -838,7 +802,6 @@ public enum UserMusicChoicesEngine {
         var seenKinds: [UserMusicChoiceKind: Int] = [:]
         for candidate in candidates {
             if sections.count >= maxSections { break }
-            // Genres are the one kind allowed to repeat, once per genre row.
             let repeats = seenKinds[candidate.kind, default: 0]
             if candidate.kind != .genres, repeats > 0 { continue }
             seenKinds[candidate.kind] = repeats + 1
@@ -861,8 +824,6 @@ public enum UserMusicChoicesEngine {
             )
         }
 
-        // A recent search is a real signal: surface it only when the term still
-        // matches content we actually hold.
         if sections.count < maxSections,
            let term = searchHistory.first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }),
            let matched = matchingSongs(for: term, in: fresh + librarySongs, limit: limitPerSection),
@@ -896,8 +857,6 @@ public enum UserMusicChoicesEngine {
         return UserMusicChoicesSnapshot(generatedAt: now, contextSignature: signature, sections: sections, cursor: cursor)
     }
 
-    /// Deterministic cold-start snapshot built only from library content, used
-    /// before the first catalog refresh completes.
     public static func coldStart(
         from store: LibraryStore,
         now: Date = Date(),
@@ -913,10 +872,6 @@ public enum UserMusicChoicesEngine {
         )
     }
 
-    // MARK: - Catalog Enrichment & Pagination
-
-    /// Enriches an initial snapshot with real catalog playlists, artists,
-    /// similar artists, song collections, and new genre explorations.
     public static func enrichInitial(
         snapshot: UserMusicChoicesSnapshot,
         store: LibraryStore,
@@ -971,9 +926,6 @@ public enum UserMusicChoicesEngine {
         )
     }
 
-    /// Generates the next non-duplicate batch of recommendations (new genres,
-    /// songs, artists, similar artists, playlists, and song collections) using
-    /// the taste graph and pagination cursor.
     public static func loadMore(
         from store: LibraryStore,
         memory: MusicMemorySnapshot,
@@ -1009,7 +961,6 @@ public enum UserMusicChoicesEngine {
             }
         }
 
-        // Fill or fall back with unshown library-grounded sections & acoustic clusters.
         if newSections.count < 2 {
             let localBatch = localFallbackBatch(
                 from: store,
@@ -1133,7 +1084,6 @@ public enum UserMusicChoicesEngine {
         var sections: [UserMusicChoiceSection] = []
         let suffix = pageIndex == 0 ? "" : "-p\(pageIndex)"
 
-        // 1. Playlists
         let uniquePlaylists = deduplicateBrowse(fetchedPlaylists, excluding: cursor.usedBrowseIds, limit: limitPerSection)
         if uniquePlaylists.count >= 2 {
             sections.append(
@@ -1155,7 +1105,6 @@ public enum UserMusicChoicesEngine {
             )
         }
 
-        // 2. Similar Artists / Artists
         let uniqueArtists = deduplicateBrowse(fetchedArtists, excluding: cursor.usedBrowseIds, limit: limitPerSection)
         if uniqueArtists.count >= 2 {
             let isSimilar = !profile.topArtists.isEmpty
@@ -1178,7 +1127,6 @@ public enum UserMusicChoicesEngine {
             )
         }
 
-        // 3. Song Collections (Albums / Compilations)
         let uniqueAlbums = deduplicateBrowse(fetchedAlbums, excluding: cursor.usedBrowseIds, limit: limitPerSection)
         if uniqueAlbums.count >= 2 {
             sections.append(
@@ -1200,7 +1148,6 @@ public enum UserMusicChoicesEngine {
             )
         }
 
-        // 4. New Genre Exploration
         let cleanGenreSongs = diversifySongs(
             cleaned(
                 fetchedGenreSongs.filter { !cursor.usedVideoIds.contains($0.videoId) },
@@ -1229,7 +1176,6 @@ public enum UserMusicChoicesEngine {
             )
         }
 
-        // 5. Fresh Songs
         let genreUsedIds = Set(cleanGenreSongs.map(\.videoId))
         let cleanFreshSongs = diversifySongs(
             cleaned(
@@ -1366,8 +1312,6 @@ public enum UserMusicChoicesEngine {
         }
         return result
     }
-
-    // MARK: - Signals & Taste Graph
 
     private static func buildSignals(
         from store: LibraryStore,
@@ -1546,7 +1490,6 @@ public enum UserMusicChoicesEngine {
                 )
             }
 
-        // Artist <-> Artist co-occurrence edges from playlists and 45-minute listening sessions
         var edgeWeights: [String: Double] = [:]
         for playlist in store.playlists where playlist.songs.count >= 2 {
             let artists = Array(Set(playlist.songs.map { MusicMemorySnapshot.primaryArtist($0.artist) }
@@ -1584,7 +1527,6 @@ public enum UserMusicChoicesEngine {
                 return (seed: parts[0], related: parts[1], weight: entry.value)
             }
 
-        // Session context (last 5 played tracks)
         let recent = store.recentSongs(limit: 5)
         let sessionArtists = Array(NSOrderedSet(array: recent.map { MusicMemorySnapshot.primaryArtist($0.artist) }.filter { !$0.isEmpty })) as? [String] ?? []
         let sessionGenres = Array(NSOrderedSet(array: recent.compactMap { $0.genre?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })) as? [String] ?? []
@@ -1793,9 +1735,6 @@ public enum UserMusicChoicesEngine {
         UserMusicChoiceKind.allCases.firstIndex(of: kind) ?? 0
     }
 
-    /// Fingerprints the inputs that actually change the result. The hour bucket
-    /// makes time-sensitive rows rotate on their own while the layout stays
-    /// stable inside a session.
     public static func signature(
         store: LibraryStore,
         memory: MusicMemorySnapshot,
@@ -1827,10 +1766,6 @@ public enum UserMusicChoicesEngine {
     }
 }
 
-// MARK: - Cache
-
-/// Disposable snapshot cache. It lives under Caches/OpenTune/UserMusicChoices,
-/// never contains user-owned data, and is safe to delete at any time.
 public actor UserMusicChoicesCache: FeatureCacheParticipant {
     public static let shared = UserMusicChoicesCache()
 
@@ -1893,11 +1828,6 @@ public actor UserMusicChoicesCache: FeatureCacheParticipant {
     }
 }
 
-// MARK: - Narration
-
-/// Optional on-device subtitle narration. Every call is grounded in a section
-/// that already contains real songs; the deterministic engine subtitle is kept
-/// whenever the model is unavailable, slow or produces something unsuitable.
 public enum UserMusicChoicesNarrator {
     public static func subtitle(for section: UserMusicChoiceSection) async -> String? {
         guard section.songs.count >= 3 else { return nil }

@@ -1,11 +1,5 @@
 import Foundation
 
-/// The only writer of the user's musical profile.
-///
-/// It learns continuously from real interactions, independently of whether
-/// a recommendation is being requested, and it never generates
-/// recommendations. Its job is to collect, interpret and maintain the
-/// knowledge about the user that the recommendation engines consume.
 public actor UserMusicLearningSystem {
     public private(set) var profile: UserMusicProfile
     public private(set) var learnedEvents: Int
@@ -24,8 +18,6 @@ public actor UserMusicLearningSystem {
 
     public func snapshot() -> UserMusicProfile { profile }
 
-    /// Records that these recommendations were served, so the
-    /// anti-repetition penalty fires on the next request.
     public func noteRecommended(_ ids: [String], at date: Date = Date()) {
         guard !ids.isEmpty else { return }
         var updated = profile
@@ -43,9 +35,6 @@ public actor UserMusicLearningSystem {
         countedPlayOrder.removeAll()
     }
 
-    /// Learns from one event. Returns the signals applied. A second event
-    /// with the same id is rejected, and an event with no evidence is a
-    /// no-op rather than a fabricated signal.
     @discardableResult
     public func learn(from event: ListeningEvent) -> [BehaviorSignal] {
         guard learnedEventIDs.insert(event.id).inserted else {
@@ -54,14 +43,10 @@ public actor UserMusicLearningSystem {
         }
         learnedEventOrder.append(event.id)
         if learnedEventOrder.count > 40_000 {
-            // Drop the oldest ids in order. Rebuilding the ring from a Set
-            // scrambled the recency order of every surviving event.
             learnedEventOrder.removeFirst(learnedEventOrder.count - 20_000)
             learnedEventIDs = Set(learnedEventOrder)
         }
 
-        // Only reliable evidence may teach. An accidental or app-driven
-        // skip is recorded as a skip without becoming a dislike.
         let signals = BehaviorSignalExtractor.signals(for: event).filter(\.reliable)
         if event.kind == .skipped, !BehaviorSignalExtractor.isAccidentalSkip(event) {
             profile.noteSkipped(event.item)
@@ -74,9 +59,6 @@ public actor UserMusicLearningSystem {
             return []
         }
 
-        // A play is counted once per session and track, and only when the
-        // track was actually listened to. A start alone is not a play, so
-        // start + completed cannot double count.
         let countsPlay = event.kind == .playbackCompleted
             || (event.kind == .playbackAbandoned && event.listenedSeconds > 0)
         if countsPlay {
@@ -116,9 +98,6 @@ public actor UserMusicLearningSystem {
         return applied
     }
 
-    /// Sessions with many unfamiliar tracks raise the discovery tolerance;
-    /// repeated familiar listening lowers it. Bounded and slow-moving so a
-    /// single session never flips the preference.
     private func learnExplorationTolerance(from event: ListeningEvent) {
         guard event.kind == .playbackCompleted || event.kind == .recommendationAccepted else { return }
         let wasKnown = profile.playCounts[event.item.id, default: 0] > 1
@@ -137,8 +116,6 @@ public actor UserMusicLearningSystem {
         )
     }
 
-    /// Rescales learned reputation from a completed session, never from a
-    /// single event: a session of completions strengthens its artists.
     public func consolidateSession(_ summary: ListeningSessionSummary) {
         guard summary.trackCount >= 3 else { return }
         let completionShare = summary.completionRate
@@ -157,9 +134,6 @@ public actor UserMusicLearningSystem {
         profile.touch(at: summary.endedAt)
     }
 
-    /// Seeds a profile from an existing library when it has never been
-    /// seeded: an explicit "I already have this music" anchor, never
-    /// invented preferences. Returns how many items were seeded.
     @discardableResult
     public func seedIfNeeded(from items: [MusicItem], at date: Date = Date()) -> Int {
         guard !profile.seededFromLibrary else { return 0 }
@@ -187,8 +161,6 @@ public actor UserMusicLearningSystem {
         return applied
     }
 
-    /// Forgets everything learned for one entity (the user's explicit
-    /// preference always wins over learned state).
     public func forget(_ item: MusicItem, at date: Date = Date()) {
         profile.tracks.forget(item.id)
         if !item.artistKey.isEmpty { profile.artists.forget(item.artistKey) }

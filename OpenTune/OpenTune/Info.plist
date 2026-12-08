@@ -99,6 +99,8 @@
 	<string>OpenTune uses the local network to pair with your other Apple devices, sync your library and settings, show what's playing across devices, share music nearby with Music Drop, and list the AirPlay speakers and TVs on your network.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>OpenTune uses your location to show concerts near you on an artist's page. You can also enter a location manually.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>OpenTune saves the share cards you style after a screenshot to your photo library.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSUserActivityTypes</key>
@@ -122,6 +124,8 @@
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>UISupportedInterfaceOrientations~ipad</key>
 	<array>

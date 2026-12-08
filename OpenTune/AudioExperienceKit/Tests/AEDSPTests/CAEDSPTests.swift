@@ -102,7 +102,6 @@ final class LimiterTests: XCTestCase {
         let frames = 4_096
         var input = [Double](repeating: 0, count: frames)
         for index in 0..<frames {
-            // +3 dB above full scale, with the worst-case inter-sample phase.
             input[index] = index % 2 == 0 ? 1.414 : -1.414
         }
         var output = [Double](repeating: 0, count: frames)
@@ -343,7 +342,6 @@ final class SpatialTests: XCTestCase {
         var leftOut = [Double](repeating: 0, count: block)
         var rightOut = [Double](repeating: 0, count: block)
         var peak = 0.0
-        // 20 seconds of continuous processing: covers hundreds of feedback round trips.
         for _ in 0..<940 {
             leftOut = [Double](repeating: 0, count: block)
             rightOut = [Double](repeating: 0, count: block)

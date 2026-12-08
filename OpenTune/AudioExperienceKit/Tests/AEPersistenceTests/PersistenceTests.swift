@@ -3,8 +3,6 @@ import Foundation
 import AEFoundation
 import AEPersistence
 
-// MARK: - Helpers
-
 private func tempDirectory(_ name: String) throws -> URL {
     let url = FileManager.default.temporaryDirectory
         .appendingPathComponent("AEPersistenceTests-\(name)-\(UUID().uuidString)", isDirectory: true)
@@ -19,8 +17,6 @@ private func write(_ bytes: Int, to url: URL) throws {
 private func files(in directory: URL) -> [URL] {
     (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
 }
-
-// MARK: - Content-addressed store
 
 final class ContentAddressedStoreTests: XCTestCase {
     private var root: URL!
@@ -118,8 +114,6 @@ final class ContentAddressedStoreTests: XCTestCase {
         XCTAssertEqual(read.count, payload.count)
     }
 }
-
-// MARK: - Catalog and queue
 
 final class CatalogStoreTests: XCTestCase {
     private var directory: URL!
@@ -283,8 +277,6 @@ final class CatalogStoreTests: XCTestCase {
     }
 }
 
-// MARK: - Eviction
-
 final class EvictionTests: XCTestCase {
     private var root: URL!
     private var manager: AEEvictableCacheQuotaManager!
@@ -370,8 +362,6 @@ final class EvictionTests: XCTestCase {
         }
     }
 }
-
-// MARK: - Persistence facade
 
 final class PersistenceStoreTests: XCTestCase {
     private var root: URL!

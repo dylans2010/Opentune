@@ -1,14 +1,6 @@
 import Foundation
 import os
 
-/// Generated audio, kept so nothing is synthesized twice.
-///
-/// A cue is looked for in memory, then on disk, and only then rendered — off
-/// the main thread, once, however many callers ask at the same time. Files
-/// live in a directory named after the synthesis configuration, so audio from
-/// another synthesis version or sample rate is never read and is removed the
-/// first time this cache touches the disk. A file that is truncated, altered
-/// or otherwise unreadable is deleted and rendered again.
 public actor SonicAudioCache {
     public typealias Renderer = @Sendable (SonicCue, Double) -> SonicBuffer
 
@@ -24,17 +16,14 @@ public actor SonicAudioCache {
         self.renderer = renderer
     }
 
-    /// Where this configuration's audio is persisted, if anywhere.
     public nonisolated var directory: URL? {
         configuration.persistentCacheDirectory?.appendingPathComponent(configuration.fingerprint, isDirectory: true)
     }
 
-    /// The cue if it is already in memory. Never blocks on synthesis.
     public nonisolated func cached(_ cue: SonicCue) -> SonicPCMStorage? {
         memory.withLock { $0[cue] }
     }
 
-    /// The cue, from memory, from disk, or freshly rendered.
     public func storage(for cue: SonicCue) async -> SonicPCMStorage {
         if let cached = cached(cue) { return cached }
         if let pending = inFlight[cue] { return await pending.value }
@@ -57,7 +46,6 @@ public actor SonicAudioCache {
         return storage
     }
 
-    /// Makes `cues` ready, in order, stopping early if the task is cancelled.
     public func prepare(_ cues: [SonicCue]) async {
         for cue in cues {
             guard !Task.isCancelled else { return }
@@ -65,13 +53,10 @@ public actor SonicAudioCache {
         }
     }
 
-    /// Drops everything held in memory; persisted audio stays.
     public nonisolated func purgeMemory() {
         memory.withLock { $0.removeAll() }
     }
 
-    /// Deletes every persisted file, of this configuration and any other,
-    /// once any render still under way has written its own.
     public func removePersistedAudio() async {
         for task in Array(inFlight.values) {
             _ = await task.value
@@ -80,7 +65,6 @@ public actor SonicAudioCache {
         try? FileManager.default.removeItem(at: base)
     }
 
-    /// Removes audio persisted for any other synthesis version or sample rate.
     private func pruneStaleConfigurations() {
         guard !didPrune, let base = configuration.persistentCacheDirectory else { return }
         didPrune = true
@@ -91,14 +75,9 @@ public actor SonicAudioCache {
         }
     }
 
-    // MARK: File format
-
-    private static let magic: UInt32 = 0x534E_4B31 // "SNK1"
+    private static let magic: UInt32 = 0x534E_4B31
     private static let headerSize = 4 + 4 + 8 + 8 + 4 + 8
 
-    /// Header (magic, synthesis version, sample rate, frame count, channel
-    /// count, checksum of the samples), then the left channel, then the right,
-    /// as native 32-bit floats.
     static func encode(_ buffer: SonicBuffer) -> Data {
         var samples = Data(capacity: buffer.frameCount * 8)
         buffer.left.withUnsafeBytes { samples.append(contentsOf: $0) }
@@ -141,7 +120,6 @@ public actor SonicAudioCache {
         return buffer.isFinite ? buffer : nil
     }
 
-    /// 64-bit FNV-1a, over eight bytes at a time.
     static func checksum(_ data: Data) -> UInt64 {
         data.withUnsafeBytes { raw in
             var hash: UInt64 = 0xCBF2_9CE4_8422_2325
@@ -170,7 +148,6 @@ public actor SonicAudioCache {
         var directory = file.deletingLastPathComponent()
         do {
             try manager.createDirectory(at: directory, withIntermediateDirectories: true)
-            // Regenerable, so it has no place in a backup.
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
             try? directory.setResourceValues(values)

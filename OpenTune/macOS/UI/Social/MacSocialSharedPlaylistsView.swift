@@ -112,12 +112,9 @@ struct MacSocialSharedPlaylistsView: View {
         }
     }
 
-    // MARK: - Create & Join
-
     private var createAndJoinView: some View {
         VStack(alignment: .leading, spacing: MacSpacing.lg) {
             HStack(alignment: .top, spacing: MacSpacing.lg) {
-                // Start a Session
                 VStack(alignment: .leading, spacing: MacSpacing.sm) {
                     Text("Start a Shared Playlist")
                         .font(MacType.sectionHeading)
@@ -170,7 +167,6 @@ struct MacSocialSharedPlaylistsView: View {
                 .padding(MacSpacing.md)
                 .macGlassCard(cornerRadius: MacRadius.md)
 
-                // Join a Session
                 VStack(alignment: .leading, spacing: MacSpacing.sm) {
                     Text("Join by Code")
                         .font(MacType.sectionHeading)
@@ -226,14 +222,11 @@ struct MacSocialSharedPlaylistsView: View {
         }
     }
 
-    // MARK: - Active Session
-
     private func activeSessionView(_ session: SharedPlaylistSession) -> some View {
         let isHost = liveState.myRole == .host
         let isHostOrCoHost = liveState.myRole == .host || liveState.myRole == .coHost
 
         return VStack(alignment: .leading, spacing: MacSpacing.lg) {
-            // Session Control Card
             VStack(alignment: .leading, spacing: MacSpacing.md) {
                 HStack(spacing: MacSpacing.md) {
                     MacArtworkImage(
@@ -315,7 +308,6 @@ struct MacSocialSharedPlaylistsView: View {
                     }
                 }
 
-                // Reactions & Actions Bar
                 HStack(spacing: MacSpacing.sm) {
                     ForEach(reactionEmojis, id: \.self) { emoji in
                         Button(emoji) {
@@ -383,7 +375,6 @@ struct MacSocialSharedPlaylistsView: View {
             .macGlassCard(cornerRadius: MacRadius.md, tint: MacTheme.accent.opacity(0.10))
 
             HStack(alignment: .top, spacing: MacSpacing.lg) {
-                // Shared Queue
                 VStack(alignment: .leading, spacing: MacSpacing.sm) {
                     HStack {
                         Text("Shared Queue (\(session.queue.count))")
@@ -415,7 +406,6 @@ struct MacSocialSharedPlaylistsView: View {
                 }
                 .frame(maxWidth: .infinity)
 
-                // Participants
                 VStack(alignment: .leading, spacing: MacSpacing.sm) {
                     Text("Participants (\(session.participants.count))")
                         .font(MacType.sectionHeading)
@@ -545,8 +535,6 @@ struct MacSocialSharedPlaylistsView: View {
         .padding(MacSpacing.sm)
         .macGlassCard(cornerRadius: MacRadius.sm)
     }
-
-    // MARK: - Actions
 
     private func handlePendingDeepLinkIfNeeded() {
         if case .sharedSession(let sessionId, let code) = socialCenter.pendingDeepLink {

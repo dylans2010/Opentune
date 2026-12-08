@@ -1,8 +1,6 @@
 import Foundation
 @preconcurrency import FirebaseDatabase
 
-/// Tracks server-vs-local clock offset via RTDB `.info/serverTimeOffset` with monotonic fallback
-/// so synchronized listening sessions stay tightly aligned across devices.
 public actor ServerClockSync {
     private var offsetMs: Int64 = 0
     private var hasServerOffset: Bool = false
@@ -23,7 +21,6 @@ public actor ServerClockSync {
         self.diagnostics = diagnostics
     }
 
-    /// Starts observing RTDB `.info/serverTimeOffset`. No-ops safely if Firebase is unconfigured.
     public func start() async {
         guard listenerToken == nil else { return }
         let database: Database? = await MainActor.run {
@@ -50,7 +47,6 @@ public actor ServerClockSync {
         )
     }
 
-    /// Stops observing `.info/serverTimeOffset`.
     public func stop() async {
         if let token = listenerToken {
             await listenerRegistry.remove(token)
@@ -58,7 +54,6 @@ public actor ServerClockSync {
         }
     }
 
-    /// Applies an observed server offset (in milliseconds) and updates the monotonic anchor.
     public func applyServerOffset(_ newOffsetMs: Int64) async {
         let wallNowMs = Int64(Date().timeIntervalSince1970 * 1000)
         let driftDelta = hasServerOffset ? Double(newOffsetMs - offsetMs) : 0
@@ -69,13 +64,11 @@ public actor ServerClockSync {
         await diagnostics.recordSyncDrift(milliseconds: driftDelta)
     }
 
-    /// Manually calibrates against a known server timestamp (e.g., from an HTTP/Firestore response).
     public func calibrate(serverTimestampMs: Int64) async {
         let localNowMs = Int64(Date().timeIntervalSince1970 * 1000)
         await applyServerOffset(serverTimestampMs - localNowMs)
     }
 
-    /// Returns the estimated current server time in Unix epoch milliseconds.
     public func estimatedServerTimeMs() -> Int64 {
         let nowMonotonic = DispatchTime.now().uptimeNanoseconds
         if hasServerOffset && nowMonotonic >= lastAnchorMonotonicNanos {
@@ -86,12 +79,10 @@ public actor ServerClockSync {
         return wallNowMs + offsetMs
     }
 
-    /// Current known offset in milliseconds (`serverTime - localWallTime`).
     public func currentOffsetMs() -> Int64 {
         offsetMs
     }
 
-    /// Indicates whether at least one server offset sample has been received.
     public func isCalibrated() -> Bool {
         hasServerOffset
     }

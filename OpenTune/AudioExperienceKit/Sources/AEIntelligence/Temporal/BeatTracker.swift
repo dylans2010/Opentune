@@ -12,20 +12,10 @@ public struct AEBeatTrackingResult: Sendable {
     public var rhythmicDensity: Double
 }
 
-/// Tempo estimation by autocorrelation followed by dynamic-programming (Viterbi) beat tracking.
-///
-/// The classical failure mode of autocorrelation tempo estimation is the octave error: a click
-/// track at 120 BPM has strong autocorrelation at both 0.5 s and 1.0 s. This tracker resolves the
-/// ambiguity with a *grid coverage* term: a tempo hypothesis is only as good as the share of onset
-/// energy that falls on its grid. A 60 BPM grid explains every other click of a 120 BPM track
-/// (coverage ≈ 0.5), while the 120 BPM grid explains all of them (coverage ≈ 1.0). A 60 BPM click
-/// track shows the opposite pattern, so its true tempo still wins. No fixed half/double preference
-/// is imposed.
 public struct BeatTracker: Sendable {
     public var minimumBPM: Double
     public var maximumBPM: Double
     public var tightness: Double
-    /// Length in seconds of the sliding windows used for the tempo map.
     public var tempoWindowSeconds: Double
     public var tempoHopSeconds: Double
 
@@ -63,8 +53,6 @@ public struct BeatTracker: Sendable {
         )
         let localMedian = median(localTempi.map(\.bpm))
 
-        // First pass: coverage-aware lag search over the whole range (or restricted around the
-        // dominant local tempo when a tempo map exists, which keeps a ramping track coherent).
         var searchLower = minimumLag
         var searchUpper = maximumLag
         if let localMedian, !localTempi.isEmpty {
@@ -90,11 +78,10 @@ public struct BeatTracker: Sendable {
         let period = hypothesis.period
         let bpm = hypothesis.bpm
 
-        // Re-lock the phase with the refined fractional period.
         let phase = bestPhase(onset: onset, period: period, totalEnergy: totalOnsetEnergy).phase
         var gridBeats: [Double] = []
         var position = Double(phase)
-        if position > 0 { position -= period } // include a beat at or before zero when phase is late
+        if position > 0 { position -= period }
         if position < 0 { position += period }
         while position < Double(onset.count) {
             if position >= 0 { gridBeats.append(position / frameRate) }
@@ -102,12 +89,9 @@ public struct BeatTracker: Sendable {
         }
         guard gridBeats.count >= 4 else { return nil }
 
-        // Phase-locked grid coverage is also an honest confidence value.
         let coverage = bestPhase(onset: onset, period: period, totalEnergy: totalOnsetEnergy).coverage
         let confidence = min(1, max(0.05, coverage))
 
-        // Meter is estimated against the raw analysis frames, then every wall-clock time is
-        // corrected for the STFT window's lead so beats line up with the audible transients.
         let (signature, rawDownbeats) = meterAndDownbeats(
             accent: envelope.lowBand,
             beats: gridBeats,
@@ -117,7 +101,6 @@ public struct BeatTracker: Sendable {
         let correctedBeats = gridBeats.map { $0 + offset }
         let correctedDownbeats = rawDownbeats.map { $0 + offset }
 
-        // Viterbi beat sequence: used for swing, density and articulation, not for the grid.
         let snapped = viterbiBeats(
             onset: onset,
             period: period,
@@ -175,8 +158,6 @@ public struct BeatTracker: Sendable {
         )
     }
 
-    // MARK: - Tempo hypotheses
-
     private struct TempoHypothesis {
         var lag: Int
         var period: Double
@@ -209,7 +190,6 @@ public struct BeatTracker: Sendable {
             let rawBPM = 60 * frameRate / Double(lag)
             guard rawBPM >= minimumBPM * 0.95, rawBPM <= maximumBPM * 1.05 else { continue }
 
-            // Comb score over multiples: a true tempo also correlates at 2×, 3×, 4×.
             var comb = correlations[lag]
             var weight = 0.55
             var multiple = 2
@@ -222,8 +202,6 @@ public struct BeatTracker: Sendable {
 
             let prior = exp(-0.5 * pow(log2(rawBPM / 120) / 1.1, 2))
             let grid = bestPhase(onset: onset, period: Double(lag), totalEnergy: totalEnergy)
-            // Coverage is squared: explaining half of the musical events is a much weaker claim
-            // than explaining all of them. This is what removes octave errors in both directions.
             let coverageFactor = max(0.02, grid.coverage * grid.coverage)
             let score = comb * prior * coverageFactor
             let candidate = TempoHypothesis(
@@ -240,7 +218,6 @@ public struct BeatTracker: Sendable {
         }
         guard var result = best else { return nil }
 
-        // Parabolic refinement around the winning lag.
         if result.lag > 1, result.lag + 1 < correlations.count {
             let left = correlations[result.lag - 1]
             let center = correlations[result.lag]
@@ -259,7 +236,6 @@ public struct BeatTracker: Sendable {
         return result
     }
 
-    /// Best phase for an isochronous grid and the share of onset energy it explains.
     private func bestPhase(onset: [Double], period: Double, totalEnergy: Double) -> (phase: Int, coverage: Double) {
         guard period >= 2, !onset.isEmpty, totalEnergy > 0 else { return (0, 0) }
         let steps = max(1, Int(period.rounded(.down)))
@@ -319,7 +295,6 @@ public struct BeatTracker: Sendable {
             for index in 0..<count { sum += onset[index] * onset[index + lag] }
             correlations[lag] = sum / Double(count)
         }
-        // Extend by one so a parabolic refinement at the top of the range is safe.
         if limit + 1 < correlations.count { correlations[limit + 1] = correlations[limit] }
         return correlations
     }
@@ -388,8 +363,6 @@ public struct BeatTracker: Sendable {
         return sorted[middle]
     }
 
-    // MARK: - Viterbi path
-
     private func viterbiBeats(onset: [Double], period: Double, tightness: Double, frameRate: Double) -> [Double] {
         let count = onset.count
         guard count > 2, period >= 2 else { return [] }
@@ -457,9 +430,6 @@ public struct BeatTracker: Sendable {
         return snapped.map { Double($0) / frameRate }
     }
 
-    // MARK: - Meter
-
-    /// Estimates the bar length by scoring bass/kick accents at each possible bar phase.
     public func meterAndDownbeats(accent: [Double], beats: [Double], frameRate: Double) -> (AETimeSignature?, [Double]) {
         guard beats.count >= 8, !accent.isEmpty else { return (nil, []) }
         var accentAtBeat: [Double] = []

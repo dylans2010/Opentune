@@ -2,12 +2,6 @@ import OpenSocialKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Live, read-only-by-design report of the Firebase services OpenTune depends on.
-///
-/// Presented from Settings → Debug → “Check Firebase Connections”. Each run exercises the
-/// real SDKs (Auth token refresh, App Check, Realtime Database, Firestore reads and one
-/// temporary write) with bounded timeouts, so the screen can never hang and never claims a
-/// service is reachable without a reply.
 struct SocialDebugView: View {
     @Environment(\.dismiss) private var dismiss
 

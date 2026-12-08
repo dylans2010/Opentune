@@ -1,8 +1,6 @@
 import OpenTuneCore
 import SwiftUI
 
-/// Smart Shuffle preferences on macOS. It edits the same synchronized document
-/// as iOS, so a change here is the listener's account-level choice.
 struct MacSmartShuffleSettingsTab: View {
     @ObservedObject private var controller = MacSmartShuffleController.shared
     @State private var confirmReset = false

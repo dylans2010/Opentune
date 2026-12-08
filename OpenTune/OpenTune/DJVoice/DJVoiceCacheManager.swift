@@ -1,15 +1,6 @@
 import Foundation
 import OpenTuneCore
 
-// MARK: - DJ voice audio cache
-//
-// File-based WAV cache under `Caches/OpenTune/DJVoice/`, registered with
-// `GlobalCacheManager` as a `FeatureCacheParticipant` (iOS only — the
-// manager type does not exist on macOS). LRU eviction with a 250 MB cap
-// and 30-day expiration; every entry is a `<cacheKey>.wav` plus a
-// `<cacheKey>.json` sidecar carrying the duration/sample rate/voice the
-// manager needs to serve a hit without re-synthesizing.
-
 actor DJVoiceCacheManager: FeatureCacheParticipant {
     nonisolated let cacheID = "dj-voice"
     nonisolated let cacheDisplayName = "DJ Voice"
@@ -32,11 +23,6 @@ actor DJVoiceCacheManager: FeatureCacheParticipant {
         self.directory = directory ?? FeatureCacheDirectory.url("DJVoice")
     }
 
-    // MARK: - Lookup / store
-
-    /// Cached WAV URL for a key, or `nil` on a miss or an expired entry
-    /// (expired entries are removed). Hits refresh the modification date
-    /// so eviction stays least-recently-used.
     nonisolated func cachedAudio(forKey key: String) -> URL? {
         let url = fileURL(forKey: key)
         guard let values = try? url.resourceValues(
@@ -53,8 +39,6 @@ actor DJVoiceCacheManager: FeatureCacheParticipant {
         return url
     }
 
-    /// Full cached audio (file + duration + rate + voice) for a key, or
-    /// `nil` when the WAV or its sidecar is missing, expired or unreadable.
     nonisolated func audio(forKey key: String) -> DJVoiceAudio? {
         guard let url = cachedAudio(forKey: key),
               let data = try? Data(contentsOf: sidecarURL(forKey: key)),
@@ -68,8 +52,6 @@ actor DJVoiceCacheManager: FeatureCacheParticipant {
             modelVersion: sidecar.modelVersion, cacheKey: sidecar.cacheKey)
     }
 
-    /// Copies a rendered WAV into the cache and prunes to the cap.
-    /// Returns the cached URL.
     @discardableResult
     nonisolated func storeAudio(_ url: URL, forKey key: String) throws -> URL {
         try FileManager.default.createDirectory(
@@ -83,8 +65,6 @@ actor DJVoiceCacheManager: FeatureCacheParticipant {
         return dest
     }
 
-    /// Stores a rendered WAV plus its metadata sidecar. Returns the
-    /// cached URL.
     @discardableResult
     nonisolated func storeAudio(_ url: URL, audio: DJVoiceAudio, forKey key: String) throws -> URL {
         let dest = try storeAudio(url, forKey: key)
@@ -112,8 +92,6 @@ actor DJVoiceCacheManager: FeatureCacheParticipant {
         pruneSync()
     }
 
-    // MARK: - FeatureCacheParticipant
-
     func cacheMetrics() async -> FeatureCacheMetrics {
         let usage = FeatureCacheDirectory.usage(of: directory)
         return FeatureCacheMetrics(
@@ -122,7 +100,6 @@ actor DJVoiceCacheManager: FeatureCacheParticipant {
     }
 
     func purgeCacheMemory() async {
-        // No in-memory cache; nothing to purge.
     }
 
     func clearCache() async {
@@ -134,15 +111,11 @@ actor DJVoiceCacheManager: FeatureCacheParticipant {
     }
 
     #if os(iOS)
-    /// Registers with the app-wide cache manager. Call once, from
-    /// `DJVoiceManager` init, which runs on the main actor.
     @MainActor
     func registerWithGlobalCache() {
         GlobalCacheManager.shared.register(self)
     }
     #endif
-
-    // MARK: - Helpers
 
     nonisolated private func fileURL(forKey key: String) -> URL {
         directory.appendingPathComponent(key + ".wav")

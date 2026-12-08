@@ -4,7 +4,6 @@ import AEFoundation
 import AEOptimization
 @testable import AEPlayback
 
-/// The host must actually execute the handoff: pre-rendered overlap, deck swap, exact boundary.
 final class TransitionHandoffTests: XCTestCase {
     private let sampleRate = 48_000.0
 

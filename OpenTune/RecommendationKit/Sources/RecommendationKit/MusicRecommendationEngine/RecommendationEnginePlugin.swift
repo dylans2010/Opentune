@@ -1,9 +1,5 @@
 import Foundation
 
-/// A pluggable candidate engine. The application (or a future on-device
-/// model) can contribute candidates for an objective without modifying
-/// the orchestrator. Engines receive only the sanitised request context
-/// and return real catalog items; the unified ranking still applies.
 public protocol RecommendationEnginePlugin: Sendable {
     var identifier: String { get }
     var displayName: String { get }
@@ -15,9 +11,6 @@ public protocol RecommendationEnginePlugin: Sendable {
     ) async -> [MusicItem]
 }
 
-/// An engine backed by the application catalog provider: it resolves
-/// related items for the current seed, which is what a native model would
-/// re-rank.
 public struct CatalogEnginePlugin: RecommendationEnginePlugin {
     public var identifier: String { "catalog-related" }
     public var displayName: String { "Catalog Related" }

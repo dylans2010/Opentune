@@ -4,9 +4,6 @@ import Testing
 
 @Suite("OpenSocialKit Phase A Foundation Tests")
 struct FoundationTests {
-
-    // MARK: - UsernameValidator
-
     @Test("Username normalization and validation")
     func usernameValidation() throws {
         #expect(UsernameValidator.normalize("  @Dylan.Music_01  ") == "dylan.music_01")
@@ -40,8 +37,6 @@ struct FoundationTests {
         #expect(joinCode.count == 6)
     }
 
-    // MARK: - FractionalOrderIndex
-
     @Test("FractionalOrderIndex preserves strict lexicographic ordering")
     func fractionalOrderIndex() throws {
         let first = FractionalOrderIndex.initialKey()
@@ -56,7 +51,6 @@ struct FoundationTests {
             #expect(keys[i - 1] < keys[i])
         }
 
-        // Repeatedly insert between the same two neighbors to test subdivision depth
         var low = keys[4]
         let high = keys[5]
         for _ in 0..<25 {
@@ -66,14 +60,11 @@ struct FoundationTests {
             low = mid
         }
 
-        // Reject inverted bounds
         #expect(throws: SocialError.self) {
             try FractionalOrderIndex.between("z", "a")
         }
         keys.removeAll()
     }
-
-    // MARK: - Additive Codable Models
 
     @Test("Social models decode additively when optional/newer fields are absent")
     func additiveCodableModels() throws {
@@ -103,8 +94,6 @@ struct FoundationTests {
         #expect(abs(projected - 16.0) < 0.001)
     }
 
-    // MARK: - FirebaseBootstrap Graceful Unconfigured Mode
-
     @Test("FirebaseBootstrap never crashes when GoogleService-Info.plist is missing")
     @MainActor
     func bootstrapGracefulUnconfigured() {
@@ -114,12 +103,9 @@ struct FoundationTests {
         if case .unconfigured = state {
             #expect(!state.isReady)
         } else {
-            // If Firebase was already configured in this process, state is ready
             #expect(state.isReady)
         }
     }
-
-    // MARK: - ListenerRegistry & Diagnostics
 
     @Test("ListenerRegistry tracks scopes and cancels cleanly")
     func listenerRegistryLifecycle() async {
@@ -149,8 +135,6 @@ struct FoundationTests {
         #expect(await registry.activeCount() == 0)
     }
 
-    // MARK: - RetryPolicy
-
     @Test("RetryPolicy retries retryable errors and succeeds")
     func retryPolicyRetries() async throws {
         let policy = RetryPolicy(maxAttempts: 3, baseDelaySeconds: 0.01, maxDelaySeconds: 0.05, jitterFraction: 0)
@@ -166,8 +150,6 @@ struct FoundationTests {
         #expect(value == "ok")
         #expect(await counter.value() == 3)
     }
-
-    // MARK: - SocialLocalStore & SocialCacheManager
 
     @Test("SocialLocalStore isolates accounts and clears cleanly on logout")
     func localStoreIsolation() async throws {
@@ -214,8 +196,6 @@ struct FoundationTests {
         await cache.purgeAll()
         #expect(await cache.metrics().entryCount == 0)
     }
-
-    // MARK: - SocialLogger Redaction
 
     @Test("SocialLogger redacts query strings, emails, and user IDs")
     func loggerRedaction() {

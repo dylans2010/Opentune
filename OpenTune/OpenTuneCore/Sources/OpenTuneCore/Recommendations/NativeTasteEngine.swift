@@ -1,38 +1,6 @@
 import CNativeRecommendations
 import Foundation
 
-// Native Taste recommendations: the Swift wrapper around the native C/C++
-// scoring core (`CNativeRecommendations`, pure C — see its header for the
-// algorithm and weights).
-//
-// LOCAL ONLY: all user data stays on this device and is never sent anywhere.
-// The engine receives only the sanitized `RecommendationContext` (seed song,
-// playlist songs, excluded ids). Taste is built locally inside this call
-// from `LibraryStore` (`RecommendationEngine.buildTasteProfile` — the same
-// pattern as the other engines, never a rescan of raw history) and from
-// `MusicMemoryStore.snapshot()` (the only learned-preference read path).
-// The C function receives only plain numbers (affinities, scores, flags,
-// durations, opaque artist grouping keys) — no titles, ids, or history —
-// and performs no I/O and no networking. Catalog lookups use only the
-// existing catalog paths with plain song/artist/genre strings, and every
-// returned song came back from the catalogue through those paths.
-//
-// How ranking works:
-// 1. Candidates are gathered from the catalog: radio after the seed plus
-//    artist/genre searches steered by the local taste profile (or, with no
-//    store, by the memory snapshot's ranked artists/genres).
-// 2. Candidates are filtered through
-//    `RecommendationEngine.filterNewRecommendations` when a store is
-//    available (excludes owned, skipped, and duplicate tracks); without a
-//    store the same duplicate-key rule is applied against the context.
-// 3. Tracks with explicit negative feedback, and tracks by strongly
-//    disliked artists, are dropped — the same guard `personalize` applies.
-// 4. Per-candidate features are marshalled to the C scorer, which returns
-//    ranked indices; those map back to songs, then the shared context
-//    finalize step applies the seed/playlist/exclusion filter and the limit.
-// 5. If the C call ever reports an error, the engine falls back to the
-//    filtered candidates in catalog order — never a crash, never garbage.
-
 public struct NativeTasteEngine: MusicRecommendationEngine {
     public var id: String { "native-taste" }
     public var displayName: String { "Native Taste" }
@@ -90,8 +58,6 @@ public struct NativeTasteEngine: MusicRecommendationEngine {
         return RecommendationEngineSupport.finalize(ranked, context: context, limit: limit)
     }
 
-    // MARK: - Candidate gathering
-
     private func gatherCandidates(
         context: RecommendationContext, profile: ListeningTasteProfile?, memory: MusicMemorySnapshot
     ) async -> [Song] {
@@ -112,9 +78,6 @@ public struct NativeTasteEngine: MusicRecommendationEngine {
         }
         let uniqueQueries = Array(NSOrderedSet(array: queries).array.compactMap { $0 as? String }.prefix(3))
 
-        // Fetches run concurrently, but results merge in a fixed order
-        // (radio first, then searches in query order) so the candidate list
-        // — and therefore the ranking — does not depend on network timing.
         enum FetchResult: Sendable {
             case radio([Song])
             case query(Int, [Song])
@@ -142,11 +105,6 @@ public struct NativeTasteEngine: MusicRecommendationEngine {
         return radioSongs + querySongs.flatMap { $0 }
     }
 
-    // MARK: - Filtering
-
-    // The no-store equivalent of `filterNewRecommendations`: drops empty /
-    // local / excluded tracks and collapses duplicate recordings (same
-    // title + artist) while keeping the first occurrence.
     private func deduplicated(_ candidates: [Song], excluding context: RecommendationContext) -> [Song] {
         var excluded = context.excludedVideoIds
         excluded.insert(context.seedSong.videoId)
@@ -169,9 +127,6 @@ public struct NativeTasteEngine: MusicRecommendationEngine {
         return result
     }
 
-    // Mirrors the guard in `RecommendationEngine.personalize`: explicit
-    // negative feedback and strongly disliked artists are dropped outright;
-    // graded skip rates stay in and are handled by the C skip penalty.
     private func rankableCandidates(_ songs: [Song], memory: MusicMemorySnapshot) -> [Song] {
         guard memory.isEnabled else { return songs }
         return songs.filter { song in
@@ -181,15 +136,6 @@ public struct NativeTasteEngine: MusicRecommendationEngine {
         }
     }
 
-    // MARK: - Feature marshalling
-
-    // Builds one feature row per candidate plus the seed features, all
-    // clamped into the ranges the C scorer validates. Affinities come from
-    // the memory snapshot first (already decayed, in [-1, 1]); the taste
-    // profile's integer top-artist/genre scores are the fallback, normalized
-    // by the top score. Artist grouping keys are assigned incrementing ids
-    // in first-seen order — stable within the call, which is all the C
-    // diversity penalty needs.
     private func candidateFeatures(
         for songs: [Song], seed: Song, memory: MusicMemorySnapshot, profile: ListeningTasteProfile?,
         likedIds: Set<String>, downloadedIds: Set<String>, now: Date
@@ -270,13 +216,6 @@ public struct NativeTasteEngine: MusicRecommendationEngine {
         min(high, max(low, value))
     }
 
-    // MARK: - C ranking
-
-    // Calls the C scorer and maps its ranked indices back to songs. The C
-    // call is total: it validates every input and reports an error code
-    // instead of crashing or returning garbage. On any error — or on an
-    // out-of-range index, which the C contract forbids — the input order is
-    // returned unchanged so the caller still gets real catalog songs.
     private func rankSongs(
         _ songs: [Song], features: [CNativeCandidateFeatures], seed: CNativeSeedFeatures
     ) -> [Song] {

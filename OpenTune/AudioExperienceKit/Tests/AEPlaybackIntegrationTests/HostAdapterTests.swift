@@ -6,8 +6,6 @@ import AEIntelligence
 import AEStudio
 @testable import AEHostAdapters
 
-// MARK: - Test doubles
-
 actor MockHostBridge: AEHostBridge {
     private(set) var nowPlayingIDs: [String] = []
     private(set) var signalPaths: [AESignalPathReport] = []
@@ -126,8 +124,6 @@ private func makeIntelligence(digest: String) -> AEMusicalIntelligence {
         cuePoints: [AEDJCuePoint(kind: .mixIn, timeSeconds: 4, bar: 8, confidence: 0.8)]
     )
 }
-
-// MARK: - Tests
 
 final class HostAdapterTests: XCTestCase {
 

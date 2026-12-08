@@ -2,10 +2,6 @@
 import SwiftUI
 import AEFoundation
 
-/// The verified optimization badge.
-///
-/// The visible text is exactly **OpenTunes Optimized** and it is only ever rendered for a verified
-/// state. No other state can produce it, regardless of caller configuration.
 public struct AESupportedLabelUI: View {
     public static let badgeText = "OpenTunes Optimized"
 
@@ -34,14 +30,12 @@ public struct AESupportedLabelUI: View {
         self.action = action
     }
 
-    /// Pure visibility rule, exposed for testing and for hosts that gate their own layout.
     public static func isVisible(for state: AEOptimizationState, policyAllowsPartial: Bool = false) -> Bool {
         if case .optimized = state { return true }
         if case .partiallySupported = state { return policyAllowsPartial }
         return false
     }
 
-    /// The badge text for a state, or nil when the badge must not appear.
     public static func text(for state: AEOptimizationState, policyAllowsPartial: Bool = false) -> String? {
         isVisible(for: state, policyAllowsPartial: policyAllowsPartial) ? badgeText : nil
     }

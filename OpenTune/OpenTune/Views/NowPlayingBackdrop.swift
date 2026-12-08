@@ -3,20 +3,8 @@ import OpenTuneCore
 import SwiftUI
 import UIKit
 
-/// The artwork's colours, blurred far past the point of a picture.
-///
-/// The player sits on the cover: a small copy of the artwork is blurred and
-/// stretched edge to edge, so the screen takes on its dominant colours — a
-/// beige sleeve gives a warm sand wash, a red and purple one a red-to-purple
-/// gradient — with a ghost of its shapes still visible. It is never the cover
-/// itself, and the wash carries the dimming its own brightness requires, so a
-/// pale sleeve darkens enough for white text while a dark one stays deep.
-///
-/// The background is only ever colour: animated artwork belongs to the artwork
-/// tile (`MotionArtworkView`), never to the wash behind the controls.
 struct NowPlayingWash: Sendable {
     let image: UIImage
-    /// Black overlay the wash needs to keep the interface readable.
     let dim: Double
 }
 
@@ -46,9 +34,6 @@ private actor NowPlayingWashCache {
         return wash
     }
 
-    /// Downscales, measures how bright the cover is, then blurs it with a
-    /// generous sigma: large soft colour fields with the structure faintly
-    /// legible, dimmed by its own luminance so every cover stays readable.
     private nonisolated static func make(from image: UIImage) -> NowPlayingWash? {
         guard let cgImage = image.cgImage else { return nil }
         let side = 220
@@ -81,12 +66,17 @@ private actor NowPlayingWashCache {
 
         let blurred = CIImage(cgImage: small)
             .clampedToExtent()
-            .applyingGaussianBlur(sigma: 16)
+            .applyingGaussianBlur(sigma: 30)
+            .applyingFilter("CIColorControls", parameters: [
+                kCIInputSaturationKey: 1.55,
+                kCIInputBrightnessKey: -0.03,
+                kCIInputContrastKey: 1.08,
+            ])
             .cropped(to: rect)
         guard let output = ArtworkCache.sharedCIContext.createCGImage(blurred, from: rect) else { return nil }
         return NowPlayingWash(
             image: UIImage(cgImage: output),
-            dim: min(0.58, max(0.12, mean * 0.72))
+            dim: min(0.55, max(0.16, mean * 0.7))
         )
     }
 }
@@ -122,7 +112,7 @@ struct NowPlayingBackdrop: View {
                     .resizable()
                     .interpolation(.high)
                     .scaledToFill()
-                    .saturation(1.3)
+                    .scaleEffect(1.25)
                     .opacity(washOpacity)
                     .clipped()
                     .allowsHitTesting(false)
@@ -131,15 +121,13 @@ struct NowPlayingBackdrop: View {
                     .allowsHitTesting(false)
             }
 
-            // A soft top and bottom falloff, so the header and dock settle into
-            // the wash instead of ending on a flat block of colour.
             LinearGradient(
                 stops: [
-                    .init(color: .black.opacity(0.18), location: 0),
-                    .init(color: .clear, location: 0.24),
-                    .init(color: .clear, location: 0.62),
-                    .init(color: .black.opacity(0.16), location: 0.84),
-                    .init(color: .black.opacity(0.34), location: 1)
+                    .init(color: .black.opacity(0.38), location: 0),
+                    .init(color: .black.opacity(0.08), location: 0.2),
+                    .init(color: .clear, location: 0.45),
+                    .init(color: .black.opacity(0.12), location: 0.72),
+                    .init(color: .black.opacity(0.42), location: 1)
                 ],
                 startPoint: .top,
                 endPoint: .bottom

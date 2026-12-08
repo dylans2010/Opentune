@@ -3,9 +3,6 @@ import AEFoundation
 import AEFormat
 import CAEDSP
 
-// MARK: - Configuration
-
-/// Spatial rendering configuration bound to user preferences.
 public struct AESpatialConfiguration: Codable, Sendable, Hashable {
     public var order: Int
     public var maximumDiscreteObjects: Int
@@ -34,7 +31,6 @@ public struct AESpatialConfiguration: Codable, Sendable, Hashable {
     }
 }
 
-/// One rendered spatial session's metadata, kept separate from audio data.
 public struct AESpatialRenderSummary: Codable, Sendable, Hashable {
     public var order: Int
     public var objectCount: Int
@@ -44,12 +40,6 @@ public struct AESpatialRenderSummary: Codable, Sendable, Hashable {
     public var usesMeasuredHRTF: Bool
 }
 
-// MARK: - Engine
-
-/// Offline spatial rendering engine.
-///
-/// All methods are deterministic: the same scene, audio and configuration always produce the same
-/// samples. Real-time hosting lives in the playback tier.
 public actor AESpatialEngine {
     public let configuration: AESpatialConfiguration
 
@@ -57,12 +47,6 @@ public actor AESpatialEngine {
         self.configuration = configuration
     }
 
-    // MARK: Scene rendering
-
-    /// Renders a scene's objects into an HOA soundfield.
-    ///
-    /// Object *i* reads channel *i % pcm.channelCount*; a mono source is therefore reused for every
-    /// object, which keeps sample-accurate timing identical across objects.
     public func render(
         scene: AESceneGraph,
         pcm: AEFloatPCM,
@@ -88,9 +72,6 @@ public actor AESpatialEngine {
             try accumulate(object: object, index: index, gainScale: 1, pcm: pcm, evaluator: evaluator, tick: tick, order: order, planes: &planes)
         }
 
-        // Folded objects are summed into a separate bed, then scaled once so the bed carries exactly
-        // the energy of the objects it replaced. A fixed 1/√n fold gain cannot do that: coherent HOA
-        // summation would over-count shared axial components.
         if !plan.foldedObjects.isEmpty {
             var foldedPlanes = [[Double]](repeating: [Double](repeating: 0, count: frames), count: channelCount)
             for (offset, object) in plan.foldedObjects.enumerated() {
@@ -169,7 +150,6 @@ public actor AESpatialEngine {
         }
     }
 
-    /// Renders a scene and decodes it binaurally with a MagLS filter bank.
     public func renderBinaural(
         scene: AESceneGraph,
         pcm: AEFloatPCM,
@@ -181,7 +161,6 @@ public actor AESpatialEngine {
         return try binauralRender(soundfield: soundfield, bank: bank)
     }
 
-    /// Convolves an HOA soundfield with a binaural filter bank.
     public func binauralRender(soundfield: AEFloatPCM, bank: AEBinauralFilterBank) throws(AEError) -> AEFloatPCM {
         let channels = min(soundfield.channelCount, bank.channelCount)
         guard channels > 0 else {
@@ -217,8 +196,6 @@ public actor AESpatialEngine {
         let order = min(max(order ?? configuration.order, 1), 3)
         return try AEBinauralBankCompiler().compile(hrtf: hrtf, order: order)
     }
-
-    // MARK: Speaker decoding
 
     public func decodeAllRAD(
         soundfield: AEFloatPCM,
@@ -277,9 +254,6 @@ public actor AESpatialEngine {
         return AEFloatPCM(format: format, channels: output)
     }
 
-    // MARK: Rotation
-
-    /// Rotates the whole soundfield. Yaw is around up, pitch around right, roll around forward.
     public func rotate(
         soundfield: AEFloatPCM,
         yaw: Double,
@@ -320,14 +294,10 @@ public actor AESpatialEngine {
         )
     }
 
-    // MARK: Stereo up-mix
-
     public func spatializeStereo(left: [Float], right: [Float], sampleRate: Double) throws(AEError) -> AEStereoUpmixResult {
         try AEStereoUpmixer(configuration: configuration.upmix)
             .render(left: left, right: right, sampleRate: sampleRate, order: configuration.order)
     }
-
-    // MARK: Metadata
 
     public func summary(for scene: AESceneGraph, hrtf: AEHRIRSet? = nil) -> AESpatialRenderSummary {
         let plan = AEObjectPrioritiser.plan(for: scene, maximumDiscreteObjects: configuration.maximumDiscreteObjects)
@@ -340,8 +310,6 @@ public actor AESpatialEngine {
             usesMeasuredHRTF: hrtf?.provenance.isMeasured ?? false
         )
     }
-
-    // MARK: Helpers
 
     private static func hoaFormat(sampleRate: Double, order: Int) -> AEAudioFormat {
         AEAudioFormat(sampleRate: sampleRate, sampleFormat: .float32, channelLayout: .ambisonic(order: order), codec: "LPCM")

@@ -4,7 +4,6 @@ import FoundationNetworking
 #endif
 
 public extension Notification.Name {
-    /// Posted after a separated stem pair is committed to the persistent cache.
     static let singStemsDidBecomeReady = Notification.Name("com.opentune.singStemsDidBecomeReady")
 }
 
@@ -73,10 +72,6 @@ public enum Lyrics: Codable, Hashable, Sendable {
 
     public var fullText: String { lineTexts.joined(separator: "\n") }
 
-    /// Stable content identity for a lyrics text (FNV-1a over the full text).
-    /// This is the "lyrics content/revision" half of translation-cache identity:
-    /// a stored translation is only trusted when its recorded hash still matches
-    /// the lyrics it was translated from.
     public static func contentHash(for text: String) -> String {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in text.utf8 {

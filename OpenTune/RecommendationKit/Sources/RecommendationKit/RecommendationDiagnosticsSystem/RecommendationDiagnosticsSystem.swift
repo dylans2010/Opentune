@@ -1,8 +1,5 @@
 import Foundation
 
-/// Counters and timings for the recommendation pipeline. It records only
-/// operational measurements (counts, durations, empty reasons) and never
-/// user content or raw history.
 public actor RecommendationDiagnosticsSystem {
     public struct Snapshot: Hashable, Sendable {
         public var recommendationsGenerated: Int
@@ -66,14 +63,10 @@ public actor RecommendationDiagnosticsSystem {
         snapshot.learnEvents += 1
     }
 
-    /// Counts an event rejected by the duplicate guard. A rising count
-    /// means the app is replaying interactions; it must stay near zero.
     public func recordDuplicateEvent() {
         snapshot.duplicateEvents += 1
     }
 
-    /// Counts a training pass. A pass that found nothing to train (no
-    /// examples, no change) must not be counted as training.
     public func recordTrainingPass(didTrain: Bool = true) {
         guard didTrain else { return }
         snapshot.trainingPasses += 1

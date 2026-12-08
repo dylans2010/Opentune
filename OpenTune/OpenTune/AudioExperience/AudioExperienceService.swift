@@ -10,15 +10,6 @@ import AEOptimization
 import AEUI
 import OpenTuneCore
 
-/// Bridges OpenTune's library and player to the Audio Experience SDK.
-///
-/// Exactly one SDK instance exists for the process. The service starts it only when the
-/// `com.OpenTune.AudioExperienceService.isEnabled` flag is on, and every state it publishes comes
-/// from a real analysed recording — there are no placeholders or canned profiles.
-///
-/// The service is the only seam the app needs: it watches the library and the player itself.
-/// Every downloaded or imported song is analysed and optimised in the background, and the profile
-/// for the current track is translated into the app's own effects chain as soon as it verifies.
 @MainActor
 final class AudioExperienceService: ObservableObject {
     static let shared = AudioExperienceService()
@@ -44,8 +35,6 @@ final class AudioExperienceService: ObservableObject {
     private var currentProfileTask: Task<Void, Never>?
     private var attachTask: Task<Void, Never>?
 
-    /// The user's own effects, captured before any Audio Experience profile is applied so leaving
-    /// the feature (or playing a song the SDK cannot decode) restores exactly what they had.
     private var baselineEffects: AudioEffectsProfile?
     private var appliedSongID: String?
 
@@ -119,8 +108,6 @@ final class AudioExperienceService: ObservableObject {
     private var profileCacheURL: URL { Self.storageRoot.appendingPathComponent("profiles.json") }
     private var baselineURL: URL { Self.storageRoot.appendingPathComponent("baseline-effects.json") }
 
-    // MARK: Lifecycle
-
     func start() async {
         guard !didStart else { return }
         guard FeatureFlags.isEnabled(FeatureFlags.audioExperienceService) else { return }
@@ -179,8 +166,6 @@ final class AudioExperienceService: ObservableObject {
 
     private func attachToPlayback() {
         guard let player = AppPlaybackBridge.shared.player else {
-            // The app registers its player in `OpenTuneApp.init`; a later registration is picked up
-            // by this short retry instead of requiring a second code path in the app.
             attachTask?.cancel()
             attachTask = Task { [weak self] in
                 for _ in 0..<40 {
@@ -228,9 +213,6 @@ final class AudioExperienceService: ObservableObject {
         scheduleLibraryScan(immediate: true)
     }
 
-    // MARK: Per-track analysis
-
-    /// Analyses and optimises one local file and applies its verified profile when it is playing.
     func optimizeDownloadedTrackIfAvailable(_ song: Song?) async {
         guard let song, let url = localURL(for: song) else { return }
         guard let profile = await ensureProfile(for: song, url: url) else { return }
@@ -260,8 +242,6 @@ final class AudioExperienceService: ObservableObject {
             return
         }
         guard let url = localURL(for: song) else {
-            // The SDK decodes local media only; a stream that was never downloaded is left to the
-            // app's own chain instead of pretending a profile exists.
             restoreBaseline()
             return
         }
@@ -331,12 +311,6 @@ final class AudioExperienceService: ObservableObject {
         var duration: Double
     }
 
-    /// Prefers the SDK's native decoder; falls back to AVFoundation for codecs the SDK does not
-    /// decode itself (AAC in `.m4a`, Opus, and other platform-supported compressed files).
-    ///
-    /// The fallback is a real decode of the same file. Its provenance reports the codec, bit depth,
-    /// channel count, measured bitrate and a SHA-256 of the encoded bytes, so a lossy source stays
-    /// marked lossy and verification gates see real evidence.
     private func analyzeSource(sdk: AudioExperience, url: URL) async throws(AEError) -> SourceAnalysis {
         do {
             let report = try await sdk.inspectSource(at: url)
@@ -353,11 +327,8 @@ final class AudioExperienceService: ObservableObject {
                 )
             }
         } catch {
-            // Fall through to the platform decoder below.
         }
 
-        // A whole-file decode blocks for seconds on a large track, so it never
-        // runs on the main actor.
         let decoded = try await Self.decodeOffMain(url).get()
         let intelligence = try await sdk.intelligence.analyze(
             pcm: decoded.pcm,
@@ -378,8 +349,6 @@ final class AudioExperienceService: ObservableObject {
         var duration: Double
     }
 
-    /// Runs the synchronous AVFoundation decode on a background queue. The
-    /// main actor must never wait for a whole-file read.
     private nonisolated static func decodeOffMain(_ url: URL) async -> Result<LocalDecode, AEError> {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
@@ -504,13 +473,9 @@ final class AudioExperienceService: ObservableObject {
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    // MARK: Library-wide automation
-
     private func scheduleLibraryScan(immediate: Bool) {
         libraryScanTask?.cancel()
         libraryScanTask = Task(priority: .utility) { [weak self] in
-            // Analysis decodes local files: it waits until the app has finished
-            // launching, and yields entirely while the device is constrained.
             try? await Task.sleep(for: immediate ? .seconds(3) : .seconds(5))
             guard !Task.isCancelled else { return }
             guard await BackgroundWorkCoordinator.shared.shouldAllowAutomaticPrefetch() else { return }
@@ -518,7 +483,6 @@ final class AudioExperienceService: ObservableObject {
         }
     }
 
-    /// Walks every downloaded and imported song once per session, so no per-song action is needed.
     private func scanLocalLibrary() async {
         guard FeatureFlags.isEnabled(FeatureFlags.audioExperienceService) else { return }
         guard let library = AppPlaybackBridge.shared.library else { return }
@@ -560,14 +524,6 @@ final class AudioExperienceService: ObservableObject {
         return nil
     }
 
-    // MARK: Applying profiles
-
-    /// Translates the SDK's verified plan into the app's own 10-band chain and applies it now.
-    ///
-    /// The SDK's parametric bands are evaluated at each of the app's fixed band centres, so the
-    /// curve is the SDK plan sampled on the host chain rather than an invented preset. A loudness
-    /// gain is only carried here when the app's own loudness normaliser is off, so gain is never
-    /// applied twice.
     private func apply(_ profile: AEOptimizationProfile, to song: Song) {
         guard profile.isVerified, profile.verification.state == .optimized else { return }
         guard let player = AppPlaybackBridge.shared.player, player.current?.videoId == song.videoId else { return }
@@ -621,9 +577,6 @@ final class AudioExperienceService: ObservableObject {
             case .loudnessGain:
                 if !appOwnsLoudness { gainDB += step.gainDB }
             case .parametricEQ:
-                // Dynamic-EQ steps repeat a subset of the parametric bands; counting both would
-                // apply their gain twice. The host chain has no program-dependent EQ, so the
-                // static curve is taken once from the parametric step.
                 for band in step.eqBands where band.isEnabled {
                     guard band.gainDB != 0 else { continue }
                     hasEQ = true
@@ -649,7 +602,6 @@ final class AudioExperienceService: ObservableObject {
         return effects.clamped()
     }
 
-    /// Gain of one SDK band at a host band centre, in dB.
     private static func bandGain(_ band: AEEQBand, at frequency: Double) -> Double {
         let centre = max(20, band.frequency)
         let ratio = max(0.01, frequency / centre)
@@ -672,8 +624,6 @@ final class AudioExperienceService: ObservableObject {
             return 0
         }
     }
-
-    // MARK: Profile cache
 
     private func loadCachedProfiles() {
         guard let data = try? Data(contentsOf: profileCacheURL),
@@ -733,7 +683,6 @@ final class AudioExperienceService: ObservableObject {
     }
 }
 
-/// Forwards SDK callbacks onto the main-actor service.
 final class AudioExperienceHostBridge: AEHostBridge, @unchecked Sendable {
     weak var service: AudioExperienceService?
 
@@ -761,14 +710,11 @@ extension AudioExperienceService {
     }
 }
 
-/// Snapshot of the currently playing song for services without a player reference.
-/// The player publishes its current song here so the settings page can refresh analysis.
 @MainActor
 enum NowPlayingSnapshot {
     static var current: Song?
 }
 
-/// The verified badge plus its signal-path sheet. Renders nothing until a real profile verifies.
 struct AudioExperienceBadge: View {
     let song: Song
     @ObservedObject private var service = AudioExperienceService.shared
@@ -802,7 +748,6 @@ struct AudioExperienceBadge: View {
     }
 }
 
-/// Settings entry registered at the root of `RoutedStack`.
 struct AudioExperienceSettingsScreen: View {
     @ObservedObject private var service = AudioExperienceService.shared
 

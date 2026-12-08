@@ -3,49 +3,18 @@ import Combine
 import Foundation
 import OpenTuneCore
 
-/// The contract type for voice feedback kinds.
-///
-/// Slice B defines the cases as `DJVoiceFeedbackAction`; this alias makes
-/// the contract spelling `DJVoiceFeedback.Kind` resolve to that same type,
-/// so the coordinator API and the Core feedback helpers
-/// (`DJVoiceFeedback.applying(_:to:)`, `DJVoiceFeedback.overlay(for:)`)
-/// speak about one kind. Do not redefine the cases here.
 extension DJVoiceFeedback {
     typealias Kind = DJVoiceFeedbackAction
 }
 
-/// Coordinates the DJ voice: proactive commentary generation, ducked speech
-/// playback, previews, feedback, and the fallback hierarchy.
-///
-/// The voice model is optional and on-demand: the coordinator never triggers
-/// a model download, never requires the model to be present, and never lets
-/// a voice failure touch the music. When synthesis is unavailable the DJ
-/// simply stays silent — music plays on uninterrupted, and the music volume
-/// is always restored. User-facing copy here is generic ("DJ voice", "voice
-/// model"); no model name ever appears in a string the user can see.
-///
-/// Speech is played with a dedicated `AVAudioPlayer`, never through the
-/// engine graph, so voice playback cannot mutate the music graph. Music is
-/// ducked only through `Player`'s duck factor, which scales both the AVPlayer
-/// and engine paths without pausing music or touching base volume, sleep
-/// fade, or crossfade state.
 @MainActor
 final class DJVoicePlaybackCoordinator: ObservableObject {
     static let shared = DJVoicePlaybackCoordinator()
 
-    /// Whether the listener opted into the voice model ("Use Voice Model
-    /// for DJ", `djvoice.useVoiceModel`, default OFF). Slice C owns the
-    /// toggle UI; slice A owns the download. The coordinator only reads it,
-    /// and never triggers a download.
     static var voiceModelOptedIn: Bool {
         UserDefaults.standard.bool(forKey: "djvoice.useVoiceModel")
     }
 
-    /// Whether the DJ voice is enabled at all (master "DJ Voice" switch,
-    /// `djvoice.enabled`, default ON). Mirrors `voiceModelOptedIn`: the
-    /// coordinator only reads it. Entry points below return early when it
-    /// is off, so the toggle genuinely silences the DJ instead of only
-    /// changing footer copy.
     static var isVoiceEnabled: Bool { DJVoiceSettings.voiceEnabled }
 
     @Published private(set) var voiceState: DJVoiceState = .idle
@@ -78,21 +47,11 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
     private var synthesisBackoffUntil: Date?
     private var lastPreview: ReadySpeech?
     private var batchAnnouncementPending = false
-    /// Session-only feedback adjustments, from `DJVoiceFeedback.overlay(for:)`.
-    /// Never persisted; reset on session start. The effective profile is the
-    /// stored profile with this overlay applied.
     private var sessionOverlay = DJVoiceSessionOverlay()
 
-    /// The profile generation, synthesis, gating and ducking actually use:
-    /// the stored active profile with the session-only feedback overlay
-    /// applied. The stored profile is never modified by the overlay.
     private var effectiveProfile: DJVoiceProfile {
         sessionOverlay.applying(to: DJVoiceProfileManager.shared.activeProfile)
     }
-    /// Kind of the generation currently in flight, if any. Commentary
-    /// generation must not cancel an in-flight greeting/summary: the session
-    /// start hook and the first queue update arrive back-to-back, and without
-    /// this the greeting would be cancelled before it ever synthesized.
     private var activeGenerationKind: SpeechKind?
     private var profileObserver: AnyCancellable?
     private var interruptionObserver: NSObjectProtocol?
@@ -144,8 +103,6 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
             }
         }
     }
-
-    // MARK: - Attachment and session lifecycle
 
     func attach(player: Player) {
         self.player = player
@@ -258,8 +215,6 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         _ = nextGeneration()
     }
 
-    // MARK: - Previews
-
     func preview(text: String) async {
         guard Self.isVoiceEnabled else { return }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -269,9 +224,6 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
             _ = nextGeneration()
         }
         guard canBeginSpeech else { return }
-        // An explicit preview is the listener asking to hear the voice, so it
-        // clears the backoff a previous failure left behind instead of
-        // staying silent for the next minute.
         synthesisBackoffUntil = nil
         let token = nextGeneration()
         voiceState = .preparing
@@ -334,11 +286,6 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         await speak(ready, duckDuration: 0.3, generation: token)
     }
 
-    /// True when no speech is in flight or playing, so a new line can start.
-    /// Every entry point checks this instead of comparing the state itself:
-    /// the old comparisons listed `.idle`/`.ready`/`.failed` but the
-    /// synthesis step leaves the state at `.generating`, which made every
-    /// preview return before a single sample was played.
     private var canBeginSpeech: Bool {
         switch voiceState {
         case .idle, .ready, .failed, .cancelled: return true
@@ -359,20 +306,6 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         _ = nextGeneration()
     }
 
-    // MARK: - Feedback
-    //
-    // Two paths, both from Core's `DJVoiceFeedback`:
-    // - Permanent: `applying(_:to:)` returns a profile copy with the
-    //   feedback baked in; it is saved via `updateActiveProfile`, so the
-    //   change lasts across sessions.
-    // - Session-only: `overlay(for:)` returns a `DJVoiceSessionOverlay`
-    //   merged into `sessionOverlay`; it shapes `effectiveProfile` for
-    //   this session and is never persisted.
-    // Two cases stay session-only by design: `.skipCommentary` skips one
-    // commentary (its permanent equivalent would silence the DJ forever),
-    // and `.muteDJ` mutes the voice for this session (a permanent mute is
-    // a settings action, not a feedback tap).
-
     func applyVoiceFeedback(_ feedback: DJVoiceFeedback.Kind) {
         switch feedback {
         case .skipCommentary:
@@ -382,18 +315,12 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
             mergeSessionOverlay(DJVoiceFeedback.overlay(for: feedback))
             setMuted(true)
         case .talkLess, .talkMore, .shorterIntros, .moreDetail, .moreInsights, .lessRepetition:
-            // Persisted only: the saved profile changes immediately, so
-            // merging the session overlay too would apply the step twice.
             let updated = DJVoiceFeedback.applying(feedback, to: DJVoiceProfileManager.shared.activeProfile)
             guard updated != DJVoiceProfileManager.shared.activeProfile else { return }
             DJVoiceProfileManager.shared.updateActiveProfile { $0 = updated }
         }
     }
 
-    /// Merges a session-only overlay into the running one. Steps compose
-    /// (two "talk less" taps step twice across calls only via the persisted
-    /// profile; the overlay itself clamps each step to -1...1), category
-    /// sets union, and mute/skip flags stick until the session ends.
     private func mergeSessionOverlay(_ overlay: DJVoiceSessionOverlay) {
         sessionOverlay = DJVoiceSessionOverlay(
             frequencyStep: min(1, max(-1, sessionOverlay.frequencyStep + overlay.frequencyStep)),
@@ -404,8 +331,6 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
             skipNextCommentary: sessionOverlay.skipNextCommentary || overlay.skipNextCommentary
         )
     }
-
-    // MARK: - Generation pipeline
 
     private func generateSpeech(
         context: DJVoiceScriptGenerator.Context,
@@ -454,11 +379,6 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         placementScheduled = true
     }
 
-    /// Synthesizes text and processes the result. Returns nil (silently) when
-    /// the voice is unavailable: synthesis failure is a first-class silent-DJ
-    /// path, never an error state and never a reason to touch the music. The
-    /// manager owns engine fallback (voice model, then system speech); this
-    /// coordinator never triggers a model download.
     private func synthesizeAndProcess(
         text: String,
         targetSongId: String?,
@@ -466,15 +386,6 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         kind: SpeechKind
     ) async -> ReadySpeech? {
         let profile = effectiveProfile
-        // The voice model is opt-in ("Use Voice Model for DJ",
-        // `djvoice.useVoiceModel`, default OFF) and on-demand: this
-        // coordinator never triggers a download. When the listener has not
-        // opted in and the profile engine is a voice-model engine, synthesis
-        // still runs — the manager falls back to the system voice when
-        // automatic fallback is on, so the DJ speaks with the system voice
-        // until the download finishes (as the Customize Voice footer says).
-        // Only when automatic fallback is off too does the DJ stay silent
-        // and music play on.
         if !Self.voiceModelOptedIn, profile.engine != .appleSpeech, !DJVoiceSettings.automaticFallback { return nil }
         if voiceState == .preparing { voiceState = .generating }
         let request = DJVoiceRequest(
@@ -489,8 +400,6 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
             audio = try await DJVoiceManager.shared.synthesize(request)
         } catch {
             OpenTuneLog.intelligence.error("DJ voice synthesis unavailable; continuing without voice: \(error.localizedDescription, privacy: .public)")
-            // Only proactive commentary backs off. A preview the listener
-            // asked for reports the failure and can be tried again at once.
             if kind != .preview { synthesisBackoffUntil = Date().addingTimeInterval(60) }
             voiceState = .failed
             return nil
@@ -506,23 +415,15 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         } catch DJVoiceProcessingError.cancelled {
             return nil
         } catch {
-            // The effects chain is cosmetic: losing it must not lose the line,
-            // so the DJ speaks the unprocessed render and nothing is reported
-            // as applied.
             OpenTuneLog.intelligence.error("DJ voice processing failed; speaking the line unprocessed: \(error.localizedDescription, privacy: .public)")
             processed = DJVoiceProcessedAudio(
                 fileURL: audio.fileURL, duration: audio.duration, peakDb: nil,
                 appliedStages: [], skippedStages: ["processing (failed)"]
             )
         }
-        // Synthesis succeeded: the line is ready to be placed. Callers that
-        // speak straight away (previews) rely on this, and `speak` refuses to
-        // start from a state that still says "generating".
         voiceState = .ready
         return ReadySpeech(audio: audio, processed: processed, text: text, targetSongId: targetSongId, kind: kind)
     }
-
-    // MARK: - Placement (never delay or overlap music)
 
     private func place(_ ready: ReadySpeech, target: Song?, generation: Int) {
         placementTask?.cancel()
@@ -543,10 +444,6 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         }
     }
 
-    /// Session greeting/summary: spoken as soon as it is ready. A greeting is
-    /// only worth hearing at the moment the session starts, so it is not held
-    /// back to the tail of the current song — it ducks the music and speaks
-    /// over it, the way a radio host talks into the first record.
     private func placeSessionSpeech(_ ready: ReadySpeech, generation: Int) async {
         let profile = effectiveProfile
         await speak(ready, duckDuration: TimeInterval(profile.duckFadeIn), generation: generation)
@@ -563,13 +460,6 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         }
     }
 
-    /// Commentary placement. Preferred: fit entirely in the gap before the
-    /// next track's crossfade starts, so speech never overlaps a transition.
-    /// When the line no longer fits before the boundary it is spoken now,
-    /// ducked over the current song, instead of being thrown away — a line
-    /// that never plays is the same as no DJ voice at all. The only lines
-    /// still dropped are ones whose song changed under them, and ones that
-    /// would talk over an intro the profile forbids.
     private func placeCommentary(
         _ ready: ReadySpeech,
         target: Song,
@@ -582,20 +472,15 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         while true {
             guard generation == self.generation, !Task.isCancelled else { return }
             guard player.current != nil, player.isPlaying else {
-                // Nothing is playing: there is no boundary to wait for.
                 await speak(ready, duckDuration: TimeInterval(profile.duckFadeIn), generation: generation)
                 return
             }
             if player.current?.videoId == target.videoId {
-                // Already on the target: only speak over its intro when the
-                // profile allows it.
                 if profile.speakOverIntros {
                     await speak(ready, duckDuration: TimeInterval(profile.duckFadeIn), generation: generation)
                 }
                 return
             }
-            // The song changed to something else: this commentary belongs to
-            // the old boundary. Drop it rather than chasing the new song.
             guard player.current?.videoId == outgoingId else { return }
             let remaining = player.duration - player.precisePosition
             guard player.duration > 0, remaining > 0 else {
@@ -604,8 +489,6 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
             }
             let available = remaining - crossfadeLead(for: player)
             if available < speechDuration {
-                // It does not fit before the transition any more: speak now
-                // over the current song rather than losing the line.
                 await speak(ready, duckDuration: TimeInterval(profile.duckFadeIn), generation: generation)
                 return
             }
@@ -618,23 +501,16 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         }
     }
 
-    /// Seconds before the current track's end that belong to the transition:
-    /// the configured crossfade duration plus a safety margin. Speech must
-    /// finish before this window opens.
     private func crossfadeLead(for player: Player) -> TimeInterval {
         let crossfade = player.transitionProfile.crossfades ? player.transitionProfile.crossfadeDuration : 0
         return crossfade + 1.0
     }
 
-    // MARK: - Speech playback
-
     private func speak(_ ready: ReadySpeech, duckDuration: TimeInterval, generation: Int) async {
         guard generation == self.generation, !Task.isCancelled, !isMuted else { return }
-        // Never talk over speech that is already running.
         guard voiceState != .speaking, voiceState != .paused else { return }
         guard let player else { return }
         if ready.kind != .preview, player.current != nil, !player.isPlaying {
-            // Music is paused on purpose; do not talk over the pause.
             voiceState = .idle
             return
         }
@@ -656,9 +532,6 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         interruptedSpeech = false
         speechPlayer = speech
 
-        // Duck first, then talk: music drops over the profile fade before the
-        // first word, and is restored over the profile restore duration after
-        // the last one. When nothing is playing there is nothing to duck.
         if player.isPlaying {
             let duckTarget = Float(1.0 - Double(profile.ducking))
             if duckTarget < 1 {
@@ -679,14 +552,10 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         lastSpokenAt = Date()
         lastSpokenScript = ready.text
         await monitorSpeech(player: speech)
-        // A pause (interruption or preview pause) exits the monitor without
-        // finishing: the player, the duck, and the resume path stay intact.
         guard !speechPaused else { return }
         finishSpeech()
     }
 
-    /// Polls real metering until the speech player stops. Real levels only:
-    /// average power from the player, mapped to 0...1, never simulated.
     private func monitorSpeech(player speech: AVAudioPlayer) async {
         while speech.isPlaying {
             speech.updateMeters()
@@ -712,9 +581,6 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         if activeGenerationKind == .batchTransition { activeGenerationKind = nil }
     }
 
-    /// Stops any speech in progress and restores full music volume. Every
-    /// exit path (skip, session end, interruption, route change, mute, profile
-    /// change) goes through here so music is never left ducked.
     private func stopSpeechAndRestore() {
         placementTask?.cancel()
         placementTask = nil
@@ -736,8 +602,6 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
     private func restoreMusicVolume() {
         player?.restoreDJVoiceDuck(duration: effectiveProfile.restoreDuration)
     }
-
-    // MARK: - Gating
 
     private func contextFor(
         target: Song,
@@ -762,13 +626,6 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         return .transition(from: current, to: target)
     }
 
-    /// Timing/repetition gate for commentary. The script generator itself
-    /// enforces the rest — frequency `.off`, the context's category being
-    /// disabled, the `.minimal` context allow-list, and session
-    /// greeting/summary flags — by returning `nil`, so this gate does not
-    /// duplicate those rules. What it owns: one intro per song per session,
-    /// never right after a skip, minimum gaps between spoken lines, and the
-    /// session-only "skip next commentary" flag.
     private func commentaryWarranted(target: Song) -> Bool {
         let frequency = effectiveProfile.commentaryFrequency
         guard frequency != .off else { return false }
@@ -799,8 +656,6 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         }
     }
 
-    // MARK: - Interruption and route changes
-
     private func handleProfileChanged() {
         stopSpeechAndRestore()
         _ = nextGeneration()
@@ -823,7 +678,6 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
             speakingLevel = 0
         case .ended:
             guard interruptedSpeech else {
-                // Not our speech: make sure music is not left ducked.
                 restoreMusicVolume()
                 return
             }
@@ -849,7 +703,6 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         guard let reason else { return }
         switch reason {
         case .oldDeviceUnavailable:
-            // Headphones/speaker pulled: stop talking and restore the music.
             stopSpeechAndRestore()
         case .newDeviceAvailable, .categoryChange, .override, .wakeFromSleep, .noSuitableRouteForCategory,
              .routeConfigurationChange, .unknown:

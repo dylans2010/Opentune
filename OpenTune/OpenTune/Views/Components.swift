@@ -10,15 +10,6 @@ enum Theme {
 }
 
 extension AppTheme {
-    /// Glyph color that stays readable on a solid `accent` fill. Accent
-    /// presets are fixed RGB (they do not adapt to the color scheme), so the
-    /// choice is trait-independent. White keeps at least 3:1 contrast only
-    /// while the accent's relative luminance is at or below 0.30; lighter
-    /// presets (lime, gold, amber, mint, teal, cyan, sky, coral, orange,
-    /// emerald) drop to ~2:1, so they get a near-black glyph instead. Use
-    /// for any glyph or small icon drawn directly on `AppTheme.accent` — not
-    /// for glyphs on accent-tinted glass, where the effective background is
-    /// the tint blended with the backdrop, not the accent itself.
     static var onAccentGlyph: Color {
         let ui = UIColor(accent)
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
@@ -38,10 +29,7 @@ enum Route: Hashable {
     case radio
     case radioStation(RadioStation)
     case concerts(artistName: String, artistId: String?)
-    /// An artist's full Top Songs list. It is a plain song list with a cover
-    /// per row, not a collection page with a hero cover.
     case artistSongs(name: String, browseId: String)
-    /// A browse page that lists albums or playlists (shelf "See All").
     case shelf(browseId: String, title: String)
 
     static func of(browseId: String, title: String? = nil) -> Route {
@@ -1108,9 +1096,6 @@ struct RoutedStack<Content: View>: View {
                     }
                 }
         }
-        // The single place that removes the system top scroll edge blur for
-        // every tab root and every pushed destination, including destinations
-        // supplied by local packages.
         .openTuneScrollEdgeEffects()
         .environment(\.openRoute) { path.append($0) }
         .environment(\.openSettings) { path.append(SettingsDestination.hub) }

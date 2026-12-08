@@ -2,10 +2,6 @@ import Foundation
 @preconcurrency import FirebaseDatabase
 @preconcurrency import FirebaseFirestore
 
-// MARK: - Music Room Models
-
-/// Visibility level for a persistent Music Room.
-/// `.public` rooms are strictly permitted only when `moderationEnabled == true`.
 public enum MusicRoomVisibility: String, Codable, Sendable, Hashable, CaseIterable {
     case `private`
     case friendsOnly
@@ -34,7 +30,6 @@ public enum MusicRoomVisibility: String, Codable, Sendable, Hashable, CaseIterab
     }
 }
 
-/// Pending membership request for a private or friends-only Music Room.
 public struct MusicRoomMembershipRequest: Codable, Sendable, Hashable, Identifiable {
     public enum Status: String, Codable, Sendable, Hashable {
         case pending
@@ -73,7 +68,6 @@ public struct MusicRoomMembershipRequest: Codable, Sendable, Hashable, Identifia
     }
 }
 
-/// Ephemeral RTDB presence/activity mirror stored at `activeRooms/{roomID}`.
 public struct MusicRoomLiveActivity: Codable, Sendable, Hashable {
     public var roomId: String
     public var activeSessionId: String?
@@ -109,7 +103,6 @@ public struct MusicRoomLiveActivity: Codable, Sendable, Hashable {
     }
 }
 
-/// Discovery summary returned when browsing public moderated Music Rooms.
 public struct DiscoverableMusicRoom: Sendable, Hashable, Identifiable {
     public var id: String { room.id }
     public var room: MusicRoom
@@ -127,7 +120,6 @@ public struct DiscoverableMusicRoom: Sendable, Hashable, Identifiable {
     }
 }
 
-/// Live combined state for an observed Music Room.
 public struct MusicRoomLiveState: Sendable, Hashable {
     public var room: MusicRoom
     public var roomVisibility: MusicRoomVisibility
@@ -153,10 +145,6 @@ public struct MusicRoomLiveState: Sendable, Hashable {
     }
 }
 
-// MARK: - MusicRoomService
-
-/// Persistent Firestore Music Rooms service (`rooms/{roomID}`) paired with ephemeral RTDB
-/// `activeRooms/{roomID}` presence/activity and `SharedPlaylistService` live session delegation.
 public actor MusicRoomService {
     private let bootstrap: FirebaseBootstrap
     private let authService: SocialAuthService
@@ -187,14 +175,10 @@ public actor MusicRoomService {
         self.diagnostics = diagnostics
     }
 
-    /// Updates the host recommendation bridge if initialized lazily.
     public func updateRecommendationBridge(_ bridge: (any SocialRecommendationBridge)?) {
         self.recommendationBridge = bridge
     }
 
-    // MARK: - Room CRUD
-
-    /// Creates a persistent Music Room. Public rooms strictly require `moderationEnabled == true`.
     @discardableResult
     public func createRoom(
         name: String,
@@ -253,8 +237,6 @@ public actor MusicRoomService {
         return room
     }
 
-    /// Updates Music Room metadata/settings (owner or moderator only).
-    /// Enforces `moderationEnabled == true` whenever `visibility == .public`.
     public func editRoom(
         roomId: String,
         name: String? = nil,
@@ -306,7 +288,6 @@ public actor MusicRoomService {
         await diagnostics.recordFirestoreWrite()
     }
 
-    /// Deletes a persistent Music Room (owner only) and clears its ephemeral RTDB presence node.
     public func deleteRoom(roomId: String) async throws {
         let user = try await requireUser()
         let role = try await fetchMemberRole(roomId: roomId, userId: user.uid)
@@ -325,9 +306,6 @@ public actor MusicRoomService {
         await stopObservingRoom(roomId: roomId)
     }
 
-    // MARK: - Membership & Discovery
-
-    /// Joins a Music Room after verifying the user is not banned under `rooms/{roomID}/bans/{uid}`.
     public func joinRoom(roomId: String) async throws {
         let user = try await requireUser()
         let firestore = try await requireFirestore()
@@ -362,7 +340,6 @@ public actor MusicRoomService {
         await updateRTDBPresence(roomId: roomId, userId: user.uid, isOnline: true)
     }
 
-    /// Leaves a Music Room and removes the user's ephemeral RTDB presence.
     public func leaveRoom(roomId: String) async throws {
         let user = try await requireUser()
         let role = try await fetchMemberRole(roomId: roomId, userId: user.uid)
@@ -385,7 +362,6 @@ public actor MusicRoomService {
         await stopObservingRoom(roomId: roomId)
     }
 
-    /// Submits a membership request for a private or invite-gated Music Room.
     public func requestMembership(roomId: String, message: String? = nil) async throws {
         let user = try await requireUser()
         let firestore = try await requireFirestore()
@@ -409,7 +385,6 @@ public actor MusicRoomService {
         await diagnostics.recordFirestoreWrite()
     }
 
-    /// Approves a pending membership request (owner or moderator only).
     public func approveMembershipRequest(roomId: String, userId targetUserId: String) async throws {
         let actor = try await requireUser()
         let actorRole = try await fetchMemberRole(roomId: roomId, userId: actor.uid)
@@ -438,7 +413,6 @@ public actor MusicRoomService {
         await diagnostics.recordFirestoreWrite(count: 3)
     }
 
-    /// Declines a pending membership request (owner or moderator only).
     public func declineMembershipRequest(roomId: String, userId targetUserId: String) async throws {
         let actor = try await requireUser()
         let actorRole = try await fetchMemberRole(roomId: roomId, userId: actor.uid)
@@ -453,7 +427,6 @@ public actor MusicRoomService {
         await diagnostics.recordFirestoreWrite()
     }
 
-    /// Discovers public Music Rooms, strictly filtered to `roomVisibility == "public" && moderationEnabled == true`.
     public func discoverPublicRooms(
         limit: Int = SocialQueryLimits.defaultPageSize
     ) async throws -> [DiscoverableMusicRoom] {
@@ -482,9 +455,6 @@ public actor MusicRoomService {
         }
     }
 
-    // MARK: - Room Chat, Pinned Content, Announcements, & Linked Playlists
-
-    /// Sends a message to `rooms/{roomID}/messages/{msgID}`.
     @discardableResult
     public func sendMessage(
         roomId: String,
@@ -516,7 +486,6 @@ public actor MusicRoomService {
         return message
     }
 
-    /// Pins a track, playlist, or announcement to the Music Room (owner or moderator only).
     public func pinItem(roomId: String, item: PinnedRoomItem) async throws {
         let user = try await requireUser()
         let role = try await fetchMemberRole(roomId: roomId, userId: user.uid)
@@ -533,7 +502,6 @@ public actor MusicRoomService {
         await diagnostics.recordFirestoreWrite()
     }
 
-    /// Removes a pinned item by ID from the Music Room (owner or moderator only).
     public func unpinItem(roomId: String, itemId: String) async throws {
         let user = try await requireUser()
         let role = try await fetchMemberRole(roomId: roomId, userId: user.uid)
@@ -556,7 +524,6 @@ public actor MusicRoomService {
         await diagnostics.recordFirestoreWrite()
     }
 
-    /// Posts a pinned room announcement and broadcasts a system chat message (owner or moderator only).
     @discardableResult
     public func postAnnouncement(
         roomId: String,
@@ -576,7 +543,6 @@ public actor MusicRoomService {
         return item
     }
 
-    /// Links a shared/collaborative playlist to the Music Room.
     public func linkPlaylist(roomId: String, playlistId: String) async throws {
         let user = try await requireUser()
         let role = try await fetchMemberRole(roomId: roomId, userId: user.uid)
@@ -592,7 +558,6 @@ public actor MusicRoomService {
         await diagnostics.recordFirestoreWrite()
     }
 
-    /// Unlinks a playlist from the Music Room.
     public func unlinkPlaylist(roomId: String, playlistId: String) async throws {
         let user = try await requireUser()
         let role = try await fetchMemberRole(roomId: roomId, userId: user.uid)
@@ -608,10 +573,6 @@ public actor MusicRoomService {
         await diagnostics.recordFirestoreWrite()
     }
 
-    // MARK: - Live Shared Playlists Session & Group Discovery Integration
-
-    /// Hosts an active Shared Playlists session inside `roomId`, delegating playback sync
-    /// directly to `SharedPlaylistService` and storing `activeSessionId` in Firestore & RTDB.
     @discardableResult
     public func startSharedPlaylistSession(
         inRoomId roomId: String,
@@ -647,7 +608,6 @@ public actor MusicRoomService {
         return session
     }
 
-    /// Joins the room's currently active Shared Playlists session via `SharedPlaylistService`.
     @discardableResult
     public func joinActiveRoomSession(
         roomId: String,
@@ -664,7 +624,6 @@ public actor MusicRoomService {
         return try await sharedPlaylistService.joinSession(sessionId: sessionId, role: role)
     }
 
-    /// Ends the room's active Shared Playlists session and clears `activeSessionId`.
     public func endActiveRoomSession(roomId: String) async throws {
         try await sharedPlaylistService.endSession()
 
@@ -681,7 +640,6 @@ public actor MusicRoomService {
         }
     }
 
-    /// Starts a Group Discovery session inside `roomId` and publishes its active ID to RTDB.
     @discardableResult
     public func startGroupDiscovery(
         inRoomId roomId: String,
@@ -740,9 +698,6 @@ public actor MusicRoomService {
         return discoverySession
     }
 
-    // MARK: - Moderation, Ban, Report, & Ownership Transfer
-
-    /// Bans a member from the Music Room directly via Firestore batch and RTDB cleanup.
     public func banMember(
         roomId: String,
         userId targetUserId: String,
@@ -788,7 +743,6 @@ public actor MusicRoomService {
         }
     }
 
-    /// Removes a member from the Music Room without banning (owner or moderator only).
     public func removeMember(roomId: String, userId targetUserId: String) async throws {
         let actor = try await requireUser()
         let actorRole = try await fetchMemberRole(roomId: roomId, userId: actor.uid)
@@ -813,7 +767,6 @@ public actor MusicRoomService {
         await diagnostics.recordFirestoreWrite(count: 2)
     }
 
-    /// Files a moderation report against a Music Room.
     @discardableResult
     public func reportRoom(
         roomId: String,
@@ -836,7 +789,6 @@ public actor MusicRoomService {
         return report
     }
 
-    /// Transfers Music Room ownership atomically via a Firestore transaction.
     public func transferOwnership(roomId: String, to newOwnerUserId: String) async throws {
         let actor = try await requireUser()
         guard newOwnerUserId != actor.uid else {
@@ -930,9 +882,6 @@ public actor MusicRoomService {
         }
     }
 
-    // MARK: - Live Scoped Observation
-
-    /// Observes a Music Room's Firestore doc, members, recent messages, and RTDB live activity.
     public func observeRoom(
         roomId: String,
         messageLimit: Int = SocialQueryLimits.maxConversationMessagesPage
@@ -1008,7 +957,6 @@ public actor MusicRoomService {
         }
     }
 
-    /// Stops observing `roomId` and cancels all Firestore & RTDB listeners registered for it.
     public func stopObservingRoom(roomId: String) async {
         await listenerRegistry.removeScope(Self.listenerScope(for: roomId))
         observedRooms.removeValue(forKey: roomId)
@@ -1018,8 +966,6 @@ public actor MusicRoomService {
             }
         }
     }
-
-    // MARK: - Private Helpers
 
     private func fetchMemberRole(roomId: String, userId: String) async throws -> MusicRoomRole {
         let firestore = try await requireFirestore()

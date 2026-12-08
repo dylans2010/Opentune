@@ -1,24 +1,15 @@
 import Foundation
 
-/// One account's synchronized settings.
-///
-/// Every field carries its own revision and timestamp, so unrelated changes
-/// made on two devices both survive. Unknown keys written by a newer app
-/// version are preserved verbatim and never dropped by an older device.
 public struct SettingsDocument: Codable, Sendable, Equatable {
     public static let currentSchemaVersion = 1
 
     public var schemaVersion: Int
-    /// Highest revision this device has seen for the document.
     public var revision: CloudRevision
     public var values: [String: SettingValue]
     public var fieldRevisions: [String: Int64]
     public var fieldUpdatedAt: [String: Date]
     public var fieldDevice: [String: String]
-    /// Setting key -> deletion time. A tombstone beats any older value.
     public var tombstones: [String: Date]
-    /// Values for keys this build does not know, kept so a newer device's
-    /// settings are not erased by an older one.
     public var unknownValues: [String: SettingValue]
 
     public init(
@@ -57,7 +48,6 @@ public struct SettingsDocument: Codable, Sendable, Equatable {
         unknownValues = try c.decodeIfPresent([String: SettingValue].self, forKey: .unknownValues) ?? [:]
     }
 
-    /// Applies one local change, bumping only that field's revision.
     public mutating func setValue(
         _ value: SettingValue,
         for key: String,
@@ -82,16 +72,7 @@ public struct SettingsDocument: Codable, Sendable, Equatable {
     }
 }
 
-/// Field-level three-way merge for settings.
 public enum SettingsMergeEngine {
-    /// Merges `local` and `remote` without a global last-write-wins rule.
-    ///
-    /// For each key independently:
-    /// 1. the newer field revision wins;
-    /// 2. equal revisions fall back to the later timestamp, then to the
-    ///    lexicographically smaller device id (deterministic on every device);
-    /// 3. a tombstone wins over any value that is not strictly newer;
-    /// 4. keys unknown to this build are carried through from either side.
     public static func merge(local: SettingsDocument, remote: SettingsDocument) -> SettingsDocument {
         var merged = local
         merged.schemaVersion = max(local.schemaVersion, remote.schemaVersion)
@@ -110,8 +91,6 @@ public enum SettingsMergeEngine {
             }
 
             if localRevision == 0 {
-                // Neither side has revision metadata (legacy document): prefer
-                // the value present on both, otherwise keep both sides intact.
                 if local.values[key] == nil, let value = remote.values[key] {
                     merged.values[key] = value
                 }
@@ -135,7 +114,6 @@ public enum SettingsMergeEngine {
             }
         }
 
-        // Tombstones from either side are merged by newest timestamp.
         for (key, date) in remote.tombstones {
             if let existing = merged.tombstones[key], existing >= date { continue }
             let remoteRevision = remote.fieldRevisions[key] ?? 0
@@ -148,7 +126,6 @@ public enum SettingsMergeEngine {
             }
         }
 
-        // Preserve keys this build cannot interpret.
         for (key, value) in remote.unknownValues {
             merged.unknownValues[key] = value
         }
@@ -159,7 +136,6 @@ public enum SettingsMergeEngine {
         return merged
     }
 
-    /// Splits a raw dictionary into known and unknown values for this build.
     public static func classify(
         values: [String: SettingValue],
         registry: SettingsRegistry
@@ -176,7 +152,6 @@ public enum SettingsMergeEngine {
         return (known, unknown)
     }
 
-    /// Removes device-scoped and invalid values before a document is uploaded.
     public static func sanitizeForCloud(
         _ document: SettingsDocument,
         registry: SettingsRegistry,

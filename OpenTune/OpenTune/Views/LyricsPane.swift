@@ -44,8 +44,6 @@ struct LyricsPane: View {
 
     var onDismissLyrics: (() -> Void)? = nil
     var artworkTint: Color = .white
-    /// The player fades its chrome away while the words are being read; a tap
-    /// or a scroll on the lyrics brings it back.
     var chromeVisible: Bool = true
     var onInteraction: (() -> Void)? = nil
 
@@ -64,10 +62,6 @@ struct LyricsPane: View {
     @State private var translated: TranslatedLyrics?
     @State private var translationStatus: TranslationStatus = .idle
     @State private var translationTask: Task<Void, Never>?
-    /// Whether a translation can really be shown for these lyrics. The
-    /// translate control only exists while this is true: not for lyrics that
-    /// are already in the target language, and not when the language pair is
-    /// unsupported or its assets are missing.
     @State private var translationOffered = false
 
     private var manager: LyricsTranslationManager { LyricsTranslationManager.shared }
@@ -146,7 +140,6 @@ struct LyricsPane: View {
         }
         guard !Task.isCancelled, player.current?.videoId == song.videoId else { return }
         translated = nil
-        // Nothing came back, so there is nothing to offer for this song.
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { translationOffered = false }
         let sample = lyrics.lineTexts.prefix(8).joined(separator: "\n")
         switch await manager.availability(for: nil, target: target, sample: sample) {
@@ -204,7 +197,7 @@ struct LyricsPane: View {
         VStack(spacing: 0) {
             if chromeVisible, player.current != nil {
                 compactHeader
-                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
             }
 
             lyricsContent
@@ -237,20 +230,19 @@ struct LyricsPane: View {
                     .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
         }
-        // While the chrome is away, a tap anywhere brings it back instead of
-        // seeking to a line, so the words are never tapped by accident.
-        .overlay {
-            if !chromeVisible {
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        Haptics.selection()
-                        onInteraction?()
-                    }
-                    .accessibilityLabel("Show playback controls")
-                    .accessibilityAddTraits(.isButton)
+        .simultaneousGesture(
+            TapGesture().onEnded {
+                guard !chromeVisible else { return }
+                Haptics.selection()
+                onInteraction?()
             }
-        }
+        )
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 8).onChanged { _ in
+                if !chromeVisible { onInteraction?() }
+            }
+        )
+        .accessibilityAction(named: "Show playback controls") { onInteraction?() }
         .fileImporter(
             isPresented: $isImportingLRC,
             allowedContentTypes: [.plainText],
@@ -395,9 +387,11 @@ struct LyricsPane: View {
         .accessibilityIdentifier("lyrics-translate")
     }
 
-    /// Jumps playback to the tapped line. Works on any layout, so a listener
-    /// can always scrub a song by picking the line they want to hear.
     private func seekToLine(_ line: LyricLine) {
+        guard chromeVisible else {
+            onInteraction?()
+            return
+        }
         Haptics.selection()
         isUserScrolling = false
         player.seek(to: Double(line.startMs) / 1000)
@@ -482,8 +476,6 @@ struct LyricsPane: View {
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 8)
                         .onChanged { _ in
-                            // Manual browsing suspends automatic scrolling; it
-                            // never changes playback or the queue.
                             if !isUserScrolling { isUserScrolling = true }
                             if !chromeVisible { onInteraction?() }
                         }
@@ -537,10 +529,10 @@ struct LyricsPane: View {
         let showWordSync = isActive && mainText == line.text
         let dimmed: Double = {
             if isActive { return 1 }
-            // While the listener browses by hand every line stays legible.
-            if accessibilityContrast == .increased || isUserScrolling { return 0.82 }
-            let step = Double(min(distanceFromActive, 4))
-            return max(0.26, (isPast ? 0.52 : 0.46) - step * 0.06)
+            if accessibilityContrast == .increased { return isPast ? 0.6 : 0.78 }
+            if isUserScrolling { return isPast ? 0.5 : 0.72 }
+            let step = Double(min(distanceFromActive - 1, 4))
+            return isPast ? max(0.1, 0.2 - step * 0.025) : max(0.16, 0.34 - step * 0.045)
         }()
         let focusState = SyncedLineFocusState(
             isActive: isActive,
@@ -570,7 +562,7 @@ struct LyricsPane: View {
                 if translationDisplayMode == .originalAndTranslated, let lineTranslation {
                     Text(lineTranslation)
                         .font(translationFont(weight: .medium))
-                        .foregroundStyle(Color.white.opacity(isActive ? 0.74 : 0.52))
+                        .foregroundStyle(Color.white.opacity(isActive ? 0.8 : 0.6))
                         .fixedSize(horizontal: false, vertical: true)
                         .transition(.opacity)
                 }
@@ -580,9 +572,8 @@ struct LyricsPane: View {
         }
         .buttonStyle(.plain)
         .opacity(dimmed)
-        // The line that takes over springs up into place while the lines around
-        // it settle back, so a change of line is seen and not just re-coloured.
-        .scaleEffect(reduceMotion || isUserScrolling || isActive ? 1 : 0.972, anchor: .leading)
+        .shadow(color: .white.opacity(isActive && !isUserScrolling ? 0.28 : 0), radius: 14)
+        .scaleEffect(reduceMotion || isUserScrolling || isActive ? 1 : 0.95, anchor: .leading)
         .offset(y: reduceMotion || isUserScrolling || isActive ? 0 : 8)
         .adaptiveAnimation(.spring(response: 0.46, dampingFraction: 0.82), value: focusState, reduceMotion: reduceMotion)
         .adaptiveAnimation(.easeOut(duration: 0.28), value: dimmed, reduceMotion: reduceMotion)
@@ -594,10 +585,6 @@ struct LyricsPane: View {
         .accessibilityAction(named: "Play from here") { seekToLine(line) }
     }
 
-    /// Real word timestamps drive a mask that fills each word from the leading
-    /// edge. The dim base stays visible so the upcoming line is readable; the
-    /// bright copy is revealed under the playhead instead of switching colour.
-    /// A custom flow layout keeps the large lyric type wrapping naturally.
     private func wordMaskedText(words: [LyricWord], positionMs: Int64) -> some View {
         LyricWordsLayout(horizontalSpacing: 5, lineSpacing: 5) {
             ForEach(Array(words.enumerated()), id: \.offset) { _, word in
@@ -609,7 +596,7 @@ struct LyricsPane: View {
                 }()
                 ZStack(alignment: .leading) {
                     Text(word.text)
-                        .foregroundStyle(Color.white.opacity(0.45))
+                        .foregroundStyle(Color.white.opacity(0.38))
                     Text(word.text)
                         .foregroundStyle(Color.white)
                         .mask(alignment: .leading) {
@@ -726,9 +713,6 @@ struct LyricsPane: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// A compact provider credit stays on the lyric surface. Imported and
-    /// user-edited lyrics are labelled as the listener's own instead of being
-    /// attributed to a provider that did not supply them.
     private func attributionFooter() -> some View {
         HStack(spacing: AppSpacing.sm) {
             if let source = player.lyrics?.source, !source.isEmpty,
@@ -868,9 +852,6 @@ struct LyricsPane: View {
         }
     }
 
-    /// The only place in the lyrics UI that names the source and the
-    /// translation engine. The main interface stays clean; the credit is one
-    /// tap away here and is also kept in Settings → About.
     private var lyricsInfoSheet: some View {
         NavigationStack {
             List {

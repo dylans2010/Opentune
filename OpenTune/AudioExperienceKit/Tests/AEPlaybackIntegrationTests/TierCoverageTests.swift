@@ -13,7 +13,6 @@ final class OptimizationTierTests: XCTestCase {
         XCTAssertEqual(AEOptimizationStateMachine.advance(from: .optimized, event: .invalidate), .outdated)
         XCTAssertEqual(AEOptimizationStateMachine.advance(from: .queued, event: .cancel), .notAnalyzed)
 
-        // Illegal from a finished state: a verified profile never silently re-enqueues.
         XCTAssertNil(AEOptimizationStateMachine.advance(from: .optimized, event: .enqueue))
         XCTAssertNil(AEOptimizationStateMachine.advance(from: .notAnalyzed, event: .gatesPassed))
     }

@@ -1,31 +1,14 @@
 import Foundation
 
-/// Every visual property of the Now Playing ⇄ Mini Player transformation,
-/// derived from one normalised progress value (0 = full screen, 1 = Mini
-/// Player).
-///
-/// The model is pure: it takes the live container size and the Mini Player's
-/// measured frames, and answers with frames, radii and opacities. Each
-/// property follows its own curve, so the corner radius arrives early, the
-/// artwork shrinks ahead of the surface, the controls leave in order and the
-/// compact row only appears at the end — all phases of one gesture.
 public struct PlayerCollapseGeometry: Sendable, Equatable {
-    /// Layers of the expanded player that leave at different moments.
     public enum Layer: Sendable, CaseIterable {
-        /// Seek bar, transport and the Lyrics / AirPlay / Queue row.
         case dock
-        /// The line being sung, above the title.
         case lyricPreview
-        /// Title row, and the body of the Lyrics and Queue panes.
         case metadata
-        /// Close, source title and options.
         case header
-        /// The artwork-derived wash behind the interface.
         case backdrop
     }
 
-    /// Measurements the Mini Player is built from, used only when its live
-    /// frame has not been reported yet.
     public struct CompactMetrics: Sendable, Equatable {
         public var stripHeight: CGFloat
         public var artworkSide: CGFloat
@@ -49,13 +32,10 @@ public struct PlayerCollapseGeometry: Sendable, Equatable {
     }
 
     public let container: CGSize
-    /// The Mini Player's frame, in the container's coordinate space.
     public let miniFrame: CGRect
-    /// The Mini Player's artwork frame, in the container's coordinate space.
     public let miniArtworkFrame: CGRect
     public let progress: CGFloat
 
-    /// Radius the surface takes on as soon as it leaves the screen edges.
     public static let floatingCornerRadius: CGFloat = 38
 
     public init(
@@ -98,28 +78,18 @@ public struct PlayerCollapseGeometry: Sendable, Equatable {
         }
     }
 
-    /// A frame is a usable collapse target when it is a real rectangle that
-    /// lies inside the container's lower half.
     private static func isUsable(_ frame: CGRect, in bounds: CGRect) -> Bool {
         frame.width > 1 && frame.height > 1
             && bounds.insetBy(dx: -1, dy: -1).contains(frame)
             && frame.minY >= bounds.midY
     }
 
-    // MARK: - Gesture mapping
-
-    /// Points of downward drag that map to a fully collapsed player: exactly
-    /// the distance the surface's top edge travels, so the edge stays under
-    /// the finger.
     public var travel: CGFloat { max(miniFrame.minY, 1) }
 
     public func progress(forTranslation translation: CGFloat) -> CGFloat {
         Self.clamp(translation / travel)
     }
 
-    // MARK: - Surface
-
-    /// The player surface, in container space.
     public var surfaceFrame: CGRect {
         let top = miniFrame.minY * progress
         let bottom = Self.lerp(container.height, miniFrame.maxY, Self.smoothstep(0, 0.55, progress))
@@ -134,8 +104,6 @@ public struct PlayerCollapseGeometry: Sendable, Equatable {
         )
     }
 
-    /// Rises to a large continuous radius almost immediately, then settles
-    /// into the Mini Player's capsule.
     public var surfaceCornerRadius: CGFloat {
         let early = Self.easeOut(progress / 0.12)
         let floating = Self.floatingCornerRadius * early
@@ -145,22 +113,10 @@ public struct PlayerCollapseGeometry: Sendable, Equatable {
         return min(radius, min(surface.width, surface.height) / 2)
     }
 
-    /// Dimming of the app behind the surface. It only ever tints the live
-    /// application; nothing opaque is drawn behind the player.
     public var scrimOpacity: CGFloat {
         0.28 * (1 - Self.smoothstep(0, 0.85, progress))
     }
 
-    // MARK: - Artwork
-
-    /// Where the artwork is drawn, in the expanded content's own coordinate
-    /// space (whose origin is the surface's top edge and the container's
-    /// leading edge).
-    ///
-    /// - Parameters:
-    ///   - layout: the artwork's laid-out frame in the expanded content.
-    ///   - pausedScale: the scale playback state applies about the centre, so
-    ///     the morph starts from the frame that is really on screen.
     public func artworkFrame(layout: CGRect, pausedScale: CGFloat = 1) -> CGRect {
         guard layout.width > 1 else { return layout }
         let displayedSide = layout.width * pausedScale
@@ -184,13 +140,11 @@ public struct PlayerCollapseGeometry: Sendable, Equatable {
         )
     }
 
-    /// The same frame in container space.
     public func artworkFrameInContainer(layout: CGRect, pausedScale: CGFloat = 1) -> CGRect {
         artworkFrame(layout: layout, pausedScale: pausedScale)
             .offsetBy(dx: 0, dy: surfaceFrame.minY)
     }
 
-    /// Shrinks ahead of the surface: most of the size is gone by the midpoint.
     public var artworkSizeFraction: CGFloat {
         1 - pow(1 - progress, 2.2)
     }
@@ -203,8 +157,6 @@ public struct PlayerCollapseGeometry: Sendable, Equatable {
         1 - Self.smoothstep(0, 0.5, progress)
     }
 
-    // MARK: - Content
-
     public func opacity(of layer: Layer) -> CGFloat {
         switch layer {
         case .dock: return 1 - Self.smoothstep(0, 0.26, progress)
@@ -215,24 +167,17 @@ public struct PlayerCollapseGeometry: Sendable, Equatable {
         }
     }
 
-    /// Upward travel of what sits under the artwork, so the title and the
-    /// controls follow the shrinking artwork instead of being left behind.
     public var lowerContentLift: CGFloat {
         container.height * 0.22 * Self.smoothstep(0, 0.5, progress)
     }
 
-    /// Glass under the wash: present once the wash starts to thin, and handed
-    /// back to the Mini Player's own glass over the last stretch.
     public var glassOpacity: CGFloat {
         Self.smoothstep(0.12, 0.3, progress) * (1 - Self.smoothstep(0.9, 1, progress))
     }
 
-    /// The Mini Player's title and controls, visible only near the end.
     public var compactContentOpacity: CGFloat {
         Self.smoothstep(0.74, 0.97, progress)
     }
-
-    // MARK: - Math
 
     public static func clamp(_ value: CGFloat) -> CGFloat {
         min(max(value, 0), 1)
@@ -254,24 +199,16 @@ public struct PlayerCollapseGeometry: Sendable, Equatable {
     }
 }
 
-/// How a released drag settles.
 public enum PlayerCollapseSettle: Sendable, Equatable {
     case collapse
     case expand
 
-    /// - Parameters:
-    ///   - progress: where the gesture was released.
-    ///   - velocity: release velocity in progress units per second (positive
-    ///     is toward the Mini Player).
     public static func resolve(progress: CGFloat, velocity: CGFloat) -> PlayerCollapseSettle {
         if velocity < -0.35 { return .expand }
         if velocity > 1.1 { return .collapse }
         return progress + velocity * 0.18 > 0.5 ? .collapse : .expand
     }
 
-    /// Initial velocity for a spring from `progress` to `target`, in the
-    /// spring's own unit (fractions of the remaining distance per second), so
-    /// the completion continues at the speed the finger left it.
     public static func springVelocity(progress: CGFloat, target: CGFloat, velocity: CGFloat) -> CGFloat {
         let delta = target - progress
         guard abs(delta) > 0.001 else { return 0 }

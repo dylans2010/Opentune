@@ -1,13 +1,6 @@
 import Foundation
 import OpenTuneCore
 
-/// Prepares Sing in the background so a downloaded song can be separated
-/// before the user opens Sing. Work is intentionally serial (concurrency 1)
-/// to keep Core ML memory bounded; promising candidates are ordered as the
-/// current song, the up-next queue, then favourites, library regulars and
-/// recent downloads. Playback is never interrupted, and the persistent
-/// `SingStemCache` makes a completed pass available immediately after a
-/// relaunch.
 @MainActor
 final class SingPreparationCoordinator {
     static let shared = SingPreparationCoordinator()
@@ -15,8 +8,6 @@ final class SingPreparationCoordinator {
     static let prepareUpcomingKey = "sing.prepareUpcoming"
     static let offlinePreparationKey = "sing.prepareOffline"
 
-    /// A short, bounded look-ahead keeps preparation useful without turning
-    /// a large library into a permanent background job.
     private static let maxCandidates = 24
 
     private var task: Task<Void, Never>?
@@ -34,9 +25,6 @@ final class SingPreparationCoordinator {
         UserDefaults.standard.object(forKey: offlinePreparationKey) as? Bool ?? true
     }
 
-    /// Schedules preparation for the current track and a bounded, prioritised
-    /// set of likely next songs. Safe to call on every track change; repeats
-    /// are ignored and a changed priority set cancels the previous pass.
     func schedule(current: Song?, upcoming: [Song], library: Library) {
         guard Self.autoPrepareEnabled else {
             cancel()
@@ -74,9 +62,6 @@ final class SingPreparationCoordinator {
                 ) != nil {
                     continue
                 }
-                // The current song is the one the listener is most likely to
-                // open Sing for, so it may proceed even under mild pressure.
-                // Everything else yields to playback and thermal limits.
                 if candidate.song.videoId != current?.videoId,
                    !(await BackgroundWorkCoordinator.shared.shouldAllowHeavyBackgroundAI()) {
                     break

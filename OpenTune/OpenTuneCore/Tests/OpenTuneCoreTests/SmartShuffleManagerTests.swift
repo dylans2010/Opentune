@@ -123,7 +123,6 @@ struct SmartShuffleRankingTests {
         )
         let artists = result.songs.map(\.artist)
         for index in 2..<artists.count where artists[index] == artists[index - 1] && artists[index] == artists[index - 2] {
-            // Only allowed once every other artist has been used.
             #expect(index >= artists.count - 2)
         }
     }

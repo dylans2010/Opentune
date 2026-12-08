@@ -1,7 +1,5 @@
 import Foundation
 
-/// Seeded noise. The same seed always gives the same samples, so sounds built
-/// on noise are identical from one launch to the next.
 public struct NoiseGenerator: Sendable {
     private var state: UInt64
 
@@ -9,7 +7,6 @@ public struct NoiseGenerator: Sendable {
         state = seed &+ 0x9E37_79B9_7F4A_7C15
     }
 
-    /// SplitMix64.
     public mutating func next() -> UInt64 {
         state &+= 0x9E37_79B9_7F4A_7C15
         var mixed = state
@@ -18,18 +15,14 @@ public struct NoiseGenerator: Sendable {
         return mixed ^ (mixed >> 31)
     }
 
-    /// A value in 0..<1.
     public mutating func nextUnit() -> Float {
         Float(next() >> 40) / Float(1 << 24)
     }
 
-    /// White noise in -1...1.
     public mutating func white(frameCount: Int) -> [Float] {
         (0..<max(frameCount, 0)).map { _ in nextUnit() * 2 - 1 }
     }
 
-    /// Noise whose energy falls 3 dB per octave (Paul Kellet's filter), which
-    /// sounds like air rather than hiss.
     public mutating func pink(frameCount: Int) -> [Float] {
         var b0: Float = 0, b1: Float = 0, b2: Float = 0, b3: Float = 0, b4: Float = 0, b5: Float = 0, b6: Float = 0
         return (0..<max(frameCount, 0)).map { _ in

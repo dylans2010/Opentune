@@ -1,11 +1,5 @@
 import Foundation
 
-// MARK: - Integer PCM
-
-/// Planar integer PCM at the bit depth declared by `format`.
-///
-/// Samples are right-aligned in `Int32`; unused high bits must be zero (or sign extension of the
-/// valid payload) and are masked during verification.
 public struct AEIntegerPCM: Sendable, Hashable {
     public var format: AEAudioFormat
     public var channels: [[Int32]]
@@ -15,7 +9,6 @@ public struct AEIntegerPCM: Sendable, Hashable {
         self.channels = channels
     }
 
-    /// Validated initializer: channel count and plane lengths must agree with the format.
     public static func validated(
         format: AEAudioFormat,
         channels: [[Int32]]
@@ -39,14 +32,12 @@ public struct AEIntegerPCM: Sendable, Hashable {
         }
     }
 
-    /// Normalized float planes in [-1, 1).
     public func floats() -> AEFloatPCM {
         let scale = 1.0 / Double(Int64(1) << (bitDepth - 1))
         let planes = channels.map { channel in channel.map { Float(Double($0) * scale) } }
         return AEFloatPCM(format: format, channels: planes)
     }
 
-    /// Converts to a new sample format, clipping instead of wrapping.
     public func converted(to newFormat: AESampleFormat) -> AEIntegerPCM {
         guard newFormat != format.sampleFormat else { return self }
         let sourceScale = Double(Int64(1) << (bitDepth - 1))
@@ -85,7 +76,6 @@ public struct AEIntegerPCM: Sendable, Hashable {
         return channels[channel][frame]
     }
 
-    /// True when every plane matches sample for sample.
     public func isBitIdentical(to other: AEIntegerPCM) -> Bool {
         guard format.sampleFormat == other.format.sampleFormat,
               format.sampleRate == other.format.sampleRate,
@@ -94,7 +84,6 @@ public struct AEIntegerPCM: Sendable, Hashable {
         return channels == other.channels
     }
 
-    /// Largest absolute sample difference, used by verification tooling.
     public func maximumDifference(from other: AEIntegerPCM) -> Int64 {
         let count = min(channels.count, other.channels.count)
         var maximum: Int64 = 0
@@ -109,9 +98,6 @@ public struct AEIntegerPCM: Sendable, Hashable {
     }
 }
 
-// MARK: - Floating point PCM
-
-/// Planar floating point PCM. Values are nominally in [-1, 1]; they are not clamped by storage.
 public struct AEFloatPCM: Sendable {
     public var format: AEAudioFormat
     public var channels: [[Float]]
@@ -132,7 +118,6 @@ public struct AEFloatPCM: Sendable {
         return maximum
     }
 
-    /// Planar double buffers used by the 64-bit internal DSP path.
     public func doubles() -> [[Double]] {
         channels.map { $0.map(Double.init) }
     }
@@ -145,10 +130,7 @@ public struct AEFloatPCM: Sendable {
     }
 }
 
-// MARK: - Conversions
-
 extension AEIntegerPCM {
-    /// Quantizes float PCM with TPDF dither when reducing bit depth.
     public static func quantize(
         _ source: AEFloatPCM,
         to format: AEAudioFormat,
@@ -177,7 +159,6 @@ extension AEIntegerPCM {
     }
 }
 
-/// Small deterministic xorshift generator used for dither and test fixtures.
 public struct AEXorShift64: Sendable {
     private var state: UInt64
 

@@ -6,9 +6,6 @@ import AEOptimization
 import AEFoundation
 
 enum AnalysisCommands {
-
-    // MARK: Analyze
-
     static func analyze(_ args: CLIArguments) async throws -> Int32 {
         guard let path = args.positionals.first else {
             throw usageError("ae analyze <file> [--json] [--write-sidecar]")
@@ -92,8 +89,6 @@ enum AnalysisCommands {
         return CLIExitCode.ok.rawValue
     }
 
-    // MARK: Optimize
-
     static func optimize(_ args: CLIArguments) async throws -> Int32 {
         guard let path = args.positionals.first else {
             throw usageError("ae optimize <file> [--json]")
@@ -146,8 +141,6 @@ enum AnalysisCommands {
         }
         return profile.verification.state == .optimized ? CLIExitCode.ok.rawValue : CLIExitCode.validation.rawValue
     }
-
-    // MARK: Benchmark
 
     static func benchmark(_ args: CLIArguments) async throws -> Int32 {
         let sampleRate = 44_100.0

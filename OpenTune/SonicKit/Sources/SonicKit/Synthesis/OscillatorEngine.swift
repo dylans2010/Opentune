@@ -1,13 +1,9 @@
 import Accelerate
 
-/// Band-limited oscillators rendered offline, at a fixed pitch or along a
-/// per-sample frequency curve.
 public struct OscillatorEngine: Sendable {
     public enum Waveform: Sendable, CaseIterable {
         case sine
         case triangle
-        /// A sawtooth built from a few harmonics that roll off faster than a
-        /// true saw's, so it is warm rather than buzzy and never aliases.
         case softSaw
     }
 
@@ -30,7 +26,6 @@ public struct OscillatorEngine: Sendable {
         return shape(phases, waveform, highestFrequency: frequency)
     }
 
-    /// Renders along `frequencies`, one value per sample, for glides and vibrato.
     public func render(_ waveform: Waveform, frequencies: [Float], phase: Float = 0) -> [Float] {
         guard !frequencies.isEmpty else { return [] }
         let scale = 2 * Double.pi / sampleRate
@@ -44,8 +39,6 @@ public struct OscillatorEngine: Sendable {
         return shape(phases, waveform, highestFrequency: vDSP.maximum(frequencies))
     }
 
-    /// A frequency curve from `start` to `end` that moves by equal musical
-    /// intervals; `ease` above 1 arrives gently.
     public static func sweep(from start: Float, to end: Float, frameCount: Int, ease: Float = 1) -> [Float] {
         guard frameCount > 0, start > 0, end > 0 else { return [] }
         let ratio = log(end / start)

@@ -1,13 +1,6 @@
 import Foundation
 import Security
 
-/// Minimal Keychain wrapper for account-scoped secrets.
-///
-/// Used for the installation identity and the authenticated session material
-/// handed in by Auth0/Firebase. Tokens are never written to UserDefaults,
-/// logs, or ordinary JSON files.
-/// `SecItem*` calls are synchronous and thread-safe; the class is marked
-/// `@unchecked Sendable` so value-typed stores can own one.
 public final class KeychainStore: @unchecked Sendable {
     public enum KeychainError: Error, Sendable {
         case unhandled(OSStatus)
@@ -15,9 +8,6 @@ public final class KeychainStore: @unchecked Sendable {
 
     private let service: String
 
-    /// The data-protection keychain requires an application identifier
-    /// entitlement. macOS builds signed for local development do not always
-    /// carry one, so macOS uses the login keychain instead.
     private static var usesDataProtectionKeychain: Bool {
         #if os(macOS)
         return false

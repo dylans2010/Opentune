@@ -2,12 +2,6 @@ import AVFoundation
 import MediaToolbox
 import OpenTuneCore
 
-/// Applies the user's `AudioLevel` to an `AVPlayerItem` on macOS.
-///
-/// `AVPlayer` has no built-in gain stage, so the level is applied with an
-/// `MTAudioProcessingTap` that runs the same `EffectsKernel` used by the iOS
-/// engine and stream tap. A new tap is created for each track (and whenever the
-/// level changes) so the audio thread never sees a target being mutated.
 final class MacAudioLevelTap: @unchecked Sendable {
     private enum Layout {
         case unsupported, planar, interleaved
@@ -29,8 +23,6 @@ final class MacAudioLevelTap: @unchecked Sendable {
         let track: AVAssetTrack
     }
 
-    /// `AVAsset` is not `Sendable`, but loading its tracks only reads the asset.
-    /// The box lets the async track lookup cross the concurrency boundary safely.
     struct AssetBox: @unchecked Sendable {
         let asset: AVAsset
     }
@@ -122,7 +114,8 @@ final class MacAudioLevelTap: @unchecked Sendable {
             fullChain: false,
             trackGainDb: 0,
             limiter: level.usesLimiter,
-            levelGainDb: level.gainDb
+            levelGainDb: level.gainDb,
+            maximizerDrive: level.maximizerDrive
         ))
     }
 
