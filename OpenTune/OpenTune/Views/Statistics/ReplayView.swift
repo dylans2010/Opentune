@@ -35,52 +35,61 @@ struct ReplayView: View {
     @ViewBuilder
     private func content(_ summary: PeriodSummary) -> some View {
         ReplayHeadline(summary: summary)
-        ShareLink(
-            item: ReplayCardImage(summary: summary),
-            preview: SharePreview(String(localized: "Replay · \(StatFormat.period(summary.period))"))
-        ) {
-            Label("Share Summary Card", systemImage: "square.and.arrow.up")
-                .frame(maxWidth: .infinity)
-        }
-        .liquidGlassButton(prominent: true)
-        StatisticsTileGrid {
-            StatisticsTile(title: "Songs", value: summary.uniqueSongs.formatted(), systemImage: "music.note")
-            StatisticsTile(title: "Artists", value: summary.uniqueArtists.formatted(), systemImage: "music.mic")
-            StatisticsTile(title: "Albums", value: summary.uniqueAlbums.formatted(), systemImage: "square.stack")
-            StatisticsTile(title: "Sessions", value: summary.totals.sessions.formatted(), systemImage: "play.circle")
-            StatisticsTile(title: "Days With Listening", value: summary.activeDays.formatted(), systemImage: "calendar")
-            if let busiest = summary.busiestDay {
-                StatisticsTile(
-                    title: "Biggest Day", value: StatFormat.day(busiest.day, year: false),
-                    detail: "\(StatFormat.duration(busiest.listenedMs)) · \(StatFormat.plays(busiest.plays))", systemImage: "star"
-                )
+            .overlay(alignment: .topTrailing) {
+                ShareLink(
+                    item: ReplayCardImage(summary: summary),
+                    preview: SharePreview(String(localized: "Replay · \(StatFormat.period(summary.period))"))
+                ) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.body.weight(.semibold))
+                        .frame(width: 40, height: 40)
+                        .liquidGlass(in: Circle(), interactive: true)
+                }
+                .padding(AppSpacing.md)
+                .accessibilityLabel("Share Summary Card")
             }
+
+        StatisticsStatStrip(items: stripItems(summary))
+
+        if let busiest = summary.busiestDay {
+            StatisticsTile(
+                title: "Biggest Day", value: StatFormat.day(busiest.day, year: false),
+                detail: "\(StatFormat.duration(busiest.listenedMs)) · \(StatFormat.plays(busiest.plays))", systemImage: "star"
+            )
         }
+
         StatisticsUntimedNote(totals: summary.totals)
-        StatisticsRankList(title: "Top Songs", entries: summary.topSongs)
-        StatisticsRankList(title: "Top Artists", entries: summary.topArtists)
-        StatisticsRankList(title: "Top Albums", entries: summary.topAlbums)
-        StatisticsRankList(title: "Top Genres", entries: summary.topGenres, footnote: StatisticsDefinitions.genres)
+
+        StatisticsTopTabs(title: "Top of the Period", tabs: [
+            .init(id: "songs", title: "Songs", entries: summary.topSongs),
+            .init(id: "artists", title: "Artists", entries: summary.topArtists),
+            .init(id: "albums", title: "Albums", entries: summary.topAlbums),
+            .init(id: "genres", title: "Genres", entries: summary.topGenres, footnote: StatisticsDefinitions.genres),
+        ])
+
         discoveries(summary)
         StatisticsMilestoneList(milestones: summary.milestones)
         StatisticsFootnote(lines: [StatisticsDefinitions.play, StatisticsDefinitions.listeningTime])
     }
 
+    private func stripItems(_ summary: PeriodSummary) -> [StatisticsStatStrip.Item] {
+        [
+            .init(title: "Songs", value: summary.uniqueSongs.formatted(), systemImage: "music.note"),
+            .init(title: "Artists", value: summary.uniqueArtists.formatted(), systemImage: "music.mic"),
+            .init(title: "Albums", value: summary.uniqueAlbums.formatted(), systemImage: "square.stack"),
+            .init(title: "Sessions", value: summary.totals.sessions.formatted(), systemImage: "play.circle"),
+            .init(title: "Active Days", value: summary.activeDays.formatted(), systemImage: "calendar"),
+            .init(title: "Discoveries", value: summary.newSongCount.formatted(), systemImage: "sparkles"),
+        ]
+    }
+
     @ViewBuilder
     private func discoveries(_ summary: PeriodSummary) -> some View {
         if summary.newSongCount > 0 {
-            VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                SectionTitle(title: String(localized: "Discoveries"))
-                StatisticsTileGrid {
-                    StatisticsTile(title: "First-Time Songs", value: summary.newSongCount.formatted(), systemImage: "sparkles")
-                    StatisticsTile(title: "First-Time Artists", value: summary.newArtistCount.formatted(), systemImage: "person.badge.plus")
-                }
-            }
-            StatisticsRankList(title: "Most Played Discoveries", entries: Array(summary.newSongs.prefix(5)))
-            StatisticsRankList(
-                title: "New Artists", entries: Array(summary.newArtists.prefix(5)),
-                footnote: firstListenNote(summary)
-            )
+            StatisticsTopTabs(title: "Discoveries", tabs: [
+                .init(id: "songs", title: "Songs", entries: Array(summary.newSongs.prefix(10)), footnote: firstListenNote(summary)),
+                .init(id: "artists", title: "Artists (\(summary.newArtistCount))", entries: Array(summary.newArtists.prefix(10)), footnote: firstListenNote(summary)),
+            ])
         }
     }
 

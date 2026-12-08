@@ -34,9 +34,12 @@ struct ListeningCalendarView: View {
                         dayDetail(detail)
                     }
                 } else {
-                    Text("Select a day to see what you listened to.")
+                    Label("Select a day to see what you listened to.", systemImage: "hand.tap")
                         .font(.subheadline)
                         .foregroundStyle(AppTheme.subtle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(AppSpacing.md)
+                        .statisticsCard()
                 }
             }
             .padding(AppSpacing.md)
@@ -208,41 +211,48 @@ struct ListeningCalendarView: View {
 
     @ViewBuilder
     private func dayDetail(_ detail: DayDetail) -> some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            SectionTitle(title: StatFormat.day(detail.day, weekday: true))
+        StatisticsSection(title: "\(StatFormat.day(detail.day, weekday: true))") {
             if detail.isEmpty {
-                Text("No listening recorded on this day.")
+                Label("No listening recorded on this day.", systemImage: "moon.zzz")
                     .font(.subheadline)
                     .foregroundStyle(AppTheme.subtle)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(AppSpacing.md)
                     .statisticsCard()
             } else {
-                StatisticsTileGrid {
-                    StatisticsTile(title: "Listening Time", value: StatFormat.duration(detail.totals.listenedMs), systemImage: "headphones")
-                    StatisticsTile(title: "Tracks", value: detail.totals.plays.formatted(), detail: String(localized: "\(detail.uniqueSongs.formatted()) different songs"), systemImage: "music.note")
-                    StatisticsTile(title: "Artists", value: detail.artists.count.formatted(), systemImage: "music.mic")
-                    StatisticsTile(title: "Sessions", value: detail.totals.sessions.formatted(), systemImage: "play.circle")
-                }
+                StatisticsStatStrip(items: [
+                    .init(title: "Listened", value: StatFormat.duration(detail.totals.listenedMs), systemImage: "headphones"),
+                    .init(title: "Tracks", value: detail.totals.plays.formatted(), systemImage: "music.note"),
+                    .init(title: "Songs", value: detail.uniqueSongs.formatted(), systemImage: "music.note.list"),
+                    .init(title: "Artists", value: detail.artists.count.formatted(), systemImage: "music.mic"),
+                    .init(title: "Sessions", value: detail.totals.sessions.formatted(), systemImage: "play.circle"),
+                ])
                 StatisticsUntimedNote(totals: detail.totals)
-                sessions(detail)
-                NavigationLink(value: StatisticsDestination.timeline(artistKey: nil, artistName: nil, day: detail.day)) {
-                    Label("Open This Day in Timeline", systemImage: "clock.arrow.circlepath")
-                        .frame(maxWidth: .infinity)
-                }
-                .liquidGlassButton()
             }
         }
         if !detail.isEmpty {
-            StatisticsRankList(title: "Artists", entries: Array(detail.artists.prefix(8)))
-            StatisticsRankList(title: "Most Played", entries: Array(detail.topSongs.prefix(5)))
+            if !detail.sessions.isEmpty {
+                StatisticsSection(title: "Sessions", subtitle: detail.sessions.count == 1 ? String(localized: "1 session") : String(localized: "\(detail.sessions.count) sessions")) {
+                    sessions(detail)
+                }
+            }
+            StatisticsTopTabs(title: "On This Day", tabs: [
+                .init(id: "artists", title: "Artists", entries: Array(detail.artists.prefix(8))),
+                .init(id: "songs", title: "Most Played", entries: Array(detail.topSongs.prefix(8))),
+            ])
+            NavigationLink(value: StatisticsDestination.timeline(artistKey: nil, artistName: nil, day: detail.day)) {
+                Label("Open This Day in Timeline", systemImage: "clock.arrow.circlepath")
+                    .frame(maxWidth: .infinity)
+            }
+            .liquidGlassButton()
             StatisticsFootnote(lines: [StatisticsDefinitions.session])
         }
     }
 
     private func sessions(_ detail: DayDetail) -> some View {
         VStack(spacing: 0) {
-            ForEach(detail.sessions) { session in
+            ForEach(Array(detail.sessions.enumerated()), id: \.element.id) { index, session in
+                if index > 0 { Divider().padding(.leading, 32) }
                 HStack(spacing: AppSpacing.sm) {
                     Image(systemName: "play.circle")
                         .foregroundStyle(AppTheme.textAccent)

@@ -99,14 +99,7 @@ struct OSServiceBadge: View {
     var size: CGFloat = 32
 
     var body: some View {
-        Image(systemName: provider.osSymbol)
-            .font(.system(size: size * 0.44, weight: .semibold))
-            .foregroundStyle(provider.osBrandColor)
-            .frame(width: size, height: size)
-            .background(provider.osBrandColor.opacity(0.14), in: Circle())
-            .overlay(Circle().strokeBorder(provider.osBrandColor.opacity(0.22), lineWidth: 0.5))
-            .contentTransition(.symbolEffect(.replace))
-            .accessibilityHidden(true)
+        ThirdPartyIconView(provider: provider, size: size)
     }
 }
 

@@ -49,7 +49,15 @@ struct OSProviderChip: View {
     let name: String
 
     var body: some View {
-        Label(name, systemImage: Self.symbol(for: provider))
+        Label {
+            Text(name)
+        } icon: {
+            if ThirdPartyIcons.hasLogo(provider) {
+                ThirdPartyIconView(provider: provider, size: 18)
+            } else {
+                Image(systemName: Self.symbol(for: provider))
+            }
+        }
             .font(.caption.weight(.semibold))
             .foregroundStyle(provider.osBrandColor)
             .lineLimit(1)

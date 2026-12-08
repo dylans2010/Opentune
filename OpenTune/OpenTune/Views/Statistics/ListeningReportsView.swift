@@ -86,7 +86,7 @@ struct ListeningReportsView: View {
                 .foregroundStyle(AppTheme.primaryText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            Text("\(StatFormat.plays(summary.totals.plays)) · \(summary.uniqueSongs.formatted()) songs · \(summary.uniqueArtists.formatted()) artists · \(summary.activeDays.formatted()) days")
+            Text("of listening")
                 .font(.subheadline)
                 .foregroundStyle(AppTheme.subtle)
             if let since = summary.trackedSince {
@@ -101,14 +101,23 @@ struct ListeningReportsView: View {
         .statisticsCard()
         .accessibilityElement(children: .combine)
 
+        StatisticsStatStrip(items: [
+            .init(title: "Plays", value: summary.totals.plays.formatted(), systemImage: "play.fill"),
+            .init(title: "Songs", value: summary.uniqueSongs.formatted(), systemImage: "music.note"),
+            .init(title: "Artists", value: summary.uniqueArtists.formatted(), systemImage: "music.mic"),
+            .init(title: "Active Days", value: summary.activeDays.formatted(), systemImage: "calendar"),
+        ])
+
         if let files = prepared.files {
-            VStack(spacing: 0) {
-                ForEach(formats(files)) { format in
-                    row(format)
-                    if format.id != files.json.lastPathComponent { Divider().padding(.leading, AppSpacing.xxl) }
+            StatisticsSection(title: "Export", subtitle: String(localized: "Created on this device; nothing is uploaded.")) {
+                VStack(spacing: 0) {
+                    ForEach(formats(files)) { format in
+                        row(format)
+                        if format.id != files.json.lastPathComponent { Divider().padding(.leading, AppSpacing.xxl) }
+                    }
                 }
+                .statisticsCard()
             }
-            .statisticsCard()
         } else {
             Label("The report files could not be written. Free up some storage and try again.", systemImage: "exclamationmark.triangle")
                 .font(.subheadline)

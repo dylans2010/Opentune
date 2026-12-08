@@ -15,24 +15,34 @@ struct MusicEvolutionView: View {
 
     @State private var granularity = EvolutionGranularity.month
     @State private var span = 12
+    @State private var activityMetric = 0
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: AppSpacing.lg) {
-                VStack(spacing: AppSpacing.sm) {
+                HStack(spacing: AppSpacing.sm) {
                     Picker("Grouping", selection: $granularity) {
                         Text("Months").tag(EvolutionGranularity.month)
                         Text("Quarters").tag(EvolutionGranularity.quarter)
                         Text("Years").tag(EvolutionGranularity.year)
                     }
                     .pickerStyle(.segmented)
-                    Picker("Range", selection: $span) {
-                        Text("Last 6").tag(6)
-                        Text("Last 12").tag(12)
-                        Text("Everything").tag(0)
+                    Menu {
+                        Picker("Range", selection: $span) {
+                            Text("Last 6").tag(6)
+                            Text("Last 12").tag(12)
+                            Text("Everything").tag(0)
+                        }
+                    } label: {
+                        Label(span == 0 ? String(localized: "All") : String(localized: "Last \(span)"), systemImage: "calendar")
+                            .font(.footnote.weight(.semibold))
+                            .lineLimit(1)
                     }
-                    .pickerStyle(.segmented)
+                    .fixedSize()
+                    .tint(AppTheme.textAccent)
                 }
+                .padding(AppSpacing.sm)
+                .statisticsCard()
                 StatisticsLoader(granularity) { [granularity] store in
                     try await store.evolution(granularity)
                 } content: { report in
@@ -74,36 +84,33 @@ struct MusicEvolutionView: View {
 
     @ViewBuilder
     private func content(_ report: EvolutionReport) -> some View {
-        if let since = report.trackedSince {
-            Text("Based on listening recorded since \(since.formatted(date: .abbreviated, time: .omitted)).")
-                .font(.caption)
-                .foregroundStyle(AppTheme.subtle)
+        if let latest = report.buckets.last(where: { $0.plays > 0 }) {
+            latestPeriod(latest, report: report)
         }
-        section("Listening Frequency", "Plays in each period") {
-            Chart(report.buckets) { bucket in
-                BarMark(x: .value("Period", label(bucket, in: report)), y: .value("Plays", bucket.plays))
-                    .foregroundStyle(AppTheme.accent.gradient)
-                    .cornerRadius(4)
-                    .accessibilityLabel(label(bucket, in: report))
-                    .accessibilityValue("\(StatFormat.plays(bucket.plays)), \(bucket.activeDays) days with listening")
-            }
-            .evolutionScroll(report, label: label)
-            .frame(height: 180)
-            .accessibilityLabel("Plays per period")
-        }
-        if report.buckets.contains(where: { $0.listenedMs > 0 }) {
-            section("Listening Time", "Hours in each period") {
-                Chart(report.buckets) { bucket in
-                    BarMark(x: .value("Period", label(bucket, in: report)), y: .value("Hours", Double(bucket.listenedMs) / 3_600_000))
-                        .foregroundStyle(AppTheme.accent.gradient)
-                        .cornerRadius(4)
-                        .accessibilityLabel(label(bucket, in: report))
-                        .accessibilityValue(StatFormat.duration(bucket.listenedMs))
+        let hasTime = report.buckets.contains(where: { $0.listenedMs > 0 })
+        section("Activity", activityMetric == 0 || !hasTime ? String(localized: "Plays in each period") : String(localized: "Hours in each period")) {
+            if hasTime {
+                Picker("Measure", selection: $activityMetric) {
+                    Text("Plays").tag(0)
+                    Text("Hours").tag(1)
                 }
-                .evolutionScroll(report, label: label)
-                .frame(height: 180)
-                .accessibilityLabel("Listening time per period")
+                .pickerStyle(.segmented)
             }
+            Chart(report.buckets) { bucket in
+                let hours = Double(bucket.listenedMs) / 3_600_000
+                BarMark(
+                    x: .value("Period", label(bucket, in: report)),
+                    y: activityMetric == 1 && hasTime ? .value("Hours", hours) : .value("Plays", Double(bucket.plays))
+                )
+                .foregroundStyle(AppTheme.accent.gradient)
+                .cornerRadius(4)
+                .accessibilityLabel(label(bucket, in: report))
+                .accessibilityValue(activityMetric == 1 ? StatFormat.duration(bucket.listenedMs) : "\(StatFormat.plays(bucket.plays)), \(bucket.activeDays) days with listening")
+            }
+            .evolutionAxis()
+            .evolutionScroll(report, label: label)
+            .frame(height: 190)
+            .animation(.snappy(duration: 0.3), value: activityMetric)
         }
         section("Discovery", "Songs and artists heard for the first time") {
             Chart(report.buckets) { bucket in
@@ -119,45 +126,69 @@ struct MusicEvolutionView: View {
                     .accessibilityValue("\(bucket.newArtists)")
             }
             .chartForegroundStyleScale(range: [AppTheme.accent, AppTheme.accent.opacity(0.45)])
+            .chartLegend(position: .top, alignment: .leading)
+            .evolutionAxis()
             .evolutionScroll(report, label: label)
             .frame(height: 200)
             .accessibilityLabel("First-time songs and artists per period")
-            Text("The first period always looks like a burst of discovery because nothing was recorded before it.")
-                .font(.caption2)
-                .foregroundStyle(AppTheme.tertiaryText)
         }
         shares("Artists", "Share of plays for your most played artists", report.artistSeries, report: report)
-        if report.genreSeries.isEmpty {
-            section("Genres", "") {
-                Text("None of the songs you played carry genre metadata, so there is no genre trend to show.")
-                    .font(.subheadline)
-                    .foregroundStyle(AppTheme.subtle)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        } else {
-            shares("Genres", StatisticsDefinitions.genres, report.genreSeries, report: report)
+        if !report.genreSeries.isEmpty {
+            shares("Genres", "Share of plays by genre", report.genreSeries, report: report)
         }
-        if let latest = report.buckets.last(where: { $0.plays > 0 }) {
-            section("Latest Period", label(latest, in: report)) {
-                VStack(alignment: .leading, spacing: AppSpacing.xs) {
+        StatisticsFootnote(lines: footnotes(report))
+    }
+
+    private func footnotes(_ report: EvolutionReport) -> [String] {
+        var lines: [String] = []
+        if let since = report.trackedSince {
+            lines.append(String(localized: "Based on listening recorded since \(since.formatted(date: .abbreviated, time: .omitted))."))
+        }
+        lines.append(String(localized: "The first period always looks like a burst of discovery because nothing was recorded before it."))
+        lines.append(report.genreSeries.isEmpty
+            ? String(localized: "None of the songs you played carry genre metadata, so there is no genre trend to show.")
+            : StatisticsDefinitions.genres)
+        return lines
+    }
+
+    private func latestPeriod(_ latest: EvolutionBucket, report: EvolutionReport) -> some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Latest Period")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.subtle)
+                Text(label(latest, in: report))
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(AppTheme.primaryText)
+            }
+            StatisticsStatStrip(items: [
+                .init(title: "Plays", value: latest.plays.formatted(), systemImage: "play.fill"),
+                .init(title: "Songs", value: latest.uniqueSongs.formatted(), systemImage: "music.note"),
+                .init(title: "Artists", value: latest.uniqueArtists.formatted(), systemImage: "music.mic"),
+                .init(title: "New", value: StatFormat.percent(latest.discoveryRate), systemImage: "sparkles"),
+            ])
+            if !latest.topArtists.isEmpty {
+                VStack(spacing: AppSpacing.xs) {
                     ForEach(latest.topArtists) { artist in
-                        HStack {
+                        HStack(spacing: AppSpacing.sm) {
                             Text(artist.name)
                                 .font(.subheadline.weight(.medium))
                                 .foregroundStyle(AppTheme.primaryText)
                                 .lineLimit(1)
                             Spacer()
-                            Text("\(StatFormat.percent(artist.share)) · \(StatFormat.plays(artist.plays))")
+                            Text(StatFormat.percent(artist.share))
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(AppTheme.textAccent)
+                            Text(StatFormat.plays(artist.plays))
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(AppTheme.subtle)
-                                .lineLimit(1)
+                                .frame(minWidth: 60, alignment: .trailing)
                         }
                         .accessibilityElement(children: .combine)
                     }
-                    Text("\(latest.uniqueSongs.formatted()) songs · \(latest.uniqueArtists.formatted()) artists · \(StatFormat.percent(latest.discoveryRate)) first-time songs")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.subtle)
                 }
+                .padding(AppSpacing.md)
+                .statisticsCard()
             }
         }
     }
@@ -215,6 +246,7 @@ struct MusicEvolutionView: View {
                     }
                 }
                 .chartLegend(position: .bottom, alignment: .leading)
+                .evolutionAxis()
                 .evolutionScroll(report, label: label)
                 .frame(height: 240)
             }
@@ -223,6 +255,15 @@ struct MusicEvolutionView: View {
 }
 
 private extension View {
+    func evolutionAxis() -> some View {
+        chartXAxis {
+            AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+                AxisValueLabel(collisionResolution: .greedy, orientation: .horizontal)
+                    .font(.caption2)
+            }
+        }
+    }
+
     @ViewBuilder
     func evolutionScroll(_ report: EvolutionReport, label: (EvolutionBucket, EvolutionReport) -> String) -> some View {
         if report.buckets.count > 12 {

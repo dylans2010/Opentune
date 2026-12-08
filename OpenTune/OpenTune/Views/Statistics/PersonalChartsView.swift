@@ -11,7 +11,7 @@ struct PersonalChartsView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: AppSpacing.lg) {
                 StatisticsPeriodBar(period: $period, kinds: [.day, .week, .month, .year, .allTime])
-                Picker("Chart", selection: $category) {
+                Picker("Chart", selection: $category.animation(.snappy(duration: 0.25))) {
                     Text("Songs").tag(StatisticsRankedEntry.Kind.song)
                     Text("Artists").tag(StatisticsRankedEntry.Kind.artist)
                     Text("Albums").tag(StatisticsRankedEntry.Kind.album)
@@ -52,11 +52,12 @@ struct PersonalChartsView: View {
             StatisticsEmptyState(title: "Nothing to chart for this period", message: emptyMessage)
         } else {
             let top = Array(entries.prefix(8))
+            StatisticsSection(title: "Top \(top.count)", subtitle: StatFormat.period(summary.period)) {
             Chart(top) { entry in
                 BarMark(x: .value("Plays", entry.plays), y: .value("Name", "\(entry.rank). \(chartName(entry.name))"))
                     .foregroundStyle(AppTheme.accent.gradient)
                     .cornerRadius(4)
-                    .annotation(position: .trailing) {
+                    .annotation(position: .trailing, spacing: 6) {
                         Text("\(entry.plays)")
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(AppTheme.subtle)
@@ -66,18 +67,21 @@ struct PersonalChartsView: View {
             }
             .chartXAxis(.hidden)
             .chartYAxis {
-                AxisMarks { _ in AxisValueLabel().font(.caption) }
+                AxisMarks { _ in AxisValueLabel(horizontalSpacing: 8).font(.caption.weight(.medium)) }
             }
             .frame(height: CGFloat(top.count) * chartRowHeight + 12)
             .padding(AppSpacing.md)
             .statisticsCard()
             .accessibilityLabel("Top \(top.count) by plays")
-
-            VStack(spacing: AppSpacing.xs) {
-                ForEach(entries) { StatisticsRankRow(entry: $0, showsMovement: summary.comparedToPrevious) }
             }
-            .padding(AppSpacing.md)
-            .statisticsCard()
+
+            StatisticsSection(title: "Full Chart", subtitle: String(localized: "\(entries.count) ranked")) {
+                VStack(spacing: AppSpacing.xs) {
+                    ForEach(entries) { StatisticsRankRow(entry: $0, showsMovement: summary.comparedToPrevious) }
+                }
+                .padding(AppSpacing.md)
+                .statisticsCard()
+            }
 
             StatisticsFootnote(lines: footnotes(summary))
         }

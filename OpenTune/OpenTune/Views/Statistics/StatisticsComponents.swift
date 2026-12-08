@@ -84,6 +84,10 @@ enum StatFormat {
 extension View {
     func statisticsCard() -> some View {
         background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
+                    .strokeBorder(AppTheme.separator.opacity(0.18), lineWidth: 0.5)
+            }
     }
 
     func statisticsPage() -> some View {
@@ -207,7 +211,7 @@ struct StatisticsPeriodBar: View {
     }
 
     var body: some View {
-        VStack(spacing: AppSpacing.sm) {
+        VStack(spacing: AppSpacing.xs) {
             if kinds.count > 1 {
                 Picker("Period", selection: kind) {
                     ForEach(kinds, id: \.self) { Text(StatFormat.kind($0)).tag($0) }
@@ -247,6 +251,9 @@ struct StatisticsPeriodBar: View {
                 .tint(AppTheme.textAccent)
             }
         }
+        .padding(.horizontal, AppSpacing.sm)
+        .padding(.vertical, AppSpacing.xs)
+        .statisticsCard()
     }
 }
 
@@ -451,7 +458,8 @@ struct StatisticsMilestoneList: View {
                     .font(.title3.weight(.bold))
                     .foregroundStyle(AppTheme.primaryText)
                     .accessibilityAddTraits(.isHeader)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: AppSpacing.sm)], spacing: AppSpacing.sm) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                  LazyHStack(spacing: AppSpacing.sm) {
                     ForEach(milestones) { milestone in
                         VStack(alignment: .leading, spacing: AppSpacing.xs) {
                             Image(systemName: milestone.achieved ? "checkmark.seal.fill" : "seal")
@@ -476,12 +484,16 @@ struct StatisticsMilestoneList: View {
                                     .accessibilityValue(StatFormat.percent(milestone.progress))
                             }
                         }
-                        .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
+                        .frame(width: 150, alignment: .topLeading)
+                        .frame(minHeight: 96, alignment: .topLeading)
                         .padding(AppSpacing.md)
                         .statisticsCard()
                         .accessibilityElement(children: .combine)
                     }
+                  }
+                  .padding(.vertical, 1)
                 }
+                .scrollClipDisabled()
             }
         }
     }
@@ -489,14 +501,155 @@ struct StatisticsMilestoneList: View {
 
 struct StatisticsFootnote: View {
     let lines: [String]
+    @State private var expanded = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.xxs) {
-            ForEach(lines, id: \.self) { Text($0) }
+        if !lines.isEmpty {
+            DisclosureGroup(isExpanded: $expanded) {
+                VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                    ForEach(lines, id: \.self) { Text($0) }
+                }
+                .font(.caption)
+                .foregroundStyle(AppTheme.subtle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, AppSpacing.xs)
+            } label: {
+                Label("About these numbers", systemImage: "info.circle")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(AppTheme.subtle)
+            }
+            .tint(AppTheme.subtle)
+            .padding(AppSpacing.md)
+            .statisticsCard()
         }
-        .font(.caption)
-        .foregroundStyle(AppTheme.subtle)
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct StatisticsSection<Content: View, Accessory: View>: View {
+    let title: LocalizedStringKey
+    var subtitle: String?
+    @ViewBuilder var accessory: () -> Accessory
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(AppTheme.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.subtle)
+                    }
+                }
+                Spacer(minLength: AppSpacing.sm)
+                accessory()
+            }
+            content()
+        }
+    }
+}
+
+extension StatisticsSection where Accessory == EmptyView {
+    init(title: LocalizedStringKey, subtitle: String? = nil, @ViewBuilder content: @escaping () -> Content) {
+        self.init(title: title, subtitle: subtitle, accessory: { EmptyView() }, content: content)
+    }
+}
+
+struct StatisticsTopTabs: View {
+    struct Tab: Identifiable {
+        let id: String
+        let title: LocalizedStringKey
+        let entries: [StatisticsRankedEntry]
+        var footnote: String?
+    }
+
+    let title: LocalizedStringKey
+    let tabs: [Tab]
+    var limit = 5
+    var showsMovement = false
+    @State private var selection: String?
+    @State private var expanded = false
+
+    var body: some View {
+        let available = tabs.filter { !$0.entries.isEmpty }
+        if let first = available.first {
+            let current = available.first { $0.id == selection } ?? first
+            StatisticsSection(title: title) {
+                VStack(spacing: AppSpacing.sm) {
+                    if available.count > 1 {
+                        Picker(title, selection: Binding(get: { current.id }, set: { selection = $0 })) {
+                            ForEach(available) { Text($0.title).tag($0.id) }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                    VStack(spacing: AppSpacing.xs) {
+                        ForEach(Array(current.entries.prefix(expanded ? current.entries.count : limit))) {
+                            StatisticsRankRow(entry: $0, showsMovement: showsMovement)
+                        }
+                    }
+                    .animation(.snappy(duration: 0.25), value: current.id)
+                    if current.entries.count > limit {
+                        Button(expanded ? "Show Less" : "Show All \(current.entries.count)") {
+                            withAnimation(.snappy(duration: 0.25)) { expanded.toggle() }
+                        }
+                        .font(.footnote.weight(.semibold))
+                        .tint(AppTheme.textAccent)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                    }
+                    if let footnote = current.footnote {
+                        Text(footnote)
+                            .font(.caption2)
+                            .foregroundStyle(AppTheme.tertiaryText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(AppSpacing.md)
+                .statisticsCard()
+            }
+        }
+    }
+}
+
+struct StatisticsStatStrip: View {
+    struct Item: Identifiable {
+        let id = UUID()
+        let title: LocalizedStringKey
+        let value: String
+        let systemImage: String
+    }
+
+    let items: [Item]
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 0)], spacing: AppSpacing.sm) {
+            ForEach(items) { item in
+                VStack(spacing: 4) {
+                    Image(systemName: item.systemImage)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(AppTheme.textAccent)
+                        .accessibilityHidden(true)
+                    Text(item.value)
+                        .font(.title3.weight(.bold).monospacedDigit())
+                        .foregroundStyle(AppTheme.primaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    Text(item.title)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(AppTheme.subtle)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, AppSpacing.xs)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(AppSpacing.md)
+        .statisticsCard()
     }
 }
 
