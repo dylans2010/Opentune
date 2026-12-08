@@ -3,6 +3,16 @@
     {
       "filename": "IconPreview-AppIcon-Minimal.png",
       "idiom": "universal"
+    },
+    {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "IconPreview-AppIcon-Minimal-Dark.png",
+      "idiom": "universal"
     }
   ],
   "info": {

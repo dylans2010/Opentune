@@ -131,7 +131,7 @@ public struct QueueState: Codable, Hashable, Sendable {
     public mutating func appendAutoplay(_ songs: [Song]) -> Int {
         var known = Set(entries.map(\.song.videoId))
         var added = 0
-        for song in songs where !known.contains(song.videoId) {
+        for song in songs where !known.contains(song.videoId) && !song.isLocalTrack {
             known.insert(song.videoId)
             let entry = makeEntry(song, manual: false)
             entries.append(entry)

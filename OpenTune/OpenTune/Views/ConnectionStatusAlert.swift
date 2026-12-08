@@ -125,16 +125,58 @@ struct ConnectionStatusAlert: View {
 
 extension View {
     func offlinePlaybackAlert(player: Player) -> some View {
-        alert(
-            "No Internet",
-            isPresented: Binding(
-                get: { player.offlineBlockedSong != nil },
-                set: { if !$0 { player.offlineBlockedSong = nil } }
-            )
-        ) {
-            Button("OK", role: .cancel) { player.offlineBlockedSong = nil }
-        } message: {
-            Text("This device is not connected to the Internet to play this song. Please try again when you have a connection.")
+        modifier(OfflinePlaybackNoticeModifier(player: player))
+    }
+}
+
+private struct OfflinePlaybackNoticeModifier: ViewModifier {
+    @ObservedObject var player: Player
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            if let song = player.offlineBlockedSong {
+                ZStack {
+                    Color.black.opacity(0.45)
+                        .ignoresSafeArea()
+                        .onTapGesture { player.offlineBlockedSong = nil }
+                    VStack(spacing: AppSpacing.md) {
+                        Image(internalSymbol: .musicUnavailable)
+                            .symbolRenderingMode(.multicolor)
+                            .font(.system(size: 44, weight: .semibold))
+                            .foregroundStyle(AppTheme.textAccent)
+                            .accessibilityHidden(true)
+                        VStack(spacing: 6) {
+                            Text("No Internet")
+                                .font(.headline)
+                                .foregroundStyle(AppTheme.primaryText)
+                            Text("“\(song.title)” isn't downloaded, and this device is offline. Try again when you have a connection.")
+                                .font(.subheadline)
+                                .foregroundStyle(AppTheme.subtle)
+                                .multilineTextAlignment(.center)
+                        }
+                        Button {
+                            Haptics.selection()
+                            player.offlineBlockedSong = nil
+                        } label: {
+                            Text("OK")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .frame(minHeight: 30)
+                        }
+                        .liquidGlassButton(prominent: true, tint: AppTheme.accent)
+                        .accessibilityIdentifier("offline-playback-ok")
+                    }
+                    .padding(AppSpacing.lg)
+                    .frame(maxWidth: 320)
+                    .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+                    .padding(AppSpacing.lg)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityAddTraits(.isModal)
+                }
+                .transition(.opacity)
+            }
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: player.offlineBlockedSong?.videoId)
     }
 }

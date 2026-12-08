@@ -3,6 +3,16 @@
     {
       "filename": "IconPreview-AppIcon-Listenify-Pulse.png",
       "idiom": "universal"
+    },
+    {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "IconPreview-AppIcon-Listenify-Pulse-Dark.png",
+      "idiom": "universal"
     }
   ],
   "info": {

@@ -144,7 +144,7 @@ final class OpenTuneSocialPlaybackBridge: SocialPlaybackBridge, @unchecked Senda
             guard let player else { return }
             let song = track.toSong()
             if player.current?.videoId != song.videoId {
-                player.play([song], source: .named(String(localized: "Shared Session"), icon: "person.2.fill"))
+                player.play([song], source: .named(String(localized: "Shared Session"), icon: InternalSymbol.social.name))
             } else if !player.isPlaying {
                 player.toggle()
             }
@@ -197,7 +197,7 @@ final class OpenTuneSocialPlaybackBridge: SocialPlaybackBridge, @unchecked Senda
         guard !songs.isEmpty else { return }
         let safeIndex = max(0, min(startIndex, songs.count - 1))
         await MainActor.run {
-            player?.play(songs, from: safeIndex, source: .named(String(localized: "Shared Session"), icon: "person.2.fill"))
+            player?.play(songs, from: safeIndex, source: .named(String(localized: "Shared Session"), icon: InternalSymbol.social.name))
         }
     }
 

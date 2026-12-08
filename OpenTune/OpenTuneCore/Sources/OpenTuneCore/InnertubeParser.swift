@@ -244,6 +244,37 @@ public enum InnertubeParser {
         return nil
     }
 
+    public static func parseWatchArtistCredits(_ root: JSON, videoId: String) -> [SongArtistCredit] {
+        let renderers = root.collect("playlistPanelVideoRenderer")
+        guard let renderer = renderers.first(where: { $0.s("videoId") == videoId }) else { return [] }
+        return artistCredits(in: renderer.o("longBylineText").a("runs") ?? [])
+    }
+
+    static func artistCredits(in runs: [JSON]) -> [SongArtistCredit] {
+        var credits: [SongArtistCredit] = []
+        var seen = Set<String>()
+        for run in runs {
+            let text = Optional(run).s("text") ?? ""
+            if text.contains("•") { break }
+            let name = text.trimmingCharacters(in: .whitespaces)
+            let browse = Optional(run).o("navigationEndpoint").o("browseEndpoint")
+            let pageType = browse.o("browseEndpointContextSupportedConfigs").o("browseEndpointContextMusicConfig").s("pageType") ?? ""
+            let identifier = pageType.contains("ARTIST") ? browse.s("browseId") : nil
+            if identifier == nil {
+                let pieces = name.components(separatedBy: CharacterSet(charactersIn: ",&"))
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty }
+                for piece in pieces where seen.insert(piece.lowercased()).inserted {
+                    credits.append(SongArtistCredit(name: piece))
+                }
+                continue
+            }
+            guard !name.isEmpty, seen.insert(name.lowercased()).inserted else { continue }
+            credits.append(SongArtistCredit(name: name, browseId: identifier))
+        }
+        return credits
+    }
+
     public static func parseWatchQueue(_ root: JSON) -> [Song] {
         var seen = Set<String>()
         return root.collect("playlistPanelVideoRenderer").compactMap { r -> Song? in
@@ -293,7 +324,7 @@ public enum InnertubeParser {
             }.first
         let rowType = parts.first { typeWords.contains($0.lowercased()) }?.lowercased()
         let artist = parts.first { !full(Self.duration, $0) && !typeWords.contains($0.lowercased()) && !full(tally, $0) }
-        let credits = creditsOf(columns.flatMap { Optional($0).o("musicResponsiveListItemFlexColumnRenderer").o("text").a("runs") ?? [] })
+        let credits = creditsOf(groups: columns.map { Optional($0).o("musicResponsiveListItemFlexColumnRenderer").o("text").a("runs") ?? [] })
         let thumbs = renderer.o("thumbnail").o("musicThumbnailRenderer").o("thumbnail").a("thumbnails") ?? []
         return Song(
             videoId: videoId,
@@ -401,13 +432,41 @@ public enum InnertubeParser {
     }
 
     static func creditsOf(_ runs: [JSON]) -> Credits {
+        creditsOf(groups: [runs])
+    }
+
+    static func creditsOf(groups: [[JSON]]) -> Credits {
         var c = Credits()
-        for run in runs {
-            let browse = Optional(run).o("navigationEndpoint").o("browseEndpoint")
-            guard let id = browse.s("browseId") else { continue }
-            let pageType = browse.o("browseEndpointContextSupportedConfigs").o("browseEndpointContextMusicConfig").s("pageType") ?? ""
-            if pageType.contains("ARTIST"), c.artistId == nil { c.artistId = id; c.artistName = Optional(run).s("text") }
-            else if pageType.contains("ALBUM"), c.albumId == nil { c.albumId = id; c.albumName = Optional(run).s("text") }
+        for runs in groups {
+            var segment = ""
+            var segmentHoldsArtist = false
+            func closeSegment() {
+                if segmentHoldsArtist, c.artistName == nil {
+                    let name = segment.trimmingCharacters(in: .whitespaces)
+                    if !name.isEmpty { c.artistName = name }
+                }
+                segment = ""
+                segmentHoldsArtist = false
+            }
+            for run in runs {
+                let text = Optional(run).s("text") ?? ""
+                if text.contains("•") {
+                    closeSegment()
+                    continue
+                }
+                segment += text
+                let browse = Optional(run).o("navigationEndpoint").o("browseEndpoint")
+                guard let id = browse.s("browseId") else { continue }
+                let pageType = browse.o("browseEndpointContextSupportedConfigs").o("browseEndpointContextMusicConfig").s("pageType") ?? ""
+                if pageType.contains("ARTIST") {
+                    if c.artistId == nil { c.artistId = id }
+                    if c.artistName == nil { segmentHoldsArtist = true }
+                } else if pageType.contains("ALBUM"), c.albumId == nil {
+                    c.albumId = id
+                    c.albumName = text
+                }
+            }
+            closeSegment()
         }
         return c
     }
@@ -419,7 +478,7 @@ public enum InnertubeParser {
             line.map { Optional($0).s("text") ?? "" }.joined().components(separatedBy: " • ").map { $0.trimmingCharacters(in: .whitespaces) }
         }
         guard parts.contains(where: { releaseWords.contains($0.lowercased()) }) else { return Credits() }
-        var credits = creditsOf(lines.flatMap { $0 })
+        var credits = creditsOf(groups: lines)
         if credits.artistName?.isEmpty == false { return credits }
         credits.artistName = parts.first {
             !$0.isEmpty && !typeWords.contains($0.lowercased()) && !full(tally, $0) && !full(year, $0) && !full(duration, $0)

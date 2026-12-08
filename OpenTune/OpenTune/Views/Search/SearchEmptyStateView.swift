@@ -15,6 +15,7 @@ struct SearchEmptyStateView: View {
     var body: some View {
         List {
             SearchRecentsSection(session: session, runSearch: runSearch)
+            SearchFrequentSection(session: session)
             SearchBrowseSection()
             SearchBrowseCategoriesSection(shelves: browseShelves) { shelf in
                 selectedBrowseShelf = shelf
@@ -48,6 +49,30 @@ struct SearchEmptyStateView: View {
     }
 }
 
+private struct SearchFrequentSection: View {
+    @ObservedObject private var history = SearchHistoryStore.shared
+    @State private var entities: [SearchEntity] = []
+
+    let session: SearchSession
+
+    var body: some View {
+        Group {
+            if !entities.isEmpty {
+                Section("You Search for These Most") {
+                    ForEach(entities) { entity in
+                        SearchCompactEntityRow(entity: entity, session: session)
+                            .equatable()
+                    }
+                }
+                .listRowBackground(Color.clear)
+            }
+        }
+        .task(id: history.entries.count) {
+            entities = await SearchKit.shared.frequentSelections(limit: 5)
+        }
+    }
+}
+
 private struct SearchRecentsSection: View {
     @ObservedObject private var history = SearchHistoryStore.shared
 
@@ -74,7 +99,7 @@ private struct SearchRecentsSection: View {
                         .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 0)
                     Button("Clear", role: .destructive) {
-                        history.clear()
+                        SearchKit.shared.clearHistory()
                     }
                     .font(.caption)
                     .tint(AppTheme.destructive)

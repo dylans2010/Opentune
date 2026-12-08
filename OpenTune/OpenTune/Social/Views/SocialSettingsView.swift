@@ -79,7 +79,7 @@ struct SocialSettingsView: View {
             Section("Account") {
                 if let user = authManager.currentUser {
                     NavigationLink(value: SocialDestination.account) {
-                        Label("Manage Account", systemImage: "person.crop.circle")
+                        Label("Manage Account", internalSymbol: .account)
                     }
                     LabeledContent("Account", value: user.displayName)
                     if let email = user.email, !email.isEmpty {
@@ -92,7 +92,7 @@ struct SocialSettingsView: View {
                     Button {
                         showingAccountBoard = true
                     } label: {
-                        Label("Sign In or Create Account", systemImage: "person.crop.circle.badge.plus")
+                        Label("Sign In or Create Account", internalSymbol: .account)
                     }
                     LabeledContent("Status", value: "Signed Out")
                 }
@@ -109,7 +109,7 @@ struct SocialSettingsView: View {
 
             Section("Friends") {
                 NavigationLink(value: SocialDestination.friends) {
-                    Label("Manage Friends & Requests", systemImage: "person.2")
+                    Label("Manage Friends & Requests", internalSymbol: .social)
                 }
                 visibilityPicker("Who Can Send Friend Requests", selection: privacy.friendshipPreference) { newVal in
                     updatePrivacy { $0.friendshipPreference = newVal }

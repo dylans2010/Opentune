@@ -100,6 +100,7 @@ struct SearchCorroboration: Sendable {
         if Self.independentSourceCount(candidate) > 1 { value += 1 }
         if Self.isInLibrary(candidate) { value += 1 }
         if !candidate.entity.providerIdentifier.isEmpty { value += 0.5 }
+        value += 4 * min(1, max(0, candidate.signals.queryAffinity))
         return value
     }
 

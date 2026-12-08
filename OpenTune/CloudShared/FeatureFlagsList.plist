@@ -272,6 +272,15 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
+	<key>com.Listenify.ExplainLyrics.isEnabled</key>
+	<dict>
+		<key>DevelopmentPhase</key>
+		<string>Beta</string>
+		<key>IsEnabled</key>
+		<true/>
+		<key>SupportedPlatform</key>
+		<string>iOS</string>
+	</dict>
 	<key>com.Listenify.Lyrics.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>

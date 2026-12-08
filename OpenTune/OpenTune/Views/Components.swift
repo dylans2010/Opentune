@@ -159,6 +159,7 @@ struct SongRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var status: NowPlayingStatus
     @EnvironmentObject private var library: Library
+    @ObservedObject private var artistCredits = ArtistCreditsObserver.shared
     @ScaledMetric(relativeTo: .body) private var artworkSize: CGFloat = 50
 
     let song: Song
@@ -192,7 +193,7 @@ struct SongRow: View {
     }
 
     private var subtitleText: String {
-        subtitle ?? [song.artist, song.durationText].compactMap { $0 }.joined(separator: " • ")
+        subtitle ?? [song.artistLine, song.durationText].compactMap { $0 }.joined(separator: " • ")
     }
 
     var body: some View {
@@ -249,6 +250,7 @@ struct SongRow: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(accessibilitySummary)
             .accessibilityHint(isSelected != nil ? "Double tap to toggle selection" : "Double tap to play")
+            .onAppear { ArtistCreditsObserver.request(song) }
             .accessibilityAddTraits(isSelected == true ? [.isSelected] : [])
 
             if isSelected == nil {
@@ -772,7 +774,7 @@ struct FilterChip: View {
         } label: {
             HStack(spacing: 5) {
                 if let systemImage {
-                    Image(systemName: systemImage)
+                    Image.symbol(systemImage)
                         .font(.caption.weight(.bold))
                 }
                 Text(LocalizedStringKey(title))
@@ -1076,7 +1078,7 @@ struct RoutedStack<Content: View>: View {
                     case let .collection(id, title): CollectionView(browseId: id, initialTitle: title)
                     case let .artist(id): ArtistView(browseId: id)
                     case let .playlist(id): LocalPlaylistView(id: id)
-                    case .radio: RadioBrowseView()
+                    case .radio: RadioBrowseView().whatsNew(.radio)
                     case let .radioStation(station): RadioNowPlayingView(station: station)
                     case let .concerts(artistName, artistId): ConcertsView(artistName: artistName, artistId: artistId)
                     case let .artistSongs(name, browseId): ArtistSongsView(name: name, browseId: browseId)

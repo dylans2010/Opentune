@@ -3,6 +3,16 @@
     {
       "filename": "IconPreview-AppIcon-Vaporwave.png",
       "idiom": "universal"
+    },
+    {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "IconPreview-AppIcon-Vaporwave-Dark.png",
+      "idiom": "universal"
     }
   ],
   "info": {

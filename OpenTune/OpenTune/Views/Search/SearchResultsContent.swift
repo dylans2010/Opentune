@@ -99,6 +99,28 @@ struct SearchResultsContent: View, Equatable {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
         }
+        if !snapshot.activeFilters.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: AppSpacing.xs) {
+                    Image(systemName: "line.3.horizontal.decrease")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppTheme.subtle)
+                        .accessibilityHidden(true)
+                    ForEach(snapshot.activeFilters, id: \.self) { filter in
+                        Text(filter)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(AppTheme.textAccent)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .liquidGlass(in: Capsule(), tint: AppTheme.accent.opacity(0.16))
+                    }
+                }
+            }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Filters: \(snapshot.activeFilters.joined(separator: ", "))")
+        }
         if let spellingSuggestion {
             Button {
                 Haptics.selection()

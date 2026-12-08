@@ -104,7 +104,7 @@ final class DJSession: ObservableObject {
     func resumeRestoredSession() {
         guard !isActive, let player, !restorablePicks.isEmpty else { return }
         let picks = restorablePicks
-        let songs = picks.map(\.song)
+        let songs = picks.map(\.song).filter { !$0.isLocalTrack }
         if let direction = restorableDirection {
             self.direction = direction
             self.mode = direction.mode
@@ -118,7 +118,7 @@ final class DJSession: ObservableObject {
         batchAnnouncementPending = false
         batchEndingSong = nil
         preDJSnapshot = player.snapshotPlaybackState()
-        player.play(songs, source: .dj)
+        player.play(songs.filter { !$0.isLocalTrack }, source: .dj)
         isActive = true
         observeSession()
         DJVoicePlaybackCoordinator.shared.sessionStarted(mode: mode)
@@ -444,7 +444,7 @@ final class DJSession: ObservableObject {
         if !outcome.online {
             message = "You're offline. DJ is using downloaded music only."
         }
-        let songs = outcome.picks.map(\.song)
+        let songs = outcome.picks.map(\.song).filter { !$0.isLocalTrack }
         for pick in outcome.picks { picks[pick.id] = pick }
         sessionIds.formUnion(songs.map(\.videoId))
         if !isActive {
@@ -455,7 +455,7 @@ final class DJSession: ObservableObject {
             preDJSnapshot = player.snapshotPlaybackState()
         }
         if player.current == nil {
-            player.play(songs, source: .dj)
+            player.play(songs.filter { !$0.isLocalTrack }, source: .dj)
         } else {
             if let playing = player.current { sessionIds.insert(playing.videoId) }
             if mode == .extend {

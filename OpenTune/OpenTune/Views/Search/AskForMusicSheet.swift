@@ -153,7 +153,7 @@ struct AskForMusicSheet: View {
                         .frame(width: 40, height: 40)
                         .scaleEffect(runningIntelligence && !reduceMotion && pulseIntelligence ? 1.16 : 1.0)
                         .opacity(runningIntelligence && !reduceMotion && pulseIntelligence ? 0.45 : 0.9)
-                    IntelligenceSymbol(size: 20)
+                    MusicSparklesSymbol(size: 20)
                         .scaleEffect(runningIntelligence && !reduceMotion && pulseIntelligence ? 1.08 : 1.0)
                 }
                 .liquidGlass(in: Circle())
@@ -249,7 +249,7 @@ struct AskForMusicSheet: View {
             let tick = Int(context.date.timeIntervalSinceReferenceDate / 0.45) % 4
             let dots = String(repeating: ".", count: tick)
             HStack(spacing: AppSpacing.sm) {
-                IntelligenceSymbol(size: 16)
+                MusicSparklesSymbol(size: 16)
                     .opacity(reduceMotion ? 1.0 : (tick.isMultiple(of: 2) ? 1.0 : 0.55))
                     .animation(.easeInOut(duration: 0.4), value: tick)
                 Text("Curating your music\(dots)")
@@ -358,7 +358,7 @@ struct AskForMusicSheet: View {
                         Button {
                             Haptics.impact(.light)
                             recordAskSelections(in: primarySongs)
-                            player.play(primarySongs, source: .named(String(localized: "Ask for Music"), icon: "sparkles"))
+                            player.play(primarySongs, source: .named(String(localized: "Ask for Music"), icon: InternalSymbol.musicSparkles.name))
                         } label: {
                             Image(systemName: "play.fill")
                                 .font(.body.weight(.bold))
@@ -380,7 +380,7 @@ struct AskForMusicSheet: View {
                     ForEach(Array(primarySongs.prefix(5)).indexed) { entry in
                         SongRow(song: entry.song) {
                             recordAskSelection(entry.song)
-                            player.play(primarySongs, from: entry.index, source: .named(String(localized: "Ask for Music"), icon: "sparkles"))
+                            player.play(primarySongs, from: entry.index, source: .named(String(localized: "Ask for Music"), icon: InternalSymbol.musicSparkles.name))
                         }
                     }
                 }

@@ -2498,7 +2498,7 @@ final class Player: ObservableObject {
         let outgoingOnEngine = isUsingAudioEngine
         let lead = outgoingOnEngine
             ? TransitionPlanner.leadTime(profile: profile, preroll: 4)
-            : profile.crossfadeDuration + profile.outgoingEndOffset + 4
+            : profile.crossfadeDuration + profile.outgoingEndOffset + 10
         let input = CrossfadePlanner.Input(
             crossfadeDuration: min(lead, max(0, duration - 2)),
             pipelineSupportsCrossfade: !outgoingOnEngine || !incomingIsLocal || gaplessRejectedEntryId == incomingEntryId,
@@ -2522,12 +2522,12 @@ final class Player: ObservableObject {
                 let outgoingAnalysis = outgoingOnEngine ? await AudioAnalysisStore.shared.cached(outgoingSong.videoId) : nil
                 let incomingAnalysis = incomingIsLocal ? await AudioAnalysisStore.shared.cached(incomingSong.videoId) : nil
                 guard !Task.isCancelled, self.current?.videoId == outgoingSong.videoId,
-                      let plan = TransitionPlanner.planAutomatic(
+                      let basePlan = TransitionPlanner.planAutomatic(
                           profile: profile,
                           outgoing: .init(duration: self.duration, analysis: outgoingAnalysis),
                           incoming: .init(duration: Double(incomingSong.durationMs) / 1000, analysis: incomingAnalysis)
                       ),
-                      self.precisePosition < plan.outgoingFadeStart + plan.incomingEntryDelay else {
+                      basePlan.rebased(toOutgoingPosition: self.precisePosition) != nil else {
                     self.rejectCrossfade(incomingEntryId)
                     return
                 }
@@ -2562,12 +2562,13 @@ final class Player: ObservableObject {
                 prepared.item.audioTimePitchAlgorithm = self.pitchAlgorithm
                 self.crossfadePlayer = incomingPlayer
                 self.crossfadeResourceLoader = prepared.loader
-                if plan.incomingStart > 0 {
+                if basePlan.incomingStart > 0 {
                     _ = await incomingPlayer.seek(
-                        to: CMTime(seconds: plan.incomingStart, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero
+                        to: CMTime(seconds: basePlan.incomingStart, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero
                     )
                 }
-                for _ in 0..<60 {
+                for _ in 0..<200 {
+                    if self.precisePosition > basePlan.outgoingEnd - TransitionPlanner.minimumFade - 0.5 { break }
                     guard !Task.isCancelled, self.current?.videoId == outgoingSong.videoId else {
                         self.cancelCrossfade()
                         return
@@ -2600,6 +2601,10 @@ final class Player: ObservableObject {
                 )
                 guard !Task.isCancelled, self.current?.videoId == outgoingSong.videoId else {
                     self.cancelCrossfade()
+                    return
+                }
+                guard let plan = basePlan.rebased(toOutgoingPosition: self.precisePosition) else {
+                    self.rejectCrossfade(incomingEntryId)
                     return
                 }
                 self.activeCrossfade = ActiveCrossfade(
@@ -2653,7 +2658,10 @@ final class Player: ObservableObject {
                             self.ensureAudioSessionActive()
                             incomingPlayer.play()
                         }
-                        incomingPlayer.volume = incomingBase * self.fade * Float(plan.incomingGain(at: time))
+                        let elapsed = incomingPlayer.currentTime().seconds
+                        let progressed = elapsed.isFinite ? max(0, elapsed - plan.incomingStart) : 0
+                        let incomingTime = min(time, progressed + plan.incomingEntryDelay)
+                        incomingPlayer.volume = incomingBase * self.fade * Float(plan.incomingGain(at: incomingTime))
                     }
                     if time >= plan.fadeDuration - 0.12, !self.completeCrossfadeHandover() {
                         self.rejectCrossfade(incomingEntryId)

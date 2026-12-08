@@ -99,7 +99,7 @@ struct SocialAccountView: View {
             Button {
                 showAccountBoard = true
             } label: {
-                Label("Open Account Board", systemImage: "person.crop.circle.badge.plus")
+                Label("Open Account Board", internalSymbol: .account)
             }
             .disabled(isSigningIn)
         } header: {

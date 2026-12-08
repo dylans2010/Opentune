@@ -32,6 +32,9 @@ actor SearchIndex {
     var isSynchronizing = false
     var pendingLibrary: SearchLibrarySnapshot?
     var activeWriters = 0
+    var learnedMemory: [SearchLearnedSelection] = []
+    var learnedArtistAffinity: [String: Double]?
+    var learnedKindAffinity: [SearchEntityKind: Double]?
 
     init(configuration: SearchConfiguration) {
         self.configuration = configuration

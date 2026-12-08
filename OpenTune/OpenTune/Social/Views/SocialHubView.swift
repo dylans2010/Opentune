@@ -185,7 +185,8 @@ struct SocialHubView: View {
                 } else {
                     ZStack {
                         Circle().fill(AppTheme.accent.opacity(0.16))
-                        Image(systemName: "person.crop.circle.badge.plus")
+                        Image(internalSymbol: .account)
+                            .symbolRenderingMode(.multicolor)
                             .font(.title2)
                             .foregroundStyle(AppTheme.textAccent)
                     }
@@ -382,7 +383,7 @@ struct SocialHubView: View {
                 hubTile(
                     title: "Friends",
                     subtitle: "\(friendships.count) connected",
-                    icon: "person.2.fill",
+                    icon: InternalSymbol.social.name,
                     badge: ecosystem.friendshipService.incomingRequests.count,
                     destination: .friends
                 )
@@ -463,7 +464,7 @@ struct SocialHubView: View {
         NavigationLink(value: destination) {
             VStack(alignment: .leading, spacing: AppSpacing.xs) {
                 HStack {
-                    Image(systemName: icon)
+                    Image.symbol(icon)
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(AppTheme.textAccent)
                     Spacer()

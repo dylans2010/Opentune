@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import colorsys
 import json
 import math
 import os
@@ -279,13 +280,115 @@ def write_appiconset(asset, base, dark, tinted):
         json.dump({"images": images, "info": {"author": "xcode", "version": 1}}, handle, indent=2)
 
 
-def write_preview(name, image):
+def legacy_mask(source):
+    pixels = np.asarray(source.convert("RGB"), dtype=np.float32) / 255.0
+    height, width, _ = pixels.shape
+    ys, xs = np.mgrid[0:height, 0:width].astype(np.float32)
+    xs = xs / (width - 1) * 2 - 1
+    ys = ys / (height - 1) * 2 - 1
+    ring = (np.abs(xs) > 0.8) | (np.abs(ys) > 0.8)
+    basis = np.stack([np.ones_like(xs), xs, ys, xs * ys, xs * xs, ys * ys], axis=-1)
+    sample = basis[ring][::7]
+    background = np.zeros_like(pixels)
+    for channel in range(3):
+        weights, *_ = np.linalg.lstsq(sample, pixels[..., channel][ring][::7], rcond=None)
+        background[..., channel] = basis @ weights
+    distance = np.sqrt(((pixels - np.clip(background, 0, 1)) ** 2).sum(axis=-1))
+    peak = max(float(np.percentile(distance, 99.5)), 0.2)
+    t = np.clip((distance / peak - 0.3) / 0.4, 0, 1)
+    alpha = t * t * (3 - 2 * t)
+    return pixels, alpha
+
+
+def derive_legacy(asset, source):
+    pixels, alpha = legacy_mask(source)
+    luminance = pixels @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    weight = max(float(alpha.sum()), 1.0)
+    glyph_luminance = float((luminance * alpha).sum() / weight)
+    colors = pixels
+    if glyph_luminance < 0.4:
+        spread = pixels.max(axis=-1) - pixels.min(axis=-1)
+        saturation = float((spread * alpha).sum() / weight)
+        colors = np.clip(1.0 - pixels * 0.35, 0, 1) if saturation < 0.25 else pixels * 0.55 + 0.45
+    dark = np.dstack([colors, alpha])
+    tinted = np.dstack([np.ones_like(pixels), alpha])
+    to_rgba = lambda array: Image.fromarray(np.clip(array * 255.0 + 0.5, 0, 255).astype(np.uint8), "RGBA")
+    folder = os.path.join(ASSETS, f"{asset}.appiconset")
+    base_name = f"{asset}-1024.png"
+    to_rgba(dark).save(os.path.join(folder, f"{asset}-Dark-1024.png"), optimize=True)
+    to_rgba(tinted).save(os.path.join(folder, f"{asset}-Tinted-1024.png"), optimize=True)
+    images = [
+        {"filename": base_name, "idiom": "universal", "platform": "ios", "size": "1024x1024"},
+        {"appearances": [{"appearance": "luminosity", "value": "dark"}], "filename": f"{asset}-Dark-1024.png",
+         "idiom": "universal", "platform": "ios", "size": "1024x1024"},
+        {"appearances": [{"appearance": "luminosity", "value": "tinted"}], "filename": f"{asset}-Tinted-1024.png",
+         "idiom": "universal", "platform": "ios", "size": "1024x1024"},
+    ]
+    with open(os.path.join(folder, "Contents.json"), "w") as handle:
+        json.dump({"images": images, "info": {"author": "xcode", "version": 1}}, handle, indent=2)
+
+
+def vivid(color):
+    r, g, b = [c / 255.0 for c in hex_rgb(color)]
+    h, l, sat = colorsys.rgb_to_hls(r, g, b)
+    l = min(0.78, max(l, 0.62))
+    if sat > 0.08:
+        sat = max(sat, 0.6)
+    r, g, b = colorsys.hls_to_rgb(h, l, sat)
+    return "#%02X%02X%02X" % (round(r * 255), round(g * 255), round(b * 255))
+
+
+def dark_listenify(variant):
+    colors = [vivid(c) for c in variant["bg"]]
+    if len(colors) == 1:
+        colors = colors * 2
+    accent = colors[-1]
+    dark = {
+        "bg": ["#050507", "#17171F"], "angle": 135,
+        "glows": [(accent, (0.2, 0.15), 0.9, 0.28), (colors[0], (0.9, 0.95), 0.7, 0.16)],
+        "mark": (colors, variant.get("angle", 90)),
+        "dot": vivid(variant["dot"]) if variant["dot"].upper() not in ("#FFFFFF",) else "#FFFFFF",
+    }
+    if variant.get("bars"):
+        dark["bars"] = [vivid(c) if isinstance(c, str) else c for c in variant["bars"]]
+    return dark
+
+
+def dark_legacy(source):
+    pixels, alpha = legacy_mask(source)
+    luminance = pixels @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    weight = max(float(alpha.sum()), 1.0)
+    mean = (pixels * alpha[..., None]).sum(axis=(0, 1)) / weight
+    spread = pixels.max(axis=-1) - pixels.min(axis=-1)
+    saturation = float((spread * alpha).sum() / weight)
+    ring = (alpha < 0.05)
+    backdrop = (pixels * ring[..., None]).sum(axis=(0, 1)) / max(float(ring.sum()), 1.0)
+    accent = backdrop if saturation < 0.25 else mean
+    accent_hex = vivid("#%02X%02X%02X" % tuple(int(round(float(v) * 255)) for v in accent))
+    base = linear_gradient(["#050507", "#17171F"], 135)
+    base = radial_glow(base, accent_hex, (0.5, 0.5), 0.75, 0.22)
+    glyph = pixels
+    if float((luminance * alpha).sum() / weight) < 0.4 or saturation < 0.25:
+        tint = np.array(hex_rgb(accent_hex), dtype=np.float32) / 255.0
+        glyph = np.clip(0.25 + 0.75 * luminance[..., None], 0, 1) * tint if saturation < 0.25 else pixels * 0.55 + 0.45
+        if saturation < 0.25 and float((luminance * alpha).sum() / weight) < 0.4:
+            glyph = np.clip(1.0 - 0.6 * luminance[..., None], 0, 1) * tint
+    canvas = base / 255.0 * (1 - alpha[..., None]) + glyph * alpha[..., None]
+    return Image.fromarray(np.clip(canvas * 255.0 + 0.5, 0, 255).astype(np.uint8), "RGB")
+
+
+def write_preview(name, image, dark=None):
     folder = os.path.join(ASSETS, f"IconPreview-{name}.imageset")
     os.makedirs(folder, exist_ok=True)
     image.convert("RGB").resize((PREVIEW, PREVIEW), Image.LANCZOS).save(os.path.join(folder, f"IconPreview-{name}.png"), optimize=True)
+    images = [{"filename": f"IconPreview-{name}.png", "idiom": "universal"}]
+    if dark is not None:
+        dark.convert("RGB").resize((PREVIEW, PREVIEW), Image.LANCZOS).save(
+            os.path.join(folder, f"IconPreview-{name}-Dark.png"), optimize=True)
+        images.append({"appearances": [{"appearance": "luminosity", "value": "dark"}],
+                       "filename": f"IconPreview-{name}-Dark.png", "idiom": "universal"})
     with open(os.path.join(folder, "Contents.json"), "w") as handle:
-        json.dump({"images": [{"filename": f"IconPreview-{name}.png", "idiom": "universal"}],
-                   "info": {"author": "xcode", "version": 1}}, handle, indent=2)
+        json.dump({"images": images, "info": {"author": "xcode", "version": 1}}, handle, indent=2)
 
 
 def write_brand_mark():
@@ -304,20 +407,21 @@ def write_brand_mark():
 def main():
     for _, asset, _, variant in VARIANTS:
         base = compose(variant)
-        dark_variant = dict(variant)
-        dark_variant["mark"] = variant.get("dark_mark", variant["mark"] if variant.get("bars") or asset.endswith("Spectrum") else "#FFFFFF")
-        dark_variant["dot"] = variant.get("dark_dot", variant["dot"] if variant["dot"] not in ("#5A1A00", "#2E2E35") else "#FFFFFF")
-        dark = compose(dark_variant, transparent=True)
+        dark = compose(dark_listenify(variant)).convert("RGB")
         tinted = compose(variant, transparent=True, tinted=True)
         write_appiconset(asset, base, dark, tinted)
-        write_preview(asset, base)
+        write_preview(asset, base, dark)
     for folder in sorted(os.listdir(ASSETS)):
         if not folder.endswith(".appiconset") or "Listenify" in folder or folder == "AppIcon.appiconset":
             continue
         name = folder[: -len(".appiconset")]
-        source = next((f for f in os.listdir(os.path.join(ASSETS, folder)) if f.endswith(".png")), None)
-        if source:
-            write_preview(name, Image.open(os.path.join(ASSETS, folder, source)))
+        source = f"{name}-1024.png"
+        if os.path.exists(os.path.join(ASSETS, folder, source)):
+            image = Image.open(os.path.join(ASSETS, folder, source))
+            derive_legacy(name, image)
+            dark = dark_legacy(image)
+            dark.save(os.path.join(ASSETS, folder, f"{name}-Dark-1024.png"), optimize=True)
+            write_preview(name, image, dark)
     write_brand_mark()
 
 

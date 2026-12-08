@@ -68,6 +68,7 @@ struct SearchView: View {
         .sheet(isPresented: $showAskForMusic) {
             AskForMusicSheet()
         }
+        .whatsNew(.search, isActive: isActive)
         .navigationTitle(isScrolledAway ? "" : "Search")
         .searchable(
             text: $query,
@@ -139,7 +140,7 @@ struct SearchView: View {
                     Haptics.selection()
                     showAskForMusic = true
                 } label: {
-                    IntelligenceSymbol(size: 18)
+                    MusicSparklesSymbol(size: 18)
                 }
                 .accessibilityLabel("Ask for Music")
                 .accessibilityIdentifier("search-ask-for-music")

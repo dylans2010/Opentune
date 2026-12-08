@@ -203,7 +203,7 @@ struct TransitionPlanTests {
         let defaults = TransitionProfile.standardAutomatic
         #expect(defaults.automatic)
         #expect(defaults.fadeOutCurve == .smoothPower)
-        #expect(defaults.fadeInCurve == .smoothPower)
+        #expect(defaults.fadeInCurve == .equalPower)
         #expect(defaults.eqStyle == .warmSweep)
         #expect(defaults.phraseAlign)
         #expect(defaults.loudnessMatch)
@@ -217,6 +217,29 @@ struct TransitionPlanTests {
         #expect(plan.incomingEntryDelay == 1)
         #expect(plan.eqStyle == .warmSweep)
         #expect(plan.adjustments.contains(.eqSwept))
+    }
+
+    @Test func standardAutomaticKeepsTheIncomingSongAudibleEarlyInTheOverlap() {
+        let plan = try! #require(TransitionPlanner.planAutomatic(
+            profile: .standardAutomatic, outgoing: .init(duration: 240), incoming: .init(duration: 240)
+        ))
+        let twoSecondsAfterEntry = plan.incomingEntryDelay + 2
+        #expect(plan.incomingGain(at: twoSecondsAfterEntry) > 0.3)
+        #expect(plan.outgoingGain(at: twoSecondsAfterEntry) > 0.3)
+    }
+
+    @Test func rebasedPlanKeepsTheOutgoingEndAndStartsTheIncomingAtOnce() {
+        let plan = try! #require(TransitionPlanner.planAutomatic(
+            profile: TransitionProfile(crossfadeDuration: 8, overlapSeconds: 7), outgoing: .init(duration: 200), incoming: .init(duration: 200)
+        ))
+        #expect(plan.rebased(toOutgoingPosition: plan.outgoingFadeStart) == plan)
+        let late = try! #require(plan.rebased(toOutgoingPosition: plan.outgoingFadeStart + 5))
+        #expect(abs(late.outgoingEnd - plan.outgoingEnd) < 1e-9)
+        #expect(abs(late.fadeDuration - 3) < 1e-9)
+        #expect(late.incomingEntryDelay == 0)
+        #expect(late.incomingGain(at: 0) == 0)
+        #expect(abs(late.incomingGain(at: late.fadeDuration) - 1) < 1e-9)
+        #expect(plan.rebased(toOutgoingPosition: plan.outgoingEnd - 0.2) == nil)
     }
 
     @Test func automaticPhraseAlignmentAndLoudnessMatching() {

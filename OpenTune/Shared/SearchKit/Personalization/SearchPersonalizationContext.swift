@@ -35,6 +35,7 @@ struct SearchPersonalizationContext: Sendable {
     private let savedArtistIDs: Set<String>
     private let localPlaylistIDs: Set<String>
     private let selectionCounts: [String: Int]
+    var learned = SearchLearnedContext.none
 
     init(library: SearchLibrarySnapshot, selectionCounts: [String: Int]) {
         var songIDs = Set<String>()
@@ -100,6 +101,14 @@ struct SearchPersonalizationContext: Sendable {
     func signals(for entity: SearchEntity) -> SearchPersonalSignals {
         var signals = SearchPersonalSignals()
         signals.historySelections = max(0, selectionCounts[entity.id] ?? 0)
+        signals.queryAffinity = learned.queryAffinity[entity.id] ?? 0
+        signals.kindAffinity = learned.kindAffinity[entity.kind] ?? 0
+        if !learned.artistAffinity.isEmpty {
+            let names = entity.kind == .artist
+                ? [SearchText.normalizedKey(entity.title)]
+                : (entity.kind == .song || entity.kind == .album ? SearchText.artistComponents(entity.artistName) : [])
+            signals.artistAffinity = names.reduce(0) { max($0, learned.artistAffinity[$1] ?? 0) }
+        }
         let identifier = entity.providerIdentifier
         switch entity.kind {
         case .song:

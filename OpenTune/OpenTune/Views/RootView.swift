@@ -24,7 +24,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         switch self {
         case .home: return "house.fill"
         case .search: return "magnifyingglass"
-        case .library: return "books.vertical.fill"
+        case .library: return InternalSymbol.library.name
         }
     }
 }
@@ -156,6 +156,7 @@ struct RootView: View {
         .openTuneScrollEdgeEffects()
         .motionArtworkCovered(showsOnboarding || activeSheet != nil || playerCover != nil)
         .sheet(item: rootSheetPresentation) { sheet in rootSheet(sheet) }
+        .whatsNewHost()
         .shuffleModeSheet(suppressed: playerCover != nil)
         .overlay { PlayerPresentationHost() }
         .sheet(item: playerPairingPresentation) { sheet in rootSheet(sheet) }
@@ -221,7 +222,7 @@ struct RootView: View {
                 OpenTuneTabLabel(tab: .search, showsTitle: showTabLabels)
             }
             Tab(value: AppTab.library) {
-                RoutedStack { LibraryView() }
+                RoutedStack { LibraryView().whatsNew(.library, isActive: selectedTab == .library) }
             } label: {
                 OpenTuneTabLabel(tab: .library, showsTitle: showTabLabels)
             }
@@ -347,9 +348,13 @@ private struct OpenTuneTabLabel: View {
 
     var body: some View {
         if showsTitle {
-            Label(tab.title, systemImage: tab.systemImage)
+            Label {
+                Text(tab.title)
+            } icon: {
+                Image.symbol(tab.systemImage)
+            }
         } else {
-            Image(systemName: tab.systemImage)
+            Image.symbol(tab.systemImage)
                 .accessibilityLabel(Text(tab.title))
         }
     }

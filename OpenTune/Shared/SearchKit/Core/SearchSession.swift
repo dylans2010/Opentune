@@ -62,6 +62,7 @@ final class SearchSession: ObservableObject {
 
     func recordSelection(_ entity: SearchEntity) {
         kit.history.recordSelection(entity)
+        kit.learn(selection: entity, queryText: trimmedText)
     }
 
     func dismissSuggestions() {

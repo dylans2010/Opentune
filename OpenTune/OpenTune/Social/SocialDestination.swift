@@ -32,7 +32,7 @@ struct SocialDestinationView: View {
         switch destination {
         case .hub:
             OpenAuthGate(featureName: "Social", systemImage: "person.2.fill") {
-                SocialHubView()
+                SocialHubView().whatsNew(.social)
             }
         case .account:
             if authManager.isAuthenticated {

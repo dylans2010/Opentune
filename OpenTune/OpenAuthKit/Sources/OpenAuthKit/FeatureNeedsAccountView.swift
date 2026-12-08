@@ -1,5 +1,8 @@
 #if canImport(SwiftUI)
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 public struct FeatureNeedsAccountView: View {
     public let featureName: String
@@ -26,6 +29,26 @@ public struct FeatureNeedsAccountView: View {
         "Sign in or create an Listenify account to use \(featureName). You can keep listening to your local library without an account."
     }
 
+    private static let internalSymbolNames: [String: String] = [
+        "person.crop.circle": "person.crop.circle.badge.music.fill",
+        "person.crop.circle.fill": "person.crop.circle.badge.music.fill",
+        "person.crop.circle.badge.plus": "person.crop.circle.badge.music.fill",
+        "person.2": "music.on.person",
+        "person.2.fill": "music.on.person",
+        "person.3.fill": "music.on.person"
+    ]
+
+    private var symbolImage: Image {
+        #if os(iOS)
+        if let internalName = Self.internalSymbolNames[systemImage],
+           let glyphs = Bundle(path: "/System/Library/CoreServices/CoreGlyphsPrivate.bundle"),
+           UIImage(named: internalName, in: glyphs, with: nil) != nil {
+            return Image(_internalSystemName: internalName)
+        }
+        #endif
+        return Image(systemName: systemImage)
+    }
+
     private var resolvedDetailText: String {
         if let detailText, !detailText.isEmpty {
             return detailText
@@ -37,7 +60,8 @@ public struct FeatureNeedsAccountView: View {
         VStack(spacing: 20) {
             Spacer(minLength: 24)
 
-            Image(systemName: systemImage)
+            symbolImage
+                .symbolRenderingMode(.multicolor)
                 .font(.system(size: 48, weight: .regular))
                 .foregroundStyle(.tint)
                 .padding(20)

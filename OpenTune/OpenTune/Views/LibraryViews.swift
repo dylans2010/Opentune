@@ -110,7 +110,7 @@ struct LibraryView: View {
             case .all: return "square.stack.3d.up.fill"
             case .liked: return "heart.fill"
             case .downloads: return "arrow.down.circle.fill"
-            case .statistics: return "chart.bar.fill"
+            case .statistics: return InternalSymbol.rewind.name
             default: return nil
             }
         }
@@ -364,7 +364,8 @@ struct LibraryView: View {
                 Haptics.selection()
                 activeSheet = .djConfig
             } label: {
-                Image(systemName: "sparkles")
+                Image(internalSymbol: .dj)
+                    .symbolRenderingMode(.multicolor)
                     .accessibilityLabel("DJ")
                     .accessibilityHint("Opens DJ controls")
             }
@@ -412,7 +413,7 @@ struct LibraryView: View {
                     Button {
                         activeSheet = .generatePlaylist
                     } label: {
-                        Label("Generate Playlist", systemImage: "apple.intelligence")
+                        Label("Generate Playlist", internalSymbol: .musicSparkles)
                     }
                     Button {
                         showNewFolderAlert = true
@@ -638,6 +639,7 @@ struct LibraryView: View {
             allView
         case .statistics:
             StatisticsView()
+                .whatsNew(.rewind)
         case .playlists:
             playlistsView
         case .songs:
@@ -2105,9 +2107,9 @@ struct ImportedListView: View {
     }
 
     private var filteredPlaylists: [LocalPlaylist] {
-        library.playlists.filter {
-            searchText.isEmpty || FuzzyMatcher.matches(query: searchText, in: [$0.name])
-        }
+        library.playlists
+            .filter { searchText.isEmpty || FuzzyMatcher.matches(query: searchText, in: [$0.name]) }
+            .sorted { $0.updatedAt != $1.updatedAt ? $0.updatedAt > $1.updatedAt : $0.id < $1.id }
     }
 
     private var selectedSongsForCurrentTab: [Song] {

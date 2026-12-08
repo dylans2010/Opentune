@@ -56,7 +56,7 @@ struct PlaylistExpansionSection: View {
 
     private func header(_ playlist: LocalPlaylist, visible: [Song], loading: Bool) -> some View {
         HStack(spacing: AppSpacing.sm) {
-            IntelligenceSymbol(size: 20)
+            MusicSparklesSymbol(size: 20)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Add to \(playlist.name)")
                     .font(.headline)

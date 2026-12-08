@@ -84,35 +84,64 @@ struct PlaybackSettingsView: View {
 
                 Toggle("Keep pitch when changing speed", isOn: $player.keepPitch)
 
-                Picker("Wi-Fi quality", selection: $player.wifiOnlyQuality) {
+                Picker(selection: $player.wifiOnlyQuality) {
                     Text("Auto").tag("auto")
                     Text("High").tag("high")
                     Text("Medium").tag("medium")
                     Text("Low").tag("low")
+                } label: {
+                    Label("Wi-Fi quality", systemImage: "wifi")
                 }
 
-                Picker("Cellular quality", selection: $player.cellularQuality) {
+                Picker(selection: $player.cellularQuality) {
                     Text("Auto").tag("auto")
                     Text("High").tag("high")
                     Text("Medium").tag("medium")
                     Text("Low").tag("low")
+                } label: {
+                    Label("Cellular quality", systemImage: "antenna.radiowaves.left.and.right")
                 }
             }
 
             Section {
-                Toggle("Lossless audio", isOn: $player.losslessAudio)
+                Toggle(isOn: $player.losslessAudio) {
+                    Label("Lossless audio", internalSymbol: .lossless)
+                }
                 LabeledContent("Status", value: player.losslessStatus)
 
-                Toggle("Dolby Atmos", isOn: $player.dolbyAtmosEnabled)
+                Toggle(isOn: $player.dolbyAtmosEnabled) {
+                    Label("Dolby Atmos", internalSymbol: .dolby)
+                }
                 LabeledContent("Status", value: player.dolbyAtmosStatus)
 
-                Toggle("Spatial Audio", isOn: $player.spatialAudioEnabled)
+                Toggle(isOn: $player.spatialAudioEnabled) {
+                    Label("Spatial Audio", internalSymbol: .spatial)
+                }
                 LabeledContent("Status", value: player.spatialAudioStatus)
 
-                Picker("Audio Level", selection: $player.audioLevel) {
+                Picker(selection: $player.audioLevel) {
                     ForEach(AudioLevel.allCases) { level in
                         Text(level.title).tag(level)
                     }
+                } label: {
+                    Label("Audio Level", systemImage: "speaker.wave.3.fill")
+                }
+                if player.audioLevel == .ultraLoud {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("UltraLoud is on")
+                                .font(.subheadline.weight(.semibold))
+                            Text("Listening this loud for long can damage your hearing. Turn the volume down or take breaks.")
+                                .font(.caption)
+                                .foregroundStyle(AppTheme.subtle)
+                        }
+                    } icon: {
+                        Image(internalSymbol: .hearingWarning)
+                            .symbolRenderingMode(.multicolor)
+                            .foregroundStyle(.orange)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("playback-ultraloud-warning")
                 }
                 LabeledContent("Status", value: player.audioLevelStatus)
                 Text(player.audioLevel.summary)

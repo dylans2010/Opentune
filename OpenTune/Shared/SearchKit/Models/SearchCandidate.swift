@@ -18,6 +18,9 @@ struct SearchPersonalSignals: Codable, Hashable, Sendable {
     var playCount = 0
     var lastPlayedAt: Date?
     var historySelections = 0
+    var queryAffinity = 0.0
+    var artistAffinity = 0.0
+    var kindAffinity = 0.0
 
     static let none = SearchPersonalSignals()
 }

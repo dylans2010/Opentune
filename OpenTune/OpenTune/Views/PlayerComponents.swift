@@ -575,7 +575,7 @@ private struct QueueTrackContent: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
-                SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: .caption)
+                SubtitleLine(text: song.artistLine, explicit: song.isExplicit == true, font: .caption)
                     .foregroundStyle(Color.white.opacity(0.62))
             }
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -870,6 +870,171 @@ final class SystemVolumeContainer: UIView {
     }
 }
 
+struct PlayerRouteCoverItem: Identifiable {
+    let route: Route
+    var id: String { String(describing: route) }
+}
+
+struct PlayerRouteCover: View {
+    let route: Route
+    let onBack: () -> Void
+
+    var body: some View {
+        RoutedStack {
+            Group {
+                switch route {
+                case let .collection(id, title): CollectionView(browseId: id, initialTitle: title)
+                case let .artist(id): ArtistView(browseId: id)
+                case let .playlist(id): LocalPlaylistView(id: id)
+                case .radio: RadioBrowseView()
+                case let .radioStation(station): RadioNowPlayingView(station: station)
+                case let .concerts(artistName, artistId): ConcertsView(artistName: artistName, artistId: artistId)
+                case let .artistSongs(name, browseId): ArtistSongsView(name: name, browseId: browseId)
+                case let .shelf(browseId, title): CollectionShelfView(browseId: browseId, initialTitle: title)
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        Haptics.selection()
+                        onBack()
+                    } label: {
+                        Label("Back", systemImage: "chevron.backward")
+                    }
+                    .accessibilityIdentifier("player-route-back")
+                }
+            }
+        }
+    }
+}
+
+struct PlayerSongLinksSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var artistCredits = ArtistCreditsObserver.shared
+    @State private var resolvingArtist: String?
+    @State private var unresolvedArtists: Set<String> = []
+    let song: Song
+    let open: (Route) -> Void
+
+    private var artists: [SongArtistCredit] { song.creditedArtists }
+
+    private func openArtist(_ credit: SongArtistCredit) {
+        if let browseId = credit.browseId {
+            open(.artist(browseId: browseId))
+            return
+        }
+        guard resolvingArtist == nil else { return }
+        resolvingArtist = credit.id
+        Task {
+            let browseId = await SearchKit.shared.artistBrowseID(named: credit.name)
+            resolvingArtist = nil
+            if let browseId {
+                open(.artist(browseId: browseId))
+            } else {
+                unresolvedArtists.insert(credit.id)
+            }
+        }
+    }
+
+    private var isSingle: Bool {
+        guard let album = song.albumName else { return false }
+        return FuzzyMatcher.normalize(album) == FuzzyMatcher.normalize(song.title)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            HStack(spacing: AppSpacing.sm) {
+                Artwork(url: song.thumbnailUrl)
+                    .frame(width: 48, height: 48)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(song.title)
+                        .font(.headline)
+                        .foregroundStyle(AppTheme.primaryText)
+                        .lineLimit(1)
+                    SubtitleLine(text: song.artistLine, explicit: song.isExplicit == true, font: .subheadline)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.bottom, AppSpacing.xs)
+            .accessibilityElement(children: .combine)
+
+            if let albumId = song.albumId {
+                row(
+                    title: isSingle ? String(localized: "Go to Single") : String(localized: "Go to Album"),
+                    detail: song.albumName,
+                    systemImage: isSingle ? "opticaldisc" : "square.stack",
+                    identifier: "song-links-album"
+                ) {
+                    open(.collection(browseId: albumId, title: song.albumName))
+                }
+            }
+            ForEach(artists) { credit in
+                let missing = unresolvedArtists.contains(credit.id)
+                row(
+                    title: artists.count > 1 ? credit.name : String(localized: "Go to Artist"),
+                    detail: missing
+                        ? String(localized: "No artist page found")
+                        : (artists.count > 1 ? String(localized: "Go to Artist") : credit.name),
+                    systemImage: "person.crop.circle",
+                    identifier: "song-links-artist",
+                    isBusy: resolvingArtist == credit.id
+                ) {
+                    openArtist(credit)
+                }
+                .disabled(missing)
+            }
+        }
+        .padding(AppSpacing.lg)
+        .frame(maxWidth: 520, alignment: .leading)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .presentationDetents([.height(min(520, 126 + 64 * CGFloat(artists.count + (song.albumId == nil ? 0 : 1))))])
+        .presentationDragIndicator(.visible)
+        .onAppear { ArtistCreditsObserver.request(song, prioritized: true) }
+    }
+
+    private func row(
+        title: String, detail: String?, systemImage: String, identifier: String, isBusy: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            Haptics.selection()
+            action()
+        } label: {
+            HStack(spacing: AppSpacing.sm) {
+                Image(systemName: systemImage)
+                    .font(.title3)
+                    .foregroundStyle(AppTheme.textAccent)
+                    .frame(width: 32)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(AppTheme.primaryText)
+                    if let detail, !detail.isEmpty {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.subtle)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+                if isBusy {
+                    ProgressView()
+                } else {
+                    Image(systemName: "chevron.forward")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(AppTheme.subtle)
+                }
+            }
+            .padding(.horizontal, AppSpacing.md)
+            .frame(minHeight: 56)
+            .contentShape(Rectangle())
+            .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous), interactive: true)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
 struct PlayerRouteSheet: View {
     @Environment(\.dismiss) private var dismiss
     let route: Route
@@ -921,7 +1086,7 @@ struct PlaybackSourceButton: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: source.icon)
+                Image.symbol(source.icon)
                     .font(.caption.weight(.semibold))
                 Text(source.title)
                     .font(.subheadline.weight(.semibold))

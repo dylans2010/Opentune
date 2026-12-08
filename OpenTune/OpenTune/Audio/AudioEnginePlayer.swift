@@ -785,8 +785,10 @@ final class AudioEnginePlayer {
     private func recoverIfPremature(_ file: AVAudioFile) -> Bool {
         let sampleRate = file.processingFormat.sampleRate
         guard sampleRate > 0 else { return false }
+        reconcileBoundary()
+        guard audioFile === file else { return true }
         let played = max(lastPlayedFrame, currentFrame(of: file), seekFrameOffset)
-        let remainingSeconds = Double(file.length - played) / sampleRate
+        let remainingSeconds = Double(min(file.length, handoverFrame(of: file)) - played) / sampleRate
         guard remainingSeconds > 2 else { return false }
         let identity = ObjectIdentifier(file)
         if prematureRecoveryFile != identity {

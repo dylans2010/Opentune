@@ -46,6 +46,7 @@ enum SettingsDestination: Hashable {
 struct AppearanceView: View {
     @EnvironmentObject private var authManager: OpenAuthManager
     @State private var showAccountBoard = false
+    @State private var welcomeViewsReset = false
     @State private var showFirebaseDebug = false
 
     var body: some View {
@@ -54,7 +55,8 @@ struct AppearanceView: View {
                 Section("Account") {
                 if let user = authManager.currentUser {
                     HStack(spacing: AppSpacing.md) {
-                        Image(systemName: "person.crop.circle.fill")
+                        Image(internalSymbol: .account)
+                            .symbolRenderingMode(.multicolor)
                             .font(.system(size: 36))
                             .foregroundStyle(AppTheme.accent)
                         VStack(alignment: .leading, spacing: 2) {
@@ -70,7 +72,7 @@ struct AppearanceView: View {
                     .padding(.vertical, 2)
 
                     NavigationLink(value: SocialDestination.account) {
-                        Label("Manage Social Account", systemImage: "person.crop.circle")
+                        Label("Manage Social Account", internalSymbol: .account)
                     }
 
                     Button(role: .destructive) {
@@ -84,7 +86,8 @@ struct AppearanceView: View {
                         showAccountBoard = true
                     } label: {
                         HStack(spacing: AppSpacing.md) {
-                            Image(systemName: "person.crop.circle.badge.plus")
+                            Image(internalSymbol: .account)
+                                .symbolRenderingMode(.multicolor)
                                 .font(.title2)
                                 .foregroundStyle(AppTheme.accent)
                             VStack(alignment: .leading, spacing: 2) {
@@ -107,7 +110,7 @@ struct AppearanceView: View {
                     Label("General", systemImage: "gearshape")
                 }
                 NavigationLink(value: SettingsDestination.appearance) {
-                    Label("Appearance", systemImage: "paintpalette")
+                    Label("Appearance", internalSymbol: .appearance)
                 }
             }
 
@@ -130,7 +133,7 @@ struct AppearanceView: View {
                     FeatureTitleLabel("Lyrics", systemImage: "text.quote", flag: FeatureFlags.lyrics)
                 }
                 NavigationLink(value: SettingsDestination.sing) {
-                    FeatureTitleLabel("Sing", systemImage: "mic.fill", flag: FeatureFlags.sing)
+                    FeatureTitleLabel("Sing", systemImage: InternalSymbol.sing.name, flag: FeatureFlags.sing)
                 }
                 NavigationLink(value: SettingsDestination.haptics) {
                     FeatureTitleLabel("Haptics", systemImage: "waveform", flag: FeatureFlags.musicHaptics)
@@ -149,7 +152,7 @@ struct AppearanceView: View {
             Section("Sharing") {
                 if FeatureFlags.isEnabled(FeatureFlags.socialFeatures) {
                     NavigationLink(value: SettingsDestination.social) {
-                        FeatureTitleLabel("Social", systemImage: "person.2.fill", flag: FeatureFlags.socialFeatures)
+                        FeatureTitleLabel("Social", systemImage: InternalSymbol.social.name, flag: FeatureFlags.socialFeatures)
                     }
                 }
                 NavigationLink(value: SettingsDestination.openShare) {
@@ -179,8 +182,23 @@ struct AppearanceView: View {
                     Label("Performance", systemImage: "gauge.with.dots.needle.67percent")
                 }
                 NavigationLink(value: SettingsDestination.privacy) {
-                    Label("Privacy", systemImage: "hand.raised")
+                    Label("Privacy", internalSymbol: .privacy)
                 }
+            }
+
+            Section {
+                Button {
+                    Haptics.notification(.success)
+                    WhatsNewManager.shared.resetAll()
+                    welcomeViewsReset = true
+                } label: {
+                    Label("Show Welcome Views", systemImage: "sparkles.rectangle.stack")
+                }
+                .accessibilityIdentifier("settings-show-welcome-views")
+            } footer: {
+                Text(welcomeViewsReset
+                    ? "Done. Each What's New view will appear again the next time you open its part of the app."
+                    : "Shows every What's New view again, as if you had never seen them.")
             }
 
             Section("App") {
@@ -224,22 +242,22 @@ struct SettingsDestinationView: View {
 
     var body: some View {
         switch destination {
-        case .hub: AppearanceView()
+        case .hub: AppearanceView().whatsNew(.settings)
         case .general: GeneralSettingsView()
-        case .appearance: AppearanceCustomizationView()
-        case .playback: PlaybackSettingsView()
+        case .appearance: AppearanceCustomizationView().whatsNew(.appIcons)
+        case .playback: PlaybackSettingsView().whatsNew(.soundQuality)
         case .smartShuffle: SmartShuffleSettingsView()
         case .downloads: DownloadsSettingsView()
         case .library: LibrarySettingsView()
         case .lyrics: LyricsSettingsView()
-        case .sing: SingContentView()
+        case .sing: SingContentView().whatsNew(.sing)
         case .haptics: HapticsSettingsView()
         case .openShare: OpenShareSettingsView()
         case .cacheStorage: SettingsCacheStorageView()
         case .privacy: PrivacySettingsView()
         case .about: AboutSettingsView()
         case .diagnostics: DiagnosticsSettingsView()
-        case .performance: PerformanceSettingsView()
+        case .performance: PerformanceSettingsView().whatsNew(.performance)
         case .openShareHistory: OpenShareHistoryView(configuration: openShare.configuration)
         case .licenses: OpenSourceLicensesView()
         case .providerPrivacy: ProviderPrivacyView()
@@ -252,7 +270,7 @@ struct SettingsDestinationView: View {
         case .openShareExport: OpenShareExportView(configuration: openShare.configuration)
         case .openShareSync: OpenShareSyncView(configuration: openShare.configuration)
         case .openShareMerge: OpenShareMergeView(configuration: openShare.configuration)
-        case .openShareHub: OpenShareHubView(configuration: openShare.configuration)
+        case .openShareHub: OpenShareHubView(configuration: openShare.configuration).whatsNew(.transfer)
         case .backupRestore: BackupRestoreView()
         case .deviceSync: DeviceSyncView()
         case .cloudSync: CloudAccountSettingsView(services: cloud)

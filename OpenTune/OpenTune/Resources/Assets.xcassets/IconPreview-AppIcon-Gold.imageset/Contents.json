@@ -3,6 +3,16 @@
     {
       "filename": "IconPreview-AppIcon-Gold.png",
       "idiom": "universal"
+    },
+    {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "IconPreview-AppIcon-Gold-Dark.png",
+      "idiom": "universal"
     }
   ],
   "info": {

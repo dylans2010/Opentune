@@ -95,6 +95,10 @@ struct SearchRankingEngine: Sendable {
                     relevance = max(relevance, 0.7 + 0.2 * auxiliary)
                 }
             }
+            if candidate.signals.queryAffinity >= SearchLearnedContext.exactAffinityFloor, tier > .strongMetadata {
+                tier = .strongMetadata
+                relevance = max(relevance, 0.6 + 0.3 * candidate.signals.queryAffinity)
+            }
             if dropsUnsupportedLocal, Self.isLocalOnly(candidate),
                tier == .weak || (tier == .fuzzy && relevance < Self.unsupportedLocalFloor) { continue }
             let result = SearchRankedResult(

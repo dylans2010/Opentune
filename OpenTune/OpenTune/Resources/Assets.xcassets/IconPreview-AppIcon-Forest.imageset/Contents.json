@@ -3,6 +3,16 @@
     {
       "filename": "IconPreview-AppIcon-Forest.png",
       "idiom": "universal"
+    },
+    {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "IconPreview-AppIcon-Forest-Dark.png",
+      "idiom": "universal"
     }
   ],
   "info": {

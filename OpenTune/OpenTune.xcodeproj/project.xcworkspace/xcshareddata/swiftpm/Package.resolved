@@ -1,5 +1,5 @@
 {
-  "originHash" : "360382b1dbee76a5da50a4ef9c87c5649e05d328d6089456ac4ddc184780fc42",
+  "originHash" : "a548853748cf03310d1287693ab7999830cf6a097b1e74cec321202a1f9d1349",
   "pins" : [
     {
       "identity" : "abseil-cpp-binary",
@@ -143,6 +143,15 @@
       "state" : {
         "revision" : "776c4a6db74d5c6c143974be91c383680d468630",
         "version" : "1.3.0"
+      }
+    },
+    {
+      "identity" : "whatsnewkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/SvenTiigi/WhatsNewKit",
+      "state" : {
+        "revision" : "6157c77e8be9b3d2310bc680681b61a8d9e290ac",
+        "version" : "2.2.1"
       }
     },
     {

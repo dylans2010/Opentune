@@ -180,7 +180,7 @@ struct MacSearchView: View {
                         .font(MacType.sectionHeading)
                     Spacer()
                     Button("Clear") {
-                        history.clear()
+                        SearchKit.shared.clearHistory()
                     }
                     .buttonStyle(.plain)
                     .font(.subheadline)

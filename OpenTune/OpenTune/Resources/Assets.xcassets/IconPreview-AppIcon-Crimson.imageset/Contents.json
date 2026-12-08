@@ -3,6 +3,16 @@
     {
       "filename": "IconPreview-AppIcon-Crimson.png",
       "idiom": "universal"
+    },
+    {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "IconPreview-AppIcon-Crimson-Dark.png",
+      "idiom": "universal"
     }
   ],
   "info": {

@@ -16,6 +16,7 @@ enum SearchKitHost {
             return snapshot(of: library)
         }
         GlobalCacheManager.shared.register(SearchCacheStore.shared)
+        GlobalCacheManager.shared.register(LyricsExplainer.shared)
         SearchPerformanceBridge.start(
             isAudioPlaying: { [weak player] in player?.isPlaying ?? false },
             reclaim: { aggressive in await SearchKit.shared.releaseMemory(aggressive: aggressive) }

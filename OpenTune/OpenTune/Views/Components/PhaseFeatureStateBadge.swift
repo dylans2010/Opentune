@@ -39,7 +39,12 @@ struct FeatureTitleLabel: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Label(title, systemImage: systemImage)
+            Label {
+                Text(title)
+            } icon: {
+                Image.symbol(systemImage)
+                    .symbolRenderingMode(InternalSymbols.symbol(named: systemImage) == nil ? nil : .multicolor)
+            }
             PhaseFeatureStateBadge(flag)
         }
     }

@@ -23,6 +23,9 @@ packages:
     path: GlassIntroKit
   SonicKit:
     path: SonicKit
+  WhatsNewKit:
+    url: https://github.com/SvenTiigi/WhatsNewKit
+    exactVersion: 2.2.1
 settings:
   base:
     MARKETING_VERSION: "1.1.0"
@@ -79,6 +82,7 @@ targets:
       - package: OpenTunesCloudKit
       - package: GlassIntroKit
       - package: SonicKit
+      - package: WhatsNewKit
       - package: OpenShareSDK
         product: OpenShare
       - package: OpenShareSDK

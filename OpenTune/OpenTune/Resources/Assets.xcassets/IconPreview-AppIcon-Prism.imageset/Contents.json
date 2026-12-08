@@ -3,6 +3,16 @@
     {
       "filename": "IconPreview-AppIcon-Prism.png",
       "idiom": "universal"
+    },
+    {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "IconPreview-AppIcon-Prism-Dark.png",
+      "idiom": "universal"
     }
   ],
   "info": {

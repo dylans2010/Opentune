@@ -3,6 +3,16 @@
     {
       "filename": "IconPreview-AppIcon-Cyber.png",
       "idiom": "universal"
+    },
+    {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "IconPreview-AppIcon-Cyber-Dark.png",
+      "idiom": "universal"
     }
   ],
   "info": {

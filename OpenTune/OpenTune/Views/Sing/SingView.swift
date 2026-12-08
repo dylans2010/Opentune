@@ -52,7 +52,7 @@ struct SingContentView: View {
                         }
                     }
                 } else {
-                    Label("Play a downloaded song to sing along.", systemImage: "music.mic")
+                    Label("Play a downloaded song to sing along.", internalSymbol: .sing)
                         .font(.subheadline)
                         .foregroundStyle(AppTheme.subtle)
                 }

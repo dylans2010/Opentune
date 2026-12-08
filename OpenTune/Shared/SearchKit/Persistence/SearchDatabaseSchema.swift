@@ -2,7 +2,7 @@ import Foundation
 import SQLite3
 
 enum SearchDatabaseSchema {
-    static let currentVersion = 1
+    static let currentVersion = 2
     static let integrityCheckInterval = 20
 
     enum MetaKey {
@@ -77,7 +77,7 @@ enum SearchDatabaseSchema {
         """,
         "CREATE INDEX lyrics_age ON lyrics(updated_at)",
         "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID"
-    ]
+    ] + learningStatements
 
     private static let fullTextStatements = [
         """
@@ -106,7 +106,23 @@ enum SearchDatabaseSchema {
         """
     ]
 
-    private static let migrations: [Int: [String]] = [:]
+    private static let learningStatements = [
+        """
+        CREATE TABLE learned_selection(
+            query_key TEXT NOT NULL,
+            entity_id TEXT NOT NULL,
+            kind INTEGER NOT NULL,
+            artist_key TEXT NOT NULL,
+            count INTEGER NOT NULL DEFAULT 1,
+            last_at REAL NOT NULL,
+            payload BLOB NOT NULL,
+            PRIMARY KEY(query_key, entity_id)
+        )
+        """,
+        "CREATE INDEX learned_selection_age ON learned_selection(last_at)"
+    ]
+
+    private static let migrations: [Int: [String]] = [2: learningStatements]
 
     static func prepare(_ database: SearchDatabase) throws -> Bool {
         let version = Int(try database.scalarInteger("PRAGMA user_version"))

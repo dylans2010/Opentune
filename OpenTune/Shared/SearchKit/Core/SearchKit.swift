@@ -110,8 +110,34 @@ final class SearchKit {
         return songs
     }
 
+    func frequentSelections(limit: Int = 6) async -> [SearchEntity] {
+        guard history.isRecordingEnabled else { return [] }
+        return await coordinator.frequentSelections(limit: limit)
+    }
+
+    func artistBrowseID(named name: String) async -> String? {
+        let wanted = SearchText.normalizedKey(name)
+        guard !wanted.isEmpty else { return nil }
+        let snapshot = await coordinator.searchOnce(name, category: .artists, generation: nextGeneration())
+        for section in snapshot.sections where section.kind == .artists {
+            for result in section.results where SearchText.normalizedKey(result.entity.title) == wanted {
+                if let browseId = result.entity.browseItem?.browseId { return browseId }
+            }
+        }
+        return nil
+    }
+
     func clearHistory() {
         history.clear()
+        let coordinator = coordinator
+        Task(priority: .utility) { await coordinator.forgetLearning() }
+    }
+
+    func learn(selection entity: SearchEntity, queryText: String) {
+        let text = queryText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard history.isRecordingEnabled, !text.isEmpty else { return }
+        let coordinator = coordinator
+        Task(priority: .utility) { await coordinator.learn(selection: entity, queryText: text) }
     }
 
     func rebuildIndex() async {

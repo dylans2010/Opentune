@@ -137,7 +137,7 @@ struct SocialMessagesView: View {
 
                 if let uid = socialCenter.currentUser?.uid {
                     ShareLink(item: shareIdentityText(uid: uid)) {
-                        Image(systemName: "person.crop.circle.badge.plus")
+                        Image(internalSymbol: .account).symbolRenderingMode(.multicolor)
                     }
                     .accessibilityLabel("Share My ID")
                     .accessibilityHint("Shares your Listenify ID so someone else can message you")

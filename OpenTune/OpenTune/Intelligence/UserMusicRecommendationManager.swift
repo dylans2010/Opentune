@@ -348,6 +348,18 @@ final class UserMusicRecommendationManager: ObservableObject {
         limit: Int? = nil,
         excluding: Set<String> = []
     ) async -> [Recommendation] {
+        await unfilteredRecommendationResults(
+            for: consumer, seed: seed, context: context, limit: limit, excluding: excluding
+        ).filter { !$0.song.isLocalTrack }
+    }
+
+    private func unfilteredRecommendationResults(
+        for consumer: RecommendationKit.RecommendationConsumer,
+        seed: Song?,
+        context: RecommendationKit.RecommendationContextSnapshot,
+        limit: Int?,
+        excluding: Set<String>
+    ) async -> [Recommendation] {
         guard let system, let catalog else { return [] }
         let defaults = UserDefaults.standard
         let discovery = min(1, max(0, defaults.object(forKey: Self.discoveryTuningKey) as? Double ?? 0.5))

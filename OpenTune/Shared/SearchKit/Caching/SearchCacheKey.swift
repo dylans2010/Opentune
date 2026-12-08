@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 enum SearchCacheSchema {
-    static let version = 1
+    static let version = 2
 }
 
 struct SearchCacheKey: Hashable, Sendable {

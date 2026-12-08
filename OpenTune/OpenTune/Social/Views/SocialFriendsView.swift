@@ -88,7 +88,7 @@ struct SocialFriendsView: View {
             Section("Friends (\(friendships.count))") {
                 if friendships.isEmpty {
                     ContentUnavailableView {
-                        Label("No Friends Yet", systemImage: "person.2")
+                        Label("No Friends Yet", internalSymbol: .social)
                     } description: {
                         Text("Search by username above to add friends and share music together.")
                     }

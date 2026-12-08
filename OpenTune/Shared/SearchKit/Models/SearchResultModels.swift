@@ -71,6 +71,7 @@ struct SearchResultsSnapshot: Hashable, Sendable {
     var canLoadMore: Bool
     var servedFromCache: Bool
     var spellingSuggestion: String?
+    var activeFilters: [String] = []
 
     var isEmpty: Bool { topResult == nil && sections.allSatisfy(\.results.isEmpty) }
 

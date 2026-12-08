@@ -289,7 +289,8 @@ struct HomeView: View {
                         Haptics.selection()
                         openSocial?(.hub)
                     } label: {
-                        Image(systemName: "person.2.fill")
+                        Image(internalSymbol: .social)
+                            .symbolRenderingMode(.multicolor)
                             .font(.body.weight(.semibold))
                             .foregroundStyle(AppTheme.primaryText)
                             .frame(width: 44, height: 44)

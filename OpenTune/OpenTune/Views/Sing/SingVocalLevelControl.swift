@@ -129,7 +129,7 @@ struct SingVocalLevelControl: View {
                 Button {
                     onOpenSingSettings()
                 } label: {
-                    Label("Sing Settings…", systemImage: "slider.horizontal.3")
+                    Label("Sing Settings…", internalSymbol: .sing)
                 }
             }
         }
@@ -168,7 +168,7 @@ struct SingVocalLevelControl: View {
                 Button {
                     onOpenSingSettings()
                 } label: {
-                    Label("Sing Settings…", systemImage: "slider.horizontal.3")
+                    Label("Sing Settings…", internalSymbol: .sing)
                 }
             }
         }
@@ -213,16 +213,11 @@ struct SingVocalLevelControl: View {
     }
 
     private func singIcon(foreground: Color) -> some View {
-        ZStack {
-            Image(systemName: "mic.fill")
-                .font(.system(size: 15, weight: .semibold))
-                .rotationEffect(.degrees(35))
-            Image(systemName: "sparkles")
-                .font(.system(size: 9, weight: .semibold))
-                .offset(x: -8, y: -7)
-        }
-        .foregroundStyle(foreground)
-        .accessibilityHidden(true)
+        Image(internalSymbol: .sing)
+            .symbolRenderingMode(.multicolor)
+            .font(.system(size: 18, weight: .semibold))
+            .foregroundStyle(foreground)
+            .accessibilityHidden(true)
     }
 
     private var vocalLevelText: String {

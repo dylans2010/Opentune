@@ -23,6 +23,7 @@ struct AudioEffectsForm: View {
     @State private var showingExporter = false
     @State private var exportDocument: EqualizerPresetDocument?
     @State private var alertMessage: String?
+    @AppStorage("audio.settings.showAdvanced") private var showAdvanced = false
 
     static let bandLabels = ["32 Hz", "64 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"]
 
@@ -40,10 +41,17 @@ struct AudioEffectsForm: View {
             profileSection
             equalizerSection
             presetsSection
+            toneStylesSection
             toneSection
-            stereoSection
-            dynamicsSection
-            reverbSection
+            soundQualitySection
+            advancedToggleSection
+            if showAdvanced {
+                curveToolsSection
+                stereoSection
+                dynamicsSection
+                reverbSection
+                playbackSection
+            }
             IntelligentVolumeSection()
             Section {
                 Button(role: .destructive) {
@@ -291,6 +299,172 @@ struct AudioEffectsForm: View {
             }
         } header: {
             Text("Equalizer Presets")
+        }
+    }
+
+    private func applyTone(bass: Float, treble: Float, presence: Float, compression: Float? = nil) {
+        Haptics.selection()
+        var profile = player.audioEffects
+        profile.bassDb = min(max(bass, AudioEffectsProfile.shelfRange.lowerBound), AudioEffectsProfile.shelfRange.upperBound)
+        profile.trebleDb = min(max(treble, AudioEffectsProfile.shelfRange.lowerBound), AudioEffectsProfile.shelfRange.upperBound)
+        profile.vocalPresenceDb = min(max(presence, AudioEffectsProfile.presenceRange.lowerBound), AudioEffectsProfile.presenceRange.upperBound)
+        if let compression { profile.compression = compression }
+        player.audioEffects = profile
+    }
+
+    private func reshapeBands(_ transform: (Float) -> Float) {
+        Haptics.selection()
+        let range = AudioEffectsProfile.bandGainRange
+        var profile = player.audioEffects
+        profile.bands = profile.bands.map { min(max(transform($0), range.lowerBound), range.upperBound) }
+        player.audioEffects = profile
+    }
+
+    private var toneStylesSection: some View {
+        Section {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: AppSpacing.xs) {
+                    FilterChip(title: "Flat", systemImage: "minus", isSelected: false) { applyTone(bass: 0, treble: 0, presence: 0) }
+                    FilterChip(title: "Warm", systemImage: "flame", isSelected: false) { applyTone(bass: 4, treble: 0, presence: 1) }
+                    FilterChip(title: "Bright", systemImage: "sun.max", isSelected: false) { applyTone(bass: 0, treble: 4, presence: 1.5) }
+                    FilterChip(title: "Punchy", systemImage: "bolt", isSelected: false) { applyTone(bass: 5, treble: 2.5, presence: 0) }
+                    FilterChip(title: "Vocal", systemImage: "music.mic", isSelected: false) { applyTone(bass: 0, treble: 1, presence: 5) }
+                    FilterChip(title: "Night", systemImage: "moon", isSelected: false) {
+                        applyTone(bass: 0, treble: 0, presence: 2, compression: 0.6)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            .listRowInsets(EdgeInsets(top: AppSpacing.xs, leading: AppSpacing.md, bottom: AppSpacing.xs, trailing: 0))
+        } header: {
+            Text("Quick Tone")
+        } footer: {
+            Text("Each style sets Bass, Treble and Vocal Presence below. Night also turns compression up so quiet and loud parts sit closer together.")
+        }
+    }
+
+    private var soundQualitySection: some View {
+        Section {
+            Picker(selection: $player.audioLevel) {
+                ForEach(AudioLevel.allCases) { level in
+                    Text(level.title).tag(level)
+                }
+            } label: {
+                Label("Audio Level", systemImage: "speaker.wave.3.fill")
+            }
+            if player.audioLevel == .ultraLoud {
+                Label {
+                    Text("Listening this loud for long can damage your hearing. Turn the volume down or take breaks.")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                } icon: {
+                    Image(internalSymbol: .hearingWarning)
+                        .symbolRenderingMode(.multicolor)
+                        .foregroundStyle(.orange)
+                }
+            }
+            Toggle(isOn: $player.losslessAudio) {
+                Label("Lossless audio", internalSymbol: .lossless)
+            }
+            .tint(AppTheme.accent)
+            Toggle(isOn: $player.dolbyAtmosEnabled) {
+                Label("Dolby Atmos", internalSymbol: .dolby)
+            }
+            .tint(AppTheme.accent)
+            Toggle(isOn: $player.spatialAudioEnabled) {
+                Label("Spatial Audio", internalSymbol: .spatial)
+            }
+            .tint(AppTheme.accent)
+        } header: {
+            Text("Sound Quality")
+        } footer: {
+            Text("Lossless and Dolby Atmos are used only when the source has them. The status at the top shows what is really active.")
+        }
+    }
+
+    private var advancedToggleSection: some View {
+        Section {
+            Button {
+                Haptics.selection()
+                withAnimation(.easeInOut(duration: 0.2)) { showAdvanced.toggle() }
+            } label: {
+                HStack {
+                    Label("Advanced", systemImage: "slider.horizontal.3")
+                        .foregroundStyle(AppTheme.primaryText)
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(AppTheme.subtle)
+                        .rotationEffect(.degrees(showAdvanced ? 180 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(showAdvanced ? Text("Expanded") : Text("Collapsed"))
+            .accessibilityIdentifier("audio-advanced-toggle")
+        } footer: {
+            Text(showAdvanced
+                ? "Curve tools, stereo, dynamics, reverb and playback speed."
+                : "Show curve tools, stereo, dynamics, reverb and playback speed.")
+        }
+    }
+
+    private var curveToolsSection: some View {
+        Section {
+            Button("Auto Preamp") {
+                Haptics.selection()
+                let peak = player.audioEffects.bands.max() ?? 0
+                player.audioEffects.preampDb = peak > 0 ? -peak : 0
+            }
+            Button("Soften Curve") { reshapeBands { $0 * 0.75 } }
+            Button("Strengthen Curve") { reshapeBands { $0 * 1.25 } }
+            Button("Invert Curve") { reshapeBands { -$0 } }
+            Button("Raise All Bands 1 dB") { reshapeBands { $0 + 1 } }
+            Button("Lower All Bands 1 dB") { reshapeBands { $0 - 1 } }
+            Button("Smooth Neighbouring Bands") {
+                Haptics.selection()
+                let bands = player.audioEffects.bands
+                guard bands.count > 2 else { return }
+                var smoothed = bands
+                for index in bands.indices {
+                    let previous = bands[max(index - 1, 0)]
+                    let next = bands[min(index + 1, bands.count - 1)]
+                    smoothed[index] = (previous + 2 * bands[index] + next) / 4
+                }
+                player.audioEffects.bands = smoothed
+            }
+        } header: {
+            Text("Equalizer Curve Tools")
+        } footer: {
+            Text("These change the ten band values above. Auto Preamp lowers the preamp by your largest boost so the equalizer cannot clip.")
+        }
+        .disabled(!player.audioEffects.equalizerEnabled)
+    }
+
+    private var playbackSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                HStack {
+                    Label("Speed", systemImage: "gauge.with.needle")
+                    Spacer()
+                    Text(String(format: "%.2gx", player.speed))
+                        .foregroundStyle(AppTheme.subtle)
+                        .monospacedDigit()
+                }
+                Slider(value: $player.speed, in: 0.5...2.0, step: 0.05)
+                    .tint(AppTheme.accent)
+                    .accessibilityLabel("Playback speed")
+                    .accessibilityValue(Text(String(format: "%.2gx", player.speed)))
+            }
+            Button("Reset Speed") {
+                Haptics.selection()
+                player.speed = 1
+            }
+            .disabled(player.speed == 1)
+            Toggle("Keep pitch when changing speed", isOn: $player.keepPitch)
+                .tint(AppTheme.accent)
+        } header: {
+            Text("Playback")
         }
     }
 

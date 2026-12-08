@@ -15,6 +15,8 @@ actor SearchCoordinator {
         var servedFromCache = false
         var removedDuplicates = 0
         var context: SearchRankingContext
+        var filters = SearchQueryFilters()
+        var displayText = ""
 
         var query: SearchAnalyzedQuery { request.query }
         var intent: SearchIntent { request.intent }
@@ -118,7 +120,10 @@ actor SearchCoordinator {
     func suggestionStream(for input: String, history: [SearchSuggestion], allowsRemote: Bool) async -> AsyncStream<[SearchSuggestion]> {
         await index.prepare()
         let online = await NetworkMonitor.shared.isOnline
-        return await autocomplete.suggestions(for: input, history: history, allowsRemote: allowsRemote && online)
+        var personal = await index.learnedSuggestions(matching: input, limit: 2)
+        let known = Set(personal.map(\.id))
+        personal.append(contentsOf: history.filter { !known.contains($0.id) })
+        return await autocomplete.suggestions(for: input, history: personal, allowsRemote: allowsRemote && online)
     }
 
     func loadMore(generation: UInt64) async -> SearchResultsSnapshot? {
@@ -161,6 +166,22 @@ actor SearchCoordinator {
         guard configuration.enabledCategories.contains(.lyrics) else { return }
         await index.prepare()
         await lyrics.ingest(value, translatedLines: translatedLines, for: song)
+    }
+
+    func learn(selection entity: SearchEntity, queryText: String) async {
+        let query = analyzer.analyze(queryText)
+        guard !query.isEmpty else { return }
+        await index.prepare()
+        await index.recordSelection(entity, queryKeys: SearchLearning.keys(for: query))
+    }
+
+    func frequentSelections(limit: Int) async -> [SearchEntity] {
+        await index.prepare()
+        return await index.frequentSelections(limit: limit)
+    }
+
+    func forgetLearning() async {
+        await index.clearLearning()
     }
 
     func performMaintenanceIfDue() async {
@@ -210,7 +231,8 @@ actor SearchCoordinator {
     ) async {
         let started = clock.now
         if isInteractive { latestGeneration = max(latestGeneration, generation) }
-        let query = diagnostics.measureSync(.queryProcessing) { analyzer.analyze(text) }
+        let operators = SearchQueryOperators.parse(text)
+        let query = diagnostics.measureSync(.queryProcessing) { analyzer.analyze(operators.text) }
         guard !query.isEmpty else {
             continuation.yield(.idle(generation: generation))
             return
@@ -228,18 +250,20 @@ actor SearchCoordinator {
             remoteText: Self.remoteText(for: query, intent: intent),
             limit: configuration.localResultLimit
         )
+        let learned = await index.learnedContext(for: query)
+        var personalization = personalizationContext(for: library, counts: selectionCounts)
+        personalization.learned = learned.context
         var state = ActiveSearch(
             generation: generation,
             request: request,
             category: category,
             plan: semantic.plan(for: query, intent: intent),
-            context: SearchRankingContext(
-                personalization: personalizationContext(for: library, counts: selectionCounts),
-                now: Date(),
-                configuration: configuration
-            )
+            context: SearchRankingContext(personalization: personalization, now: Date(), configuration: configuration)
         )
         state.isOffline = !online
+        state.filters = operators.filters
+        state.displayText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        state.pool.append(contentsOf: learned.candidates)
         if let plan = state.plan {
             state.pool.append(contentsOf: semantic.localCandidates(for: plan, query: query, library: library, limit: configuration.localResultLimit))
         }
@@ -361,19 +385,16 @@ actor SearchCoordinator {
             diagnostics.count(.duplicatesRemoved, by: deduplicated.removedCount - state.removedDuplicates)
             state.removedDuplicates = deduplicated.removedCount
         }
-        var candidates = deduplicated.unique
-        if let personalization = state.context.personalization {
-            for position in candidates.indices {
-                candidates[position].signals = Self.merged(candidates[position].signals, personalization.signals(for: candidates[position].entity))
-            }
-        }
+        let candidates = deduplicated.unique
         let ranked = diagnostics.measureSync(.ranking) {
             ranking.stabilized(
                 ranking.rank(candidates, query: state.query, intent: state.intent, category: state.category, context: state.context),
                 against: state.ranked
             )
         }
-        state.ranked = Array(ranked.prefix(governor.policy.retainedResultLimit))
+        let filters = state.filters
+        let filtered = filters.isEmpty ? ranked : ranked.filter(filters.matches)
+        state.ranked = Array(filtered.prefix(governor.policy.retainedResultLimit))
         let assembled = ranking.assemble(
             state.ranked, query: state.query, intent: state.intent, category: state.category, configuration: configuration
         )
@@ -384,7 +405,7 @@ actor SearchCoordinator {
         }
         return SearchResultsSnapshot(
             generation: state.generation,
-            queryText: state.query.trimmed,
+            queryText: state.filters.isEmpty ? state.query.trimmed : state.displayText,
             category: state.category,
             intent: state.intent,
             topResult: assembled.topResult,
@@ -394,7 +415,8 @@ actor SearchCoordinator {
             failedSources: state.failed,
             canLoadMore: state.category != .all && state.continuations[.catalog] != nil,
             servedFromCache: state.servedFromCache,
-            spellingSuggestion: spelling
+            spellingSuggestion: spelling,
+            activeFilters: state.filters.summary
         )
     }
 
@@ -422,16 +444,5 @@ actor SearchCoordinator {
         copy.lyricSnippet = nil
         copy.lyricMatchQuality = nil
         return copy
-    }
-
-    private static func merged(_ lhs: SearchPersonalSignals, _ rhs: SearchPersonalSignals) -> SearchPersonalSignals {
-        SearchPersonalSignals(
-            isInLibrary: lhs.isInLibrary || rhs.isInLibrary,
-            isLiked: lhs.isLiked || rhs.isLiked,
-            isDownloaded: lhs.isDownloaded || rhs.isDownloaded,
-            playCount: max(lhs.playCount, rhs.playCount),
-            lastPlayedAt: [lhs.lastPlayedAt, rhs.lastPlayedAt].compactMap { $0 }.max(),
-            historySelections: max(lhs.historySelections, rhs.historySelections)
-        )
     }
 }

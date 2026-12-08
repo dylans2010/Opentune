@@ -3,6 +3,16 @@
     {
       "filename": "IconPreview-AppIcon-Listenify-Holo.png",
       "idiom": "universal"
+    },
+    {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "IconPreview-AppIcon-Listenify-Holo-Dark.png",
+      "idiom": "universal"
     }
   ],
   "info": {

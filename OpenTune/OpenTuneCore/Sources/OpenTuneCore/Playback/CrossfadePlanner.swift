@@ -273,7 +273,7 @@ public struct TransitionProfile: Codable, Hashable, Sendable {
 
     public static let standardAutomatic = TransitionProfile(
         fadeOutCurve: .smoothPower,
-        fadeInCurve: .smoothPower,
+        fadeInCurve: .equalPower,
         transitionVolume: 0.95,
         automatic: true,
         eqStyle: .warmSweep,
@@ -534,6 +534,17 @@ public struct TransitionPlan: Equatable, Sendable {
     public var incomingResume: Double { incomingStart + fadeDuration }
     public var beatAligned: Bool {
         adjustments.contains(.beatAligned) || adjustments.contains(.beatMatched) || adjustments.contains(.phraseAligned)
+    }
+
+    public func rebased(toOutgoingPosition position: Double) -> TransitionPlan? {
+        guard position.isFinite, position > outgoingFadeStart + 0.25 else { return self }
+        let remaining = outgoingEnd - position
+        guard remaining >= TransitionPlanner.minimumFade else { return nil }
+        var copy = self
+        copy.outgoingFadeStart = position
+        copy.fadeDuration = remaining
+        copy.overlap = min(overlap, remaining)
+        return copy
     }
 
     private func dip(at time: Double) -> Double {

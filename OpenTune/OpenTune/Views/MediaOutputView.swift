@@ -236,7 +236,8 @@ struct MediaOutputView: View {
     private func outputRow(_ output: MediaOutputRoute) -> some View {
         ZStack {
             HStack(spacing: AppSpacing.sm) {
-                Image(systemName: output.icon)
+                Image.symbol(output.icon)
+                    .symbolRenderingMode(InternalSymbols.symbol(named: output.icon) == nil ? nil : .multicolor)
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(AppTheme.textAccent)
                     .frame(width: 28)
@@ -593,10 +594,10 @@ final class AudioRouteMonitor: ObservableObject {
     private static func symbol(for port: AVAudioSession.Port) -> String {
         switch port {
         case .airPlay: return "airplayaudio"
-        case .bluetoothA2DP, .bluetoothLE, .bluetoothHFP: return "dot.radiowaves.left.and.right"
+        case .bluetoothA2DP, .bluetoothLE, .bluetoothHFP: return InternalSymbol.bluetooth.name
         case .headphones: return "headphones"
         case .builtInSpeaker, .builtInReceiver: return "iphone"
-        case .carAudio: return "car.fill"
+        case .carAudio: return InternalSymbol.carPlay.name
         case .HDMI, .displayPort: return "tv"
         case .usbAudio: return "cable.connector"
         default: return "hifispeaker"

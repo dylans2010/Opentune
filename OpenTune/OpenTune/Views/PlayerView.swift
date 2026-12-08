@@ -28,6 +28,10 @@ struct PlayerView: View, Equatable {
     let safeAreaInsets: EdgeInsets
     private let initialPane: Pane
     @State private var activeSheet: PlayerSheet?
+    @State private var outputSymbol: InternalSymbol?
+    @State private var linkCover: PlayerRouteCoverItem?
+    @State private var pendingLinkRoute: Route?
+    @ObservedObject private var artistCredits = ArtistCreditsObserver.shared
     @State private var smartShuffleNotice: SmartShuffleNotice?
     @State private var smartShuffleTrigger = 0
     @State private var lyricsTranslationMessage: String?
@@ -45,6 +49,8 @@ struct PlayerView: View, Equatable {
         case mediaOutput
         case history
         case djConfig
+        case explainLyrics(Song)
+        case songLinks(Song)
         case route(Route)
         case addToPlaylist(Song)
         case editInfo(String)
@@ -61,6 +67,8 @@ struct PlayerView: View, Equatable {
             case .mediaOutput: return "mediaOutput"
             case .history: return "history"
             case .djConfig: return "djConfig"
+            case .songLinks(let song): return "songLinks-\(song.videoId)"
+            case .explainLyrics(let song): return "explainLyrics-\(song.videoId)"
             case .route(let route): return "route-\(String(describing: route))"
             case .addToPlaylist(let song): return "addToPlaylist-\(song.videoId)"
             case .editInfo(let videoId): return "editInfo-\(videoId)"
@@ -183,12 +191,29 @@ struct PlayerView: View, Equatable {
         } message: {
             Text(lyricsTranslationMessage ?? "")
         }
-        .sheet(item: $activeSheet) { sheet in
+        .fullScreenCover(item: $linkCover) { item in
+            PlayerRouteCover(route: item.route) {
+                linkCover = nil
+                PlayerTransitionCoordinator.shared.close()
+            }
+        }
+        .onAppear {
+            if let song = player.current { ArtistCreditsObserver.request(song, prioritized: true) }
+        }
+        .onChange(of: player.current?.videoId) { _, _ in
+            if let song = player.current { ArtistCreditsObserver.request(song, prioritized: true) }
+        }
+        .sheet(item: $activeSheet, onDismiss: {
+            if let route = pendingLinkRoute {
+                pendingLinkRoute = nil
+                linkCover = PlayerRouteCoverItem(route: route)
+            }
+        }) { sheet in
             switch sheet {
             case .audioSettings:
                 AudioSettingsSheet()
             case .transitionStudio:
-                TransitionStudioSheet()
+                TransitionStudioSheet().whatsNew(.autoMix)
             case .sectionRepeat:
                 SectionRepeatSheet()
             case .trackInfo:
@@ -211,7 +236,14 @@ struct PlayerView: View, Equatable {
             case .history:
                 QueueHistorySheet()
             case .djConfig:
-                DJControlSheet()
+                DJControlSheet().whatsNew(.dj)
+            case .songLinks(let song):
+                PlayerSongLinksSheet(song: song) { route in
+                    pendingLinkRoute = route
+                    activeSheet = nil
+                }
+            case .explainLyrics(let song):
+                ExplainLyricsSheet(song: song, lines: player.lyrics?.lineTexts ?? [], translatedLines: nil)
             case .route(let route):
                 PlayerRouteSheet(route: route)
             case .addToPlaylist(let song):
@@ -241,6 +273,7 @@ struct PlayerView: View, Equatable {
             activeSheet = .route(route)
         }
         .offlinePlaybackAlert(player: player)
+        .whatsNew(.nowPlaying)
         .screenshotShareContext(screenshotContext)
         .preferredColorScheme(.dark)
     }
@@ -638,10 +671,20 @@ struct PlayerView: View, Equatable {
                             .tracking(-0.35)
                             .foregroundStyle(Color.white)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                        SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: .callout)
+                        SubtitleLine(text: song.artistLine, explicit: song.isExplicit == true, font: .callout)
                             .foregroundStyle(Color.white.opacity(0.9))
                     }
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        guard song.albumId != nil || !song.artist.isEmpty else { return }
+                        Haptics.selection()
+                        activeSheet = .songLinks(song)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(song.albumId != nil || song.artistId != nil ? .isButton : [])
+                    .accessibilityHint(song.albumId != nil || song.artistId != nil ? Text("Opens album and artist links") : Text(""))
+                    .accessibilityIdentifier("now-playing-title")
                     .id(song.videoId)
                     .transition(
                         reduceMotion
@@ -749,9 +792,15 @@ struct PlayerView: View, Equatable {
                 .frame(maxWidth: .infinity)
             airPlayButton
                 .frame(maxWidth: .infinity)
+            if djSession.isActive {
+                djDockButton
+                    .frame(maxWidth: .infinity)
+                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+            }
             queueButton
                 .frame(maxWidth: .infinity)
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: djSession.isActive)
         .padding(.horizontal, 18)
         .frame(maxWidth: .infinity)
     }
@@ -794,21 +843,66 @@ struct PlayerView: View, Equatable {
         .accessibilityIdentifier("now-playing-queue")
     }
 
+    private var djDockButton: some View {
+        Button {
+            Haptics.selection()
+            activeSheet = .djConfig
+        } label: {
+            Image(internalSymbol: .dj)
+                .symbolRenderingMode(.multicolor)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(.white.opacity(0.88))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PlayerPressButtonStyle())
+        .accessibilityLabel("DJ")
+        .accessibilityHint("Opens the DJ controls")
+        .accessibilityIdentifier("now-playing-dj")
+    }
+
     private var airPlayButton: some View {
         Button {
             Haptics.selection()
             activeSheet = .mediaOutput
         } label: {
-            AirPlayButton(activeTint: UIColor(activeTint), glyphTint: UIColor.white.withAlphaComponent(0.88))
-                .frame(width: 28, height: 28)
-                .allowsHitTesting(false)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+            Group {
+                if let outputSymbol {
+                    Image(internalSymbol: outputSymbol)
+                        .symbolRenderingMode(.multicolor)
+                        .font(.system(size: 22, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.92))
+                } else {
+                    AirPlayButton(activeTint: UIColor(activeTint), glyphTint: UIColor.white.withAlphaComponent(0.88))
+                        .frame(width: 28, height: 28)
+                        .allowsHitTesting(false)
+                }
+            }
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PlayerPressButtonStyle())
+        .onAppear { refreshOutputSymbol() }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
+            refreshOutputSymbol()
+        }
+        .accessibilityValue(outputSymbol == .bluetooth ? Text("Bluetooth") : (outputSymbol == .carPlay ? Text("CarPlay") : Text("")))
         .accessibilityLabel("AirPlay")
         .accessibilityHint("Chooses where this song plays")
         .accessibilityIdentifier("now-playing-airplay")
+    }
+
+    private func refreshOutputSymbol() {
+        let ports = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType)
+        let next: InternalSymbol?
+        if ports.contains(.carAudio) {
+            next = .carPlay
+        } else if ports.contains(where: { $0 == .bluetoothA2DP || $0 == .bluetoothLE || $0 == .bluetoothHFP }) {
+            next = .bluetooth
+        } else {
+            next = nil
+        }
+        if next != outputSymbol { outputSymbol = next }
     }
 
     @ViewBuilder
@@ -961,14 +1055,14 @@ struct PlayerView: View, Equatable {
                         Divider()
                         if let albumId = song.albumId {
                             Button {
-                                activeSheet = .route(.collection(browseId: albumId, title: song.albumName))
+                                linkCover = PlayerRouteCoverItem(route: .collection(browseId: albumId, title: song.albumName))
                             } label: {
                                 Label("View Album", systemImage: "square.stack")
                             }
                         }
                         if let artistId = song.artistId {
                             Button {
-                                activeSheet = .route(.artist(browseId: artistId))
+                                linkCover = PlayerRouteCoverItem(route: .artist(browseId: artistId))
                             } label: {
                                 Label("View Artist", systemImage: "person")
                             }
@@ -1090,7 +1184,7 @@ struct PlayerView: View, Equatable {
                             }
                         }
                     } label: {
-                        Label("Social", systemImage: "person.2.fill")
+                        Label("Social", internalSymbol: .social)
                     }
                 }
 
@@ -1099,6 +1193,14 @@ struct PlayerView: View, Equatable {
                         activeSheet = .trackInfo
                     } label: {
                         Label("Track Info & Quality", systemImage: "waveform.path.ecg")
+                    }
+                    if FeatureFlags.isEnabled(FeatureFlags.explainLyrics), let song = player.current, player.lyrics != nil {
+                        Button {
+                            activeSheet = .explainLyrics(song)
+                        } label: {
+                            Label("Explain Lyrics", internalSymbol: .explainLyrics)
+                        }
+                        .accessibilityIdentifier("now-playing-explain-lyrics")
                     }
                     if pane == .lyrics, let song = player.current, let lyrics = player.lyrics {
                         Button {

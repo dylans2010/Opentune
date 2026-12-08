@@ -58,6 +58,7 @@ struct LyricsPane: View {
     @State private var reportMessage = ""
     @State private var showSingSheet = false
     @State private var showAddToPlaylist = false
+    @State private var showExplainLyrics = false
 
     @State private var translated: TranslatedLyrics?
     @State private var translationStatus: TranslationStatus = .idle
@@ -214,11 +215,18 @@ struct LyricsPane: View {
                     }
                 }
                 .overlay(alignment: .bottomLeading) {
-                    if chromeVisible, player.lyrics != nil, translationOffered {
-                        translateButton
-                            .padding(.leading, 2)
-                            .padding(.bottom, 4)
-                            .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+                    if chromeVisible, player.lyrics != nil {
+                        HStack(spacing: 8) {
+                            if translationOffered {
+                                translateButton
+                            }
+                            if FeatureFlags.isEnabled(FeatureFlags.explainLyrics) {
+                                explainButton
+                            }
+                        }
+                        .padding(.leading, 2)
+                        .padding(.bottom, 4)
+                        .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
                     }
                 }
         }
@@ -298,6 +306,16 @@ struct LyricsPane: View {
         .task {
             refreshTranslation()
         }
+        .sheet(isPresented: $showExplainLyrics) {
+            if let song = player.current, let lyrics = player.lyrics {
+                ExplainLyricsSheet(
+                    song: song,
+                    lines: lyrics.lineTexts,
+                    translatedLines: translationActive ? translated?.lines.map(\.translated) : nil
+                )
+            }
+        }
+        .whatsNew(.lyrics, isActive: FeatureFlags.isEnabled(FeatureFlags.explainLyrics))
         .sheet(isPresented: $showVersionPicker) {
             versionPicker
         }
@@ -363,6 +381,25 @@ struct LyricsPane: View {
         default:
             return true
         }
+    }
+
+    private var explainButton: some View {
+        Button {
+            Haptics.selection()
+            showExplainLyrics = true
+        } label: {
+            Image(internalSymbol: .explainLyrics)
+                .symbolRenderingMode(.multicolor)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(Color.white)
+                .frame(width: 52, height: 52)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .liquidGlass(in: Circle(), interactive: true)
+        .accessibilityLabel("Explain Lyrics")
+        .accessibilityHint("Summarizes what this song is about")
+        .accessibilityIdentifier("lyrics-explain")
     }
 
     private var translateButton: some View {

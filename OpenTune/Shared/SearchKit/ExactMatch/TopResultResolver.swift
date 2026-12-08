@@ -8,6 +8,13 @@ extension ExactMatchEngine {
         minimumTier: SearchRelevanceTier
     ) -> SearchRankedResult? {
         guard category == .all, !query.isEmpty, !ranked.isEmpty else { return nil }
+        let learnedFloor = intent.listKind == nil ? SearchLearnedContext.confidentAffinity : SearchLearnedContext.exactAffinityFloor
+        if !ranked.contains(where: { $0.tier <= .titleAndArtist }),
+           let learned = ranked
+               .filter({ $0.candidate.signals.queryAffinity >= learnedFloor && $0.tier <= .fuzzy })
+               .max(by: { $0.candidate.signals.queryAffinity < $1.candidate.signals.queryAffinity }) {
+            return learned
+        }
         switch intent.kind {
         case .naturalLanguage, .genre, .mood, .releasePeriod:
             return nil

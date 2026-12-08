@@ -3,6 +3,16 @@
     {
       "filename": "IconPreview-AppIcon-Listenify-Emerald.png",
       "idiom": "universal"
+    },
+    {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "IconPreview-AppIcon-Listenify-Emerald-Dark.png",
+      "idiom": "universal"
     }
   ],
   "info": {
