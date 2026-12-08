@@ -354,7 +354,7 @@ final class Player: ObservableObject {
     }
 
     private func prepareSingInBackground(for song: Song) {
-        guard !singBypassed else { return }
+        guard !singBypassed, Self.singUserEnabled else { return }
         SingPreparationCoordinator.shared.schedule(
             current: song,
             upcoming: Array(upNext.prefix(12)),
@@ -645,6 +645,7 @@ final class Player: ObservableObject {
 
     private var player = AVPlayer()
     @Published private(set) var videoSurface: AVPlayer?
+    private var consecutiveFailureSkips = 0
 
     nonisolated static let videoExtensions: Set<String> = ["mp4", "m4v", "mov"]
 
@@ -2230,11 +2231,19 @@ final class Player: ObservableObject {
                 detail: lastError.map { "\($0)" }
             )
             try? await Task.sleep(nanoseconds: 1_500_000_000)
-            if self.current?.videoId == song.videoId, self.index + 1 < self.queue.count { self.next() }
+            guard self.current?.videoId == song.videoId, self.index + 1 < self.queue.count else { return }
+            self.consecutiveFailureSkips += 1
+            guard self.consecutiveFailureSkips <= 2 else {
+                self.consecutiveFailureSkips = 0
+                self.isPlaying = false
+                return
+            }
+            self.next()
         }
     }
 
     private func start(_ item: AVPlayerItem, playing: Bool, seekTo initialPosition: Double? = nil) {
+        consecutiveFailureSkips = 0
         item.audioTimePitchAlgorithm = pitchAlgorithm
         observe(item)
         player.replaceCurrentItem(with: item)

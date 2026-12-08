@@ -19,11 +19,11 @@ final class SingPreparationCoordinator {
     }
 
     static var prepareUpcomingEnabled: Bool {
-        UserDefaults.standard.object(forKey: prepareUpcomingKey) as? Bool ?? true
+        UserDefaults.standard.object(forKey: prepareUpcomingKey) as? Bool ?? false
     }
 
     static var offlinePreparationEnabled: Bool {
-        UserDefaults.standard.object(forKey: offlinePreparationKey) as? Bool ?? true
+        UserDefaults.standard.object(forKey: offlinePreparationKey) as? Bool ?? false
     }
 
     func schedule(current: Song?, upcoming: [Song], library: Library) {

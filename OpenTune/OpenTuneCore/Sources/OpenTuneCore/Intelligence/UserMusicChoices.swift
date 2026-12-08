@@ -1830,27 +1830,6 @@ public actor UserMusicChoicesCache: FeatureCacheParticipant {
 
 public enum UserMusicChoicesNarrator {
     public static func subtitle(for section: UserMusicChoiceSection) async -> String? {
-        guard section.songs.count >= 3 else { return nil }
-        #if canImport(FoundationModels)
-        if #available(iOS 26.0, macOS 26.0, *) {
-            guard case .available = SystemLanguageModel.default.availability else { return nil }
-            let seeds = section.seedArtists.prefix(2).joined(separator: ", ")
-            let prompt = seeds.isEmpty
-                ? "Write a four-word subtitle for a music app row called " + section.title + "."
-                : "Write a four-word subtitle for a " + section.title + " row featuring " + seeds + "."
-            do {
-                let session = LanguageModelSession(
-                    instructions: "You write terse music-app section subtitles. Reply with the subtitle only, no quotes."
-                )
-                let response = try await session.respond(to: prompt)
-                let text = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !text.isEmpty, text.count <= 48 else { return nil }
-                return text
-            } catch {
-                return nil
-            }
-        }
-        #endif
-        return nil
+        nil
     }
 }

@@ -46,6 +46,20 @@
   (`appearance.appIconMigrationVersion`) moves only users on the old default to the new default; alternate identifiers
   are unchanged so explicit choices survive, and no icon change is triggered at launch.
 
+- Heavy work is on demand only (no background CPU/ML at launch or while backgrounded):
+  - Lyrics translation: `isAutomaticTranslationEnabled` defaults to **off**; launch only resumes a run the user started,
+    downloads don't trigger translation unless automatic is on, BG tasks require external power. Concurrency is 2.
+  - Audio Experience: no automatic library scan; it starts 10 s after launch and analyzes only the current track (plus
+    the explicit Retry/Refresh actions). Its library pass, when triggered, runs only in the foreground and rests ≥2× the
+    analysis time between songs.
+  - Sing: vocal separation only runs once the user has enabled Sing; upcoming/offline preparation default off,
+    foreground only, paced between tracks.
+  - Home row subtitles no longer call the on-device language model.
+- `AudioEnginePlayer.handleSegmentCompleted` re-checks the played position: a completion that fires with more than 2 s
+  left (node stopped by an interruption, media-server reset or engine restart) resumes from the last played frame
+  (up to 3 times per file) instead of ending the track — this was the "skips to the next song" bug. Stream-lookup
+  failures auto-skip at most twice in a row, then stop.
+
 ## Verify
 
 - Core package build + tests (macOS): `cd OpenTune/OpenTuneCore && swift build && swift test`

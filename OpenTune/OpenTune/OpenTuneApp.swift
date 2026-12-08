@@ -58,7 +58,10 @@ struct OpenTuneApp: App {
         registerLyricsBackgroundRefresh(library: library)
         AppPlaybackBridge.shared.register(player: player, library: library)
         IntelligenceBootstrap.start(library: library, player: player)
-        Task { @MainActor in await AudioExperienceService.shared.start() }
+        Task(priority: .utility) { @MainActor in
+            try? await Task.sleep(for: .seconds(10))
+            await AudioExperienceService.shared.start()
+        }
         RecommendationsCoordinator.shared.start(library: library)
         AudioBootstrap.start(library: library, player: player)
         ListeningStatisticsManager.shared.start(library: library)
@@ -249,7 +252,8 @@ private func registerLyricsBackgroundRefresh(library: Library) {
             Task { LyricsTranslationManager.shared.cancelAllTranslations() }
         }
         Task { @MainActor in
-            guard !ProcessInfo.processInfo.isLowPowerModeEnabled else {
+            guard !ProcessInfo.processInfo.isLowPowerModeEnabled,
+                  LyricsTranslationManager.shared.isAutomaticTranslationEnabled else {
                 box.task.setTaskCompleted(success: true)
                 return
             }
@@ -306,10 +310,11 @@ private func registerLyricsBackgroundRefresh(library: Library) {
 
 private func scheduleLyricsBackgroundRefresh() {
     #if canImport(BackgroundTasks)
-    guard !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
+    guard !ProcessInfo.processInfo.isLowPowerModeEnabled,
+          LyricsTranslationManager.shared.isAutomaticTranslationEnabled else { return }
     let request = BGProcessingTaskRequest(identifier: LyricsTranslationManager.backgroundTaskIdentifier)
     request.requiresNetworkConnectivity = true
-    request.requiresExternalPower = false
+    request.requiresExternalPower = true
     request.earliestBeginDate = Date(timeIntervalSinceNow: 1800)
     try? BGTaskScheduler.shared.submit(request)
     #endif

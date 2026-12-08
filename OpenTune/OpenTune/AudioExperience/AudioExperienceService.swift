@@ -195,23 +195,7 @@ final class AudioExperienceService: ObservableObject {
             }
             .store(in: &cancellables)
 
-        if let library = AppPlaybackBridge.shared.library {
-            library.$downloads
-                .dropFirst()
-                .sink { [weak self] _ in
-                    Task { @MainActor in self?.scheduleLibraryScan(immediate: false) }
-                }
-                .store(in: &cancellables)
-            library.$importedTracks
-                .dropFirst()
-                .sink { [weak self] _ in
-                    Task { @MainActor in self?.scheduleLibraryScan(immediate: false) }
-                }
-                .store(in: &cancellables)
-        }
-
         handleCurrentSongChange()
-        scheduleLibraryScan(immediate: true)
     }
 
     func optimizeDownloadedTrackIfAvailable(_ song: Song?) async {
@@ -698,7 +682,6 @@ final class AudioExperienceService: ObservableObject {
         profiles.removeAll()
         attempted.removeAll()
         persistProfiles()
-        scheduleLibraryScan(immediate: true)
         handleCurrentSongChange()
     }
 

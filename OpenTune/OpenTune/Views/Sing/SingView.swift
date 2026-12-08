@@ -20,8 +20,8 @@ struct SingContentView: View {
     @EnvironmentObject private var player: Player
     @StateObject private var viewModel = SingViewModel()
     @AppStorage(SingPreparationCoordinator.autoPrepareKey) private var autoPrepare = true
-    @AppStorage(SingPreparationCoordinator.prepareUpcomingKey) private var prepareUpcoming = true
-    @AppStorage(SingPreparationCoordinator.offlinePreparationKey) private var prepareOffline = true
+    @AppStorage(SingPreparationCoordinator.prepareUpcomingKey) private var prepareUpcoming = false
+    @AppStorage(SingPreparationCoordinator.offlinePreparationKey) private var prepareOffline = false
     @AppStorage("sing.userEnabled") private var singEnabled = false
     @State private var confirmDeleteStems = false
     @State private var modelPendingDeletion: SingModelDescriptor?

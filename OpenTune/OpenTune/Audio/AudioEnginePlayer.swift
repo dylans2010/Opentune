@@ -44,6 +44,9 @@ final class AudioEnginePlayer {
     private var seekFrameOffset: AVAudioFramePosition = 0
     private var nodeSampleBase: AVAudioFramePosition = 0
     private var generation: Int = 0
+    private var lastPlayedFrame: AVAudioFramePosition = 0
+    private var prematureRecoveries = 0
+    private var prematureRecoveryFile: ObjectIdentifier?
     private var segmentCounter: Int = 0
     private var currentSegment: Int = 0
     private var pending: (file: AVAudioFile, segment: Int, transition: EngineTransition?)?
@@ -114,6 +117,7 @@ final class AudioEnginePlayer {
     }
 
     func load(url: URL, autoplay: Bool) throws {
+        lastPlayedFrame = 0
         stop()
         let file = try AVAudioFile(forReading: url)
         self.audioFile = file
@@ -441,6 +445,7 @@ final class AudioEnginePlayer {
         generation &+= 1
         stopPlaybackNodes()
         seekFrameOffset = targetFrame
+        lastPlayedFrame = targetFrame
         schedule(fromFrame: targetFrame)
 
         if wasPlaying {
@@ -661,7 +666,9 @@ final class AudioEnginePlayer {
         if let loop {
             frame = SectionRepeat.wrapped(frame: frame, start: seekFrameOffset, loopStart: loop.start, loopEnd: loop.end)
         }
-        return min(file.length, max(0, frame))
+        let clamped = min(file.length, max(0, frame))
+        lastPlayedFrame = clamped
+        return clamped
     }
 
     private func handoverFrame(of file: AVAudioFile) -> AVAudioFramePosition {
@@ -770,6 +777,25 @@ final class AudioEnginePlayer {
         }
     }
 
+    private func recoverIfPremature(_ file: AVAudioFile) -> Bool {
+        let sampleRate = file.processingFormat.sampleRate
+        guard sampleRate > 0 else { return false }
+        let played = max(lastPlayedFrame, currentFrame(of: file), seekFrameOffset)
+        let remainingSeconds = Double(file.length - played) / sampleRate
+        guard remainingSeconds > 2 else { return false }
+        let identity = ObjectIdentifier(file)
+        if prematureRecoveryFile != identity {
+            prematureRecoveryFile = identity
+            prematureRecoveries = 0
+        }
+        guard prematureRecoveries < 3 else { return false }
+        prematureRecoveries += 1
+        if !engine.isRunning { try? engine.start() }
+        guard engine.isRunning else { return false }
+        seek(to: Double(played) / sampleRate)
+        return true
+    }
+
     private func closeTail(gen: Int? = nil, file: ObjectIdentifier? = nil) {
         guard let tail = openTail else { return }
         if let gen, gen != generation { return }
@@ -850,6 +876,7 @@ final class AudioEnginePlayer {
     ) {
         nodeSampleBase = fileEndNodeSample
         seekFrameOffset = next.transition?.entryFrame ?? 0
+        lastPlayedFrame = seekFrameOffset
         audioFile = next.file
         currentURL = queuedURL
         currentSegment = next.segment
@@ -863,6 +890,7 @@ final class AudioEnginePlayer {
 
     private func handleSegmentCompleted(gen: Int, segment: Int) {
         guard gen == generation, isPlaying, segment == currentSegment else { return }
+        if let file = audioFile, loop == nil, recoverIfPremature(file) { return }
         if let pending, let file = audioFile {
             advanceToPending(pending, fileEndNodeSample: nodeSampleBase + (handoverFrame(of: file) - seekFrameOffset))
             return

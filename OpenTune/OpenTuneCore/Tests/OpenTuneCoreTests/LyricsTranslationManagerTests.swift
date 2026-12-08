@@ -42,6 +42,7 @@ private struct FixedLanguageDetector: LyricsLanguageDetector {
 
     let defaultsSuite = "test.\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: defaultsSuite)!
+    defaults.set(true, forKey: LyricsTranslationManager.automaticTranslationDefaultsKey)
     defer { defaults.removePersistentDomain(forName: defaultsSuite) }
 
     let lyricsCache = LyricsCache(directory: dir)
@@ -93,6 +94,7 @@ private struct FixedLanguageDetector: LyricsLanguageDetector {
 
     let defaultsSuite = "test.\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: defaultsSuite)!
+    defaults.set(true, forKey: LyricsTranslationManager.automaticTranslationDefaultsKey)
     defer { defaults.removePersistentDomain(forName: defaultsSuite) }
 
     let lyricsCache = LyricsCache(directory: dir)
@@ -122,6 +124,7 @@ private struct FixedLanguageDetector: LyricsLanguageDetector {
 
     let defaultsSuite = "test.\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: defaultsSuite)!
+    defaults.set(true, forKey: LyricsTranslationManager.automaticTranslationDefaultsKey)
     defer { defaults.removePersistentDomain(forName: defaultsSuite) }
 
     let lyricsCache = LyricsCache(directory: dir)
@@ -212,13 +215,14 @@ private struct BlockingLyricsTranslator: LyricsTranslator {
     }
 }
 
-@Test func downloadedPreparationTranslatesEvenWhenAutomaticTranslationIsDisabled() async throws {
+@Test func downloadedPreparationWaitsWhenAutomaticTranslationIsDisabled() async throws {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("LyricsDownloadedPreparation-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
 
     let suite = "test.\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
+    defaults.set(true, forKey: LyricsTranslationManager.automaticTranslationDefaultsKey)
     defer { defaults.removePersistentDomain(forName: suite) }
 
     let cache = LyricsCache(directory: dir)
@@ -238,8 +242,8 @@ private struct BlockingLyricsTranslator: LyricsTranslator {
     await manager.waitUntilIdle()
 
     let translated = await manager.cachedTranslation(for: song, target: Locale.Language(identifier: "en"))
-    #expect(translated?.lines.first?.translated == "[en] Bonjour le monde")
-    #expect((await translator.state.calls()).count == 1)
+    #expect(translated == nil)
+    #expect((await translator.state.calls()).isEmpty)
     #expect(manager.preparationSnapshot().pending == 0)
 }
 
@@ -251,6 +255,7 @@ private struct BlockingLyricsTranslator: LyricsTranslator {
 
     let suite = "test.\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
+    defaults.set(true, forKey: LyricsTranslationManager.automaticTranslationDefaultsKey)
     defer { defaults.removePersistentDomain(forName: suite) }
 
     let song = Song(videoId: "legacy-backlog-song", title: "Legacy Song", artist: "Artist")
@@ -286,6 +291,7 @@ private struct BlockingLyricsTranslator: LyricsTranslator {
 
     let suite = "test.\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
+    defaults.set(true, forKey: LyricsTranslationManager.automaticTranslationDefaultsKey)
     defer { defaults.removePersistentDomain(forName: suite) }
 
     let song = Song(videoId: "cancel-backlog-song", title: "Cancel Song", artist: "Artist")
@@ -323,6 +329,7 @@ private struct BlockingLyricsTranslator: LyricsTranslator {
 
     let suite = "test.\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
+    defaults.set(true, forKey: LyricsTranslationManager.automaticTranslationDefaultsKey)
     defer { defaults.removePersistentDomain(forName: suite) }
 
     let song = Song(videoId: "downloaded-cache-reuse", title: "Cached Song", artist: "Artist")

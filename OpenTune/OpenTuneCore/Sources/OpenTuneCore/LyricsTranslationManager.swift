@@ -156,7 +156,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
 
     public var isAutomaticTranslationEnabled: Bool {
         get {
-            if userDefaults.object(forKey: Self.automaticTranslationDefaultsKey) == nil { return true }
+            if userDefaults.object(forKey: Self.automaticTranslationDefaultsKey) == nil { return false }
             return userDefaults.bool(forKey: Self.automaticTranslationDefaultsKey)
         }
         set { userDefaults.set(newValue, forKey: Self.automaticTranslationDefaultsKey) }
@@ -223,7 +223,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
     private static let backlogFileName = "translation-preparation-jobs.json"
     private static let indexFileName = "translation-index.json"
 
-    public static let defaultConcurrency = 3
+    public static let defaultConcurrency = 2
 
     private static let preparationPrefetchWidth = 24
 
@@ -524,6 +524,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
 
     public func resumePendingPreparationIfNeeded() {
         let hasBacklog = lock.withLock {
+            guard userInitiatedRunActive || isAutomaticTranslationEnabled else { return false }
             isBacklogFeedPaused = false
             return !backlog.isEmpty || !pending.isEmpty
         }
@@ -622,6 +623,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
     }
 
     public func enqueueDownloadedPreparation(for song: Song, target: Locale.Language? = nil) async {
+        guard isAutomaticTranslationEnabled else { return }
         await prepareLibrary(
             [(priority: .downloaded, songs: [song])],
             target: target,
@@ -642,7 +644,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         guard !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
         let request = BGProcessingTaskRequest(identifier: Self.libraryTranslateBackgroundTaskIdentifier)
         request.requiresNetworkConnectivity = true
-        request.requiresExternalPower = false
+        request.requiresExternalPower = true
         request.earliestBeginDate = Date(timeIntervalSinceNow: 15)
         try? BGTaskScheduler.shared.submit(request)
         #endif
