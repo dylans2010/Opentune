@@ -65,6 +65,11 @@ targets:
           - Info.plist
           - OpenTune.entitlements
       - path: Shared
+        excludes:
+          - Performance/Package.swift
+          - Performance/Package.resolved
+          - Performance/Tests
+          - Performance/.build
       - path: CloudShared
     dependencies:
       - package: OpenTuneCore

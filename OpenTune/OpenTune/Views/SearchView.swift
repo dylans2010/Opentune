@@ -264,6 +264,7 @@ struct SearchView: View {
     @State private var pulseIntelligence = false
     @FocusState private var promptFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.renderingPolicy) private var renderingPolicy
     @ObservedObject private var recentSearches = RecentSearchStore.shared
     @ObservedObject private var rediscover = RediscoverStore.shared
     @ObservedObject private var offlineMixes = OfflineMixStore.shared
@@ -972,7 +973,7 @@ struct SearchView: View {
         .intelligenceCard()
         .padding(.horizontal)
         .onChange(of: runningIntelligence) { _, active in
-            if active && !reduceMotion {
+            if active && !reduceMotion && renderingPolicy.animatesDecorations {
                 withAnimation(.easeInOut(duration: 0.95).repeatForever(autoreverses: true)) {
                     pulseIntelligence = true
                 }

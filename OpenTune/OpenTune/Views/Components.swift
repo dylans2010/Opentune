@@ -863,19 +863,25 @@ struct MediaCard: View {
 struct NowPlayingBars: View {
     let playing: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.renderingPolicy) private var renderingPolicy
     @State private var phase = false
+
+    private var animates: Bool { playing && !reduceMotion && renderingPolicy.animatesDecorations }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 2) {
             ForEach(0..<3, id: \.self) { i in
                 Capsule().fill(.white)
-                    .frame(width: 3, height: playing ? (phase && !reduceMotion ? [14, 8, 11][i] : [6, 14, 8][i]) : 4)
+                    .frame(width: 3, height: playing ? (phase && animates ? [14, 8, 11][i] : [6, 14, 8][i]) : 4)
             }
         }
         .frame(height: 16)
-        .animation(playing && !reduceMotion ? .easeInOut(duration: 0.45).repeatForever(autoreverses: true) : .default, value: phase)
+        .animation(animates ? .easeInOut(duration: 0.45).repeatForever(autoreverses: true) : .default, value: phase)
         .onAppear {
-            if !reduceMotion { phase.toggle() }
+            if animates { phase = true }
+        }
+        .onChange(of: animates) { _, active in
+            phase = active
         }
         .accessibilityHidden(true)
     }

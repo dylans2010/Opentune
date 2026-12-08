@@ -29,6 +29,7 @@ struct OpenTuneApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        AppPerformanceIntegration.bootstrap()
         DownloadManager.registerBackgroundTasks()
         MetricKitSubscriber.shared.start()
         UserDefaults.standard.register(defaults: [
@@ -58,9 +59,11 @@ struct OpenTuneApp: App {
         registerLyricsBackgroundRefresh(library: library)
         AppPlaybackBridge.shared.register(player: player, library: library)
         IntelligenceBootstrap.start(library: library, player: player)
-        Task(priority: .utility) { @MainActor in
-            try? await Task.sleep(for: .seconds(10))
-            await AudioExperienceService.shared.start()
+        if !AppPerformanceSystem.shared.startup.isSafeMode {
+            Task(priority: .utility) { @MainActor in
+                try? await Task.sleep(for: .seconds(10))
+                await AudioExperienceService.shared.start()
+            }
         }
         RecommendationsCoordinator.shared.start(library: library)
         AudioBootstrap.start(library: library, player: player)
@@ -72,11 +75,49 @@ struct OpenTuneApp: App {
         Task {
             await Innertube.shared.setLocale(language: lang, region: region)
         }
+        AppPerformanceIntegration.attach(library: library, player: player)
+        registerDeferredStartup(library: library, player: player, suggestions: suggestions)
+        AppPerformanceSystem.shared.startup.markEssentialComplete()
+    }
+
+    private func registerDeferredStartup(library: Library, player: Player, suggestions: PlaylistSuggestionStore) {
+        let system = AppPerformanceSystem.shared
+        let startup = system.startup
+        startup.register("playlist.suggestions.cache", stage: .firstUsableInterface, optional: false) {
+            await suggestions.loadCachedEntries()
+        }
+        startup.register("cache.warmup", stage: .deferred) {
+            GlobalCacheManager.shared.scheduleStartupWarmup(library: library, player: player)
+        }
+        startup.register("playlist.suggestions", stage: .deferred, dependsOn: ["cache.warmup"]) {
+            await suggestions.prewarm()
+        }
+        startup.register("spotlight.index", stage: .opportunistic) {
+            SpotlightIndexer.shared.indexLibrary(library)
+        }
+        startup.register("cache.maintenance", stage: .opportunistic) {
+            await GlobalCacheManager.shared.performMaintenance()
+        }
+        startup.register("storage.temporary-cleanup", stage: .opportunistic, dependsOn: ["cache.maintenance"]) {
+            let result = await system.storage.cleanAbandonedTemporaryFiles()
+            if result.removedFiles > 0 {
+                system.diagnostics.log(.storage, "removed \(result.removedFiles) abandoned temporary items (\(result.reclaimedBytes / 1_048_576) MB)")
+            }
+            await system.storage.refresh()
+        }
     }
 
     var body: some Scene {
         WindowGroup {
             RootView()
+                .background(UserInteractionObserver())
+                .renderingPolicy(from: AppPerformanceSystem.shared.rendering)
+                .onAppear {
+                    Task { @MainActor in
+                        await Task.yield()
+                        AppPerformanceIntegration.firstFrameDidRender()
+                    }
+                }
                 .modifier(AppReadability())
                 .environmentObject(library)
                 .environmentObject(player)
@@ -139,12 +180,6 @@ struct OpenTuneApp: App {
                         capture: { try await playlistSync.capture() }
                     )
                     await PendingTransferPickup.consumeNext(openShare: openShare)
-                    cacheManager.scheduleStartupWarmup(library: library, player: player)
-                    SpotlightIndexer.shared.indexLibrary(library)
-                }
-                .task(priority: .utility) {
-                    await playlistSuggestions.prewarm()
-                    await cacheManager.performMaintenance()
                 }
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
@@ -160,17 +195,21 @@ struct OpenTuneApp: App {
                         library.flushPersistence()
                         IntelligenceBootstrap.handleAppBackground()
                         ListeningStatisticsManager.shared.flush()
-                        Task { await UserMusicRecommendationManager.shared.flush() }
                         IntelligentDownloadCoordinator.shared.handleAppBackground()
                         openShare.scheduleBackgroundSync()
-                        Task { await socialCenter.handleBackground() }
-                        Task { await cloudServices.handleBackground() }
                         DownloadManager.scheduleBackgroundRefresh()
                         scheduleLyricsBackgroundRefresh()
                         if LyricsTranslationManager.shared.preparationSnapshot().pending > 0 {
                             LyricsTranslationManager.shared.scheduleLibraryTranslationBackgroundTask()
                         }
-                        Task { await DownloadManager.primaryInstance()?.handOffActiveDownloadsToBackgroundSession() }
+                        let social = socialCenter
+                        let cloud = cloudServices
+                        AppPerformanceIntegration.applicationDidEnterBackground(isPlaying: player.isPlaying) {
+                            await DownloadManager.primaryInstance()?.handOffActiveDownloadsToBackgroundSession()
+                            await UserMusicRecommendationManager.shared.flush()
+                            await social.handleBackground()
+                            await cloud.handleBackground()
+                        }
                     default:
                         break
                     }

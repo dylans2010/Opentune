@@ -28,6 +28,30 @@ public enum BackgroundWorkLane: String, CaseIterable, Codable, Sendable {
     case maintenance
 }
 
+public struct BackgroundResourcePolicy: Equatable, Sendable {
+    public var laneLimits: [BackgroundWorkLane: Int]
+    public var allowsAutomaticPrefetch: Bool
+    public var allowsHeavyBackgroundAI: Bool
+    public var holdsDeferrableWork: Bool
+    public var downloadConcurrencyCap: Int?
+
+    public init(
+        laneLimits: [BackgroundWorkLane: Int] = [:],
+        allowsAutomaticPrefetch: Bool = true,
+        allowsHeavyBackgroundAI: Bool = true,
+        holdsDeferrableWork: Bool = false,
+        downloadConcurrencyCap: Int? = nil
+    ) {
+        self.laneLimits = laneLimits
+        self.allowsAutomaticPrefetch = allowsAutomaticPrefetch
+        self.allowsHeavyBackgroundAI = allowsHeavyBackgroundAI
+        self.holdsDeferrableWork = holdsDeferrableWork
+        self.downloadConcurrencyCap = downloadConcurrencyCap
+    }
+
+    public static let unrestricted = BackgroundResourcePolicy()
+}
+
 public struct BackgroundSystemConditions: Equatable, Sendable {
     public var isPlaybackActive: Bool
     public var isPlaybackStarting: Bool
@@ -37,6 +61,7 @@ public struct BackgroundSystemConditions: Equatable, Sendable {
     public var thermalStateRaw: Int
     public var isOnline: Bool
     public var isConstrainedNetwork: Bool
+    public var downloadConcurrencyCap: Int?
 
     public init(
         isPlaybackActive: Bool = false,
@@ -91,6 +116,7 @@ public actor BackgroundWorkCoordinator {
     }
 
     private var conditions = BackgroundSystemConditions()
+    private var resourcePolicy = BackgroundResourcePolicy.unrestricted
     private var activeByLane: [BackgroundWorkLane: Int] = [:]
     private var waiters: [Waiter] = []
     private var registeredTasks: [String: (id: UUID, lane: BackgroundWorkLane, task: Task<Void, Never>)] = [:]
@@ -153,6 +179,17 @@ public actor BackgroundWorkCoordinator {
         resumeEligibleWaiters()
     }
 
+    public func applyResourcePolicy(_ policy: BackgroundResourcePolicy) {
+        guard policy != resourcePolicy else { return }
+        resourcePolicy = policy
+        conditions.downloadConcurrencyCap = policy.downloadConcurrencyCap
+        resumeEligibleWaiters()
+    }
+
+    public func currentResourcePolicy() -> BackgroundResourcePolicy {
+        resourcePolicy
+    }
+
     public func setNetworkState(online: Bool, constrained: Bool) {
         conditions.isOnline = online
         conditions.isConstrainedNetwork = constrained
@@ -178,7 +215,7 @@ public actor BackgroundWorkCoordinator {
         if !conditions.isOnline || conditions.isConstrainedNetwork {
             return false
         }
-        return true
+        return resourcePolicy.allowsAutomaticPrefetch
     }
 
     public func shouldAllowHeavyBackgroundAI() -> Bool {
@@ -186,7 +223,7 @@ public actor BackgroundWorkCoordinator {
         if conditions.isMemoryPressured || conditions.isThermallyConstrained {
             return false
         }
-        return !conditions.isLowPowerModeEnabled
+        return !conditions.isLowPowerModeEnabled && resourcePolicy.allowsHeavyBackgroundAI
     }
 
     public func schedule(
@@ -331,7 +368,7 @@ public actor BackgroundWorkCoordinator {
         if conditions.isPlaybackStarting && priority >= .backgroundRefresh {
             return false
         }
-        if conditions.isUserInteracting && priority >= .aiAndTranslation {
+        if (conditions.isUserInteracting || resourcePolicy.holdsDeferrableWork) && priority >= .aiAndTranslation {
             return false
         }
         let current = activeByLane[lane, default: 0]
@@ -339,6 +376,13 @@ public actor BackgroundWorkCoordinator {
     }
 
     private func limit(for lane: BackgroundWorkLane, priority: BackgroundWorkPriority) -> Int {
+        let builtIn = builtInLimit(for: lane, priority: priority)
+        guard let cap = resourcePolicy.laneLimits[lane] else { return builtIn }
+        let capped = min(builtIn, max(0, cap))
+        return priority < .aiAndTranslation ? max(capped, min(builtIn, 1)) : capped
+    }
+
+    private func builtInLimit(for lane: BackgroundWorkLane, priority: BackgroundWorkPriority) -> Int {
         let throttled = conditions.shouldThrottleBackgroundWork
         switch lane {
         case .playback, .visibleUI:

@@ -323,6 +323,11 @@ final class AudioEnginePlayer {
         let event = PlaybackDiagnosticsEvent(kind: kind, message: message, detail: detail)
         PlaybackDiagnosticsLog.shared.record(event)
         onDiagnosticsEvent?(event)
+        switch kind {
+        case .engineStartRecovered: AppPerformanceSystem.shared.audio.noteEngineRecovery(succeeded: true)
+        case .engineStartExhausted: AppPerformanceSystem.shared.audio.noteEngineRecovery(succeeded: false)
+        default: break
+        }
     }
 
     func handleMediaServicesReset() {
@@ -911,7 +916,8 @@ final class AudioEnginePlayer {
 
     private func startTimer() {
         stopTimer()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+        AppPerformanceSystem.shared.audioResources.engineDidStart(performanceIdentifier, role: .musicPlayback)
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.isPlaying else { return }
                 if !self.engine.isRunning || !self.timingNode.isPlaying {
@@ -938,10 +944,15 @@ final class AudioEnginePlayer {
                 self.onTimeUpdate?(self.currentTime)
             }
         }
+        timer.tolerance = 0.05
+        self.timer = timer
     }
 
     private func stopTimer() {
         timer?.invalidate()
         timer = nil
+        AppPerformanceSystem.shared.audioResources.engineDidStop(performanceIdentifier)
     }
+
+    private let performanceIdentifier = "music.engine"
 }

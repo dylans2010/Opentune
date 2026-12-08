@@ -68,6 +68,8 @@
 - GlassIntroKit build + tests (macOS; the suite takes about 15 minutes): `cd OpenTune/GlassIntroKit && swift build && swift test`
 - App + widgets + share extension (no signing; arm64 only keeps disk use down):
   `cd OpenTune && xcodegen generate && xcodebuild -project OpenTune.xcodeproj -scheme OpenTune -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO`
+- AppPerformanceSystem tests (macOS, under a second; the scratch path keeps `.build` out of the app's source folder):
+  `cd OpenTune/Shared/Performance && swift test --scratch-path /tmp/appperf-build`
 - Comment/test cleanup script: `./cleanup_tests_and_comments.sh` (`--dry-run`, `--tests-only`, `--comments-only`).
 
 ## Rules
@@ -173,6 +175,45 @@
   to active playback startup, Low Power Mode, thermal pressure, and memory warnings.
 - Structured logging goes through `OpenTuneLog` (`os.Logger` with URL redaction) and runtime telemetry /
   crash & hang diagnostics are collected via `MetricKitSubscriber` (`OpenTune/OpenTune/Integration/MetricKitSubscriber.swift`).
+
+## AppPerformanceSystem (resource management)
+
+- `OpenTune/Shared/Performance/` is the one place that observes thermal state, Low Power Mode, battery, memory
+  pressure, app lifecycle and user idleness. `PerformanceCoordinator` (main actor) turns those signals into one
+  `PerformancePolicy` (`PerformancePolicy.resolve` is pure and tested); never add another
+  `thermalStateDidChange` / `NSProcessInfoPowerStateDidChange` / memory-warning observer — observe the coordinator
+  (`coordinator.observe`) or read `AppPerformanceSystem.shared.rendering.policy` instead.
+- The folder is compiled into the iOS app target directly and, through its own `Package.swift`, as the `AppPerformance`
+  test package (macOS). `Integration/` and `Diagnostics/MetricKitSubscriber.swift` are app-only (they import
+  `OpenTuneCore`/UIKit singletons) and are excluded from the package; everything else must stay Foundation/SwiftUI
+  only and take its system signals through injected closures so it is testable. `project.yml` excludes
+  `Package.swift` and `Tests/` from the app.
+- Packages never import it. `CoreResourcePolicyBridge` maps the policy to `BackgroundResourcePolicy` and pushes it into
+  `BackgroundWorkCoordinator.applyResourcePolicy`; lane caps only ever tighten the built-in limits, and a cap of 0
+  defers only `.aiAndTranslation` / `.maintenance` priorities — user-requested and refresh work always keeps one slot.
+  Features take part by running through a `BackgroundWorkCoordinator` lane, not by checking thermal state themselves.
+- Thermal level is the governor's *effective* level (`ThermalGovernor`): escalation is immediate, recovery steps down
+  one level per cooldown (critical 90 s, serious 60 s, fair 30 s, doubled when the device flaps). The app cannot read
+  or control temperature; say so in any UI copy.
+- Memory: `MemoryResourceManager` runs registered reclaimers in tier order (speculative work, decoded media, derived
+  data, inactive resources). A system *warning* releases the first two tiers, *critical* everything.
+  `GlobalCacheManager` no longer observes memory or thermal notifications itself; it exposes the tiered release
+  methods. Reclaimers only drop memory — never user data.
+- Startup: `OpenTuneApp.init` does essential work only; optional work is registered with
+  `AppPerformanceSystem.shared.startup.register(_:stage:dependsOn:)` (`.firstUsableInterface`, `.deferred`,
+  `.opportunistic`) and runs after the first frame through `IntelligentTaskScheduler`. After three launches that
+  never became stable (15 s in the foreground or a clean background), optional stages are skipped for one launch.
+- Background: work that must finish after the app leaves the foreground goes through
+  `AppPerformanceIntegration.applicationDidEnterBackground` / `BackgroundExecutionManager.perform` (one assertion,
+  20 s watchdog, cancelled on expiration) — never a bare `Task {}` in the `.background` scene phase.
+- Decorative repeat-forever animations read `@Environment(\.renderingPolicy)` and stop when
+  `animatesDecorations` is false; `MotionArtworkManager` takes Low Power Mode and thermal state from the same policy.
+- Diagnostics: `PerformanceMonitor` (signposts, subsystem `com.opentune.ios.performance`), a bounded event log in
+  `Caches/OpenTune/Performance/events.json`, `PerformanceRegressionDetector` against the budgets in
+  `ResourceBudgets.swift`. Event messages are fixed vocabulary plus numbers — never song, user or URL data.
+  Settings → Diagnostics shows the live snapshot.
+- Realtime audio never touches the coordinator. `AudioEnginePlayer` only reports engine start/stop and recoveries
+  from the main actor.
 
 ## Playback & streams
 

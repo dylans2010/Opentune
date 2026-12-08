@@ -43,6 +43,8 @@ actor ArtworkCache {
     private var misses: Int64 = 0
     private var evictions: Int64 = 0
     private var writesSincePrune = 0
+    private var diskBudgetBytes = CachePolicy.artwork.maxDiskBytes
+    private var diskEntryBudget = CachePolicy.artwork.maxDiskEntries
 
     nonisolated static let sharedCIContext = CIContext(options: [
         .useSoftwareRenderer: false,
@@ -196,6 +198,20 @@ actor ArtworkCache {
         }
     }
 
+    func applyBudget(memoryBytes: Int64, diskBytes: Int64) {
+        let policy = CachePolicy.artwork
+        let memoryLimit = Int(max(4 * 1024 * 1024, min(memoryBytes, policy.maxMemoryBytes)))
+        if memory.totalCostLimit != memoryLimit {
+            memory.totalCostLimit = memoryLimit
+            memoryBytesEstimate = min(memoryBytesEstimate, Int64(memoryLimit))
+        }
+        let disk = max(8 * 1024 * 1024, diskBytes)
+        let shrinking = disk < diskBudgetBytes
+        diskBudgetBytes = disk
+        diskEntryBudget = max(120, Int(Double(policy.maxDiskEntries) * Double(disk) / Double(policy.maxDiskBytes)))
+        if shrinking { pruneDiskIfNeeded() }
+    }
+
     func purgeMemory() {
         evictions += Int64(memoryCountEstimate)
         memory.removeAllObjects()
@@ -242,12 +258,12 @@ actor ArtworkCache {
             entries.append((url, mtime, size))
         }
 
-        guard entries.count > policy.maxDiskEntries || totalBytes > policy.maxDiskBytes else { return }
+        guard entries.count > diskEntryBudget || totalBytes > diskBudgetBytes else { return }
         entries.sort { $0.date < $1.date }
         var count = entries.count
         var bytes = totalBytes
         for item in entries {
-            guard count > policy.maxDiskEntries || bytes > policy.maxDiskBytes else { break }
+            guard count > diskEntryBudget || bytes > diskBudgetBytes else { break }
             if (try? FileManager.default.removeItem(at: item.url)) != nil {
                 count -= 1
                 bytes = max(0, bytes - item.size)
@@ -404,33 +420,9 @@ final class GlobalCacheManager: ObservableObject {
     private var featureCaches: [any FeatureCacheParticipant] = []
 
     weak var playlistSuggestionStore: PlaylistSuggestionStore?
-    private var observers: [NSObjectProtocol] = []
     private var pressureCooldownTask: Task<Void, Never>?
 
-    private init() {
-        let center = NotificationCenter.default
-        observers.append(
-            center.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    self?.handleMemoryWarning()
-                }
-            }
-        )
-        observers.append(
-            center.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    self?.handleSystemResourceShift()
-                }
-            }
-        )
-        observers.append(
-            center.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    self?.handleSystemResourceShift()
-                }
-            }
-        )
-    }
+    private init() {}
 
     func register(_ cache: any FeatureCacheParticipant) {
         guard !featureCaches.contains(where: { $0.cacheID == cache.cacheID }) else { return }
@@ -446,43 +438,46 @@ final class GlobalCacheManager: ObservableObject {
         _ = await refreshMetrics()
     }
 
-    func handleMemoryWarning() {
-        memoryWarningCount += 1
-        OpenTuneLog.cache.notice("Memory warning #\(self.memoryWarningCount, privacy: .public) — purging disposable in-memory caches")
-        NotificationCenter.default.post(name: .openTuneMemoryPressure, object: nil)
-        BlurredArtworkCache.shared.purgeMemory()
-        ArtworkColorExtractor.shared.purgeMemory()
-        RecordingMetadataVerifier.purgeCaches()
-        FuzzyMatcher.purgeCache()
-        LibraryDuplicates.purgeCache()
-        LyricsTranslationManager.shared.purgeMemory()
-
+    func releaseSpeculativeWork() async {
+        await CacheWarmupCoordinator.shared.cancel()
+        await BackgroundWorkCoordinator.shared.handleMemoryPressure(active: true)
         pressureCooldownTask?.cancel()
-        let participants = featureCaches
         pressureCooldownTask = Task {
-            for cache in participants { await cache.purgeCacheMemory() }
-            await CacheWarmupCoordinator.shared.cancel()
-            await BackgroundWorkCoordinator.shared.handleMemoryPressure(active: true)
-            await ArtworkCache.shared.purgeMemory()
-            await CatalogCache.shared.purgeMemory()
-            await DiscoveryCache.shared.purgeMemory()
-            await IntelligenceCache.shared.purgeMemory()
-            await LyricsCache.shared.purgeMemory()
-            await SearchCache.shared.purgeMemory()
-            await PlaylistCache.shared.purgeMemory()
             try? await Task.sleep(for: .seconds(10))
             guard !Task.isCancelled else { return }
             await BackgroundWorkCoordinator.shared.handleMemoryPressure(active: false)
         }
     }
 
-    private func handleSystemResourceShift() {
-        let state = ProcessInfo.processInfo.thermalState
-        if state == .critical || state == .serious {
-            Task {
-                await CacheWarmupCoordinator.shared.cancel()
-                await ArtworkCache.shared.purgeMemory()
-            }
+    func releaseDecodedMedia() async {
+        BlurredArtworkCache.shared.purgeMemory()
+        ArtworkColorExtractor.shared.purgeMemory()
+        await ArtworkCache.shared.purgeMemory()
+    }
+
+    func releaseDerivedData() async {
+        RecordingMetadataVerifier.purgeCaches()
+        FuzzyMatcher.purgeCache()
+        LibraryDuplicates.purgeCache()
+        LyricsTranslationManager.shared.purgeMemory()
+        for cache in featureCaches { await cache.purgeCacheMemory() }
+        await CatalogCache.shared.purgeMemory()
+        await DiscoveryCache.shared.purgeMemory()
+        await IntelligenceCache.shared.purgeMemory()
+        await LyricsCache.shared.purgeMemory()
+        await SearchCache.shared.purgeMemory()
+        await PlaylistCache.shared.purgeMemory()
+    }
+
+    func releaseInactiveResources() {
+        memoryWarningCount += 1
+        OpenTuneLog.cache.notice("Memory pressure #\(self.memoryWarningCount, privacy: .public) — releasing inactive resources")
+        NotificationCenter.default.post(name: .openTuneMemoryPressure, object: nil)
+    }
+
+    func applyBudgets(_ budgets: CacheBudgets) {
+        Task(priority: .utility) {
+            await ArtworkCache.shared.applyBudget(memoryBytes: budgets.artworkMemoryBytes, diskBytes: budgets.artworkDiskBytes)
         }
     }
 

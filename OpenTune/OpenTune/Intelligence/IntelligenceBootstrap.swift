@@ -25,14 +25,21 @@ enum IntelligenceBootstrap {
         GlobalCacheManager.shared.register(RadioService.shared)
         registerBackgroundRefresh()
         let store = library.intelligenceStore
-        Task(priority: .background) {
-            try? await Task.sleep(for: .seconds(6))
-            await BackgroundWorkCoordinator.shared.run(lane: .intelligence, priority: .maintenance) {
-                guard !Task.isCancelled else { return }
-                await MusicMemoryStore.shared.migrateIfNeeded(from: store)
+        let system = AppPerformanceSystem.shared
+        system.startup.register("intelligence.music-memory", stage: .deferred, dependsOn: ["cache.warmup"]) {
+            await system.intelligence.perform(.musicMemory, key: "migration", kind: .eventDriven) {
+                await BackgroundWorkCoordinator.shared.run(lane: .intelligence, priority: .maintenance) {
+                    guard !Task.isCancelled else { return false }
+                    await MusicMemoryStore.shared.migrateIfNeeded(from: store)
+                    return true
+                }
             }
-            guard !Task.isCancelled else { return }
-            await RediscoverStore.shared.refreshAndWait()
+        }
+        system.startup.register("intelligence.rediscover", stage: .deferred, dependsOn: ["intelligence.music-memory"]) {
+            await system.intelligence.perform(.rediscover, key: "startup", kind: .eventDriven) {
+                await RediscoverStore.shared.refreshAndWait()
+                return true
+            }
         }
     }
 

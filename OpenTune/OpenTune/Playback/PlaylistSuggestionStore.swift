@@ -57,7 +57,7 @@ final class PlaylistSuggestionStore: ObservableObject {
         Task { await loadCachedEntries() }
     }
 
-    private func loadCachedEntries() async {
+    func loadCachedEntries() async {
         guard let task = initialLoad else { return }
         let cached = await task.value
         guard initialLoad != nil else { return }

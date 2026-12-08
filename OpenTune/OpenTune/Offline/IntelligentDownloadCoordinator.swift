@@ -40,6 +40,7 @@ final class IntelligentDownloadCoordinator: ObservableObject {
     private var eventTask: Task<Void, Never>?
     private var networkTask: Task<Void, Never>?
     private var observers: [NSObjectProtocol] = []
+    private var thermalObservation: PerformanceObservation?
     private var network = NetworkStatus()
     private var isEvaluating = false
     private var needsReevaluation = false
@@ -68,9 +69,15 @@ final class IntelligentDownloadCoordinator: ObservableObject {
         let center = NotificationCenter.default
         let names: [Notification.Name] = [
             .NSProcessInfoPowerStateDidChange,
-            ProcessInfo.thermalStateDidChangeNotification,
             UIDevice.batteryStateDidChangeNotification,
         ]
+        var wasThermallyConstrained = AppPerformanceSystem.shared.coordinator.state.thermal >= .serious
+        thermalObservation = AppPerformanceSystem.shared.coordinator.observe { _, state in
+            let constrained = state.thermal >= .serious
+            guard constrained != wasThermallyConstrained else { return }
+            wasThermallyConstrained = constrained
+            IntelligentDownloadCoordinator.shared.conditionsChanged()
+        }
         for name in names {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { @Sendable _ in
                 MainActor.assumeIsolated {
@@ -282,9 +289,8 @@ final class IntelligentDownloadCoordinator: ObservableObject {
     }
 
     private func updateBatteryMonitoring() {
-        let wanted = preferences.isEnabled
-        if UIDevice.current.isBatteryMonitoringEnabled != wanted {
-            UIDevice.current.isBatteryMonitoringEnabled = wanted
+        if preferences.isEnabled, !UIDevice.current.isBatteryMonitoringEnabled {
+            UIDevice.current.isBatteryMonitoringEnabled = true
         }
     }
 
@@ -298,7 +304,7 @@ final class IntelligentDownloadCoordinator: ObservableObject {
             isWiFi: network.isWiFi || network.connectionType == .wired,
             isCharging: battery == .charging || battery == .full,
             isLowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
-            isThermallyConstrained: ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue,
+            isThermallyConstrained: AppPerformanceSystem.shared.coordinator.state.thermal >= .serious,
             freeDiskBytes: free
         )
     }

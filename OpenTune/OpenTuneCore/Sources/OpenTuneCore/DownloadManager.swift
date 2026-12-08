@@ -22,6 +22,9 @@ public struct DownloadScheduler: Sendable {
         if conditions.shouldThrottleBackgroundWork || conditions.isPlaybackStarting {
             return 1
         }
+        if let cap = conditions.downloadConcurrencyCap {
+            return max(1, min(base, cap))
+        }
         return max(1, base)
     }
 }

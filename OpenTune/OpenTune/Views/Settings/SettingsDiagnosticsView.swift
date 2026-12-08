@@ -12,6 +12,7 @@ struct DiagnosticsSettingsView: View {
     @State private var workDiagnostics: BackgroundWorkDiagnostics?
     @State private var telemetry = DiagnosticTelemetrySummary()
     @State private var residentMemoryBytes: Int64 = 0
+    @State private var performance: PerformanceSnapshot?
     @State private var persistedEvents: [PlaybackDiagnosticsEvent]?
     @State private var confirmClearLog = false
 
@@ -32,6 +33,7 @@ struct DiagnosticsSettingsView: View {
             playbackEventsSection
             cacheAndBackgroundSection
             runtimeAndMetricKitSection
+            performanceSection
             systemSection
         }
         .navigationTitle("Diagnostics")
@@ -43,6 +45,7 @@ struct DiagnosticsSettingsView: View {
             workDiagnostics = await BackgroundWorkCoordinator.shared.diagnostics()
             telemetry = MetricKitSubscriber.shared.summary()
             residentMemoryBytes = MetricKitSubscriber.currentResidentMemoryBytes()
+            performance = await AppPerformanceSystem.shared.snapshot()
         }
         .confirmationDialog("Clear the persisted playback log?", isPresented: $confirmClearLog, titleVisibility: .visible) {
             Button("Clear Log", role: .destructive) {
@@ -224,6 +227,74 @@ struct DiagnosticsSettingsView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private var performanceSection: some View {
+        if let performance {
+            Section {
+                LabeledContent("Resource Profile", value: Self.title(performance.policy.profile.rawValue))
+                LabeledContent("Activity", value: Self.title(performance.policy.lifecycle.rawValue))
+                LabeledContent("Thermal State") {
+                    Text(performance.state.thermal == performance.reportedThermal
+                         ? Self.title("\(performance.state.thermal)")
+                         : "\(Self.title("\(performance.state.thermal)")) (system: \(Self.title("\(performance.reportedThermal)")))")
+                        .foregroundStyle(AppTheme.subtle)
+                }
+                LabeledContent("Low Power Mode", value: performance.state.isLowPowerMode ? "On" : "Off")
+                if let footprint = performance.footprintBytes {
+                    LabeledContent("Memory Footprint") {
+                        Text("\(ByteCountFormatter.string(fromByteCount: Int64(footprint), countStyle: .memory)) of \(ByteCountFormatter.string(fromByteCount: Int64(performance.memoryBudget.softLimitBytes), countStyle: .memory))")
+                            .foregroundStyle(AppTheme.subtle)
+                            .monospacedDigit()
+                    }
+                }
+                LabeledContent("CPU (last sample)") {
+                    Text(performance.cpuPercent.map { String(format: "%.1f%%", $0) } ?? "Not sampled yet")
+                        .foregroundStyle(AppTheme.subtle)
+                        .monospacedDigit()
+                }
+                LabeledContent("Scheduled Work") {
+                    Text("\(performance.scheduler.totalRunning) running, \(performance.scheduler.totalQueued) waiting")
+                        .foregroundStyle(AppTheme.subtle)
+                        .monospacedDigit()
+                }
+                metricRow("Launch to First Frame", .coldLaunch, unit: "ms", in: performance)
+                metricRow("Resume incl. System Animation", .warmLaunch, unit: "ms", in: performance)
+                metricRow("Playback Start", .playbackStartup, unit: "ms", in: performance)
+                metricRow("Library Save", .persistenceWrite, unit: "ms", in: performance)
+                LabeledContent("Policy Changes") {
+                    Text("\(performance.policyTransitions)").foregroundStyle(AppTheme.subtle).monospacedDigit()
+                }
+                if performance.isSafeStartup {
+                    LabeledContent("Startup", value: "Optional services skipped")
+                }
+            } header: {
+                Text("Performance")
+            } footer: {
+                Text("Measured on this device since launch. Thermal state follows the system's report and recovers gradually; the app cannot read or control device temperature.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func metricRow(_ title: String, _ metric: PerformanceMetric, unit: String, in snapshot: PerformanceSnapshot) -> some View {
+        if let summary = snapshot.metrics[metric], summary.count > 0 {
+            LabeledContent(title) {
+                Text("\(String(format: "%.0f", summary.last)) \(unit)\(summary.provenance == .estimated ? " (estimate)" : "")")
+                    .foregroundStyle(AppTheme.subtle)
+                    .monospacedDigit()
+            }
+        }
+    }
+
+    private static func title(_ raw: String) -> String {
+        var result = ""
+        for character in raw {
+            if character.isUppercase { result.append(" ") }
+            result.append(character)
+        }
+        return result.prefix(1).uppercased() + result.dropFirst()
     }
 
     @ViewBuilder

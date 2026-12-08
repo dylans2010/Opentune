@@ -2013,6 +2013,7 @@ final class Player: ObservableObject {
         playbackIntent = play
         pendingRestoreSeek = (initialPosition ?? 0) > 0 ? initialPosition : nil
         Task { await BackgroundWorkCoordinator.shared.setPlaybackState(active: play, starting: play) }
+        if play { AppPerformanceSystem.shared.audio.playbackStartRequested() }
         replayGainTask?.cancel()
         currentReplayGain = nil
         loudnessTask?.cancel()

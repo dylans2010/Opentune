@@ -84,6 +84,8 @@ public final class LibraryStore: @unchecked Sendable {
     private var doc: Document
     private var pendingSaveWorkItem: DispatchWorkItem?
     private var isDirty = false
+    private var dirtySince: UInt64?
+    private var lastSaveSeconds: TimeInterval?
     public private(set) var libraryLoadFailed = false
     public private(set) var corruptLibraryBackupURL: URL?
 
@@ -1288,6 +1290,8 @@ public final class LibraryStore: @unchecked Sendable {
     }
 
     private func scheduleSaveLocked() {
+        let now = DispatchTime.now().uptimeNanoseconds
+        if !isDirty || dirtySince == nil { dirtySince = now }
         isDirty = true
         pendingSaveWorkItem?.cancel()
         let item = DispatchWorkItem { [weak self] in
@@ -1295,7 +1299,9 @@ public final class LibraryStore: @unchecked Sendable {
             _ = self.saveLocked()
         }
         pendingSaveWorkItem = item
-        queue.asyncAfter(deadline: .now() + .milliseconds(80), execute: item)
+        let pendingFor = TimeInterval(now - (dirtySince ?? now)) / 1_000_000_000
+        let delay = SaveCoalescing.delay(lastWriteSeconds: lastSaveSeconds, pendingFor: pendingFor)
+        queue.asyncAfter(deadline: .now() + .milliseconds(Int(delay * 1_000)), execute: item)
     }
 
     @discardableResult
@@ -1311,11 +1317,24 @@ public final class LibraryStore: @unchecked Sendable {
             _lastSaveError = NSError(domain: "LibraryStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "The library file couldn't be read, and its backup couldn't be written, so nothing was saved."])
             return false
         }
+        let started = DispatchTime.now().uptimeNanoseconds
+        var bytes = 0
+        var succeeded = false
+        defer {
+            let seconds = TimeInterval(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000_000
+            lastSaveSeconds = seconds
+            CorePerformanceHooks.reportPersistenceWrite(
+                PersistenceWriteEvent(store: "library", seconds: seconds, bytes: bytes, succeeded: succeeded)
+            )
+        }
         do {
             let data = try JSONEncoder().encode(doc)
+            bytes = data.count
             try data.write(to: file, options: .atomic)
             isDirty = false
+            dirtySince = nil
             _lastSaveError = nil
+            succeeded = true
             return true
         } catch {
             _lastSaveError = error

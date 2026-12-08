@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import MediaPlayer
 import OpenTuneCore
 import SwiftUI
@@ -47,9 +48,13 @@ struct MotionArtworkSystemConditions: Equatable {
     var videoAutoplayEnabled: Bool
 
     @MainActor static var current: MotionArtworkSystemConditions {
+        resolve(AppPerformanceSystem.shared.rendering.policy)
+    }
+
+    @MainActor static func resolve(_ rendering: RenderingPolicy) -> MotionArtworkSystemConditions {
         MotionArtworkSystemConditions(
-            lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
-            thermalStateRaw: ProcessInfo.processInfo.thermalState.rawValue,
+            lowPowerMode: rendering.isLowPowerMode,
+            thermalStateRaw: rendering.thermal.rawValue,
             videoAutoplayEnabled: UIAccessibility.isVideoAutoplayEnabled
         )
     }
@@ -94,6 +99,7 @@ final class MotionArtworkManager: ObservableObject {
 
     private var observers: [NSObjectProtocol] = []
     private var pressureTask: Task<Void, Never>?
+    private var renderingPolicyObserver: AnyCancellable?
     private var networkTask: Task<Void, Never>?
     private var lastAnimatedBackgroundEnabled: Bool = true
     private var lastPreference: MotionArtworkPreference = .standard
@@ -118,16 +124,15 @@ final class MotionArtworkManager: ObservableObject {
         lastPreference = Self.storedPreference()
         GlobalCacheManager.shared.register(MotionArtworkCache.shared)
         let center = NotificationCenter.default
-        let systemChanges: [Notification.Name] = [
-            .NSProcessInfoPowerStateDidChange,
-            ProcessInfo.thermalStateDidChangeNotification,
-            UIAccessibility.videoAutoplayStatusDidChangeNotification
-        ]
-        for name in systemChanges {
-            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.systemConditionsChanged() }
-            })
-        }
+        observers.append(center.addObserver(
+            forName: UIAccessibility.videoAutoplayStatusDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.systemConditionsChanged(.current) }
+        })
+        renderingPolicyObserver = AppPerformanceSystem.shared.rendering.$policy
+            .map { MotionArtworkSystemConditions.resolve($0) }
+            .removeDuplicates()
+            .sink { [weak self] next in self?.systemConditionsChanged(next) }
         observers.append(center.addObserver(forName: .openTuneMemoryPressure, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.handleMemoryPressure() }
         })
@@ -348,8 +353,7 @@ final class MotionArtworkManager: ObservableObject {
         _ = nowPlayingAnimatedArtworkInfo(for: song)
     }
 
-    private func systemConditionsChanged() {
-        let next = MotionArtworkSystemConditions.current
+    private func systemConditionsChanged(_ next: MotionArtworkSystemConditions) {
         guard next != conditions else { return }
         conditions = next
         assetsChanged()

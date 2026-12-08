@@ -38,6 +38,9 @@ actor MusicBrainzConcertProvider: ConcertProviding {
     private var placeCache: [String: MusicBrainzPlace] = [:]
     private let cacheLifetime: TimeInterval = 30 * 60
     private let cacheCapacity = 32
+    private let placeCacheCapacity = 256
+    private let requests = RequestCoalescer<String, [Concert]>()
+    private static let serviceID = "concerts.musicbrainz"
     private let userAgent = "Listenify/1.0 (https://github.com/dylans2010/Opentune)"
 
     init(session: URLSession = .shared) {
@@ -52,6 +55,24 @@ actor MusicBrainzConcertProvider: ConcertProviding {
             return cached.concerts
         }
 
+        let stability = await AppPerformanceSystem.shared.stability
+        guard stability.allows(Self.serviceID) else { throw ConcertError.requestFailed }
+        do {
+            let concerts = try await requests.value(for: key) { [self] in
+                try await loadConcerts(artist: artist, key: key)
+            }
+            stability.recordSuccess(Self.serviceID)
+            return concerts
+        } catch let error as ConcertError where error == .requestFailed || error == .malformedResponse {
+            stability.recordFailure(Self.serviceID)
+            throw error
+        } catch {
+            stability.recordInconclusive(Self.serviceID)
+            throw error
+        }
+    }
+
+    private func loadConcerts(artist: String, key: String) async throws -> [Concert] {
         let today = Self.dayString(from: Date())
         let escapedArtist = artist.replacingOccurrences(of: "\"", with: "\\\"")
         let query = "artist:\"\(escapedArtist)\" AND begin:[\(today) TO *]"
@@ -92,6 +113,7 @@ actor MusicBrainzConcertProvider: ConcertProviding {
                     }
                     placesFetched += 1
                     if let place = await fetchPlace(id: placeId) {
+                        if placeCache.count >= placeCacheCapacity { placeCache.removeAll(keepingCapacity: true) }
                         placeCache[placeId] = place
                         venue = place.venue(fallbackName: venue.name)
                     }
