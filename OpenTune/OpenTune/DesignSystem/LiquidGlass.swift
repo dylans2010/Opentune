@@ -294,6 +294,22 @@ final class AppearanceStore: @unchecked Sendable {
     }
 
     enum AppIconOption: String, CaseIterable, Identifiable, Codable, Sendable {
+        case listenify
+        case listenifyMidnight
+        case listenifyGlacier
+        case listenifyCarbon
+        case listenifyCrimson
+        case listenifyElectric
+        case listenifyViolet
+        case listenifyEmerald
+        case listenifySolar
+        case listenifyMono
+        case listenifyFrost
+        case listenifySpectrum
+        case listenifyObsidian
+        case listenifyPearl
+        case listenifyAurora
+        case listenifyStudio
         case classic
         case midnight
         case sunset
@@ -322,9 +338,55 @@ final class AppearanceStore: @unchecked Sendable {
 
         var id: String { rawValue }
 
+        enum Collection: String, CaseIterable, Sendable {
+            case listenify
+            case legacy
+        }
+
+        static let `default`: AppIconOption = .listenify
+
+        var collection: Collection {
+            rawValue.hasPrefix("listenify") ? .listenify : .legacy
+        }
+
+        var isDefault: Bool { self == Self.default }
+
+        static func options(in collection: Collection) -> [AppIconOption] {
+            allCases.filter { $0.collection == collection }
+        }
+
+        static func option(forAlternateIconName name: String?) -> AppIconOption? {
+            allCases.first { $0.assetName == name }
+        }
+
+        var previewAssetName: String { "IconPreview-\(assetName ?? "AppIcon")" }
+
+        var accessibilityDescription: String {
+            switch collection {
+            case .listenify: return isDefault ? String(localized: "Listenify Original, the default app icon") : String(localized: "\(displayName) Listenify app icon")
+            case .legacy: return String(localized: "\(displayName) OpenTunes legacy app icon")
+            }
+        }
+
         var assetName: String? {
             switch self {
-            case .classic: return nil
+            case .listenify: return nil
+            case .listenifyMidnight: return "AppIcon-Listenify-Midnight"
+            case .listenifyGlacier: return "AppIcon-Listenify-Glacier"
+            case .listenifyCarbon: return "AppIcon-Listenify-Carbon"
+            case .listenifyCrimson: return "AppIcon-Listenify-Crimson"
+            case .listenifyElectric: return "AppIcon-Listenify-Electric"
+            case .listenifyViolet: return "AppIcon-Listenify-Violet"
+            case .listenifyEmerald: return "AppIcon-Listenify-Emerald"
+            case .listenifySolar: return "AppIcon-Listenify-Solar"
+            case .listenifyMono: return "AppIcon-Listenify-Mono"
+            case .listenifyFrost: return "AppIcon-Listenify-Frost"
+            case .listenifySpectrum: return "AppIcon-Listenify-Spectrum"
+            case .listenifyObsidian: return "AppIcon-Listenify-Obsidian"
+            case .listenifyPearl: return "AppIcon-Listenify-Pearl"
+            case .listenifyAurora: return "AppIcon-Listenify-Aurora"
+            case .listenifyStudio: return "AppIcon-Listenify-Studio"
+            case .classic: return "AppIcon-Classic"
             case .midnight: return "AppIcon-Midnight"
             case .sunset: return "AppIcon-Sunset"
             case .neon: return "AppIcon-Neon"
@@ -354,6 +416,22 @@ final class AppearanceStore: @unchecked Sendable {
 
         var displayName: String {
             switch self {
+            case .listenify: return String(localized: "Listenify Original")
+            case .listenifyMidnight: return String(localized: "Midnight")
+            case .listenifyGlacier: return String(localized: "Glacier")
+            case .listenifyCarbon: return String(localized: "Carbon")
+            case .listenifyCrimson: return String(localized: "Crimson")
+            case .listenifyElectric: return String(localized: "Electric")
+            case .listenifyViolet: return String(localized: "Violet")
+            case .listenifyEmerald: return String(localized: "Emerald")
+            case .listenifySolar: return String(localized: "Solar")
+            case .listenifyMono: return String(localized: "Mono")
+            case .listenifyFrost: return String(localized: "Frost")
+            case .listenifySpectrum: return String(localized: "Spectrum")
+            case .listenifyObsidian: return String(localized: "Obsidian")
+            case .listenifyPearl: return String(localized: "Pearl")
+            case .listenifyAurora: return String(localized: "Aurora")
+            case .listenifyStudio: return String(localized: "Studio")
             case .classic: return String(localized: "Classic")
             case .midnight: return String(localized: "Midnight")
             case .sunset: return String(localized: "Sunset")
@@ -409,6 +487,7 @@ final class AppearanceStore: @unchecked Sendable {
             case .amber: return (Color(red: 0.52, green: 0.22, blue: 0.03), Color(red: 0.95, green: 0.58, blue: 0.09), Color(red: 1.0, green: 0.96, blue: 0.85), "waveform.path.ecg")
             case .velvet: return (Color(red: 0.27, green: 0.05, blue: 0.20), Color(red: 0.58, green: 0.13, blue: 0.36), Color(red: 1.0, green: 0.84, blue: 0.93), "opticaldisc.fill")
             case .cobalt: return (Color(red: 0.05, green: 0.16, blue: 0.50), Color(red: 0.16, green: 0.46, blue: 0.96), .white, "music.note")
+            default: return (Color(red: 0.23, green: 0.12, blue: 0.82), Color(red: 0.48, green: 0.23, blue: 1.0), .white, "waveform")
             }
         }
     }
@@ -424,6 +503,25 @@ final class AppearanceStore: @unchecked Sendable {
     static let uiDensityKey = "appearance.uiDensity"
     static let appIconIDKey = "appearance.appIconID"
     static let appIconNameKey = "appearance.appIconName"
+    static let appIconMigrationKey = "appearance.appIconMigrationVersion"
+
+    nonisolated static func resolvedAppIcon(defaults: UserDefaults = .standard) -> AppIconOption {
+        let systemName: String? = Thread.isMainThread ? MainActor.assumeIsolated { UIApplication.shared.alternateIconName } : nil
+        if let systemName, let actual = AppIconOption.option(forAlternateIconName: systemName) {
+            return actual
+        }
+        let stored = defaults.string(forKey: appIconIDKey)
+        if defaults.integer(forKey: appIconMigrationKey) < 1 {
+            defaults.set(1, forKey: appIconMigrationKey)
+            if stored == nil || stored == AppIconOption.classic.rawValue {
+                defaults.set(AppIconOption.default.rawValue, forKey: appIconIDKey)
+                defaults.set(AppIconOption.default.displayName, forKey: appIconNameKey)
+                return .default
+            }
+        }
+        guard systemName == nil else { return stored.flatMap(AppIconOption.init(rawValue:)) ?? .default }
+        return .default
+    }
     static let artworkShadowKey = "appearance.artworkShadow"
     static let highContrastLyricsKey = "appearance.highContrastLyrics"
     static let compactMiniPlayerKey = "appearance.compactMiniPlayer"
@@ -458,7 +556,7 @@ final class AppearanceStore: @unchecked Sendable {
         fontDesign = d.string(forKey: Self.fontKey).flatMap(FontDesignOption.init(rawValue:)) ?? .system
         textWeight = d.string(forKey: Self.weightKey).flatMap(TextWeightOption.init(rawValue:)) ?? .regular
         uiDensity = d.string(forKey: Self.uiDensityKey).flatMap(UIDensity.init(rawValue:)) ?? .standard
-        selectedAppIcon = d.string(forKey: Self.appIconIDKey).flatMap(AppIconOption.init(rawValue:)) ?? .classic
+        selectedAppIcon = Self.resolvedAppIcon(defaults: d)
         artworkShadow = d.object(forKey: Self.artworkShadowKey) != nil ? d.bool(forKey: Self.artworkShadowKey) : true
         highContrastLyrics = d.bool(forKey: Self.highContrastLyricsKey)
         compactMiniPlayer = d.bool(forKey: Self.compactMiniPlayerKey)
@@ -542,14 +640,22 @@ final class AppearanceStore: @unchecked Sendable {
         guard UIApplication.shared.supportsAlternateIcons else { return }
         let targetName = option.assetName
         guard UIApplication.shared.alternateIconName != targetName else { return }
-        UIApplication.shared.setAlternateIconName(targetName) { _ in }
+        UIApplication.shared.setAlternateIconName(targetName) { error in
+            guard error != nil else { return }
+            Task { @MainActor in
+                let actual = Self.resolvedAppIcon()
+                AppearanceStore.shared.selectedAppIcon = actual
+                UserDefaults.standard.set(actual.rawValue, forKey: Self.appIconIDKey)
+                UserDefaults.standard.set(actual.displayName, forKey: Self.appIconNameKey)
+            }
+        }
     }
 
     @MainActor
     func resetToDefaults() {
         setThemeMode(.system)
         AccentStore.shared.select(.crimson)
-        setAppIcon(.classic)
+        setAppIcon(.default)
         setArtworkCornerStyle(.rounded)
         setCardStyle(.glass)
         setBackdropBlurIntensity(0.7)

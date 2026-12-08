@@ -1,0 +1,12 @@
+{
+  "images": [
+    {
+      "filename": "IconPreview-AppIcon-Cobalt.png",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

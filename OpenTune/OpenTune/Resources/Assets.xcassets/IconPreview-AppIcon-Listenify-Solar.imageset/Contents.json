@@ -1,0 +1,12 @@
+{
+  "images": [
+    {
+      "filename": "IconPreview-AppIcon-Listenify-Solar.png",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

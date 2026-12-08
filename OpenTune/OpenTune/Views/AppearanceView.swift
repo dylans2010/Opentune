@@ -437,8 +437,9 @@ struct AppearanceCustomizationView: View {
     @ViewBuilder
     private var appIconSection: some View {
         Section {
-            AppIconSelectorGrid()
+            AppIconSelectorGrid(collection: .listenify)
                 .listRowInsets(EdgeInsets(top: AppSpacing.sm, leading: AppSpacing.md, bottom: AppSpacing.sm, trailing: AppSpacing.md))
+            LegacyAppIconsRow()
         } header: {
             HStack {
                 Text("App Icon")
@@ -759,59 +760,122 @@ private struct ExpandedAccentSwatchGrid: View {
 }
 
 private struct AppIconSelectorGrid: View {
-    private let columns = [GridItem(.adaptive(minimum: 68), spacing: AppSpacing.sm)]
+    let collection: AppearanceStore.AppIconOption.Collection
+    private let columns = [GridItem(.adaptive(minimum: 72), spacing: AppSpacing.sm)]
 
     var body: some View {
         let selected = AppearanceStore.shared.selectedAppIcon
         LazyVGrid(columns: columns, spacing: AppSpacing.md) {
-            ForEach(AppearanceStore.AppIconOption.allCases) { option in
-                let style = option.previewStyle
+            ForEach(AppearanceStore.AppIconOption.options(in: collection)) { option in
                 let isSelected = option == selected
                 Button {
-                    Haptics.selection()
                     withAnimation(.snappy(duration: 0.2)) {
                         AppearanceStore.shared.setAppIcon(option)
                     }
                 } label: {
                     VStack(spacing: 6) {
-                        ZStack(alignment: .topTrailing) {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [style.top, style.bottom],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                                .frame(width: 56, height: 56)
-                                .overlay {
-                                    Image(systemName: style.symbol)
-                                        .font(.title2.weight(.semibold))
-                                        .foregroundStyle(style.accent)
-                                }
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        .strokeBorder(isSelected ? AppTheme.accent : AppTheme.separator.opacity(0.3), lineWidth: isSelected ? 2.5 : 1)
-                                }
-
-                            if isSelected {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(.white, AppTheme.accent)
-                                    .offset(x: 4, y: -4)
+                        Image(option.previewAssetName)
+                            .resizable()
+                            .interpolation(.high)
+                            .aspectRatio(1, contentMode: .fit)
+                            .frame(width: 58, height: 58)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .strokeBorder(isSelected ? AppTheme.accent : AppTheme.separator.opacity(0.3), lineWidth: isSelected ? 2.5 : 0.5)
                             }
-                        }
+                            .overlay(alignment: .topTrailing) {
+                                if isSelected {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(.white, AppTheme.accent)
+                                        .offset(x: 5, y: -5)
+                                        .transition(.scale.combined(with: .opacity))
+                                }
+                            }
 
-                        Text(option.displayName)
+                        Text(option.isDefault ? String(localized: "Original") : option.displayName)
                             .font(.caption2.weight(isSelected ? .semibold : .regular))
                             .foregroundStyle(isSelected ? AppTheme.textAccent : AppTheme.subtle)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        if option.isDefault {
+                            Text("Default")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(AppTheme.accent)
+                        }
                     }
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(option.displayName)
-                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+                .sensoryFeedback(.selection, trigger: isSelected)
+                .accessibilityLabel(option.accessibilityDescription)
+                .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
+            }
+        }
+    }
+}
+
+private struct LegacyAppIconsRow: View {
+    @State private var showsLegacy = false
+
+    var body: some View {
+        Button {
+            showsLegacy = true
+        } label: {
+            HStack(spacing: AppSpacing.sm) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(AppTheme.accent)
+                    .frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Legacy")
+                        .foregroundStyle(AppTheme.primaryText)
+                    Text("Explore original OpenTunes app icons.")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                }
+                Spacer(minLength: 0)
+                if AppearanceStore.shared.selectedAppIcon.collection == .legacy {
+                    Text(AppearanceStore.shared.selectedAppIcon.displayName)
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows the original OpenTunes app icons")
+        .sheet(isPresented: $showsLegacy) {
+            LegacyAppIconsSheet()
+                .presentationDetents([.large])
+        }
+    }
+}
+
+private struct LegacyAppIconsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: AppSpacing.md) {
+                    Text("These icons come from OpenTunes, the app Listenify grew from. They stay fully available as alternate icons.")
+                        .font(.footnote)
+                        .foregroundStyle(AppTheme.subtle)
+                    AppIconSelectorGrid(collection: .legacy)
+                }
+                .padding(AppSpacing.md)
+            }
+            .navigationTitle("Legacy")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
             }
         }
     }

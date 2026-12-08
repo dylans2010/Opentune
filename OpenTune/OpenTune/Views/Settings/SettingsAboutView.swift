@@ -213,6 +213,8 @@ private struct SelectedAppIconView: View {
     let selectedAppIcon: AppearanceStore.AppIconOption
 
     private var iconImage: UIImage? {
+        let active = AppearanceStore.AppIconOption.option(forAlternateIconName: UIApplication.shared.alternateIconName) ?? selectedAppIcon
+        if let preview = UIImage(named: active.previewAssetName) { return preview }
         let activeName = UIApplication.shared.alternateIconName ?? selectedAppIcon.assetName
 
         if let activeName, let image = Self.loadIcon(named: activeName) {
