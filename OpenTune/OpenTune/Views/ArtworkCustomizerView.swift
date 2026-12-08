@@ -15,6 +15,7 @@ struct ArtworkCustomizerView: View {
         case angular = "Angular"
         case diagonal = "Diagonal"
         case spotlight = "Spotlight"
+        case angled = "Angle"
 
         var id: String { rawValue }
 
@@ -28,6 +29,7 @@ struct ArtworkCustomizerView: View {
             case .angular: return "circle.dotted.circle"
             case .diagonal: return "arrow.up.right"
             case .spotlight: return "light.max"
+            case .angled: return "angle"
             }
         }
     }
@@ -42,6 +44,8 @@ struct ArtworkCustomizerView: View {
         case halftone = "Halftone"
         case sunburst = "Sunburst"
         case checker = "Checker"
+        case ripple = "Ripple"
+        case triangles = "Triangles"
 
         var id: String { rawValue }
 
@@ -56,6 +60,8 @@ struct ArtworkCustomizerView: View {
             case .halftone: return "circle.dotted"
             case .sunburst: return "sun.max"
             case .checker: return "checkerboard.rectangle"
+            case .ripple: return "dot.radiowaves.forward"
+            case .triangles: return "triangle.fill"
             }
         }
     }
@@ -70,6 +76,9 @@ struct ArtworkCustomizerView: View {
         case filmStrip = "Film Strip"
         case doubleBorder = "Double Border"
         case cornerTicks = "Corner Marks"
+        case stamp = "Stamp"
+        case gradientRing = "Gradient Border"
+        case tape = "Tape"
 
         var id: String { rawValue }
 
@@ -84,6 +93,9 @@ struct ArtworkCustomizerView: View {
             case .filmStrip: return "film"
             case .doubleBorder: return "square.on.square"
             case .cornerTicks: return "viewfinder"
+            case .stamp: return "seal"
+            case .gradientRing: return "circle.lefthalf.striped.horizontal"
+            case .tape: return "bandage"
             }
         }
     }
@@ -258,6 +270,7 @@ struct ArtworkCustomizerView: View {
         var blurRadius: CGFloat
         var offset: CGSize
         var flipped = false
+        var blend: LayerBlend = .normal
 
         init(
             id: UUID = UUID(),
@@ -285,6 +298,7 @@ struct ArtworkCustomizerView: View {
                 && lhs.blurRadius == rhs.blurRadius
                 && lhs.offset == rhs.offset
                 && lhs.flipped == rhs.flipped
+                && lhs.blend == rhs.blend
         }
     }
 
@@ -439,6 +453,33 @@ struct ArtworkCustomizerView: View {
         var lightLeakIntensity: Double
         var scanlineIntensity: Double
         var backgroundBlur: Double
+        var backgroundAngle: Double
+        var invertColors: Bool
+        var mirrored: Bool
+        var glowIntensity: Double
+        var paperIntensity: Double
+    }
+
+    enum LayerBlend: String, CaseIterable, Identifiable, Sendable {
+        case normal = "Normal"
+        case multiply = "Multiply"
+        case screen = "Screen"
+        case overlay = "Overlay"
+        case softLight = "Soft Light"
+        case difference = "Difference"
+
+        var id: String { rawValue }
+
+        var mode: BlendMode {
+            switch self {
+            case .normal: return .normal
+            case .multiply: return .multiply
+            case .screen: return .screen
+            case .overlay: return .overlay
+            case .softLight: return .softLight
+            case .difference: return .difference
+            }
+        }
     }
 
     struct CanvasAdjust: Equatable {
@@ -489,6 +530,11 @@ struct ArtworkCustomizerView: View {
     @State private var duotoneHighlight = Color(red: 1, green: 0.55, blue: 0.45)
     @State private var lightLeakIntensity: Double = 0
     @State private var scanlineIntensity: Double = 0
+    @State private var backgroundAngle: Double = 45
+    @State private var invertColors = false
+    @State private var mirrored = false
+    @State private var glowIntensity: Double = 0
+    @State private var paperIntensity: Double = 0
     @State private var backgroundBlur: Double = 0
     @State private var showGuides = false
     @State private var showAdjustSheet = false
@@ -717,6 +763,7 @@ struct ArtworkCustomizerView: View {
                         .allowsHitTesting(false)
                 }
             }
+            .scaleEffect(x: mirrored ? -1 : 1, y: 1)
             .grayscale(duotoneEnabled ? 1 : 0)
             .overlay {
                 if duotoneEnabled {
@@ -751,6 +798,36 @@ struct ArtworkCustomizerView: View {
                     .allowsHitTesting(false)
             }
 
+            if glowIntensity > 0.005 {
+                RadialGradient(colors: [.white.opacity(0.75), .white.opacity(0)], center: UnitPoint(x: 0.5, y: 0.42), startRadius: 0, endRadius: 220)
+                    .blendMode(.softLight)
+                    .opacity(glowIntensity)
+                    .allowsHitTesting(false)
+            }
+
+            if paperIntensity > 0.005 {
+                Canvas { context, size in
+                    var seed: UInt64 = 0xA11CE
+                    for _ in 0..<2600 {
+                        seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                        let x = CGFloat((seed >> 33) % UInt64(max(1, size.width)))
+                        seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                        let y = CGFloat((seed >> 33) % UInt64(max(1, size.height)))
+                        let length = CGFloat((seed >> 20) % 7) + 2
+                        var fibre = Path()
+                        fibre.move(to: CGPoint(x: x, y: y))
+                        fibre.addLine(to: CGPoint(x: x + length, y: y + length * 0.3))
+                        context.stroke(fibre, with: .color(.black.opacity(0.08 * paperIntensity)), lineWidth: 0.6)
+                    }
+                }
+                .background {
+                    Rectangle()
+                        .fill(Color(red: 0.96, green: 0.93, blue: 0.86).opacity(0.18 * paperIntensity))
+                        .blendMode(BlendMode.multiply)
+                }
+                .allowsHitTesting(false)
+            }
+
             if scanlineIntensity > 0.005 {
                 Canvas { context, size in
                     var path = Path()
@@ -764,6 +841,13 @@ struct ArtworkCustomizerView: View {
 
             frameOverlay
                 .allowsHitTesting(false)
+
+            if invertColors {
+                Rectangle()
+                    .fill(Color.white)
+                    .blendMode(.difference)
+                    .allowsHitTesting(false)
+            }
 
             if interactive && showGuides {
                 guidesOverlay
@@ -807,6 +891,7 @@ struct ArtworkCustomizerView: View {
         Image(uiImage: layer.image)
             .resizable()
             .scaleEffect(x: layer.flipped ? -1 : 1, y: 1)
+            .blendMode(layer.blend.mode)
             .scaledToFit()
             .frame(width: 240 * layer.scale, height: 240 * layer.scale)
             .blur(radius: layer.blurRadius)
@@ -1001,6 +1086,15 @@ struct ArtworkCustomizerView: View {
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
+        case .angled:
+            let radians = backgroundAngle * .pi / 180
+            let dx = cos(radians) * 0.5
+            let dy = sin(radians) * 0.5
+            LinearGradient(
+                colors: palette.count == 1 ? [palette[0], palette[0].opacity(0.6)] : palette,
+                startPoint: UnitPoint(x: 0.5 - dx, y: 0.5 - dy),
+                endPoint: UnitPoint(x: 0.5 + dx, y: 0.5 + dy)
+            )
         case .spotlight:
             ZStack {
                 Rectangle().fill(palette.last ?? .black)
@@ -1107,6 +1201,39 @@ struct ArtworkCustomizerView: View {
                     path.addLine(to: CGPoint(x: center.x + cos(a1) * radius, y: center.y + sin(a1) * radius))
                     path.closeSubpath()
                     context.fill(path, with: .color(.white.opacity(patternOpacity * 0.6)))
+                }
+            }
+        case .ripple:
+            Canvas { context, size in
+                let center = CGPoint(x: size.width * 0.2, y: size.height * 0.85)
+                for r in stride(from: 20.0, through: max(size.width, size.height) * 1.3, by: 18.0) {
+                    let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
+                    context.stroke(Path(ellipseIn: rect), with: .color(.white.opacity(patternOpacity * 0.8)), lineWidth: 1.4)
+                }
+            }
+        case .triangles:
+            Canvas { context, size in
+                let side: CGFloat = 34
+                let height = side * 0.866
+                var row = 0
+                var y: CGFloat = 0
+                while y < size.height + height {
+                    var x: CGFloat = row % 2 == 0 ? 0 : -side / 2
+                    var column = 0
+                    while x < size.width + side {
+                        if (row + column) % 3 == 0 {
+                            var path = Path()
+                            path.move(to: CGPoint(x: x, y: y + height))
+                            path.addLine(to: CGPoint(x: x + side / 2, y: y))
+                            path.addLine(to: CGPoint(x: x + side, y: y + height))
+                            path.closeSubpath()
+                            context.fill(path, with: .color(.white.opacity(patternOpacity * 0.6)))
+                        }
+                        x += side
+                        column += 1
+                    }
+                    y += height
+                    row += 1
                 }
             }
         case .checker:
@@ -1262,7 +1389,45 @@ struct ArtworkCustomizerView: View {
                 }
                 context.stroke(path, with: .color(frameColor), style: StrokeStyle(lineWidth: max(1.5, frameWidth * 0.4), lineCap: .round))
             }
+        case .stamp:
+            Canvas { context, size in
+                let radius = max(4, frameWidth)
+                var holes = Path()
+                let step = radius * 2.6
+                for x in stride(from: step / 2, to: size.width, by: step) {
+                    holes.addEllipse(in: CGRect(x: x - radius, y: -radius, width: radius * 2, height: radius * 2))
+                    holes.addEllipse(in: CGRect(x: x - radius, y: size.height - radius, width: radius * 2, height: radius * 2))
+                }
+                for y in stride(from: step / 2, to: size.height, by: step) {
+                    holes.addEllipse(in: CGRect(x: -radius, y: y - radius, width: radius * 2, height: radius * 2))
+                    holes.addEllipse(in: CGRect(x: size.width - radius, y: y - radius, width: radius * 2, height: radius * 2))
+                }
+                context.fill(holes, with: .color(frameColor))
+                let inner = CGRect(x: radius * 2.2, y: radius * 2.2, width: size.width - radius * 4.4, height: size.height - radius * 4.4)
+                context.stroke(Path(inner), with: .color(frameColor.opacity(0.8)), lineWidth: 1.2)
+            }
+        case .gradientRing:
+            RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous)
+                .strokeBorder(
+                    AngularGradient(colors: [frameColor, .pink, .orange, .yellow, .mint, .cyan, frameColor], center: .center),
+                    lineWidth: max(3, frameWidth)
+                )
+        case .tape:
+            ZStack {
+                tapeStrip.rotationEffect(.degrees(-38)).position(x: 34, y: 24)
+                tapeStrip.rotationEffect(.degrees(38)).position(x: 276, y: 24)
+                tapeStrip.rotationEffect(.degrees(38)).position(x: 34, y: 286)
+                tapeStrip.rotationEffect(.degrees(-38)).position(x: 276, y: 286)
+            }
         }
+    }
+
+    private var tapeStrip: some View {
+        Rectangle()
+            .fill(frameColor.opacity(0.55))
+            .overlay(Rectangle().fill(.white.opacity(0.18)).frame(height: 2), alignment: .top)
+            .frame(width: 86, height: 24 + frameWidth)
+            .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
     }
 
     private func filmBand(holes: Int, height: CGFloat) -> some View {
@@ -1429,6 +1594,16 @@ struct ArtworkCustomizerView: View {
                         .tint(AppTheme.accent)
                 }
 
+                Menu {
+                    Picker("Blend", selection: Binding(get: { imageLayers[idx].blend }, set: { recordUndoSnapshot(); imageLayers[idx].blend = $0 })) {
+                        ForEach(LayerBlend.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                } label: {
+                    Image(systemName: "square.2.layers.3d.top.filled")
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Blend mode")
+
                 Button {
                     recordUndoSnapshot()
                     imageLayers[idx].flipped.toggle()
@@ -1488,6 +1663,25 @@ struct ArtworkCustomizerView: View {
                     prepareNewTextDraft()
                     showTextEditorSheet = true
                 }
+
+                Menu {
+                    ForEach(CoverTemplate.allCases) { template in
+                        Button(template.rawValue) { applyTemplate(template) }
+                    }
+                } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: "rectangle.3.group")
+                            .font(.title3.weight(.semibold))
+                            .frame(width: 46, height: 46)
+                            .liquidGlass(in: Circle(), interactive: true)
+                        Text("Templates")
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(AppTheme.primaryText)
+                            .lineLimit(1)
+                    }
+                    .frame(width: 64)
+                }
+                .buttonStyle(.plain)
 
                 Menu {
                     ForEach(QuickTitle.all) { preset in
@@ -1853,6 +2047,21 @@ struct ArtworkCustomizerView: View {
                                 .buttonStyle(.plain)
                             }
                         }
+
+                        if backgroundStyle == .angled {
+                            HStack {
+                                Label("Angle", systemImage: "angle")
+                                    .font(.subheadline)
+                                Slider(value: $backgroundAngle, in: 0...360, step: 5) { editing in
+                                    if editing { recordUndoSnapshot() }
+                                }
+                                .tint(AppTheme.accent)
+                                Text("\(Int(backgroundAngle))°")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(AppTheme.subtle)
+                                    .frame(width: 40, alignment: .trailing)
+                            }
+                        }
                     }
 
                     VStack(alignment: .leading, spacing: AppSpacing.xs) {
@@ -1987,6 +2196,32 @@ struct ArtworkCustomizerView: View {
                             Slider(value: $vignetteIntensity, in: 0...1)
                                 .tint(AppTheme.accent)
                         }
+
+                        HStack {
+                            Label("Glow", systemImage: "sun.max.circle")
+                                .font(.subheadline)
+                            Slider(value: $glowIntensity, in: 0...1)
+                                .tint(AppTheme.accent)
+                        }
+
+                        HStack {
+                            Label("Paper Texture", systemImage: "doc.plaintext")
+                                .font(.subheadline)
+                            Slider(value: $paperIntensity, in: 0...1)
+                                .tint(AppTheme.accent)
+                        }
+
+                        Toggle(isOn: Binding(get: { invertColors }, set: { recordUndoSnapshot(); invertColors = $0 })) {
+                            Label("Invert Colors", systemImage: "circle.righthalf.filled.inverse")
+                                .font(.subheadline)
+                        }
+                        .tint(AppTheme.accent)
+
+                        Toggle(isOn: Binding(get: { mirrored }, set: { recordUndoSnapshot(); mirrored = $0 })) {
+                            Label("Mirror Background", systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right")
+                                .font(.subheadline)
+                        }
+                        .tint(AppTheme.accent)
 
                         HStack {
                             Label("Scanlines", systemImage: "line.3.horizontal")
@@ -2276,6 +2511,10 @@ struct ArtworkCustomizerView: View {
             || lightLeakIntensity > 0
             || scanlineIntensity > 0
             || backgroundBlur > 0
+            || invertColors
+            || mirrored
+            || glowIntensity > 0
+            || paperIntensity > 0
     }
 
     private func applyLook(_ look: ArtworkLook) {
@@ -2315,7 +2554,12 @@ struct ArtworkCustomizerView: View {
             duotoneHighlight: duotoneHighlight,
             lightLeakIntensity: lightLeakIntensity,
             scanlineIntensity: scanlineIntensity,
-            backgroundBlur: backgroundBlur
+            backgroundBlur: backgroundBlur,
+            backgroundAngle: backgroundAngle,
+            invertColors: invertColors,
+            mirrored: mirrored,
+            glowIntensity: glowIntensity,
+            paperIntensity: paperIntensity
         )
     }
 
@@ -2365,6 +2609,11 @@ struct ArtworkCustomizerView: View {
         lightLeakIntensity = previous.lightLeakIntensity
         scanlineIntensity = previous.scanlineIntensity
         backgroundBlur = previous.backgroundBlur
+        backgroundAngle = previous.backgroundAngle
+        invertColors = previous.invertColors
+        mirrored = previous.mirrored
+        glowIntensity = previous.glowIntensity
+        paperIntensity = previous.paperIntensity
         selection = nil
         Haptics.selection()
     }
@@ -2390,6 +2639,11 @@ struct ArtworkCustomizerView: View {
         lightLeakIntensity = 0
         scanlineIntensity = 0
         backgroundBlur = 0
+        backgroundAngle = 45
+        invertColors = false
+        mirrored = false
+        glowIntensity = 0
+        paperIntensity = 0
         selection = nil
         Haptics.selection()
     }
@@ -2454,6 +2708,79 @@ struct ArtworkCustomizerView: View {
         )
         textLayers.append(layer)
         selection = .text(layer.id)
+        Haptics.selection()
+    }
+
+    enum CoverTemplate: String, CaseIterable, Identifiable {
+        case bigTitle = "Big Title"
+        case poster = "Concert Poster"
+        case minimalStripe = "Minimal Stripe"
+        case mixtape = "Mixtape"
+        case neonSign = "Neon Sign"
+        case editorial = "Editorial"
+
+        var id: String { rawValue }
+    }
+
+    private func applyTemplate(_ template: CoverTemplate) {
+        recordUndoSnapshot()
+        textLayers.removeAll()
+        stickerLayers.removeAll()
+        switch template {
+        case .bigTitle:
+            backgroundColors = [Color(red: 0.08, green: 0.06, blue: 0.2), Color(red: 0.45, green: 0.2, blue: 0.95)]
+            backgroundStyle = .angled
+            backgroundAngle = 120
+            backgroundPattern = .none
+            frameStyle = .none
+            textLayers = [TextLayer(text: "MY PLAYLIST", fontSize: 46, fontStyle: .boldCondensed, letterSpacing: -1, offset: CGSize(width: 0, height: 80))]
+        case .poster:
+            backgroundColors = [Color(red: 0.95, green: 0.88, blue: 0.75), Color(red: 0.85, green: 0.35, blue: 0.2)]
+            backgroundStyle = .vertical
+            backgroundPattern = .sunburst
+            patternOpacity = 0.22
+            frameStyle = .doubleBorder
+            frameColor = Color(red: 0.2, green: 0.1, blue: 0.05)
+            paperIntensity = 0.6
+            textLayers = [
+                TextLayer(text: "LIVE TONIGHT", color: Color(red: 0.2, green: 0.1, blue: 0.05), fontSize: 18, fontStyle: .monospace, letterSpacing: 4, hasDropShadow: false, offset: CGSize(width: 0, height: -110)),
+                TextLayer(text: "My Playlist", color: Color(red: 0.2, green: 0.1, blue: 0.05), fontSize: 40, fontStyle: .editorialSerif, isItalic: true, hasDropShadow: false, offset: CGSize(width: 0, height: 96)),
+            ]
+        case .minimalStripe:
+            backgroundColors = [Color(white: 0.96)]
+            backgroundStyle = .solid
+            backgroundPattern = .stripes
+            patternOpacity = 0.12
+            frameStyle = .none
+            textLayers = [TextLayer(text: "my playlist", color: Color(white: 0.12), fontSize: 22, fontStyle: .modernSans, isBold: false, letterSpacing: 6, hasDropShadow: false)]
+        case .mixtape:
+            backgroundColors = [Color(red: 0.98, green: 0.78, blue: 0.3), Color(red: 0.95, green: 0.45, blue: 0.3)]
+            backgroundStyle = .horizontal
+            backgroundPattern = .grid
+            patternOpacity = 0.16
+            frameStyle = .tape
+            frameColor = Color(red: 1, green: 0.97, blue: 0.85)
+            textLayers = [TextLayer(text: "Side A", color: Color(red: 0.15, green: 0.1, blue: 0.08), fontSize: 30, fontStyle: .rounded, hasDropShadow: false, hasPillBadge: true, pillColor: .white.opacity(0.7))]
+        case .neonSign:
+            backgroundColors = [Color(red: 0.03, green: 0.02, blue: 0.08), Color(red: 0.1, green: 0.04, blue: 0.2)]
+            backgroundStyle = .spotlight
+            backgroundPattern = .none
+            frameStyle = .neonGlow
+            frameColor = Color(red: 1, green: 0.3, blue: 0.85)
+            glowIntensity = 0.5
+            textLayers = [TextLayer(text: "late night", color: Color(red: 1, green: 0.55, blue: 0.95), fontSize: 38, fontStyle: .rounded, isItalic: true)]
+        case .editorial:
+            backgroundColors = [Color(red: 0.12, green: 0.12, blue: 0.13)]
+            backgroundStyle = .solid
+            backgroundPattern = .none
+            frameStyle = .cornerTicks
+            frameColor = .white
+            textLayers = [
+                TextLayer(text: "VOL. 01", fontSize: 14, fontStyle: .monospace, letterSpacing: 3, hasDropShadow: false, offset: CGSize(width: -90, height: -120)),
+                TextLayer(text: "My Playlist", fontSize: 36, fontStyle: .editorialSerif, hasDropShadow: false, offset: CGSize(width: 0, height: 100)),
+            ]
+        }
+        selection = nil
         Haptics.selection()
     }
 

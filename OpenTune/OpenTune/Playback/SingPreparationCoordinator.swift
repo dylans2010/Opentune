@@ -1,5 +1,6 @@
 import Foundation
 import OpenTuneCore
+import UIKit
 
 @MainActor
 final class SingPreparationCoordinator {
@@ -62,16 +63,19 @@ final class SingPreparationCoordinator {
                 ) != nil {
                     continue
                 }
+                guard await MainActor.run(body: { UIApplication.shared.applicationState == .active }) else { break }
                 if candidate.song.videoId != current?.videoId,
                    !(await BackgroundWorkCoordinator.shared.shouldAllowHeavyBackgroundAI()) {
                     break
                 }
+                let started = ContinuousClock.now
                 await VocalSeparationEngine.shared.prepareTrackInBackground(
                     sourceURL: candidate.url,
                     videoId: candidate.song.videoId,
                     priority: index == 0 ? .upcomingPlayback : .backgroundRefresh
                 )
                 if Task.isCancelled { return }
+                try? await Task.sleep(for: max(.seconds(3), (ContinuousClock.now - started) * 1.5))
             }
             await MainActor.run { self?.task = nil }
         }

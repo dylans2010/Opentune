@@ -132,6 +132,28 @@ def compose(variant, transparent=False, tinted=False):
     return canvas
 
 
+def neon_glow(canvas, variant):
+    glow = mark_mask(ALL | DOT).filter(ImageFilter.GaussianBlur(38))
+    layer = Image.new("RGBA", (SIZE, SIZE), hex_rgb(variant["glow"]) + (255,))
+    canvas.paste(layer, (0, 0), glow.point(lambda v: min(255, int(v * 1.6))))
+
+
+def sun_rings(canvas, variant):
+    draw = ImageDraw.Draw(canvas)
+    for index, radius in enumerate([600, 470, 350]):
+        alpha = 26 + index * 10
+        draw.ellipse([512 - radius, 900 - radius, 512 + radius, 900 + radius], outline=(255, 255, 255, alpha), width=10)
+
+
+def grain_dots(canvas, variant):
+    rng = np.random.default_rng(7)
+    draw = ImageDraw.Draw(canvas)
+    for _ in range(900):
+        x, y = rng.integers(0, SIZE, 2)
+        a = int(rng.integers(8, 26))
+        draw.point((int(x), int(y)), fill=(255, 255, 255, a))
+
+
 def studio_ticks(canvas, variant):
     draw = ImageDraw.Draw(canvas)
     for index in range(17):
@@ -186,6 +208,54 @@ VARIANTS = [
         "mark": "#FFFFFF", "dot": "#9CFFE0", "shadow": 60}),
     ("Studio", "AppIcon-Listenify-Studio", "Studio", {
         "bg": ["#18191C", "#232428"], "angle": 90, "mark": "#F4F4F4", "dot": "#FF3B30", "extra": studio_ticks, "shadow": 60}),
+
+    ("Dusk", "AppIcon-Listenify-Dusk", "Dusk", {
+        "bg": ["#1B1036", "#6B2C70", "#F26B5B"], "angle": 90, "mark": "#FFFFFF", "dot": "#FFD27A", "shadow": 60}),
+    ("Lagoon", "AppIcon-Listenify-Lagoon", "Lagoon", {
+        "bg": ["#00353F", "#00806E", "#3FD6B8"], "angle": 60, "mark": "#FFFFFF", "dot": "#B8FFF0", "shadow": 60}),
+    ("Rose", "AppIcon-Listenify-Rose", "Rosé", {
+        "bg": ["#FFE3E8", "#FFB8C6", "#F48BA3"], "angle": 60, "mark": "#5E1A2E", "dot": "#FFFFFF", "shadow": 25}),
+    ("Lime", "AppIcon-Listenify-Lime", "Lime", {
+        "bg": ["#C6F432", "#8EDB1F"], "angle": 60, "mark": "#0F2A06", "dot": "#FFFFFF", "shadow": 25}),
+    ("Gilded", "AppIcon-Listenify-Gilded", "Gilded", {
+        "bg": ["#0C0B09", "#1D1A14"], "angle": 60, "mark": (["#FFE7A3", "#C9962E", "#8A5F12"], 90), "dot": "#FFE7A3", "shadow": 80}),
+    ("Pulse", "AppIcon-Listenify-Pulse", "Pulse", {
+        "bg": ["#06030F", "#120726"], "angle": 90, "mark": "#FFFFFF", "dot": "#FF4FD8", "glow": "#9B5CFF", "extra": neon_glow}),
+    ("Sakura", "AppIcon-Listenify-Sakura", "Sakura", {
+        "bg": ["#FF9EC0", "#FF6F9F", "#E0457E"], "angle": 60, "mark": "#FFFFFF", "dot": "#FFE6F0", "shadow": 45}),
+    ("Ember", "AppIcon-Listenify-Ember", "Ember", {
+        "bg": ["#1A0500", "#5A1300", "#C23A00"], "angle": 80, "glows": [("#FF7A1A", (0.5, 1.0), 0.7, 0.55)],
+        "mark": "#FFFFFF", "dot": "#FFB347", "shadow": 70}),
+    ("Mint", "AppIcon-Listenify-Mint", "Mint", {
+        "bg": ["#E9FFF6", "#B9F5DD", "#7EE6C0"], "angle": 60, "mark": "#0B4733", "dot": "#20C997", "shadow": 22}),
+    ("Indigo", "AppIcon-Listenify-Indigo", "Indigo", {
+        "bg": ["#0E0B3A", "#2B2391", "#4B3FD9"], "angle": 60, "mark": "#FFFFFF", "dot": "#A9B4FF", "shadow": 70}),
+    ("Coral", "AppIcon-Listenify-Coral", "Coral", {
+        "bg": ["#FF8A66", "#FF5E62"], "angle": 60, "mark": "#FFFFFF", "dot": "#FFE1D2", "shadow": 45}),
+    ("Sapphire", "AppIcon-Listenify-Sapphire", "Sapphire", {
+        "bg": ["#020B2B", "#08307A", "#0F5BD6"], "angle": 70, "glows": [("#4FC3FF", (0.8, 0.15), 0.6, 0.35)],
+        "mark": (["#FFFFFF", "#CFE4FF"], 90), "dot": "#7FD3FF", "shadow": 80}),
+    ("Lavender", "AppIcon-Listenify-Lavender", "Lavender", {
+        "bg": ["#F3EDFF", "#DCCBFF", "#BFA6FF"], "angle": 60, "mark": "#3A2275", "dot": "#8E6BFF", "shadow": 22}),
+    ("Copper", "AppIcon-Listenify-Copper", "Copper", {
+        "bg": ["#1E1410", "#2E1F18"], "angle": 60, "mark": (["#FFC9A3", "#C8743F", "#8A4521"], 90), "dot": "#FFC9A3", "shadow": 80}),
+    ("Sky", "AppIcon-Listenify-Sky", "Sky", {
+        "bg": ["#6CC8FF", "#3FA2F7", "#2F7CF0"], "angle": 90, "mark": "#FFFFFF", "dot": "#FFF5B8", "extra": sun_rings, "shadow": 40}),
+    ("Plum", "AppIcon-Listenify-Plum", "Plum", {
+        "bg": ["#1F0718", "#4D0F3C", "#7E1D5F"], "angle": 60, "mark": "#FFFFFF", "dot": "#FF9BD5", "shadow": 70}),
+    ("Dune", "AppIcon-Listenify-Dune", "Dune", {
+        "bg": ["#F5E2C2", "#E4C08E", "#C99A5E"], "angle": 80, "mark": "#3B2410", "dot": "#FFF4DE", "extra": grain_dots, "shadow": 25}),
+    ("Ruby", "AppIcon-Listenify-Ruby", "Ruby", {
+        "bg": ["#12000A", "#3D0018"], "angle": 60, "mark": (["#FF6B8B", "#C3002F"], 90), "dot": "#FF9FB3", "edge": "#FF4D6D", "shadow": 80}),
+    ("Slate", "AppIcon-Listenify-Slate", "Slate", {
+        "bg": ["#2B3440", "#3E4A59", "#566375"], "angle": 60, "mark": "#F2F5F8", "dot": "#9FB3C8", "shadow": 60}),
+    ("Holo", "AppIcon-Listenify-Holo", "Holo", {
+        "bg": ["#0D0D14", "#191926"], "angle": 90, "mark": (["#7CF7FF", "#B48CFF", "#FF8AD8", "#FFD97A"], 135), "dot": "#FFFFFF", "shadow": 70}),
+    ("Vapor", "AppIcon-Listenify-Vapor", "Vapor", {
+        "bg": ["#2A0A4A", "#7A1FA2", "#FF6AD5"], "angle": 90, "mark": "#FFFFFF", "dot": "#7DF9FF",
+        "bars": ["#7DF9FF", "#FFFFFF", "#FFC6F2"], "shadow": 60}),
+    ("Graphite Gold", "AppIcon-Listenify-GraphiteGold", "Graphite Gold", {
+        "bg": ["#202124", "#2C2D31"], "angle": 45, "mark": "#ECECEC", "dot": "#E6B54A", "edge": "#6A6B70", "shadow": 70}),
 ]
 
 

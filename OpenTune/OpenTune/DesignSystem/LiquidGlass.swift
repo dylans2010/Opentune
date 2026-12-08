@@ -310,6 +310,28 @@ final class AppearanceStore: @unchecked Sendable {
         case listenifyPearl
         case listenifyAurora
         case listenifyStudio
+        case listenifyDusk
+        case listenifyLagoon
+        case listenifyRose
+        case listenifyLime
+        case listenifyGilded
+        case listenifyPulse
+        case listenifySakura
+        case listenifyEmber
+        case listenifyMint
+        case listenifyIndigo
+        case listenifyCoral
+        case listenifySapphire
+        case listenifyLavender
+        case listenifyCopper
+        case listenifySky
+        case listenifyPlum
+        case listenifyDune
+        case listenifyRuby
+        case listenifySlate
+        case listenifyHolo
+        case listenifyVapor
+        case listenifyGraphiteGold
         case classic
         case midnight
         case sunset
@@ -386,6 +408,28 @@ final class AppearanceStore: @unchecked Sendable {
             case .listenifyPearl: return "AppIcon-Listenify-Pearl"
             case .listenifyAurora: return "AppIcon-Listenify-Aurora"
             case .listenifyStudio: return "AppIcon-Listenify-Studio"
+            case .listenifyDusk: return "AppIcon-Listenify-Dusk"
+            case .listenifyLagoon: return "AppIcon-Listenify-Lagoon"
+            case .listenifyRose: return "AppIcon-Listenify-Rose"
+            case .listenifyLime: return "AppIcon-Listenify-Lime"
+            case .listenifyGilded: return "AppIcon-Listenify-Gilded"
+            case .listenifyPulse: return "AppIcon-Listenify-Pulse"
+            case .listenifySakura: return "AppIcon-Listenify-Sakura"
+            case .listenifyEmber: return "AppIcon-Listenify-Ember"
+            case .listenifyMint: return "AppIcon-Listenify-Mint"
+            case .listenifyIndigo: return "AppIcon-Listenify-Indigo"
+            case .listenifyCoral: return "AppIcon-Listenify-Coral"
+            case .listenifySapphire: return "AppIcon-Listenify-Sapphire"
+            case .listenifyLavender: return "AppIcon-Listenify-Lavender"
+            case .listenifyCopper: return "AppIcon-Listenify-Copper"
+            case .listenifySky: return "AppIcon-Listenify-Sky"
+            case .listenifyPlum: return "AppIcon-Listenify-Plum"
+            case .listenifyDune: return "AppIcon-Listenify-Dune"
+            case .listenifyRuby: return "AppIcon-Listenify-Ruby"
+            case .listenifySlate: return "AppIcon-Listenify-Slate"
+            case .listenifyHolo: return "AppIcon-Listenify-Holo"
+            case .listenifyVapor: return "AppIcon-Listenify-Vapor"
+            case .listenifyGraphiteGold: return "AppIcon-Listenify-GraphiteGold"
             case .classic: return "AppIcon-Classic"
             case .midnight: return "AppIcon-Midnight"
             case .sunset: return "AppIcon-Sunset"
@@ -432,6 +476,28 @@ final class AppearanceStore: @unchecked Sendable {
             case .listenifyPearl: return String(localized: "Pearl")
             case .listenifyAurora: return String(localized: "Aurora")
             case .listenifyStudio: return String(localized: "Studio")
+            case .listenifyDusk: return String(localized: "Dusk")
+            case .listenifyLagoon: return String(localized: "Lagoon")
+            case .listenifyRose: return String(localized: "Rosé")
+            case .listenifyLime: return String(localized: "Lime")
+            case .listenifyGilded: return String(localized: "Gilded")
+            case .listenifyPulse: return String(localized: "Pulse")
+            case .listenifySakura: return String(localized: "Sakura")
+            case .listenifyEmber: return String(localized: "Ember")
+            case .listenifyMint: return String(localized: "Mint")
+            case .listenifyIndigo: return String(localized: "Indigo")
+            case .listenifyCoral: return String(localized: "Coral")
+            case .listenifySapphire: return String(localized: "Sapphire")
+            case .listenifyLavender: return String(localized: "Lavender")
+            case .listenifyCopper: return String(localized: "Copper")
+            case .listenifySky: return String(localized: "Sky")
+            case .listenifyPlum: return String(localized: "Plum")
+            case .listenifyDune: return String(localized: "Dune")
+            case .listenifyRuby: return String(localized: "Ruby")
+            case .listenifySlate: return String(localized: "Slate")
+            case .listenifyHolo: return String(localized: "Holo")
+            case .listenifyVapor: return String(localized: "Vapor")
+            case .listenifyGraphiteGold: return String(localized: "Graphite Gold")
             case .classic: return String(localized: "Classic")
             case .midnight: return String(localized: "Midnight")
             case .sunset: return String(localized: "Sunset")

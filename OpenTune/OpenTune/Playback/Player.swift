@@ -383,6 +383,14 @@ final class Player: ObservableObject {
         if Self.singUserEnabled || singStemsActive {
             disableSingForCurrentSong()
         }
+        clearRepeatSection()
+        AudioExperienceService.shared.resetToDefaults()
+        AudioProfileStore.shared.removeAllAssignments()
+        audioEffects = .neutral
+        effectsBypassed = false
+        refreshEffectsPipeline()
+        syncEffects()
+        applyNormalization()
     }
 
     func refreshSingPreparation() {

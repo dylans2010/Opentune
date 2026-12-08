@@ -113,6 +113,10 @@ final class AudioProfileStore: ObservableObject {
         mutate { $0.assign(profileId: profileId, routeKey: route.key, routeName: route.name, portType: route.portType) }
     }
 
+    func removeAllAssignments() {
+        mutate { $0.assignments.removeAll() }
+    }
+
     func removeAssignment(routeKey: String) {
         mutate { $0.assignments.removeAll { $0.routeKey == routeKey } }
     }

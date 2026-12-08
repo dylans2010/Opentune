@@ -1,0 +1,12 @@
+{
+  "images": [
+    {
+      "filename": "IconPreview-AppIcon-Listenify-Pulse.png",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

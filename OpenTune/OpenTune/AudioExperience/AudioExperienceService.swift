@@ -3,6 +3,7 @@ import Combine
 import CryptoKit
 import Foundation
 import SwiftUI
+import UIKit
 import AudioExperienceKit
 import AEFoundation
 import AEIntelligence
@@ -493,9 +494,16 @@ final class AudioExperienceService: ObservableObject {
             if let url = localURL(for: song), cachedProfile(for: song, url: url) != nil { continue }
             if attempted.contains(song.videoId) { continue }
             guard let url = localURL(for: song) else { continue }
+            guard UIApplication.shared.applicationState == .active,
+                  await BackgroundWorkCoordinator.shared.shouldAllowAutomaticPrefetch() else {
+                scheduleLibraryScan(immediate: false)
+                return
+            }
+            let started = ContinuousClock.now
             _ = await ensureProfile(for: song, url: url)
             processedSongCount = profiles.count
-            await Task.yield()
+            let elapsed = ContinuousClock.now - started
+            try? await Task.sleep(for: max(.seconds(2), elapsed * 2))
         }
         processedSongCount = profiles.count
         handleCurrentSongChange()
@@ -539,6 +547,22 @@ final class AudioExperienceService: ObservableObject {
         }
         player.applySavedEffectsProfile(effects)
         appliedSongID = song.videoId
+    }
+
+    func resetToDefaults() {
+        currentProfileTask?.cancel()
+        libraryScanTask?.cancel()
+        settingsModel.restoreDefaults()
+        profiles.removeAll()
+        attempted.removeAll()
+        pending.removeAll()
+        optimizationStates.removeAll()
+        analysisSummaries.removeAll()
+        processedSongCount = 0
+        persistProfiles()
+        appliedSongID = nil
+        baselineEffects = .neutral
+        persistBaseline(.neutral)
     }
 
     private func restoreBaseline() {

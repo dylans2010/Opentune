@@ -133,7 +133,7 @@ struct PlaybackSettingsView: View {
             } header: {
                 Text("Reset")
             } footer: {
-                Text("Resets playback, audio effects, sound quality and sleep timer. AutoMix and saved EQ presets are kept.")
+                Text("Resets everything that shapes the sound: audio level, EQ and effects, normalization, Audio Experience, per-output EQ assignments, Sing, section repeat, spatial audio, speed and sound quality. AutoMix, downloads and saved EQ presets are kept.")
             }
         }
         .confirmationDialog(
@@ -144,7 +144,7 @@ struct PlaybackSettingsView: View {
             Button("Reset to Defaults", role: .destructive) { resetPlayback() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Audio level, EQ, normalization, speed, shuffle, repeat and sound quality return to defaults. AutoMix is kept.")
+            Text("Every sound setting, including Audio Experience, returns to its default. AutoMix and downloads are kept.")
         }
         .navigationTitle("Playback")
         .navigationBarTitleDisplayMode(.inline)
