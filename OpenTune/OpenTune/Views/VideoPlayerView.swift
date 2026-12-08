@@ -26,6 +26,9 @@ struct VideoPlayerView: View {
     @State private var audioOptions: [AVMediaSelectionOption] = []
     @State private var selectedSubtitle: String?
     @State private var selectedAudio: String?
+    @State private var muted = false
+    @State private var sleepTask: Task<Void, Never>?
+    @State private var sleepMinutes: Int?
 
     private struct SkipFlash: Equatable {
         let id = UUID()
@@ -47,15 +50,18 @@ struct VideoPlayerView: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            if let surface = player.videoSurface {
-                VideoSurface(player: surface, fills: fills, pipRequest: pipRequest, pipPossible: $pipPossible)
-                    .ignoresSafeArea()
-                    .scaleEffect(1 - min(0.12, dragOffset / 1800))
-                    .offset(y: dragOffset)
-                    .gesture(pinchToFill)
+            if isLandscape {
+                if let surface = player.videoSurface {
+                    VideoSurface(player: surface, fills: fills, pipRequest: pipRequest, pipPossible: $pipPossible)
+                        .ignoresSafeArea()
+                        .scaleEffect(1 - min(0.12, dragOffset / 1800))
+                        .offset(y: dragOffset)
+                        .gesture(pinchToFill)
+                }
+                gestureLayer
+            } else {
+                portraitLayout
             }
-
-            gestureLayer
 
             if let skipFlash {
                 skipIndicator(skipFlash)
@@ -70,7 +76,7 @@ struct VideoPlayerView: View {
 
             if locked {
                 lockedOverlay
-            } else if controlsVisible {
+            } else if controlsVisible && isLandscape {
                 controls
                     .transition(.opacity)
             }
@@ -90,11 +96,127 @@ struct VideoPlayerView: View {
         }
         .onDisappear {
             hideTask?.cancel()
+            sleepTask?.cancel()
             OrientationController.setAllowsLandscape(false)
         }
         .onChange(of: player.current?.videoId) { _, _ in loadMediaOptions() }
         .sheet(item: $capturedFrame) { frame in
             CapturedFrameSheet(frame: frame, title: player.current?.title ?? "Frame")
+        }
+    }
+
+    // MARK: Portrait
+
+    private var portraitLayout: some View {
+        VStack(spacing: 0) {
+            topBar
+                .padding(.horizontal, 18)
+                .padding(.top, 6)
+            Spacer(minLength: 12)
+            ZStack {
+                if let surface = player.videoSurface {
+                    VideoSurface(player: surface, fills: fills, pipRequest: pipRequest, pipPossible: $pipPossible)
+                        .gesture(pinchToFill)
+                }
+                gestureLayer
+            }
+            .aspectRatio(fills ? 1 : 16 / 9, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: fills ? 0 : 18, style: .continuous))
+            .padding(.horizontal, fills ? 0 : 12)
+            .scaleEffect(1 - min(0.12, dragOffset / 1800))
+            .offset(y: dragOffset)
+            .animation(.smooth(duration: 0.3), value: fills)
+            Spacer(minLength: 16)
+            VStack(spacing: 22) {
+                ProgressReader { progress in
+                    VideoScrubber(position: scrub ?? progress.position, duration: progress.duration, scrub: $scrub) { target in
+                        player.seek(to: target)
+                    } onChanging: {}
+                }
+                transport
+                portraitToolGrid
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 18)
+            .foregroundStyle(.white)
+        }
+        .gesture(dismissDrag)
+    }
+
+    private var portraitToolGrid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 12) {
+            toolTile(PlaybackSpeed.label(player.speed), symbol: "gauge.with.dots.needle.67percent") {
+                let options = PlaybackSpeed.options
+                let index = options.firstIndex(of: player.speed) ?? 3
+                player.speed = options[(index + 1) % options.count]
+            }
+            toolTile(player.repeatMode == .one ? "Looping" : "Loop", symbol: "repeat.1", active: player.repeatMode == .one) {
+                player.repeatMode = player.repeatMode == .one ? .off : .one
+            }
+            toolTile(muted ? "Muted" : "Sound", symbol: muted ? "speaker.slash.fill" : "speaker.wave.2.fill", active: muted) {
+                muted.toggle()
+                player.videoSurface?.isMuted = muted
+            }
+            toolTile(fills ? "Fit" : "Fill", symbol: fills ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
+                fills.toggle()
+            }
+            toolTile("Restart", symbol: "backward.end.alt.fill") {
+                player.seek(to: 0)
+            }
+            toolTile("Frame", symbol: "camera.viewfinder") {
+                captureFrame()
+            }
+            toolTile(sleepMinutes.map { "\($0) min" } ?? "Sleep", symbol: "moon.zzz.fill", active: sleepMinutes != nil) {
+                cycleSleepTimer()
+            }
+            toolTile("Rotate", symbol: "rectangle.landscape.rotate") {
+                OrientationController.rotate(to: .landscapeRight)
+            }
+        }
+    }
+
+    private func toolTile(_ title: String, symbol: String, active: Bool = false, action: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.selection()
+            action()
+        } label: {
+            VStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 48, height: 48)
+                    .foregroundStyle(active ? Color.black : Color.white)
+                    .background(active ? AnyShapeStyle(AppTheme.accent) : AnyShapeStyle(.clear), in: Circle())
+                    .liquidGlass(in: Circle(), interactive: true)
+                    .contentTransition(.symbolEffect(.replace))
+                Text(title)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.8))
+                    .lineLimit(1)
+                    .contentTransition(.numericText())
+            }
+        }
+        .buttonStyle(PlayerPressButtonStyle())
+        .accessibilityLabel(title)
+    }
+
+    private func stepFrame(_ count: Int) {
+        guard let item = player.videoSurface?.currentItem else { return }
+        if player.isPlaying { player.toggle() }
+        item.step(byCount: count)
+        poke()
+    }
+
+    private func cycleSleepTimer() {
+        let steps: [Int?] = [nil, 15, 30, 60]
+        let index = steps.firstIndex(where: { $0 == sleepMinutes }) ?? 0
+        sleepMinutes = steps[(index + 1) % steps.count]
+        sleepTask?.cancel()
+        guard let minutes = sleepMinutes else { return }
+        sleepTask = Task {
+            try? await Task.sleep(for: .seconds(Double(minutes) * 60))
+            guard !Task.isCancelled else { return }
+            if player.isPlaying { player.toggle() }
+            sleepMinutes = nil
         }
     }
 
@@ -238,7 +360,7 @@ struct VideoPlayerView: View {
 
     private var transport: some View {
         HStack(spacing: isLandscape ? 54 : 30) {
-            transportButton("backward.end.fill", size: 22, label: "Previous") { player.previous(); poke() }
+            transportButton("backward.frame.fill", size: 22, label: "Previous frame") { stepFrame(-1) }
             transportButton("gobackward.10", size: 28, label: "Back 10 seconds") { skip(-10) }
             Button {
                 Haptics.impact(.light)
@@ -254,7 +376,7 @@ struct VideoPlayerView: View {
             .buttonStyle(PlayerPressButtonStyle())
             .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
             transportButton("goforward.10", size: 28, label: "Forward 10 seconds") { skip(10) }
-            transportButton("forward.end.fill", size: 22, label: "Next") { player.next(); poke() }
+            transportButton("forward.frame.fill", size: 22, label: "Next frame") { stepFrame(1) }
         }
         .foregroundStyle(.white)
     }

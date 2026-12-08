@@ -223,7 +223,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
     private static let backlogFileName = "translation-preparation-jobs.json"
     private static let indexFileName = "translation-index.json"
 
-    public static let defaultConcurrency = 20
+    public static let defaultConcurrency = 3
 
     private static let preparationPrefetchWidth = 24
 

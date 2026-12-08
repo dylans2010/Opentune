@@ -247,13 +247,13 @@ struct PlayerView: View, Equatable {
 
     private var screenshotContext: ScreenshotShareContext? {
         guard let song = player.current else { return nil }
-        guard pane == .lyrics, let lyrics = player.lyrics else { return .song(song) }
+        guard let lyrics = player.lyrics, !lyrics.lineTexts.isEmpty else { return .song(song) }
         let lines = lyrics.lineTexts
         var focus = 0
         if case let .synced(synced, _) = lyrics {
             focus = max(0, synced.activeIndex(Int64(player.position * 1000)))
         }
-        return .lyrics(song, lines: lines, focus: focus)
+        return .lyrics(song, lines: lines, focus: focus, startsInLyrics: pane == .lyrics)
     }
 
     private var paneTransition: AnyTransition {

@@ -645,6 +645,18 @@ final class Player: ObservableObject {
     }
 
     var currentIsVideo: Bool { videoSurface != nil }
+
+    func finishVideoPlayback() {
+        if repeatMode == .one {
+            seek(to: 0)
+            player.play()
+            return
+        }
+        player.pause()
+        isPlaying = false
+        seek(to: 0)
+        syncNowPlayingState()
+    }
     private let audioEnginePlayer = AudioEnginePlayer()
     private var isUsingAudioEngine = false
     private var radioSuspended = false
@@ -2038,7 +2050,7 @@ final class Player: ObservableObject {
         loadLyrics(for: song)
         saveSession()
 
-        if let offline = library.offline(song.videoId), Self.isVideoFile(offline.url) {
+        if song.isLocalTrack, let offline = library.offline(song.videoId), Self.isVideoFile(offline.url) {
             isUsingAudioEngine = false
             currentLocalChannelCount = 2
             currentLocalIsLossless = false
@@ -3066,7 +3078,12 @@ final class Player: ObservableObject {
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.handleCurrentTrackEnded()
+                guard let self else { return }
+                if self.currentIsVideo {
+                    self.finishVideoPlayback()
+                } else {
+                    self.handleCurrentTrackEnded()
+                }
             }
         }
         if let failedObserver { NotificationCenter.default.removeObserver(failedObserver) }

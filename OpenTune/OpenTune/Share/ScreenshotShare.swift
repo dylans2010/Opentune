@@ -5,7 +5,7 @@ import UIKit
 
 enum ScreenshotShareContext: Equatable {
     case song(Song)
-    case lyrics(Song, lines: [String], focus: Int)
+    case lyrics(Song, lines: [String], focus: Int, startsInLyrics: Bool = true)
     case playlist(title: String, owner: String, coverURL: String?, customCover: URL?, songs: [Song])
     case artist(name: String, imageURL: String?, songs: [Song])
 }
@@ -296,8 +296,8 @@ struct ShareLyricsDataView: View {
 
     init(context: ScreenshotShareContext) {
         self.context = context
-        if case let .lyrics(_, lines, focus) = context {
-            _mode = State(initialValue: .lyrics)
+        if case let .lyrics(_, lines, focus, startsInLyrics) = context {
+            _mode = State(initialValue: startsInLyrics ? .lyrics : .song)
             let start = max(0, min(focus, max(0, lines.count - 1)))
             _selected = State(initialValue: Set((start..<min(lines.count, start + 3)).filter { !lines[$0].trimmingCharacters(in: .whitespaces).isEmpty }))
         } else {
@@ -308,13 +308,13 @@ struct ShareLyricsDataView: View {
 
     private var song: Song {
         switch context {
-        case let .song(song), let .lyrics(song, _, _): return song
+        case let .song(song), let .lyrics(song, _, _, _): return song
         default: return Song(videoId: "", title: "", artist: "")
         }
     }
 
     private var lines: [String] {
-        if case let .lyrics(_, lines, _) = context { return lines }
+        if case let .lyrics(_, lines, _, _) = context { return lines }
         return []
     }
 
@@ -568,7 +568,7 @@ struct SharePlaylistDataView: View {
         }
         .background(Color(white: 0.08).ignoresSafeArea())
         .task {
-            images = await ShareCardImages.load(main: coverURL, customMain: customCover, rows: songs.prefix(6).compactMap(\.thumbnailUrl))
+            images = await ShareCardImages.load(main: coverURL, customMain: customCover, rows: songs.prefix(6).compactMap(\.thumbnailUrl) + mosaicTiles)
             if let customCover, let color = await ArtworkColorExtractor.shared.playlistCoverColor(fileURL: customCover) {
                 withAnimation { base = color }
             } else if let color = await ArtworkColorExtractor.shared.colorPlaylistViewBackdrop(songs.prefix(4).compactMap(\.thumbnailUrl).isEmpty ? [coverURL].compactMap { $0 } : Array(songs.prefix(4).compactMap(\.thumbnailUrl))) {
@@ -641,8 +641,26 @@ struct SharePlaylistDataView: View {
         .background(palette.fill(base: base, custom: custom), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
+    private var mosaicTiles: [String] {
+        var seenAlbums = Set<String>()
+        var seenArtwork = Set<String>()
+        var tiles: [String] = []
+        for song in songs {
+            guard let url = song.thumbnailUrl, !url.isEmpty else { continue }
+            let artworkKey = Optional(url).artworkAt(Art.row)?.absoluteString ?? url
+            guard !seenArtwork.contains(artworkKey) else { continue }
+            if let album = (song.albumId ?? song.albumName)?.lowercased(), !album.isEmpty {
+                guard seenAlbums.insert(album).inserted else { continue }
+            }
+            seenArtwork.insert(artworkKey)
+            tiles.append(url)
+            if tiles.count == 4 { break }
+        }
+        return tiles
+    }
+
     private var mosaicCard: some View {
-        let tiles = Array(songs.prefix(4).compactMap(\.thumbnailUrl))
+        let tiles = mosaicTiles
         return VStack(alignment: .leading, spacing: 14) {
             Grid(horizontalSpacing: 4, verticalSpacing: 4) {
                 GridRow {

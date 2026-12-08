@@ -1,7 +1,7 @@
 import Foundation
 
 public struct SonicConfiguration: Sendable, Hashable {
-    public static let synthesisVersion = 1
+    public static let synthesisVersion = 2
 
     public static let supportedSampleRates: [Double] = [44_100, 48_000]
 

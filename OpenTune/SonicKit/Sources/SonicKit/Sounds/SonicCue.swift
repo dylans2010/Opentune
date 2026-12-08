@@ -13,6 +13,8 @@ public enum SonicCue: Hashable, Sendable {
     case finaleWord(Int)
     case completionRise
     case completionChord
+    case onboardingScore(Int)
+    case onboardingChime(Int)
 
     public var cacheName: String {
         switch self {
@@ -28,6 +30,8 @@ public enum SonicCue: Hashable, Sendable {
         case .finaleWord(let index): "finale-word-\(index)"
         case .completionRise: "completion-rise"
         case .completionChord: "completion-chord"
+        case .onboardingScore(let index): "onboarding-score-\(index)"
+        case .onboardingChime(let index): "onboarding-chime-\(index)"
         }
     }
 
@@ -45,6 +49,8 @@ public enum SonicCue: Hashable, Sendable {
         case .finaleWord(let index): TransitionSound.finaleWord(index, sampleRate: sampleRate)
         case .completionRise: CompletionSound.rise(sampleRate: sampleRate)
         case .completionChord: CompletionSound.chord(sampleRate: sampleRate)
+        case .onboardingScore(let index): OnboardingSound.score(index, sampleRate: sampleRate)
+        case .onboardingChime(let index): OnboardingSound.chime(index, sampleRate: sampleRate)
         }
     }
 
@@ -54,6 +60,8 @@ public enum SonicCue: Hashable, Sendable {
         + (0..<TransitionSound.variantCount).flatMap { [.pageTransition($0), .pageReveal($0)] }
         + (0..<TransitionSound.wordCount).map(SonicCue.finaleWord)
         + [.completionRise, .completionChord]
+        + (0..<OnboardingSound.scoreSegmentCount).map(SonicCue.onboardingScore)
+        + (0..<OnboardingSound.chimeCount).map(SonicCue.onboardingChime)
 
     public static let reducedOnboarding: [SonicCue] =
         [.onboardingReducedWelcome]

@@ -89,7 +89,7 @@ private let allCues: [SonicCue] = Array(Set(SonicCue.onboarding + SonicCue.reduc
     @Test func pagesClimbAndRevealWithTheirText() {
         let variants = (1...6).map { index -> Int in
             let timeline = OnboardingSound.pageTurn(index: index, textTime: 1.4)
-            #expect(timeline.entries.count == 2)
+            #expect(timeline.entries.count == 3)
             #expect(timeline.entries[0].offset == 0)
             #expect(timeline.entries[1].offset == 1.4)
             guard case .pageTransition(let variant) = timeline.entries[0].cue else { return -1 }
