@@ -59,7 +59,7 @@ struct GeneralSettingsView: View {
 
                 Toggle("Restore playback session", isOn: $restoreSession)
             } footer: {
-                Text("Language and region pick the catalogue OpenTune searches and browses.")
+                Text("Language and region pick the catalogue Listenify searches and browses.")
             }
         }
         .navigationTitle("General")

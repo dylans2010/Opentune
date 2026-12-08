@@ -219,9 +219,9 @@ struct BackupEngineTests {
 
     @Test func archiveFileNameFormat() {
         let epoch = Date(timeIntervalSince1970: 0)
-        #expect(BackupArchiveWriter.fileName(for: epoch) == "OpenTune-Backup-1970-01-01-0000.zip")
+        #expect(BackupArchiveWriter.fileName(for: epoch) == "Listenify-Backup-1970-01-01-0000.zip")
         let name = BackupArchiveWriter.fileName(for: Date(timeIntervalSince1970: 1_796_115_060))
-        #expect(name == "OpenTune-Backup-2026-12-01-0851.zip")
+        #expect(name == "Listenify-Backup-2026-12-01-0851.zip")
     }
 
     @Test func writerCreatesReadableArchive() throws {
@@ -246,7 +246,7 @@ struct BackupEngineTests {
             ),
             to: temp
         )
-        #expect(archiveURL.lastPathComponent.hasPrefix("OpenTune-Backup-"))
+        #expect(archiveURL.lastPathComponent.hasPrefix("Listenify-Backup-"))
         #expect(archiveURL.pathExtension == "zip")
 
         guard let archive = try? Archive(url: archiveURL, accessMode: .read) else {

@@ -133,7 +133,7 @@ public struct OAXImmersiveMarketingUI: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Audio Experience")
                     .font(compact ? .title3.bold() : .largeTitle.bold())
-                Text("Built into OpenTune · local-first")
+                Text("Built into Listenify · local-first")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

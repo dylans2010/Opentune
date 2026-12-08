@@ -1,7 +1,7 @@
 # Installation
 
 OpenShareSDK is a Swift package without external dependencies. It currently lives inside the
-OpenTune repository at `OpenTune/OpenShareSDK` and is consumed as a local package.
+Listenify repository at `OpenTune/OpenShareSDK` and is consumed as a local package.
 
 Related pages: [Getting started](GettingStarted.md), [Quick start](QuickStart.md),
 [Provider authorization](ProviderAuthorization.md), [Platform compatibility](PlatformCompatibility.md).
@@ -48,7 +48,7 @@ an empty stub.)
 
 ### XcodeGen
 
-This mirrors how OpenTune registers the package in its `project.yml`:
+This mirrors how Listenify registers the package in its `project.yml`:
 
 ```yaml
 packages:
@@ -83,7 +83,7 @@ does not import `OpenShareCore` itself. Both built-in providers (`SpotifyEmbedPr
 Neither built-in provider needs anything from the developer or the user: no Info.plist key, no
 entitlement, no App Service, no dashboard registration, no build setting. Pass
 `SpotifyEmbedProvider()` and `AppleMusicPageProvider()` in `OpenShareConfiguration.providers`
-(OpenTune registers both by default) and they work. The `SPOTIFY_CLIENT_ID`,
+(Listenify registers both by default) and they work. The `SPOTIFY_CLIENT_ID`,
 `SPOTIFY_REDIRECT_URI` and `SPOTIFY_ACCESS_MODE` build settings and the `OTSpotifyClientID`,
 `OTSpotifyRedirectURI` and `OTSpotifyAccessMode` Info.plist keys from the old OAuth flow are no
 longer read by anything and can be removed. See
@@ -117,7 +117,7 @@ The application that owns the type declares it as an **exported** type
 (`UTExportedTypeDeclarations`). Any other application that wants to recognise the files declares
 the same identifier as an **imported** type (`UTImportedTypeDeclarations`) with the same contents.
 
-OpenTune's declaration (XcodeGen `info.properties`):
+Listenify's declaration (XcodeGen `info.properties`):
 
 ```yaml
 UTExportedTypeDeclarations:
@@ -144,7 +144,7 @@ When the system hands the app a file URL, present the official interface with it
 OpenShareTransferView(configuration: configuration, source: .file(url))
 ```
 
-OpenTune first copies the file into `configuration.storage.temporaryDirectory`
+Listenify first copies the file into `configuration.storage.temporaryDirectory`
 (`OpenShareCenter.open(file:)`), so the transfer does not depend on a security-scoped URL staying
 valid. The SDK also calls `startAccessingSecurityScopedResource()` itself while reading the file.
 

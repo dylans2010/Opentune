@@ -84,7 +84,7 @@ struct SocialDebugView: View {
                 isPresented: $isExporting,
                 document: exportDocument,
                 contentType: .json,
-                defaultFilename: exportDocument == nil ? "OpenTune-Firebase-Debug" : nil
+                defaultFilename: exportDocument == nil ? "Listenify-Firebase-Debug" : nil
             ) { result in
                 if case .failure(let error) = result {
                     exportError = SocialErrorMessage.localized(error)

@@ -4,7 +4,7 @@
 
 1. **Deny-by-default everywhere**: Firestore, Realtime Database, and Cloud Storage rules all deny access unless an explicit rule grants it.
 2. **Server-enforced critical mutations**: Username reservation, friend acceptance, blocking, invitation token redemption, ownership transfer, room banning, moderation rate-limiting, and account deletion run in **Cloud Functions** with atomic transactions.
-3. **No audio hosting**: OpenTune is a metadata/catalog player. `storage.rules` explicitly rejects all `audio/*` MIME types across every path and restricts uploads strictly to `image/*` with per-surface size caps (5 MB avatars, 8 MB playlist/room artwork, 10 MB conversation attachments).
+3. **No audio hosting**: Listenify is a metadata/catalog player. `storage.rules` explicitly rejects all `audio/*` MIME types across every path and restricts uploads strictly to `image/*` with per-surface size caps (5 MB avatars, 8 MB playlist/room artwork, 10 MB conversation attachments).
 4. **Anonymous account isolation**: Anonymous users cannot claim usernames, create playlists or rooms, upload shared artwork/attachments, or send friend requests.
 
 ## Privacy Controls

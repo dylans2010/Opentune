@@ -236,14 +236,14 @@ public struct CacheMetrics: Equatable, Sendable {
 public enum OpenTuneCacheLocations {
     public static var disposableRoot: URL {
         let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("OpenTune", isDirectory: true)
+            .appendingPathComponent(LegacyIdentity.storageFolderName, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
 
     public static var authoritativeRoot: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("OpenTune", isDirectory: true)
+            .appendingPathComponent(LegacyIdentity.storageFolderName, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }

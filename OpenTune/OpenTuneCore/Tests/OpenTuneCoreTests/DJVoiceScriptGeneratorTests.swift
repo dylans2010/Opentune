@@ -149,7 +149,7 @@ private func djVoiceSession(_ song: Song, at date: Date) -> ListeningSession {
 }
 
 @Test func djVoiceDefaultPreviewScriptHasTheExactText() throws {
-    #expect(DJVoiceScriptGenerator.defaultPreviewScript() == "Hey, welcome back to OpenTune. I've put together some music I think you're going to enjoy. Let's get into it.")
+    #expect(DJVoiceScriptGenerator.defaultPreviewScript() == "Hey, welcome back to Listenify. I've put together some music I think you're going to enjoy. Let's get into it.")
 }
 
 @Test func djVoicePreviewScriptFallsBackToGenericCopyWithoutFakeFacts() throws {
@@ -201,7 +201,7 @@ private func djVoiceSession(_ song: Song, at date: Date) -> ListeningSession {
     #expect(!sessionScript.contains("Good morning"))
     #expect(!sessionScript.contains("Good afternoon"))
     #expect(!sessionScript.contains("Good evening"))
-    #expect(!sessionScript.contains("welcome back to OpenTune"))
+    #expect(!sessionScript.contains("welcome back to Listenify"))
     let songScript = try #require(djVoiceScript(for: djVoicePick(), context: .songIntro, profile: japanese))
     #expect(songScript.contains("Midnight Static"))
     #expect(!songScript.contains("Up next is"))

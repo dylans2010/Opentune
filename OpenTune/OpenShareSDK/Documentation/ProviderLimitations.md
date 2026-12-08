@@ -13,7 +13,7 @@ Related pages: [Provider capabilities](ProviderCapabilities.md),
 
 ## The target: no keys, no sign-in
 
-The intended flow for OpenTune is: a user pastes a playlist URL; the SDK turns the URL
+The intended flow for Listenify is: a user pastes a playlist URL; the SDK turns the URL
 into a file; the app searches its own catalog for every song in the file and creates a
 new playlist. **Neither the user nor the developer supplies an API key, an Apple Music
 JWT, an entitlement or a client id for this flow.** That is the standing requirement, and

@@ -9,11 +9,11 @@ enum ConcertCalendarError: Error, Equatable {
     var userMessage: String {
         switch self {
         case .accessDenied:
-            return String(localized: "OpenTune needs calendar access to add this concert. You can allow it in Settings.")
+            return String(localized: "Listenify needs calendar access to add this concert. You can allow it in Settings.")
         case .noCalendar:
-            return String(localized: "OpenTune couldn't find a calendar to save the concert in.")
+            return String(localized: "Listenify couldn't find a calendar to save the concert in.")
         case .saveFailed:
-            return String(localized: "OpenTune couldn't add the concert to your calendar.")
+            return String(localized: "Listenify couldn't add the concert to your calendar.")
         }
     }
 }

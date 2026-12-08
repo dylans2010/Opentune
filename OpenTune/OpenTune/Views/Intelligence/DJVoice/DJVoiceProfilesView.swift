@@ -158,7 +158,7 @@ struct DJVoiceProfilesView: View {
             }
             Button("Cancel", role: .cancel) { unknownVoiceImport = nil }
         } message: {
-            Text("The imported profile uses a voice that is not available in this version of OpenTune. Import it with a replacement voice instead, or cancel.")
+            Text("The imported profile uses a voice that is not available in this version of Listenify. Import it with a replacement voice instead, or cancel.")
         }
     }
 

@@ -323,13 +323,13 @@ struct SongEntityQuery: EntityStringQuery {
 @available(iOS 16.0, *)
 struct PlayFavoritesIntent: AppIntent {
     static let title: LocalizedStringResource = "Play Favorites"
-    static let description = IntentDescription("Plays your liked songs in OpenTune.")
+    static let description = IntentDescription("Plays your liked songs in Listenify.")
     static let openAppWhenRun: Bool = true
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         if AppPlaybackBridge.shared.playFavorites() {
-            return .result(dialog: "Playing your liked songs in OpenTune.")
+            return .result(dialog: "Playing your liked songs in Listenify.")
         }
         return .result(dialog: "Your liked songs library is empty.")
     }
@@ -338,13 +338,13 @@ struct PlayFavoritesIntent: AppIntent {
 @available(iOS 16.0, *)
 struct StartShuffleIntent: AppIntent {
     static let title: LocalizedStringResource = "Shuffle Library"
-    static let description = IntentDescription("Shuffles your queue or library in OpenTune.")
+    static let description = IntentDescription("Shuffles your queue or library in Listenify.")
     static let openAppWhenRun: Bool = true
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         if AppPlaybackBridge.shared.startShuffle() {
-            return .result(dialog: "Shuffling music in OpenTune.")
+            return .result(dialog: "Shuffling music in Listenify.")
         }
         return .result(dialog: "No songs available to shuffle.")
     }
@@ -353,7 +353,7 @@ struct StartShuffleIntent: AppIntent {
 @available(iOS 16.0, *)
 struct PlayPlaylistIntent: AppIntent {
     static let title: LocalizedStringResource = "Play Playlist"
-    static let description = IntentDescription("Plays one of your OpenTune playlists.")
+    static let description = IntentDescription("Plays one of your Listenify playlists.")
     static let openAppWhenRun: Bool = true
 
     @Parameter(title: "Playlist")
@@ -380,7 +380,7 @@ struct PlayPlaylistIntent: AppIntent {
 @available(iOS 16.0, *)
 struct PlaySongIntent: AppIntent {
     static let title: LocalizedStringResource = "Play Song"
-    static let description = IntentDescription("Plays a song from your OpenTune library, followed by its radio.")
+    static let description = IntentDescription("Plays a song from your Listenify library, followed by its radio.")
     static let openAppWhenRun: Bool = true
 
     @Parameter(title: "Song")
@@ -395,7 +395,7 @@ struct PlaySongIntent: AppIntent {
         if AppPlaybackBridge.shared.playSong(videoId: song.id, fallbackTitle: song.title, fallbackArtist: song.artist) {
             return .result(dialog: "Playing \(song.title) by \(song.artist).")
         }
-        return .result(dialog: "OpenTune couldn't play that song.")
+        return .result(dialog: "Listenify couldn't play that song.")
     }
 }
 
@@ -421,7 +421,7 @@ struct StartRadioIntent: AppIntent {
             if bridge.playSong(videoId: song.id, fallbackTitle: song.title, fallbackArtist: song.artist) {
                 return .result(dialog: "Starting radio from \(song.title).")
             }
-            return .result(dialog: "OpenTune couldn't start that radio.")
+            return .result(dialog: "Listenify couldn't start that radio.")
         }
         guard let current = bridge.player?.current else {
             return .result(dialog: "Nothing is playing. Pick a song to start a radio.")
@@ -429,21 +429,21 @@ struct StartRadioIntent: AppIntent {
         if await bridge.startRadioFromCurrent() {
             return .result(dialog: "Radio from \(current.title) is up next.")
         }
-        return .result(dialog: "OpenTune couldn't load a radio for \(current.title).")
+        return .result(dialog: "Listenify couldn't load a radio for \(current.title).")
     }
 }
 
 @available(iOS 16.0, *)
 struct SearchLibraryIntent: AppIntent {
-    static let title: LocalizedStringResource = "Search in OpenTune"
-    static let description = IntentDescription("Opens OpenTune's search with your query.")
+    static let title: LocalizedStringResource = "Search in Listenify"
+    static let description = IntentDescription("Opens Listenify's search with your query.")
     static let openAppWhenRun: Bool = true
 
     @Parameter(title: "Query", requestValueDialog: "What do you want to search for?")
     var query: String
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Search OpenTune for \(\.$query)")
+        Summary("Search Listenify for \(\.$query)")
     }
 
     @MainActor
@@ -456,7 +456,7 @@ struct SearchLibraryIntent: AppIntent {
 @available(iOS 16.0, *)
 struct SetSleepTimerIntent: AppIntent {
     static let title: LocalizedStringResource = "Set Sleep Timer"
-    static let description = IntentDescription("Sets a sleep timer to pause OpenTune after a number of minutes.")
+    static let description = IntentDescription("Sets a sleep timer to pause Listenify after a number of minutes.")
 
     @Parameter(title: "Minutes")
     var minutes: Int
@@ -465,7 +465,7 @@ struct SetSleepTimerIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let clamped = max(0, minutes)
         guard AppPlaybackBridge.shared.setSleepTimer(minutes: clamped) else {
-            return .result(dialog: "OpenTune isn't ready yet.")
+            return .result(dialog: "Listenify isn't ready yet.")
         }
         if clamped == 0 {
             return .result(dialog: "Sleep timer turned off.")
@@ -477,7 +477,7 @@ struct SetSleepTimerIntent: AppIntent {
 @available(iOS 16.0, *)
 struct OpenNowPlayingIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Now Playing"
-    static let description = IntentDescription("Opens the Now Playing screen in OpenTune.")
+    static let description = IntentDescription("Opens the Now Playing screen in Listenify.")
     static let openAppWhenRun: Bool = true
 
     @MainActor
@@ -490,7 +490,7 @@ struct OpenNowPlayingIntent: AppIntent {
 @available(iOS 16.0, *)
 struct OpenLyricsIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Lyrics"
-    static let description = IntentDescription("Opens lyrics for the current track in OpenTune.")
+    static let description = IntentDescription("Opens lyrics for the current track in Listenify.")
     static let openAppWhenRun: Bool = true
 
     @MainActor

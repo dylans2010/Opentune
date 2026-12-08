@@ -14,7 +14,7 @@ This directory is intentionally empty of binary assets.
 ## Adding a SOFA file (user-supplied HRTF)
 
 `SOFADatasetLoader.load(url:)` accepts any path the host can read. A reasonable convention for
-OpenTune is:
+Listenify is:
 
 ```
 Application Support/OpenTune/AudioExperience/HRTF/<dataset-name>.sofa

@@ -675,7 +675,7 @@ struct SocialTrackSearchPickerSheet: View {
                     ContentUnavailableView {
                         Label("Search Songs", systemImage: "magnifyingglass")
                     } description: {
-                        Text("Find tracks from the OpenTune catalog to add.")
+                        Text("Find tracks from the Listenify catalog to add.")
                     }
                     .listRowBackground(Color.clear)
                 } else {

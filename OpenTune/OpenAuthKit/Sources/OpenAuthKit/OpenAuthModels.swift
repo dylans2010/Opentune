@@ -40,7 +40,7 @@ public struct OpenAuthUser: Codable, Sendable, Equatable, Hashable, Identifiable
             }
             return email
         }
-        return "OpenTunes Listener"
+        return "Listenify Listener"
     }
 
     private static func trimmedNonEmpty(_ value: String?) -> String? {
@@ -75,10 +75,10 @@ public enum OpenAuthError: LocalizedError, Sendable, Equatable {
             return message.isEmpty ? "Authentication failed. Please try again." : message
         case .tokenExchangeFailed(let message):
             return message.isEmpty
-                ? "Could not finish linking your OpenTunes session. Please try again."
+                ? "Could not finish linking your Listenify session. Please try again."
                 : message
         case .notSignedIn:
-            return "You are not signed in to an OpenTunes account."
+            return "You are not signed in to an Listenify account."
         }
     }
 }

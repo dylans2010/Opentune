@@ -589,7 +589,7 @@ public enum BackupSettingsCollector {
                     defaults.set(activeId.uuidString, forKey: DJVoiceProfileManager.activeProfileDefaultsKey)
                 }
                 applied += 1
-                restartNotes.append("DJ voice profiles apply after restarting OpenTune.")
+                restartNotes.append("DJ voice profiles apply after restarting Listenify.")
             }
         }
 
@@ -609,7 +609,7 @@ public enum BackupSettingsCollector {
         if let backgroundSync = snapshot.openShareBackgroundSyncEnabled {
             if await writeOpenShareBackgroundSync(backgroundSync, storage: openShareStorage) {
                 applied += 1
-                restartNotes.append("Open Share background sync applies after restarting OpenTune.")
+                restartNotes.append("Open Share background sync applies after restarting Listenify.")
             } else {
                 skipped.append(BackupSettingsSkippedKey(key: "openShare.backgroundSyncEnabled", reason: "Open Share sync file was not found or could not be updated."))
             }
@@ -618,12 +618,12 @@ public enum BackupSettingsCollector {
             let library = AudioProfileLibrary(profiles: profiles, assignments: [])
             AudioDocumentFile.write(library, to: AudioDocumentFile.url(folder: "AudioProfiles", file: "profiles.json"))
             applied += 1
-            restartNotes.append("Audio profiles apply after restarting OpenTune.")
+            restartNotes.append("Audio profiles apply after restarting Listenify.")
         }
         if let transitions = snapshot.transitions {
             AudioDocumentFile.write(transitions, to: AudioDocumentFile.url(folder: "Transitions", file: "transitions.json"))
             applied += 1
-            restartNotes.append("Transition presets and overrides apply after restarting OpenTune.")
+            restartNotes.append("Transition presets and overrides apply after restarting Listenify.")
         }
         if let sections = snapshot.sectionRepeat {
             for (videoId, saved) in sections {

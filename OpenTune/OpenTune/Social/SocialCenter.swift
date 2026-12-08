@@ -153,7 +153,7 @@ final class SocialCenter: ObservableObject {
     @discardableResult
     func startSharePlayFromPlayer() async -> String? {
         let activity = OpenTuneListeningActivity(
-            title: player?.current?.title ?? "OpenTune Listening Session",
+            title: player?.current?.title ?? "Listenify Listening Session",
             subtitle: player?.current?.artist,
             initialTrack: player?.current?.toSocialTrackRef()
         )

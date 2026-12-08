@@ -10,7 +10,7 @@ SDK owns, `OpenShareTransferView`.
 The host application supplies three things through one adapter protocol, `OpenShareDestination`:
 catalog search, playlist creation, and persistence. Everything else is the SDK's.
 
-The first consumer is the OpenTune iOS app in this repository
+The first consumer is the Listenify iOS app in this repository
 (`OpenTune/OpenTune/OpenShare/`).
 
 ## Features
@@ -122,7 +122,7 @@ A complete example, including a full destination adapter, is in
 | [Installation](Documentation/Installation.md) | Adding the package, permissions, type declarations |
 | [Quick start](Documentation/QuickStart.md) | A complete minimal integration |
 | [Configuration](Documentation/Configuration.md) | `OpenShareConfiguration`, options, storage |
-| [Destination adapters](Documentation/DestinationAdapters.md) | Implementing `OpenShareDestination`, with OpenTune's adapter |
+| [Destination adapters](Documentation/DestinationAdapters.md) | Implementing `OpenShareDestination`, with Listenify's adapter |
 | [Catalog search](Documentation/CatalogSearch.md) | Search requirements and the matching rules |
 | [Playlist creation](Documentation/PlaylistCreation.md) | When and how the playlist is created and filled |
 | [Official UI](Documentation/OfficialUI.md) | The screens, states, design system and accessibility |

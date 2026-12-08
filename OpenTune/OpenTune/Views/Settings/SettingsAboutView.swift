@@ -69,8 +69,12 @@ struct AboutSettingsView: View {
                 SelectedAppIconView(selectedAppIcon: appearance.selectedAppIcon)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("OpenTune")
+                    Text(Branding.appName)
                         .font(.title2.weight(.bold))
+
+                    Text(Branding.tagline)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(AppTheme.subtle)
 
                     Text("Version \(versionInfo.shortVersion) (Build \(versionInfo.buildNumber))")
                         .font(.subheadline)
@@ -285,8 +289,8 @@ private struct SelectedAppIconView: View {
 struct OpenSourceLicensesView: View {
     var body: some View {
         List {
-            Section("OpenTune") {
-                Text("OpenTune for iOS — built with Swift, SwiftUI, AVFoundation, and OpenTuneCore.")
+            Section("Listenify") {
+                Text("Listenify for iOS — built with Swift, SwiftUI and AVFoundation on the Listenify core framework.")
             }
             Section("LRCLIB") {
                 Text("Synchronized and plain lyrics provided by LRCLIB (lrclib.net), a community lyrics database. Lyrics remain the property of their respective rights holders and are shown for personal use only.")
@@ -295,7 +299,7 @@ struct OpenSourceLicensesView: View {
                 Text("SwiftUI, AVFoundation, MediaPlayer, WidgetKit, ActivityKit, App Intents, Core Spotlight, Swift Charts and the Translation framework.")
             }
             Section("Third-party code") {
-                Text("OpenTune ships no third-party Swift packages. OpenTuneCore is written from scratch for this project. Vocal-separation models are downloaded separately and listed below.")
+                Text("Listenify ships no third-party Swift packages. The Listenify core framework is written from scratch for this project. Vocal-separation models are downloaded separately and listed below.")
             }
             Section("Vocal separation models") {
                 Text(SingModelCatalog.attributionText)
@@ -312,13 +316,13 @@ struct ProviderPrivacyView: View {
     var body: some View {
         List {
             Section("YouTube Music") {
-                Text("Search, browsing, radio and streaming requests go directly from this device to YouTube Music's servers through unofficial web endpoints. They include your search terms, the tracks you open, your language and region, and a visitor identifier YouTube issues. OpenTune does not sign you in and sends no account data. These endpoints can change or stop working without notice; YouTube's own terms and privacy policy apply to these requests.")
+                Text("Search, browsing, radio and streaming requests go directly from this device to YouTube Music's servers through unofficial web endpoints. They include your search terms, the tracks you open, your language and region, and a visitor identifier YouTube issues. Listenify does not sign you in and sends no account data. These endpoints can change or stop working without notice; YouTube's own terms and privacy policy apply to these requests.")
             }
             Section("LRCLIB") {
-                Text("To find lyrics, the title, artist and duration of the playing track are sent to lrclib.net. Reporting incorrect lyrics lets you pick another LRCLIB version, fix the timing, or open lrclib.net to correct them there; OpenTune itself sends no report.")
+                Text("To find lyrics, the title, artist and duration of the playing track are sent to lrclib.net. Reporting incorrect lyrics lets you pick another LRCLIB version, fix the timing, or open lrclib.net to correct them there; Listenify itself sends no report.")
             }
             Section("On this device") {
-                Text("Your library, playlists, listening history, statistics, equalizer presets and settings are stored only in OpenTune's app container on this device. Recommendations, generated playlists and listening statistics are computed on-device. OpenTune has no analytics, tracking or advertising SDKs. Translation and on-device intelligence features use Apple frameworks that run locally where the system supports it.")
+                Text("Your library, playlists, listening history, statistics, equalizer presets and settings are stored only in Listenify's app container on this device. Recommendations, generated playlists and listening statistics are computed on-device. Listenify has no analytics, tracking or advertising SDKs. Translation and on-device intelligence features use Apple frameworks that run locally where the system supports it.")
             }
         }
         .font(.footnote)

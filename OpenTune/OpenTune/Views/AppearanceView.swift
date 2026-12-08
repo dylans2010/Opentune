@@ -87,7 +87,7 @@ struct AppearanceView: View {
                                 .font(.title2)
                                 .foregroundStyle(AppTheme.accent)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("OpenTunes Account")
+                                Text("Listenify Account")
                                     .font(.headline)
                                     .foregroundStyle(AppTheme.primaryText)
                                 Text("Optional — sign in or create an account to use Social features")
@@ -155,7 +155,7 @@ struct AppearanceView: View {
                     FeatureTitleLabel("Open Share", systemImage: "arrow.left.arrow.right", flag: FeatureFlags.openShare)
                 }
                 NavigationLink(value: SettingsDestination.deviceSync) {
-                    FeatureTitleLabel("Device Sync", systemImage: "laptopcomputer.and.iphone", flag: FeatureFlags.deviceSync)
+                    FeatureTitleLabel("Listenify Connect", systemImage: "laptopcomputer.and.iphone", flag: FeatureFlags.deviceSync)
                 }
                 if FeatureFlags.isEnabled(FeatureFlags.authService) {
                     NavigationLink(value: SettingsDestination.cloudSync) {
@@ -690,7 +690,7 @@ private struct AppearancePreviewCard: View {
                     .fontWeight(textWeight(weightOption.rawValue))
                     .foregroundStyle(themeMode == .amoled ? .white : AppTheme.primaryText)
 
-                Text("OpenTune Studio")
+                Text("Listenify Studio")
                     .font(.subheadline)
                     .fontDesign(appFontDesign(fontDesign.rawValue))
                     .foregroundStyle(AppTheme.subtle)

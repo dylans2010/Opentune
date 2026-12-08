@@ -41,7 +41,7 @@ public enum BackupArchiveReader {
             case .unreadableArchive:
                 return "That file isn't a readable ZIP archive."
             case .missingManifest:
-                return "The archive has no manifest.json, so it can't be verified as an OpenTune backup."
+                return "The archive has no manifest.json, so it can't be verified as an Listenify backup."
             case .missingLibrary:
                 return "The archive has no library.json."
             case .tooManyEntries(let count):

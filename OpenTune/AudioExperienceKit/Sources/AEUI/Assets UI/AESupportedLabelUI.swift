@@ -3,7 +3,7 @@ import SwiftUI
 import AEFoundation
 
 public struct AESupportedLabelUI: View {
-    public static let badgeText = "OpenTunes Optimized"
+    public static let badgeText = "Listenify Optimized"
 
     public enum Style: Sendable {
         case inline

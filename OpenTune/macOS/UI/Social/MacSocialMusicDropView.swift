@@ -17,7 +17,7 @@ struct MacSocialMusicDropView: View {
             VStack(alignment: .leading, spacing: MacSpacing.lg) {
                 MacSocialHeader(
                     title: "Music Drop",
-                    subtitle: "Share songs, playlists, and session invites with nearby OpenTune listeners over local network."
+                    subtitle: "Share songs, playlists, and session invites with nearby Listenify listeners over local network."
                 ) {
                     Button(musicDrop.isBrowsing ? "Stop Browsing" : "Start Browsing") {
                         if musicDrop.isBrowsing {
@@ -57,7 +57,7 @@ struct MacSocialMusicDropView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Discoverability")
                     .font(MacType.cardTitle)
-                Text("Choose who can discover this Mac for Music Drop transfers. Drops are delivered through your OpenTune account, so they arrive even when the other listener is not nearby.")
+                Text("Choose who can discover this Mac for Music Drop transfers. Drops are delivered through your Listenify account, so they arrive even when the other listener is not nearby.")
                     .font(.caption)
                     .foregroundStyle(MacTheme.subtle)
             }
@@ -145,8 +145,8 @@ struct MacSocialMusicDropView: View {
                     systemImage: "dot.radiowaves.left.and.right",
                     description: Text(
                         musicDrop.isBrowsing
-                            ? "Nearby OpenTune devices with Music Drop enabled will appear here."
-                            : "Click Start Browsing to discover nearby OpenTune listeners."
+                            ? "Nearby Listenify devices with Music Drop enabled will appear here."
+                            : "Click Start Browsing to discover nearby Listenify listeners."
                     )
                 )
                 .frame(maxWidth: .infinity, minHeight: 160)

@@ -51,7 +51,7 @@ enum StatisticsReportRenderer {
     }
 
     private static func footer(_ report: ListeningReport) -> String {
-        "OpenTune · \(report.generatedAt.formatted(date: .abbreviated, time: .shortened))"
+        "Listenify · \(report.generatedAt.formatted(date: .abbreviated, time: .shortened))"
     }
 
     static func pdf(_ layout: ReportLayout, footer: String) -> Data {
@@ -59,7 +59,7 @@ enum StatisticsReportRenderer {
         let margin: CGFloat = 48
         let width = page.width - margin * 2
         let format = UIGraphicsPDFRendererFormat()
-        format.documentInfo = [kCGPDFContextTitle as String: "Listening Report", kCGPDFContextCreator as String: "OpenTune"]
+        format.documentInfo = [kCGPDFContextTitle as String: "Listening Report", kCGPDFContextCreator as String: "Listenify"]
         let renderer = UIGraphicsPDFRenderer(bounds: page, format: format)
         let primary = UIColor.black
         let secondary = UIColor.darkGray

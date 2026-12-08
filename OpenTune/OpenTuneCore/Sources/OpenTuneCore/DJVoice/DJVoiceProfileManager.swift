@@ -46,13 +46,13 @@ public enum DJVoiceProfileImportError: Error, LocalizedError, Sendable {
         case .invalidData:
             return "This DJ voice profile could not be read."
         case .unsupportedSchemaVersion(let version):
-            return "This DJ voice profile was made with a newer version of OpenTune (\(version)) and cannot be imported."
+            return "This DJ voice profile was made with a newer version of Listenify (\(version)) and cannot be imported."
         case .wrongKind(let kind):
             return "This file is not a DJ voice profile\(kind.map { " (\($0))" } ?? "")."
         case .missingField(let field):
             return "This DJ voice profile is missing its \(field)."
         case .unknownVoice(let id, _):
-            return "This DJ voice profile uses the voice “\(id)”, which is not available in this version of OpenTune."
+            return "This DJ voice profile uses the voice “\(id)”, which is not available in this version of Listenify."
         }
     }
 }
@@ -284,7 +284,7 @@ public final class DJVoiceProfileManager: ObservableObject {
         guard let profile = profiles.first(where: { $0.id == id }) else {
             throw DJVoiceProfileImportError.missingField("profile")
         }
-        let envelope = ExportEnvelope(schemaVersion: 1, kind: "opentune.djvoice.profile", profile: profile)
+        let envelope = ExportEnvelope(schemaVersion: 1, kind: "listenify.djvoice.profile", profile: profile)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         return try encoder.encode(envelope)
@@ -300,7 +300,7 @@ public final class DJVoiceProfileManager: ObservableObject {
         guard version == 1 else {
             throw DJVoiceProfileImportError.unsupportedSchemaVersion(version)
         }
-        guard json["kind"] as? String == "opentune.djvoice.profile" else {
+        guard let kind = json["kind"] as? String, kind == "listenify.djvoice.profile" || kind == LegacyIdentity.djVoiceProfileKind else {
             throw DJVoiceProfileImportError.wrongKind(json["kind"] as? String)
         }
         guard let profileJSON = json["profile"] as? [String: Any] else {

@@ -20,7 +20,7 @@ public struct CloudAccountSettingsView: View {
             case .connecting:
                 VStack(spacing: 12) {
                     ProgressView()
-                    Text("Connecting your OpenTunes account…")
+                    Text("Connecting your Listenify account…")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -29,7 +29,7 @@ public struct CloudAccountSettingsView: View {
                 ContentUnavailableView {
                     Label("Account Sync", systemImage: "icloud")
                 } description: {
-                    Text("Sign in with your OpenTunes account to sync playlists, settings and music intelligence across your devices.")
+                    Text("Sign in with your Listenify account to sync playlists, settings and music intelligence across your devices.")
                 }
             case .failed(let message):
                 List {
@@ -66,7 +66,7 @@ public struct ManageDevicesDestinationView: View {
                 ContentUnavailableView {
                     Label("Devices", systemImage: "laptopcomputer.and.iphone")
                 } description: {
-                    Text("Sign in with your OpenTunes account to see and manage your signed-in devices.")
+                    Text("Sign in with your Listenify account to see and manage your signed-in devices.")
                 }
             }
         }

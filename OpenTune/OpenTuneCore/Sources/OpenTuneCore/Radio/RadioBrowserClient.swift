@@ -4,7 +4,7 @@ import FoundationNetworking
 #endif
 
 public actor RadioBrowserClient {
-    public static let defaultUserAgent = "OpenTune/0.2 (https://github.com/opentune)"
+    public static let defaultUserAgent = "Listenify/0.2 (https://github.com/opentune)"
 
     public static let defaultHosts: [URL] = [
         "https://de1.api.radio-browser.info",

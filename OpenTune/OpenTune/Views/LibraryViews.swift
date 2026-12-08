@@ -312,7 +312,7 @@ struct LibraryView: View {
             isPresented: $showBackupExporter,
             document: backupDocument,
             contentType: .json,
-            defaultFilename: "OpenTune-Library-Backup"
+            defaultFilename: "Listenify-Library-Backup"
         ) { result in
             if case .success = result {
                 Haptics.notification(.success)

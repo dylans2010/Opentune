@@ -48,11 +48,11 @@ struct SocialAccountView: View {
                 signedOutSections
             }
         }
-        .navigationTitle(authManager.isAuthenticated || socialCenter.isSignedIn ? "Account & Profile" : "OpenTunes Account")
+        .navigationTitle(authManager.isAuthenticated || socialCenter.isSignedIn ? "Account & Profile" : "Listenify Account")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { populateProfileFields() }
         .onChange(of: ecosystem.profileService.currentProfile) { _, _ in populateProfileFields() }
-        .confirmationDialog("Sign out of OpenTunes?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+        .confirmationDialog("Sign out of Listenify?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Sign Out", role: .destructive) {
                 Task { await authManager.signOut() }
             }
@@ -103,9 +103,9 @@ struct SocialAccountView: View {
             }
             .disabled(isSigningIn)
         } header: {
-            Text("OpenTunes Account")
+            Text("Listenify Account")
         } footer: {
-            Text("Sign in or create an OpenTunes account to use Social features. You can keep listening to your local library without an account.")
+            Text("Sign in or create an Listenify account to use Social features. You can keep listening to your local library without an account.")
         }
     }
 

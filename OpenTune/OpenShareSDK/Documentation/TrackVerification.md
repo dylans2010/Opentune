@@ -87,7 +87,7 @@ reaches high confidence instead. A candidate whose ISRC differs from the source'
 reaches exact.
 
 ISRCs are used for scoring and for de-duplicating searches, not for searching: the engine
-issues text queries only, and the OpenTune adapter searches by text only. An adapter whose
+issues text queries only, and the Listenify adapter searches by text only. An adapter whose
 catalog can search by ISRC can read `query.track.isrc`, but no built-in path does.
 
 ## Duration

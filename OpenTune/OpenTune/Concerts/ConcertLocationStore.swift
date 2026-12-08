@@ -74,7 +74,7 @@ final class ConcertLocationStore: NSObject, CLLocationManagerDelegate {
             let request = MKLocalSearch.Request(naturalLanguageQuery: query)
             let response = try await MKLocalSearch(request: request).start()
             guard let item = response.mapItems.first else {
-                lastError = String(localized: "OpenTune couldn't find that place.")
+                lastError = String(localized: "Listenify couldn't find that place.")
                 return false
             }
             let location = item.location
@@ -88,7 +88,7 @@ final class ConcertLocationStore: NSObject, CLLocationManagerDelegate {
             defaults.set(value.longitude, forKey: Self.manualLongitudeKey)
             return true
         } catch {
-            lastError = String(localized: "OpenTune couldn't find that place.")
+            lastError = String(localized: "Listenify couldn't find that place.")
             return false
         }
     }
@@ -146,7 +146,7 @@ final class ConcertLocationStore: NSObject, CLLocationManagerDelegate {
         Task { @MainActor in
             self.isResolving = false
             if self.coordinate == nil {
-                self.lastError = String(localized: "OpenTune couldn't get your location. You can enter a city instead.")
+                self.lastError = String(localized: "Listenify couldn't get your location. You can enter a city instead.")
             }
         }
     }

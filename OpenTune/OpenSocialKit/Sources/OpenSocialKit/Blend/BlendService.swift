@@ -893,7 +893,7 @@ public final class BlendService: ObservableObject {
         let title = customTitle?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
             ? customTitle!
             : session.title
-        let description = session.compatibility?.summaryText ?? "Exported from OpenTune Blend"
+        let description = session.compatibility?.summaryText ?? "Exported from Listenify Blend"
         let trackRefs = session.tracks.map(\.track)
         return try await libraryBridge.createLocalPlaylist(
             title: title,

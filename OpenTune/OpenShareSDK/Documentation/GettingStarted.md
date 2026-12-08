@@ -51,7 +51,7 @@ implement and register its own provider. See [Provider authorization](ProviderAu
 
 A provider is available in an application only when the application passes it in
 `OpenShareConfiguration.providers`. The SDK needs no credentials and registers nothing by default;
-OpenTune registers both built-in providers.
+Listenify registers both built-in providers.
 
 ## Supported playlist formats
 

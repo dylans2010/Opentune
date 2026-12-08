@@ -1,6 +1,6 @@
-# OpenTunes Account, Devices, Synchronization and Continuity
+# Listenify Account, Devices, Synchronization and Continuity
 
-This document describes the account-centric cloud layer added to OpenTunes:
+This document describes the account-centric cloud layer added to Listenify:
 `OpenTunesCloudKit`, the trusted Vercel account API, and the Firestore/Realtime
 Database security model. It also lists what is verified today and what still
 requires app wiring or a deployed environment.

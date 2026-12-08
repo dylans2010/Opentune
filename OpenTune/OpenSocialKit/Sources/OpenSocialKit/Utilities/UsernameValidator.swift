@@ -6,7 +6,7 @@ public enum UsernameValidator {
     public static let maxLength = 24
 
     public static let reservedUsernames: Set<String> = [
-        "admin", "administrator", "support", "help", "opentune", "opensocial",
+        "admin", "administrator", "support", "help", "opentune", "listenify", "opensocial",
         "system", "root", "moderator", "mod", "staff", "official", "security",
         "api", "auth", "login", "signup", "settings", "profile", "discover",
         "search", "library", "home", "dj", "blend", "room", "rooms", "session",

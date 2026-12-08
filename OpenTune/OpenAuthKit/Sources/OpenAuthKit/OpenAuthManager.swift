@@ -220,7 +220,7 @@ public final class OpenAuthManager: ObservableObject {
             _ = credentialsManager.store(credentials: credentials)
 
             guard let user = await resolveUser(from: credentials) else {
-                throw OpenAuthError.authenticationFailed("Unable to read your OpenTunes profile from Auth0.")
+                throw OpenAuthError.authenticationFailed("Unable to read your Listenify profile from Auth0.")
             }
 
             if let exchange = onFirebaseTokenExchange {

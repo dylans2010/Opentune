@@ -255,7 +255,7 @@ actor GitHubReleaseService {
         var request = URLRequest(url: url)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
-        request.setValue("OpenTune-iOS", forHTTPHeaderField: "User-Agent")
+        request.setValue("Listenify-iOS", forHTTPHeaderField: "User-Agent")
         request.timeoutInterval = 15
 
         let (data, response) = try await session.data(for: request)

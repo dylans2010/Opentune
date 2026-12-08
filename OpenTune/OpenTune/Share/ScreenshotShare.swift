@@ -231,7 +231,7 @@ struct ShareCardActions: View {
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
             Task { @MainActor in
                 guard status == .authorized || status == .limited else {
-                    error = String(localized: "Allow OpenTune to add photos in Settings to save cards.")
+                    error = String(localized: "Allow Listenify to add photos in Settings to save cards.")
                     return
                 }
                 UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
@@ -254,7 +254,7 @@ private struct ShareBrand: View {
         HStack(spacing: 5) {
             Image(systemName: "music.note")
                 .font(.system(size: 11, weight: .bold))
-            Text("OpenTune")
+            Text("Listenify")
                 .font(.system(size: 13, weight: .bold))
         }
         .foregroundStyle(.white)

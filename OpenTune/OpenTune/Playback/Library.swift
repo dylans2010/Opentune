@@ -1069,7 +1069,7 @@ final class Library: ObservableObject {
         refresh()
     }
 
-    nonisolated private static let discoveryLogger = Logger(subsystem: "OpenTune", category: "recommendations")
+    nonisolated private static let discoveryLogger = Logger(subsystem: "Listenify", category: "recommendations")
 
     func refreshPersonalizedDiscovery(force: Bool = false) async {
         let enabled = UserDefaults.standard.object(forKey: "discovery.personalizationEnabled") as? Bool ?? true

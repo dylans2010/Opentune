@@ -1,6 +1,6 @@
-# OpenTune integration
+# Listenify integration
 
-This document describes how the OpenTune app hosts Audio Experience. It matches the code in
+This document describes how the Listenify app hosts Audio Experience. It matches the code in
 `OpenTune/project.yml`, `OpenTune/CloudShared/FeatureFlags.swift`,
 `OpenTune/CloudShared/FeatureFlagsList.plist`, `OpenTune/OpenTune/AudioExperience/AudioExperienceService.swift`,
 `OpenTune/OpenTune/Views/AppearanceView.swift` and `OpenTune/OpenTune/Views/PlayerView.swift`.
@@ -16,7 +16,7 @@ packages:
     path: AudioExperienceKit
 
 targets:
-  OpenTune:
+  Listenify:
     dependencies:
       - package: AudioExperienceKit
         product: AudioExperienceKit
@@ -90,7 +90,7 @@ cache-clear, pause/resume/retry and analysis closures call real facade methods, 
 `PlayerView` places `AudioExperienceBadge(song:)` under the track title:
 
 - the badge renders only when `AESupportedLabelGate.isVisible(state)` is true;
-- the only visible text is **OpenTunes Optimized**;
+- the only visible text is **Listenify Optimized**;
 - tapping opens `AESignalPathSheet` with the live `AESignalPathReport` and the measured analysis
   summary;
 - `.task(id: song.videoId)` analyses and optimizes the downloaded file once per track, guarded by an

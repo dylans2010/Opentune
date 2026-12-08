@@ -140,7 +140,7 @@ struct SocialMessagesView: View {
                         Image(systemName: "person.crop.circle.badge.plus")
                     }
                     .accessibilityLabel("Share My ID")
-                    .accessibilityHint("Shares your OpenTune ID so someone else can message you")
+                    .accessibilityHint("Shares your Listenify ID so someone else can message you")
                 }
 
                 Button {
@@ -202,7 +202,7 @@ struct SocialMessagesView: View {
     }
 
     private func shareIdentityText(uid: String) -> String {
-        var lines = ["Add me on OpenTune", "OpenTune ID: \(uid)"]
+        var lines = ["Add me on Listenify", "Listenify ID: \(uid)"]
         if let username = ecosystem.profileService.currentProfile?.username, !username.isEmpty {
             lines.append("Username: @\(username)")
         }

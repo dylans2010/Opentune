@@ -13,8 +13,8 @@ enum ConcertError: Error, Equatable {
         switch self {
         case .offline: return String(localized: "You're offline. Reconnect to load upcoming concerts.")
         case .artistUnavailable: return String(localized: "This artist isn't in the concert catalogue yet.")
-        case .requestFailed: return String(localized: "OpenTune couldn't reach the concert service. Try again in a moment.")
-        case .malformedResponse: return String(localized: "The concert service sent a response OpenTune couldn't read.")
+        case .requestFailed: return String(localized: "Listenify couldn't reach the concert service. Try again in a moment.")
+        case .malformedResponse: return String(localized: "The concert service sent a response Listenify couldn't read.")
         }
     }
 }
@@ -38,7 +38,7 @@ actor MusicBrainzConcertProvider: ConcertProviding {
     private var placeCache: [String: MusicBrainzPlace] = [:]
     private let cacheLifetime: TimeInterval = 30 * 60
     private let cacheCapacity = 32
-    private let userAgent = "OpenTune/1.0 (https://github.com/dylans2010/Opentune)"
+    private let userAgent = "Listenify/1.0 (https://github.com/dylans2010/Opentune)"
 
     init(session: URLSession = .shared) {
         self.session = session

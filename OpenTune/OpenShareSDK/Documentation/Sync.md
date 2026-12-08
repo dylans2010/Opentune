@@ -127,4 +127,4 @@ find nothing do not add entries.
 
 Apply checks the destination track order, name and description again after matching. If they changed since preview, request a fresh preview before applying.
 
-OpenTune requests the next background check when the app enters the background and when iOS delivers a scheduled check. iOS determines when each request runs.
+Listenify requests the next background check when the app enters the background and when iOS delivers a scheduled check. iOS determines when each request runs.

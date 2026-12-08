@@ -1,10 +1,10 @@
-# OpenTune iOS / Swift Integration Guide
+# Listenify iOS / Swift Integration Guide
 
-This guide outlines how OpenTune's **OpenSocialKit** Swift module connects to the Firebase backend.
+This guide outlines how Listenify's **OpenSocialKit** Swift module connects to the Firebase backend.
 
 ## Required Firebase Apple SDK Products
 
-Add via Swift Package Manager (`firebase-ios-sdk`) to the OpenTune target:
+Add via Swift Package Manager (`firebase-ios-sdk`) to the Listenify target:
 
 - `FirebaseAuth`
 - `FirebaseFirestore`

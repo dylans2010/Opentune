@@ -22,7 +22,7 @@ An application must not:
 - rebrand the experience, hide the Open Share identity, or present the SDK's screens as the
   application's own feature under another name.
 
-An application's entry point may be worded and placed as the application sees fit (OpenTune uses a
+An application's entry point may be worded and placed as the application sees fit (Listenify uses a
 button labelled "Transfer Playlists with Open Share"), and the application chooses how the view is
 presented (sheet, full-screen cover).
 
@@ -125,7 +125,7 @@ struct LibraryScreen: View {
 }
 ```
 
-OpenTune follows this policy: `RootView` presents `OpenShareTransferView` from a sheet, its
+Listenify follows this policy: `RootView` presents `OpenShareTransferView` from a sheet, its
 Settings screen links to `OpenShareHistoryView`, and the application draws none of the transfer
 screens.
 

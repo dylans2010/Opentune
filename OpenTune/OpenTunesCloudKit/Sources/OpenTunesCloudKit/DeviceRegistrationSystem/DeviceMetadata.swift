@@ -72,7 +72,7 @@ public struct DefaultDeviceMetadataProvider: DeviceMetadataProviding {
 
     private static func hostName(_ info: ProcessInfo) -> String {
         let name = info.hostName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? "OpenTunes Device" : name
+        return name.isEmpty ? "Listenify Device" : name
     }
 }
 

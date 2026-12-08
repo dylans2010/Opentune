@@ -1,4 +1,4 @@
-# OpenTune Sing — model tooling
+# Listenify Sing — model tooling
 
 This folder is the Mac-side half of Sing. It does **not** run on the Linux
 VM that hosts this repo, and nothing here is part of the app bundle.

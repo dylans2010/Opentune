@@ -161,7 +161,7 @@ struct SocialHubView: View {
                 if let user = socialCenter.currentUser {
                     let display = profile?.displayName.isEmpty == false
                         ? (profile?.displayName ?? "")
-                        : (user.displayName ?? (user.isAnonymous ? "Guest Listener" : "OpenTune Listener"))
+                        : (user.displayName ?? (user.isAnonymous ? "Guest Listener" : "Listenify Listener"))
                     SocialAvatarView(url: profile?.avatarURL ?? user.photoURL, initials: display, size: 54)
 
                     VStack(alignment: .leading, spacing: 4) {
@@ -192,7 +192,7 @@ struct SocialHubView: View {
                     .frame(width: 54, height: 54)
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Sign In to OpenTune Social")
+                        Text("Sign In to Listenify Social")
                             .font(.headline)
                             .foregroundStyle(AppTheme.primaryText)
                         Text("Sign in with Apple, Email, or join as a Guest for Shared Playlists, Friends, Blend & Rooms.")

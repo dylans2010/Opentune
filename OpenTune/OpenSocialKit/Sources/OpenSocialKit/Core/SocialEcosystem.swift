@@ -411,7 +411,7 @@ public final class SocialEcosystem: ObservableObject {
             musicDropService.updateLocalIdentity(
                 MusicDropLocalIdentity(
                     userId: newUser.uid,
-                    displayName: newUser.displayName ?? "OpenTune Listener"
+                    displayName: newUser.displayName ?? "Listenify Listener"
                 )
             )
             if configurationState.isReady {

@@ -163,9 +163,9 @@ public final class MusicDropService: ObservableObject {
             resolvedName = displayName
         } else {
             #if os(macOS)
-            resolvedName = Host.current().localizedName ?? "OpenTune Listener"
+            resolvedName = Host.current().localizedName ?? "Listenify Listener"
             #else
-            resolvedName = "OpenTune Listener"
+            resolvedName = "Listenify Listener"
             #endif
         }
         self.init(localIdentity: MusicDropLocalIdentity(userId: userId, displayName: resolvedName, username: username))
@@ -592,7 +592,7 @@ public final class MusicDropService: ObservableObject {
 
         let peer = NearbyPeer(
             id: "relay:\(resolvedUid ?? envelope.transferId)",
-            displayName: envelope.senderDisplayName.isEmpty ? "OpenTune Listener" : envelope.senderDisplayName,
+            displayName: envelope.senderDisplayName.isEmpty ? "Listenify Listener" : envelope.senderDisplayName,
             userId: resolvedUid,
             username: envelope.senderUsername,
             lastSeenAt: Date()
@@ -975,9 +975,9 @@ public final class MusicDropService: ObservableObject {
 
     private func sanitizePeerDisplayName(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        let fallback = trimmed.isEmpty ? "OpenTune" : trimmed
+        let fallback = trimmed.isEmpty ? "Listenify" : trimmed
         let truncated = String(decoding: fallback.utf8.prefix(60), as: UTF8.self)
-        return truncated.isEmpty ? "OpenTune" : truncated
+        return truncated.isEmpty ? "Listenify" : truncated
     }
 }
 

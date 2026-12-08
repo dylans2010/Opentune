@@ -262,7 +262,7 @@ struct LyricsSettingsView: View {
         } header: {
             Text("Library preparation")
         } footer: {
-            Text("OpenTune prepares translations for your library in the background — current song first, then the queue, frequently played, Liked, recent, downloaded and recently added songs. Unfinished work resumes after a restart. Translations are stored on this device and work offline; songs whose lyrics are already in your language are never translated.")
+            Text("Listenify prepares translations for your library in the background — current song first, then the queue, frequently played, Liked, recent, downloaded and recently added songs. Unfinished work resumes after a restart. Translations are stored on this device and work offline; songs whose lyrics are already in your language are never translated.")
         }
     }
 

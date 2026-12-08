@@ -3,7 +3,7 @@ import OpenShare
 import OpenTuneCore
 
 final class OpenTuneDestinationAdapter: OpenShareDestination, OpenSharePagedCatalogSearchProvider {
-    let identity = OpenShareDestinationIdentity(id: "com.opentune.ios", displayName: "OpenTune")
+    let identity = OpenShareDestinationIdentity(id: "com.opentune.ios", displayName: "Listenify")
     let capabilities: OpenShareDestinationCapabilities = .all
 
     fileprivate let library: Library
@@ -70,7 +70,7 @@ final class OpenTuneDestinationAdapter: OpenShareDestination, OpenSharePagedCata
             return cached
         }
         guard let payload = track.payload, let song = try? JSONDecoder().decode(Song.self, from: payload), song.videoId == track.id else {
-            throw OpenShareError.destination("OpenTune couldn't read the matched song “\(track.title)”.")
+            throw OpenShareError.destination("Listenify couldn't read the matched song “\(track.title)”.")
         }
         songCacheLock.withLock {
             if decodedSongCache.count >= 4_096 {
@@ -168,11 +168,11 @@ final class OpenTuneDestinationAdapter: OpenShareDestination, OpenSharePagedCata
                 transferID: request.transferID
             )
             guard let created = library.playlist(id) else {
-                throw OpenShareError.destination("OpenTune couldn't create the playlist.")
+                throw OpenShareError.destination("Listenify couldn't create the playlist.")
             }
             guard let directory = Self.libraryDirectory,
                   LibraryStore.persistedSongIDs(forPlaylist: created.id, in: directory) != nil else {
-                throw OpenShareError.destination("OpenTune couldn't save the playlist.")
+                throw OpenShareError.destination("Listenify couldn't save the playlist.")
             }
             if let artwork = request.artwork {
                 try? library.setPlaylistArtwork(id, imageData: artwork.imageData)
@@ -185,17 +185,17 @@ final class OpenTuneDestinationAdapter: OpenShareDestination, OpenSharePagedCata
         let songs = try tracks.map(Self.song)
         try await MainActor.run {
             guard let playlist = library.playlist(playlistID) else {
-                throw OpenShareError.destination("The playlist was removed from OpenTune during the transfer.")
+                throw OpenShareError.destination("The playlist was removed from Listenify during the transfer.")
             }
             guard index >= 0, index <= playlist.songs.count else {
-                throw OpenShareError.destination("The playlist changed in OpenTune during the transfer.")
+                throw OpenShareError.destination("The playlist changed in Listenify during the transfer.")
             }
             var updated = playlist.songs
             updated.insert(contentsOf: songs, at: index)
             library.setSongs(updated, forPlaylist: playlistID)
             guard let directory = Self.libraryDirectory,
                   LibraryStore.persistedSongIDs(forPlaylist: playlistID, in: directory) == updated.map(\.videoId) else {
-                throw OpenShareError.destination("OpenTune couldn't save the songs to the playlist.")
+                throw OpenShareError.destination("Listenify couldn't save the songs to the playlist.")
             }
         }
     }
@@ -203,7 +203,7 @@ final class OpenTuneDestinationAdapter: OpenShareDestination, OpenSharePagedCata
     func trackIDs(inPlaylist playlistID: String) async throws -> [String] {
         try await MainActor.run {
             guard let playlist = library.playlist(playlistID) else {
-                throw OpenShareError.destination("The playlist is no longer in OpenTune.")
+                throw OpenShareError.destination("The playlist is no longer in Listenify.")
             }
             return playlist.songs.map(\.videoId)
         }
@@ -233,7 +233,7 @@ extension OpenTuneDestinationAdapter: OpenSharePlaylistLibrary {
     func libraryPlaylist(id: String) async throws -> OpenShareLibraryPlaylistContents {
         let playlist = try await MainActor.run {
             guard let playlist = library.playlist(id) else {
-                throw OpenShareError.destination("The playlist is no longer in OpenTune.")
+                throw OpenShareError.destination("The playlist is no longer in Listenify.")
             }
             return playlist
         }
@@ -252,23 +252,23 @@ extension OpenTuneDestinationAdapter: OpenSharePlaylistLibrary {
         let songs = try tracks.map(Self.song)
         try await MainActor.run {
             guard library.playlist(playlistID) != nil else {
-                throw OpenShareError.destination("The playlist is no longer in OpenTune.")
+                throw OpenShareError.destination("The playlist is no longer in Listenify.")
             }
             library.setSongs(songs, forPlaylist: playlistID)
             guard library.playlist(playlistID)?.songs.map(\.videoId) == songs.map(\.videoId) else {
-                throw OpenShareError.destination("OpenTune couldn't update the playlist.")
+                throw OpenShareError.destination("Listenify couldn't update the playlist.")
             }
         }
         guard let directory = Self.libraryDirectory,
               LibraryStore.persistedSongIDs(forPlaylist: playlistID, in: directory) == songs.map(\.videoId) else {
-            throw OpenShareError.destination("OpenTune couldn't save the playlist.")
+            throw OpenShareError.destination("Listenify couldn't save the playlist.")
         }
     }
 
     func updatePlaylist(id: String, _ update: OpenSharePlaylistUpdate) async throws {
         try await MainActor.run {
             guard library.playlist(id) != nil else {
-                throw OpenShareError.destination("The playlist is no longer in OpenTune.")
+                throw OpenShareError.destination("The playlist is no longer in Listenify.")
             }
             if let name = update.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
                 library.renamePlaylist(id, to: name)
@@ -280,7 +280,7 @@ extension OpenTuneDestinationAdapter: OpenSharePlaylistLibrary {
                 do {
                     try library.setPlaylistArtwork(id, imageData: artwork.imageData)
                 } catch {
-                    throw OpenShareError.destination("OpenTune couldn't save the playlist cover.")
+                    throw OpenShareError.destination("Listenify couldn't save the playlist cover.")
                 }
             }
         }

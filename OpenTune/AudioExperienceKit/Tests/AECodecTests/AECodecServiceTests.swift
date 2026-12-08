@@ -161,7 +161,7 @@ final class AECodecServiceTests: XCTestCase {
             pcm: pcm,
             provenance: AEFormatInspection.provenance(container: "wav", codec: "LPCM", format: pcm.format, data: Data()),
             kind: .wave,
-            metadata: ["title": "Container Test", "artist": "OpenTune"]
+            metadata: ["title": "Container Test", "artist": "Listenify"]
         )
         let source = directory.appendingPathComponent("source.wav")
         try RIFFWaveCodec.encode(sourceAudio).write(to: source)

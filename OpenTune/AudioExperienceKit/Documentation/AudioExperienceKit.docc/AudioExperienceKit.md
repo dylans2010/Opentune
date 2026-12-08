@@ -48,7 +48,7 @@ back into it.
 
 - `Documentation/ARCHITECTURE.md` — layers, concurrency and failure philosophy
 - `Documentation/PROVENANCE.md` — fidelity rules and estimated-content labels
-- `Documentation/INTEGRATION.md` — OpenTune host wiring and feature flag
+- `Documentation/INTEGRATION.md` — Listenify host wiring and feature flag
 - `Documentation/LIMITATIONS.md` — the verified limitation list
 
 ### Wire formats

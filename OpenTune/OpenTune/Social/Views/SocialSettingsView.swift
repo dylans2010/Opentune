@@ -250,12 +250,12 @@ struct SocialSettingsView: View {
             } header: {
                 Text("Account Deletion")
             } footer: {
-                Text("Permanently removes your social account and signs you out on this device. Your local OpenTune library is unaffected.")
+                Text("Permanently removes your social account and signs you out on this device. Your local Listenify library is unaffected.")
             }
         }
         .navigationTitle("Social Settings")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Delete your OpenTune Social account?", isPresented: $confirmDeleteAccount, titleVisibility: .visible) {
+        .confirmationDialog("Delete your Listenify Social account?", isPresented: $confirmDeleteAccount, titleVisibility: .visible) {
             Button("Delete Account Permanently", role: .destructive) {
                 deleteAccount()
             }

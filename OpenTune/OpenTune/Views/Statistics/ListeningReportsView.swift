@@ -42,7 +42,7 @@ struct ListeningReportsView: View {
                     if prepared.report.summary.isEmpty {
                         StatisticsEmptyState(
                             title: "Nothing to report for this period",
-                            message: "OpenTune has no listening recorded for these dates, so there is no report to export."
+                            message: "Listenify has no listening recorded for these dates, so there is no report to export."
                         )
                     } else {
                         content(prepared)
@@ -117,7 +117,7 @@ struct ListeningReportsView: View {
                 .statisticsCard()
         }
         StatisticsFootnote(lines: [
-            String(localized: "Reports contain only totals and rankings calculated from the listening OpenTune recorded. They are created on this device and are not uploaded anywhere."),
+            String(localized: "Reports contain only totals and rankings calculated from the listening Listenify recorded. They are created on this device and are not uploaded anywhere."),
             String(localized: "Your listening history uses \(ByteCountFormatter.string(fromByteCount: prepared.storedBytes, countStyle: .file)) on this device. Clearing history in Privacy settings erases it."),
         ])
     }

@@ -41,7 +41,7 @@ struct PersonalChartsView: View {
         switch category {
         case .genre: return "None of the songs played in this period carry genre metadata."
         case .album: return "None of the songs played in this period carry album information."
-        case .song, .artist: return "OpenTune has no plays recorded for these dates."
+        case .song, .artist: return "Listenify has no plays recorded for these dates."
         }
     }
 

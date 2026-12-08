@@ -1,6 +1,6 @@
 # OpenSocialKit Deployment Guide (100% Free Spark Plan)
 
-OpenTune Social is designed to deploy **100% on the FREE Firebase Spark Plan**—no credit card, no Blaze upgrade, no Cloud Functions, and no Cloud Storage required.
+Listenify Social is designed to deploy **100% on the FREE Firebase Spark Plan**—no credit card, no Blaze upgrade, no Cloud Functions, and no Cloud Storage required.
 
 `firebase/firebase.json` configures **only** Spark-free targets:
 - **Cloud Firestore** (`firestore.rules` + `firestore.indexes.json`)

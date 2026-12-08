@@ -362,7 +362,7 @@ struct NewMoodStationSheet: View {
                             .font(.title2.weight(.bold))
                             .foregroundStyle(AppTheme.primaryText)
                             .accessibilityAddTraits(.isHeader)
-                        Text("OpenTune searches the catalogue and your library for real songs that fit, and keeps the station going as you listen.")
+                        Text("Listenify searches the catalogue and your library for real songs that fit, and keeps the station going as you listen.")
                             .font(.subheadline)
                             .foregroundStyle(AppTheme.subtle)
                             .fixedSize(horizontal: false, vertical: true)

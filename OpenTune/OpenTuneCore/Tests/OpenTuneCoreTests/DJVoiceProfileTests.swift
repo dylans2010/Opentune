@@ -4,7 +4,7 @@ import Testing
 
 @Test func djVoiceProfileDefaultsAreInRangeAndSane() throws {
     let profile = DJVoiceProfile.default
-    #expect(profile.name == "OpenTune Default")
+    #expect(profile.name == "Listenify Default")
     #expect(profile.voiceId == "af_heart")
     #expect(profile.language == "en-US")
     #expect(profile.personality == .natural)

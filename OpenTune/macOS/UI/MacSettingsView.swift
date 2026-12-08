@@ -15,7 +15,7 @@ struct MacSettingsView: View {
         case smartShuffle = "Smart Shuffle"
         case appearance = "Appearance"
         case djVoice = "DJ Voice"
-        case deviceSync = "Device Sync"
+        case deviceSync = "Listenify Connect"
         case cloudSync = "Cloud Sync"
         case openShare = "Open Share"
         case social = "Social"
@@ -66,7 +66,7 @@ struct MacSettingsView: View {
 
             MacDeviceSyncSettingsTab()
                 .tabItem {
-                    Label("Device Sync", systemImage: "laptopcomputer.and.iphone")
+                    Label("Listenify Connect", systemImage: "laptopcomputer.and.iphone")
                 }
                 .tag(SettingsTab.deviceSync)
 
@@ -124,14 +124,14 @@ private struct MacGeneralSettingsTab: View {
 
     var body: some View {
         Form {
-            Section("OpenTunes Account") {
+            Section("Listenify Account") {
                 if let user = authManager.currentUser {
                     LabeledContent("Name", value: user.displayName)
                     if let email = user.email, !email.isEmpty {
                         LabeledContent("Email", value: email)
                     }
                     HStack {
-                        Text("Signed in with OpenTunes Account.")
+                        Text("Signed in with Listenify Account.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Spacer()
@@ -144,7 +144,7 @@ private struct MacGeneralSettingsTab: View {
                 } else {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Optional OpenTunes Account")
+                            Text("Optional Listenify Account")
                             Text("Sign in or create an account to use social features. Local listening works without an account.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -485,7 +485,7 @@ private struct MacDeviceSyncSettingsTab: View {
                     .font(.caption)
                     .foregroundStyle(.red)
             }
-            Text("Review this request in the OpenTune pairing window.")
+            Text("Review this request in the Listenify pairing window.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -566,7 +566,7 @@ private struct MacDeviceSyncSettingsTab: View {
                     if syncManager.isRunning {
                         ProgressView().controlSize(.small)
                     }
-                    Text(syncManager.isRunning ? "Looking for OpenTune devices…" : "Start the sync service to discover devices.")
+                    Text(syncManager.isRunning ? "Looking for Listenify devices…" : "Start the sync service to discover devices.")
                         .foregroundStyle(.secondary)
                 }
             } else {
@@ -618,7 +618,7 @@ private struct MacDeviceSyncSettingsTab: View {
                 }
                 Button("Copy Diagnostics") {
                     let diagnostics = """
-                    OpenTune Device Sync
+                    Listenify Device Sync
                     Device: \(syncManager.deviceNameForDisplay) (\(syncManager.localDeviceID))
                     Service running: \(syncManager.isRunning)
                     Paired devices: \(syncManager.pairedDevices.count)
@@ -635,7 +635,7 @@ private struct MacDeviceSyncSettingsTab: View {
                     }
                 }
             }
-            Text("Both devices must be on the same local network with OpenTune open and Local Network access allowed.")
+            Text("Both devices must be on the same local network with Listenify open and Local Network access allowed.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -737,7 +737,7 @@ private struct MacOpenShareSettingsTab: View {
 }
 
 private final class MacOpenShareDestinationAdapter: OpenShareDestination, @unchecked Sendable {
-    let identity = OpenShareDestinationIdentity(id: "com.opentune.mac", displayName: "OpenTune")
+    let identity = OpenShareDestinationIdentity(id: "com.opentune.mac", displayName: "Listenify")
     let capabilities: OpenShareDestinationCapabilities = .all
 
     private let library: MacLibrary
@@ -882,7 +882,7 @@ private struct MacFirebaseDebugView: View {
             isPresented: $isExporting,
             document: exportDocument,
             contentType: .json,
-            defaultFilename: exportDocument == nil ? "OpenTune-Firebase-Debug" : nil
+            defaultFilename: exportDocument == nil ? "Listenify-Firebase-Debug" : nil
         ) { result in
             if case .failure(let error) = result {
                 exportError = SocialErrorMessage.localized(error)

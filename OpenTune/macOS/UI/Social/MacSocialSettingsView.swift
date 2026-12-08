@@ -81,7 +81,7 @@ struct MacSocialSettingsView: View {
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Not signed in. Sign in or create an OpenTunes account to use social features. Local listening works without an account.")
+                        Text("Not signed in. Sign in or create an Listenify account to use social features. Local listening works without an account.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Button("Sign In or Create Account") {

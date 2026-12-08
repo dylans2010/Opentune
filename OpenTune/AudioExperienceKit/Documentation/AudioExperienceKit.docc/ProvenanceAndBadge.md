@@ -14,7 +14,7 @@ AirPlay, resampling, lossy source).
 
 ## The badge
 
-`AESupportedLabelUI` renders the exact string **OpenTunes Optimized**. It is visible only for a
+`AESupportedLabelUI` renders the exact string **Listenify Optimized**. It is visible only for a
 verified state (`AESupportedLabelGate`). Nothing about playback, downloads or queueing can set the
 state to `.optimized`; only the verification gates can.
 

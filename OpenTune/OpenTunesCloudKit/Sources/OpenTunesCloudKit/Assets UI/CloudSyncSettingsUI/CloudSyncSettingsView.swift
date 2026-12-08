@@ -119,7 +119,7 @@ public struct CloudSyncSettingsView: View {
             } header: {
                 Text("Account Synchronization")
             } footer: {
-                Text("Playlists, settings and music intelligence follow your OpenTunes account to every signed-in device.")
+                Text("Playlists, settings and music intelligence follow your Listenify account to every signed-in device.")
             }
 
             Section("Your Data") {

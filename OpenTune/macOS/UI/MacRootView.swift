@@ -180,7 +180,7 @@ struct MacRootView: View {
                 Section("Devices") {
                     Label {
                         HStack {
-                            Text("Device Sync")
+                            Text("Listenify Connect")
                             Spacer()
                             if !syncManager.pairedDevices.isEmpty {
                                 Text("\(syncManager.pairedDevices.count)")
@@ -426,7 +426,7 @@ struct MacRootView: View {
         if !syncManager.pairedDevices.isEmpty {
             return "\(syncManager.pairedDevices.count) paired device(s)"
         }
-        return "Device Sync"
+        return "Listenify Connect"
     }
 }
 

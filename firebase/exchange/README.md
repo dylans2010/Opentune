@@ -1,6 +1,6 @@
 # Auth0 → Firebase token exchange (Vercel)
 
-OpenTune keeps its Firebase project on the free **Spark** plan, so the
+Listenify keeps its Firebase project on the free **Spark** plan, so the
 Auth0 → Firebase bridge cannot run as a Cloud Function. This small Vercel
 project verifies the Auth0 ID token and mints a Firebase **custom token** with
 a service account. Firebase only holds the resulting session so Firestore and

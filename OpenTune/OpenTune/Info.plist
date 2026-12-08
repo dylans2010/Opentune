@@ -15,7 +15,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>OpenTune</string>
+	<string>Listenify</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -57,7 +57,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>$(PRODUCT_NAME)</string>
+	<string>Listenify</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -71,6 +71,7 @@
 			<array>
 				<string>opentune</string>
 				<string>com.opentune.ios</string>
+				<string>listenify</string>
 			</array>
 		</dict>
 	</array>
@@ -83,7 +84,7 @@
 	<key>MusicHapticsSupported</key>
 	<true/>
 	<key>NSAppleMusicUsageDescription</key>
-	<string>OpenTune reads the playlists and songs in your Apple Music library so you can transfer them. Nothing in your Apple Music library is changed.</string>
+	<string>Listenify reads the playlists and songs in your Apple Music library so you can transfer them. Nothing in your Apple Music library is changed.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_opentune-sync._tcp</string>
@@ -92,15 +93,15 @@
 		<string>_raop._tcp</string>
 	</array>
 	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
-	<string>OpenTune adds a concert to your calendar when you choose to.</string>
+	<string>Listenify adds a concert to your calendar when you choose to.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>OpenTune uses the camera when you take a photo for a playlist cover.</string>
+	<string>Listenify uses the camera when you take a photo for a playlist cover.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>OpenTune uses the local network to pair with your other Apple devices, sync your library and settings, show what's playing across devices, share music nearby with Music Drop, and list the AirPlay speakers and TVs on your network.</string>
+	<string>Listenify uses the local network to pair with your other Apple devices, sync your library and settings, show what's playing across devices, share music nearby with Music Drop, and list the AirPlay speakers and TVs on your network.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>OpenTune uses your location to show concerts near you on an artist's page. You can also enter a location manually.</string>
+	<string>Listenify uses your location to show concerts near you on an artist's page. You can also enter a location manually.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>OpenTune saves the share cards you style after a screenshot to your photo library.</string>
+	<string>Listenify saves the share cards you style after a screenshot to your photo library.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSUserActivityTypes</key>

@@ -73,7 +73,7 @@ struct DevicePairRequestView: View {
                 Text(title)
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(MacTheme.primaryText)
-                Text("\(deviceType) • Device Sync")
+                Text("\(deviceType) • Listenify Connect")
                     .font(.subheadline)
                     .foregroundStyle(MacTheme.subtle)
             }
@@ -186,7 +186,7 @@ struct DevicePairRequestView: View {
                         syncManager.rejectPairing(activeRequestID)
                     }
                     Spacer()
-                    Button("Open Device Sync") { openSettings() }
+                    Button("Open Listenify Connect") { openSettings() }
                     Button("Pair") {
                         syncManager.approvePairing(activeRequestID)
                     }
@@ -199,7 +199,7 @@ struct DevicePairRequestView: View {
                         syncManager.cancelPairing(activeRequestID)
                     }
                     Spacer()
-                    Button("Open Device Sync") { openSettings() }
+                    Button("Open Listenify Connect") { openSettings() }
                     ProgressView()
                         .controlSize(.small)
                     Text("Waiting for \(session.peerName)")
@@ -210,7 +210,7 @@ struct DevicePairRequestView: View {
 
         case .paired, .connected:
             HStack {
-                Button("Open Device Sync") { openSettings() }
+                Button("Open Listenify Connect") { openSettings() }
                 Spacer()
                 Button("Done") { close() }
                     .buttonStyle(.borderedProminent)
@@ -223,7 +223,7 @@ struct DevicePairRequestView: View {
                     Button("Retry") { retry(session) }
                 }
                 Spacer()
-                Button("Open Device Sync") { openSettings() }
+                Button("Open Listenify Connect") { openSettings() }
                 Button("Done") { close() }
                     .buttonStyle(.borderedProminent)
             }
@@ -234,7 +234,7 @@ struct DevicePairRequestView: View {
                     syncManager.cancelPairing(activeRequestID)
                 }
                 Spacer()
-                Button("Open Device Sync") { openSettings() }
+                Button("Open Listenify Connect") { openSettings() }
                 ProgressView()
                     .controlSize(.small)
             }

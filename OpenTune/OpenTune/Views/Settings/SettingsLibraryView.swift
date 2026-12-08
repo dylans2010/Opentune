@@ -90,7 +90,7 @@ struct LibrarySettingsView: View {
 
     private func exportLibraryBackup() {
         let data = library.exportBackup()
-        let filename = "OpenTune-Backup-\(Int(Date().timeIntervalSince1970)).json"
+        let filename = "Listenify-Backup-\(Int(Date().timeIntervalSince1970)).json"
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
         do {
             try data.write(to: url, options: .atomic)

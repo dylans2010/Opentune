@@ -33,7 +33,7 @@ struct DJVoiceImportExportTests {
         let profile = manager.createProfile(named: "Exported", basedOn: DJVoiceProfile(name: "Base", voiceId: "bf_emma"))
         let object = try exportedJSON(manager.exportProfile(profile.id))
         #expect(object["schemaVersion"] as? Int == 1)
-        #expect(object["kind"] as? String == "opentune.djvoice.profile")
+        #expect(object["kind"] as? String == "listenify.djvoice.profile")
         let exported = try profileJSON(object)
         #expect(exported["name"] as? String == "Exported")
         #expect(exported["voiceId"] as? String == "bf_emma")

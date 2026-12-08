@@ -1,6 +1,6 @@
 # RecommendationKit
 
-`RecommendationKit` is OpenTune's on-device music learning,
+`RecommendationKit` is Listenify's on-device music learning,
 personalization and recommendation framework. It is an independent local
 Swift package (`OpenTune/RecommendationKit`); it imports neither
 `OpenTuneCore` nor any application target, and the app/Core depend on it,

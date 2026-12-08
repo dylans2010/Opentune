@@ -160,7 +160,7 @@ candidate and fails the track otherwise. See [Track verification](TrackVerificat
   Cancellation is never retried.
 - **Search by ISRC and album.** Besides text queries, the engine issues an ISRC query when
   the source carries one and a title + artist + album query when the source has an album.
-  The OpenTune adapter searches by text only; the query object (`OpenShareCatalogQuery`)
+  The Listenify adapter searches by text only; the query object (`OpenShareCatalogQuery`)
   carries the kind so adapters that can search by ISRC or album can use it. See
   [Track verification](TrackVerification.md).
 

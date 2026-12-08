@@ -69,8 +69,8 @@ private func waitUntil(timeout: TimeInterval = 15, _ condition: @MainActor () ->
         )
     }
 
-    a.start(deviceName: "OpenTune Test A", platform: .macOS)
-    b.start(deviceName: "OpenTune Test B", platform: .macOS)
+    a.start(deviceName: "Listenify Test A", platform: .macOS)
+    b.start(deviceName: "Listenify Test B", platform: .macOS)
     defer { a.stop(); b.stop() }
 
     try await waitUntil(timeout: 20) {
@@ -125,8 +125,8 @@ private func waitUntil(timeout: TimeInterval = 15, _ condition: @MainActor () ->
     let idA = await storeA.localIdentity()
     let idB = await storeB.localIdentity()
 
-    a.start(deviceName: "OpenTune Reject A", platform: .macOS)
-    b.start(deviceName: "OpenTune Reject B", platform: .macOS)
+    a.start(deviceName: "Listenify Reject A", platform: .macOS)
+    b.start(deviceName: "Listenify Reject B", platform: .macOS)
     defer { a.stop(); b.stop() }
 
     try await waitUntil(timeout: 20) {

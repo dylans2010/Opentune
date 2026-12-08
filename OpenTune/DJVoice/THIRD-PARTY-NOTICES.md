@@ -1,6 +1,6 @@
 # DJ Voice — Third-Party Notices
 
-Scope: the DJ Voice feature in OpenTune (on-device neural DJ voice).
+Scope: the DJ Voice feature in Listenify (on-device neural DJ voice).
 Written: 2026-12-03. This file is developer documentation, not user-facing UI:
 it may — and should — name the model and its upstream projects. User-facing
 strings must never name the model (Dylan's decision, 2026-12-03).
@@ -58,7 +58,7 @@ Verification status (all checks done live on 2026-12-03):
   (Hugging Face model card, fetched directly; `hexgrad/kokoro` repo,
   GitHub licence metadata Apache-2.0, LICENSE file present).
 - `hexgrad/kokoro` inference library licence: **VERIFIED** — Apache-2.0
-  (same repo metadata). OpenTune does not use this Python library.
+  (same repo metadata). Listenify does not use this Python library.
 - kokoro-ios licence: **VERIFIED** — MIT (GitHub licence metadata for
   `mlalma/kokoro-ios`; copyright holder Lassi Maksimainen, 2025).
 - Misaki / MisakiSwift licence: **VERIFIED** — Apache-2.0 (GitHub licence
@@ -102,14 +102,14 @@ Verification status (all checks done live on 2026-12-03):
   (as stated on the model card). Record the checksum of the artifact actually
   downloaded at packaging time; if a different version or a converted
   artifact ships, update this section.
-- What OpenTune uses: the model weights and the 54 v1.0 voice packs, fetched
+- What Listenify uses: the model weights and the 54 v1.0 voice packs, fetched
   from `hexgrad/Kokoro-82M` (the `voices/` listing in that repository).
   Voice packs ship under the same Apache-2.0 weights licence as the model.
   No weights are compiled into the app binary: the model is an **optional
   on-demand download** (Dylan's decision, 2026-12-03) and DJ works without it.
 - Required attribution (Apache-2.0 §4): a copy of the Apache License 2.0 is
   reproduced in full in §7 of this file, and this notice identifies the work
-  and its licensor. No modifications are made to the weights by OpenTune. If
+  and its licensor. No modifications are made to the weights by Listenify. If
   a converted artifact (quantisation, ONNX export, Core ML export) is
   shipped instead of the upstream weights, this section must be updated to
   name the conversion, its source, and its licence — a conversion does not
@@ -123,7 +123,7 @@ Verification status (all checks done live on 2026-12-03):
 - Architecture credit (not a licence obligation): StyleTTS 2, by
   https://github.com/yl4579/StyleTTS2. The model card's Licenses section
   also notes MIT inference code in the Kokoro-TTS demo space adapted from
-  StyleTTS2; OpenTune does not use that code.
+  StyleTTS2; Listenify does not use that code.
 
 ### 1.3 Core ML conversion — CANDIDATE, not bundled, source unverified
 
@@ -202,11 +202,11 @@ copyright line before release.
 - Why it matters: the reference Kokoro Python stack installs espeak-ng
   for English out-of-dictionary fallback and for some non-English
   languages, and the model card lists a "GPLv3 dependency in espeak-ng".
-  OpenTune must not inherit that dependency by accident — through
+  Listenify must not inherit that dependency by accident — through
   kokoro-ios (§2), through a G2P choice (§3), or through a vendored C
   library.
 - Consequence, in brief: GPL-3.0-or-later is strong copyleft. Linking
-  espeak-ng code into the OpenTune app would make the combined app a
+  espeak-ng code into the Listenify app would make the combined app a
   covered work, and distributing it would require the app's corresponding
   source to be made available under GPL-3.0-or-later. Do NOT add espeak-ng
   (or any GPL-licensed component) to the app without Dylan's explicit

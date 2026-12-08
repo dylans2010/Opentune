@@ -216,7 +216,7 @@ The destination application, as named in the UI, documents and reports.
 | Declaration | Description |
 | --- | --- |
 | `public var id: String` | A stable identifier, e.g. the bundle identifier. |
-| `public var displayName: String` | The name users know the application by, e.g. "OpenTune". |
+| `public var displayName: String` | The name users know the application by, e.g. "Listenify". |
 | `public init(id: String, displayName: String)` | Creates an `OpenShareDestinationIdentity`. |
 
 ### `OpenShareDestinationCapabilities`
@@ -906,7 +906,7 @@ A transfer's outcome as recorded inside a document: where it went and which trac
 | Declaration | Description |
 | --- | --- |
 | `public var transferID: String` | The transfer's identifier. |
-| `public var destination: String` | The destination application's name, e.g. "OpenTune". |
+| `public var destination: String` | The destination application's name, e.g. "Listenify". |
 | `public var destinationPlaylistID: String?` | The created playlist's identifier. |
 | `public var destinationPlaylistName: String?` | The created playlist's name. |
 | `public var completedAt: Date?` | When the transfer reached a terminal state. |

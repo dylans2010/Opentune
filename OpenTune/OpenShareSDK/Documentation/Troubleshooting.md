@@ -14,7 +14,7 @@ Related pages: [Error handling](ErrorHandling.md), [Provider authorization](Prov
 provider handles its host. Either the service is not supported, or its provider was not passed in
 `OpenShareConfiguration.providers`.
 
-**Fix.** Check the providers array. OpenTune registers both built-in providers
+**Fix.** Check the providers array. Listenify registers both built-in providers
 (`SpotifyEmbedProvider`, `AppleMusicPageProvider`) by default. The link screen's
 caption ("Supports … playlist links.") lists what is registered.
 

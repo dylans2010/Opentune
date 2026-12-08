@@ -742,7 +742,7 @@ struct MacSocialHubView: View {
             } else {
                 HStack(spacing: MacSpacing.md) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("OpenTunes Account")
+                        Text("Listenify Account")
                             .font(MacType.sectionHeading)
                         Text("Sign in or create an account to share playlists, listen live in Shared Playlists, blend tastes, and message friends.")
                             .font(.subheadline)

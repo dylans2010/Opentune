@@ -27,7 +27,7 @@ struct HapticsSettingsSection: View {
             } header: {
                 Text("On-Device Haptics")
             } footer: {
-                Text("OpenTune finds the beats in the song's audio on this device and taps along. Downloaded songs always work. Streamed songs are analyzed once on Wi-Fi, which uses about as much data as playing the song.")
+                Text("Listenify finds the beats in the song's audio on this device and taps along. Downloaded songs always work. Streamed songs are analyzed once on Wi-Fi, which uses about as much data as playing the song.")
             }
 
             Section {
@@ -39,7 +39,7 @@ struct HapticsSettingsSection: View {
             } header: {
                 Text("Apple Music Haptics")
             } footer: {
-                Text("When Music Haptics is on in Settings → Accessibility and Apple has a haptic track for the recording, it is used instead. To find it, OpenTune looks up the song's ISRC code in Deezer's public catalog using only the title and artist.")
+                Text("When Music Haptics is on in Settings → Accessibility and Apple has a haptic track for the recording, it is used instead. To find it, Listenify looks up the song's ISRC code in Deezer's public catalog using only the title and artist.")
             }
         }
     }
@@ -75,7 +75,7 @@ struct HapticsSettingsSection: View {
         case .appDisabled: return String(localized: "Music Haptics is off.")
         case .nothingPlaying: return String(localized: "Play a song to feel it.")
         case .preparing: return String(localized: "Getting haptics ready for this song…")
-        case .backgrounded: return String(localized: "Not ready yet — haptics start when OpenTune returns to the foreground.")
+        case .backgrounded: return String(localized: "Not ready yet — haptics start when Listenify returns to the foreground.")
         case .streamingOnCellular: return String(localized: "Streamed songs are analyzed on Wi-Fi. Download this song to feel it now.")
         case .noLocalAudio: return String(localized: "Download this song, or include streamed songs below.")
         case .analysisFailed: return String(localized: "This song's audio couldn't be analyzed.")

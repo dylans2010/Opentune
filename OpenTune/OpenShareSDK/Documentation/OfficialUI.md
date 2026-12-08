@@ -74,7 +74,7 @@ A full-screen cover (iOS):
 }
 ```
 
-Item-based presentation, as OpenTune does, to open with different sources:
+Item-based presentation, as Listenify does, to open with different sources:
 
 ```swift
 struct Presentation: Identifiable {

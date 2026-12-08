@@ -40,7 +40,7 @@ A protocol extension supplies defaults for three members:
 
 `OpenShareDestinationIdentity(id:displayName:)`. `id` is a stable identifier such as the bundle
 identifier. `displayName` is the name users know the application by; it appears in the interface
-("finds each song in OpenTune"), in the transfer record written into the document, and in reports.
+("finds each song in Listenify"), in the transfer record written into the document, and in reports.
 The identity is also how the interface selects which interrupted transfers belong to this
 application.
 
@@ -124,7 +124,7 @@ the name. See [Playlist creation](PlaylistCreation.md).
 
 A destination that cannot store a cover should not declare `.playlistArtwork`; the SDK then loads
 no artwork at all. If storing the cover fails, it is the adapter's decision whether that fails the
-creation; OpenTune's adapter ignores the failure and keeps the playlist.
+creation; Listenify's adapter ignores the failure and keeps the playlist.
 
 ## Track insertion
 
@@ -249,11 +249,11 @@ type must be `Sendable`. Hop to your own actor inside the adapter: an applicatio
 lives on the main actor wraps each body in `await MainActor.run { … }`, as the reference adapter
 does.
 
-## Reference adapter: OpenTune
+## Reference adapter: Listenify
 
-This is OpenTune's adapter, reproduced in full from
+This is Listenify's adapter, reproduced in full from
 `OpenTune/OpenTune/OpenShare/OpenTuneDestinationAdapter.swift`. `Library`, `Song`, `Innertube` and
-`MusicCatalogSearch` are OpenTune's own types.
+`MusicCatalogSearch` are Listenify's own types.
 
 ```swift
 import Foundation
@@ -261,8 +261,8 @@ import OpenShare
 import OpenTuneCore
 
 /**
- * OpenTune as an OpenShare destination. The SDK decides what happens and when; this adapter only
- * performs it with OpenTune's own services:
+ * Listenify as an OpenShare destination. The SDK decides what happens and when; this adapter only
+ * performs it with Listenify's own services:
  *
  * - catalog search → `MusicCatalogSearch`, the service behind the Search tab;
  * - playlists → `Library` (and through it `LibraryStore`, which persists every change).
@@ -270,7 +270,7 @@ import OpenTuneCore
  * Nothing here keeps a second copy of the library.
  */
 final class OpenTuneDestinationAdapter: OpenShareDestination, OpenSharePagedCatalogSearchProvider {
-    let identity = OpenShareDestinationIdentity(id: "com.opentune.ios", displayName: "OpenTune")
+    let identity = OpenShareDestinationIdentity(id: "com.opentune.ios", displayName: "Listenify")
     /** Covers, descriptions and repeated songs are all stored; a playlist a transfer created can be removed again. */
     let capabilities: OpenShareDestinationCapabilities = .all
 
@@ -354,7 +354,7 @@ final class OpenTuneDestinationAdapter: OpenShareDestination, OpenSharePagedCata
 
     static func song(from track: OpenShareCatalogTrack) throws -> Song {
         guard let payload = track.payload, let song = try? JSONDecoder().decode(Song.self, from: payload), song.videoId == track.id else {
-            throw OpenShareError.destination("OpenTune couldn't read the matched song “\(track.title)”.")
+            throw OpenShareError.destination("Listenify couldn't read the matched song “\(track.title)”.")
         }
         return song
     }
@@ -372,7 +372,7 @@ final class OpenTuneDestinationAdapter: OpenShareDestination, OpenSharePagedCata
     /** Where `Library` keeps library.json; the disk checks read the same file the store writes. */
     private static var libraryDirectory: URL? {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("OpenTune", isDirectory: true)
+            .appendingPathComponent("Listenify", isDirectory: true)
     }
 
     func playlists() async throws -> [OpenShareDestinationPlaylist] {
@@ -390,12 +390,12 @@ final class OpenTuneDestinationAdapter: OpenShareDestination, OpenSharePagedCata
                 transferID: request.transferID
             )
             guard let created = library.playlist(id) else {
-                throw OpenShareError.destination("OpenTune couldn't create the playlist.")
+                throw OpenShareError.destination("Listenify couldn't create the playlist.")
             }
             // The playlist must be on disk, not just in memory, before the engine may call it created.
             guard let directory = Self.libraryDirectory,
                   LibraryStore.persistedSongIDs(forPlaylist: created.id, in: directory) != nil else {
-                throw OpenShareError.destination("OpenTune couldn't save the playlist.")
+                throw OpenShareError.destination("Listenify couldn't save the playlist.")
             }
             if let artwork = request.artwork {
                 // A cover that can't be stored isn't worth failing the transfer for: the playlist shows its songs' covers.
@@ -409,10 +409,10 @@ final class OpenTuneDestinationAdapter: OpenShareDestination, OpenSharePagedCata
         let songs = try tracks.map(Self.song)
         try await MainActor.run {
             guard let playlist = library.playlist(playlistID) else {
-                throw OpenShareError.destination("The playlist was removed from OpenTune during the transfer.")
+                throw OpenShareError.destination("The playlist was removed from Listenify during the transfer.")
             }
             guard index >= 0, index <= playlist.songs.count else {
-                throw OpenShareError.destination("The playlist changed in OpenTune during the transfer.")
+                throw OpenShareError.destination("The playlist changed in Listenify during the transfer.")
             }
             var updated = playlist.songs
             updated.insert(contentsOf: songs, at: index)
@@ -422,7 +422,7 @@ final class OpenTuneDestinationAdapter: OpenShareDestination, OpenSharePagedCata
             // trusting the in-memory library (a failed store write looks identical there).
             guard let directory = Self.libraryDirectory,
                   LibraryStore.persistedSongIDs(forPlaylist: playlistID, in: directory) == updated.map(\.videoId) else {
-                throw OpenShareError.destination("OpenTune couldn't save the songs to the playlist.")
+                throw OpenShareError.destination("Listenify couldn't save the songs to the playlist.")
             }
         }
     }
@@ -430,7 +430,7 @@ final class OpenTuneDestinationAdapter: OpenShareDestination, OpenSharePagedCata
     func trackIDs(inPlaylist playlistID: String) async throws -> [String] {
         try await MainActor.run {
             guard let playlist = library.playlist(playlistID) else {
-                throw OpenShareError.destination("The playlist is no longer in OpenTune.")
+                throw OpenShareError.destination("The playlist is no longer in Listenify.")
             }
             return playlist.songs.map(\.videoId)
         }
@@ -448,12 +448,12 @@ final class OpenTuneDestinationAdapter: OpenShareDestination, OpenSharePagedCata
 
 ### What each part does
 
-**Identity and capabilities.** The identity uses the bundle identifier and the name "OpenTune".
-The adapter declares `.all`: OpenTune stores covers and descriptions, allows repeated songs, and
+**Identity and capabilities.** The identity uses the bundle identifier and the name "Listenify".
+The adapter declares `.all`: Listenify stores covers and descriptions, allows repeated songs, and
 can delete a playlist.
 
 **Catalog search.** `searchCatalog(_:)` delegates to `MusicCatalogSearch`, the same service
-OpenTune's Search tab uses (`OpenTuneCore/Sources/OpenTuneCore/MusicCatalogSearch.swift`), so a
+Listenify's Search tab uses (`OpenTuneCore/Sources/OpenTuneCore/MusicCatalogSearch.swift`), so a
 transfer sees the same results, caches and request policy as a user searching by hand. The
 adapter also implements `OpenSharePagedCatalogSearchProvider`: `searchCatalogPage(_:continuation:)`
 reads the songs-only page (`MusicCatalogSearch.songsParams`) and follows its continuations, so the
@@ -477,13 +477,13 @@ as exact matches. The whole `Song` is JSON-encoded into `payload`.
 equals the track's `id`. A payload that cannot be read throws `OpenShareError.destination`, which
 fails that track's insertion rather than inserting something unverified.
 
-**Error mapping.** `error(for:)` converts OpenTune's catalog failures into the two errors the SDK
+**Error mapping.** `error(for:)` converts Listenify's catalog failures into the two errors the SDK
 retries: `.rateLimited(retryAfterSeconds:)` and `.network(_:)`.
 
 **Playlists.** `playlists()` reads the library on the main actor and returns identifier and name.
 
 **Creating the playlist.** `createPlaylist(_:)` creates an empty imported playlist with the
-requested name and description through `Library` (which persists every change through OpenTune's
+requested name and description through `Library` (which persists every change through Listenify's
 store), verifies it exists, and stores the cover when one was supplied. A cover that cannot be
 stored does not fail the transfer.
 
@@ -501,17 +501,17 @@ order: the same identifiers used for `OpenShareCatalogTrack.id`.
 **Commit.** Not implemented; the default empty `commit` applies, because every insertion is
 already persisted.
 
-### How OpenTune wires it up
+### How Listenify wires it up
 
 `OpenShareCenter` (`OpenTune/OpenTune/OpenShare/OpenShareCenter.swift`) builds the configuration
 once: `[SpotifyEmbedProvider(), AppleMusicPageProvider()]` registered by default with no
 client-id gating, the adapter as destination, `onCompletion` to re-index the library for Spotlight when a
-playlist was created, and `onOpenPlaylist` to post OpenTune's own "open playlist" notification.
+playlist was created, and `onOpenPlaylist` to post Listenify's own "open playlist" notification.
 `RootView` presents the official interface:
 
 ```swift
 .sheet(item: $openShare.presentation) { presentation in
-    // The whole transfer experience is the SDK's; OpenTune only presents it.
+    // The whole transfer experience is the SDK's; Listenify only presents it.
     OpenShareTransferView(configuration: openShare.configuration, source: presentation.source)
 }
 ```
@@ -551,7 +551,7 @@ Sync relies on two existing capabilities: `.rollback` (restore the previous cont
 `replaceTracks` when the read-back does not match) and `.duplicateTracks` (whether the same song
 may appear twice).
 
-### OpenTune
+### Listenify
 
 `OpenTuneDestinationAdapter` adopts `OpenSharePlaylistLibrary`: `libraryPlaylists()` and
 `libraryPlaylist(id:)` read `Library.playlists` on the main actor and build the Open Share models

@@ -1,6 +1,6 @@
 # Audio Experience
 
-Audio Experience is OpenTune's local audio engine: a seven-tier Swift package with C17/C++20
+Audio Experience is Listenify's local audio engine: a seven-tier Swift package with C17/C++20
 real-time kernels, a lossless container and codec, musical analysis, adaptive and spatial rendering,
 a multi-stem studio, a background optimization scheduler, on-device persistence and a SwiftUI
 settings surface.
@@ -9,7 +9,7 @@ Everything runs on the device. There is no network service, no account, no third
 and no bundled model weights or HRTF datasets.
 
 - Public product name: **Audio Experience**
-- Verified badge text: **OpenTunes Optimized** (only for verified profiles)
+- Verified badge text: **Listenify Optimized** (only for verified profiles)
 - Container extension: `.ae`
 - SDK version: `1.0.0` · container `AEBF v1.0` · codec `AELC v1.0` · analysis `mir-1`
 
@@ -89,7 +89,7 @@ let track = AETrackDescriptor(
 )
 let profile = try await sdk.optimize(track: track, intelligence: analysis)
 if profile.isVerified {
-    // Render "OpenTunes Optimized" with AESupportedLabelUI(state: profile.state).
+    // Render "Listenify Optimized" with AESupportedLabelUI(state: profile.state).
 }
 ```
 

@@ -43,7 +43,7 @@ This file is the coordination contract for the layered build. It is not user doc
 - Public product name: **Audio Experience**. Never render `OAX`, `AEBF`, `AELC`, `CAE` publicly.
 - `OAXImmersiveMarketingUI`, `AESupportedLabelUI`, `Assets UI`, `AudioImmersiveSettingsUIService`
   are exact, mandatory names/paths.
-- Verified badge text: **OpenTunes Optimized** only, only for `.optimized` state.
+- Verified badge text: **Listenify Optimized** only, only for `.optimized` state.
 
 ## AEFoundation type index (authoritative; read the source before extending)
 

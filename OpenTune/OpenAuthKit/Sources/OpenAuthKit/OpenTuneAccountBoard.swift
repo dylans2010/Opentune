@@ -46,7 +46,7 @@ public struct OpenTuneAccountBoard: View {
             id: "synced-profile",
             icon: "person.crop.circle.badge.checkmark",
             title: "Synced Profile",
-            subtitle: "Keep your OpenTunes identity and social features synced across devices."
+            subtitle: "Keep your Listenify identity and social features synced across devices."
         )
     ]
 
@@ -111,7 +111,7 @@ public struct OpenTuneAccountBoard: View {
             }
             .padding(.top, 8)
 
-            Text("OpenTunes Account")
+            Text("Listenify Account")
                 .font(.title2.bold())
                 .multilineTextAlignment(.center)
 
@@ -121,7 +121,7 @@ public struct OpenTuneAccountBoard: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             } else {
-                Text("Sign in or create an account to connect with friends across OpenTunes.")
+                Text("Sign in or create an account to connect with friends across Listenify.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

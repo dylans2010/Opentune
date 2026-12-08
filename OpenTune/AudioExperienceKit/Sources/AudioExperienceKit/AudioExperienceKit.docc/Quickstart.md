@@ -35,7 +35,7 @@ let profile = try await experience.optimize(
 )
 ```
 
-Show **OpenTunes Optimized** only when `profile.verification.state == .optimized`.
+Show **Listenify Optimized** only when `profile.verification.state == .optimized`.
 
 ## Play back
 

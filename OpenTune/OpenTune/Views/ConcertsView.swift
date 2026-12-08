@@ -169,7 +169,7 @@ struct ConcertsView: View {
             }
             Button("Not Now", role: .cancel) {}
         } message: {
-            Text("OpenTune can show the closest upcoming concerts first. Your location stays on this device.")
+            Text("Listenify can show the closest upcoming concerts first. Your location stays on this device.")
         }
         .sheet(isPresented: $showsCityEntry) {
             CityEntrySheet(city: $cityDraft) { city in
@@ -178,7 +178,7 @@ struct ConcertsView: View {
                     if !worked {
                         alertItem = ConcertAlert(
                             title: String(localized: "Location Not Found"),
-                            message: location.lastError ?? String(localized: "OpenTune couldn't find that place.")
+                            message: location.lastError ?? String(localized: "Listenify couldn't find that place.")
                         )
                         showsAlert = true
                     } else {
@@ -423,7 +423,7 @@ struct ConcertsView: View {
             } catch {
                 alertItem = ConcertAlert(
                     title: String(localized: "Couldn't Add Concert"),
-                    message: String(localized: "OpenTune couldn't add the concert to your calendar.")
+                    message: String(localized: "Listenify couldn't add the concert to your calendar.")
                 )
                 showsAlert = true
             }
@@ -474,7 +474,7 @@ struct ConcertsView: View {
             phase = .failed(error.userMessage)
         } catch {
             concerts = []
-            phase = .failed(String(localized: "OpenTune couldn't load concerts right now. Try again in a moment."))
+            phase = .failed(String(localized: "Listenify couldn't load concerts right now. Try again in a moment."))
         }
     }
 }
@@ -497,7 +497,7 @@ private struct CityEntrySheet: View {
                         .submitLabel(.done)
                         .onSubmit(submit)
                 } footer: {
-                    Text("OpenTune uses this city to sort concerts by distance. It stays on this device.")
+                    Text("Listenify uses this city to sort concerts by distance. It stays on this device.")
                 }
             }
             .navigationTitle("Enter a City")

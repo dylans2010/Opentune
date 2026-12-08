@@ -171,7 +171,7 @@ final class OpenTuneBackupEngine: BackupEngine, @unchecked Sendable {
 
     private static func invalidReason(from validation: BackupValidationReport) -> String {
         let reasons = validation.fatals.map(\.message)
-        return reasons.isEmpty ? "That file isn't a valid OpenTune backup." : reasons.joined(separator: " ")
+        return reasons.isEmpty ? "That file isn't a valid Listenify backup." : reasons.joined(separator: " ")
     }
 
     private static func settingsData(from extracted: ExtractedBackup) -> Data? {

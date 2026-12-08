@@ -249,7 +249,7 @@ When `onOpenPlaylist` is nil, the button is not shown.
 
 ## Where to go next
 
-- [Destination adapters](DestinationAdapters.md): the full contract, and OpenTune's adapter.
+- [Destination adapters](DestinationAdapters.md): the full contract, and Listenify's adapter.
 - [Configuration](Configuration.md): options, capabilities, storage.
 - [Official UI](OfficialUI.md): what the user sees.
 - [Integration policy](IntegrationPolicy.md): what an application may and may not replace.

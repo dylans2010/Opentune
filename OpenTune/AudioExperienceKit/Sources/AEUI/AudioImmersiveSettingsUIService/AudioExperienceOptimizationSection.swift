@@ -52,7 +52,7 @@ struct AudioExperienceOptimizationSection: View {
             Text("Optimization")
         } footer: {
             Text(
-                "The OpenTunes Optimized badge only appears after source integrity, analysis, profile checksum "
+                "The Listenify Optimized badge only appears after source integrity, analysis, profile checksum "
                     + "and transition metadata all pass."
             )
         }

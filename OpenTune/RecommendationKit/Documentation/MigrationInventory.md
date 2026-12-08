@@ -6,7 +6,7 @@ time `RecommendationKit` was introduced.
 Status meanings:
 
 - **Migrated**: equivalent behaviour exists in `RecommendationKit`.
-- **Adapter**: remains in OpenTune as a thin adapter to the package.
+- **Adapter**: remains in Listenify as a thin adapter to the package.
 - **Planned**: still lives in `OpenTuneCore` / app code; not yet moved.
 - **Removed**: verified migration, original deleted (none yet).
 - **Legacy**: superseded but still started by `RecommendationsCoordinator`.

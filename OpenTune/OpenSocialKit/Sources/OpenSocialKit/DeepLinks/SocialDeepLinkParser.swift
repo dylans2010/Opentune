@@ -17,6 +17,7 @@ public enum SocialDeepLink: Sendable, Hashable {
 public struct SocialDeepLinkParser: Sendable, Equatable {
     public static let defaultUniversalLinkHost = "opentune.app"
     public static let defaultCustomScheme = "opentune"
+    public static let alternateCustomSchemes: Set<String> = ["listenify"]
 
     public let universalLinkHost: String
     public let customScheme: String
@@ -62,7 +63,7 @@ public struct SocialDeepLinkParser: Sendable, Equatable {
             .map { String($0) }
             .filter { !$0.isEmpty }
 
-        if scheme == customScheme {
+        if scheme == customScheme || SocialDeepLinkParser.alternateCustomSchemes.contains(scheme) {
             if host == "social" {
                 segments = rawPathSegments
             } else if !host.isEmpty {

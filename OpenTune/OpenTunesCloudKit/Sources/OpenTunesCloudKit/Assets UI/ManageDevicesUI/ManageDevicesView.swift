@@ -34,7 +34,7 @@ public struct ManageDevicesView: View {
                     ContentUnavailableView(
                         "No Other Devices",
                         systemImage: "laptopcomputer.and.iphone",
-                        description: Text("Sign in to OpenTunes on another device and it will appear here.")
+                        description: Text("Sign in to Listenify on another device and it will appear here.")
                     )
                 } else {
                     ForEach(model.otherDevices) { device in
@@ -188,7 +188,7 @@ public struct DeviceDetailsView: View {
                 LabeledContent("Platform", value: device.platform)
                 LabeledContent("Model", value: device.model)
                 LabeledContent("System", value: device.osVersion)
-                LabeledContent("OpenTunes", value: device.appVersion)
+                LabeledContent("Listenify", value: device.appVersion)
             }
 
             Section("Account") {

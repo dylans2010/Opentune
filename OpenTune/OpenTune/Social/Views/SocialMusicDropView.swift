@@ -51,7 +51,7 @@ struct SocialMusicDropView: View {
             } header: {
                 Text("Visibility & Discovery")
             } footer: {
-                Text("Music Drop delivers song metadata, playlists, and session invites through OpenTune's backend, so they arrive even when the other listener is not nearby. Nearby scanning only finds people around you. Incoming drops always require your explicit approval.")
+                Text("Music Drop delivers song metadata, playlists, and session invites through Listenify's backend, so they arrive even when the other listener is not nearby. Nearby scanning only finds people around you. Incoming drops always require your explicit approval.")
             }
 
             Section("Nearby Listeners (\(musicDrop.nearbyPeers.count))") {
@@ -60,7 +60,7 @@ struct SocialMusicDropView: View {
                         Label(musicDrop.isBrowsing ? "Looking for Nearby Listeners…" : "Not Scanning", systemImage: "dot.radiowaves.left.and.right")
                     } description: {
                         Text(musicDrop.isBrowsing
-                             ? "Ask a friend nearby to open Music Drop and set Discoverability to Friends Only or Everyone. They can also sign their OpenTune ID in and receive drops over the internet."
+                             ? "Ask a friend nearby to open Music Drop and set Discoverability to Friends Only or Everyone. They can also sign their Listenify ID in and receive drops over the internet."
                              : "Turn on Scan for Nearby Listeners to discover devices around you.")
                     }
                     .listRowBackground(Color.clear)

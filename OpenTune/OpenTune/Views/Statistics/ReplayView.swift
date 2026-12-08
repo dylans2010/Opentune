@@ -16,7 +16,7 @@ struct ReplayView: View {
                     if summary.isEmpty {
                         StatisticsEmptyState(
                             title: "Nothing recorded in this period",
-                            message: "OpenTune has no listening recorded for these dates."
+                            message: "Listenify has no listening recorded for these dates."
                         )
                     } else {
                         content(summary)
@@ -87,7 +87,7 @@ struct ReplayView: View {
     private func firstListenNote(_ summary: PeriodSummary) -> String {
         guard let since = summary.trackedSince else { return StatisticsDefinitions.discovery }
         let date = since.formatted(date: .abbreviated, time: .omitted)
-        return StatisticsDefinitions.discovery + " " + String(localized: "OpenTune has no listening recorded before \(date), so anything played earlier cannot be recognised.")
+        return StatisticsDefinitions.discovery + " " + String(localized: "Listenify has no listening recorded before \(date), so anything played earlier cannot be recognised.")
     }
 }
 
@@ -132,7 +132,7 @@ struct ReplayShareCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: "OpenTune Replay")
+                Text(verbatim: "Listenify Replay")
                     .font(.system(size: 20, weight: .semibold))
                     .opacity(0.85)
                 Text(StatFormat.period(summary.period))
@@ -195,7 +195,7 @@ struct ReplayCardImage: Transferable {
         DataRepresentation(exportedContentType: .png) { card in
             try await card.render()
         }
-        .suggestedFileName { "OpenTune-Replay-\($0.summary.period.cacheKey).png" }
+        .suggestedFileName { "Listenify-Replay-\($0.summary.period.cacheKey).png" }
     }
 
     @MainActor

@@ -28,7 +28,7 @@ struct OpenShareSettingsView: View {
                         .foregroundStyle(AppTheme.subtle)
                 }
             } footer: {
-                Text("Open Share rebuilds a playlist from its link — from Spotify, Apple Music, YouTube Music, Deezer, TIDAL, SoundCloud or any other music service with a share link: it reads the playlist, finds each song in OpenTune's catalog and creates the playlist for you. The Hub adds batch transfers, pasted track lists, insights, duplicate finding, filters, sorting, splitting, comparing and sharing.")
+                Text("Open Share rebuilds a playlist from its link — from Spotify, Apple Music, YouTube Music, Deezer, TIDAL, SoundCloud or any other music service with a share link: it reads the playlist, finds each song in Listenify's catalog and creates the playlist for you. The Hub adds batch transfers, pasted track lists, insights, duplicate finding, filters, sorting, splitting, comparing and sharing.")
             }
 
             Section {
@@ -86,7 +86,7 @@ struct PrivacySettingsView: View {
                 Button(role: .destructive) {
                     confirmResetAll = true
                 } label: {
-                    Label("Reset all OpenTune data", systemImage: "exclamationmark.triangle")
+                    Label("Reset all Listenify data", systemImage: "exclamationmark.triangle")
                 }
             }
         }
@@ -102,7 +102,7 @@ struct PrivacySettingsView: View {
                 library.clearSearches()
             }
         }
-        .confirmationDialog("Reset all OpenTune data?", isPresented: $confirmResetAll, titleVisibility: .visible) {
+        .confirmationDialog("Reset all Listenify data?", isPresented: $confirmResetAll, titleVisibility: .visible) {
             Button("Reset Everything", role: .destructive) {
                 resetAllData()
                 didResetAll = true
@@ -110,7 +110,7 @@ struct PrivacySettingsView: View {
         } message: {
             Text("This deletes your listening history, recent searches, downloads, translation cache, Sing models and cached stems, and the playback log, and resets preferences to defaults. Your playlists, likes and saved collections are kept.")
         }
-        .alert("OpenTune data reset", isPresented: $didResetAll) {
+        .alert("Listenify data reset", isPresented: $didResetAll) {
             Button("OK", role: .cancel) {}
         } message: {
             Text("Your listening history, searches, downloads, caches and preferences were reset. Your playlists, likes and saved collections were kept.")

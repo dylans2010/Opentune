@@ -1,6 +1,6 @@
 # CNativeRecommendations
 
-Native C scoring core for OpenTune recommendations, used by the Swift
+Native C scoring core for Listenify recommendations, used by the Swift
 wrapper `NativeTasteEngine` (`Sources/OpenTuneCore/Recommendations/`).
 
 ## Layout (SwiftPM C target)

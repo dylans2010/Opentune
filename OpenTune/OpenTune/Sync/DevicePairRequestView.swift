@@ -66,7 +66,7 @@ struct DevicePairRequestView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .font(.title3.weight(.semibold))
-                Text("\(deviceType) • Device Sync")
+                Text("\(deviceType) • Listenify Connect")
                     .font(.subheadline)
                     .foregroundStyle(AppTheme.subtle)
             }

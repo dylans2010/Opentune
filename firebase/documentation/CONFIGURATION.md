@@ -1,8 +1,8 @@
 # OpenSocialKit Firebase Configuration (100% Free Spark Plan)
 
-This document describes the Firebase project setup, emulator configuration, and local development prerequisites for OpenTune's **OpenSocialKit** backend (`firebase/`).
+This document describes the Firebase project setup, emulator configuration, and local development prerequisites for Listenify's **OpenSocialKit** backend (`firebase/`).
 
-> **Zero Billing Required:** OpenTune Social runs **100% on the FREE Firebase Spark Plan** paired with the **Auth0 Free Tier**. No Blaze pay-as-you-go upgrade and no Cloud Storage bucket are required. Auth0 owns account identity end to end; Firebase only holds a session minted from a **custom token** by a tiny external endpoint (`firebase/exchange`, hosted free on Vercel).
+> **Zero Billing Required:** Listenify Social runs **100% on the FREE Firebase Spark Plan** paired with the **Auth0 Free Tier**. No Blaze pay-as-you-go upgrade and no Cloud Storage bucket are required. Auth0 owns account identity end to end; Firebase only holds a session minted from a **custom token** by a tiny external endpoint (`firebase/exchange`, hosted free on Vercel).
 
 ## Prerequisites
 
@@ -27,11 +27,11 @@ This document describes the Firebase project setup, emulator configuration, and 
 
 ## Auth0 Free Tier + Firebase Custom Token Bridge Setup
 
-OpenTune uses **Auth0 (Free Tier)** as its only identity provider. After Universal Login the app calls a small HTTPS endpoint that verifies the Auth0 ID token and mints a Firebase **custom token**. Firebase never authenticates the user through a sign-in provider — it only holds the session so security rules can identify the caller. This keeps the project on the free Spark plan.
+Listenify uses **Auth0 (Free Tier)** as its only identity provider. After Universal Login the app calls a small HTTPS endpoint that verifies the Auth0 ID token and mints a Firebase **custom token**. Firebase never authenticates the user through a sign-in provider — it only holds the session so security rules can identify the caller. This keeps the project on the free Spark plan.
 
 ### 1. Auth0 Dashboard (Native Application)
 
-1. In the Auth0 Dashboard (Free Tier), create a **Native** application for OpenTune (or configure separate iOS/macOS Native apps if desired).
+1. In the Auth0 Dashboard (Free Tier), create a **Native** application for Listenify (or configure separate iOS/macOS Native apps if desired).
 2. Add the Allowed Callback URLs and Allowed Logout URLs for both the iOS (`com.opentune.ios`) and macOS (`com.opentune.mac`) bundle identifiers:
 
    ```text
@@ -85,7 +85,7 @@ Place your Firebase project's `GoogleService-Info.plist` in the app target as we
 
 ## Server-Side Endpoints (Free Tier)
 
-Because OpenTune Social runs against Spark Plan Firestore, RTDB, and Firebase Auth, the only server-side piece is the Auth0 token exchange:
+Because Listenify Social runs against Spark Plan Firestore, RTDB, and Firebase Auth, the only server-side piece is the Auth0 token exchange:
 
 - **Vercel Hobby Free Tier** (`firebase/exchange/`): verifies Auth0 RS256 JWTs and mints Firebase custom tokens. This is the deployed path used by both apps.
 - **Cloudflare Workers Free Tier**: a drop-in alternative if you prefer Cloudflare; the verification logic is the same.

@@ -112,7 +112,7 @@ whole transfer. ``OpenShareError/userMessage`` is shown to the user.
 
 ### A Reference Adapter
 
-The OpenTune application in this repository contains a complete adapter,
+The Listenify application in this repository contains a complete adapter,
 `OpenTune/OpenTune/OpenShare/OpenTuneDestinationAdapter.swift`. It delegates search to the same
 service the application's Search tab uses, carries the application's song model in
 ``OpenShareCatalogTrack/payload``, and performs each playlist operation on the main actor. The

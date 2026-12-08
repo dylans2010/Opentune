@@ -1767,7 +1767,7 @@ public actor DownloadManager {
     private func beginBackgroundTaskIfNeeded() async {
         guard backgroundTaskID == .invalid else { return }
         let id = await MainActor.run {
-            UIApplication.shared.beginBackgroundTask(withName: "OpenTune downloads") {
+            UIApplication.shared.beginBackgroundTask(withName: "Listenify downloads") {
                 Task { await self.handleBackgroundExpiration() }
             }
         }
@@ -1784,7 +1784,7 @@ public actor DownloadManager {
     private func beginBackgroundSessionEventTaskIfNeeded() async {
         guard backgroundSessionEventTaskID == .invalid else { return }
         let id = await MainActor.run { [weak self] in
-            UIApplication.shared.beginBackgroundTask(withName: "OpenTune background downloads") {
+            UIApplication.shared.beginBackgroundTask(withName: "Listenify background downloads") {
                 Task { [weak self] in await self?.noteBackgroundSessionEventsFinished() }
             }
         }

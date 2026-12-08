@@ -26,7 +26,7 @@ Both built-in providers have `authorizationRequirement == .none`:
   permission prompt. Library playlists have no public page and are rejected; only a
   file export can carry them out.
 
-OpenTune registers both by default (`OpenShareCenter`); an application passes the
+Listenify registers both by default (`OpenShareCenter`); an application passes the
 providers it wants in `OpenShareConfiguration.providers`. End users never supply API
 keys, client ids or tokens, and neither does the developer.
 
@@ -89,7 +89,7 @@ redirects were rejected, including the loopback addresses Spotify itself accepts
 cannot receive them; so was `localhost`. With an invalid configuration the provider reported
 `.unavailable` with "Spotify sign-in isn't set up in this app. You can import a Spotify account
 data export or a playlist file instead." The provider was registered only when the configuration was
-valid, as OpenTune did, so Spotify was not advertised when it could not work.
+valid, as Listenify did, so Spotify was not advertised when it could not work.
 
 A client secret was never used.
 

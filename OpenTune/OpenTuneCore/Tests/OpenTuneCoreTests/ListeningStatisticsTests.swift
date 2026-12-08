@@ -671,7 +671,7 @@ private final class Workspace: @unchecked Sendable {
         #expect((object["daily"] as? [[String: Any]])?.count == 2)
         #expect(object["firstTimeSongCount"] as? Int == 3)
         #expect((object["definitions"] as? [String])?.contains(StatisticsDefinitions.untimed) == true)
-        #expect(ListeningReportEncoder.fileName(report, extension: "json") == "OpenTune-Listening-Report-2025-05.json")
+        #expect(ListeningReportEncoder.fileName(report, extension: "json") == "Listenify-Listening-Report-2025-05.json")
     }
 
     @Test func pdfLayoutPaginatesEveryLineExactlyOnce() async throws {

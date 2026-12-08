@@ -152,7 +152,7 @@ struct MacSocialSharedPlaylistsView: View {
                             Task {
                                 let title = sessionName.trimmingCharacters(in: .whitespacesAndNewlines)
                                 await socialCenter.quickStartSharePlay(
-                                    title: title.isEmpty ? "OpenTune SharePlay" : title,
+                                    title: title.isEmpty ? "Listenify SharePlay" : title,
                                     initialTrack: player.current?.asSocialTrackRef
                                 )
                             }

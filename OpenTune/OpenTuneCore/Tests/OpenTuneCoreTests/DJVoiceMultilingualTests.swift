@@ -197,7 +197,7 @@ private func djVoiceMultiHasEnglishTemplateText(_ script: String) -> Bool {
 
 @Test func djVoiceMultilingualDefaultPreviewIsLocalized() throws {
     #expect(DJVoiceScriptGenerator.defaultPreviewScript()
-        == "Hey, welcome back to OpenTune. I've put together some music I think you're going to enjoy. Let's get into it.")
+        == "Hey, welcome back to Listenify. I've put together some music I think you're going to enjoy. Let's get into it.")
     #expect(DJVoiceScriptGenerator.defaultPreviewScript(language: "en-US")
         == DJVoiceScriptGenerator.defaultPreviewScript())
     let english = DJVoiceScriptGenerator.defaultPreviewScript(language: "en-US")
@@ -207,7 +207,7 @@ private func djVoiceMultiHasEnglishTemplateText(_ script: String) -> Bool {
         #expect(preview != english, "Preview for \(language) must not be the English line")
         #expect(!djVoiceMultiHasEnglishTemplateText(preview), "Preview for \(language) leaked English: \(preview)")
     }
-    #expect(DJVoiceScriptGenerator.defaultPreviewScript(language: "ja-JP").contains("OpenTune"))
+    #expect(DJVoiceScriptGenerator.defaultPreviewScript(language: "ja-JP").contains("Listenify"))
     #expect(DJVoiceScriptGenerator.defaultPreviewScript(language: "de-DE") == english, "Unknown language falls back to the generic English preview line")
 }
 

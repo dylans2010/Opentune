@@ -62,7 +62,7 @@ final class StageAudioUnit: AUAudioUnit {
     )
 
     private static let registration: Void = {
-        AUAudioUnit.registerSubclass(StageAudioUnit.self, as: componentDescription, name: "OpenTune: Stage", version: 1)
+        AUAudioUnit.registerSubclass(StageAudioUnit.self, as: componentDescription, name: "Listenify: Stage", version: 1)
     }()
 
     static func makeNode() -> (node: AVAudioUnitEffect, relay: EffectsParameterRelay)? {

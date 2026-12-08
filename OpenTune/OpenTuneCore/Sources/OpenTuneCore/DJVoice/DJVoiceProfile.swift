@@ -348,7 +348,7 @@ public struct DJVoiceProfile: Codable, Hashable, Sendable, Identifiable {
     public static let builtInPresets: [DJVoiceProfile] = [
         DJVoiceProfile(
             id: UUID(uuidString: "00000000-0000-4000-8000-000000000001") ?? UUID(),
-            name: "OpenTune Default",
+            name: "Listenify Default",
             voiceId: "af_heart",
             personality: .natural,
             speechRate: 1.0,

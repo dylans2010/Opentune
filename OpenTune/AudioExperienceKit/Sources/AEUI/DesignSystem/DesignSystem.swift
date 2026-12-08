@@ -74,7 +74,7 @@ public enum ArtworkContrastResolver {
 }
 
 public enum AESupportedLabelGate {
-    public static let text = "OpenTunes Optimized"
+    public static let text = "Listenify Optimized"
 
     public static func isVisible(_ state: AEOptimizationState, policyAllowsPartial: Bool = true) -> Bool {
         if case .optimized = state { return true }

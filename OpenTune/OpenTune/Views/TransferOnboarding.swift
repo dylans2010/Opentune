@@ -16,7 +16,7 @@ struct TransferOnboardingSheet: View {
                     Text("Bring Your Music")
                         .font(.largeTitle.bold())
                         .multilineTextAlignment(.center)
-                    Text("Move playlists from Spotify or Apple Music into OpenTune. Open Share reads the playlist from its link or a file, finds each song in OpenTune's catalog, and creates the playlist for you.")
+                    Text("Move playlists from Spotify or Apple Music into Listenify. Open Share reads the playlist from its link or a file, finds each song in Listenify's catalog, and creates the playlist for you.")
                         .font(.body)
                         .foregroundStyle(AppTheme.subtle)
                         .multilineTextAlignment(.center)

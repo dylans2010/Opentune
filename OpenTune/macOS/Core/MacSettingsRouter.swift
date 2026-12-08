@@ -20,7 +20,7 @@ enum MacSettingsDestination: String, CaseIterable, Identifiable {
         case .general: return "General"
         case .playback: return "Playback"
         case .appearance: return "Appearance"
-        case .deviceSync: return "Device Sync"
+        case .deviceSync: return "Listenify Connect"
         case .openShare: return "Open Share"
         case .social: return "Social"
         }

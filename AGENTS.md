@@ -1,4 +1,4 @@
-# OpenTune — contributor notes
+# Listenify — contributor notes
 
 - iOS app (SwiftUI) in `OpenTune/OpenTune`, widget extension in `OpenTune/OpenTuneWidgets`,
   code shared by both in `OpenTune/Shared`, Foundation-only core package in `OpenTune/OpenTuneCore`.
@@ -7,6 +7,35 @@
   `cd OpenTune && xcodegen generate`
   after adding or removing files, review generated metadata, and keep `xcuserdata` out of commits.
 - Swift 6 language mode everywhere; keep the build free of warnings.
+
+## Listenify identity and legacy identifiers
+
+- The product is **Listenify** ("Music. Without limits."). User-facing text uses the name directly; shared values live in
+  `Branding` (`OpenTuneCore/Branding.swift`: name, tagline, feature brands such as Listenify Connect / DJ / Rewind /
+  Optimized / Audio Experience). Standalone feature names (Smart Shuffle, Open Share, Music Memory…) stay unprefixed.
+- Device synchronization is presented as **Listenify Connect** on iOS and macOS.
+- `CFBundleDisplayName`/`CFBundleName` are Listenify; the share extension is "Transfer to Listenify". Feature flags are
+  `com.Listenify.<Feature>.isEnabled` (bundled plist only, never persisted, so renaming them is safe).
+- Retained on purpose — never rename without a planned migration (centralised in `LegacyIdentity`):
+  - Bundle IDs `com.opentune.ios` / `com.opentune.mac`, App Group `group.com.opentune.ios`, keychain items and
+    `X-OpenTunes-*` headers: update continuity, sandbox containers, keychain sessions and backend contracts.
+  - Storage folders `Application Support/OpenTune` and `Caches/OpenTune` (every package and app path): imported tracks
+    store absolute artwork file URLs containing the folder name, so moving it would orphan user data. Nothing is moved,
+    so no data migration is needed.
+  - UserDefaults keys (e.g. `com.OpenTune.SonicKit.OnboardingSound.isEnabled`, `account.activeOpenTunesUserID`) and the
+    `openTunesUserID` Firestore/Codable field names.
+  - `opentune://` URL scheme (Auth0 callbacks and Spotify redirect are registered against it; `listenify://` is accepted
+    too via `SocialDeepLinkParser.alternateCustomSchemes`), universal-link host `opentune.app`, Bonjour services
+    `_opentune-sync._tcp` / `_opentune-drop._tcp`, pairing salts `OpenTune-Pairing-v2` / `OpenTune-Sync-v2`.
+  - Firebase project `opentune-social-app`, Auth0 tenant `opentunes.us.auth0.com`, exchange endpoint
+    `opentune-auth0-exchange.vercel.app`, background task identifiers `com.opentune.*`.
+  - Module, target, scheme, directory and type names (`OpenTuneCore`, `OpenTunesCloudKit`, `OpenTune` target,
+    `OpenTune.xcodeproj`, `OpenTune*` types): internal only, never user-visible and not persisted.
+  - DJ voice profiles export as `listenify.djvoice.profile` and still import `opentune.djvoice.profile`.
+  - Historical records: `CHECKPOINTS.md`, tracked build logs, the vendored GlassIntroKit `NOTICE`.
+- External follow-ups needing console access (not done in code): App Store Connect name/metadata, an Auth0 callback for
+  `listenify://` if it should become primary, an `apple-app-site-association` on a Listenify domain, and copy in deployed
+  Cloud Functions notifications.
 
 ## Verify
 
@@ -181,7 +210,7 @@
   reintroduce dominant-colour/MeshGradient backgrounds, put a video back behind the player, use the accent as the
   background, or draw the cover itself at readable size behind the interface.
 
-## OpenTune Transfer
+## Listenify Transfer
 
 - Retired 2026-11-30: the old transfer stack was deleted — `OpenTuneCore/Sources/OpenTuneCore/Transfer/`
   (models/contracts, Parsers, Matching, Persistence, Coordinator, Spotify, AppleMusic, Links),
@@ -201,7 +230,7 @@
   `OpenTuneCore`. `OpenShareCore` is Foundation-only; SwiftUI lives in `Sources/OpenShare` behind `#if canImport(SwiftUI)`.
 - Verify: `cd OpenTune/OpenShareSDK && swift build` (macOS or Linux for the core). Docs: `OpenShareSDK/Documentation/`.
 - The SDK owns the transfer UI (`OpenShareTransferView` → `OSSLinkURLView`, `OSProgressLoadingView`,
-  `OSTransferFinishedView`). OpenTune only configures and presents it: `OpenTune/OpenTune/OpenShare/`
+  `OSTransferFinishedView`). Listenify only configures and presents it: `OpenTune/OpenTune/OpenShare/`
   (`OpenTuneDestinationAdapter`, `OpenShareCenter`). Don't rebuild those screens in the app.
 - Catalog search goes through `MusicCatalogSearch` (OpenTuneCore) for the Search tab and the
   OpenShare adapter alike.
@@ -227,7 +256,7 @@
   them, and repeats inside one playlist are kept by default. Unmatched songs are reported, never substituted.
 - Spotify and Apple Music in OpenShare need no credentials: the providers read the public playlist pages (see OpenShareSDK `ProviderLimitations.md`). The `SPOTIFY_*` build settings and the MusicKit App Service are no longer used by the transfer flow and can be removed.
 
-- Providers: OpenTune registers `OpenShareProviders.all()` — Spotify, Apple Music, Deezer (public API), YouTube /
+- Providers: Listenify registers `OpenShareProviders.all()` — Spotify, Apple Music, Deezer (public API), YouTube /
   YouTube Music, one `OpenShareWebPlaylistProvider` per `OpenShareServiceCatalog` service, and the generic web reader
   last (it refuses catalogued hosts and private network names). Web readers use only what a share page publishes
   (JSON-LD, microdata, `music:song`); a page without a song list throws, nothing is guessed.

@@ -64,7 +64,7 @@ Derived content is labelled, never hidden:
 
 1. Do not infer a better codec, bit depth or sample rate from an extension or a file name.
 2. Do not mark a profile verified when the source digest is missing.
-3. Do not show **OpenTunes Optimized** for `notAnalyzed`, `queued`, `analyzing`, `optimizing`,
+3. Do not show **Listenify Optimized** for `notAnalyzed`, `queued`, `analyzing`, `optimizing`,
    `outdated`, `unsupported` or `failed`.
 4. Do not call a synthetic HRIR measured.
 5. Do not present estimated stems or objects as artist-authored.

@@ -12,7 +12,7 @@ Related pages: [Installation](Installation.md), [Official UI](OfficialUI.md),
 `Package.swift` declares `platforms: [.iOS(.v26), .macOS(.v13)]` and `swift-tools-version:6.2`.
 
 What was verified for this documentation: the package's declared platforms and the
-availability annotations in the source were read statically, and the OpenTune iOS
+availability annotations in the source were read statically, and the Listenify iOS
 application consumes the package. No `swift build` or Xcode build was run in this
 environment, so the package building on macOS is asserted from the source layout, not
 evidenced by a build run here. The Mac build and test gate belongs to the app's owner.

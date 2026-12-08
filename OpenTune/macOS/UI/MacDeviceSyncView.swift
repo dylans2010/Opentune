@@ -49,7 +49,7 @@ struct MacDeviceSyncView: View {
     private var headerSection: some View {
         HStack(alignment: .center, spacing: MacSpacing.md) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Device Sync")
+                Text("Listenify Connect")
                     .font(MacType.pageTitle)
                     .foregroundStyle(MacTheme.primaryText)
 
@@ -305,7 +305,7 @@ struct MacDeviceSyncView: View {
                     Image(systemName: "wifi")
                         .font(.title3)
                         .foregroundStyle(MacTheme.subtle)
-                    Text("Searching for OpenTune on nearby Apple devices…")
+                    Text("Searching for Listenify on nearby Apple devices…")
                         .font(.subheadline)
                         .foregroundStyle(MacTheme.subtle)
                     Spacer()

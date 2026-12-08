@@ -90,7 +90,7 @@ final class CloudPlaybackSync {
         }
         let snapshot = PlaybackSnapshot(
             deviceID: deviceID,
-            deviceName: account.displayName ?? "OpenTune",
+            deviceName: account.displayName ?? "Listenify",
             platform: .iOS,
             sessionID: sessionID,
             track: track,

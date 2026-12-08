@@ -509,7 +509,7 @@ struct BackupRestoreView: View {
         } header: {
             Text("Restore")
         } footer: {
-            Text("Backups are ZIP files created by OpenTune. The file is checked before anything is imported, and a bad file is rejected without changing your library.")
+            Text("Backups are ZIP files created by Listenify. The file is checked before anything is imported, and a bad file is rejected without changing your library.")
         }
     }
 
@@ -519,7 +519,7 @@ struct BackupRestoreView: View {
                 Text("Backup from \(inspection.createdAt.formatted(date: .abbreviated, time: .shortened))")
                     .font(.headline)
                 if let version = inspection.appVersion {
-                    Text("Created by OpenTune \(version)")
+                    Text("Created by Listenify \(version)")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -644,7 +644,7 @@ struct BackupRestoreView: View {
                 includedLine("Settings — appearance, playback, lyrics, library, downloads, haptics, privacy, DJ and Sing preferences, plus your audio profiles, transition presets and repeat sections.")
                 includedLine("Library — your playlists and liked songs.")
                 includedLine("Audio files — only if you turn “Include audio files” on. Local-only tracks can only be restored if their audio files are in the backup.")
-                includedLine("Never included — passwords, sign-in details or any other credentials. OpenTune does not store any, and a backup never contains them.")
+                includedLine("Never included — passwords, sign-in details or any other credentials. Listenify does not store any, and a backup never contains them.")
                 includedLine("Not included — listening history, statistics, downloaded-track records, or Open Share sync links.")
             }
             .font(.subheadline)
@@ -666,7 +666,7 @@ struct BackupRestoreView: View {
     private var backupFilename: String {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd-HHmm"
-        return "OpenTune-Backup-\(formatter.string(from: Date())).zip"
+        return "Listenify-Backup-\(formatter.string(from: Date())).zip"
     }
 }
 

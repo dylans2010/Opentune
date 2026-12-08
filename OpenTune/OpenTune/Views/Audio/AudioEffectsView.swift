@@ -376,7 +376,7 @@ struct AudioEffectsForm: View {
     }
 
     private var currentPresetFilename: String {
-        let name = library.equalizerPresets.first { $0.id == player.selectedPresetId }?.name ?? "OpenTune-EQ"
+        let name = library.equalizerPresets.first { $0.id == player.selectedPresetId }?.name ?? "Listenify-EQ"
         return name.replacingOccurrences(of: " ", with: "-") + ".json"
     }
 

@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>com.OpenTune.AudioExperienceService.isEnabled</key>
+	<key>com.Listenify.AudioExperienceService.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Internal</string>
@@ -11,7 +11,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.AccountSync.isEnabled</key>
+	<key>com.Listenify.AccountSync.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -20,7 +20,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.App.isEnabled</key>
+	<key>com.Listenify.App.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -29,7 +29,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.AppIntents.isEnabled</key>
+	<key>com.Listenify.AppIntents.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -38,7 +38,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.AudioEffects.isEnabled</key>
+	<key>com.Listenify.AudioEffects.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -47,7 +47,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.AuthService.isEnabled</key>
+	<key>com.Listenify.AuthService.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -56,7 +56,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.BackupRestore.isEnabled</key>
+	<key>com.Listenify.BackupRestore.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -65,7 +65,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.CarNowPlaying.isEnabled</key>
+	<key>com.Listenify.CarNowPlaying.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -74,7 +74,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.CloudConflictResolution.isEnabled</key>
+	<key>com.Listenify.CloudConflictResolution.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -83,7 +83,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.CloudListeningSync.isEnabled</key>
+	<key>com.Listenify.CloudListeningSync.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -92,7 +92,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.CloudPlaybackSync.isEnabled</key>
+	<key>com.Listenify.CloudPlaybackSync.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -101,7 +101,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.CloudPlaylistSync.isEnabled</key>
+	<key>com.Listenify.CloudPlaylistSync.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -110,7 +110,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.Concerts.isEnabled</key>
+	<key>com.Listenify.Concerts.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -119,7 +119,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.DJ.isEnabled</key>
+	<key>com.Listenify.DJ.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -128,7 +128,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.DJVoice.isEnabled</key>
+	<key>com.Listenify.DJVoice.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -137,7 +137,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.DeepLinks.isEnabled</key>
+	<key>com.Listenify.DeepLinks.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -146,7 +146,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.DeviceManagement.isEnabled</key>
+	<key>com.Listenify.DeviceManagement.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -155,7 +155,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.DeviceSync.isEnabled</key>
+	<key>com.Listenify.DeviceSync.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -164,7 +164,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.Downloads.isEnabled</key>
+	<key>com.Listenify.Downloads.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -173,7 +173,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.Feedback.isEnabled</key>
+	<key>com.Listenify.Feedback.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -182,7 +182,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.FirebaseDiagnostics.isEnabled</key>
+	<key>com.Listenify.FirebaseDiagnostics.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -191,7 +191,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.GeneratePlaylist.isEnabled</key>
+	<key>com.Listenify.GeneratePlaylist.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -200,7 +200,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.Home.isEnabled</key>
+	<key>com.Listenify.Home.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -209,7 +209,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.IntelligentDownloads.isEnabled</key>
+	<key>com.Listenify.IntelligentDownloads.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -218,7 +218,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTune.SmartShuffle.isEnabled</key>
+	<key>com.Listenify.SmartShuffle.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -227,7 +227,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.Library.isEnabled</key>
+	<key>com.Listenify.Library.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -236,7 +236,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.LibraryTools.isEnabled</key>
+	<key>com.Listenify.LibraryTools.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -245,7 +245,7 @@
 		<key>SupportedPlatform</key>
 		<string>macOS</string>
 	</dict>
-	<key>com.OpenTunes.LikedSongs.isEnabled</key>
+	<key>com.Listenify.LikedSongs.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -254,7 +254,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.ListenAlong.isEnabled</key>
+	<key>com.Listenify.ListenAlong.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -263,7 +263,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.ListeningStatistics.isEnabled</key>
+	<key>com.Listenify.ListeningStatistics.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -272,7 +272,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.Lyrics.isEnabled</key>
+	<key>com.Listenify.Lyrics.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -281,7 +281,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.MacCommands.isEnabled</key>
+	<key>com.Listenify.MacCommands.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -290,7 +290,7 @@
 		<key>SupportedPlatform</key>
 		<string>macOS</string>
 	</dict>
-	<key>com.OpenTunes.MacSidebarNavigation.isEnabled</key>
+	<key>com.Listenify.MacSidebarNavigation.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -299,7 +299,7 @@
 		<key>SupportedPlatform</key>
 		<string>macOS</string>
 	</dict>
-	<key>com.OpenTunes.Moderation.isEnabled</key>
+	<key>com.Listenify.Moderation.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -308,7 +308,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.MoodStations.isEnabled</key>
+	<key>com.Listenify.MoodStations.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -317,7 +317,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.MotionArtwork.isEnabled</key>
+	<key>com.Listenify.MotionArtwork.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -326,7 +326,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.MusicHaptics.isEnabled</key>
+	<key>com.Listenify.MusicHaptics.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -335,7 +335,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.MusicMemory.isEnabled</key>
+	<key>com.Listenify.MusicMemory.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -344,7 +344,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.OfflineMix.isEnabled</key>
+	<key>com.Listenify.OfflineMix.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -353,7 +353,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.OfflineOperationQueue.isEnabled</key>
+	<key>com.Listenify.OfflineOperationQueue.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -362,7 +362,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.Onboarding.isEnabled</key>
+	<key>com.Listenify.Onboarding.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -371,7 +371,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.OpenShare.isEnabled</key>
+	<key>com.Listenify.OpenShare.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -380,7 +380,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.OpenShareExport.isEnabled</key>
+	<key>com.Listenify.OpenShareExport.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -389,7 +389,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.OpenShareMerge.isEnabled</key>
+	<key>com.Listenify.OpenShareMerge.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -398,7 +398,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.OpenShareSync.isEnabled</key>
+	<key>com.Listenify.OpenShareSync.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -407,7 +407,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.PlaybackEngine.isEnabled</key>
+	<key>com.Listenify.PlaybackEngine.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -416,7 +416,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.PlaybackHandoff.isEnabled</key>
+	<key>com.Listenify.PlaybackHandoff.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -425,7 +425,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.PlaybackSpeed.isEnabled</key>
+	<key>com.Listenify.PlaybackSpeed.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -434,7 +434,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.Player.isEnabled</key>
+	<key>com.Listenify.Player.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -443,7 +443,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.PlaylistSuggestions.isEnabled</key>
+	<key>com.Listenify.PlaylistSuggestions.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -452,7 +452,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.Playlists.isEnabled</key>
+	<key>com.Listenify.Playlists.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -461,7 +461,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.PredictiveHome.isEnabled</key>
+	<key>com.Listenify.PredictiveHome.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -470,7 +470,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.Queue.isEnabled</key>
+	<key>com.Listenify.Queue.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -479,7 +479,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.Radio.isEnabled</key>
+	<key>com.Listenify.Radio.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -488,7 +488,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.Recommendations.isEnabled</key>
+	<key>com.Listenify.Recommendations.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -497,7 +497,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.Rediscover.isEnabled</key>
+	<key>com.Listenify.Rediscover.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -506,7 +506,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.Search.isEnabled</key>
+	<key>com.Listenify.Search.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -515,7 +515,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.SectionRepeat.isEnabled</key>
+	<key>com.Listenify.SectionRepeat.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -524,7 +524,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.Settings.isEnabled</key>
+	<key>com.Listenify.Settings.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -533,7 +533,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.ShareExtension.isEnabled</key>
+	<key>com.Listenify.ShareExtension.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -542,7 +542,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.SharePlay.isEnabled</key>
+	<key>com.Listenify.SharePlay.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -551,7 +551,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.Sing.isEnabled</key>
+	<key>com.Listenify.Sing.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -560,7 +560,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.SleepTimer.isEnabled</key>
+	<key>com.Listenify.SleepTimer.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -569,7 +569,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.SocialBlend.isEnabled</key>
+	<key>com.Listenify.SocialBlend.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -578,7 +578,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.SocialCollaborativePlaylists.isEnabled</key>
+	<key>com.Listenify.SocialCollaborativePlaylists.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -587,7 +587,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.SocialFeatures.isEnabled</key>
+	<key>com.Listenify.SocialFeatures.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -596,7 +596,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.SocialFriends.isEnabled</key>
+	<key>com.Listenify.SocialFriends.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -605,7 +605,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.SocialGroupDiscovery.isEnabled</key>
+	<key>com.Listenify.SocialGroupDiscovery.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -614,7 +614,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.SocialInvitations.isEnabled</key>
+	<key>com.Listenify.SocialInvitations.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -623,7 +623,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.SocialMessages.isEnabled</key>
+	<key>com.Listenify.SocialMessages.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -632,7 +632,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.SocialMusicDrop.isEnabled</key>
+	<key>com.Listenify.SocialMusicDrop.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -641,7 +641,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.SocialMusicRooms.isEnabled</key>
+	<key>com.Listenify.SocialMusicRooms.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -650,7 +650,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.SocialNotifications.isEnabled</key>
+	<key>com.Listenify.SocialNotifications.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -659,7 +659,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.SocialPresence.isEnabled</key>
+	<key>com.Listenify.SocialPresence.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -668,7 +668,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.SocialSharedPlaylists.isEnabled</key>
+	<key>com.Listenify.SocialSharedPlaylists.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -677,7 +677,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.SpotlightIndex.isEnabled</key>
+	<key>com.Listenify.SpotlightIndex.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -686,7 +686,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.StorageManagement.isEnabled</key>
+	<key>com.Listenify.StorageManagement.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -695,7 +695,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.Transitions.isEnabled</key>
+	<key>com.Listenify.Transitions.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -704,7 +704,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.UpdateChecker.isEnabled</key>
+	<key>com.Listenify.UpdateChecker.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -713,7 +713,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.UserProfiles.isEnabled</key>
+	<key>com.Listenify.UserProfiles.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -722,7 +722,7 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.OpenTunes.VocalSeparation.isEnabled</key>
+	<key>com.Listenify.VocalSeparation.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
@@ -731,7 +731,7 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.OpenTunes.Widgets.isEnabled</key>
+	<key>com.Listenify.Widgets.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>

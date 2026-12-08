@@ -105,7 +105,7 @@ public enum SingModelCatalog {
     )
 
     public static let attributionText = """
-        OpenTune Sing separates vocals on-device.
+        Listenify Sing separates vocals on-device.
         SCNet by Tong et al. (MIT) — pretrained weights redistributed under MIT with the author's written confirmation. UVR MDX-Net Voc FT — MIT, with credit to Ultimate Vocal Remover and its developers. Open-Unmix UMX-HQ — MIT.
         """
 }

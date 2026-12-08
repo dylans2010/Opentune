@@ -1,6 +1,6 @@
 # OpenSocialKit Performance & Cost Guidelines (100% Free Spark Plan)
 
-OpenTune Social is architected to run **100% on the FREE Firebase Spark Plan** combined with the **Auth0 Free Tier**, with **zero Blaze billing required** (no Cloud Functions, no Cloud Storage).
+Listenify Social is architected to run **100% on the FREE Firebase Spark Plan** combined with the **Auth0 Free Tier**, with **zero Blaze billing required** (no Cloud Functions, no Cloud Storage).
 
 ## Free-Tier Stack & Spark Plan Quotas
 

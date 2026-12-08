@@ -39,7 +39,7 @@ struct MusicMemorySettingsView: View {
             Section {
                 Toggle("Music Memory", isOn: enabled)
             } footer: {
-                Text("OpenTune remembers what you play, finish, skip and like so DJ, Smart Shuffle, Mood Stations, Rediscover and Intelligent Downloads fit your taste. Music Memory stays on this device: OpenTune has no account and nothing is synced or uploaded.")
+                Text("Listenify remembers what you play, finish, skip and like so DJ, Smart Shuffle, Mood Stations, Rediscover and Intelligent Downloads fit your taste. Music Memory stays on this device: Listenify has no account and nothing is synced or uploaded.")
             }
 
             if !memory.isEnabled {

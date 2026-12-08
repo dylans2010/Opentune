@@ -1,4 +1,5 @@
 import GlassIntroKit
+import OpenTuneCore
 import SwiftUI
 
 @MainActor
@@ -32,11 +33,11 @@ struct OnLaunchBoard<Content: View>: View {
 
     static func makeIntro(accent: Color) -> GlassIntro {
         var intro = GlassIntro(
-            appName: "OpenTune",
+            appName: Branding.appName,
             mark: .symbol("music.note", color: accent),
             pages: [
                 .greeting(
-                    "Welcome to OpenTune",
+                    "Welcome to Listenify",
                     message: "Your music, your library, and a Liquid Glass player built to feel effortless."
                 ),
                 .symbols(
@@ -81,7 +82,7 @@ struct OnLaunchBoard<Content: View>: View {
                     badge: "checkmark"
                 )
             ],
-            finale: ["Welcome", "to", "OpenTune"],
+            finale: ["Welcome", "to", Branding.appName],
             startTitle: Text("Ready to Listen"),
             startButton: Text("Start Listening"),
             continueButton: Text("Continue"),

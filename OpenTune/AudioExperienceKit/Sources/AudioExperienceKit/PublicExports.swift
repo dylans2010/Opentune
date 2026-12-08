@@ -4,7 +4,7 @@ import Foundation
 
 public enum AudioExperienceBrand {
     public static let technologyName = "Audio Experience"
-    public static let optimizationBadgeText = "OpenTunes Optimized"
+    public static let optimizationBadgeText = "Listenify Optimized"
     public static let containerExtension = "ae"
     public static let containerUTType = "com.opentune.audio-experience"
 }

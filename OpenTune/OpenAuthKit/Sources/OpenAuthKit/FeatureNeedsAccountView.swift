@@ -19,11 +19,11 @@ public struct FeatureNeedsAccountView: View {
     }
 
     public nonisolated static func title(for featureName: String) -> String {
-        "\(featureName) needs you to have a OpenTunes account."
+        "\(featureName) needs you to have a Listenify account."
     }
 
     public nonisolated static func defaultDetailText(for featureName: String) -> String {
-        "Sign in or create an OpenTunes account to use \(featureName). You can keep listening to your local library without an account."
+        "Sign in or create an Listenify account to use \(featureName). You can keep listening to your local library without an account."
     }
 
     private var resolvedDetailText: String {

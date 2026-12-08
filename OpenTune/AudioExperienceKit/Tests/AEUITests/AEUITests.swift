@@ -19,7 +19,7 @@ final class AESupportedLabelGateTests: XCTestCase {
     }
 
     func testExactBadgeText() {
-        XCTAssertEqual(AESupportedLabelGate.text, "OpenTunes Optimized")
+        XCTAssertEqual(AESupportedLabelGate.text, "Listenify Optimized")
         XCTAssertFalse(AESupportedLabelGate.accessibilityDescription(.optimized).contains("OAX"))
     }
 }

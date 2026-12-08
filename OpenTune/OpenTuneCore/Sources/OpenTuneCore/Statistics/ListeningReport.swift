@@ -65,7 +65,7 @@ public enum ListeningReportEncoder {
         case .year: name = "\(StatisticsDay.civil(period.startDay).year)"
         case .week, .custom: name = "\(StatisticsDay.isoString(period.startDay))_\(StatisticsDay.isoString(period.endDay))"
         }
-        return "OpenTune-Listening-Report-\(name).\(ext)"
+        return "Listenify-Listening-Report-\(name).\(ext)"
     }
 
     static func totals(_ report: ListeningReport) -> [(String, String)] {

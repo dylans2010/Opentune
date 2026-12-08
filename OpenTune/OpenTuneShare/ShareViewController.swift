@@ -109,8 +109,8 @@ enum ShareError: Error {
 
     var message: String {
         switch self {
-        case .unsupported: return String(localized: "OpenTune can import playlist links, playlist files and track lists.")
-        case .noAppGroup: return String(localized: "OpenTune couldn't reach its shared storage. Open OpenTune and import from there instead.")
+        case .unsupported: return String(localized: "Listenify can import playlist links, playlist files and track lists.")
+        case .noAppGroup: return String(localized: "Listenify couldn't reach its shared storage. Open Listenify and import from there instead.")
         case .tooLarge: return String(localized: "This file is too large to import.")
         }
     }
@@ -166,7 +166,7 @@ private struct ShareView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
-                    Text("Open OpenTune to choose playlists and start the transfer.")
+                    Text("Open Listenify to choose playlists and start the transfer.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -185,7 +185,7 @@ private struct ShareView: View {
             }
             .padding()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .navigationTitle("Transfer to OpenTune")
+            .navigationTitle("Transfer to Listenify")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

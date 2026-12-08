@@ -11,7 +11,7 @@ struct DeviceSyncView: View {
             nearbyDevicesSection
             syncOptionsSection
         }
-        .navigationTitle("Device Sync")
+        .navigationTitle("Listenify Connect")
         .navigationBarTitleDisplayMode(.inline)
     }
 

@@ -76,7 +76,7 @@ public enum DJVoiceScriptGenerator {
 
     public static func defaultPreviewScript(language: String) -> String {
         DJVoiceLocalizedTemplates.templates(for: language)?.defaultPreview
-            ?? "Hey, welcome back to OpenTune. I've put together some music I think you're going to enjoy. Let's get into it."
+            ?? "Hey, welcome back to Listenify. I've put together some music I think you're going to enjoy. Let's get into it."
     }
 
     public static func previewScript(
@@ -244,13 +244,13 @@ public enum DJVoiceScriptGenerator {
         case .relaxed, .lateNight:
             sentences.append("\(greeting(forHour: hour)). Let's take it easy")
         case .radioHost:
-            sentences.append("\(greeting(forHour: hour)), and welcome to OpenTune")
+            sentences.append("\(greeting(forHour: hour)), and welcome to Listenify")
         case .minimal:
             break
         case .humorous:
             sentences.append("\(greeting(forHour: hour)) — the DJ is in")
         default:
-            sentences.append("\(greeting(forHour: hour)), welcome back to OpenTune")
+            sentences.append("\(greeting(forHour: hour)), welcome back to Listenify")
         }
         sentences.append("This is your \(mode.title) session")
         let artists = memory.topArtists(limit: 2)
@@ -445,7 +445,7 @@ public enum DJVoiceScriptGenerator {
         case .minimal:
             break
         case .radioHost:
-            sentences.append("Thanks for listening to OpenTune")
+            sentences.append("Thanks for listening to Listenify")
         default:
             sentences.append("Thanks for listening")
         }

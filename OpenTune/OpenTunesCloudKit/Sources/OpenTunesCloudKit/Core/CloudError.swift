@@ -19,9 +19,9 @@ public enum CloudError: Error, Sendable, Equatable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .notConfigured:
-            return "OpenTunes Cloud is not configured for this build."
+            return "Listenify Cloud is not configured for this build."
         case .unauthenticated:
-            return "Sign in to your OpenTunes account to continue."
+            return "Sign in to your Listenify account to continue."
         case .permissionDenied:
             return "This device is not authorized for that action."
         case .sessionRevoked:
@@ -33,9 +33,9 @@ public enum CloudError: Error, Sendable, Equatable, LocalizedError {
         case .invalidPayload(let detail):
             return detail.isEmpty ? "The request was rejected as invalid." : detail
         case .rateLimited:
-            return "Too many requests. OpenTunes will retry automatically."
+            return "Too many requests. Listenify will retry automatically."
         case .server(let status, _):
-            return "OpenTunes Cloud is temporarily unavailable (HTTP \(status))."
+            return "Listenify Cloud is temporarily unavailable (HTTP \(status))."
         case .network:
             return "The network connection was lost. Your changes are saved and will sync when you reconnect."
         case .decoding(let detail):

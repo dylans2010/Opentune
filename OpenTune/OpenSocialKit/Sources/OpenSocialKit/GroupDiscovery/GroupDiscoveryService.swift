@@ -657,7 +657,7 @@ public final class GroupDiscoveryService: ObservableObject {
             : "\(activeSession?.title ?? "Group Discovery") Picks"
         return try await libraryBridge.createLocalPlaylist(
             title: playlistTitle,
-            description: "Created from OpenTune Group Discovery",
+            description: "Created from Listenify Group Discovery",
             tracks: approved
         )
     }

@@ -107,7 +107,7 @@ struct OpenAuthJWTDecoderTests {
         #expect(emailOnly.displayName == "melody")
 
         let idOnly = OpenAuthUser(id: "auth0|3")
-        #expect(idOnly.displayName == "OpenTunes Listener")
+        #expect(idOnly.displayName == "Listenify Listener")
     }
 
     @Test("Rejects malformed JWTs and tokens without sub")
@@ -194,19 +194,19 @@ struct FeatureNeedsAccountViewTests {
     func exactTitleFormatting() {
         #expect(
             FeatureNeedsAccountView.title(for: "Messages")
-                == "Messages needs you to have a OpenTunes account."
+                == "Messages needs you to have a Listenify account."
         )
         #expect(
             FeatureNeedsAccountView.title(for: "Shared Playlists")
-                == "Shared Playlists needs you to have a OpenTunes account."
+                == "Shared Playlists needs you to have a Listenify account."
         )
         #expect(
             FeatureNeedsAccountView.title(for: "Music Rooms")
-                == "Music Rooms needs you to have a OpenTunes account."
+                == "Music Rooms needs you to have a Listenify account."
         )
         #expect(
             FeatureNeedsAccountView.title(for: "Blend")
-                == "Blend needs you to have a OpenTunes account."
+                == "Blend needs you to have a Listenify account."
         )
     }
 }

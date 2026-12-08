@@ -92,7 +92,7 @@ verification, diagnostics.
 ### Tier 6 — surfaces
 
 - `AEUI` provides the Audio Experience settings sections, the marketing card, the Now Playing sheets
-  and `AESupportedLabelUI`, the only view allowed to render **OpenTunes Optimized**.
+  and `AESupportedLabelUI`, the only view allowed to render **Listenify Optimized**.
 - `AECLI` provides the `ae` tool for inspection, encoding, verification, analysis and measured
   benchmarks.
 

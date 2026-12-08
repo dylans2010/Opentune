@@ -42,7 +42,7 @@ back the continuation a page returned for the next one; return `continuation == 
 page. Each page holds at most `query.limit` tracks. A provider that doesn't page keeps working
 unchanged: the engine calls `searchCatalog(_:)` once and treats its result as the only page.
 
-`OpenShareDestination` does not require paging; the OpenTune adapter implements it with the
+`OpenShareDestination` does not require paging; the Listenify adapter implements it with the
 songs-only YouTube Music page and its continuations (see [Destination adapters](DestinationAdapters.md)).
 
 ## OpenShareCatalogQuery
@@ -96,7 +96,7 @@ reason `providerRestriction` (rate limit) or `networkFailure`, and the transfer 
 reasons are retryable from the interface.
 
 The engine is the only retry layer for catalog searches. An adapter must not retry a search
-itself: the OpenTune adapter passes `RetryPolicy.none` to the catalog, so a transient failure is
+itself: the Listenify adapter passes `RetryPolicy.none` to the catalog, so a transient failure is
 retried three times by the engine (a `Retry-After` of at most 30 s waited out as given), not three
 times per layer. A catalog that retries internally would turn those three engine retries into up
 to sixteen attempts.
@@ -125,7 +125,7 @@ Adapters therefore do not need their own throttle, cache or retry loop for trans
 ## `isUnofficial`
 
 A result marked `isUnofficial` never reaches the exact tier, and ranks below catalog tracks that
-otherwise agree. OpenTune sets it for music-video uploads.
+otherwise agree. Listenify sets it for music-video uploads.
 
 ## ISRC
 
@@ -136,8 +136,8 @@ otherwise agree. OpenTune sets it for music-video uploads.
 - A candidate whose ISRC differs from the source's never reaches exact.
 - An adapter whose catalog can search by ISRC can read `query.track.isrc`. The ISRC is part of the
   search key, so results for the same text with different ISRCs are not shared.
-- OpenTune's catalog (YouTube Music) has no ISRC index and its results carry no ISRCs, so the
-  OpenTune adapter answers the ISRC plan empty: the track's candidates were already searched by
+- Listenify's catalog (YouTube Music) has no ISRC index and its results carry no ISRCs, so the
+  Listenify adapter answers the ISRC plan empty: the track's candidates were already searched by
   the text plan, and the scorer still corroborates an ISRC whenever a candidate carries one.
 
 Spotify and Apple Music both supply ISRCs for catalog tracks where the service has them. A catalog

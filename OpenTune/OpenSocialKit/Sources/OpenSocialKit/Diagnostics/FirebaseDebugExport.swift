@@ -73,7 +73,7 @@ public struct FirebaseDebugExport: Codable, Sendable {
         }
 
         self.environment = Environment(
-            appName: (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String) ?? "OpenTune",
+            appName: (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String) ?? "Listenify",
             bundleIdentifier: bundle.bundleIdentifier ?? "unknown",
             appVersion: (bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "unknown",
             appBuild: (bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "unknown",
@@ -125,7 +125,7 @@ public struct FirebaseDebugExport: Codable, Sendable {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd-HHmmss"
-        return "OpenTune-Firebase-Debug-\(formatter.string(from: exportedAt))"
+        return "Listenify-Firebase-Debug-\(formatter.string(from: exportedAt))"
     }
 
     private static var platformName: String {

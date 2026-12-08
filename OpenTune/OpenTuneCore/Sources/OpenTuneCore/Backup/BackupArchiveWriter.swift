@@ -92,7 +92,7 @@ public enum BackupArchiveWriter {
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.dateFormat = "yyyy-MM-dd-HHmm"
-        return "OpenTune-Backup-\(formatter.string(from: date)).zip"
+        return "Listenify-Backup-\(formatter.string(from: date)).zip"
     }
 
     @discardableResult

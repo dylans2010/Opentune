@@ -125,7 +125,7 @@ public enum BackupManifestValidator {
         guard let manifestEntry = archiveEntries[manifestEntryPath] else {
             issues.append(BackupValidationIssue(
                 severity: .fatal, code: "missingManifest",
-                message: "The archive has no manifest.json, so it can't be verified as an OpenTune backup."
+                message: "The archive has no manifest.json, so it can't be verified as an Listenify backup."
             ))
             return BackupValidationReport(issues: issues, archiveEntryCount: archiveEntryCount)
         }
@@ -166,12 +166,12 @@ public enum BackupManifestValidator {
             case .unsupportedFormat(let format):
                 issues.append(BackupValidationIssue(
                     severity: .fatal, code: "unknownFormat",
-                    message: "This isn't an OpenTune backup (format “\(format)”)."
+                    message: "This isn't an Listenify backup (format “\(format)”)."
                 ))
             case .unsupportedVersion(let version):
                 issues.append(BackupValidationIssue(
                     severity: .fatal, code: "unsupportedVersion",
-                    message: "Backup format version \(version) isn't supported by this version of OpenTune."
+                    message: "Backup format version \(version) isn't supported by this version of Listenify."
                 ))
             case .localTrackWithoutIdentity(let videoId):
                 issues.append(BackupValidationIssue(

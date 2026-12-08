@@ -24,7 +24,7 @@ public enum SocialErrorMessage {
     }
 
     public static let fallback = String(
-        localized: "Something went wrong while talking to OpenTunes. Check your connection and try again."
+        localized: "Something went wrong while talking to Listenify. Check your connection and try again."
     )
 
     public static func diagnosticDetail(_ error: Error) -> String {
@@ -37,13 +37,13 @@ public enum SocialErrorMessage {
         case "FIRFirestoreErrorDomain":
             switch code {
             case 7:
-                return String(localized: "Your OpenTunes account does not have access to that data. Sign in again, then retry.")
+                return String(localized: "Your Listenify account does not have access to that data. Sign in again, then retry.")
             case 8:
-                return String(localized: "OpenTunes is being rate limited. Wait a moment and try again.")
+                return String(localized: "Listenify is being rate limited. Wait a moment and try again.")
             case 14:
-                return String(localized: "OpenTunes could not reach the cloud database. Check your connection and try again.")
+                return String(localized: "Listenify could not reach the cloud database. Check your connection and try again.")
             case 16:
-                return String(localized: "Sign in to your OpenTunes account to continue.")
+                return String(localized: "Sign in to your Listenify account to continue.")
             case 4:
                 return String(localized: "The cloud database took too long to answer. Try again.")
             case 5:
@@ -60,9 +60,9 @@ public enum SocialErrorMessage {
         case "FIRAuthErrorDomain":
             switch code {
             case 17995, 17999:
-                return String(localized: "OpenTunes could not save your sign-in securely. Sign out and sign in again.")
+                return String(localized: "Listenify could not save your sign-in securely. Sign out and sign in again.")
             case 17011:
-                return String(localized: "That OpenTunes account could not be found.")
+                return String(localized: "That Listenify account could not be found.")
             case 17009, 17004:
                 return String(localized: "Your sign-in expired. Sign in again to continue.")
             case 17020:
@@ -84,7 +84,7 @@ public enum SocialErrorMessage {
         case .timedOut:
             return String(localized: "The request timed out. Try again.")
         case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
-            return String(localized: "OpenTunes could not reach its servers. Check your connection and try again.")
+            return String(localized: "Listenify could not reach its servers. Check your connection and try again.")
         default:
             return String(localized: "The network request failed. Try again.")
         }
@@ -93,13 +93,13 @@ public enum SocialErrorMessage {
     private static func message(forRawText text: String) -> String? {
         let lower = text.lowercased()
         if lower.contains("missing or insufficient permissions") || lower.contains("permission denied") || lower.contains("permission_denied") {
-            return String(localized: "Your OpenTunes account does not have access to that data. Sign in again, then retry.")
+            return String(localized: "Your Listenify account does not have access to that data. Sign in again, then retry.")
         }
         if lower.contains("network") || lower.contains("offline") {
             return String(localized: "No internet connection is available. Reconnect and try again.")
         }
         if lower.contains("index") && lower.contains("firestore") {
-            return String(localized: "OpenTunes could not run that search yet. Try a narrower search.")
+            return String(localized: "Listenify could not run that search yet. Try a narrower search.")
         }
         return nil
     }

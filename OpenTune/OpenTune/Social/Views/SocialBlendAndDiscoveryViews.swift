@@ -132,7 +132,7 @@ struct SocialBlendView: View {
             defer { isBusy = false }
             do {
                 let created = try await blendService.createBlend(
-                    title: title.isEmpty ? "OpenTune Blend" : title,
+                    title: title.isEmpty ? "Listenify Blend" : title,
                     invitedUserIds: Array(selectedFriendIds)
                 )
                 blendTitle = ""

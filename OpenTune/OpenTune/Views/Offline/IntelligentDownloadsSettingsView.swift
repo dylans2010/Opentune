@@ -35,7 +35,7 @@ struct IntelligentDownloadsSettingsView: View {
             Section {
                 Toggle("Intelligent Downloads", isOn: binding(\.isEnabled))
             } footer: {
-                Text("When this is on, OpenTune downloads music you are likely to play so it is ready offline, using only your own listening activity on this device. It is off until you turn it on.")
+                Text("When this is on, Listenify downloads music you are likely to play so it is ready offline, using only your own listening activity on this device. It is off until you turn it on.")
             }
 
             if !coordinator.isLoaded {
