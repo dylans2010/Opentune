@@ -35,7 +35,7 @@ struct OnLaunchBoard<Content: View>: View {
     }
 
     static func makeIntro(accent: Color) -> GlassIntro {
-        GlassIntro(
+        var intro = GlassIntro(
             appName: "OpenTune",
             mark: .symbol("music.note", color: accent),
             pages: [
@@ -97,5 +97,8 @@ struct OnLaunchBoard<Content: View>: View {
             playsLaunchAnimation: false,
             storage: OnLaunchBoardState.storage
         )
+        // The intro reports its own timeline; the sound is scheduled from it.
+        intro.onEvent = { OnboardingSoundDirector.shared.handle($0) }
+        return intro
     }
 }

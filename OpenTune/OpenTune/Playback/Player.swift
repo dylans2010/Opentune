@@ -4010,6 +4010,37 @@ final class Player: ObservableObject {
         return true
     }
 
+    private var interfaceSoundHasSession = false
+
+    /// Lets a short interface sound (SonicKit) use the session while nothing is
+    /// loaded: the ambient category obeys the silent switch and leaves other
+    /// apps' audio alone. With a song loaded the session is left as it is.
+    /// Every path that starts playback goes through `ensureAudioSessionActive()`,
+    /// which takes the playback category straight back.
+    func lendAudioSessionToInterfaceSound() {
+        let session = AVAudioSession.sharedInstance()
+        guard !interfaceSoundHasSession, current == nil, !isPlaying, session.category == .playback else { return }
+        do {
+            try session.setCategory(.ambient, mode: .default, policy: .default)
+            interfaceSoundHasSession = true
+        } catch {
+            recordPlaybackEvent(.sessionActivationFailed, message: "Could not lend the audio session to an interface sound", detail: "\(error)")
+        }
+    }
+
+    func reclaimAudioSessionFromInterfaceSound() {
+        guard interfaceSoundHasSession else { return }
+        interfaceSoundHasSession = false
+        let session = AVAudioSession.sharedInstance()
+        // Playback that started meanwhile has already taken the category back.
+        guard session.category == .ambient else { return }
+        do {
+            try session.setCategory(.playback, mode: .default, policy: .longFormAudio)
+        } catch {
+            recordPlaybackEvent(.sessionActivationFailed, message: "Could not restore the playback audio session category", detail: "\(error)")
+        }
+    }
+
     private func configureSession() {
         ensureAudioSessionActive()
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in

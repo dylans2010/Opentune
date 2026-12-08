@@ -190,7 +190,7 @@ struct AppearanceView: View {
                 }
             }
 
-            if FeatureFlags.isEnabled(FeatureFlags.socialFeatures) {
+            if FeatureFlags.isEnabled(FeatureFlags.socialFeatures), FeatureFlags.isEnabled(FeatureFlags.firebaseDiagnostics) {
                 Section("Debug") {
                     Button {
                         Haptics.selection()

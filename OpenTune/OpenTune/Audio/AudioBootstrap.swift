@@ -11,6 +11,7 @@ enum AudioBootstrap {
     static func start(library: Library, player: Player) {
         guard !started else { return }
         started = true
+        OnboardingSoundDirector.shared.attach(player: player)
         GlobalCacheManager.shared.register(AudioAnalysisStore.shared)
         GlobalCacheManager.shared.register(SingStemCache.shared)
         AudioAnalysisCoordinator.shared.onResult = { [weak player] analysis in

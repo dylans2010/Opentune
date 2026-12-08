@@ -12,6 +12,8 @@
 
 - Core package build + tests (macOS): `cd OpenTune/OpenTuneCore && swift build && swift test`
 - OpenShareSDK build + tests (macOS): `cd OpenTune/OpenShareSDK && swift build && swift test`
+- SonicKit build + tests (macOS, ~40 s): `cd OpenTune/SonicKit && swift build && swift test`
+- GlassIntroKit build + tests (macOS; the suite takes about 15 minutes): `cd OpenTune/GlassIntroKit && swift build && swift test`
 - App + widgets + share extension (no signing; arm64 only keeps disk use down):
   `cd OpenTune && xcodegen generate && xcodebuild -project OpenTune.xcodeproj -scheme OpenTune -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO`
 - Comment/test cleanup script: `./cleanup_tests_and_comments.sh` (`--dry-run`, `--tests-only`, `--comments-only`).
@@ -244,6 +246,35 @@
   transition can be appended without restarting the node. Section loops disable transitions, gapless and queue advance.
 - Analysis (`AudioAnalysisStore`, `AudioAnalysisCoordinator`) covers local files only, one track at a time, never at launch.
 
+## SonicKit & onboarding sound
+
+- `OpenTune/SonicKit` is a standalone local package (iOS 18 / macOS 15, AVFoundation + Accelerate only; it must
+  not import `OpenTuneCore` or `GlassIntroKit`). Every sound is synthesized: `Synthesis/` and `Effects/` are the
+  DSP, `Sounds/` composes them into `SonicCue`s, each mastered to a fixed peak with zeroed edges. Rendering is
+  pure and seeded, so a cue is the same audio on every launch. Any change to what a cue sounds like bumps
+  `SonicConfiguration.synthesisVersion`, which invalidates persisted audio.
+- Playback is one `AVAudioSourceNode` (`SonicEngine` / `SonicRenderCore`) mixing finished buffers that start at
+  host times. The render path takes no locks and allocates nothing; slots change hands through an atomic state.
+  It is separate from the music pipeline on purpose: it never touches `Player`, `AudioEnginePlayer` or
+  AudioExperienceKit, and the engine exists only while a session is open.
+- The onboarding (`OnLaunchBoard`, Settings -> Open Onboarding and first launch) is `OpenTune/GlassIntroKit`, a
+  vendored copy of GlassIntroKit 0.2.0 (see its `NOTICE`). The only change to it is `GlassIntro.onEvent`
+  (`GlassIntroEvent`): the intro reports its start, mark, page turns, light, ending and end, with the times of
+  what follows on its own clock. Do not change its drawing or timing; add an event if sound needs another moment.
+- `OnboardingSoundDirector` (`OpenTune/OpenTune/Audio/`) turns each event into an `OnboardingSound` timeline and
+  schedules it against the host time the event arrived at. Never drive onboarding sound from a timer, a view's
+  `onAppear` or a `task`: only from `GlassIntro.onEvent`. One session per run; `.ended` rings out (finished) or
+  fades (skipped, interrupted).
+- SonicKit never configures `AVAudioSession`. It asks `SonicAudioSessionCoordinating` (the director), which asks
+  `Player`: with music or radio playing the sound mixes underneath at reduced gain and the session is untouched;
+  with nothing loaded `Player.lendAudioSessionToInterfaceSound()` moves the session to `.ambient` (silent switch
+  respected) until `reclaimAudioSessionFromInterfaceSound()`.
+- Preference: `com.OpenTune.SonicKit.OnboardingSound.isEnabled` in `UserDefaults` (default on, no Settings UI).
+  Reduce Motion and VoiceOver play the gentle score (`OnboardingSound.reduced…`).
+- Generated audio persists in `Application Support/OpenTune/SonicKit/<fingerprint>/` (excluded from backup) only
+  until the welcome has been seen, then it is deleted and replays render in memory: the full set is about 34 MB
+  and takes under a second to regenerate.
+
 ## Listening Statistics
 
 - `ListeningStatisticsManager` (app) feeds `ListeningStatisticsStore` (Core actor) from the bus. Authoritative data:
@@ -302,5 +333,8 @@
   nothing. Use `FeatureTitleLabel("Name", systemImage: "…", flag: FeatureFlags.example)` for
   Settings-style rows, or place `PhaseFeatureStateBadge(FeatureFlags.example)` in an `HStack`
   beside a feature title. The badge derives its phase from the plist, never from a local switch.
+- `com.OpenTunes.FirebaseDiagnostics.isEnabled` is off: it hides the "Check Firebase Connections" entry in iOS
+  Settings and the macOS General tab. `SocialDebugView` / `MacFirebaseDebugView` and everything they check are
+  untouched; turning the flag on brings the entry back.
 - Flags are read once at launch; changing the plist requires a rebuild (or editing the bundled
   copy). Do not add a runtime toggle UI unless asked.

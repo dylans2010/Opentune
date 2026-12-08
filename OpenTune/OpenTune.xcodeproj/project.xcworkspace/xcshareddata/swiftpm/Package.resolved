@@ -1,5 +1,5 @@
 {
-  "originHash" : "34ad518d2365573d0df34624831194ad0ffc569563ecfcd7ded74fa02e96c7fd",
+  "originHash" : "360382b1dbee76a5da50a4ef9c87c5649e05d328d6089456ac4ddc184780fc42",
   "pins" : [
     {
       "identity" : "abseil-cpp-binary",
@@ -35,15 +35,6 @@
       "state" : {
         "revision" : "42cf1417c51c5e3bfbae5d3ab89b778f8fdc4bb8",
         "version" : "12.19.3"
-      }
-    },
-    {
-      "identity" : "glassintrokit",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/Jiaxu-Li/GlassIntroKit",
-      "state" : {
-        "revision" : "c09e0682601b7adc68af217d4e12fb7a8702b344",
-        "version" : "0.2.0"
       }
     },
     {

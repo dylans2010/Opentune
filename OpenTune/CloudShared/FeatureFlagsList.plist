@@ -187,7 +187,7 @@
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
 		<key>IsEnabled</key>
-		<true/>
+		<false/>
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>

@@ -187,17 +187,19 @@ private struct MacGeneralSettingsTab: View {
                 }
             }
 
-            Section("Debug") {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Firebase Connections")
-                        Text("Runs a live, read-only check of Auth, Realtime Database and Firestore.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Check Firebase Connections") {
-                        showFirebaseDebug = true
+            if FeatureFlags.isEnabled(FeatureFlags.firebaseDiagnostics) {
+                Section("Debug") {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Firebase Connections")
+                            Text("Runs a live, read-only check of Auth, Realtime Database and Firestore.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Check Firebase Connections") {
+                            showFirebaseDebug = true
+                        }
                     }
                 }
             }
