@@ -1153,7 +1153,7 @@ private struct AddSongsSheet: View {
                 guard !Task.isCancelled else { return }
                 searching = true
                 defer { searching = false }
-                let found = (try? await MusicCatalogSearch.shared.songs(trimmed)) ?? []
+                let found = await SearchKit.shared.songs(matching: trimmed)
                 guard !Task.isCancelled else { return }
                 results = found
             }

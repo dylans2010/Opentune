@@ -1,0 +1,170 @@
+import OpenTuneCore
+import SwiftUI
+
+extension SearchEntity {
+    var typeLine: String {
+        switch kind {
+        case .artist:
+            return String(localized: "Artist")
+        case .song:
+            return artistName.isEmpty ? String(localized: "Song") : String(localized: "Song • \(artistName)")
+        case .album:
+            return artistName.isEmpty ? String(localized: "Album") : String(localized: "Album • \(artistName)")
+        case .playlist:
+            return String(localized: "Playlist")
+        case .radioStation:
+            return String(localized: "Radio Station")
+        }
+    }
+
+    var startsPlayback: Bool {
+        switch payload {
+        case .song, .radio: return true
+        case .browse, .localPlaylist: return false
+        }
+    }
+
+    var rowSubtitle: String {
+        if let reference = localPlaylist { return songCount(reference.songCount) }
+        return subtitle.isEmpty ? typeLine : subtitle
+    }
+}
+
+@MainActor
+enum SearchEntityOpener {
+    static var playbackSource: PlaybackSource {
+        .named(String(localized: "Search"), icon: "magnifyingglass")
+    }
+
+    static func open(_ entity: SearchEntity, session: SearchSession, player: Player, openRoute: ((Route) -> Void)?) {
+        session.recordSelection(entity)
+        switch entity.payload {
+        case let .song(song):
+            player.play([song], source: playbackSource)
+        case let .browse(item):
+            openRoute?(Route.of(browseId: item.browseId, title: item.title))
+        case let .localPlaylist(reference):
+            openRoute?(.playlist(id: reference.id))
+        case let .radio(station):
+            player.prepareForRadio()
+            RadioPlaybackManager.shared.play(station)
+            openRoute?(.radioStation(station))
+        }
+    }
+}
+
+struct SearchEntityArtwork: View {
+    let entity: SearchEntity
+    var size: Int = Art.row
+    var corner: CGFloat = AppRadius.sm
+
+    var body: some View {
+        if let reference = entity.localPlaylist {
+            SearchLocalPlaylistCover(reference: reference, fallbackURL: entity.artworkURL, size: size, corner: corner)
+        } else {
+            Artwork(url: entity.artworkURL, size: size, corner: corner, circle: entity.kind == .artist)
+        }
+    }
+}
+
+private struct SearchLocalPlaylistCover: View {
+    @EnvironmentObject private var library: Library
+
+    let reference: SearchLocalPlaylistReference
+    let fallbackURL: String?
+    let size: Int
+    let corner: CGFloat
+
+    var body: some View {
+        if let playlist = library.playlist(reference.id) {
+            PlaylistCover(playlist: playlist, corner: corner)
+        } else {
+            Artwork(url: fallbackURL, size: size, corner: corner)
+        }
+    }
+}
+
+struct SearchResultRow: View, Equatable {
+    @PlayerHandle private var player
+    @Environment(\.openRoute) private var openRoute
+
+    let entity: SearchEntity
+    let lyricSnippet: String?
+    let session: SearchSession
+
+    nonisolated static func == (lhs: SearchResultRow, rhs: SearchResultRow) -> Bool {
+        lhs.entity == rhs.entity && lhs.lyricSnippet == rhs.lyricSnippet
+    }
+
+    var body: some View {
+        if let song = entity.song {
+            SongRow(song: song, subtitle: lyricSnippet.map { "“\($0)”" }) {
+                SearchEntityOpener.open(entity, session: session, player: player, openRoute: openRoute)
+            }
+        } else {
+            Button {
+                Haptics.selection()
+                SearchEntityOpener.open(entity, session: session, player: player, openRoute: openRoute)
+            } label: {
+                HStack(spacing: AppSpacing.sm) {
+                    SearchEntityArtwork(entity: entity)
+                        .frame(width: 50, height: 50)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entity.title)
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(AppTheme.primaryText)
+                            .lineLimit(1)
+                        SubtitleLine(text: entity.rowSubtitle, explicit: entity.isExplicit)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.forward")
+                        .foregroundStyle(AppTheme.subtle)
+                        .accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(entity.title), \(entity.rowSubtitle)")
+        }
+    }
+}
+
+struct SearchCompactEntityRow: View, Equatable {
+    @PlayerHandle private var player
+    @Environment(\.openRoute) private var openRoute
+
+    let entity: SearchEntity
+    var artworkSize: CGFloat = 48
+    let session: SearchSession
+
+    nonisolated static func == (lhs: SearchCompactEntityRow, rhs: SearchCompactEntityRow) -> Bool {
+        lhs.entity == rhs.entity && lhs.artworkSize == rhs.artworkSize
+    }
+
+    var body: some View {
+        Button {
+            Haptics.selection()
+            SearchEntityOpener.open(entity, session: session, player: player, openRoute: openRoute)
+        } label: {
+            HStack(spacing: AppSpacing.sm) {
+                SearchEntityArtwork(entity: entity)
+                    .frame(width: artworkSize, height: artworkSize)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entity.title)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(AppTheme.primaryText)
+                        .lineLimit(1)
+                    SubtitleLine(text: entity.typeLine, explicit: entity.isExplicit, font: .caption)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: entity.startsPlayback ? "play.circle.fill" : "chevron.forward")
+                    .font(entity.startsPlayback ? .title3 : .body)
+                    .foregroundStyle(entity.startsPlayback ? AppTheme.textAccent : AppTheme.subtle)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(entity.title), \(entity.typeLine)")
+    }
+}

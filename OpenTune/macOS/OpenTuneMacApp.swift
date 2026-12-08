@@ -16,6 +16,7 @@ struct OpenTuneMacApp: App {
     init() {
         let settingsStore = MacSettingsStore()
         let libraryStore = MacLibrary()
+        MacSearchKitHost.start(library: libraryStore)
         let playerStore = MacPlayer(library: libraryStore, settings: settingsStore)
         let syncStore = MacLocalSyncManager(
             library: libraryStore,

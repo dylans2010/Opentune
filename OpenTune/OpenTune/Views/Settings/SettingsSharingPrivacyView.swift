@@ -52,6 +52,7 @@ struct OpenShareSettingsView: View {
 
 struct PrivacySettingsView: View {
     @EnvironmentObject private var library: Library
+    @ObservedObject private var searchHistory = SearchHistoryStore.shared
 
     @AppStorage(Library.recordHistoryKey) private var recordHistory = true
 
@@ -81,7 +82,7 @@ struct PrivacySettingsView: View {
                 } label: {
                     Label("Clear recent searches", systemImage: "magnifyingglass")
                 }
-                .disabled(library.searches.isEmpty)
+                .disabled(library.searches.isEmpty && searchHistory.entries.isEmpty)
 
                 Button(role: .destructive) {
                     confirmResetAll = true
@@ -100,6 +101,7 @@ struct PrivacySettingsView: View {
         .confirmationDialog("Clear recent searches?", isPresented: $confirmClearSearches, titleVisibility: .visible) {
             Button("Clear Searches", role: .destructive) {
                 library.clearSearches()
+                SearchKit.shared.clearHistory()
             }
         }
         .confirmationDialog("Reset all Listenify data?", isPresented: $confirmResetAll, titleVisibility: .visible) {
@@ -121,6 +123,7 @@ struct PrivacySettingsView: View {
         library.cancelAllDownloads()
         library.clearHistory()
         library.clearSearches()
+        SearchKit.shared.clearHistory()
         library.removeDownloads(library.downloads.map(\.song.videoId))
         for descriptor in SingModelCatalog.all {
             SingModelManager.shared.delete(descriptor)

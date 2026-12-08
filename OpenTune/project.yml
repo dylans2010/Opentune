@@ -227,6 +227,7 @@ targets:
           - Info.plist
           - OpenTuneMac.entitlements
       - path: CloudShared
+      - path: Shared/SearchKit
     dependencies:
       - package: OpenTuneCore
       - package: RecommendationKit

@@ -1091,6 +1091,7 @@ struct RoutedStack<Content: View>: View {
                 .navigationDestination(for: StatisticsDestination.self) { StatisticsDestinationView(destination: $0) }
                 .navigationDestination(for: OfflineDestination.self) { OfflineDestinationView(destination: $0) }
                 .navigationDestination(for: SocialDestination.self) { SocialDestinationView(destination: $0) }
+                .navigationDestination(for: SearchBrowseDestination.self) { SearchBrowseDestinationView(destination: $0) }
                 .navigationDestination(for: LibraryDestination.self) { destination in
                     switch destination {
                     case .collections: LibraryView.CollectionsListView()

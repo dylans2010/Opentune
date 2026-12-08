@@ -1,0 +1,469 @@
+import OpenTuneCore
+import SwiftUI
+
+private struct AskPromptPreset: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let icon: String
+    let detailedPrompt: String
+}
+
+struct AskForMusicSheet: View {
+    @PlayerHandle private var player
+    @EnvironmentObject private var library: Library
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.renderingPolicy) private var renderingPolicy
+
+    @State private var intelligenceQuery = ""
+    @State private var selectedPresetID: String?
+    @State private var intelligenceResult: LibraryQueryResult?
+    @State private var kitAskSongIds: Set<String> = []
+    @State private var runningIntelligence = false
+    @State private var savedPlaylistBanner: String?
+    @State private var pulseIntelligence = false
+    @State private var selectedTrackSet: TrackCollectionSelection?
+    @FocusState private var promptFocused: Bool
+
+    private let askPresets: [AskPromptPreset] = [
+        AskPromptPreset(
+            id: "late-night-drive",
+            title: "Late Night Drive",
+            icon: "moon.stars.fill",
+            detailedPrompt: "Moody, atmospheric late-night synthwave, dark R&B, and nocturnal indie electronic with warm analog basslines, lush reverb, mid-tempo 95-110 BPM groove, and introspective vocals for a midnight highway drive"
+        ),
+        AskPromptPreset(
+            id: "deep-focus",
+            title: "Deep Focus",
+            icon: "brain.head.profile",
+            detailedPrompt: "Minimalist instrumental ambient, neo-classical piano, warm lo-fi downtempo beats, and subtle modular textures with steady 70-90 BPM pacing, zero jarring vocals, and spacious acoustics for deep concentration"
+        ),
+        AskPromptPreset(
+            id: "golden-hour",
+            title: "Golden Hour",
+            icon: "sun.horizon.fill",
+            detailedPrompt: "Warm, sun-drenched indie pop, soulful funk, and breezy yacht-rock grooves with crisp acoustic guitars, Rhodes electric piano, uplifting 100-115 BPM rhythm, and nostalgic late-afternoon summer energy"
+        ),
+        AskPromptPreset(
+            id: "workout-surge",
+            title: "Workout Surge",
+            icon: "flame.fill",
+            detailedPrompt: "High-octane hip-hop, driving electronic dance, and punchy alt-rock anthems with heavy sub-bass, crisp percussion, relentless 125-145 BPM tempo, and adrenaline-fueled momentum"
+        ),
+        AskPromptPreset(
+            id: "rainy-acoustic",
+            title: "Rainy Day Acoustic",
+            icon: "cloud.rain.fill",
+            detailedPrompt: "Intimate acoustic folk, tender singer-songwriter ballads, and stripped-back chamber indie with fingerpicked guitar, soft cello, hushed vocals, and reflective, cozy melancholic warmth"
+        ),
+        AskPromptPreset(
+            id: "sunday-morning",
+            title: "Sunday Morning",
+            icon: "cup.and.saucer.fill",
+            detailedPrompt: "Easygoing neo-soul, classic Motown warmth, mellow jazz-hop, and laid-back acoustic grooves with velvety horns, gentle shuffle drums, and relaxed weekend-morning optimism"
+        ),
+        AskPromptPreset(
+            id: "indie-discovery",
+            title: "Indie Discovery",
+            icon: "sparkles",
+            detailedPrompt: "Fresh, eclectic alternative indie, dream pop, and bedroom electronic cuts with shimmering chorus guitars, creative synth hooks, and understated, forward-looking production"
+        ),
+        AskPromptPreset(
+            id: "after-hours-jazz",
+            title: "After Hours Jazz",
+            icon: "music.quarternote.3",
+            detailedPrompt: "Smoky late-night jazz, cool hard bop, and modern nu-jazz with upright bass, brushed snare, expressive saxophone, and warm Rhodes chords for an intimate lounge atmosphere"
+        ),
+        AskPromptPreset(
+            id: "new-for-me",
+            title: "New For Me",
+            icon: "wand.and.stars",
+            detailedPrompt: "Fresh discovery tracks tailored to my taste profile, blending unfamiliar artists with familiar sonic textures, modern production, and standout melodies I haven't played yet"
+        ),
+        AskPromptPreset(
+            id: "forgotten-favorites",
+            title: "Forgotten Favorites",
+            icon: "clock.arrow.trianglehead.counterclockwise.rotate.90",
+            detailedPrompt: "Deep cuts and beloved tracks from my listening history that I haven't played recently, bringing back nostalgic favorites and overlooked gems"
+        )
+    ]
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                askSheetAmbientGlow
+                ScrollView {
+                    askSection
+                        .padding(.vertical, AppSpacing.md)
+                }
+                .scrollDismissesKeyboard(.interactively)
+            }
+            .background(AppTheme.background)
+            .navigationTitle("Ask for Music")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                    .liquidGlassButton()
+                }
+            }
+        }
+        .presentationDetents([.medium])
+        .presentationBackground(.ultraThinMaterial)
+        .sheet(item: $selectedTrackSet) { selection in
+            NavigationStack {
+                TrackCollectionDetailView(
+                    title: selection.title,
+                    subtitle: selection.subtitle,
+                    songs: selection.songs
+                )
+            }
+        }
+    }
+
+    private var askSheetAmbientGlow: some View {
+        ZStack {
+            Circle()
+                .fill(AppTheme.intelligenceGradient)
+                .frame(width: 280, height: 280)
+                .blur(radius: 90)
+                .opacity(runningIntelligence ? 0.24 : 0.14)
+                .offset(x: -90, y: -150)
+
+            Circle()
+                .fill(AppTheme.accent.opacity(0.35))
+                .frame(width: 240, height: 240)
+                .blur(radius: 85)
+                .opacity(runningIntelligence ? 0.22 : 0.12)
+                .offset(x: 110, y: 120)
+        }
+        .animation(.easeInOut(duration: 0.45), value: runningIntelligence)
+        .allowsHitTesting(false)
+        .ignoresSafeArea()
+    }
+
+    private var askSection: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.md) {
+            HStack(spacing: AppSpacing.sm) {
+                ZStack {
+                    Circle()
+                        .fill(AppTheme.intelligenceGradient.opacity(0.16))
+                        .frame(width: 40, height: 40)
+                        .scaleEffect(runningIntelligence && !reduceMotion && pulseIntelligence ? 1.16 : 1.0)
+                        .opacity(runningIntelligence && !reduceMotion && pulseIntelligence ? 0.45 : 0.9)
+                    IntelligenceSymbol(size: 20)
+                        .scaleEffect(runningIntelligence && !reduceMotion && pulseIntelligence ? 1.08 : 1.0)
+                }
+                .liquidGlass(in: Circle())
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Ask for Music")
+                        .font(.headline)
+                        .foregroundStyle(AppTheme.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Describe a mood, tempo, era, or activity")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                }
+                Spacer(minLength: 0)
+            }
+
+            promptField
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                LiquidGlassContainer(spacing: AppSpacing.xs) {
+                    HStack(spacing: AppSpacing.xs) {
+                        ForEach(askPresets) { preset in
+                            let isSelected = selectedPresetID == preset.id
+                            Button {
+                                Haptics.selection()
+                                selectedPresetID = preset.id
+                                intelligenceQuery = preset.title
+                                Task { await runIntelligenceSearch(customPrompt: preset.detailedPrompt) }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: preset.icon)
+                                        .font(.caption.weight(.semibold))
+                                    Text(preset.title)
+                                        .font(.subheadline.weight(.semibold))
+                                }
+                                .foregroundStyle(isSelected ? AppTheme.textAccent : AppTheme.primaryText)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .frame(minHeight: 40)
+                                .liquidGlass(
+                                    in: Capsule(),
+                                    tint: isSelected ? AppTheme.accent.opacity(0.28) : nil,
+                                    interactive: true
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        }
+                    }
+                }
+            }
+            .scrollClipDisabled()
+
+            if runningIntelligence {
+                askSearchingStatusView
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
+            }
+
+            if let result = intelligenceResult {
+                intelligenceResult(result)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+
+            if let savedPlaylistBanner {
+                Label(savedPlaylistBanner, systemImage: "checkmark.circle.fill")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(AppTheme.success)
+                    .padding(.horizontal, AppSpacing.md)
+                    .padding(.vertical, AppSpacing.sm)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .liquidGlass(in: Capsule(), tint: AppTheme.success.opacity(0.18))
+            }
+        }
+        .padding(AppSpacing.md)
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+        .intelligenceCard()
+        .padding(.horizontal)
+        .onChange(of: runningIntelligence) { _, active in
+            if active && !reduceMotion && renderingPolicy.animatesDecorations {
+                withAnimation(.easeInOut(duration: 0.95).repeatForever(autoreverses: true)) {
+                    pulseIntelligence = true
+                }
+            } else {
+                withAnimation(.easeOut(duration: 0.2)) {
+                    pulseIntelligence = false
+                }
+            }
+        }
+    }
+
+    private var askSearchingStatusView: some View {
+        TimelineView(.periodic(from: .now, by: 0.45)) { context in
+            let tick = Int(context.date.timeIntervalSinceReferenceDate / 0.45) % 4
+            let dots = String(repeating: ".", count: tick)
+            HStack(spacing: AppSpacing.sm) {
+                IntelligenceSymbol(size: 16)
+                    .opacity(reduceMotion ? 1.0 : (tick.isMultiple(of: 2) ? 1.0 : 0.55))
+                    .animation(.easeInOut(duration: 0.4), value: tick)
+                Text("Curating your music\(dots)")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(AppTheme.primaryText)
+                    .monospacedDigit()
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, AppSpacing.md)
+            .padding(.vertical, 10)
+            .liquidGlass(in: Capsule(), tint: AppTheme.accent.opacity(0.14))
+        }
+    }
+
+    private var promptField: some View {
+        HStack(spacing: AppSpacing.xs) {
+            TextField("Try “midnight synthwave drive” or “warm acoustic”", text: $intelligenceQuery)
+                .textFieldStyle(.plain)
+                .submitLabel(.search)
+                .focused($promptFocused)
+                .onChange(of: intelligenceQuery) { _, newValue in
+                    if let selectedPresetID,
+                       let preset = askPresets.first(where: { $0.id == selectedPresetID }),
+                       preset.title != newValue {
+                        self.selectedPresetID = nil
+                    }
+                }
+                .onSubmit {
+                    Task { await runIntelligenceSearch() }
+                }
+
+            if runningIntelligence {
+                ProgressView()
+                    .controlSize(.small)
+                    .padding(.trailing, 4)
+            } else if !intelligenceQuery.isEmpty {
+                Button {
+                    intelligenceQuery = ""
+                    selectedPresetID = nil
+                    intelligenceResult = nil
+                    kitAskSongIds = []
+                    savedPlaylistBanner = nil
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(AppTheme.subtle)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear prompt")
+
+                Button {
+                    Task { await runIntelligenceSearch() }
+                } label: {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(AppTheme.textAccent)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .disabled(intelligenceQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityLabel("Ask for music")
+            }
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .frame(minHeight: 48)
+        .liquidGlass(in: Capsule(), tint: promptFocused ? AppTheme.accent.opacity(0.14) : nil, interactive: true)
+    }
+
+    private func intelligenceResult(_ result: LibraryQueryResult) -> some View {
+        let primarySongs = result.recommendedSongs.isEmpty ? result.matchedSongs : result.recommendedSongs
+        let selectedPresetTitle = selectedPresetID.flatMap { id in askPresets.first(where: { $0.id == id })?.title }
+        let defaultTitle = result.generatedPlaylists.first?.title ?? selectedPresetTitle ?? intelligenceQuery.capitalized
+
+        return VStack(alignment: .leading, spacing: AppSpacing.md) {
+            HStack(alignment: .top, spacing: AppSpacing.sm) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if !primarySongs.isEmpty {
+                        Text(defaultTitle)
+                            .font(.headline)
+                            .foregroundStyle(AppTheme.primaryText)
+                    }
+                    Text(result.explanation)
+                        .font(.subheadline)
+                        .foregroundStyle(AppTheme.subtle)
+                    if result.usedFoundationModels {
+                        Label("Apple Intelligence", systemImage: "apple.intelligence")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(AppTheme.intelligenceGradient)
+                            .padding(.top, 2)
+                    }
+                }
+                Spacer(minLength: 0)
+                if !primarySongs.isEmpty {
+                    HStack(spacing: AppSpacing.xs) {
+                        Button {
+                            saveResultAsPlaylist(result)
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.body.weight(.semibold))
+                                .frame(width: 44, height: 44)
+                        }
+                        .liquidGlassButton(prominent: false)
+                        .foregroundStyle(AppTheme.primaryText)
+                        .accessibilityLabel("Save as playlist")
+
+                        Button {
+                            Haptics.impact(.light)
+                            recordAskSelections(in: primarySongs)
+                            player.play(primarySongs, source: .named(String(localized: "Ask for Music"), icon: "sparkles"))
+                        } label: {
+                            Image(systemName: "play.fill")
+                                .font(.body.weight(.bold))
+                                .frame(width: 44, height: 44)
+                        }
+                        .liquidGlassButton(prominent: true, tint: AppTheme.accent)
+                        .foregroundStyle(AppTheme.onAccentGlyph)
+                        .accessibilityLabel("Play \(primarySongs.count) songs")
+                    }
+                }
+            }
+
+            if primarySongs.isEmpty {
+                Text("No matching tracks found. Try another mood, artist, or genre.")
+                    .font(.footnote)
+                    .foregroundStyle(AppTheme.subtle)
+            } else {
+                VStack(spacing: AppSpacing.xs) {
+                    ForEach(Array(primarySongs.prefix(5)).indexed) { entry in
+                        SongRow(song: entry.song) {
+                            recordAskSelection(entry.song)
+                            player.play(primarySongs, from: entry.index, source: .named(String(localized: "Ask for Music"), icon: "sparkles"))
+                        }
+                    }
+                }
+
+                if primarySongs.count > 5 {
+                    Button {
+                        selectedTrackSet = TrackCollectionSelection(
+                            title: defaultTitle,
+                            subtitle: result.explanation,
+                            songs: primarySongs
+                        )
+                    } label: {
+                        HStack {
+                            Text("See all \(primarySongs.count) tracks")
+                            Spacer()
+                            Image(systemName: "chevron.forward")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppTheme.textAccent)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(AppSpacing.md)
+        .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+    }
+
+    private func runIntelligenceSearch(customPrompt: String? = nil) async {
+        let activePresetPrompt = selectedPresetID.flatMap { id in
+            askPresets.first(where: { $0.id == id })?.detailedPrompt
+        }
+        let rawPrompt = customPrompt ?? activePresetPrompt ?? intelligenceQuery
+        let prompt = rawPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !prompt.isEmpty, !runningIntelligence else { return }
+        promptFocused = false
+        withAnimation(.easeInOut(duration: 0.2)) {
+            runningIntelligence = true
+            savedPlaylistBanner = nil
+        }
+        defer {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                runningIntelligence = false
+            }
+        }
+
+        var result = await LibraryIntelligence.searchWithIntelligence(prompt, in: library.intelligenceStore)
+        let seed = result.recommendedSongs.first ?? result.matchedSongs.first
+        let existingIds = Set((result.recommendedSongs + result.matchedSongs).map(\.videoId))
+        let kitResults = await UserMusicRecommendationManager.shared.askForMusicRecommendations(
+            seed: seed,
+            excluding: existingIds,
+            limit: 12
+        )
+        kitAskSongIds = Set(kitResults.map { $0.song.videoId })
+        if !kitResults.isEmpty {
+            var seen = Set<String>()
+            let primary = (result.recommendedSongs.isEmpty ? result.matchedSongs : result.recommendedSongs)
+            result.recommendedSongs = (primary + kitResults.map(\.song)).filter { seen.insert($0.videoId).inserted }
+        }
+        withAnimation(.easeInOut(duration: 0.25)) { intelligenceResult = result }
+    }
+
+    private func recordAskSelection(_ song: Song) {
+        guard kitAskSongIds.remove(song.videoId) != nil else { return }
+        Task { await UserMusicRecommendationManager.shared.recordOutcome(for: song, outcome: .selected) }
+    }
+
+    private func recordAskSelections(in songs: [Song]) {
+        for song in songs { recordAskSelection(song) }
+    }
+
+    private func saveResultAsPlaylist(_ result: LibraryQueryResult) {
+        let songsToSave = result.recommendedSongs.isEmpty ? result.matchedSongs : result.recommendedSongs
+        guard !songsToSave.isEmpty else { return }
+        recordAskSelections(in: songsToSave)
+        let selectedPresetTitle = selectedPresetID.flatMap { id in askPresets.first(where: { $0.id == id })?.title }
+        let trimmed = intelligenceQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = result.generatedPlaylists.first?.title ?? selectedPresetTitle ?? (trimmed.isEmpty ? "New Playlist" : trimmed.capitalized)
+        library.createPlaylist(name, songs: songsToSave)
+        Haptics.notification(.success)
+        savedPlaylistBanner = "Saved “\(name)” with \(songsToSave.count) songs"
+    }
+}

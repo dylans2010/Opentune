@@ -387,16 +387,6 @@ final class UserMusicRecommendationManager: ObservableObject {
         }
     }
 
-    func searchSuggestions(seed: Song?, excluding: Set<String>, limit: Int = 12) async -> [Recommendation] {
-        await recommendationResults(
-            for: .search,
-            seed: seed,
-            context: RecommendationKit.RecommendationContextSnapshot(source: .search),
-            limit: limit,
-            excluding: excluding
-        )
-    }
-
     func djRecommendations(seed: Song?, excluding: Set<String>, limit: Int = 12) async -> [Recommendation] {
         await recommendationResults(
             for: .dj,

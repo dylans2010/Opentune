@@ -69,6 +69,7 @@ struct OpenTuneApp: App {
         AudioBootstrap.start(library: library, player: player)
         ListeningStatisticsManager.shared.start(library: library)
         IntelligentDownloadCoordinator.shared.start(library: library)
+        SearchKitHost.start(library: library, player: player)
         let defaults = UserDefaults.standard
         let lang = defaults.string(forKey: "general.language") ?? Locale.current.language.languageCode?.identifier ?? "en"
         let region = defaults.string(forKey: "general.region") ?? Locale.current.region?.identifier ?? "US"
@@ -207,6 +208,7 @@ struct OpenTuneApp: App {
                         AppPerformanceIntegration.applicationDidEnterBackground(isPlaying: player.isPlaying) {
                             await DownloadManager.primaryInstance()?.handOffActiveDownloadsToBackgroundSession()
                             await UserMusicRecommendationManager.shared.flush()
+                            await SearchKit.shared.applicationDidEnterBackground()
                             await social.handleBackground()
                             await cloud.handleBackground()
                         }

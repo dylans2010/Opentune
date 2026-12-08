@@ -314,13 +314,9 @@ struct MacSocialTrackPickerSheet: View {
         guard !trimmed.isEmpty else { return }
         isSearching = true
         defer { isSearching = false }
-        if let (results, _) = try? await MusicCatalogSearch.shared.page(
-            trimmed,
-            params: MusicCatalogSearch.songsParams,
-            retry: .none
-        ) {
-            catalogResults = Array(MusicCatalogSearch.songs(from: results).prefix(20))
-        }
+        let songs = await SearchKit.shared.songs(matching: trimmed, limit: 20)
+        guard query.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed else { return }
+        catalogResults = songs
     }
 }
 

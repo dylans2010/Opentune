@@ -727,7 +727,7 @@ struct SocialTrackSearchPickerSheet: View {
                 if let catalog = socialCenter.ecosystem.bridges.catalog {
                     results = try await catalog.searchTracks(query: trimmed, limit: 20)
                 } else {
-                    let songs = try await MusicCatalogSearch().songs(trimmed)
+                    let songs = await SearchKit.shared.songs(matching: trimmed)
                     results = songs.prefix(20).map { $0.toSocialTrackRef() }
                 }
             } catch {

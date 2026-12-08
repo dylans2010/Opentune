@@ -96,7 +96,7 @@ struct CreatePlaylistView: View {
                 guard !Task.isCancelled else { return }
                 searching = true
                 defer { searching = false }
-                let found = (try? await MusicCatalogSearch.shared.songs(query)) ?? []
+                let found = await SearchKit.shared.songs(matching: query)
                 guard !Task.isCancelled, searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) == query else { return }
                 searchResults = found
             }

@@ -135,6 +135,9 @@ struct RootView: View {
             .onReceive(NotificationCenter.default.publisher(for: .openTuneFocusSearch)) { note in
                 focusSearch(query: note.userInfo?["query"] as? String)
             }
+            .onChange(of: library.revision) { _, _ in
+                SearchKitHost.libraryDidChange()
+            }
             .task {
                 connection.start()
                 SongColorAccent.shared.start(with: player)

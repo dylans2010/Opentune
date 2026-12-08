@@ -1,0 +1,194 @@
+import OpenTuneCore
+import SwiftUI
+import UIKit
+
+@MainActor
+enum PendingSearchQuery {
+    private static var value: String?
+
+    static func set(_ query: String?) {
+        let trimmed = query?.trimmingCharacters(in: .whitespacesAndNewlines)
+        value = trimmed?.isEmpty == false ? trimmed : nil
+    }
+
+    static func take() -> String? {
+        defer { value = nil }
+        return value
+    }
+}
+
+struct SearchView: View {
+    @Environment(\.openRoute) private var openRoute
+
+    let focusToken: Int
+    let isActive: Bool
+
+    @StateObject private var session = SearchKit.shared.makeSession()
+    @State private var query = ""
+    @State private var isSearchPresented = false
+    @State private var showAskForMusic = false
+    @State private var isScrolledAway = false
+    @State private var lastSeenFocusToken = 0
+    @State private var resumesInterruptedSearch = false
+
+    private var hasQuery: Bool {
+        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        let hasQuery = hasQuery
+
+        VStack(spacing: 0) {
+            if hasQuery {
+                SearchCategoryBar(categories: session.categories, selected: session.category) { category in
+                    session.select(category)
+                }
+                .equatable()
+
+                SearchResultsContent(
+                    snapshot: session.snapshot,
+                    suggestions: session.suggestions,
+                    isLoadingMore: session.isLoadingMore,
+                    loadMoreFailed: session.loadMoreFailed,
+                    previewLimit: SearchKit.shared.configuration.sectionPreviewLimit,
+                    session: session,
+                    isScrolledAway: $isScrolledAway,
+                    runSearch: { runSearch($0) }
+                )
+                .equatable()
+            } else {
+                SearchEmptyStateView(
+                    session: session,
+                    isScrolledAway: $isScrolledAway,
+                    runSearch: { runSearch($0) }
+                )
+            }
+        }
+        .background(AppTheme.background)
+        .sheet(isPresented: $showAskForMusic) {
+            AskForMusicSheet()
+        }
+        .navigationTitle(isScrolledAway ? "" : "Search")
+        .searchable(
+            text: $query,
+            isPresented: $isSearchPresented,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: "Songs, albums, artists"
+        )
+        .autocorrectionDisabled()
+        .textInputAutocapitalization(.never)
+        .onSubmit(of: .search) {
+            session.submit(query)
+        }
+        .toolbar {
+            searchToolbar
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openTuneFocusSearch)) { _ in
+            DispatchQueue.main.async { consumePendingQuery() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            if isSearchPresented && !showAskForMusic && !self.hasQuery {
+                isSearchPresented = false
+            }
+        }
+        .onAppear {
+            applyFocusTokenIfNeeded()
+            if isActive {
+                activateSession()
+                consumePendingQuery()
+            }
+        }
+        .onDisappear {
+            deactivateSession()
+        }
+        .onChange(of: focusToken) { _, _ in
+            applyFocusTokenIfNeeded()
+        }
+        .onChange(of: isActive) { _, active in
+            if active {
+                activateSession()
+                applyFocusTokenIfNeeded()
+            } else {
+                deactivateSession()
+                if !self.hasQuery {
+                    isSearchPresented = false
+                }
+            }
+        }
+        .onChange(of: isSearchPresented) { _, presented in
+            if !presented {
+                query = ""
+                resumesInterruptedSearch = false
+                session.reset()
+                session.select(.all)
+            }
+        }
+        .onChange(of: query) { _, text in
+            session.updateText(text)
+        }
+        .onChange(of: hasQuery) { _, _ in
+            if isScrolledAway { isScrolledAway = false }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var searchToolbar: some ToolbarContent {
+        if !isScrolledAway {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    Haptics.selection()
+                    showAskForMusic = true
+                } label: {
+                    IntelligenceSymbol(size: 18)
+                }
+                .accessibilityLabel("Ask for Music")
+                .accessibilityIdentifier("search-ask-for-music")
+            }
+
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    Haptics.selection()
+                    openRoute?(.radio)
+                } label: {
+                    Label("Radio", systemImage: "dot.radiowaves.left.and.right")
+                }
+                .accessibilityLabel("Radio")
+                .accessibilityIdentifier("search-radio")
+            }
+        }
+    }
+
+    private func runSearch(_ text: String) {
+        session.activate()
+        isSearchPresented = true
+        query = text
+        session.submit(text)
+    }
+
+    private func consumePendingQuery() {
+        guard let pending = PendingSearchQuery.take() else { return }
+        runSearch(pending)
+    }
+
+    private func applyFocusTokenIfNeeded() {
+        guard isActive, focusToken != lastSeenFocusToken else { return }
+        lastSeenFocusToken = focusToken
+        consumePendingQuery()
+        isSearchPresented = true
+    }
+
+    private func activateSession() {
+        session.activate()
+        if resumesInterruptedSearch {
+            resumesInterruptedSearch = false
+            session.retry()
+        }
+    }
+
+    private func deactivateSession() {
+        if session.isSearching { resumesInterruptedSearch = true }
+        session.deactivate()
+    }
+}

@@ -52,6 +52,7 @@ struct MacRootView: View {
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var selection: MacSidebarDestination? = .home
     @State private var searchQuery: String = ""
+    @State private var searchSubmitCount = 0
     @FocusState private var isToolbarSearchFocused: Bool
 
     @State private var showPlayerView = false
@@ -283,7 +284,13 @@ struct MacRootView: View {
                 }
             )
         case .search:
-            MacSearchView(query: $searchQuery)
+            MacSearchView(
+                query: $searchQuery,
+                submitCount: searchSubmitCount,
+                onSelectPlaylist: { id in
+                    selection = .playlist(id)
+                }
+            )
         case let .library(section):
             MacLibraryView(
                 selectedSection: section,
@@ -324,6 +331,7 @@ struct MacRootView: View {
                 .focused($isToolbarSearchFocused)
                 .onSubmit {
                     selection = .search
+                    searchSubmitCount += 1
                 }
                 .onChange(of: searchQuery) { _, newValue in
                     if !newValue.isEmpty && selection != .search {

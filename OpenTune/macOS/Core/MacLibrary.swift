@@ -17,6 +17,10 @@ final class MacLibrary: ObservableObject {
     private(set) var downloadedIds: Set<String> = []
     private(set) var playCounts: [String: Int] = [:]
     private(set) var addedDates: [String: Date] = [:]
+    private(set) var lastPlayedDates: [String: Date] = [:]
+    private(set) var savedCollections: [SavedCollection] = []
+    private(set) var savedArtists: [SavedArtist] = []
+    private(set) var revision = 0
     private var playlistsById: [String: LocalPlaylist] = [:]
     private var offlineFilesById: [String: (url: URL, loudnessDb: Double?)] = [:]
 
@@ -89,6 +93,9 @@ final class MacLibrary: ObservableObject {
         downloadedIds = Set(snap.downloads.map(\.song.videoId))
         playlistsById = Dictionary(snap.playlists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         addedDates = snap.songAddedDates
+        savedCollections = snap.saved
+        savedArtists = snap.savedArtists
+        revision &+= 1
 
         var offlineMap: [String: (url: URL, loudnessDb: Double?)] = [:]
         offlineMap.reserveCapacity(snap.downloads.count + snap.importedTracks.count)
@@ -103,11 +110,17 @@ final class MacLibrary: ObservableObject {
         offlineFilesById = offlineMap
 
         var counts: [String: Int] = [:]
+        var lastPlayed: [String: Date] = [:]
         counts.reserveCapacity(snap.history.count)
+        lastPlayed.reserveCapacity(snap.history.count)
         for record in snap.history {
-            counts[record.song.videoId, default: 0] += 1
+            let id = record.song.videoId
+            counts[id, default: 0] += 1
+            if let known = lastPlayed[id], known >= record.playedAt { continue }
+            lastPlayed[id] = record.playedAt
         }
         playCounts = counts
+        lastPlayedDates = lastPlayed
 
         if liked != snap.liked { liked = snap.liked }
         if recent != snap.recent { recent = snap.recent }

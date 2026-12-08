@@ -88,8 +88,14 @@
 - Never push with `NavigationLink(destination:)` inside a `RoutedStack`, never declare
   `navigationDestination` inside a pushed view, and never put a `NavigationLink` in a `Menu` —
   that combination is what made every Settings section dead.
-- Primary navigation is a genuine native `TabView` (`RootView`, one `Tab` per destination, `.tabViewStyle(.sidebarAdaptable)`, `.tabBarMinimizeBehavior(.onScrollDown)`, `.tint(AppTheme.accent)`). The three primary destinations are Home, Search and Library; Recently Played, Downloads, Statistics and Settings are hidden from the tab bar (`.defaultVisibility(.hidden, for: .tabBar)`) and live in the "Your Music" sidebar section on regular size class. Each tab keeps its own `RoutedStack`, so navigation history and scroll position survive switching. The Mini Player sits in `.tabViewBottomAccessory`. The old custom Liquid Glass capsule + separate circular Library control are gone — do not reintroduce them. Discover no longer exists as a destination — its content (DJ, Ask for Music, Mood Stations, mixes, Rediscover, Smart Collections, Offline Mix) lives in SearchView's empty-query browse state. Search focus is driven by a focus token (`focusSearch()`, via Cmd-F / `.openTuneFocusSearch` / deep links), not a cover. `SearchView`
-  draws its own search field, keyboard-dismiss and close buttons (no `.searchable`), so it can always be left.
+- Primary navigation is a genuine native `TabView` (`RootView`, one `Tab` per destination, `.tabViewStyle(.sidebarAdaptable)`, `.tabBarMinimizeBehavior(.onScrollDown)`, `.tint(AppTheme.accent)`). The three primary destinations are Home, Search and Library; Recently Played, Downloads, Statistics and Settings are hidden from the tab bar (`.defaultVisibility(.hidden, for: .tabBar)`) and live in the "Your Music" sidebar section on regular size class. Each tab keeps its own `RoutedStack`, so navigation history and scroll position survive switching. The Mini Player sits in `.tabViewBottomAccessory`. The old custom Liquid Glass capsule + separate circular Library control are gone — do not reintroduce them. Discover no longer exists as a destination — its content (DJ, Ask for Music, Mood Stations, mixes, Rediscover, Smart Collections, Offline Mix) lives in SearchView's empty-query browse state. Search focus is driven by a focus token (`focusSearch()`, via Cmd-F / `.openTuneFocusSearch` / deep links), not a cover.
+- Search (`Views/Search/`) is a utility screen on SearchKit (`Shared/SearchKit`): `SearchView` owns one `SearchSession`, uses the native
+  `.searchable` drawer, and renders only what the session publishes (suggestions, Top Result, the engine-ordered sections, per-category
+  pagination). No recommendation shelves in Search. The empty state is Recent (`SearchHistoryStore`) plus plain Browse rows; Mood Stations,
+  Made For You, Rediscover, Smart Collections and Offline Mixes are reached through `SearchBrowseDestination` (registered once in
+  `RoutedStack`). `SearchKitHost.start` (launch, cheap) supplies the library snapshot, registers `SearchCacheStore`, starts
+  `SearchPerformanceBridge` and feeds displayed lyrics to `SearchKit.noteLyrics`; `RootView` forwards `library.revision` changes.
+  Interactive song pickers use `SearchKit.shared.songs(matching:)`; `MusicCatalogSearch` stays catalogue transport for non-interactive resolvers.
 - The Library search field uses `.navigationBarDrawer(displayMode: .always)` and is never applied conditionally.
 - The system top scroll edge blur is off app-wide: `.openTuneScrollEdgeEffects()` (`DesignSystem/ScrollEdgeEffects.swift`)
   is applied once at `RoutedStack`, `RootView` and `PlayerView`, and SwiftUI carries it to descendant `List`/`ScrollView`/`Form`
@@ -175,6 +181,25 @@
   to active playback startup, Low Power Mode, thermal pressure, and memory warnings.
 - Structured logging goes through `OpenTuneLog` (`os.Logger` with URL redaction) and runtime telemetry /
   crash & hang diagnostics are collected via `MetricKitSubscriber` (`OpenTune/OpenTune/Integration/MetricKitSubscriber.swift`).
+
+## SearchKit (search)
+
+- `OpenTune/Shared/SearchKit/` is plain source (never a package, no tests) compiled into the iOS target and — via
+  `project.yml` `Shared/SearchKit` — the macOS target. It must stay Foundation/OpenTuneCore only; the single iOS-only file
+  is `Performance/SearchPerformanceBridge.swift` (`#if os(iOS)`). Hosts feed it: `SearchKitHost` (iOS), `MacSearchKitHost`.
+- Flow (`SearchCoordinator.run`): analyze (`SearchQueryAnalyzer`) -> index evidence -> `SearchIntentEngine` -> local
+  providers at once -> cache (stale-while-revalidate) -> remote providers after the adaptive debounce -> dedup -> rank ->
+  assemble. Caches hold candidates, never ranked output, so everything is re-ranked. `SearchSession` drops any snapshot
+  whose generation is not current. Nothing runs until Search is first opened (`SearchKit.activate`).
+- Ranking is tiered (`SearchRelevanceTier`): personal boost and provider order only break ties inside a tier, exactly one
+  candidate per query is `verifiedEntity`, and catalogue playlists are never Top Result unless playlists were asked for.
+  Change ranking in `ExactMatch/` and `Ranking/` only, never by sorting in a view, and never hard-code names.
+- Index: SQLite FTS5 at `Application Support/OpenTune/SearchKit/index.sqlite` (rebuildable, excluded from backup,
+  incremental sync by content hash, trigram table for bounded fuzzy lookup, in-memory fallback). History:
+  `SearchKit/history.json`. Result/suggestion/entity caches: `Caches/OpenTune/SearchKit` (`SearchCacheStore`).
+- Lyrics search covers only lyrics the app already has (played songs, custom lyrics); it never downloads lyrics.
+- Verify ranking against the live catalogue with a throwaway SwiftPM executable outside the repo that symlinks
+  `Shared/SearchKit` and depends on `OpenTuneCore` (run it with `CFFIXED_USER_HOME=/tmp/...` so real app data is untouched).
 
 ## AppPerformanceSystem (resource management)
 
@@ -298,8 +323,7 @@
 - The SDK owns the transfer UI (`OpenShareTransferView` → `OSSLinkURLView`, `OSProgressLoadingView`,
   `OSTransferFinishedView`). Listenify only configures and presents it: `OpenTune/OpenTune/OpenShare/`
   (`OpenTuneDestinationAdapter`, `OpenShareCenter`). Don't rebuild those screens in the app.
-- Catalog search goes through `MusicCatalogSearch` (OpenTuneCore) for the Search tab and the
-  OpenShare adapter alike.
+- Catalog lookups for the OpenShare adapter go through `MusicCatalogSearch` (OpenTuneCore); the Search tab uses SearchKit.
 - Only `TransferEngine` mutates an `OpenShareTransferSession`; a track is Done only after the destination accepted
   its insertion. Session and document models change additively, like the library.
 - Transfers run in batches of 100 (`OpenShareTransferSession.batchSize`). A provider with the `.batches` capability
