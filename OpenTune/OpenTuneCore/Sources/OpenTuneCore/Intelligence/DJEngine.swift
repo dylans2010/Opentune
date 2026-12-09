@@ -755,7 +755,7 @@ public enum DJEngine {
         signals: SessionSignals = SessionSignals(), libraryIds: Set<String> = [], exclude: Set<String> = [],
         analyses: [String: TrackAudioAnalysis] = [:], after current: Song? = nil, count: Int = batchSize,
         now: Date = Date(), seed: UInt64 = 0, preferences: DJPreferences = .default,
-        feedback: DJFeedback = DJFeedback()
+        feedback: DJFeedback = DJFeedback(), prioritizeUnplayed: Bool = false
     ) -> [DJPick] {
         var generator = SeededGenerator(seed: seed)
         let intent = direction.intent
@@ -797,18 +797,12 @@ public enum DJEngine {
             if !preferences.allowExplicit, song.isExplicit == true { continue }
             if feedback.isAvoided(song) || feedback.rejectedSongIds.contains(song.videoId) || feedback.isDisliked(song) { continue }
             let track = memory.isEnabled ? memory.tracks[song.videoId] : nil
-            let plays = track?.plays ?? 0
             if let track, track.feedback < 0 { continue }
             if preferences.repetition == .avoidRecent, let track, track.plays > 0,
                now.timeIntervalSince(track.lastPlayedAt) < 3 * 3_600, intent.action != .moreLikeThis {
                 continue
             }
-            let isKnown: Bool
-            if intent.action == .discover, memory.isEnabled {
-                isKnown = plays > 0
-            } else {
-                isKnown = plays > 0 || libraryIds.contains(song.videoId) || candidate.source == .library
-            }
+            let isKnown = (track?.plays ?? 0) > 0 || libraryIds.contains(song.videoId) || candidate.source == .library
             if plan.newOnly, isKnown { continue }
             let canonical = canonicalSongKey(for: song)
             guard seenCanonical.insert(canonical).inserted else { continue }
@@ -924,7 +918,15 @@ public enum DJEngine {
         let byScore: (Scored, Scored) -> Bool = {
             $0.score == $1.score ? $0.candidate.song.videoId < $1.candidate.song.videoId : $0.score > $1.score
         }
-        known.sort(by: byScore)
+        if prioritizeUnplayed {
+            known.sort {
+                let leftUnplayed = ($0.track?.plays ?? 0) == 0
+                let rightUnplayed = ($1.track?.plays ?? 0) == 0
+                return leftUnplayed == rightUnplayed ? byScore($0, $1) : leftUnplayed
+            }
+        } else {
+            known.sort(by: byScore)
+        }
         fresh.sort(by: byScore)
 
         let wantedKnown = min(known.count, Int((Double(count) * plan.libraryShare).rounded()))

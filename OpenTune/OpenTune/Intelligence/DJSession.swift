@@ -694,7 +694,8 @@ final class DJSession: ObservableObject {
         var selected = DJEngine.select(
             candidates: candidates, direction: direction, plan: plan, memory: memory, signals: signals, libraryIds: libraryIds,
             exclude: exclude.union(recent), analyses: analyses, after: after, now: now, seed: UInt64.random(in: 0...UInt64.max),
-            preferences: preferences, feedback: feedback
+            preferences: preferences, feedback: feedback,
+            prioritizeUnplayed: offlineOnly && direction.intent.action == .discover
         )
         if plan.newOnly {
             let allowed = Set(RecommendationEngine.filterNewRecommendations(selected.map(\.song), excluding: store, now: now).map(\.videoId))
