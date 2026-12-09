@@ -220,6 +220,7 @@ struct DeleteListenifyMusicRoutineIntent: SiriCataloguedIntent {
     @Dependency private var siri: SiriManager
 
     func perform() async throws -> some ProvidesDialog {
+        try await requestConfirmation(actionName: .continue, dialog: "Delete the \(routine.name) music routine?")
         try await siri.run(Self.catalog.id) { try $0.deleteRoutine(routine) }
         return .result(dialog: "Deleted the \(routine.name) music routine.")
     }
