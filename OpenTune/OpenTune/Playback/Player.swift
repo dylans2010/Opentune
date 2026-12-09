@@ -3629,9 +3629,13 @@ final class Player: ObservableObject {
             }
             guard let self else { return }
             let excluding = Set(self.queueState.songs.map(\.videoId))
+            let allowExplicit = UserDefaults.standard.object(forKey: UserMusicRecommendationManager.explicitTuningKey) as? Bool ?? true
+            let acceptsCandidate: (Song) -> Bool = { song in
+                !excluding.contains(song.videoId) && (allowExplicit || song.isExplicit != true)
+            }
             let prefetched = await MusicRecommendationsSystem.shared.nextSongs(count: 10, excluding: excluding)
             guard !Task.isCancelled else { return }
-            let prefetchedSongs = prefetched.filter { !excluding.contains($0.videoId) }
+            let prefetchedSongs = prefetched.filter(acceptsCandidate)
             let recommended: [Song]
             if !prefetchedSongs.isEmpty {
                 recommended = prefetchedSongs
@@ -3642,7 +3646,7 @@ final class Player: ObservableObject {
                     limit: 10
                 )
                 guard !Task.isCancelled else { return }
-                recommended = kitRecommendations.map(\.song).filter { !excluding.contains($0.videoId) }
+                recommended = kitRecommendations.map(\.song).filter(acceptsCandidate)
             }
             guard !Task.isCancelled else { return }
             let more: [Song]
@@ -3652,7 +3656,7 @@ final class Player: ObservableObject {
             } else if await NetworkMonitor.shared.status.isConnected {
                 do {
                     let fetched = try await MusicRepository.radio(after: seed)
-                    more = fetched.filter { !excluding.contains($0.videoId) }
+                    more = fetched.filter(acceptsCandidate)
                 } catch {
                     guard !Task.isCancelled else { return }
                     self.recordPlaybackEvent(.radioFailed, song: seed, message: "Radio fetch failed", detail: "\(error)")
