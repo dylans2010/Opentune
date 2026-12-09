@@ -160,6 +160,7 @@ struct CreateListenifyStatisticsPlaylistWorkflowIntent: SiriCataloguedIntent {
         categoryName: "Workflows"
     )
     static let supportedModes: IntentModes = .background
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @Parameter(title: "Period")
     var period: ListenifyPeriod
