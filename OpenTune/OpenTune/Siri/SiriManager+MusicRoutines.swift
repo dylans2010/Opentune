@@ -171,7 +171,8 @@ extension SiriManager {
 
     private func routineSongs(_ configuration: ListenifyMusicRoutineConfiguration) async throws -> [Song] {
         var songs: [Song]
-        if let playlistID = configuration.playlistID, let playlist = library.playlist(playlistID) {
+        if let playlistID = configuration.playlistID {
+            guard let playlist = library.playlist(playlistID) else { throw SiriError.playlistMissing }
             songs = playlist.songs
         } else if let kindRaw = configuration.recommendationKindRaw,
                   let kind = ListenifyRecommendationKind(rawValue: kindRaw),
