@@ -3648,10 +3648,14 @@ final class Player: ObservableObject {
                 }
             }
 
-            let prefetched = await MusicRecommendationsSystem.shared.nextSongs(count: 20, excluding: excluding)
+            let recommendationsSystem = MusicRecommendationsSystem.shared
+            let readyCount = thenAdvance ? await recommendationsSystem.readyCount : 0
+            let prefetchCount = readyCount > 0 ? min(20, readyCount) : 20
+            let prefetched = await recommendationsSystem.nextSongs(count: prefetchCount, excluding: excluding)
             guard !Task.isCancelled else { return }
             appendCandidates(prefetched)
-            if recommended.count < 10 {
+            let waitsForAdditionalRecommendations = !thenAdvance || recommended.isEmpty
+            if waitsForAdditionalRecommendations, recommended.count < 10 {
                 let kitRecommendations = await UserMusicRecommendationManager.shared.automaticQueueRecommendations(
                     seed: self.current,
                     excluding: excluding,
@@ -3661,7 +3665,7 @@ final class Player: ObservableObject {
                 appendCandidates(kitRecommendations.map(\.song))
             }
             let fromRecommendations = !recommended.isEmpty
-            if recommended.count < 10 {
+            if waitsForAdditionalRecommendations, recommended.count < 10 {
                 if await NetworkMonitor.shared.status.isConnected {
                     do {
                         let fetched = try await MusicRepository.radio(after: seed)
