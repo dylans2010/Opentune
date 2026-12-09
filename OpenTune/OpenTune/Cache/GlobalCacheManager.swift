@@ -38,6 +38,7 @@ actor ArtworkCache {
     private var persistedPalettes: [String: PaletteRGB] = [:]
     private var pinnedKeys: Set<String> = []
     private var pinnedSaveTask: Task<Void, Never>?
+    private var latestLibraryArtworkPinRevision: Int?
     private var inFlightImages: [String: Task<UIImage?, Never>] = [:]
     private var inFlightRaw: [String: Task<Data?, Never>] = [:]
     private var paletteSaveTask: Task<Void, Never>?
@@ -207,8 +208,9 @@ actor ArtworkCache {
         }
     }
 
-    func pinLibraryArtwork(urlStrings: [String], pixelSizes: [Int]) async {
-        guard await BackgroundWorkCoordinator.shared.shouldAllowAutomaticPrefetch() else { return }
+    func pinLibraryArtwork(urlStrings: [String], pixelSizes: [Int], revision: Int) async {
+        if let latestLibraryArtworkPinRevision, revision < latestLibraryArtworkPinRevision { return }
+        latestLibraryArtworkPinRevision = revision
         var work: [(url: URL, size: Int, hash: String)] = []
         var seen = Set<String>()
         for raw in urlStrings where !raw.isEmpty {
@@ -227,6 +229,7 @@ actor ArtworkCache {
             pruneDiskIfNeeded()
         }
         guard !work.isEmpty else { return }
+        guard await BackgroundWorkCoordinator.shared.shouldAllowAutomaticPrefetch() else { return }
         let batchSize = 4
         for start in stride(from: 0, to: work.count, by: batchSize) {
             if Task.isCancelled { return }
@@ -405,7 +408,8 @@ actor CacheWarmupCoordinator {
         playlists: [LocalPlaylist],
         savedCollections: [SavedCollection],
         savedArtists: [SavedArtist],
-        librarySongs: [Song]
+        librarySongs: [Song],
+        libraryRevision: Int
     ) {
         warmupTask?.cancel()
         warmupTask = Task(priority: .utility) {
@@ -464,7 +468,8 @@ actor CacheWarmupCoordinator {
             if !libraryArtwork.isEmpty {
                 await ArtworkCache.shared.pinLibraryArtwork(
                     urlStrings: libraryArtwork,
-                    pixelSizes: [Art.row, Art.card, Art.player]
+                    pixelSizes: [Art.row, Art.card, Art.player],
+                    revision: libraryRevision
                 )
             }
         }
@@ -571,7 +576,8 @@ final class GlobalCacheManager: ObservableObject {
                 playlists: playlists,
                 savedCollections: savedCollections,
                 savedArtists: savedArtists,
-                librarySongs: library.allLibrarySongs
+                librarySongs: library.allLibrarySongs,
+                libraryRevision: library.revision
             )
         }
         scheduleTranslationPreparation(library: library, player: player)
@@ -586,10 +592,12 @@ final class GlobalCacheManager: ObservableObject {
                 let fingerprint = Self.libraryArtworkFingerprint(for: songs)
                 guard fingerprint != self.libraryArtworkFingerprint else { return }
                 self.libraryArtworkFingerprint = fingerprint
+                let revision = library.revision
                 Task(priority: .utility) {
                     await ArtworkCache.shared.pinLibraryArtwork(
                         urlStrings: songs.compactMap(\.thumbnailUrl),
-                        pixelSizes: [Art.row, Art.card, Art.player]
+                        pixelSizes: [Art.row, Art.card, Art.player],
+                        revision: revision
                     )
                 }
             }
