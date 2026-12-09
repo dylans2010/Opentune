@@ -78,8 +78,15 @@ extension SiriManager {
         requiresOffline: Bool?
     ) throws -> ListenifyMusicRoutine {
         if let durationMinutes, durationMinutes < 5 || durationMinutes > 1_440 { throw SiriError.invalidMinutes }
+        let trimmedName = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let trimmedName {
+            guard !trimmedName.isEmpty else { throw SiriError.invalidRoutineName }
+            if let existing = ListenifyMusicRoutineStore.shared.routine(named: trimmedName), existing.id != routine.id {
+                throw SiriError.appMessage(String(localized: "A music routine with that name already exists."))
+            }
+        }
         let record = try ListenifyMusicRoutineStore.shared.update(routine.id) { record in
-            if let name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { record.name = name }
+            if let trimmedName { record.name = trimmedName }
             if let source { record.configuration.sourceRaw = source.rawValue; record.configuration.playlistID = nil; record.configuration.playlistName = nil }
             if let playlist { record.configuration.playlistID = playlist.id; record.configuration.playlistName = playlist.title; record.configuration.sourceRaw = nil }
             if let artist { record.configuration.artist = artist.nilIfEmpty }
