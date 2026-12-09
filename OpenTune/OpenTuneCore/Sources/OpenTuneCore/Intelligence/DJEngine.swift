@@ -797,12 +797,18 @@ public enum DJEngine {
             if !preferences.allowExplicit, song.isExplicit == true { continue }
             if feedback.isAvoided(song) || feedback.rejectedSongIds.contains(song.videoId) || feedback.isDisliked(song) { continue }
             let track = memory.isEnabled ? memory.tracks[song.videoId] : nil
+            let plays = track?.plays ?? 0
             if let track, track.feedback < 0 { continue }
             if preferences.repetition == .avoidRecent, let track, track.plays > 0,
                now.timeIntervalSince(track.lastPlayedAt) < 3 * 3_600, intent.action != .moreLikeThis {
                 continue
             }
-            let isKnown = (track?.plays ?? 0) > 0 || libraryIds.contains(song.videoId) || candidate.source == .library
+            let isKnown: Bool
+            if intent.action == .discover, memory.isEnabled {
+                isKnown = plays > 0
+            } else {
+                isKnown = plays > 0 || libraryIds.contains(song.videoId) || candidate.source == .library
+            }
             if plan.newOnly, isKnown { continue }
             let canonical = canonicalSongKey(for: song)
             guard seenCanonical.insert(canonical).inserted else { continue }

@@ -651,7 +651,6 @@ final class DJSession: ObservableObject {
         if offlineOnly {
             plan.queries = []
             plan.radioSeeds = []
-            plan.libraryShare = 1
             plan.newOnly = false
             if candidateDirection.intent.action == .discover || candidateDirection.intent.action == .somethingDifferent {
                 candidateDirection.intent.action = .steer
