@@ -535,6 +535,30 @@
   written to the negative cache. `MotionArtworkView` pauses when covered (`.motionArtworkCovered`), for Reduce Motion, Low Power
   Mode and thermal pressure; the system Now Playing entry uses `MPMediaItemAnimatedArtwork` (1x1 key).
 
+## Siri & App Intents
+
+- Everything is in `OpenTune/OpenTune/Siri`; `OpenTune/SiriIntegration.md` is the reference. `SiriManager` (registered with
+  `AppDependencyManager` in `OpenTuneApp.init`) is the only place intents do work: every `perform()` is
+  `try await siri.run(Self.catalog.id) { … }` and the manager delegates to `Player`, `Library`, `DJSession` and the other
+  existing managers. Never put business logic in an intent.
+- New intents and entities are `@available(iOS 27.3, *)` (tool intents, audio schemas, property descriptions). The 14
+  intents in `Siri/Legacy` plus the five transport intents in `Shared/PlaybackControlIntents.swift` ship from iOS 26; their
+  type names, parameters, entity ids (`SongEntity`, `PlaylistEntity`) and phrases are a contract with saved shortcuts.
+- Limits enforced at build time: **40 tool intents** (38 used) and **10 App Shortcuts** (10 used). `AppShortcutsBuilder`
+  accepts `if #available` but not `else`. Apple audio schema intents (`Siri/Schemas`) must not be tools.
+- Each intent conforms to `SiriCataloguedIntent` and is listed in its category's `SiriActionRegistry.<category>Intents`
+  array at the bottom of its file. The Settings directory (`SiriAppToolsView`, `SettingsDestination.siri`) renders only
+  the registry. After changing intents: build, then `xcrun sirimetadataanalyzer <app> --format json` and
+  `python3 OpenTune/tools/validate_siri_registry.py <app>`.
+- Audio schema shapes are validated by `appintentsmetadataprocessor` after compilation, not by the compiler (a missing
+  schema property is a build error there). Only schemas in the SDK's `AppIntents.swiftinterface` are public.
+- Navigation from an intent goes through `SiriNavigator` (`RoutedStack(tab:)` consumes it), not a notification, so it
+  survives a cold launch. Onscreen awareness is `.siriOnscreenEntity(_:)`, applied where `RoutedStack` builds the page.
+- Songs and playlists are indexed once, by `SpotlightIndexer`, which asks `SiriSpotlightManager` to associate each item
+  with its entity; albums and artists are indexed by `SiriSpotlightManager`. Lyric text is never indexed or returned.
+- `OpenTuneSiriTests` (UI test bundle, device only, iOS 27.3): `ListenifyAppIntentTests` (AppIntentsTesting, no Siri) and
+  `ListenifySiriEvaluationTests` (SiriEvaluations, real Siri, needs the passcode for Automation Mode).
+
 ## Feature flags
 
 - Every feature flag lives in one place: `OpenTune/CloudShared/FeatureFlagsList.plist`, shared by

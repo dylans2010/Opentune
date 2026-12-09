@@ -53,6 +53,13 @@ final class SpotlightIndexer {
         }
     }
 
+    /// Rebuilds the whole index, for a reindex the system requested.
+    func rebuildIndex(_ library: Library) {
+        didFullReindex = false
+        indexed = [:]
+        indexLibrary(library)
+    }
+
     static func indexableSongs(in library: Library) -> [Song] {
         indexableSongs(
             liked: library.liked,
@@ -148,7 +155,16 @@ final class SpotlightIndexer {
         guard !Task.isCancelled else { return }
         didFullReindex = true
         indexed = prepared.fingerprints
-        let itemsToIndex = prepared.songsToIndex.map(Self.makeItem(for:)) + prepared.playlistsToIndex.map(Self.makeItem(for:))
+        let siri = SiriSpotlightManager.shared
+        let itemsToIndex = prepared.songsToIndex.map { song in
+            let item = Self.makeItem(for: song)
+            siri.associate(item, song: song)
+            return item
+        } + prepared.playlistsToIndex.map { playlist in
+            let item = Self.makeItem(for: playlist)
+            siri.associate(item, playlist: playlist)
+            return item
+        }
         let index = CSSearchableIndex.default()
         if prepared.fullReset {
             try? await index.deleteSearchableItems(withDomainIdentifiers: [Self.songDomain, Self.playlistDomain])
@@ -163,6 +179,7 @@ final class SpotlightIndexer {
                 try? await index.indexSearchableItems(itemsToIndex)
             }
         }
+        siri.libraryIndexDidUpdate()
     }
 
     nonisolated private static func makeItem(for song: Song) -> CSSearchableItem {

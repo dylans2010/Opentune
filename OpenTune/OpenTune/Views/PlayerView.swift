@@ -120,6 +120,7 @@ struct PlayerView: View, Equatable {
         }
         .padding(safeAreaInsets)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .siriOnscreenEntity(player.current.map { .song(id: $0.videoId) })
         .background {
             Group {
                 if carNowPlayingActive {

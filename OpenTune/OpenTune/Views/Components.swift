@@ -1068,6 +1068,7 @@ enum LibraryDestination: Hashable {
 
 struct RoutedStack<Content: View>: View {
     @State private var path = NavigationPath()
+    var tab: AppTab? = nil
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -1076,10 +1077,11 @@ struct RoutedStack<Content: View>: View {
                 .navigationDestination(for: Route.self) { route in
                     switch route {
                     case let .collection(id, title): CollectionView(browseId: id, initialTitle: title)
-                    case let .artist(id): ArtistView(browseId: id)
-                    case let .playlist(id): LocalPlaylistView(id: id)
+                    case let .artist(id): ArtistView(browseId: id).siriOnscreenEntity(.artistPage(browseId: id))
+                    case let .playlist(id): LocalPlaylistView(id: id).siriOnscreenEntity(.playlist(id: id))
                     case .radio: RadioBrowseView().whatsNew(.radio)
-                    case let .radioStation(station): RadioNowPlayingView(station: station)
+                    case let .radioStation(station):
+                        RadioNowPlayingView(station: station).siriOnscreenEntity(.radioStation(id: station.id))
                     case let .concerts(artistName, artistId): ConcertsView(artistName: artistName, artistId: artistId)
                     case let .artistSongs(name, browseId): ArtistSongsView(name: name, browseId: browseId)
                     case let .shelf(browseId, title): CollectionShelfView(browseId: browseId, initialTitle: title)
@@ -1094,6 +1096,7 @@ struct RoutedStack<Content: View>: View {
                 .navigationDestination(for: OfflineDestination.self) { OfflineDestinationView(destination: $0) }
                 .navigationDestination(for: SocialDestination.self) { SocialDestinationView(destination: $0) }
                 .navigationDestination(for: SearchBrowseDestination.self) { SearchBrowseDestinationView(destination: $0) }
+                .navigationDestination(for: SiriToolsDestination.self) { SiriToolsDestinationView(destination: $0) }
                 .navigationDestination(for: LibraryDestination.self) { destination in
                     switch destination {
                     case .collections: LibraryView.CollectionsListView()
@@ -1102,6 +1105,7 @@ struct RoutedStack<Content: View>: View {
                     case let .automaticCollection(collection): AutomaticCollectionDetailView(collection: collection)
                     case let .localCollection(title, subtitle, songs):
                         LocalCollectionDetailView(title: title, subtitle: subtitle, songs: songs)
+                            .siriOnscreenEntity(.libraryCollection(title: title))
                     }
                 }
         }
@@ -1110,6 +1114,10 @@ struct RoutedStack<Content: View>: View {
         .environment(\.openSettings) { path.append(SettingsDestination.hub) }
         .environment(\.openLibraryDestination) { path.append($0) }
         .environment(\.openSocial) { path.append($0) }
+        .onChange(of: SiriNavigator.shared.pending?.id, initial: true) { _, _ in
+            guard let tab else { return }
+            SiriNavigator.shared.consume(for: tab, into: &path)
+        }
     }
 }
 

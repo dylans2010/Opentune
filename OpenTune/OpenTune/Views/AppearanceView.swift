@@ -41,6 +41,7 @@ enum SettingsDestination: Hashable {
     case checkForUpdates
     case feedback
     case social
+    case siri
 }
 
 struct AppearanceView: View {
@@ -146,6 +147,11 @@ struct AppearanceView: View {
                 }
                 NavigationLink(value: SettingsDestination.djVoice) {
                     FeatureTitleLabel("DJ Voice", systemImage: "waveform", flag: FeatureFlags.djVoice)
+                }
+                if FeatureFlags.isEnabled(FeatureFlags.appIntents) {
+                    NavigationLink(value: SettingsDestination.siri) {
+                        Label("Siri & Apple Intelligence", systemImage: "apple.intelligence")
+                    }
                 }
             }
 
@@ -278,6 +284,7 @@ struct SettingsDestinationView: View {
         case .checkForUpdates: CheckForUpdatesView()
         case .feedback: FeedbackView()
         case .social: SocialSettingsView()
+        case .siri: SiriAppToolsView()
         }
     }
 }

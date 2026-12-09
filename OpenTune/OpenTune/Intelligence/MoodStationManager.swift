@@ -70,7 +70,7 @@ final class MoodStationManager: ObservableObject {
         }
     }
 
-    private func ensureLoaded() async {
+    func ensureLoaded() async {
         activate()
         await loadTask?.value
     }

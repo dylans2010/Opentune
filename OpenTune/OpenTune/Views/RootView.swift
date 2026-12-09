@@ -1,3 +1,4 @@
+import AppIntents
 import OpenTuneCore
 import OpenShare
 import SwiftUI
@@ -138,6 +139,16 @@ struct RootView: View {
             .onChange(of: library.revision) { _, _ in
                 SearchKitHost.libraryDidChange()
             }
+            .onChange(of: SiriNavigator.shared.pending?.tab, initial: true) { _, tab in
+                guard let tab else { return }
+                activeSheet = nil
+                selectedTab = tab
+            }
+            .sheet(item: Bindable(SiriNavigator.shared).sheet) { sheet in
+                switch sheet {
+                case .dj: DJControlSheet().whatsNew(.dj)
+                }
+            }
             .task {
                 connection.start()
                 SongColorAccent.shared.start(with: player)
@@ -210,19 +221,19 @@ struct RootView: View {
     private var tabContent: some View {
         TabView(selection: $selectedTab) {
             Tab(value: AppTab.home) {
-                RoutedStack { HomeView() }
+                RoutedStack(tab: .home) { HomeView() }
             } label: {
                 OpenTuneTabLabel(tab: .home, showsTitle: showTabLabels)
             }
             Tab(value: AppTab.search) {
-                RoutedStack {
+                RoutedStack(tab: .search) {
                     SearchView(focusToken: searchFocusToken, isActive: selectedTab == .search)
                 }
             } label: {
                 OpenTuneTabLabel(tab: .search, showsTitle: showTabLabels)
             }
             Tab(value: AppTab.library) {
-                RoutedStack { LibraryView().whatsNew(.library, isActive: selectedTab == .library) }
+                RoutedStack(tab: .library) { LibraryView().whatsNew(.library, isActive: selectedTab == .library) }
             } label: {
                 OpenTuneTabLabel(tab: .library, showsTitle: showTabLabels)
             }
@@ -276,6 +287,7 @@ struct RootView: View {
         case .playlist(let id):
             RoutedStack {
                 LocalPlaylistView(id: id)
+                    .siriOnscreenEntity(.playlist(id: id))
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("Done") { activeSheet = nil }
@@ -517,6 +529,9 @@ private struct NowPlayingActivityBridge: View {
                     "artist": song.artist
                 ]
                 activity.webpageURL = URL(string: "https://music.youtube.com/watch?v=\(song.videoId)")
+                if #available(iOS 27.3, *), FeatureFlags.isEnabled(FeatureFlags.appIntents) {
+                    activity.appEntityIdentifier = EntityIdentifier(for: ListenifySong.self, identifier: song.videoId)
+                }
             }
     }
 }

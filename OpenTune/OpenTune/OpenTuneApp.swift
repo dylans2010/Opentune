@@ -1,3 +1,4 @@
+import AppIntents
 import CoreSpotlight
 import OpenAuthKit
 import OpenShare
@@ -58,6 +59,9 @@ struct OpenTuneApp: App {
         GlobalCacheManager.shared.playlistSuggestionStore = suggestions
         registerLyricsBackgroundRefresh(library: library)
         AppPlaybackBridge.shared.register(player: player, library: library)
+        let siriManager = SiriManager(player: player, library: library)
+        siriManager.social = social
+        AppDependencyManager.shared.add(dependency: siriManager)
         IntelligenceBootstrap.start(library: library, player: player)
         if !AppPerformanceSystem.shared.startup.isSafeMode {
             Task(priority: .utility) { @MainActor in
