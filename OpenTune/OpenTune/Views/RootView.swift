@@ -35,6 +35,7 @@ private enum RootSheet: Identifiable {
     case playlist(id: String)
     case transfer(OpenShareCenter.Presentation)
     case onboarding
+    case recommendationPicker
     case pairing(requestID: String)
 
     var id: String {
@@ -43,6 +44,7 @@ private enum RootSheet: Identifiable {
         case .playlist(let id): return "playlist-\(id)"
         case .transfer(let presentation): return "transfer-\(presentation.id.uuidString)"
         case .onboarding: return "onboarding"
+        case .recommendationPicker: return "recommendationPicker"
         case .pairing(let requestID): return "pairing-\(requestID)"
         }
     }
@@ -69,6 +71,8 @@ struct RootView: View {
     @State private var connection = ConnectionStatusMonitor.shared
     @State private var videoPlayback = VideoPlayback.shared
     @EnvironmentObject private var rootPlayer: Player
+    @EnvironmentObject private var nowPlayingStatus: NowPlayingStatus
+    @ObservedObject private var radioPlayback = RadioPlaybackManager.shared
 
     private var activeSheetID: String? { activeSheet?.id }
 
@@ -132,6 +136,10 @@ struct RootView: View {
                 activeSheet = nil
                 PlayerTransitionCoordinator.shared.dismissImmediately()
                 showsOnboarding = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .openTuneShowRecommendationPicker)) { _ in
+                guard !UserRecommendationProfileStore.shared.hasCompleted else { return }
+                activeSheet = .recommendationPicker
             }
             .onReceive(NotificationCenter.default.publisher(for: .openTuneFocusSearch)) { note in
                 focusSearch(query: note.userInfo?["query"] as? String)
@@ -218,7 +226,36 @@ struct RootView: View {
         .animation(.snappy(duration: 0.32), value: connection.phase)
     }
 
+    private var showsBottomAccessory: Bool {
+        radioPlayback.station != nil || nowPlayingStatus.hasActivePlaybackSession
+    }
+
+    @ViewBuilder
     private var tabContent: some View {
+        if #available(iOS 26.1, *) {
+            baseTabContent
+                .tabViewBottomAccessory(isEnabled: showsBottomAccessory) {
+                    FloatingMiniPlayer(
+                        openPlayer: { openPlayer(.nowPlaying) },
+                        openRadio: { station in activeSheet = .radio(station) },
+                        isHidden: playerCover != nil
+                    )
+                }
+        } else if showsBottomAccessory {
+            baseTabContent
+                .tabViewBottomAccessory {
+                    FloatingMiniPlayer(
+                        openPlayer: { openPlayer(.nowPlaying) },
+                        openRadio: { station in activeSheet = .radio(station) },
+                        isHidden: playerCover != nil
+                    )
+                }
+        } else {
+            baseTabContent
+        }
+    }
+
+    private var baseTabContent: some View {
         TabView(selection: $selectedTab) {
             Tab(value: AppTab.home) {
                 RoutedStack(tab: .home) { HomeView() }
@@ -239,13 +276,6 @@ struct RootView: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
-        .tabViewBottomAccessory {
-            FloatingMiniPlayer(
-                openPlayer: { openPlayer(.nowPlaying) },
-                openRadio: { station in activeSheet = .radio(station) },
-                isHidden: playerCover != nil
-            )
-        }
         .tabBarMinimizeBehavior(.never)
         .tint(AppTheme.accent)
         .background {
@@ -267,6 +297,9 @@ struct RootView: View {
             didRestoreSession = true
             if restoreSession && player.current == nil {
                 player.restoreSession()
+                if player.hasPublishedNowPlayingSession {
+                    NotificationCenter.default.post(name: .openTuneShowNowPlaying, object: nil)
+                }
             }
         }
     }
@@ -306,6 +339,10 @@ struct RootView: View {
             }
             .openTuneScrollEdgeEffects()
             .presentationDragIndicator(.visible)
+        case .recommendationPicker:
+            UserRecommendationPickerUI()
+                .openTuneScrollEdgeEffects()
+                .presentationDragIndicator(.visible)
         case .pairing(let requestID):
             DevicePairRequestView(requestID: requestID)
                 .environmentObject(localSync)
@@ -489,7 +526,7 @@ private struct FloatingMiniPlayer: View {
     var isHidden = false
 
     private var isVisible: Bool {
-        radio.station != nil || status.currentId != nil
+        radio.station != nil || status.hasActivePlaybackSession
     }
 
     var body: some View {
@@ -499,7 +536,7 @@ private struct FloatingMiniPlayer: View {
                     openRadio(station)
                 }
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-            } else if status.currentId != nil {
+            } else if status.hasActivePlaybackSession {
                 MiniPlayer(open: openPlayer)
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
@@ -509,7 +546,7 @@ private struct FloatingMiniPlayer: View {
         .padding(.horizontal, MiniPlayerMetrics.horizontalMargin)
         .opacity(isHidden ? 0 : 1)
         .allowsHitTesting(!isHidden)
-        .frame(height: min(accessoryHeight, 56))
+        .frame(height: isVisible ? min(accessoryHeight, 56) : 0)
     }
 }
 

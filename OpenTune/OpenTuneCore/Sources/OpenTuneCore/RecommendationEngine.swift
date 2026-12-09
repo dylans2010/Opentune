@@ -593,9 +593,11 @@ public enum RecommendationEngine {
         var seenIds = Set<String>()
         var seenKeys = Set<String>()
         var result: [Song] = []
+        let allowExplicit = UserDefaults.standard.object(forKey: "recommendations.taste.allowExplicit") as? Bool ?? true
 
         for song in candidates {
             guard !song.videoId.isEmpty, !song.isLocalTrack else { continue }
+            if !allowExplicit, song.isExplicit == true { continue }
             guard !profile.ownedVideoIds.contains(song.videoId),
                   !profile.skippedVideoIds.contains(song.videoId) else { continue }
             guard seenIds.insert(song.videoId).inserted else { continue }

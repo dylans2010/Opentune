@@ -22356,7 +22356,7 @@
               "many": {
                 "stringUnit": {
                   "state": "machine_translated",
-                  "value": "Otkriveno je %lld dupliciranih zapisa"
+                  "value": "Otkriveno je %lld duplih zapisa"
                 }
               },
               "one": {
@@ -22572,7 +22572,7 @@
               "one": {
                 "stringUnit": {
                   "state": "machine_translated",
-                  "value": "A fost detectată %lld piesă duplicată"
+                  "value": "S-a detectat %lld piesă duplicată"
                 }
               },
               "other": {
@@ -22608,7 +22608,7 @@
               "other": {
                 "stringUnit": {
                   "state": "machine_translated",
-                  "value": "Обнаружено %lld повторяющихся треков"
+                  "value": "Обнаружено %lld дубликатов треков"
                 }
               }
             }
@@ -40477,6 +40477,220 @@
         }
       }
     },
+    "A few final signals make recommendations feel personal from the first song.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "بعض الإشارات النهائية تجعل التوصيات تبدو شخصية من الأغنية الأولى."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Několik závěrečných signálů dává doporučení cítit osobní od první skladby."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Et par sidste signaler får anbefalinger til at føles personlige fra den første sang."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ein paar abschließende Signale sorgen dafür, dass sich Empfehlungen vom ersten Song an persönlich anfühlen."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Μερικά τελικά σημάδια κάνουν τις συστάσεις να φαίνονται προσωπικές από το πρώτο τραγούδι."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Unas cuantas señales finales hacen que las recomendaciones parezcan personales desde la primera canción."
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Unas cuantas señales finales hacen que las recomendaciones parezcan personales desde la primera canción."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Muutamat viimeiset signaalit saavat suositukset tuntumaan henkilökohtaisilta ensimmäisestä kappaleesta lähtien."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ang ilang mga huling senyales ay nagpaparamdam sa mga rekomendasyon na personal mula sa unang kanta."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Quelques signaux finaux rendent les recommandations personnelles dès la première chanson."
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Quelques signaux finaux rendent les recommandations personnelles dès la première chanson."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "כמה סימנים אחרונים גורמים להמלצות להרגיש אישיות מהשיר הראשון."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "कुछ अंतिम संकेत पहले गीत से अनुशंसाओं को व्यक्तिगत महसूस कराते हैं।"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Nekoliko završnih znakova čini preporuke osobnima od prve pjesme."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Néhány utolsó jelzés személyessé teszi az ajánlásokat az első daltól kezdve."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Beberapa sinyal terakhir membuat rekomendasi terasa pribadi sejak lagu pertama."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Alcuni segnali finali fanno sì che i consigli sembrino personali fin dalla prima canzone."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "いくつかの最後のシグナルにより、最初の曲からおすすめが個人的なものに感じられます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "몇 가지 최종 신호를 통해 첫 번째 노래부터 추천을 개인적으로 느낄 수 있습니다."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Beberapa isyarat akhir membuat pengesyoran terasa peribadi daripada lagu pertama."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Noen få sluttsignaler gjør at anbefalinger føles personlige fra den første sangen."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Een paar laatste signalen zorgen ervoor dat aanbevelingen vanaf het eerste nummer persoonlijk aanvoelen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Kilka końcowych sygnałów sprawia, że ​​rekomendacje stają się osobiste już od pierwszego utworu."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Alguns sinais finais fazem com que as recomendações pareçam pessoais desde a primeira música."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Alguns sinais finais fazem com que as recomendações pareçam pessoais desde a primeira música."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Câteva semnale finale fac recomandările să pară personale încă de la prima melodie."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Несколько финальных сигналов делают рекомендации личными с первой песни."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Vďaka niekoľkým záverečným signálom budú odporúčania cítiť osobné už od prvej skladby."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Några slutsignaler gör att rekommendationerna känns personliga från första låten."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "สัญญาณสุดท้ายบางประการทำให้คำแนะนำรู้สึกเป็นส่วนตัวตั้งแต่เพลงแรก"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Son birkaç sinyal, önerilerin ilk şarkıdan itibaren kişisel hissettirmesini sağlıyor."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "A few final signals make recommendations feel personal from the first song."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Một số tín hiệu cuối cùng khiến các đề xuất mang tính cá nhân ngay từ bài hát đầu tiên."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "最后的一些信号使推荐从第一首歌开始就显得个性化。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "最後的一些信號使推薦從第一首歌開始就顯得個性化。"
+          }
+        }
+      }
+    },
     "A generated mix.": {
       "localizations": {
         "ar": {
@@ -49247,6 +49461,220 @@
           "stringUnit": {
             "state": "machine_translated",
             "value": "特定的播放清單。"
+          }
+        }
+      }
+    },
+    "A steady mix of familiar favorites and new discoveries.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "مزيج ثابت من المفضلة المألوفة والاكتشافات الجديدة."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Stálý mix známých oblíbených a nových objevů."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "En fast blanding af velkendte favoritter og nye opdagelser."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Eine stetige Mischung aus bekannten Favoriten und neuen Entdeckungen."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ένας σταθερός συνδυασμός γνωστών αγαπημένων και νέων ανακαλύψεων."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Una mezcla constante de favoritos familiares y nuevos descubrimientos."
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Una mezcla constante de favoritos familiares y nuevos descubrimientos."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Tasainen sekoitus tuttuja suosikkeja ja uusia löytöjä."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Isang tuluy-tuloy na halo ng mga pamilyar na paborito at bagong pagtuklas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Un mélange constant de favoris familiers et de nouvelles découvertes."
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Un mélange constant de favoris familiers et de nouvelles découvertes."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "שילוב קבוע של מועדפים מוכרים ותגליות חדשות."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "परिचित पसंदीदा और नई खोजों का एक स्थिर मिश्रण।"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Stalna mješavina poznatih favorita i novih otkrića."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ismert kedvencek és új felfedezések állandó keveréke."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Perpaduan yang mantap antara favorit yang sudah dikenal dan penemuan baru."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Un mix costante di preferiti familiari e nuove scoperte."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "おなじみのお気に入りと新しい発見が安定してミックスされています。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "친숙한 즐겨찾기와 새로운 발견이 꾸준히 혼합되어 있습니다."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Gabungan mantap kegemaran biasa dan penemuan baharu."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "En jevn blanding av kjente favoritter og nye oppdagelser."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Een gestage mix van bekende favorieten en nieuwe ontdekkingen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Stała mieszanka znanych ulubionych dań i nowych odkryć."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Uma mistura constante de favoritos familiares e novas descobertas."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Uma mistura constante de favoritos familiares e novas descobertas."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Un amestec constant de favorite familiare și descoperiri noi."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Постоянное сочетание знакомых фаворитов и новых открытий."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Stabilná zmes známych obľúbených a nových objavov."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "En stadig blandning av välbekanta favoriter och nya upptäckter."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "การผสมผสานระหว่างรายการโปรดที่คุ้นเคยและการค้นพบใหม่ๆ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Tanıdık favorilerin ve yeni keşiflerin istikrarlı bir karışımı."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "A steady mix of familiar favorites and new discoveries."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Sự kết hợp ổn định giữa những mục yêu thích quen thuộc và những khám phá mới."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "熟悉的最爱和新发现的稳定结合。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "熟悉的最愛和新發現的穩定結合。"
           }
         }
       }
@@ -79229,6 +79657,220 @@
         }
       }
     },
+    "Allow explicit recommendations": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "السماح بتوصيات صريحة"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Povolit explicitní doporučení"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Tillad eksplicitte anbefalinger"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Erlauben Sie explizite Empfehlungen"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Επιτρέψτε ρητές συστάσεις"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Permitir recomendaciones explícitas"
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Permitir recomendaciones explícitas"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Salli selkeät suositukset"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Payagan ang mga tahasang rekomendasyon"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Autoriser les recommandations explicites"
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Autoriser les recommandations explicites"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "אפשר המלצות מפורשות"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "स्पष्ट अनुशंसाओं की अनुमति दें"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Dopusti eksplicitne preporuke"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Explicit ajánlások engedélyezése"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Izinkan rekomendasi eksplisit"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Consenti raccomandazioni esplicite"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "明示的な推奨を許可する"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "명시적 추천 허용"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Benarkan pengesyoran eksplisit"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Tillat eksplisitte anbefalinger"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Sta expliciete aanbevelingen toe"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Zezwalaj na wyraźne zalecenia"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Permitir recomendações explícitas"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Permitir recomendações explícitas"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Permiteți recomandări explicite"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Разрешить явные рекомендации"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Povoliť explicitné odporúčania"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Tillåt tydliga rekommendationer"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "อนุญาตคำแนะนำที่ชัดเจน"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Açık önerilere izin ver"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Дозволити чіткі рекомендації"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Cho phép đề xuất rõ ràng"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "允许明确的建议"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "允許明確的建議"
+          }
+        }
+      }
+    },
     "Allow explicit songs": {
       "localizations": {
         "ar": {
@@ -92083,6 +92725,220 @@
         }
       }
     },
+    "Artist suggestions update around the languages and genres you choose.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "يتم تحديث اقتراحات الفنانين حول اللغات والأنواع التي تختارها."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Návrhy interpretů se aktualizují podle jazyků a žánrů, které si vyberete."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Kunstnerforslag opdateres omkring de sprog og genrer, du vælger."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Künstlervorschläge werden entsprechend den von Ihnen ausgewählten Sprachen und Genres aktualisiert."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Οι προτάσεις καλλιτεχνών ενημερώνονται για τις γλώσσες και τα είδη που επιλέγετε."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Las sugerencias de artistas se actualizan según los idiomas y géneros que elijas."
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Las sugerencias de artistas se actualizan según los idiomas y géneros que elijas."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Artistiehdotukset päivittyvät valitsemiesi kielten ja genrejen mukaan."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ang mga suhestyon ng artist ay nag-a-update sa mga wika at genre na pipiliin mo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Les suggestions d'artistes sont mises à jour en fonction des langues et des genres que vous choisissez."
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Les suggestions d'artistes sont mises à jour en fonction des langues et des genres que vous choisissez."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "הצעות אמנים מתעדכנות סביב השפות והז'אנרים שתבחר."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "कलाकार सुझाव आपके द्वारा चुनी गई भाषाओं और शैलियों के आधार पर अपडेट होते हैं।"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Prijedlozi izvođača ažuriraju se oko jezika i žanrova koje odaberete."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Az előadói javaslatok a kiválasztott nyelvek és műfajok szerint frissülnek."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Saran artis diperbarui berdasarkan bahasa dan genre yang Anda pilih."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "I suggerimenti degli artisti si aggiornano in base alle lingue e ai generi che scegli."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "アーティストの提案は、選択した言語とジャンルに応じて更新されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "선택한 언어와 장르에 따라 아티스트 제안이 업데이트됩니다."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Cadangan artis mengemas kini sekitar bahasa dan genre yang anda pilih."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Artistforslag oppdateres rundt språkene og sjangrene du velger."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Suggesties voor artiesten worden bijgewerkt rond de talen en genres die je kiest."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Sugestie wykonawców są aktualizowane w zależności od wybranych języków i gatunków."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "As sugestões de artistas são atualizadas de acordo com os idiomas e gêneros que você escolher."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "As sugestões de artistas são atualizadas de acordo com os idiomas e géneros que escolher."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Sugestiile artiștilor se actualizează în funcție de limbile și genurile pe care le alegeți."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Предложения исполнителей обновляются в зависимости от выбранных вами языков и жанров."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Návrhy interpretov sa aktualizujú podľa vybratých jazykov a žánrov."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Artistförslag uppdateras kring de språk och genrer du väljer."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "คำแนะนำศิลปินจะอัปเดตตามภาษาและแนวเพลงที่คุณเลือก"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Sanatçı önerileri seçtiğiniz dillere ve türlere göre güncellenir."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Artist suggestions update around the languages and genres you choose."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Đề xuất nghệ sĩ cập nhật theo ngôn ngữ và thể loại bạn chọn."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "艺术家建议会围绕您选择的语言和流派进行更新。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "藝術家建議會圍繞您選擇的語言和流派進行更新。"
+          }
+        }
+      }
+    },
     "Artist variety": {
       "localizations": {
         "ar": {
@@ -92723,6 +93579,220 @@
           "stringUnit": {
             "state": "machine_translated",
             "value": "藝術家 (%1$lld)"
+          }
+        }
+      }
+    },
+    "Artists Unavailable": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "الفنانين غير متوفرين"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Umělci nejsou k dispozici"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Kunstnere er ikke tilgængelige"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Künstler nicht verfügbar"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Μη διαθέσιμοι καλλιτέχνες"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Artistas no disponibles"
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Artistas no disponibles"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Artistit eivät ole käytettävissä"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Hindi Available ang mga Artist"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Artistes indisponibles"
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Artistes indisponibles"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "אמנים לא זמינים"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "कलाकार अनुपलब्ध"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Umjetnici nedostupni"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Előadók nem elérhetők"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Artis Tidak Tersedia"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Artisti non disponibili"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "アーティストが利用できません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "아티스트를 이용할 수 없음"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Artis Tidak Tersedia"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Artister utilgjengelig"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Artiesten niet beschikbaar"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Artyści niedostępni"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Artistas indisponíveis"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Artistas indisponíveis"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Artiști indisponibili"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Художники недоступны"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Interpreti nie sú k dispozícii"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Artister otillgängliga"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "ศิลปินไม่ว่าง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Sanatçılar Mevcut Değil"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Виконавці недоступні"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Nghệ sĩ không có sẵn"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "艺术家缺席"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "藝術家缺席"
           }
         }
       }
@@ -144301,6 +145371,220 @@
         }
       }
     },
+    "Check your connection, then try again.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "تحقق من اتصالك، ثم حاول مرة أخرى."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Zkontrolujte připojení a zkuste to znovu."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Tjek din forbindelse, og prøv derefter igen."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Überprüfen Sie Ihre Verbindung und versuchen Sie es dann erneut."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Verifique su conexión y vuelva a intentarlo."
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Verifique su conexión y vuelva a intentarlo."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Tarkista yhteys ja yritä sitten uudelleen."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Suriin ang iyong koneksyon, pagkatapos ay subukang muli."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Vérifiez votre connexion, puis réessayez."
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Vérifiez votre connexion, puis réessayez."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "בדוק את החיבור שלך ולאחר מכן נסה שוב."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "अपना कनेक्शन जांचें, फिर पुनः प्रयास करें।"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Provjerite svoju vezu, a zatim pokušajte ponovno."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ellenőrizze a kapcsolatot, majd próbálja újra."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Periksa koneksi Anda, lalu coba lagi."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Controlla la connessione e riprova."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "接続を確認して、もう一度試してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "연결을 확인한 후 다시 시도하세요."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Semak sambungan anda, kemudian cuba lagi."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Sjekk tilkoblingen, og prøv på nytt."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Controleer uw verbinding en probeer het opnieuw."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Sprawdź połączenie i spróbuj ponownie."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Verifique sua conexão e tente novamente."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Verifique a sua ligação e tente novamente."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Verificați conexiunea, apoi încercați din nou."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Проверьте подключение и повторите попытку."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Skontrolujte pripojenie a skúste to znova."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Kontrollera din anslutning och försök sedan igen."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "ตรวจสอบการเชื่อมต่อของคุณแล้วลองอีกครั้ง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Bağlantınızı kontrol edip tekrar deneyin."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Перевірте підключення та повторіть спробу."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Hãy kiểm tra kết nối của bạn rồi thử lại."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "检查您的连接，然后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "檢查您的連接，然後重試。"
+          }
+        }
+      }
+    },
     "Checking GitHub for updates…": {
       "localizations": {
         "ar": {
@@ -147511,6 +148795,220 @@
         }
       }
     },
+    "Choose as many as you want. These become strong personalization signals.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "اختر العدد الذي تريده. تصبح هذه إشارات تخصيص قوية."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Vyberte si tolik, kolik chcete. Ty se stávají silnými signály personalizace."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Vælg så mange du vil. Disse bliver stærke personaliseringssignaler."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Wählen Sie so viele aus, wie Sie möchten. Diese werden zu starken Personalisierungssignalen."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Διαλέξτε όσες θέλετε. Αυτά γίνονται ισχυρά σήματα εξατομίκευσης."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Elige tantos como quieras. Estos se convierten en fuertes señales de personalización."
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Elige tantos como quieras. Estos se convierten en fuertes señales de personalización."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Valitse niin monta kuin haluat. Näistä tulee vahvoja personointisignaaleja."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Pumili ng marami hangga't gusto mo. Ang mga ito ay nagiging malakas na signal ng pag-personalize."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Choisissez-en autant que vous le souhaitez. Ceux-ci deviennent des signaux de personnalisation forts."
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Choisissez-en autant que vous le souhaitez. Ces derniers deviennent des signaux de personnalisation forts."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "בחר כמה שאתה רוצה. אלה הופכים לאותות פרסונליזציה חזקים."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "आप जितने चाहें उतने चुनें. ये मजबूत वैयक्तिकरण संकेत बन जाते हैं।"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Odaberite koliko god želite. To postaju snažni signali personalizacije."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Válasszon annyit, amennyit csak akar. Ezek erős személyre szabási jelekké válnak."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Pilih sebanyak yang Anda inginkan. Ini menjadi sinyal personalisasi yang kuat."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Scegline quanti ne vuoi. Questi diventano forti segnali di personalizzazione."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "好きなだけお選びください。これらは強力なパーソナライゼーションシグナルになります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "원하는 만큼 선택하세요. 이는 강력한 개인화 신호가 됩니다."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Pilih seberapa banyak yang anda mahu. Ini menjadi isyarat pemperibadian yang kuat."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Velg så mange du vil. Disse blir sterke personaliseringssignaler."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Kies er zoveel als je wilt. Dit worden sterke personalisatiesignalen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Wybierz tyle, ile chcesz. Stają się one silnymi sygnałami personalizacji."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Escolha quantos quiser. Estes se tornam fortes sinais de personalização."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Escolha quantos quiser. Estes tornam-se fortes sinais de personalização."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Alege câte vrei. Acestea devin semnale puternice de personalizare."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Выбирайте столько, сколько хотите. Это становится сильным сигналом персонализации."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Vyberte si toľko, koľko chcete. Tie sa stávajú silnými signálmi personalizácie."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Välj så många du vill. Dessa blir starka personaliseringssignaler."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "เลือกได้มากเท่าที่คุณต้องการ สิ่งเหล่านี้กลายเป็นสัญญาณส่วนบุคคลที่ชัดเจน"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "İstediğiniz kadarını seçin. Bunlar güçlü kişiselleştirme sinyalleri haline gelir."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Виберіть скільки завгодно. Це стає сильним сигналом персоналізації."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Chọn nhiều như bạn muốn. Những điều này trở thành tín hiệu cá nhân hóa mạnh mẽ."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "选择任意多个。这些成为强烈的个性化信号。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "選擇任意多個。這些成為強烈的個性化訊號。"
+          }
+        }
+      }
+    },
     "Choose from 25 custom app icons. Changes take effect immediately on supported devices.": {
       "localizations": {
         "ar": {
@@ -148363,6 +149861,220 @@
           "stringUnit": {
             "state": "machine_translated",
             "value": "選擇揚聲器、耳機或 AirPlay 設備"
+          }
+        }
+      }
+    },
+    "Choose the genres that should shape your recommendations.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "اختر الأنواع التي ينبغي أن تشكل توصياتك."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Vyberte žánry, které by měly utvářet vaše doporučení."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Vælg de genrer, der skal forme dine anbefalinger."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Wählen Sie die Genres aus, die Ihre Empfehlungen prägen sollen."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Επιλέξτε τα είδη που θα πρέπει να διαμορφώσουν τις προτάσεις σας."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Elija los géneros que deberían dar forma a sus recomendaciones."
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Elija los géneros que deberían dar forma a sus recomendaciones."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Valitse genret, joiden pitäisi muokata suosituksiasi."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Piliin ang mga genre na dapat humubog sa iyong mga rekomendasyon."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Choisissez les genres qui devraient façonner vos recommandations."
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Choisissez les genres qui devraient façonner vos recommandations."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "בחר את הז'אנרים שצריכים לעצב את ההמלצות שלך."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "वे शैलियाँ चुनें जो आपकी सिफ़ारिशों को आकार दें।"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Odaberite žanrove koji bi trebali oblikovati vaše preporuke."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Válassza ki azokat a műfajokat, amelyek alakítják ajánlásait."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Pilih genre yang sesuai dengan rekomendasi Anda."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Scegli i generi che dovrebbero dare forma ai tuoi consigli."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "おすすめを形作るジャンルを選択してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "추천 내용을 구성할 장르를 선택하세요."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Pilih genre yang sepatutnya membentuk cadangan anda."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Velg sjangrene som skal forme anbefalingene dine."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Kies de genres die vorm moeten geven aan uw aanbevelingen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Wybierz gatunki, które powinny kształtować Twoje rekomendacje."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Escolha os gêneros que devem moldar suas recomendações."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Escolha os géneros que devem moldar as suas recomendações."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Alegeți genurile care ar trebui să vă modeleze recomandările."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Выберите жанры, которые должны формировать ваши рекомендации."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Vyberte si žánre, ktoré by mali formovať vaše odporúčania."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Välj de genrer som ska forma dina rekommendationer."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "เลือกประเภทที่ควรกำหนดคำแนะนำของคุณ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Önerilerinizi şekillendirecek türleri seçin."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Choose the genres that should shape your recommendations."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Chọn thể loại sẽ định hình đề xuất của bạn."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "选择适合您推荐的类型。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "選擇適合您推薦的類型。"
           }
         }
       }
@@ -280204,6 +281916,220 @@
         }
       }
     },
+    "Finding artists for your taste…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "البحث عن فنانين يناسب ذوقك..."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Hledání umělců podle vašeho vkusu…"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Finder kunstnere efter din smag..."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Künstler nach Ihrem Geschmack finden…"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Εύρεση καλλιτεχνών για τα γούστα σας…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Encontrar artistas para tu gusto…"
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Encontrar artistas para tu gusto…"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Etsitään taiteilijoita makuusi…"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Paghahanap ng mga artista para sa iyong panlasa..."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Trouver des artistes à votre goût…"
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Trouver des artistes à votre goût…"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "מוצאים אמנים לטעמכם..."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "अपनी रुचि के अनुसार कलाकार ढूँढ़ रहे हैं..."
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Traženje umjetnika po vašem ukusu..."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Az Ön ízlésének megfelelő művészek keresése…"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Menemukan artis sesuai selera Anda…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Trovare artisti per i tuoi gusti..."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "あなたの好みに合ったアーティストを見つけてください…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "취향에 맞는 아티스트 찾기…"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Mencari artis mengikut citarasa anda…"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Finner artister for din smak …"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Artiesten naar jouw smaak vinden..."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Znajdowanie artystów odpowiadających Twojemu gustowi…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Encontrar artistas para o seu gosto…"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Encontrar artistas para o seu gosto…"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Găsește artiști pe gustul tău..."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Находим артистов на свой вкус…"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Hľadanie umelcov podľa vášho vkusu…"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Hitta artister för din smak..."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "ค้นหาศิลปินตามรสนิยมของคุณ..."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Zevkinize uygun sanatçılar bulmak…"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Пошук артистів на ваш смак…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Tìm nghệ sĩ theo sở thích của bạn…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "寻找符合您品味的艺术家..."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "尋找符合您品味的藝術家..."
+          }
+        }
+      }
+    },
     "Finding more songs…": {
       "localizations": {
         "ar": {
@@ -281056,6 +282982,220 @@
           "stringUnit": {
             "state": "machine_translated",
             "value": "使用Listenify的真實推薦資料找到被遺忘的收藏夾，將它們儲存為播放列表，並可以透過Smart Shuffle啟動它們。"
+          }
+        }
+      }
+    },
+    "Finish": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "إنهاء"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Dokončit"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Afslut"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Fertig"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Τελειώστε"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "terminar"
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "terminar"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Valmis"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Tapusin"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Terminer"
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Terminer"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "סיים"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "ख़त्म करो"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "završiti"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Befejezés"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Selesai"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Finisci"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "終了"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "마침"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Selesai"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Fullfør"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Afwerking"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Zakończ"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Concluir"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Concluir"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Termină"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Готово"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Dokončiť"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Avsluta"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "เสร็จสิ้น"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Bitiş"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Закінчити"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Kết thúc"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "完成"
           }
         }
       }
@@ -317444,6 +319584,220 @@
           "stringUnit": {
             "state": "machine_translated",
             "value": "今年我在Listenify聽了多少音樂？"
+          }
+        }
+      }
+    },
+    "How much new music do you want?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "ما مقدار الموسيقى الجديدة التي تريدها؟"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Kolik nové hudby chcete?"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Hvor meget ny musik vil du have?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Wie viel neue Musik möchtest du?"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Πόση νέα μουσική θέλεις;"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "¿Cuánta música nueva quieres?"
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "¿Cuánta música nueva quieres?"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Kuinka paljon uutta musiikkia haluat?"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Gaano karaming bagong musika ang gusto mo?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Combien de nouvelles musiques voulez-vous ?"
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Combien de nouvelles musiques voulez-vous ?"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "כמה מוזיקה חדשה אתה רוצה?"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "आप कितना नया संगीत चाहते हैं?"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Koliko nove glazbe želite?"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Mennyi új zenét szeretnél?"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Berapa banyak musik baru yang Anda inginkan?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Quanta nuova musica vuoi?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "新しい音楽はどれくらい欲しいですか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "얼마나 새로운 음악을 원하시나요?"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Berapa banyak muzik baharu yang anda mahukan?"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Hvor mye ny musikk vil du ha?"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Hoeveel nieuwe muziek wil je?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ile nowej muzyki chcesz?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Quanta música nova você quer?"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Quanta música nova quer?"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Câtă muzică nouă vrei?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Сколько новой музыки вы хотите?"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Koľko novej hudby chcete?"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Hur mycket ny musik vill du ha?"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "คุณต้องการเพลงใหม่มากแค่ไหน?"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ne kadar yeni müzik istiyorsunuz?"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Скільки нової музики ви хочете?"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Bạn muốn bao nhiêu bản nhạc mới?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "你想要多少新音乐？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "你想要多少新音樂？"
           }
         }
       }
@@ -416338,6 +418692,220 @@
         }
       }
     },
+    "More new artists, adjacent genres, and deeper catalog picks.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "المزيد من الفنانين الجدد والأنواع المجاورة واختيارات أعمق للكتالوج."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Více nových umělců, přilehlé žánry a hlubší výběr z katalogu."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Flere nye kunstnere, tilstødende genrer og dybere katalogudvalg."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Mehr neue Künstler, angrenzende Genres und umfassendere Katalogauswahl."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Περισσότεροι νέοι καλλιτέχνες, παρακείμενα είδη και βαθύτερες επιλογές καταλόγου."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Más artistas nuevos, géneros adyacentes y selecciones de catálogo más profundas."
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Más artistas nuevos, géneros adyacentes y selecciones de catálogo más profundas."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Lisää uusia artisteja, vierekkäisiä genrejä ja syvempiä valikoiman valikoimaa."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Higit pang mga bagong artist, katabing genre, at mas malalim na mga pinili ng catalog."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Plus de nouveaux artistes, des genres adjacents et des choix de catalogue plus approfondis."
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Plus de nouveaux artistes, des genres adjacents et des choix de catalogue plus approfondis."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "עוד אמנים חדשים, ז'אנרים סמוכים ובחירות קטלוגיות עמוקות יותר."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "अधिक नए कलाकार, संबंधित शैलियाँ, और गहन कैटलॉग चयन।"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Više novih izvođača, susjednih žanrova i detaljnijih odabira iz kataloga."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Több új előadó, szomszédos műfajok és mélyebb katalógusválaszték."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Lebih banyak artis baru, genre yang berdekatan, dan pilihan katalog yang lebih mendalam."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Altri nuovi artisti, generi adiacenti e scelte più approfondite nel catalogo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "より多くの新しいアーティスト、隣接するジャンル、より深いカタログのピックアップ。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "더 많은 새로운 아티스트, 인접 장르, 더 심층적인 카탈로그 선택."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Lebih banyak artis baharu, genre bersebelahan dan pilihan katalog yang lebih mendalam."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Flere nye artister, tilstøtende sjangre og dypere katalogvalg."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Meer nieuwe artiesten, aangrenzende genres en diepere cataloguskeuzes."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Więcej nowych artystów, pokrewnych gatunków i głębszych wyborów z katalogu."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Mais novos artistas, gêneros adjacentes e escolhas de catálogo mais profundas."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Mais novos artistas, géneros adjacentes e escolhas de catálogo mais profundas."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Mai mulți artiști noi, genuri adiacente și selecții de catalog mai detaliate."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Больше новых исполнителей, смежных жанров и более широкий выбор каталогов."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Viac nových umelcov, susediace žánre a hlbšie výbery z katalógu."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Fler nya artister, närliggande genrer och djupare katalogval."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "ศิลปินหน้าใหม่ แนวเพลงที่อยู่ติดกัน และแค็ตตาล็อกที่เจาะลึกยิ่งขึ้น"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Daha fazla yeni sanatçı, bitişik türler ve daha derin katalog seçimleri."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "More new artists, adjacent genres, and deeper catalog picks."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Nhiều nghệ sĩ mới hơn, các thể loại liền kề và lựa chọn danh mục sâu hơn."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "更多新艺术家、相邻流派和更深入的目录选择。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "更多新藝術家、相鄰流派和更深入的目錄選擇。"
+          }
+        }
+      }
+    },
     "More options": {
       "localizations": {
         "ar": {
@@ -419118,6 +421686,220 @@
           "stringUnit": {
             "state": "machine_translated",
             "value": "大多數遊戲都在%1$@左右"
+          }
+        }
+      }
+    },
+    "Mostly artists and sounds you already know.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "معظمهم من الفنانين والأصوات التي تعرفها بالفعل."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Většinou umělci a zvuky, které už znáte."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Mest kunstnere og lyde, du allerede kender."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Hauptsächlich Künstler und Sounds, die Sie bereits kennen."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Κυρίως καλλιτέχνες και ήχους που ήδη γνωρίζετε."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Principalmente artistas y sonidos que ya conoces."
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Principalmente artistas y sonidos que ya conoces."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Enimmäkseen artisteja ja ääniä, jotka jo tunnet."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Karamihan ay mga artista at tunog na alam mo na."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Surtout des artistes et des sons que vous connaissez déjà."
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Surtout des artistes et des sons que vous connaissez déjà."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "בעיקר אמנים וצלילים שאתה כבר מכיר."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "अधिकतर कलाकार और ध्वनियाँ जिन्हें आप पहले से ही जानते हैं।"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Uglavnom izvođači i zvukovi koje već poznajete."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Főleg olyan előadók és hangok, amelyeket már ismer."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Sebagian besar artis dan suara sudah Anda kenal."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Per lo più artisti e suoni che già conosci."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "ほとんどがすでに知っているアーティストやサウンドです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "대부분 이미 알고 있는 아티스트와 사운드입니다."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Kebanyakan artis dan bunyi yang anda sudah tahu."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "For det meste artister og lyder du allerede kjenner."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Meestal artiesten en geluiden die je al kent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Głównie artyści i dźwięki, które już znasz."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Principalmente artistas e sons que você já conhece."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Principalmente artistas e sons que já conhece."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Mai ales artiști și sunete pe care le cunoașteți deja."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "В основном исполнители и звуки, которые вы уже знаете."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Väčšinou umelci a zvuky, ktoré už poznáte."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Mest artister och ljud du redan känner till."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "ศิลปินและเสียงส่วนใหญ่ที่คุณรู้จักอยู่แล้ว"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Çoğunlukla zaten tanıdığınız sanatçılar ve sesler."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Переважно виконавці та звуки, які ви вже знаєте."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Hầu hết các nghệ sĩ và âm thanh bạn đã biết."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "大多数是您已经知道的艺术家和声音。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "大多數是您已經知道的藝術家和聲音。"
           }
         }
       }
@@ -515864,6 +518646,220 @@
         }
       }
     },
+    "Personalize Listenify": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "إضفاء الطابع الشخصي على Listenify"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Přizpůsobte si Listenify"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Tilpas Listenify"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Personalisieren Sie Listenify"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Εξατομίκευση Listenify"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Personaliza Listenify"
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Personaliza Listenify"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Mukauta Listenify"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "I-personalize ang Listenify"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Personnaliser Listenify"
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Personnaliser Listenify"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "התאם אישית את Listenify"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify को वैयक्तिकृत करें"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Personalizirajte Listenify"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "A Listenify személyre szabása"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Personalisasikan Listenify"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Personalizza Listenify"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenifyをカスタマイズする"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify 맞춤 설정"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Peribadikan Listenify"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Tilpass Listenify"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Personaliseer Listenify"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Spersonalizuj Listenify"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Personalize Listenify"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Personalizar Listenify"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Personalizați Listenify"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Персонализируйте Listenify"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Prispôsobte si Listenify"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Anpassa Listenify"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "ปรับแต่ง Listenify"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify'yu kişiselleştirin"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Персоналізуйте Listenify"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Cá nhân hóa Listenify"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "个性化 Listenify"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "個人化 Listenify"
+          }
+        }
+      }
+    },
     "Personalized mixes & collections": {
       "localizations": {
         "ar": {
@@ -516502,6 +519498,220 @@
           "stringUnit": {
             "state": "machine_translated",
             "value": "從您的音樂庫中選擇一首歌曲或搜尋以開始收聽。"
+          }
+        }
+      }
+    },
+    "Pick artists you love": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "اختر الفنانين الذين تحبهم"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Vyberte si umělce, které máte rádi"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Vælg kunstnere, du elsker"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Wählen Sie Künstler aus, die Sie lieben"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Επιλέξτε καλλιτέχνες που αγαπάτε"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Elige artistas que amas"
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Elige artistas que amas"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Valitse artistit, joita rakastat"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Pumili ng mga artistang gusto mo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Choisissez les artistes que vous aimez"
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Choisissez les artistes que vous aimez"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "בחר אמנים שאתה אוהב"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "उन कलाकारों को चुनें जिन्हें आप पसंद करते हैं"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Odaberite umjetnike koje volite"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Válasszon művészeket, akiket szeret"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Pilih artis yang Anda sukai"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Scegli gli artisti che ami"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "好きなアーティストを選んでください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "당신이 좋아하는 아티스트를 선택하세요"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Pilih artis yang anda suka"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Velg artister du elsker"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Kies artiesten waar je van houdt"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Wybierz artystów, których lubisz"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Escolha artistas que você ama"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Escolha artistas que adora"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Alege artiștii pe care îi iubești"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Выбирайте исполнителей, которые вам нравятся"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Vyberte si umelcov, ktorých máte radi"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Välj artister du älskar"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "เลือกศิลปินที่คุณชื่นชอบ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Sevdiğiniz sanatçıları seçin"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Виберіть виконавців, які вам подобаються"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Chọn nghệ sĩ bạn yêu thích"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "选择你喜欢的艺术家"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "選擇你喜歡的藝術家"
           }
         }
       }
@@ -769700,6 +772910,220 @@
         }
       }
     },
+    "Step %lld of 4": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "الخطوة %1$lld من 4"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Krok %1$lld ze 4"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Trin %1$lld af 4"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Schritt %1$lld von 4"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Βήμα %1$lld από 4"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Paso %1$lld de 4"
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Paso %1$lld de 4"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Vaihe %1$lld/4"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Hakbang %1$lld ng 4"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Étape %1$lld sur 4"
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Étape %1$lld sur 4"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "שלב %1$lld מתוך 4"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "4 में से चरण %1$lld"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Korak %1$lld od 4"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "4/%1$lld lépés"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Langkah %1$lld dari 4"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Passaggio %1$lld di 4"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "ステップ %1$lld/4"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "4단계 중 %1$lld"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Langkah %1$lld daripada 4"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Trinn %1$lld av 4"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Stap %1$lld van 4"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Krok %1$lld z 4"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Etapa %1$lld de 4"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Passo %1$lld de 4"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Pasul %1$lld din 4"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Шаг %1$lld из 4"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Krok %1$lld zo 4"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Steg %1$lld av 4"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "ขั้นตอนที่ %1$lld จาก 4"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "4 içinden %1$lld. adım"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Крок %1$lld із 4"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Bước %1$lld trên 4"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "步骤 %1$lld（共 4 步）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "步驟 %1$lld（共 4 步）"
+          }
+        }
+      }
+    },
     "Stereo": {
       "localizations": {
         "ar": {
@@ -855738,6 +859162,220 @@
         }
       }
     },
+    "Tune your listening style": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "ضبط أسلوب الاستماع الخاص بك"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Vylaďte svůj styl poslechu"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Indstil din lyttestil"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Optimieren Sie Ihren Hörstil"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Συντονίστε το στυλ ακρόασης σας"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ajusta tu estilo de escucha"
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ajusta tu estilo de escucha"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Säädä kuuntelutyyliäsi"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ibagay ang iyong istilo ng pakikinig"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ajustez votre style d'écoute"
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ajustez votre style d'écoute"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "כוונן את סגנון ההאזנה שלך"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "अपनी सुनने की शैली को व्यवस्थित करें"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Podesite svoj stil slušanja"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Hangolja be hallgatási stílusát"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Sesuaikan gaya mendengarkan Anda"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ottimizza il tuo stile di ascolto"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "リスニングスタイルを調整する"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "청취 스타일을 조정하세요"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Sesuaikan gaya mendengar anda"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Still inn lyttestilen din"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Stem uw luisterstijl af"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Dostosuj swój styl słuchania"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ajuste seu estilo de audição"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ajuste o seu estilo de audição"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Reglați-vă stilul de ascultare"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Настройте свой стиль прослушивания"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Vylaďte svoj štýl počúvania"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ställ in din lyssningsstil"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "ปรับแต่งสไตล์การฟังของคุณ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Dinleme tarzınızı ayarlayın"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Налаштуйте свій стиль слухання"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Điều chỉnh phong cách nghe của bạn"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "调整你的聆听风格"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "調整你的聆聽風格"
+          }
+        }
+      }
+    },
     "Turn Listenify ${setting} ${enabled}": {
       "localizations": {
         "ar": {
@@ -863010,6 +866648,220 @@
           "stringUnit": {
             "state": "machine_translated",
             "value": "把聲音調低"
+          }
+        }
+      }
+    },
+    "Turn this off to keep explicit songs out of automatic recommendations.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "قم بإيقاف تشغيل هذا الخيار لإبعاد الأغاني الصريحة عن التوصيات التلقائية."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Tuto možnost vypněte, aby se explicitní skladby nedostaly do automatických doporučení."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Slå dette fra for at holde eksplicitte sange ude af automatiske anbefalinger."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Deaktivieren Sie diese Option, um explizite Titel aus den automatischen Empfehlungen auszuschließen."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Απενεργοποιήστε αυτήν την επιλογή για να κρατήσετε τα ακατάλληλα τραγούδια εκτός των αυτόματων προτάσεων."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Desactive esta opción para mantener las canciones explícitas fuera de las recomendaciones automáticas."
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Desactive esta opción para mantener las canciones explícitas fuera de las recomendaciones automáticas."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Laita tämä pois päältä, jos haluat estää seksiin soveltuvia kappaleita automaattisista suosituksista."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "I-off ito para maiwasan ang mga tahasang kanta sa mga awtomatikong rekomendasyon."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Désactivez cette option pour exclure les chansons explicites des recommandations automatiques."
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Désactivez cette option pour exclure les chansons explicites des recommandations automatiques."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "כבה את זה כדי למנוע מהמלצות אוטומטיות שירים מפורשים."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "स्पष्ट गानों को स्वचालित अनुशंसाओं से दूर रखने के लिए इसे बंद करें।"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Isključite ovu opciju kako biste spriječili eksplicitne pjesme iz automatskih preporuka."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Kapcsolja ki ezt, ha nem szeretné, hogy a szókimondó dalok ne szerepeljenek az automatikus ajánlásokban."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Nonaktifkan ini agar lagu eksplisit tidak masuk dalam rekomendasi otomatis."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Disattiva questa opzione per escludere i brani espliciti dai consigli automatici."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "これをオフにすると、露骨な曲が自動推奨から除外されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "자동 추천에서 노골적인 노래를 제외하려면 이 기능을 끄세요."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Matikan ini untuk mengelakkan lagu eksplisit daripada pengesyoran automatik."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Slå av dette for å holde eksplisitte sanger unna automatiske anbefalinger."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Schakel dit uit om expliciete nummers buiten de automatische aanbevelingen te houden."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Wyłącz tę opcję, aby utwory wulgarne nie były wyświetlane w automatycznych rekomendacjach."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Desative esta opção para manter músicas explícitas fora das recomendações automáticas."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Desative esta opção para manter as músicas explícitas fora das recomendações automáticas."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Dezactivează această opțiune pentru a ține melodiile explicite departe de recomandările automate."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Отключите эту функцию, чтобы песни откровенного характера не попадали в автоматические рекомендации."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Vypnite túto možnosť, ak nechcete, aby sa explicitné skladby zobrazovali v automatických odporúčaniach."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Stäng av det här för att hålla explicita låtar borta från automatiska rekommendationer."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "ปิดตัวเลือกนี้เพื่อไม่ให้แนะนำเพลงที่อาจไม่เหมาะสมโดยอัตโนมัติ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Müstehcen şarkıları otomatik önerilerin dışında tutmak için bunu kapatın."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Turn this off to keep explicit songs out of automatic recommendations."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Hãy tắt tính năng này để loại bỏ các bài hát tục tĩu khỏi danh sách đề xuất tự động."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "关闭此功能可将露骨的歌曲排除在自动推荐之外。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "關閉此功能可將露骨的歌曲排除在自動推薦之外。"
           }
         }
       }
@@ -895122,6 +898974,220 @@
         }
       }
     },
+    "What moods do you come back to?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "ما المزاج الذي تعود إليه؟"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Do jakých nálad se vracíte?"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Hvilke stemninger kommer du tilbage til?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "In welche Stimmungen kommen Sie zurück?"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Σε ποιες διαθέσεις επιστρέφετε;"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "¿A qué estados de ánimo vuelves?"
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "¿A qué estados de ánimo vuelves?"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Millaisiin tunnelmiin palaat?"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Anong moods ang babalikan mo?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Sur quelles humeurs revenez-vous ?"
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Sur quelles humeurs revenez-vous ?"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "לאיזה מצבי רוח אתה חוזר?"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "आप किस मूड में वापस आते हैं?"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Kakvim se raspoloženjima vraćate?"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Milyen hangulatokhoz tér vissza?"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Suasana hati apa yang membuat Anda kembali?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "A quali stati d'animo ritorni?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "どのような気分に戻りますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "어떤 기분으로 돌아오나요?"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Apakah mood yang anda kembalikan?"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Hvilke stemninger kommer du tilbake til?"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "In welke stemmingen kom je terug?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Do jakich nastrojów wracasz?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Para que humor você volta?"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "A que humor volta?"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "În ce dispoziții revii?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "К какому настроению вы возвращаетесь?"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Do akých nálad sa vraciate?"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Vilka stämningar kommer du tillbaka till?"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "กลับมามีอารมณ์ไหนกันบ้าง?"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Hangi ruh hallerine geri dönüyorsunuz?"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "З яким настроєм ти повертаєшся?"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Bạn quay trở lại với tâm trạng nào?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "你回来时是什么心情？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "回來時是什麼心情？"
+          }
+        }
+      }
+    },
     "What music have I downloaded in Listenify?": {
       "localizations": {
         "ar": {
@@ -903892,6 +907958,220 @@
           "stringUnit": {
             "state": "machine_translated",
             "value": "推薦玩哪一種。"
+          }
+        }
+      }
+    },
+    "Which languages fit your taste?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "ما هي اللغات التي تناسب ذوقك؟"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Které jazyky odpovídají vašemu vkusu?"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Hvilke sprog passer til din smag?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Welche Sprachen entsprechen Ihrem Geschmack?"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ποιες γλώσσες ταιριάζουν στο γούστο σας;"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "¿Qué idiomas se adaptan a tus gustos?"
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "¿Qué idiomas se adaptan a tus gustos?"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Mitkä kielet sopivat makuusi?"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Aling mga wika ang akma sa iyong panlasa?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Quelles langues correspondent à vos goûts ?"
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Quelles langues vous plaisent ?"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "אילו שפות מתאימות לטעמכם?"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "कौन सी भाषाएँ आपके स्वाद के अनुकूल हैं?"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Koji jezici odgovaraju vašem ukusu?"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Melyik nyelv felel meg az ízlésednek?"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Bahasa apa yang sesuai dengan selera Anda?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Quali lingue si adattano ai tuoi gusti?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "あなたの好みに合う言語はどれですか?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "어떤 언어가 당신의 취향에 맞나요?"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Bahasa mana yang sesuai dengan citarasa anda?"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Hvilke språk passer din smak?"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Welke talen passen bij jouw smaak?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Które języki odpowiadają Twojemu gustowi?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Quais idiomas se adaptam ao seu gosto?"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Que idiomas se adaptam ao seu gosto?"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ce limbi se potrivesc gusturilor tale?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Какие языки вам по вкусу?"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ktoré jazyky zodpovedajú vášmu vkusu?"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Vilka språk passar din smak?"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "ภาษาไหนที่เหมาะกับรสนิยมของคุณ?"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Hangi diller zevkinize uyuyor?"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Які мови відповідають вашому смаку?"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ngôn ngữ nào phù hợp với sở thích của bạn?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "哪些语言适合您的口味？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "哪些語言適合您的口味？"
           }
         }
       }

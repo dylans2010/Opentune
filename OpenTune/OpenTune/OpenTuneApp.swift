@@ -199,6 +199,9 @@ struct OpenTuneApp: App {
                         Task { await socialCenter.handleForeground() }
                         Task { await cloudServices.handleForeground() }
                         LyricsTranslationManager.shared.resumePendingPreparationIfNeeded()
+                        if player.hasPublishedNowPlayingSession {
+                            NotificationCenter.default.post(name: .openTuneShowNowPlaying, object: nil)
+                        }
                     case .background:
                         player.saveSession()
                         player.flushListeningSessionIfIdle()

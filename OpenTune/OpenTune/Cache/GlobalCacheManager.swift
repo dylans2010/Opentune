@@ -1,3 +1,4 @@
+import Combine
 import CoreImage
 import Foundation
 import ImageIO
@@ -33,7 +34,10 @@ actor ArtworkCache {
 
     let directory: URL
     private let palettesFileURL: URL
+    private let pinnedFileURL: URL
     private var persistedPalettes: [String: PaletteRGB] = [:]
+    private var pinnedKeys: Set<String> = []
+    private var pinnedSaveTask: Task<Void, Never>?
     private var inFlightImages: [String: Task<UIImage?, Never>] = [:]
     private var inFlightRaw: [String: Task<Data?, Never>] = [:]
     private var paletteSaveTask: Task<Void, Never>?
@@ -56,6 +60,11 @@ actor ArtworkCache {
         try? FileManager.default.createDirectory(at: resolved, withIntermediateDirectories: true)
         self.directory = resolved
         self.palettesFileURL = resolved.appendingPathComponent("palettes.json")
+        self.pinnedFileURL = resolved.appendingPathComponent("pinned-library-artwork.json")
+        if let data = try? Data(contentsOf: pinnedFileURL),
+           let keys = try? JSONDecoder().decode([String].self, from: data) {
+            self.pinnedKeys = Set(keys)
+        }
         if let data = try? Data(contentsOf: palettesFileURL),
            let decoded = try? JSONDecoder().decode([String: PaletteRGB].self, from: data) {
             self.persistedPalettes = decoded
@@ -198,6 +207,55 @@ actor ArtworkCache {
         }
     }
 
+    func pinLibraryArtwork(urlStrings: [String], pixelSizes: [Int]) async {
+        guard await BackgroundWorkCoordinator.shared.shouldAllowAutomaticPrefetch() else { return }
+        var work: [(url: URL, size: Int, hash: String)] = []
+        var seen = Set<String>()
+        for raw in urlStrings where !raw.isEmpty {
+            for size in pixelSizes {
+                guard let url = Optional(raw).artworkAt(size) else { continue }
+                let key = Self.cacheKey(for: url, maxPixelSize: size)
+                let hash = "\(CacheStorage.fnv1a(key))"
+                guard seen.insert(hash).inserted else { continue }
+                work.append((url, size, hash))
+            }
+        }
+        guard !work.isEmpty else { return }
+        var changed = false
+        for item in work where !pinnedKeys.contains(item.hash) {
+            pinnedKeys.insert(item.hash)
+            changed = true
+        }
+        if changed { schedulePinnedSave() }
+        let batchSize = 4
+        for start in stride(from: 0, to: work.count, by: batchSize) {
+            if Task.isCancelled { return }
+            guard await BackgroundWorkCoordinator.shared.shouldAllowAutomaticPrefetch() else { return }
+            let batch = Array(work[start..<min(start + batchSize, work.count)])
+            await withTaskGroup(of: Void.self) { group in
+                for item in batch {
+                    group.addTask { [self] in
+                        _ = await self.rawData(for: item.url, maxPixelSize: item.size)
+                    }
+                }
+            }
+        }
+    }
+
+    private func schedulePinnedSave() {
+        pinnedSaveTask?.cancel()
+        pinnedSaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled, let self else { return }
+            await self.writePinnedNow()
+        }
+    }
+
+    private func writePinnedNow() {
+        guard let data = try? JSONEncoder().encode(Array(pinnedKeys).sorted()) else { return }
+        try? data.write(to: pinnedFileURL, options: .atomic)
+    }
+
     func applyBudget(memoryBytes: Int64, diskBytes: Int64) {
         let policy = CachePolicy.artwork
         let memoryLimit = Int(max(4 * 1024 * 1024, min(memoryBytes, policy.maxMemoryBytes)))
@@ -227,6 +285,10 @@ actor ArtworkCache {
         purgeMemory()
         paletteMemory.removeAllObjects()
         persistedPalettes.removeAll()
+        pinnedSaveTask?.cancel()
+        pinnedSaveTask = nil
+        pinnedKeys.removeAll()
+        try? FileManager.default.removeItem(at: pinnedFileURL)
         guard let urls = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil, options: .skipsHiddenFiles) else { return }
         for file in urls {
             try? FileManager.default.removeItem(at: file)
@@ -245,9 +307,10 @@ actor ArtworkCache {
         var totalBytes: Int64 = 0
         let staleCutoff = Date().addingTimeInterval(-policy.staleTTL)
 
-        for url in urls where url.lastPathComponent != "palettes.json" {
+        for url in urls where url.lastPathComponent != "palettes.json" && url.lastPathComponent != pinnedFileURL.lastPathComponent {
             let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
             let mtime = values?.contentModificationDate ?? .distantPast
+            if pinnedKeys.contains(String(url.deletingPathExtension().lastPathComponent)) { continue }
             let size = Int64(values?.fileSize ?? 0)
             if mtime < staleCutoff {
                 try? FileManager.default.removeItem(at: url)
@@ -341,7 +404,8 @@ actor CacheWarmupCoordinator {
         recentSongs: [Song],
         playlists: [LocalPlaylist],
         savedCollections: [SavedCollection],
-        savedArtists: [SavedArtist]
+        savedArtists: [SavedArtist],
+        librarySongs: [Song]
     ) {
         warmupTask?.cancel()
         warmupTask = Task(priority: .utility) {
@@ -395,6 +459,14 @@ actor CacheWarmupCoordinator {
                     priority: song.videoId == currentSong?.videoId ? .nowPlaying : .recent
                 )
             }
+            guard !Task.isCancelled else { return }
+            let libraryArtwork = librarySongs.compactMap(\.thumbnailUrl)
+            if !libraryArtwork.isEmpty {
+                await ArtworkCache.shared.pinLibraryArtwork(
+                    urlStrings: libraryArtwork,
+                    pixelSizes: [Art.row, Art.card, Art.player]
+                )
+            }
         }
     }
 
@@ -421,6 +493,8 @@ final class GlobalCacheManager: ObservableObject {
 
     weak var playlistSuggestionStore: PlaylistSuggestionStore?
     private var pressureCooldownTask: Task<Void, Never>?
+    private var libraryArtworkCancellable: AnyCancellable?
+    private var libraryArtworkFingerprint = ""
 
     private init() {}
 
@@ -482,6 +556,7 @@ final class GlobalCacheManager: ObservableObject {
     }
 
     func scheduleStartupWarmup(library: Library, player: Player) {
+        observeLibraryArtworkChanges(library)
         let current = player.current
         let upcoming = Array(player.upNext.prefix(4))
         let recent = Array(library.recent.prefix(10))
@@ -495,10 +570,33 @@ final class GlobalCacheManager: ObservableObject {
                 recentSongs: recent,
                 playlists: playlists,
                 savedCollections: savedCollections,
-                savedArtists: savedArtists
+                savedArtists: savedArtists,
+                librarySongs: library.allLibrarySongs
             )
         }
         scheduleTranslationPreparation(library: library, player: player)
+    }
+
+    private func observeLibraryArtworkChanges(_ library: Library) {
+        guard libraryArtworkCancellable == nil else { return }
+        libraryArtworkFingerprint = Self.libraryArtworkFingerprint(for: library.allLibrarySongs)
+        libraryArtworkCancellable = library.$allLibrarySongs
+            .debounce(for: .seconds(3), scheduler: RunLoop.main)
+            .sink { songs in
+                let fingerprint = Self.libraryArtworkFingerprint(for: songs)
+                guard fingerprint != self.libraryArtworkFingerprint else { return }
+                self.libraryArtworkFingerprint = fingerprint
+                Task(priority: .utility) {
+                    await ArtworkCache.shared.pinLibraryArtwork(
+                        urlStrings: songs.compactMap(\.thumbnailUrl),
+                        pixelSizes: [Art.row, Art.card, Art.player]
+                    )
+                }
+            }
+    }
+
+    private static func libraryArtworkFingerprint(for songs: [Song]) -> String {
+        CacheStorage.fnv1a(songs.map { "\($0.videoId):\($0.thumbnailUrl ?? "")" }.joined(separator: "|"))
     }
 
     static func translationTiers(

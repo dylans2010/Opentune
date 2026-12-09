@@ -641,7 +641,7 @@ struct DJControlSheet: View {
                     }
                 }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
 }

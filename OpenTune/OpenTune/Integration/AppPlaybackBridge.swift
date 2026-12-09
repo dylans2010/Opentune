@@ -10,6 +10,7 @@ extension Notification.Name {
     static let openTuneOpenPlaylist = Notification.Name("com.opentune.ios.openPlaylist")
     static let openTuneOpenTransfer = Notification.Name("com.opentune.ios.openTransfer")
     static let openTuneOpenOnboarding = Notification.Name("com.opentune.ios.openOnboarding")
+    static let openTuneShowRecommendationPicker = Notification.Name("com.opentune.ios.showRecommendationPicker")
 }
 
 @MainActor
