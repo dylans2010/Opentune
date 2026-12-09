@@ -2394,7 +2394,7 @@ final class Player: ObservableObject {
         }
         resourceLoader = prepared.loader
         streamTap = prepared.tap
-        streamTapFailed = prepared.tap == nil && streamProcessingWanted && !prepared.isHLS
+        streamTapFailed = prepared.tap == nil && prepared.tapAttempted
         setLoudness(prepared.loudnessDb, replayGain: prepared.replayGain)
         if let ms = prepared.durationMs { setDuration(Double(ms) / 1000, source: prepared.isOffline ? .catalog : .streamMetadata) }
         updateDiagnostics(
@@ -2644,6 +2644,7 @@ final class Player: ObservableObject {
         var replayGain: ReplayGainInfo?
         var albumGain: ReplayGainInfo?
         var tap: StreamEffectsTap?
+        var tapAttempted: Bool
     }
 
     private struct ActiveCrossfade {
@@ -2905,7 +2906,7 @@ final class Player: ObservableObject {
         currentReplayGain = prepared.replayGain
         dropStreamTap()
         streamTap = prepared.tap
-        streamTapFailed = prepared.tap == nil && streamProcessingWanted && !prepared.isHLS
+        streamTapFailed = prepared.tap == nil && prepared.tapAttempted
         activeCrossfade = nil
         isCrossfading = false
         crossfadeHandedOver = true
@@ -2957,7 +2958,8 @@ final class Player: ObservableObject {
             let item = AVPlayerItem(url: offline.url)
             let dur = Double(song.durationMs) / 1000
             let gain = await replayGain(for: offline.url)
-            let tap = streamProcessingWanted ? await Self.makeTap(for: item) : nil
+            let tapAttempted = streamProcessingWanted
+            let tap = tapAttempted ? await Self.makeTap(for: item) : nil
             return PreparedItem(
                 item: item,
                 loader: nil,
@@ -2969,7 +2971,8 @@ final class Player: ObservableObject {
                 isOffline: true,
                 replayGain: gain,
                 albumGain: albumGainByURL[offline.url],
-                tap: tap
+                tap: tap,
+                tapAttempted: tapAttempted
             )
         }
 
@@ -2997,7 +3000,8 @@ final class Player: ObservableObject {
         if let peak = Self.peakBitrate(for: quality) {
             item.preferredPeakBitRate = peak
         }
-        let tap = streamProcessingWanted && !stream.isHLS ? await Self.makeTap(for: item) : nil
+        let tapAttempted = streamProcessingWanted && !stream.isHLS
+        let tap = tapAttempted ? await Self.makeTap(for: item) : nil
         return PreparedItem(
             item: item,
             loader: loader,
@@ -3009,7 +3013,8 @@ final class Player: ObservableObject {
             isOffline: false,
             replayGain: nil,
             albumGain: nil,
-            tap: tap
+            tap: tap,
+            tapAttempted: tapAttempted
         )
     }
 
