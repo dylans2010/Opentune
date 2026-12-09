@@ -85,10 +85,21 @@ extension SiriManager {
                 throw SiriError.appMessage(String(localized: "A music routine with that name already exists."))
             }
         }
+        let replacementMusicSelection = playlist != nil || (source != nil && source != .recommendations)
         let record = try ListenifyMusicRoutineStore.shared.update(routine.id) { record in
             if let trimmedName { record.name = trimmedName }
-            if let source { record.configuration.sourceRaw = source.rawValue; record.configuration.playlistID = nil; record.configuration.playlistName = nil }
-            if let playlist { record.configuration.playlistID = playlist.id; record.configuration.playlistName = playlist.title; record.configuration.sourceRaw = nil }
+            if let source {
+                record.configuration.sourceRaw = source.rawValue
+                record.configuration.playlistID = nil
+                record.configuration.playlistName = nil
+                if source != .recommendations { record.configuration.recommendationKindRaw = nil }
+            }
+            if let playlist {
+                record.configuration.playlistID = playlist.id
+                record.configuration.playlistName = playlist.title
+                record.configuration.sourceRaw = nil
+                record.configuration.recommendationKindRaw = nil
+            }
             if let artist { record.configuration.artist = artist.nilIfEmpty }
             if let album { record.configuration.album = album.nilIfEmpty }
             if let genre { record.configuration.genre = genre.nilIfEmpty }
@@ -99,7 +110,7 @@ extension SiriManager {
             if let automaticTransitions { record.configuration.transitionRaw = automaticTransitions ? ListenifyAudioSetting.automaticTransitions.rawValue : nil }
             if let downloadOffline { record.configuration.downloadOffline = downloadOffline }
             if let durationMinutes { record.configuration.durationMinutes = durationMinutes }
-            if let recommendationKind {
+            if let recommendationKind, !replacementMusicSelection {
                 record.configuration.recommendationKindRaw = recommendationKind.rawValue
                 let usesRecommendationsSource = record.configuration.sourceRaw.flatMap(ListenifyPlaylistSource.init(rawValue:)) == .recommendations
                 if !usesRecommendationsSource {
