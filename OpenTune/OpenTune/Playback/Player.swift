@@ -3638,41 +3638,49 @@ final class Player: ObservableObject {
             let acceptsCandidate: (Song) -> Bool = { song in
                 !excluding.contains(song.videoId) && (allowExplicit || song.isExplicit != true)
             }
-            let prefetched = await MusicRecommendationsSystem.shared.nextSongs(count: 10, excluding: excluding)
+            var selectedIds = Set<String>()
+            var recommended: [Song] = []
+            func appendCandidates(_ songs: [Song]) {
+                for song in songs {
+                    guard recommended.count < 10 else { return }
+                    guard acceptsCandidate(song), selectedIds.insert(song.videoId).inserted else { continue }
+                    recommended.append(song)
+                }
+            }
+
+            let prefetched = await MusicRecommendationsSystem.shared.nextSongs(count: 20, excluding: excluding)
             guard !Task.isCancelled else { return }
-            let prefetchedSongs = prefetched.filter(acceptsCandidate)
-            let recommended: [Song]
-            if !prefetchedSongs.isEmpty {
-                recommended = prefetchedSongs
-            } else {
+            appendCandidates(prefetched)
+            if recommended.count < 10 {
                 let kitRecommendations = await UserMusicRecommendationManager.shared.automaticQueueRecommendations(
                     seed: self.current,
                     excluding: excluding,
                     limit: 10
                 )
                 guard !Task.isCancelled else { return }
-                recommended = kitRecommendations.map(\.song).filter(acceptsCandidate)
+                appendCandidates(kitRecommendations.map(\.song))
             }
-            guard !Task.isCancelled else { return }
-            let more: [Song]
             let fromRecommendations = !recommended.isEmpty
-            if fromRecommendations {
-                more = recommended
-            } else if await NetworkMonitor.shared.status.isConnected {
-                do {
-                    let fetched = try await MusicRepository.radio(after: seed)
-                    more = fetched.filter(acceptsCandidate)
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    self.recordPlaybackEvent(.radioFailed, song: seed, message: "Radio fetch failed", detail: "\(error)")
-                    self.failPendingRadioAdvance(reason: "Couldn't load more songs")
+            if recommended.count < 10 {
+                if await NetworkMonitor.shared.status.isConnected {
+                    do {
+                        let fetched = try await MusicRepository.radio(after: seed)
+                        appendCandidates(fetched)
+                    } catch {
+                        guard !Task.isCancelled else { return }
+                        self.recordPlaybackEvent(.radioFailed, song: seed, message: "Radio fetch failed", detail: "\(error)")
+                        if recommended.isEmpty {
+                            self.failPendingRadioAdvance(reason: "Couldn't load more songs")
+                            return
+                        }
+                    }
+                } else if recommended.isEmpty {
+                    self.recordPlaybackEvent(.radioAdvanceSkipped, song: seed, message: "Radio skipped while offline", detail: nil)
+                    self.endPendingRadioAdvanceOffline()
                     return
                 }
-            } else {
-                self.recordPlaybackEvent(.radioAdvanceSkipped, song: seed, message: "Radio skipped while offline", detail: nil)
-                self.endPendingRadioAdvanceOffline()
-                return
             }
+            let more = recommended
             guard !Task.isCancelled else { return }
             if self.radioAdvancePending, let first = more.first {
                 _ = await MusicRepository.prefetchStream(for: first)
