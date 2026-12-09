@@ -639,16 +639,20 @@ public enum DJEngine {
     public static func libraryCandidates(
         for direction: DJDirection, library: [Song], memory: MusicMemorySnapshot,
         analyses: [String: TrackAudioAnalysis] = [:], now: Date = Date(), limit: Int = 120,
-        preferences: DJPreferences = .default, feedback: DJFeedback = DJFeedback()
+        preferences: DJPreferences = .default, feedback: DJFeedback = DJFeedback(), offlineSongIDs: Set<String>? = nil
     ) -> [CatalogCandidate] {
         let intent = direction.intent
         guard intent.action != .discover, intent.action != .somethingDifferent else { return [] }
+        func isOfflineEligible(_ song: Song) -> Bool {
+            guard let offlineSongIDs else { return true }
+            return song.isLocalTrack || offlineSongIDs.contains(song.videoId)
+        }
         var pool: [Song] = []
         var seen = Set<String>()
-        for song in library where !song.videoId.isEmpty && seen.insert(song.videoId).inserted { pool.append(song) }
+        for song in library where !song.videoId.isEmpty && isOfflineEligible(song) && seen.insert(song.videoId).inserted { pool.append(song) }
         if memory.isEnabled {
             for track in memory.tracks.values.sorted(by: { $0.song.videoId < $1.song.videoId })
-            where track.plays > 0 && track.feedback >= 0 && seen.insert(track.song.videoId).inserted {
+            where track.plays > 0 && track.feedback >= 0 && isOfflineEligible(track.song) && seen.insert(track.song.videoId).inserted {
                 pool.append(track.song)
             }
         }

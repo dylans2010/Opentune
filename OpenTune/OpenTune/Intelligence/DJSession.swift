@@ -642,19 +642,29 @@ final class DJSession: ObservableObject {
         }
         guard !Task.isCancelled else { return Outcome(direction: direction, picks: [], online: online) }
 
-        let plan = DJEngine.plan(
+        var plan = DJEngine.plan(
             for: direction, library: librarySongs, memory: memory, signals: signals, variation: variation, now: now,
             preferences: preferences
         )
         let downloaded = Set(store.downloads.map(\.song.videoId))
+        var candidateDirection = direction
+        if offlineOnly {
+            plan.queries = []
+            plan.radioSeeds = []
+            plan.libraryShare = 1
+            plan.newOnly = false
+            if candidateDirection.intent.action == .discover || candidateDirection.intent.action == .somethingDifferent {
+                candidateDirection.intent.action = .steer
+            }
+        }
         var analyzedSongs = librarySongs.filter { $0.isLocalTrack || downloaded.contains($0.videoId) }
         for anchor in [current, after].compactMap({ $0 }) where !analyzedSongs.contains(where: { $0.videoId == anchor.videoId }) {
             analyzedSongs.append(anchor)
         }
         let analyses = await IntelligenceInputs.analyses(for: analyzedSongs)
         var candidates = DJEngine.libraryCandidates(
-            for: direction, library: librarySongs, memory: memory, analyses: analyses, now: now,
-            preferences: preferences, feedback: feedback
+            for: candidateDirection, library: librarySongs, memory: memory, analyses: analyses, now: now,
+            preferences: preferences, feedback: feedback, offlineSongIDs: offlineOnly ? downloaded : nil
         )
         if online && !offlineOnly {
             if plan.usesCatalog {
