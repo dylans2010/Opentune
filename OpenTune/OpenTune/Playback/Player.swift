@@ -1358,6 +1358,7 @@ final class Player: ObservableObject {
             gaplessEntryId = nil
             audioEnginePlayer.setLoop(range)
             position = audioEnginePlayer.currentTime
+            if !isPlaying { pausedPlaybackPosition = position }
             updateDiagnostics()
             updateNowPlaying()
             return
@@ -1374,6 +1375,7 @@ final class Player: ObservableObject {
     private func loopSectionOnPlayer() {
         guard isSectionLooping, let range = repeatSection, !isUsingAudioEngine else { return }
         position = range.lowerBound
+        if !isPlaying { pausedPlaybackPosition = position }
         let start = CMTime(seconds: range.lowerBound, preferredTimescale: 600)
         player.seek(to: start, toleranceBefore: .zero, toleranceAfter: .zero) { @Sendable [weak self] _ in
             Task { @MainActor in self?.updateNowPlaying() }
