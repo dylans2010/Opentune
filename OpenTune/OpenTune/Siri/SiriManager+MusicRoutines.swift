@@ -148,7 +148,7 @@ extension SiriManager {
             SiriWorkflowStep("prepareOffline", required: configuration.downloadOffline) { manager in
                 guard configuration.downloadOffline else { return "downloads not requested" }
                 let songs = try await manager.routineSongs(configuration)
-                queued = try manager.download(songs, title: record.name)
+                queued = try manager.queueDownloadsIfNeeded(songs, title: record.name)
                 return "queued \(queued) downloads"
             },
             SiriWorkflowStep("startPlayback") { manager in

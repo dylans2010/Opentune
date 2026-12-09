@@ -4,6 +4,14 @@ import OpenTuneCore
 @available(iOS 27.0, *)
 @MainActor
 extension SiriManager {
+    /// Compound workflows treat an already-offline selection as a successful no-op; direct
+    /// download intents still use `download` so they can explain that nothing was queued.
+    func queueDownloadsIfNeeded(_ songs: [Song], title: String?) throws -> Int {
+        let pending = songs.filter { !$0.isLocalTrack && !library.isDownloaded($0) && library.downloading[$0.videoId] == nil }
+        guard !pending.isEmpty else { return 0 }
+        return try download(pending, title: title)
+    }
+
     func generatePlaylistAndPlay(prompt: String, name: String?, shuffle: ListenifyShuffleSetting?) async throws -> LocalPlaylist {
         var created: LocalPlaylist?
         try await executeWorkflow("generatePlaylistAndPlay", steps: [
@@ -39,7 +47,7 @@ extension SiriManager {
             },
             SiriWorkflowStep("queueDownloads") { manager in
                 guard let playlist = created else { throw SiriError.playlistMissing }
-                queued = try manager.download(playlist.songs, title: playlist.name)
+                queued = try manager.queueDownloadsIfNeeded(playlist.songs, title: playlist.name)
                 return "queued \(queued) downloads"
             },
         ])
@@ -148,7 +156,7 @@ extension SiriManager {
                 } else {
                     songs = try await manager.songs(from: source, limit: limit)
                 }
-                queued = try manager.download(songs, title: created?.name ?? name)
+                queued = try manager.queueDownloadsIfNeeded(songs, title: created?.name ?? name)
                 return "queued \(queued) downloads"
             },
         ])
@@ -228,7 +236,7 @@ extension SiriManager {
             SiriWorkflowStep("downloadFavorites") { manager in
                 let favorites = Array(manager.library.liked.prefix(max(1, min(limit, 500))))
                 guard !favorites.isEmpty else { throw SiriError.emptyFavorites }
-                queued = try manager.download(favorites, title: String(localized: "Liked Songs"))
+                queued = try manager.queueDownloadsIfNeeded(favorites, title: String(localized: "Liked Songs"))
                 return "queued \(queued) downloads"
             },
             SiriWorkflowStep("prepareLyrics", required: false) { manager in
