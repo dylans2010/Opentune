@@ -272,6 +272,7 @@ public struct PlaybackSessionState: Codable, Hashable, Sendable {
     public var queueState: QueueState?
     public var duration: Double
     public var wasPlaying: Bool
+    public var ended: Bool
 
     public init(
         queue: [Song],
@@ -282,7 +283,8 @@ public struct PlaybackSessionState: Codable, Hashable, Sendable {
         savedAt: Date = Date(),
         queueState: QueueState? = nil,
         duration: Double = 0,
-        wasPlaying: Bool = false
+        wasPlaying: Bool = false,
+        ended: Bool = false
     ) {
         self.queue = queue
         self.index = index
@@ -293,10 +295,11 @@ public struct PlaybackSessionState: Codable, Hashable, Sendable {
         self.queueState = queueState
         self.duration = duration
         self.wasPlaying = wasPlaying
+        self.ended = ended
     }
 
     private enum CodingKeys: String, CodingKey {
-        case queue, index, position, shuffled, repeatMode, savedAt, queueState, duration, wasPlaying
+        case queue, index, position, shuffled, repeatMode, savedAt, queueState, duration, wasPlaying, ended
     }
 
     public init(from decoder: Decoder) throws {
@@ -310,6 +313,7 @@ public struct PlaybackSessionState: Codable, Hashable, Sendable {
         queueState = (try? c.decodeIfPresent(QueueState.self, forKey: .queueState)) ?? nil
         duration = (try? c.decodeIfPresent(Double.self, forKey: .duration)) ?? 0
         wasPlaying = (try? c.decodeIfPresent(Bool.self, forKey: .wasPlaying)) ?? false
+        ended = (try? c.decodeIfPresent(Bool.self, forKey: .ended)) ?? false
     }
 
     public var restoredQueue: QueueState {

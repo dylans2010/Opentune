@@ -25,18 +25,18 @@ final class SiriSpotlightManager {
 
     /// Called by `SpotlightIndexer` for every item it writes.
     func associate(_ item: CSSearchableItem, song: Song) {
-        guard isEnabled, #available(iOS 27.3, *), let manager else { return }
+        guard isEnabled, #available(iOS 27.0, *), let manager else { return }
         item.associateAppEntity(manager.entity(song), priority: manager.library.isLiked(song) ? 1 : 0)
     }
 
     func associate(_ item: CSSearchableItem, playlist: LocalPlaylist) {
-        guard isEnabled, #available(iOS 27.3, *), let manager else { return }
+        guard isEnabled, #available(iOS 27.0, *), let manager else { return }
         item.associateAppEntity(manager.entity(playlist), priority: playlist.isPinned ? 2 : 1)
     }
 
     /// Called after `SpotlightIndexer` finishes a pass. Debounced by the indexer itself.
     func libraryIndexDidUpdate() {
-        guard isEnabled, #available(iOS 27.3, *) else { return }
+        guard isEnabled, #available(iOS 27.0, *) else { return }
         derivedTask?.cancel()
         derivedTask = Task(priority: .background) { [weak self] in
             await self?.indexDerivedEntities()
@@ -52,12 +52,12 @@ final class SiriSpotlightManager {
 
     func removeAll() async {
         UserDefaults.standard.removeObject(forKey: Self.fingerprintKey)
-        guard #available(iOS 27.3, *) else { return }
+        guard #available(iOS 27.0, *) else { return }
         try? await CSSearchableIndex.default().deleteAppEntities(ofType: ListenifyAlbum.self)
         try? await CSSearchableIndex.default().deleteAppEntities(ofType: ListenifyArtist.self)
     }
 
-    @available(iOS 27.3, *)
+    @available(iOS 27.0, *)
     private func indexDerivedEntities() async {
         guard let manager else { return }
         let albums = manager.resolver.albums(limit: .max).map(manager.entity)

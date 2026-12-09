@@ -5,7 +5,7 @@ import OpenTuneCore
 // Apple-defined audio schemas. Siri and Apple Intelligence handle these natively, so they are not
 // tools; the schema fixes each intent's parameters and result.
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 @AppIntent(schema: .audio.playAudio)
 struct PlayListenifyAudioIntent: SiriCataloguedIntent {
     var audioEntity: ListenifyAudioItem
@@ -43,7 +43,7 @@ struct PlayListenifyAudioIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 @AppIntent(schema: .audio.addToLibrary)
 struct AddListenifyAudioToLibraryIntent: SiriCataloguedIntent {
     var audioEntity: ListenifyAudioItem
@@ -69,7 +69,7 @@ struct AddListenifyAudioToLibraryIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 @AppIntent(schema: .audio.addToPlaylist)
 struct AddListenifyAudioToPlaylistIntent: SiriCataloguedIntent {
     var audioEntity: ListenifyAudioItem
@@ -105,7 +105,7 @@ struct AddListenifyAudioToPlaylistIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 @AppIntent(schema: .audio.createStation)
 struct CreateListenifyStationIntent: SiriCataloguedIntent {
     @Dependency private var siri: SiriManager
@@ -128,7 +128,7 @@ struct CreateListenifyStationIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 @AppIntent(schema: .audio.updateAudioAffinity)
 struct UpdateListenifyAudioAffinityIntent: SiriCataloguedIntent {
     var affinityState: ListenifyAffinity
@@ -160,7 +160,7 @@ struct UpdateListenifyAudioAffinityIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 @AppIntent(schema: .system.searchInApp)
 struct SearchListenifyIntent: SiriCataloguedIntent {
     static let searchScopes: [StringSearchScope] = [.general]

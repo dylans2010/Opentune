@@ -94,7 +94,12 @@ struct OnLaunchBoard<Content: View>: View {
             playsLaunchAnimation: false,
             storage: OnLaunchBoardState.storage
         )
-        intro.onEvent = { OnboardingSoundDirector.shared.handle($0) }
+        intro.onEvent = { event in
+            OnboardingSoundDirector.shared.handle(event)
+            if case .ended(.finished) = event {
+                NotificationCenter.default.post(name: .openTuneShowRecommendationPicker, object: nil)
+            }
+        }
         return intro
     }
 }

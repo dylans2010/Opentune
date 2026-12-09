@@ -21,7 +21,7 @@ final class CloudPlaybackSync {
               let services,
               let account = services.account,
               let deviceID = services.deviceID,
-              let sessionID = services.sessionID else { return }
+              services.sessionID != nil else { return }
 
         let firebaseUID = account.firebaseUID
         let realtime = services.realtime
@@ -44,12 +44,12 @@ final class CloudPlaybackSync {
             while !Task.isCancelled {
                 guard let self, self.services?.sessionID != nil else { return }
                 await self.publish(force: false)
-                try? await Task.sleep(for: .seconds(15))
+                _ = try? await Task.sleep(for: .seconds(15))
             }
         }
 
         commandTask = Task { [weak self, remote] in
-            var stream = await remote.incomingCommands()
+            let stream = await remote.incomingCommands()
             do {
                 for try await command in stream {
                     guard let self else { return }
@@ -101,7 +101,7 @@ final class CloudPlaybackSync {
             repeatMode: Self.repeatMode(player.repeatMode),
             queueCount: player.queue.count
         )
-        try? await publisher.publish(snapshot, force: force)
+        _ = try? await publisher.publish(snapshot, force: force)
     }
 
     private func execute(_ command: RemoteCommand, remote: RemotePlaybackService) async {
@@ -127,10 +127,10 @@ final class CloudPlaybackSync {
             default:
                 throw CloudError.invalidPayload("That command is not supported on this device.")
             }
-            try await remote.acknowledge(command.id, state: .acknowledged)
+            _ = try await remote.acknowledge(command.id, state: .acknowledged)
             await publish(force: true)
         } catch {
-            try? await remote.acknowledge(
+            _ = try? await remote.acknowledge(
                 command.id,
                 state: .failed,
                 detail: (error as? CloudError)?.localizedDescription ?? "The command could not run."

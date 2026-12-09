@@ -2,7 +2,7 @@ import AppIntents
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ShareListenifySongIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Get Share Link for Song in Listenify"
     static let description = IntentDescription(
@@ -36,7 +36,7 @@ struct ShareListenifySongIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ShareListenifyAlbumIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Get Shareable Text for Album in Listenify"
     static let description = IntentDescription(
@@ -72,7 +72,7 @@ struct ShareListenifyAlbumIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct SetListenifyPrivateListeningIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Turn Listenify Private Listening On or Off"
     static let description = IntentDescription(
@@ -106,7 +106,7 @@ struct SetListenifyPrivateListeningIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct SetListenifyListeningHistoryIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Turn Listenify Listening History On or Off"
     static let description = IntentDescription(
@@ -138,7 +138,7 @@ struct SetListenifyListeningHistoryIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 extension SiriActionRegistry {
     static let socialIntents: [any SiriCataloguedIntent.Type] = [
         ShareListenifySongIntent.self, ShareListenifyAlbumIntent.self, ShareListenifyPlaylistIntent.self,

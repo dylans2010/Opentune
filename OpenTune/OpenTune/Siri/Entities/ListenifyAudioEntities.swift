@@ -6,7 +6,7 @@ import OpenTuneCore
 // Apple-defined audio schema entities. Identifiers are the app's persisted identifiers
 // (video id, playlist id) or keys derived from persisted metadata (normalised album / artist name).
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 @AppEntity(schema: .audio.artist)
 struct ListenifyArtist: IndexedEntity {
     static let defaultQuery = ListenifyArtistQuery()
@@ -14,10 +14,10 @@ struct ListenifyArtist: IndexedEntity {
     let id: String
     var name: String
 
-    @Property(title: "Song Count", description: "How many songs by this artist are in the Listenify library.")
+    @Property(title: "Song Count")
     var songCount: Int
 
-    @Property(title: "Followed", description: "Whether the person follows this artist in Listenify.")
+    @Property(title: "Followed")
     var isFollowed: Bool
 
     var displayRepresentation: DisplayRepresentation {
@@ -36,7 +36,7 @@ struct ListenifyArtist: IndexedEntity {
     }
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 @AppEntity(schema: .audio.album)
 struct ListenifyAlbum: IndexedEntity {
     static let defaultQuery = ListenifyAlbumQuery()
@@ -47,7 +47,7 @@ struct ListenifyAlbum: IndexedEntity {
     var artists: [ListenifyArtist]
     var universalProductCode: String?
 
-    @Property(title: "Song Count", description: "How many songs from this album are in the Listenify library.")
+    @Property(title: "Song Count")
     var songCount: Int
 
     var artworkURL: URL?
@@ -71,7 +71,7 @@ struct ListenifyAlbum: IndexedEntity {
     }
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 @AppEntity(schema: .audio.song)
 struct ListenifySong: IndexedEntity {
     static let defaultQuery = ListenifySongQuery()
@@ -86,25 +86,25 @@ struct ListenifySong: IndexedEntity {
     var composers: [ListenifyArtist]
     var internationalStandardRecordingCode: String?
 
-    @Property(title: "Duration", description: "Length of the song in seconds, when Listenify knows it.")
+    @Property(title: "Duration")
     var durationSeconds: Double?
 
-    @Property(title: "Genre", description: "Genre stored with the song, such as Pop. Empty when the song has no genre metadata.")
+    @Property(title: "Genre")
     var genre: String?
 
-    @Property(title: "Release Year", description: "Four-digit year the song was released, when known.")
+    @Property(title: "Release Year")
     var releaseYear: Int?
 
-    @Property(title: "Liked", description: "Whether the song is in the person's Liked Songs.")
+    @Property(title: "Liked")
     var isLiked: Bool
 
-    @Property(title: "Downloaded", description: "Whether the song is stored on this device for offline playback.")
+    @Property(title: "Downloaded")
     var isDownloaded: Bool
 
-    @Property(title: "In Library", description: "Whether the song is saved in the person's Listenify library rather than only found in the catalogue.")
+    @Property(title: "In Library")
     var isInLibrary: Bool
 
-    @Property(title: "Play Count", description: "How many times the person has played the song in Listenify.")
+    @Property(title: "Play Count")
     var playCount: Int
 
     var artworkURL: URL?
@@ -143,7 +143,7 @@ struct ListenifySong: IndexedEntity {
     }
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 @AppEntity(schema: .audio.playlist)
 struct ListenifyPlaylist: IndexedEntity {
     static let defaultQuery = ListenifyPlaylistQuery()
@@ -154,22 +154,22 @@ struct ListenifyPlaylist: IndexedEntity {
     var createdByMe: Bool?
     var curatedForMe: Bool?
 
-    @Property(title: "Song Count", description: "Number of songs in the playlist.")
+    @Property(title: "Song Count")
     var songCount: Int
 
-    @Property(title: "Duration", description: "Total length of the playlist in seconds, counting songs whose length is known.")
+    @Property(title: "Duration")
     var durationSeconds: Double
 
-    @Property(title: "Description", description: "The description the person wrote for the playlist, if any.")
+    @Property(title: "Description")
     var playlistDescription: String?
 
-    @Property(title: "Folder", description: "Name of the playlist folder that contains this playlist, if any.")
+    @Property(title: "Folder")
     var folderName: String?
 
-    @Property(title: "Pinned", description: "Whether the playlist is pinned to the top of the library.")
+    @Property(title: "Pinned")
     var isPinned: Bool
 
-    @Property(title: "Last Updated", description: "When the playlist's songs or details last changed.")
+    @Property(title: "Last Updated")
     var updatedAt: Date
 
     var displayRepresentation: DisplayRepresentation {
@@ -196,7 +196,7 @@ struct ListenifyPlaylist: IndexedEntity {
     }
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 @AppEntity(schema: .audio.liveRadioStation)
 struct ListenifyRadioStation: AppEntity {
     static let defaultQuery = ListenifyRadioStationQuery()
@@ -205,13 +205,13 @@ struct ListenifyRadioStation: AppEntity {
     var title: String
     var providerName: String?
 
-    @Property(title: "Country", description: "Country the station broadcasts from, as listed by the radio directory.")
+    @Property(title: "Country")
     var country: String
 
-    @Property(title: "Tags", description: "Genres and topics the station lists, such as jazz or news.")
+    @Property(title: "Tags")
     var tags: [String]
 
-    @Property(title: "Favorite", description: "Whether the station is saved in the person's radio favorites.")
+    @Property(title: "Favorite")
     var isFavorite: Bool
 
     var displayRepresentation: DisplayRepresentation {
@@ -232,7 +232,7 @@ struct ListenifyRadioStation: AppEntity {
     }
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 @AppEntity(schema: .audio.algorithmicRadioStation)
 struct ListenifyMoodStation: AppEntity {
     static let defaultQuery = ListenifyMoodStationQuery()
@@ -241,7 +241,7 @@ struct ListenifyMoodStation: AppEntity {
     var title: String
     var curatedForMe: Bool?
 
-    @Property(title: "Description", description: "What the station plays: the mood, or the description the person gave when creating it.")
+    @Property(title: "Description")
     var prompt: String
 
     var displayRepresentation: DisplayRepresentation {
@@ -257,7 +257,7 @@ struct ListenifyMoodStation: AppEntity {
 }
 
 /// A generated set of songs: Made For You mixes, Smart Collections, Rediscover and Offline Mixes.
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 @AppEntity(schema: .audio.songCollection)
 struct ListenifyMix: AppEntity {
     static let defaultQuery = ListenifyMixQuery()
@@ -265,13 +265,13 @@ struct ListenifyMix: AppEntity {
     let id: String
     var title: String?
 
-    @Property(title: "Summary", description: "One line describing what the mix is built from.")
+    @Property(title: "Summary")
     var summary: String
 
-    @Property(title: "Song Count", description: "Number of songs currently in the mix.")
+    @Property(title: "Song Count")
     var songCount: Int
 
-    @Property(title: "Kind", description: "Which Listenify feature produced the mix.")
+    @Property(title: "Kind")
     var kind: ListenifyMixKind
 
     var displayRepresentation: DisplayRepresentation {
@@ -287,7 +287,7 @@ struct ListenifyMix: AppEntity {
     }
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 enum ListenifyMixKind: String, AppEnum {
     case madeForYou, smartCollection, rediscover, offlineMix
 
@@ -301,7 +301,7 @@ enum ListenifyMixKind: String, AppEnum {
 }
 
 /// The audio item union the Apple audio schemas pass to play, add and like actions.
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 @UnionValue
 enum ListenifyAudioItem {
     case song(ListenifySong)
@@ -314,7 +314,7 @@ enum ListenifyAudioItem {
 }
 
 /// Who owns a playlist, as the Apple audio schema defines it.
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 @UnionValue
 enum ListenifyPlaylistOwner {
     case person(IntentPerson)
@@ -323,7 +323,7 @@ enum ListenifyPlaylistOwner {
 
 /// The Apple audio schema's pre-warmed queue token. Listenify's player starts a queue when it loads
 /// it, so the app never produces one; the type exists because the play schema declares the parameter.
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 @AppEntity(schema: .audio.warmupAudioQueueResult)
 struct ListenifyWarmupAudioQueueResult: TransientAppEntity {
     init() {}

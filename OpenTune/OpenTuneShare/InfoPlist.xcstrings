@@ -1,0 +1,226 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "CFBundleDisplayName": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "التحويل إلى Listenify"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Převod na Listenify"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Overfør til Listenify"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Überweisung an Listenify"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Μεταφορά στο Listenify"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transfer to Listenify"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Transferencia a Listenify"
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Transferencia a Listenify"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Siirto kohteeseen Listenify"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ilipat sa Listenify"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Transfert vers Listenify"
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Transfert vers Listenify"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "העברה אל Listenify"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify में ट्रांसफ़र करें"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Prijenos na Listenify"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Transzfer a Listenify-ra"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Transfer ke Listenify"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Trasferimento a Listenify"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenifyに転送"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify(으)로 이전"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Pindahkan ke Listenify"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Overfør til Listenify"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Overschrijven naar Listenify"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Przenieś do Listenify"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Transferir para Listenify"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Transferência para Listenify"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Transferați la Listenify"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Перевод на Listenify"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Preneste na Listenify"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Överför till Listenify"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "โอนไปยัง Listenify"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify'ya aktar"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Перевести на Listenify"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Chuyển sang Listenify"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "转至 Listenify"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "轉帳至 Listenify"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

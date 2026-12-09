@@ -20,6 +20,8 @@ enum SiriError: Error, Equatable, CustomLocalizedStringResourceConvertible {
     case servicesUnavailable
     case appMessage(String)
     case stillPreparing(String)
+    case workflowFailed(String), workflowTimedOut(String)
+    case routineMissing, invalidRoutineName
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
@@ -69,6 +71,10 @@ enum SiriError: Error, Equatable, CustomLocalizedStringResourceConvertible {
         case .servicesUnavailable: "Listenify is still starting. Try again in a moment."
         case let .appMessage(message): "\(message)"
         case let .stillPreparing(what): "Listenify is still preparing \(what). It will start when it's ready."
+        case let .workflowFailed(step): "The workflow failed at \(step). Reversible changes were undone."
+        case let .workflowTimedOut(name): "The \(name) workflow took too long and was stopped."
+        case .routineMissing: "That music routine is no longer in Listenify. Choose another routine."
+        case .invalidRoutineName: "Use a non-empty music routine name."
         }
     }
 

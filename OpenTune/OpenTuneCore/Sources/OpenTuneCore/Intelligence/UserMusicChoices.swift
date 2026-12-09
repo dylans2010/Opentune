@@ -1019,13 +1019,19 @@ public enum UserMusicChoicesEngine {
         let seedGenre = profile.topGenres.isEmpty
             ? nextGenre
             : profile.topGenres[pageIndex % profile.topGenres.count].name
+        let preferredLanguage = UserDefaults.standard.stringArray(forKey: "recommendations.preferredLanguages")?.first ?? ""
+        let preferredMood = UserDefaults.standard.stringArray(forKey: "recommendations.preferredMoods")?.first ?? ""
+        let localizedSeedGenre = preferredLanguage.isEmpty ? seedGenre : "\(preferredLanguage) \(seedGenre)"
+        let localizedNextGenre = preferredLanguage.isEmpty ? nextGenre : "\(preferredLanguage) \(nextGenre)"
+        let moodGenreQuery = preferredMood.isEmpty ? localizedNextGenre : "\(preferredMood) \(localizedNextGenre)"
+        let moodArtistQuery = preferredMood.isEmpty ? seedArtist : "\(preferredMood) \(seedArtist)"
 
         let slots: [CatalogSlot] = [
-            .playlists("\(seedGenre) playlist", seedGenre),
+            .playlists("\(localizedSeedGenre) playlist", seedGenre),
             .similarArtists(seedArtist, seedArtist),
             .collections("\(seedArtist) album", seedArtist),
-            .genreSongs("\(nextGenre) music", nextGenre),
-            .freshSongs("\(seedArtist) \(profile.timeWindowLabel)", seedArtist)
+            .genreSongs("\(moodGenreQuery) music", nextGenre),
+            .freshSongs("\(moodArtistQuery) \(profile.timeWindowLabel)", seedArtist)
         ]
 
         var fetchedPlaylists: [BrowseItem] = []

@@ -159,6 +159,20 @@ public actor MusicMemoryStore {
         changed()
     }
 
+    public func seedArtistPreference(_ name: String, strength: Double, at date: Date = Date()) {
+        ensureLoaded()
+        guard state.isEnabled else { return }
+        state.seedArtistPreference(name, strength: strength, at: date)
+        changed()
+    }
+
+    public func seedGenrePreference(_ name: String, strength: Double, at date: Date = Date()) {
+        ensureLoaded()
+        guard state.isEnabled else { return }
+        state.seedGenrePreference(name, strength: strength, at: date)
+        changed()
+    }
+
     public func forgetTrack(_ videoId: String) {
         ensureLoaded()
         state.forgetTrack(videoId, at: Date())

@@ -2,7 +2,7 @@ import AppIntents
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct OpenListenifySongLyricsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Open Lyrics for Song in Listenify"
     static let description = IntentDescription(
@@ -34,7 +34,7 @@ struct OpenListenifySongLyricsIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct GetListenifyLyricsAvailabilityIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Check Lyrics Availability in Listenify"
     static let description = IntentDescription(
@@ -59,7 +59,7 @@ struct GetListenifyLyricsAvailabilityIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct SetListenifyLyricsTranslationIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Set Listenify Lyrics Translation"
     static let description = IntentDescription(
@@ -97,7 +97,7 @@ struct SetListenifyLyricsTranslationIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct OpenListenifySingIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Open Sing in Listenify"
     static let description = IntentDescription(
@@ -121,7 +121,7 @@ struct OpenListenifySingIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ExitListenifySingIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Exit Sing in Listenify"
     static let description = IntentDescription(
@@ -145,7 +145,7 @@ struct ExitListenifySingIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 extension SiriActionRegistry {
     static let lyricsIntents: [any SiriCataloguedIntent.Type] = [
         OpenListenifySongLyricsIntent.self, GetListenifyLyricsAvailabilityIntent.self, SetListenifyLyricsTranslationIntent.self,

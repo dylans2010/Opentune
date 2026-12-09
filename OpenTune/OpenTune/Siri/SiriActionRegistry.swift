@@ -17,16 +17,16 @@ enum SiriActionRegistry {
         OpenNowPlayingIntent.self, OpenLyricsIntent.self,
     ]
 
-    @available(iOS 27.3, *)
+    @available(iOS 27.0, *)
     static var modernIntents: [any SiriCataloguedIntent.Type] {
         playbackIntents + queueIntents + playlistIntents + libraryIntents + shuffleIntents + djIntents
             + recommendationIntents + audioIntents + downloadIntents + lyricsIntents + rewindIntents
-            + radioIntents + socialIntents + navigationIntents
+            + radioIntents + socialIntents + navigationIntents + workflowIntents + routineIntents
     }
 
     static let all: [SiriActionDescriptor] = {
         var types = legacyIntents
-        if #available(iOS 27.3, *) { types += modernIntents }
+        if #available(iOS 27.0, *) { types += modernIntents }
         return types.map { $0.catalog }
     }()
 
@@ -85,7 +85,7 @@ enum SiriActionRegistry {
             issues.append(Issue(kind: .tooManyTools, action: "app", detail: "\(tools) tool intents; the system allows \(toolLimit)."))
         }
         for id in ListenifyAppShortcuts.intentIdentifiers where byID[id] == nil {
-            if #available(iOS 27.3, *) {
+            if #available(iOS 27.0, *) {
                 issues.append(Issue(kind: .unknownShortcut, action: id, detail: "An App Shortcut uses an intent that is not in the registry."))
             }
         }

@@ -291,6 +291,30 @@ public struct MusicMemorySnapshot: Codable, Sendable, Equatable {
         trimIfNeeded(now: date)
     }
 
+    public mutating func seedArtistPreference(_ name: String, strength: Double, at date: Date) {
+        guard isEnabled else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = Self.key(trimmed)
+        guard !key.isEmpty else { return }
+        decayAffinities(to: date)
+        artistAffinity[key] = Self.saturate(artistAffinity[key] ?? 0, min(1, max(0, strength)))
+        artistNames[key] = trimmed
+        updatedAt = max(updatedAt, date)
+        if artistAffinity.count > Self.maxArtists + 40 { Self.trim(&artistAffinity, names: &artistNames, to: Self.maxArtists) }
+    }
+
+    public mutating func seedGenrePreference(_ name: String, strength: Double, at date: Date) {
+        guard isEnabled else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = Self.key(trimmed)
+        guard !key.isEmpty else { return }
+        decayAffinities(to: date)
+        genreAffinity[key] = Self.saturate(genreAffinity[key] ?? 0, min(1, max(0, strength)))
+        genreNames[key] = trimmed
+        updatedAt = max(updatedAt, date)
+        if genreAffinity.count > Self.maxGenres + 20 { Self.trim(&genreAffinity, names: &genreNames, to: Self.maxGenres) }
+    }
+
     public mutating func forgetTrack(_ videoId: String, at date: Date) {
         guard tracks.removeValue(forKey: videoId) != nil else { return }
         updatedAt = max(updatedAt, date)

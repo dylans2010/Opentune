@@ -176,7 +176,7 @@ struct SiriAppToolsView: View {
                     .font(.subheadline)
                     .foregroundStyle(AppTheme.subtle)
             } else {
-                Label("Most actions need iOS 27.3 or later. On this iOS version Listenify offers its original playback, search and shortcut actions.", systemImage: "info.circle")
+                Label("Most actions need iOS 27 or later. On this iOS version Listenify offers its original playback, search and shortcut actions.", systemImage: "info.circle")
                     .font(.subheadline)
                     .foregroundStyle(AppTheme.subtle)
             }

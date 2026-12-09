@@ -46,6 +46,7 @@ final class DJSession: ObservableObject {
     private var radioObserver: AnyCancellable?
     private var restored = false
     private var preDJSnapshot: Player.PlaybackSnapshot?
+    private var offlineOnly = false
 
     private enum Request: Sendable {
         case instruction(String)
@@ -134,12 +135,13 @@ final class DJSession: ObservableObject {
         }
     }
 
-    func start(mode selected: DJListeningMode? = nil) {
+    func start(mode selected: DJListeningMode? = nil, offlineOnly: Bool = false) {
         guard !isGenerating else { return }
         guard !RadioPlaybackManager.shared.isActive else {
             message = "Internet Radio is playing. Stop the station to start DJ."
             return
         }
+        self.offlineOnly = offlineOnly
         if let selected { mode = selected }
         variation += 1
         let base = DJIntent()
@@ -150,8 +152,10 @@ final class DJSession: ObservableObject {
         run(.direction(made), mode: .replaceUpcoming)
     }
 
-    func setMode(_ newMode: DJListeningMode) {
-        guard newMode != mode else { return }
+    func setMode(_ newMode: DJListeningMode, offlineOnly: Bool? = nil) {
+        let constraintChanged = offlineOnly != nil && offlineOnly != self.offlineOnly
+        if let offlineOnly { self.offlineOnly = offlineOnly }
+        guard newMode != mode || constraintChanged else { return }
         mode = newMode
         variation += 1
         if isActive || isGenerating {
@@ -168,9 +172,14 @@ final class DJSession: ObservableObject {
         }
     }
 
-    func instruct(_ text: String) {
+    func instruct(_ text: String, offlineOnly: Bool? = nil) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        if let offlineOnly {
+            self.offlineOnly = offlineOnly
+        } else if !isActive {
+            self.offlineOnly = false
+        }
         variation += 1
         run(.instruction(trimmed), mode: .replaceUpcoming)
     }
@@ -247,6 +256,7 @@ final class DJSession: ObservableObject {
         message = nil
         restorablePicks = []
         restorableDirection = nil
+        offlineOnly = false
         if restorePreviousPlayback, wasActive {
             player?.restorePlaybackState(snapshot)
         }
@@ -407,11 +417,12 @@ final class DJSession: ObservableObject {
         let listeningMode = direction.mode
         let preferences = preferences
         let feedback = feedback
+        let offlineOnly = offlineOnly
         task = Task { [weak self] in
             let outcome = await Self.build(
                 request: request, current: playing, after: after,
                 librarySongs: librarySongs, store: store, signals: signals, exclude: excluded, variation: variation,
-                mode: listeningMode, preferences: preferences, feedback: feedback
+                mode: listeningMode, preferences: preferences, feedback: feedback, offlineOnly: offlineOnly
             )
             if outcome.online, let first = outcome.picks.first {
                 _ = await MusicRepository.prefetchStream(for: first.song)
@@ -603,7 +614,7 @@ final class DJSession: ObservableObject {
     private nonisolated static func build(
         request: Request, current: Song?, after: Song?, librarySongs: [Song], store: LibraryStore,
         signals: SessionSignals, exclude: Set<String>, variation: Int,
-        mode: DJListeningMode, preferences: DJPreferences, feedback: DJFeedback
+        mode: DJListeningMode, preferences: DJPreferences, feedback: DJFeedback, offlineOnly: Bool
     ) async -> Outcome {
         let now = Date()
         let memory = await MusicMemoryStore.shared.snapshot()
@@ -631,21 +642,30 @@ final class DJSession: ObservableObject {
         }
         guard !Task.isCancelled else { return Outcome(direction: direction, picks: [], online: online) }
 
-        let plan = DJEngine.plan(
+        var plan = DJEngine.plan(
             for: direction, library: librarySongs, memory: memory, signals: signals, variation: variation, now: now,
             preferences: preferences
         )
         let downloaded = Set(store.downloads.map(\.song.videoId))
+        var candidateDirection = direction
+        if offlineOnly {
+            plan.queries = []
+            plan.radioSeeds = []
+            plan.newOnly = false
+            if candidateDirection.intent.action == .discover || candidateDirection.intent.action == .somethingDifferent {
+                candidateDirection.intent.action = .steer
+            }
+        }
         var analyzedSongs = librarySongs.filter { $0.isLocalTrack || downloaded.contains($0.videoId) }
         for anchor in [current, after].compactMap({ $0 }) where !analyzedSongs.contains(where: { $0.videoId == anchor.videoId }) {
             analyzedSongs.append(anchor)
         }
         let analyses = await IntelligenceInputs.analyses(for: analyzedSongs)
         var candidates = DJEngine.libraryCandidates(
-            for: direction, library: librarySongs, memory: memory, analyses: analyses, now: now,
-            preferences: preferences, feedback: feedback
+            for: candidateDirection, library: librarySongs, memory: memory, analyses: analyses, now: now,
+            preferences: preferences, feedback: feedback, offlineSongIDs: offlineOnly ? downloaded : nil
         )
-        if online {
+        if online && !offlineOnly {
             if plan.usesCatalog {
                 candidates += await catalogCandidates(for: plan)
             }
@@ -674,7 +694,8 @@ final class DJSession: ObservableObject {
         var selected = DJEngine.select(
             candidates: candidates, direction: direction, plan: plan, memory: memory, signals: signals, libraryIds: libraryIds,
             exclude: exclude.union(recent), analyses: analyses, after: after, now: now, seed: UInt64.random(in: 0...UInt64.max),
-            preferences: preferences, feedback: feedback
+            preferences: preferences, feedback: feedback,
+            prioritizeUnplayed: offlineOnly && direction.intent.action == .discover
         )
         if plan.newOnly {
             let allowed = Set(RecommendationEngine.filterNewRecommendations(selected.map(\.song), excluding: store, now: now).map(\.videoId))

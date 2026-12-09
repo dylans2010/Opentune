@@ -29,6 +29,7 @@ struct ProgressReader<Content: View>: View {
 final class NowPlayingStatus: ObservableObject {
     @Published fileprivate(set) var currentId: String?
     @Published fileprivate(set) var isPlaying = false
+    @Published fileprivate(set) var hasActivePlaybackSession = false
 }
 
 private struct PlayerHandleKey: EnvironmentKey {
@@ -169,6 +170,7 @@ final class Player: ObservableObject {
     private(set) var position: Double = 0 {
         didSet { if progress.position != position { progress.position = position } }
     }
+    private var pausedPlaybackPosition: Double?
     @Published private(set) var duration: Double = 0 {
         didSet { if progress.duration != duration { progress.duration = duration } }
     }
@@ -630,6 +632,10 @@ final class Player: ObservableObject {
         return seconds.isFinite && player.currentItem != nil ? max(0, seconds) : position
     }
 
+    var hasPublishedNowPlayingSession: Bool {
+        current != nil && !playbackSessionEnded
+    }
+
     func setISRC(_ isrc: String?, for videoId: String) {
         guard current?.videoId == videoId, currentISRC != isrc else { return }
         currentISRC = isrc
@@ -685,6 +691,9 @@ final class Player: ObservableObject {
     private var prefetchingVideoId: String?
     private var prefetchAttemptedVideoId: String?
     private var prefetchedVideoId: String?
+    private var preloadStreamTask: Task<PreloadedStream?, Never>?
+    private var preloadStreamEntryId: Int?
+    private var preloadedStream: PreloadedStream?
     private var memoryPressureObserver: NSObjectProtocol?
     private var singStemsObserver: NSObjectProtocol?
     private var resourceLoader: StreamResourceLoader?
@@ -710,6 +719,9 @@ final class Player: ObservableObject {
     private var stallRecoveryTask: Task<Void, Never>?
     private var loadBackgroundTaskID: UIBackgroundTaskIdentifier = .invalid
     private var playbackIntent = false
+    private var playbackSessionEnded = false {
+        didSet { refreshPlaybackSessionStatus() }
+    }
     private var publishedPlaybackSinceLaunch = false
     private var radioAdvancePending = false
     private var pendingRadioSeedEntryId: Int?
@@ -869,7 +881,10 @@ final class Player: ObservableObject {
         $queueState
             .map { $0.current?.videoId }
             .removeDuplicates()
-            .sink { [status] in status.currentId = $0 }
+            .sink { [weak self, status] id in
+                status.currentId = id
+                self?.refreshPlaybackSessionStatus()
+            }
             .store(in: &statusCancellables)
         $isPlaying
             .removeDuplicates()
@@ -894,6 +909,7 @@ final class Player: ObservableObject {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.cancelStreamPrefetch()
+                self?.discardPreloadedStream()
                 self?.prefetchAttemptedVideoId = nil
                 self?.replayGainCache.removeAll()
                 self?.albumGainByURL.removeAll()
@@ -918,6 +934,10 @@ final class Player: ObservableObject {
         }
     }
 
+    private func refreshPlaybackSessionStatus() {
+        status.hasActivePlaybackSession = current != nil && !playbackSessionEnded
+    }
+
     private func configureAVPlayer(_ target: AVPlayer) {
         if let timeObserver {
             player.removeTimeObserver(timeObserver)
@@ -931,6 +951,7 @@ final class Player: ObservableObject {
         target.defaultRate = speed
         player = target
         if videoSurface != nil { videoSurface = target }
+        applyVolume()
 
         timeObserver = target.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] time in
             MainActor.assumeIsolated { self?.tick(time.seconds) }
@@ -941,6 +962,7 @@ final class Player: ObservableObject {
             self.isPlaying = playing
             self.isBuffering = status == .waitingToPlayAtSpecifiedRate
             if status == .playing {
+                self.pausedPlaybackPosition = nil
                 self.player.currentItem?.preferredForwardBufferDuration = 20
                 Task { await BackgroundWorkCoordinator.shared.setPlaybackState(active: true, starting: false) }
                 self.scheduleNextStreamPrefetch()
@@ -971,6 +993,7 @@ final class Player: ObservableObject {
         }
         audioEnginePlayer.onPlaybackStateChanged = { [weak self] playing in
             guard let self, self.isUsingAudioEngine else { return }
+            if playing { self.pausedPlaybackPosition = nil }
             if self.isPlaying != playing {
                 self.isPlaying = playing
                 self.syncNowPlayingState()
@@ -1355,6 +1378,7 @@ final class Player: ObservableObject {
             gaplessEntryId = nil
             audioEnginePlayer.setLoop(range)
             position = audioEnginePlayer.currentTime
+            if !isPlaying { pausedPlaybackPosition = position }
             updateDiagnostics()
             updateNowPlaying()
             return
@@ -1371,6 +1395,7 @@ final class Player: ObservableObject {
     private func loopSectionOnPlayer() {
         guard isSectionLooping, let range = repeatSection, !isUsingAudioEngine else { return }
         position = range.lowerBound
+        if !isPlaying { pausedPlaybackPosition = position }
         let start = CMTime(seconds: range.lowerBound, preferredTimescale: 600)
         player.seek(to: start, toleranceBefore: .zero, toleranceAfter: .zero) { @Sendable [weak self] _ in
             Task { @MainActor in self?.updateNowPlaying() }
@@ -1629,7 +1654,8 @@ final class Player: ObservableObject {
             repeatMode: repeatMode.rawValue,
             queueState: queueState,
             duration: duration,
-            wasPlaying: isPlaying
+            wasPlaying: isPlaying,
+            ended: playbackSessionEnded
         )
         library.saveSession(state)
         let defaults = UserDefaults.standard
@@ -1726,6 +1752,7 @@ final class Player: ObservableObject {
 
     func restoreSession() {
         guard let state = library.loadSession(),
+              !state.ended,
               !state.queue.isEmpty,
               state.queue.indices.contains(state.index) else { return }
         cancelCrossfade()
@@ -1786,25 +1813,63 @@ final class Player: ObservableObject {
         if isPlaying {
             pause()
         } else {
-            if let sleepAt, sleepAt.timeIntervalSinceNow <= 0 { sleep(inMinutes: nil) }
-            if radioSuspended {
-                radioSuspended = false
-                load(seekTo: position > 1 ? position : nil)
-                return
+            resume()
+        }
+    }
+
+    func resume() {
+        guard !isPlaying else { return }
+        if let sleepAt, sleepAt.timeIntervalSinceNow <= 0 { sleep(inMinutes: nil) }
+        if radioSuspended {
+            radioSuspended = false
+            load(seekTo: position > 1 ? position : nil)
+            return
+        }
+        ensureAudioSessionActive()
+        playbackIntent = true
+        publishedPlaybackSinceLaunch = true
+        let resumePosition = pausedPlaybackPosition ?? position
+        if isUsingAudioEngine {
+            if let target = pausedPlaybackPosition,
+               abs(audioEnginePlayer.currentTime - target) > 0.75 {
+                position = target
+                audioEnginePlayer.seek(to: target)
             }
-            ensureAudioSessionActive()
-            playbackIntent = true
-            publishedPlaybackSinceLaunch = true
-            if isUsingAudioEngine {
-                audioEnginePlayer.play()
-                isPlaying = audioEnginePlayer.isPlaying
-                syncNowPlayingState()
-            } else if player.currentItem == nil {
-                load(seekTo: position > 1 ? position : nil)
-            } else if player.currentItem?.status == .failed || streamNeedsReload {
-                load(seekTo: position)
-            } else {
-                player.play()
+            audioEnginePlayer.play()
+            isPlaying = audioEnginePlayer.isPlaying
+            if isPlaying { pausedPlaybackPosition = nil }
+            syncNowPlayingState()
+        } else if player.currentItem == nil {
+            load(seekTo: resumePosition > 1 ? resumePosition : nil)
+        } else if player.currentItem?.status == .failed || streamNeedsReload {
+            load(seekTo: resumePosition)
+        } else {
+            playStream(resumePosition: pausedPlaybackPosition)
+        }
+    }
+
+    private func playStream(resumePosition: Double?) {
+        guard let target = resumePosition, target > 0 else {
+            player.play()
+            return
+        }
+        let itemTime = player.currentTime().seconds
+        guard !itemTime.isFinite || abs(itemTime - target) > 0.75 else {
+            player.play()
+            return
+        }
+        position = target
+        let time = CMTime(seconds: target, preferredTimescale: 600)
+        player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { @Sendable [weak self] _ in
+            Task { @MainActor in
+                guard let self,
+                      self.playbackIntent,
+                      !self.isUsingAudioEngine,
+                      self.player.currentItem != nil else { return }
+                self.position = target
+                self.ensureAudioSessionActive()
+                self.player.play()
+                self.syncNowPlayingState()
             }
         }
     }
@@ -1839,6 +1904,7 @@ final class Player: ObservableObject {
             player.pause()
         }
         position = precisePosition
+        pausedPlaybackPosition = position
         isPlaying = false
         syncNowPlayingState()
         Task { [weak self] in
@@ -1894,6 +1960,7 @@ final class Player: ObservableObject {
             target = range.lowerBound
         }
         position = target
+        if !isPlaying { pausedPlaybackPosition = target }
         if isUsingAudioEngine {
             audioEnginePlayer.seek(to: target)
             syncNowPlayingState()
@@ -1923,6 +1990,7 @@ final class Player: ObservableObject {
     }
 
     private func scheduleNextStreamPrefetch(afterDelay delay: Duration = .zero) {
+        scheduleNextStreamPreload()
         guard let nextSong = upNext.first else {
             cancelStreamPrefetch()
             prefetchAttemptedVideoId = nil
@@ -1960,6 +2028,94 @@ final class Player: ObservableObject {
         prefetchingVideoId = nil
     }
 
+    private func scheduleNextStreamPreload() {
+        let nextIndex = index + 1
+        guard queueState.entries.indices.contains(nextIndex) else {
+            discardPreloadedStream()
+            return
+        }
+        let entry = queueState.entries[nextIndex]
+        let song = entry.song
+        guard !song.isLocalTrack, !song.videoId.isEmpty, library.offline(song.videoId) == nil else {
+            discardPreloadedStream()
+            return
+        }
+        if preloadedStream?.entryId == entry.id || preloadStreamEntryId == entry.id { return }
+        discardPreloadedStream()
+        preloadStreamEntryId = entry.id
+        preloadStreamTask = Task(priority: .userInitiated) { [weak self] in
+            guard let self else { return nil }
+            do {
+                let prepared = try await self.prepareItem(for: song)
+                guard !Task.isCancelled,
+                      self.preloadStreamEntryId == entry.id else { return nil }
+                let warmPlayer = AVPlayer(playerItem: prepared.item)
+                warmPlayer.automaticallyWaitsToMinimizeStalling = true
+                warmPlayer.allowsExternalPlayback = false
+                warmPlayer.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
+                warmPlayer.defaultRate = self.speed
+                warmPlayer.volume = 0
+                prepared.item.audioTimePitchAlgorithm = self.pitchAlgorithm
+                prepared.item.preferredForwardBufferDuration = 20
+                for _ in 0..<120 {
+                    if warmPlayer.status == .readyToPlay, prepared.item.status == .readyToPlay { break }
+                    if warmPlayer.status == .failed || prepared.item.status == .failed { return nil }
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
+                guard warmPlayer.status == .readyToPlay, prepared.item.status == .readyToPlay else { return nil }
+                _ = await withCheckedContinuation { continuation in
+                    warmPlayer.preroll(atRate: self.speed) { finished in
+                        continuation.resume(returning: finished)
+                    }
+                }
+                for _ in 0..<120 {
+                    if prepared.item.isPlaybackLikelyToKeepUp { break }
+                    if prepared.item.status == .failed { return nil }
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
+                guard !Task.isCancelled,
+                      self.preloadStreamEntryId == entry.id,
+                      prepared.item.status == .readyToPlay else { return nil }
+                let preloaded = PreloadedStream(entryId: entry.id, videoId: song.videoId, prepared: prepared, player: warmPlayer)
+                self.preloadedStream = preloaded
+                self.preloadStreamTask = nil
+                return preloaded
+            } catch {
+                return nil
+            }
+        }
+    }
+
+    private func discardPreloadedStream() {
+        preloadStreamTask?.cancel()
+        preloadStreamTask = nil
+        preloadStreamEntryId = nil
+        if let preloadedStream {
+            preloadedStream.player.pause()
+            preloadedStream.player.replaceCurrentItem(with: nil)
+        }
+        preloadedStream = nil
+    }
+
+    private func preloadedOrPreparedItem(for song: Song, entryId: Int) async throws -> (prepared: PreparedItem, player: AVPlayer?) {
+        if let ready = preloadedStream, ready.entryId == entryId, ready.videoId == song.videoId {
+            preloadedStream = nil
+            preloadStreamEntryId = nil
+            preloadStreamTask = nil
+            return (ready.prepared, ready.player)
+        }
+        if preloadStreamEntryId == entryId, let task = preloadStreamTask,
+           let ready = await task.value,
+           ready.entryId == entryId,
+           ready.videoId == song.videoId {
+            preloadedStream = nil
+            preloadStreamEntryId = nil
+            preloadStreamTask = nil
+            return (ready.prepared, ready.player)
+        }
+        return (try await prepareItem(for: song), nil)
+    }
+
     private func canStartWithoutNetwork(_ song: Song) -> Bool {
         if song.isLocalTrack || library.isDownloaded(song) { return true }
         return !ConnectionStatusMonitor.shared.isOffline
@@ -1968,6 +2124,7 @@ final class Player: ObservableObject {
     private func load(autoplay play: Bool = true, seekTo initialPosition: Double? = nil, resetRecovery: Bool = true) {
         RadioPlaybackManager.shared.stop()
         radioSuspended = false
+        pausedPlaybackPosition = nil
         guard let song = current else { return }
         if !canStartWithoutNetwork(song) {
             offlineBlockedSong = song
@@ -2004,6 +2161,10 @@ final class Player: ObservableObject {
         if prefetchingVideoId != song.videoId {
             cancelStreamPrefetch()
         }
+        let currentEntryId = queueState.currentEntry?.id
+        if preloadedStream?.videoId != song.videoId, preloadStreamEntryId != currentEntryId {
+            discardPreloadedStream()
+        }
         stallRecoveryTask?.cancel()
         stallRecoveryTask = nil
         endLoadBackgroundTask()
@@ -2011,6 +2172,7 @@ final class Player: ObservableObject {
         streamNeedsReload = false
         currentISRC = nil
         playbackIntent = play
+        playbackSessionEnded = false
         pendingRestoreSeek = (initialPosition ?? 0) > 0 ? initialPosition : nil
         Task { await BackgroundWorkCoordinator.shared.setPlaybackState(active: play, starting: play) }
         if play { AppPerformanceSystem.shared.audio.playbackStartRequested() }
@@ -2059,6 +2221,19 @@ final class Player: ObservableObject {
         syncNowPlayingState()
         loadLyrics(for: song)
         saveSession()
+
+        if play,
+           afterPlaylistMode.shouldExtendWithRecommendations(
+               autoplay: autoplay,
+               repeatMode: repeatMode,
+               atQueueEnd: isAtQueueEnd,
+               hasLivePlaylistRun: afterPlaylistRun != nil
+           ),
+           radioTask == nil,
+           radioPrefetchAttemptedEntryId != queueState.currentEntry?.id {
+            radioPrefetchAttemptedEntryId = queueState.currentEntry?.id
+            extendWithRadio()
+        }
 
         if song.isLocalTrack, let offline = library.offline(song.videoId), Self.isVideoFile(offline.url) {
             isUsingAudioEngine = false
@@ -2162,53 +2337,19 @@ final class Player: ObservableObject {
                     guard !Task.isCancelled, let self, self.current?.videoId == song.videoId else { return }
                 }
                 do {
-                    let stream = try await Innertube.shared.stream(song.videoId, forceRefresh: attempt > 0)
                     guard !Task.isCancelled, let self, self.current?.videoId == song.videoId else { return }
-                    let netStatus = await NetworkMonitor.shared.status
-                    guard !Task.isCancelled, self.current?.videoId == song.videoId else { return }
-
-                    let asset: AVURLAsset
-                    if stream.isHLS {
-                        self.resourceLoader = nil
-                        asset = AVURLAsset(url: stream.url, options: ["AVURLAssetHTTPHeaderFieldsKey": stream.headers])
+                    let prepared: PreparedItem
+                    let warmPlayer: AVPlayer?
+                    if attempt == 0, let entryId = self.queueState.currentEntry?.id {
+                        let loaded = try await self.preloadedOrPreparedItem(for: song, entryId: entryId)
+                        prepared = loaded.prepared
+                        warmPlayer = loaded.player
                     } else {
-                        let loader = StreamResourceLoader(
-                            videoId: song.videoId,
-                            url: stream.url,
-                            headers: stream.headers,
-                            contentLength: stream.contentLength
-                        )
-                        self.resourceLoader = loader
-                        asset = AVURLAsset(url: StreamResourceLoader.proxyURL(for: stream.url))
-                        asset.resourceLoader.setDelegate(loader, queue: .global(qos: .userInitiated))
+                        prepared = try await self.prepareItem(for: song, forceRefreshStream: true)
+                        warmPlayer = nil
                     }
-                    let item = AVPlayerItem(asset: asset)
-                    item.preferredForwardBufferDuration = 6
-                    let quality = self.losslessAudio
-                        ? "high"
-                        : (netStatus.isCellular ? self.cellularQuality : self.wifiOnlyQuality)
-                    if let peak = Self.peakBitrate(for: quality) {
-                        item.preferredPeakBitRate = peak
-                    }
-
-                    self.setLoudness(stream.loudnessDb)
-                    if let ms = stream.durationMs { self.setDuration(Double(ms) / 1000, source: .streamMetadata) }
-                    self.updateDiagnostics(
-                        codec: Self.parseCodec(from: stream.mimeType, isHLS: stream.isHLS),
-                        bitrateKbps: stream.bitrate.map { max(1, $0 / 1000) },
-                        isHLS: stream.isHLS,
-                        isOffline: false,
-                        loudnessDb: stream.loudnessDb
-                    )
-                    if self.streamProcessingWanted, !stream.isHLS {
-                        let tap = await Self.makeTap(for: item)
-                        guard !Task.isCancelled, self.current?.videoId == song.videoId else { return }
-                        self.streamTapFailed = tap == nil
-                        self.streamTap = tap
-                        self.applyNormalization()
-                    }
-                    self.refreshLoudnessFacts()
-                    self.start(item, playing: play, seekTo: initialPosition)
+                    guard !Task.isCancelled, self.current?.videoId == song.videoId else { return }
+                    self.startPrepared(prepared, warmPlayer: warmPlayer, playing: play, seekTo: initialPosition)
                     return
                 } catch {
                     guard !Task.isCancelled, let self, self.current?.videoId == song.videoId else { return }
@@ -2243,11 +2384,37 @@ final class Player: ObservableObject {
         }
     }
 
-    private func start(_ item: AVPlayerItem, playing: Bool, seekTo initialPosition: Double? = nil) {
+    private func startPrepared(_ prepared: PreparedItem, warmPlayer: AVPlayer?, playing: Bool, seekTo initialPosition: Double? = nil) {
+        if let warmPlayer {
+            if warmPlayer !== player {
+                player.pause()
+                player.replaceCurrentItem(with: nil)
+            }
+            configureAVPlayer(warmPlayer)
+        }
+        resourceLoader = prepared.loader
+        streamTap = prepared.tap
+        streamTapFailed = prepared.tap == nil && prepared.tapAttempted
+        setLoudness(prepared.loudnessDb, replayGain: prepared.replayGain)
+        if let ms = prepared.durationMs { setDuration(Double(ms) / 1000, source: prepared.isOffline ? .catalog : .streamMetadata) }
+        updateDiagnostics(
+            codec: prepared.codec,
+            bitrateKbps: prepared.bitrateKbps,
+            isHLS: prepared.isHLS,
+            isOffline: prepared.isOffline,
+            loudnessDb: prepared.loudnessDb
+        )
+        refreshLoudnessFacts()
+        start(prepared.item, playing: playing, seekTo: initialPosition, replacesCurrentItem: warmPlayer == nil)
+    }
+
+    private func start(_ item: AVPlayerItem, playing: Bool, seekTo initialPosition: Double? = nil, replacesCurrentItem: Bool = true) {
         consecutiveFailureSkips = 0
         item.audioTimePitchAlgorithm = pitchAlgorithm
         observe(item)
-        player.replaceCurrentItem(with: item)
+        if replacesCurrentItem || player.currentItem !== item {
+            player.replaceCurrentItem(with: item)
+        }
         applySpatializationToCurrentItem()
         let source = current.map { library.offline($0.videoId) != nil ? "Local track started (AVPlayer fallback)" : "Stream track started" } ?? "Track started"
         recordPlaybackEvent(.trackLoaded, song: current, message: source, detail: playing ? "playing" : "paused")
@@ -2458,6 +2625,13 @@ final class Player: ObservableObject {
         syncNowPlayingState()
     }
 
+    private struct PreloadedStream {
+        var entryId: Int
+        var videoId: String
+        var prepared: PreparedItem
+        var player: AVPlayer
+    }
+
     private struct PreparedItem {
         var item: AVPlayerItem
         var loader: StreamResourceLoader?
@@ -2470,6 +2644,7 @@ final class Player: ObservableObject {
         var replayGain: ReplayGainInfo?
         var albumGain: ReplayGainInfo?
         var tap: StreamEffectsTap?
+        var tapAttempted: Bool
     }
 
     private struct ActiveCrossfade {
@@ -2532,8 +2707,11 @@ final class Player: ObservableObject {
                     return
                 }
                 let prepared: PreparedItem
+                let preloadedPlayer: AVPlayer?
                 do {
-                    prepared = try await self.prepareItem(for: incomingSong)
+                    let loaded = try await self.preloadedOrPreparedItem(for: incomingSong, entryId: incomingEntryId)
+                    prepared = loaded.prepared
+                    preloadedPlayer = loaded.player
                 } catch is CancellationError {
                     self.cancelCrossfade()
                     return
@@ -2553,7 +2731,7 @@ final class Player: ObservableObject {
                     return
                 }
 
-                let incomingPlayer = AVPlayer(playerItem: prepared.item)
+                let incomingPlayer = preloadedPlayer ?? AVPlayer(playerItem: prepared.item)
                 incomingPlayer.automaticallyWaitsToMinimizeStalling = true
                 incomingPlayer.allowsExternalPlayback = false
                 incomingPlayer.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
@@ -2728,7 +2906,7 @@ final class Player: ObservableObject {
         currentReplayGain = prepared.replayGain
         dropStreamTap()
         streamTap = prepared.tap
-        streamTapFailed = prepared.tap == nil && streamProcessingWanted && !prepared.isHLS
+        streamTapFailed = prepared.tap == nil && prepared.tapAttempted
         activeCrossfade = nil
         isCrossfading = false
         crossfadeHandedOver = true
@@ -2775,12 +2953,13 @@ final class Player: ObservableObject {
         return true
     }
 
-    private func prepareItem(for song: Song) async throws -> PreparedItem {
+    private func prepareItem(for song: Song, forceRefreshStream: Bool = false) async throws -> PreparedItem {
         if let offline = library.offline(song.videoId) {
             let item = AVPlayerItem(url: offline.url)
             let dur = Double(song.durationMs) / 1000
             let gain = await replayGain(for: offline.url)
-            let tap = streamProcessingWanted ? await Self.makeTap(for: item) : nil
+            let tapAttempted = streamProcessingWanted
+            let tap = tapAttempted ? await Self.makeTap(for: item) : nil
             return PreparedItem(
                 item: item,
                 loader: nil,
@@ -2792,11 +2971,12 @@ final class Player: ObservableObject {
                 isOffline: true,
                 replayGain: gain,
                 albumGain: albumGainByURL[offline.url],
-                tap: tap
+                tap: tap,
+                tapAttempted: tapAttempted
             )
         }
 
-        let stream = try await Innertube.shared.stream(song.videoId)
+        let stream = try await Innertube.shared.stream(song.videoId, forceRefresh: forceRefreshStream)
         let netStatus = await NetworkMonitor.shared.status
         let asset: AVURLAsset
         let loader: StreamResourceLoader?
@@ -2820,7 +3000,8 @@ final class Player: ObservableObject {
         if let peak = Self.peakBitrate(for: quality) {
             item.preferredPeakBitRate = peak
         }
-        let tap = streamProcessingWanted && !stream.isHLS ? await Self.makeTap(for: item) : nil
+        let tapAttempted = streamProcessingWanted && !stream.isHLS
+        let tap = tapAttempted ? await Self.makeTap(for: item) : nil
         return PreparedItem(
             item: item,
             loader: loader,
@@ -2832,7 +3013,8 @@ final class Player: ObservableObject {
             isOffline: false,
             replayGain: nil,
             albumGain: nil,
-            tap: tap
+            tap: tap,
+            tapAttempted: tapAttempted
         )
     }
 
@@ -3327,6 +3509,7 @@ final class Player: ObservableObject {
         } else {
             isBuffering = false
             isPlaying = false
+            playbackSessionEnded = true
             syncNowPlayingState()
             saveSession()
         }
@@ -3451,40 +3634,57 @@ final class Player: ObservableObject {
             }
             guard let self else { return }
             let excluding = Set(self.queueState.songs.map(\.videoId))
-            let kitRecommendations = await UserMusicRecommendationManager.shared.automaticQueueRecommendations(
-                seed: self.current,
-                excluding: excluding,
-                limit: 10
-            )
-            guard !Task.isCancelled else { return }
-            let kitSongs = kitRecommendations.map(\.song).filter { !excluding.contains($0.videoId) }
-            let recommended: [Song]
-            if kitSongs.isEmpty {
-                let fallback = await MusicRecommendationsSystem.shared.nextSongs(count: 10, excluding: excluding)
-                recommended = fallback.filter { !excluding.contains($0.videoId) }
-            } else {
-                recommended = kitSongs
+            let allowExplicit = UserDefaults.standard.object(forKey: UserMusicRecommendationManager.explicitTuningKey) as? Bool ?? true
+            let acceptsCandidate: (Song) -> Bool = { song in
+                !excluding.contains(song.videoId) && (allowExplicit || song.isExplicit != true)
             }
+            var selectedIds = Set<String>()
+            var recommended: [Song] = []
+            func appendCandidates(_ songs: [Song]) {
+                for song in songs {
+                    guard recommended.count < 10 else { return }
+                    guard acceptsCandidate(song), selectedIds.insert(song.videoId).inserted else { continue }
+                    recommended.append(song)
+                }
+            }
+
+            let recommendationsSystem = MusicRecommendationsSystem.shared
+            let readyCount = thenAdvance ? await recommendationsSystem.readyCount : 0
+            let prefetchCount = readyCount > 0 ? min(20, readyCount) : 20
+            let prefetched = await recommendationsSystem.nextSongs(count: prefetchCount, excluding: excluding)
             guard !Task.isCancelled else { return }
-            let more: [Song]
+            appendCandidates(prefetched)
+            let waitsForAdditionalRecommendations = !thenAdvance || recommended.isEmpty
+            if waitsForAdditionalRecommendations, recommended.count < 10 {
+                let kitRecommendations = await UserMusicRecommendationManager.shared.automaticQueueRecommendations(
+                    seed: self.current,
+                    excluding: excluding,
+                    limit: 10
+                )
+                guard !Task.isCancelled else { return }
+                appendCandidates(kitRecommendations.map(\.song))
+            }
             let fromRecommendations = !recommended.isEmpty
-            if fromRecommendations {
-                more = recommended
-            } else if await NetworkMonitor.shared.status.isConnected {
-                do {
-                    let fetched = try await MusicRepository.radio(after: seed)
-                    more = fetched.filter { !excluding.contains($0.videoId) }
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    self.recordPlaybackEvent(.radioFailed, song: seed, message: "Radio fetch failed", detail: "\(error)")
-                    self.failPendingRadioAdvance(reason: "Couldn't load more songs")
+            if waitsForAdditionalRecommendations, recommended.count < 10 {
+                if await NetworkMonitor.shared.status.isConnected {
+                    do {
+                        let fetched = try await MusicRepository.radio(after: seed)
+                        appendCandidates(fetched)
+                    } catch {
+                        guard !Task.isCancelled else { return }
+                        self.recordPlaybackEvent(.radioFailed, song: seed, message: "Radio fetch failed", detail: "\(error)")
+                        if recommended.isEmpty {
+                            self.failPendingRadioAdvance(reason: "Couldn't load more songs")
+                            return
+                        }
+                    }
+                } else if recommended.isEmpty {
+                    self.recordPlaybackEvent(.radioAdvanceSkipped, song: seed, message: "Radio skipped while offline", detail: nil)
+                    self.endPendingRadioAdvanceOffline()
                     return
                 }
-            } else {
-                self.recordPlaybackEvent(.radioAdvanceSkipped, song: seed, message: "Radio skipped while offline", detail: nil)
-                self.endPendingRadioAdvanceOffline()
-                return
             }
+            let more = recommended
             guard !Task.isCancelled else { return }
             if self.radioAdvancePending, let first = more.first {
                 _ = await MusicRepository.prefetchStream(for: first)
@@ -3960,7 +4160,7 @@ final class Player: ObservableObject {
                 if RadioPlaybackManager.shared.isActive {
                     RadioPlaybackManager.shared.resume()
                 } else if self?.isPlaying == false {
-                    self?.toggle()
+                    self?.resume()
                 }
             }
             return .success

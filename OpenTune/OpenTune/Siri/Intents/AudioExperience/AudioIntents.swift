@@ -2,8 +2,7 @@ import AppIntents
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct SetListenifyAudioSettingIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Turn Listenify Audio Setting On or Off"
     static let description = IntentDescription(
@@ -51,7 +50,7 @@ struct SetListenifyAudioSettingIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct SetListenifyAudioExperienceIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Turn Listenify Audio Experience On or Off"
     static let description = IntentDescription(
@@ -83,8 +82,7 @@ struct SetListenifyAudioExperienceIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct SetListenifyEqualizerPresetIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Apply Listenify Equalizer Preset"
     static let description = IntentDescription(
@@ -117,7 +115,7 @@ struct SetListenifyEqualizerPresetIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct SetListenifyCrossfadeIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Set Listenify Crossfade Duration"
     static let description = IntentDescription(
@@ -149,7 +147,7 @@ struct SetListenifyCrossfadeIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ResetListenifyAudioSettingsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Reset Listenify Sound Settings"
     static let description = IntentDescription(
@@ -178,8 +176,7 @@ struct ResetListenifyAudioSettingsIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct GetListenifyAudioStatusIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Audio Configuration"
     static let description = IntentDescription(
@@ -204,7 +201,7 @@ struct GetListenifyAudioStatusIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 extension SiriActionRegistry {
     static let audioIntents: [any SiriCataloguedIntent.Type] = [
         SetListenifyAudioSettingIntent.self, SetListenifyAudioExperienceIntent.self, SetListenifyEqualizerPresetIntent.self,

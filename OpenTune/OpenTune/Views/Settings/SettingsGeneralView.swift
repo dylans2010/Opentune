@@ -3,6 +3,7 @@ import SwiftUI
 import UIKit
 
 struct GeneralSettingsView: View {
+    @EnvironmentObject private var localization: ListenifyLocalizationManager
     @AppStorage("general.language") private var language = Locale.current.language.languageCode?.identifier ?? "en"
     @AppStorage("general.region") private var region = Locale.current.region?.identifier ?? "US"
     @AppStorage("general.startupTab") private var startupTab = AppTab.home.rawValue
@@ -32,6 +33,20 @@ struct GeneralSettingsView: View {
 
     var body: some View {
         Form {
+            Section {
+                Picker("App Language", selection: Binding(
+                    get: { localization.selectedLanguageID },
+                    set: { localization.selectLanguage($0) }
+                )) {
+                    Text("System").tag("")
+                    ForEach(localization.supportedLanguages) { item in
+                        Text(item.nativeName).tag(item.id)
+                    }
+                }
+            } footer: {
+                Text("App Language changes Listenify's interface independently from the catalogue language. Static interface translations are included with the app; restart Listenify to finish applying a new interface language. Dates, times, numbers and text direction update immediately where the system allows it.")
+            }
+
             Section {
                 Picker("Language", selection: $language) {
                     ForEach(languageOptions, id: \.code) { item in

@@ -3,7 +3,7 @@ import Foundation
 
 enum SiriActionCategory: String, CaseIterable, Identifiable, Sendable {
     case playback, search, playlists, library, queue, smartShuffle, dj, recommendations
-    case audioExperience, downloads, lyrics, rewind, radio, social, navigation, settings
+    case audioExperience, downloads, lyrics, rewind, radio, social, navigation, settings, workflows, musicRoutines
 
     var id: String { rawValue }
 
@@ -25,6 +25,8 @@ enum SiriActionCategory: String, CaseIterable, Identifiable, Sendable {
         case .social: "Social"
         case .navigation: "Navigation"
         case .settings: "Settings"
+        case .workflows: "Workflows"
+        case .musicRoutines: "Music Routines"
         }
     }
 
@@ -46,13 +48,15 @@ enum SiriActionCategory: String, CaseIterable, Identifiable, Sendable {
         case .social: "person.2"
         case .navigation: "arrow.up.forward.app"
         case .settings: "gearshape"
+        case .workflows: "point.3.connected.trianglepath.dotted"
+        case .musicRoutines: "calendar.badge.clock"
         }
     }
 }
 
 /// Where the system can actually reach an action. Derived from the intent's conformances, not asserted.
 enum SiriSystemExperience: String, CaseIterable, Identifiable, Sendable {
-    /// A `ToolIntent`: Siri's model can choose and fill it in conversation (iOS 27.3 or later).
+    /// A `ToolIntent`: Siri's model can choose and fill it in conversation (iOS 27 or later).
     case siriTool
     /// Adopts an Apple-defined schema that Siri and Apple Intelligence handle natively.
     case appleSchema
@@ -170,7 +174,7 @@ struct SiriActionDescriptor: Identifiable, Sendable {
         confirmation: Bool = false,
         account: Bool = false,
         schema: String? = nil,
-        minimumOS: String = "27.3",
+        minimumOS: String = "27.0",
         keywords: [String] = [],
         preview: SiriActionPreview? = nil
     ) {
@@ -186,11 +190,9 @@ struct SiriActionDescriptor: Identifiable, Sendable {
         execution = foreground ? .foreground : .background
         requiresConfirmation = confirmation
         requiresAccount = account
-        if #available(iOS 27.3, *) {
-            isTool = intent is any ToolIntent.Type
-        } else {
-            isTool = false
-        }
+        // ToolIntent is not present in the Xcode 27.0 SDK this project builds with.
+        // The same intents remain available as regular App Intents and App Shortcuts.
+        isTool = false
         self.schema = schema
         self.minimumOS = minimumOS
         self.keywords = keywords

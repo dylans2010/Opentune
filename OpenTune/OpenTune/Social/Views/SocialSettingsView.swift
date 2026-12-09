@@ -295,7 +295,7 @@ struct SocialSettingsView: View {
     private func visibilityPicker(
         _ title: String,
         selection: VisibilityScope,
-        onChange: @escaping (VisibilityScope) -> Void
+        onChange: @escaping @MainActor @Sendable (VisibilityScope) -> Void
     ) -> some View {
         Picker(title, selection: Binding(get: { selection }, set: onChange)) {
             Text("Everyone").tag(VisibilityScope.everyone)

@@ -283,33 +283,31 @@ struct HomeView: View {
         .artworkBackdrop(prominentArtworkURL)
         .navigationTitle("Home")
         .toolbar {
-            ToolbarItemGroup(placement: .navigationBarTrailing) {
-                if FeatureFlags.isEnabled(FeatureFlags.socialFeatures) {
+            if FeatureFlags.isEnabled(FeatureFlags.socialFeatures) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         Haptics.selection()
                         openSocial?(.hub)
                     } label: {
                         Image(internalSymbol: .social)
-                            .symbolRenderingMode(.multicolor)
-                            .font(.body.weight(.semibold))
+                            .symbolRenderingMode(.monochrome)
+                            .font(.title3.weight(.semibold))
                             .foregroundStyle(AppTheme.primaryText)
-                            .frame(width: 44, height: 44)
-                            .liquidGlass(in: Circle(), interactive: true)
                     }
-                    .buttonStyle(.plain)
                     .accessibilityLabel("Social")
                 }
 
+                ToolbarSpacer(.fixed, placement: .navigationBarTrailing)
+            }
+
+            ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
                     openSettings?()
                 } label: {
                     Image(systemName: "gearshape")
-                        .font(.body.weight(.semibold))
+                        .font(.title3.weight(.semibold))
                         .foregroundStyle(AppTheme.primaryText)
-                        .frame(width: 44, height: 44)
-                        .liquidGlass(in: Circle(), interactive: true)
                 }
-                .buttonStyle(.plain)
                 .accessibilityLabel("Settings")
             }
         }

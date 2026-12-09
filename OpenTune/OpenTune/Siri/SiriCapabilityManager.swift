@@ -22,9 +22,9 @@ enum SiriCapabilityManager {
         var supportsModernIntents: Bool
     }
 
-    /// iOS 27.3 added tool intents and the Apple audio schemas this app adopts.
+    /// The Apple audio schemas this app adopts are available in iOS 27.0. The Xcode 27.0 SDK has no separate ToolIntent API.
     static var supportsModernIntents: Bool {
-        if #available(iOS 27.3, *) { return true }
+        if #available(iOS 27.0, *) { return true }
         return false
     }
 

@@ -269,6 +269,26 @@ private actor DJFakeCatalog: RecommendationCatalogSource {
     #expect(unheardPicks.first?.reason.text == "Not played in 7 weeks")
 }
 
+@Test func djPrioritizesUnplayedCandidatesWhenRequested() throws {
+    var memory = MusicMemorySnapshot()
+    let played = djSong("played", artist: "Played Artist")
+    memory.record(djSession(played, at: djNow.addingTimeInterval(-86_400), listened: 210_000, reason: .finished))
+    memory.setLiked(true, song: played, at: djNow.addingTimeInterval(-86_400))
+    let unheardA = djSong("unheard-a", artist: "Unheard A")
+    let unheardB = djSong("unheard-b", artist: "Unheard B")
+    let candidates = [played, unheardA, unheardB].enumerated().map {
+        CatalogCandidate(song: $0.element, source: .library, rank: $0.offset, poolSize: 3)
+    }
+    let direction = DJEngine.direction(for: DJIntent(), current: nil, memory: memory)
+    let picks = DJEngine.select(
+        candidates: candidates, direction: direction,
+        plan: DJPlan(queries: [], radioSeeds: [], libraryShare: 1, newOnly: false),
+        memory: memory, libraryIds: ["played", "unheard-a", "unheard-b"], count: 2,
+        now: djNow, seed: 7, prioritizeUnplayed: true
+    )
+    #expect(Set(picks.map(\.id)) == ["unheard-a", "unheard-b"])
+}
+
 @Test func djSelectionAvoidsArtistsAndAdaptsToSessionSignals() throws {
     let current = djSong("now", artist: "Current Artist", genre: "Rock")
     let direction = DJEngine.direction(for: DJIntentParser.parse("something completely different"), current: current, memory: .empty)

@@ -30,12 +30,12 @@ final class CloudListeningSync {
         self.uploader = uploader
 
         task = Task { [weak self] in
-            try? await uploader.uploadPending()
+            _ = try? await uploader.uploadPending()
 
             for await event in ListeningEventBus.shared.events() {
                 guard let self, !Task.isCancelled else { return }
                 await self.record(event)
-                try? await uploader.uploadPending()
+                _ = try? await uploader.uploadPending()
             }
         }
     }

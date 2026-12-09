@@ -40,6 +40,19 @@ final class MusicMemoryManager: ObservableObject {
         Task { await store.setFeedback(value, for: song) }
     }
 
+    func seedArtistPreference(_ name: String, strength: Double = 0.35) async {
+        await store.seedArtistPreference(name, strength: strength)
+    }
+
+    func seedGenrePreference(_ name: String, strength: Double = 0.3) async {
+        await store.seedGenrePreference(name, strength: strength)
+    }
+
+    func refreshSnapshot() async {
+        snapshot = await store.snapshot()
+        isLoaded = true
+    }
+
     func forgetTrack(_ videoId: String) {
         Task { await store.forgetTrack(videoId) }
     }
@@ -60,8 +73,8 @@ final class MusicMemoryManager: ObservableObject {
         Task { await store.deleteAll() }
     }
 
-    func flush() {
-        Task { await store.flush() }
+    func flush() async {
+        await store.flush()
     }
 }
 
