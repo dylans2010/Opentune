@@ -645,7 +645,7 @@ public enum DJEngine {
         guard intent.action != .discover, intent.action != .somethingDifferent else { return [] }
         func isOfflineEligible(_ song: Song) -> Bool {
             guard let offlineSongIDs else { return true }
-            return song.isLocalTrack || offlineSongIDs.contains(song.videoId)
+            return offlineSongIDs.contains(song.videoId)
         }
         var pool: [Song] = []
         var seen = Set<String>()

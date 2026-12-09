@@ -195,15 +195,16 @@ extension SiriManager {
             },
             SiriWorkflowStep("startPlayback") { manager in
                 let songs = try await manager.routineSongs(configuration)
-                guard let first = songs.first else { throw SiriError.emptyCollection(record.name) }
+                guard !songs.isEmpty else { throw SiriError.emptyCollection(record.name) }
                 let shuffle = configuration.shuffleRaw.flatMap(ListenifyShuffleSetting.init(rawValue:))
                 if let djRaw = configuration.djModeRaw, let mode = ListenifyDJMode(rawValue: djRaw) {
+                    let djSongs = configuration.requiresOffline ? songs.filter { !$0.isLocalTrack } : songs
+                    guard !djSongs.isEmpty else { throw SiriError.emptyCollection(record.name) }
                     let instruction = mode == .mood ? configuration.moodRaw : nil
-                    direction = try await manager.startDJ(mode: mode, instruction: instruction, seed: songs, offlineOnly: configuration.requiresOffline)
+                    direction = try await manager.startDJ(mode: mode, instruction: instruction, seed: djSongs, offlineOnly: configuration.requiresOffline)
                 } else {
                     try manager.start(songs, source: .named(record.name, icon: "calendar.badge.clock"), shuffle: shuffle)
                 }
-                _ = first
                 return "started playback"
             },
         ])
