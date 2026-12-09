@@ -884,7 +884,7 @@ struct PlayerRouteCover: View {
             Group {
                 switch route {
                 case let .collection(id, title): CollectionView(browseId: id, initialTitle: title)
-                case let .artist(id): ArtistView(browseId: id)
+                case let .artist(id): ArtistView(browseId: id, suppressesCustomBackButton: true)
                 case let .playlist(id): LocalPlaylistView(id: id)
                 case .radio: RadioBrowseView()
                 case let .radioStation(station): RadioNowPlayingView(station: station)
@@ -1044,7 +1044,7 @@ struct PlayerRouteSheet: View {
             Group {
                 switch route {
                 case let .collection(id, title): CollectionView(browseId: id, initialTitle: title)
-                case let .artist(id): ArtistView(browseId: id)
+                case let .artist(id): ArtistView(browseId: id, suppressesCustomBackButton: true)
                 case let .playlist(id): LocalPlaylistView(id: id)
                 case .radio: RadioBrowseView()
                 case let .radioStation(station): RadioNowPlayingView(station: station)

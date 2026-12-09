@@ -1,5 +1,6 @@
 import OpenTuneCore
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 enum LyricsFontSize: String, CaseIterable, Identifiable, Sendable {
@@ -331,6 +332,12 @@ struct LyricsPane: View {
             if let song = player.current {
                 PlaylistPicker(song: song)
             }
+        }
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = true
+        }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
         }
     }
 

@@ -285,6 +285,7 @@ struct ArtistView: View {
     @AppStorage("appearance.artworkColors") private var artworkColors = true
 
     let browseId: String
+    var suppressesCustomBackButton = false
 
     @State private var page: ArtistPage?
 
@@ -366,20 +367,22 @@ struct ArtistView: View {
 
     @ToolbarContentBuilder
     private var artistToolbar: some ToolbarContent {
-        ToolbarItem(placement: .navigationBarLeading) {
-            Button {
-                Haptics.selection()
-                dismiss()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(AppTheme.primaryText)
-                    .frame(width: 36, height: 36)
-                    .contentShape(Circle())
+        if !suppressesCustomBackButton {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button {
+                    Haptics.selection()
+                    dismiss()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(AppTheme.primaryText)
+                        .frame(width: 36, height: 36)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .liquidGlass(in: Circle(), interactive: true)
+                .accessibilityLabel("Back")
             }
-            .buttonStyle(.plain)
-            .liquidGlass(in: Circle(), interactive: true)
-            .accessibilityLabel("Back")
         }
         if let page {
             ToolbarItem(placement: .navigationBarTrailing) {

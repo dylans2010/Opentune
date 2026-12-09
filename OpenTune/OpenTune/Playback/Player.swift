@@ -169,6 +169,7 @@ final class Player: ObservableObject {
     private(set) var position: Double = 0 {
         didSet { if progress.position != position { progress.position = position } }
     }
+    private var pausedPlaybackPosition: Double?
     @Published private(set) var duration: Double = 0 {
         didSet { if progress.duration != duration { progress.duration = duration } }
     }
@@ -941,6 +942,7 @@ final class Player: ObservableObject {
             self.isPlaying = playing
             self.isBuffering = status == .waitingToPlayAtSpecifiedRate
             if status == .playing {
+                self.pausedPlaybackPosition = nil
                 self.player.currentItem?.preferredForwardBufferDuration = 20
                 Task { await BackgroundWorkCoordinator.shared.setPlaybackState(active: true, starting: false) }
                 self.scheduleNextStreamPrefetch()
@@ -971,6 +973,7 @@ final class Player: ObservableObject {
         }
         audioEnginePlayer.onPlaybackStateChanged = { [weak self] playing in
             guard let self, self.isUsingAudioEngine else { return }
+            if playing { self.pausedPlaybackPosition = nil }
             if self.isPlaying != playing {
                 self.isPlaying = playing
                 self.syncNowPlayingState()
@@ -1786,25 +1789,63 @@ final class Player: ObservableObject {
         if isPlaying {
             pause()
         } else {
-            if let sleepAt, sleepAt.timeIntervalSinceNow <= 0 { sleep(inMinutes: nil) }
-            if radioSuspended {
-                radioSuspended = false
-                load(seekTo: position > 1 ? position : nil)
-                return
+            resume()
+        }
+    }
+
+    func resume() {
+        guard !isPlaying else { return }
+        if let sleepAt, sleepAt.timeIntervalSinceNow <= 0 { sleep(inMinutes: nil) }
+        if radioSuspended {
+            radioSuspended = false
+            load(seekTo: position > 1 ? position : nil)
+            return
+        }
+        ensureAudioSessionActive()
+        playbackIntent = true
+        publishedPlaybackSinceLaunch = true
+        let resumePosition = pausedPlaybackPosition ?? position
+        if isUsingAudioEngine {
+            if let target = pausedPlaybackPosition,
+               abs(audioEnginePlayer.currentTime - target) > 0.75 {
+                position = target
+                audioEnginePlayer.seek(to: target)
             }
-            ensureAudioSessionActive()
-            playbackIntent = true
-            publishedPlaybackSinceLaunch = true
-            if isUsingAudioEngine {
-                audioEnginePlayer.play()
-                isPlaying = audioEnginePlayer.isPlaying
-                syncNowPlayingState()
-            } else if player.currentItem == nil {
-                load(seekTo: position > 1 ? position : nil)
-            } else if player.currentItem?.status == .failed || streamNeedsReload {
-                load(seekTo: position)
-            } else {
-                player.play()
+            audioEnginePlayer.play()
+            isPlaying = audioEnginePlayer.isPlaying
+            if isPlaying { pausedPlaybackPosition = nil }
+            syncNowPlayingState()
+        } else if player.currentItem == nil {
+            load(seekTo: resumePosition > 1 ? resumePosition : nil)
+        } else if player.currentItem?.status == .failed || streamNeedsReload {
+            load(seekTo: resumePosition)
+        } else {
+            playStream(resumePosition: pausedPlaybackPosition)
+        }
+    }
+
+    private func playStream(resumePosition: Double?) {
+        guard let target = resumePosition, target > 0 else {
+            player.play()
+            return
+        }
+        let itemTime = player.currentTime().seconds
+        guard !itemTime.isFinite || abs(itemTime - target) > 0.75 else {
+            player.play()
+            return
+        }
+        position = target
+        let time = CMTime(seconds: target, preferredTimescale: 600)
+        player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { @Sendable [weak self] _ in
+            Task { @MainActor in
+                guard let self,
+                      self.playbackIntent,
+                      !self.isUsingAudioEngine,
+                      self.player.currentItem != nil else { return }
+                self.position = target
+                self.ensureAudioSessionActive()
+                self.player.play()
+                self.syncNowPlayingState()
             }
         }
     }
@@ -1839,6 +1880,7 @@ final class Player: ObservableObject {
             player.pause()
         }
         position = precisePosition
+        pausedPlaybackPosition = position
         isPlaying = false
         syncNowPlayingState()
         Task { [weak self] in
@@ -1894,6 +1936,7 @@ final class Player: ObservableObject {
             target = range.lowerBound
         }
         position = target
+        if !isPlaying { pausedPlaybackPosition = target }
         if isUsingAudioEngine {
             audioEnginePlayer.seek(to: target)
             syncNowPlayingState()
@@ -1968,6 +2011,7 @@ final class Player: ObservableObject {
     private func load(autoplay play: Bool = true, seekTo initialPosition: Double? = nil, resetRecovery: Bool = true) {
         RadioPlaybackManager.shared.stop()
         radioSuspended = false
+        pausedPlaybackPosition = nil
         guard let song = current else { return }
         if !canStartWithoutNetwork(song) {
             offlineBlockedSong = song
@@ -3960,7 +4004,7 @@ final class Player: ObservableObject {
                 if RadioPlaybackManager.shared.isActive {
                     RadioPlaybackManager.shared.resume()
                 } else if self?.isPlaying == false {
-                    self?.toggle()
+                    self?.resume()
                 }
             }
             return .success
