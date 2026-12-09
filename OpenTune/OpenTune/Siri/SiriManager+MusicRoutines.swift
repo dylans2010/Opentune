@@ -145,16 +145,32 @@ extension SiriManager {
         var queued = 0
         var direction: String?
 
+        var previousAudioSettings: [(ListenifyAudioSetting, Bool)] = []
         try await executeWorkflow("musicRoutine.\(record.id)", steps: [
-            SiriWorkflowStep("configureAudio", required: false) { manager in
-                if let raw = configuration.transitionRaw, let setting = ListenifyAudioSetting(rawValue: raw) {
-                    try manager.setAudioSetting(setting, enabled: true)
+            SiriWorkflowStep("configureAudio", required: false, action: { manager in
+                let settings = [configuration.transitionRaw, configuration.audioSettingRaw].compactMap { raw -> ListenifyAudioSetting? in
+                    guard let raw else { return nil }
+                    return ListenifyAudioSetting(rawValue: raw)
                 }
-                if let raw = configuration.audioSettingRaw, let setting = ListenifyAudioSetting(rawValue: raw) {
-                    try manager.setAudioSetting(setting, enabled: true)
+                do {
+                    for setting in settings {
+                        if !previousAudioSettings.contains(where: { $0.0 == setting }) {
+                            previousAudioSettings.append((setting, manager.isEnabled(setting)))
+                        }
+                        try manager.setAudioSetting(setting, enabled: true)
+                    }
+                } catch {
+                    for (setting, enabled) in previousAudioSettings.reversed() {
+                        try? manager.setAudioSetting(setting, enabled: enabled)
+                    }
+                    throw error
                 }
                 return "configured audio"
-            },
+            }, rollback: { manager in
+                for (setting, enabled) in previousAudioSettings.reversed() {
+                    try? manager.setAudioSetting(setting, enabled: enabled)
+                }
+            }),
             SiriWorkflowStep("selectMusic") { manager in
                 let songs = try await manager.routineSongs(configuration)
                 count = songs.count

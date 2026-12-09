@@ -165,11 +165,19 @@ extension SiriManager {
 
     func applyAudioAndPlay(setting: ListenifyAudioSetting?, collection: ListenifyLibraryCollection, shuffle: ListenifyShuffleSetting?) async throws -> Int {
         var count = 0
+        var previousEnabled: Bool?
         try await executeWorkflow("applyAudioAndPlay", steps: [
-            SiriWorkflowStep("configureAudio", required: setting != nil) { manager in
-                if let setting { try manager.setAudioSetting(setting, enabled: true) }
+            SiriWorkflowStep("configureAudio", required: setting != nil, action: { manager in
+                if let setting {
+                    previousEnabled = manager.isEnabled(setting)
+                    try manager.setAudioSetting(setting, enabled: true)
+                }
                 return "configured"
-            },
+            }, rollback: { manager in
+                if let setting, let previousEnabled {
+                    try? manager.setAudioSetting(setting, enabled: previousEnabled)
+                }
+            }),
             SiriWorkflowStep("startPlayback") { manager in
                 count = try manager.playCollection(collection, shuffle: shuffle)
                 return "playing \(count) songs"
