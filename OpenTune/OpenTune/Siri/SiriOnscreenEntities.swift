@@ -13,7 +13,7 @@ enum SiriOnscreenItem: Equatable {
     case libraryCollection(title: String)
     case radioStation(id: String)
 
-    @available(iOS 27.3, *)
+    @available(iOS 27.0, *)
     @MainActor
     var entityIdentifier: EntityIdentifier? {
         switch self {
@@ -44,7 +44,7 @@ private struct SiriOnscreenEntityModifier: ViewModifier {
     let item: SiriOnscreenItem?
 
     func body(content: Content) -> some View {
-        if #available(iOS 27.3, *), FeatureFlags.isEnabled(FeatureFlags.appIntents) {
+        if #available(iOS 27.0, *), FeatureFlags.isEnabled(FeatureFlags.appIntents) {
             content.appEntityIdentifier(item?.entityIdentifier)
         } else {
             content

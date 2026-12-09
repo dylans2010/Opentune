@@ -2,7 +2,7 @@ import AppIntents
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct AddToListenifyQueueIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Add Songs to Listenify Queue"
     static let description = IntentDescription(
@@ -47,7 +47,7 @@ struct AddToListenifyQueueIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct AddListenifyPlaylistToQueueIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Add Playlist to Listenify Queue"
     static let description = IntentDescription(
@@ -89,7 +89,7 @@ struct AddListenifyPlaylistToQueueIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct AddListenifyAlbumToQueueIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Add Album to Listenify Queue"
     static let description = IntentDescription(
@@ -130,7 +130,7 @@ struct AddListenifyAlbumToQueueIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct RemoveFromListenifyQueueIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Remove Song from Listenify Queue"
     static let description = IntentDescription(
@@ -162,7 +162,7 @@ struct RemoveFromListenifyQueueIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct MoveInListenifyQueueIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Move Song in Listenify Queue"
     static let description = IntentDescription(
@@ -197,8 +197,7 @@ struct MoveInListenifyQueueIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct ClearListenifyQueueIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Clear Listenify Queue"
     static let description = IntentDescription(
@@ -223,7 +222,7 @@ struct ClearListenifyQueueIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ShuffleListenifyQueueIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Shuffle Listenify Queue"
     static let description = IntentDescription(
@@ -247,8 +246,7 @@ struct ShuffleListenifyQueueIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct GetListenifyQueueIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Queue"
     static let description = IntentDescription(
@@ -284,8 +282,7 @@ struct GetListenifyQueueIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct SaveListenifyQueueAsPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Save Listenify Queue as Playlist"
     static let description = IntentDescription(
@@ -320,7 +317,7 @@ struct SaveListenifyQueueAsPlaylistIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct RestoreListenifyQueueIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Restore Previous Listenify Queue"
     static let description = IntentDescription(
@@ -344,7 +341,7 @@ struct RestoreListenifyQueueIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 extension SiriActionRegistry {
     static let queueIntents: [any SiriCataloguedIntent.Type] = [
         AddToListenifyQueueIntent.self, AddListenifyPlaylistToQueueIntent.self, AddListenifyAlbumToQueueIntent.self,

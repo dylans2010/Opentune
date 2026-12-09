@@ -1,3 +1,4 @@
+#if canImport(SiriEvaluations)
 import SiriEvaluations
 import Testing
 
@@ -262,3 +263,4 @@ struct ListenifySiriEvaluationTests {
         #expect(EvaluationContext.current.result.aggregateValue(.mean(of: .intentsAllPass)) == 1.0)
     }
 }
+#endif

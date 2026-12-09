@@ -2,8 +2,7 @@ import AppIntents
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct CreateListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Create Listenify Playlist"
     static let description = IntentDescription(
@@ -50,8 +49,7 @@ struct CreateListenifyPlaylistIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct CreateListenifyPlaylistFromSourceIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Create Listenify Playlist from Listening"
     static let description = IntentDescription(
@@ -106,8 +104,7 @@ struct CreateListenifyPlaylistFromSourceIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct GenerateListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Generate Listenify Playlist from Description"
     static let description = IntentDescription(
@@ -154,7 +151,7 @@ struct GenerateListenifyPlaylistIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct AddSongsToListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Add Songs to Listenify Playlist"
     static let description = IntentDescription(
@@ -195,7 +192,7 @@ struct AddSongsToListenifyPlaylistIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct AddCurrentSongToListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Add Current Song to Listenify Playlist"
     static let description = IntentDescription(
@@ -235,8 +232,7 @@ struct AddCurrentSongToListenifyPlaylistIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct RemoveSongFromListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Remove Song from Listenify Playlist"
     static let description = IntentDescription(
@@ -273,8 +269,7 @@ struct RemoveSongFromListenifyPlaylistIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct RenameListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Rename Listenify Playlist"
     static let description = IntentDescription(
@@ -310,7 +305,7 @@ struct RenameListenifyPlaylistIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct DuplicateListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Duplicate Listenify Playlist"
     static let description = IntentDescription(
@@ -347,8 +342,7 @@ struct DuplicateListenifyPlaylistIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct MergeListenifyPlaylistsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Merge Listenify Playlists"
     static let description = IntentDescription(
@@ -385,7 +379,7 @@ struct MergeListenifyPlaylistsIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct RemoveListenifyPlaylistDuplicatesIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Remove Duplicate Songs from Listenify Playlist"
     static let description = IntentDescription(
@@ -421,7 +415,7 @@ struct RemoveListenifyPlaylistDuplicatesIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct SortListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Sort Listenify Playlist"
     static let description = IntentDescription(
@@ -457,8 +451,7 @@ struct SortListenifyPlaylistIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct GetListenifyPlaylistSongsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Playlist Contents"
     static let description = IntentDescription(
@@ -523,7 +516,7 @@ struct GetListenifyPlaylistSongsIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct FindListenifyPlaylistsWithSongIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Find Listenify Playlists Containing Song"
     static let description = IntentDescription(
@@ -559,7 +552,7 @@ struct FindListenifyPlaylistsWithSongIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ShareListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Share Listenify Playlist"
     static let description = IntentDescription(
@@ -591,8 +584,7 @@ struct ShareListenifyPlaylistIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct DeleteListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Delete Listenify Playlist"
     static let description = IntentDescription(
@@ -633,7 +625,7 @@ struct DeleteListenifyPlaylistIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct CreateListenifyPlaylistFolderIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Create Listenify Playlist Folder"
     static let description = IntentDescription("Creates a new, empty folder for organising playlists in Listenify.", categoryName: "Playlists")
@@ -662,7 +654,7 @@ struct CreateListenifyPlaylistFolderIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct MoveListenifyPlaylistToFolderIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Move Listenify Playlist to Folder"
     static let description = IntentDescription(
@@ -701,7 +693,7 @@ struct MoveListenifyPlaylistToFolderIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct PinListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Pin Listenify Playlist"
     static let description = IntentDescription("Pins a playlist to the top of the Listenify library, or unpins it.", categoryName: "Playlists")
@@ -733,7 +725,7 @@ struct PinListenifyPlaylistIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 extension SiriActionRegistry {
     static let playlistIntents: [any SiriCataloguedIntent.Type] = [
         CreateListenifyPlaylistIntent.self, CreateListenifyPlaylistFromSourceIntent.self, GenerateListenifyPlaylistIntent.self,

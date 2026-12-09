@@ -3,11 +3,11 @@ import Foundation
 
 /// Listenify's App Shortcuts: spoken phrases, Spotlight tiles and Action button entries that work
 /// without any setup. The system allows at most ten per app, so these are the most-used actions;
-/// every other App Intent stays available in the Shortcuts app and, on iOS 27.3, to Siri as tools
+/// every other App Intent stays available in the Shortcuts app and, on iOS 27, to Siri as tools
 /// and Apple audio schemas.
 ///
 /// Phrases are a contract with people's habits: the playlist, search, shuffle and favorites
-/// shortcuts keep their original phrases on every OS. The other six need iOS 27.3. The result
+/// shortcuts keep their original phrases on every OS. The other six need iOS 27. The result
 /// builder supports `if #available` but not `else`, so there is one list rather than two.
 struct ListenifyAppShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
@@ -50,7 +50,7 @@ struct ListenifyAppShortcuts: AppShortcutsProvider {
             shortTitle: "Play Favorites",
             systemImageName: "heart.fill"
         )
-        if #available(iOS 27.3, *) {
+        if #available(iOS 27.0, *) {
             AppShortcut(
                 intent: StartListenifyDJIntent(),
                 phrases: [
@@ -115,7 +115,7 @@ struct ListenifyAppShortcuts: AppShortcutsProvider {
     /// Intent type names that have an App Shortcut on this OS. The directory reads this.
     static var intentIdentifiers: Set<String> {
         var result: Set<String> = ["PlayPlaylistIntent", "SearchLibraryIntent", "StartShuffleIntent", "PlayFavoritesIntent"]
-        if #available(iOS 27.3, *) {
+        if #available(iOS 27.0, *) {
             result.formUnion([
                 "StartListenifyDJIntent", "PlayListenifyLibraryCollectionIntent", "CreateListenifyPlaylistIntent",
                 "AddCurrentSongToListenifyPlaylistIntent", "OpenListenifyRewindIntent", "PlayListenifyRecommendationsIntent",

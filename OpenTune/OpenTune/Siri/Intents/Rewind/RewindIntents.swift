@@ -2,8 +2,7 @@ import AppIntents
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct GetListenifyListeningSummaryIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Listening Statistics"
     static let description = IntentDescription(
@@ -52,8 +51,7 @@ struct GetListenifyListeningSummaryIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct GetListenifyChartIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Personal Chart"
     static let description = IntentDescription(
@@ -108,8 +106,7 @@ struct GetListenifyChartIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct PlayListenifyTopSongsIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Play Listenify Top Songs"
     static let description = IntentDescription(
@@ -146,7 +143,7 @@ struct PlayListenifyTopSongsIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct CreateListenifyTopSongsPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Create Listenify Playlist from Top Songs"
     static let description = IntentDescription(
@@ -188,7 +185,7 @@ struct CreateListenifyTopSongsPlaylistIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct OpenListenifyRewindIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Open Listenify Rewind"
     static let description = IntentDescription(
@@ -222,7 +219,7 @@ struct OpenListenifyRewindIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 extension SiriActionRegistry {
     static let rewindIntents: [any SiriCataloguedIntent.Type] = [
         GetListenifyListeningSummaryIntent.self, GetListenifyChartIntent.self, PlayListenifyTopSongsIntent.self,

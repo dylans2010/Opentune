@@ -289,7 +289,7 @@ struct SocialSharedPlaylistSessionView: View {
         }
         .task {
             if socialCenter.activeSharedSession?.id != sessionId {
-                try? await ecosystem.sharedPlaylistService.joinSession(sessionId: sessionId)
+                _ = try? await ecosystem.sharedPlaylistService.joinSession(sessionId: sessionId)
             }
         }
         .sheet(isPresented: $showingQRCode) {

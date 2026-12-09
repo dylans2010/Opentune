@@ -2,17 +2,17 @@ import AppIntents
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ListenifyEqualizerPreset: AppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Equalizer Preset"
     static let defaultQuery = ListenifyEqualizerPresetQuery()
 
     let id: String
 
-    @Property(title: "Name", description: "Name of the equalizer preset, such as Bass Boost.")
+    @Property(title: "Name")
     var name: String
 
-    @Property(title: "Built In", description: "Whether the preset ships with Listenify rather than being created by the person.")
+    @Property(title: "Built In")
     var isBuiltIn: Bool
 
     var displayRepresentation: DisplayRepresentation {
@@ -26,17 +26,17 @@ struct ListenifyEqualizerPreset: AppEntity {
     }
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ListenifyPlaylistFolder: AppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Playlist Folder"
     static let defaultQuery = ListenifyPlaylistFolderQuery()
 
     let id: String
 
-    @Property(title: "Name", description: "Name of the playlist folder.")
+    @Property(title: "Name")
     var name: String
 
-    @Property(title: "Playlist Count", description: "Number of playlists inside the folder.")
+    @Property(title: "Playlist Count")
     var playlistCount: Int
 
     var displayRepresentation: DisplayRepresentation {
@@ -51,35 +51,35 @@ struct ListenifyPlaylistFolder: AppEntity {
 }
 
 /// What Listenify is playing right now. Returned by read-only status actions.
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ListenifyNowPlaying: TransientAppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Now Playing"
 
-    @Property(title: "Song", description: "The song that is loaded in the player.")
+    @Property(title: "Song")
     var song: ListenifySong?
 
-    @Property(title: "Playing", description: "True while audio is playing, false while paused.")
+    @Property(title: "Playing")
     var isPlaying: Bool
 
-    @Property(title: "Elapsed", description: "Seconds played of the current song.")
+    @Property(title: "Elapsed")
     var elapsedSeconds: Double
 
-    @Property(title: "Remaining", description: "Seconds left in the current song.")
+    @Property(title: "Remaining")
     var remainingSeconds: Double
 
-    @Property(title: "Source", description: "Where playback started from, such as a playlist name, the DJ, or Liked Songs.")
+    @Property(title: "Source")
     var source: String?
 
-    @Property(title: "Shuffle", description: "The active shuffle mode.")
+    @Property(title: "Shuffle")
     var shuffle: ListenifyShuffleSetting
 
-    @Property(title: "Repeat", description: "The active repeat mode.")
+    @Property(title: "Repeat")
     var repeatMode: ListenifyRepeatMode
 
-    @Property(title: "Up Next Count", description: "Number of songs waiting in the queue after the current one.")
+    @Property(title: "Up Next Count")
     var upNextCount: Int
 
-    @Property(title: "Radio Station", description: "Name of the internet radio station that is playing, when radio is playing instead of a song.")
+    @Property(title: "Radio Station")
     var radioStation: String?
 
     init() {
@@ -106,47 +106,47 @@ struct ListenifyNowPlaying: TransientAppEntity {
 }
 
 /// Real listening statistics for one period, calculated by the statistics store.
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ListenifyListeningSummary: TransientAppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Listening Summary"
 
-    @Property(title: "Period", description: "The period the numbers cover, such as This Month or 2026.")
+    @Property(title: "Period")
     var period: String
 
-    @Property(title: "Listening Minutes", description: "Minutes of real forward playback in the period.")
+    @Property(title: "Listening Minutes")
     var listeningMinutes: Int
 
-    @Property(title: "Plays", description: "Number of plays in the period. A play is at least 30 seconds or half the track.")
+    @Property(title: "Plays")
     var plays: Int
 
-    @Property(title: "Different Songs", description: "Number of distinct songs played in the period.")
+    @Property(title: "Different Songs")
     var uniqueSongs: Int
 
-    @Property(title: "Different Artists", description: "Number of distinct artists played in the period.")
+    @Property(title: "Different Artists")
     var uniqueArtists: Int
 
-    @Property(title: "Top Song", description: "Title and artist of the most-played song in the period.")
+    @Property(title: "Top Song")
     var topSong: String?
 
-    @Property(title: "Top Artist", description: "Name of the most-played artist in the period.")
+    @Property(title: "Top Artist")
     var topArtist: String?
 
-    @Property(title: "Top Album", description: "Title of the most-played album in the period.")
+    @Property(title: "Top Album")
     var topAlbum: String?
 
-    @Property(title: "Top Genre", description: "Most-played genre in the period, counting only songs with genre metadata.")
+    @Property(title: "Top Genre")
     var topGenre: String?
 
-    @Property(title: "Active Days", description: "Number of days in the period with at least one play.")
+    @Property(title: "Active Days")
     var activeDays: Int
 
-    @Property(title: "Current Streak", description: "Consecutive days up to today with at least one play.")
+    @Property(title: "Current Streak")
     var currentStreakDays: Int
 
-    @Property(title: "Longest Streak", description: "Longest run of consecutive listening days ever recorded.")
+    @Property(title: "Longest Streak")
     var longestStreakDays: Int
 
-    @Property(title: "New Artists", description: "Names of artists first heard in the period, most played first.")
+    @Property(title: "New Artists")
     var newArtists: [String]
 
     init() {
@@ -170,29 +170,29 @@ struct ListenifyListeningSummary: TransientAppEntity {
     }
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ListenifyDownloadStatus: TransientAppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Download Status"
 
-    @Property(title: "Downloaded Songs", description: "Number of songs stored on this device.")
+    @Property(title: "Downloaded Songs")
     var downloadedCount: Int
 
-    @Property(title: "Active Downloads", description: "Downloads in progress right now.")
+    @Property(title: "Active Downloads")
     var activeCount: Int
 
-    @Property(title: "Queued Downloads", description: "Downloads waiting to start.")
+    @Property(title: "Queued Downloads")
     var queuedCount: Int
 
-    @Property(title: "Paused Downloads", description: "Downloads the person paused.")
+    @Property(title: "Paused Downloads")
     var pausedCount: Int
 
-    @Property(title: "Failed Downloads", description: "Downloads that stopped with an error and can be retried.")
+    @Property(title: "Failed Downloads")
     var failedCount: Int
 
-    @Property(title: "Overall Progress", description: "Average progress of unfinished downloads, from 0 to 100 percent.")
+    @Property(title: "Overall Progress")
     var progressPercent: Int
 
-    @Property(title: "Storage Used", description: "Megabytes used by downloaded music.")
+    @Property(title: "Storage Used")
     var storageMegabytes: Int
 
     init() {

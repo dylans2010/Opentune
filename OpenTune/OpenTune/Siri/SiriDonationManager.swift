@@ -77,13 +77,13 @@ final class SiriDonationManager {
     }
 
     private func djStarted() {
-        guard #available(iOS 27.3, *), shouldDonate("dj") else { return }
+        guard #available(iOS 27.0, *), shouldDonate("dj") else { return }
         _ = IntentDonationManager.shared.donate(intent: StartListenifyDJIntent())
     }
 
     /// Publishes the current song, and the playlist it is playing from, for the system's Now Playing context.
     private func updateRelevantEntities() {
-        guard #available(iOS 27.3, *), let manager else { return }
+        guard #available(iOS 27.0, *), let manager else { return }
         let song = manager.player.current
         var playlist: LocalPlaylist?
         if case let .route(_, _, .playlist(id))? = manager.player.playbackSource { playlist = manager.library.playlist(id) }

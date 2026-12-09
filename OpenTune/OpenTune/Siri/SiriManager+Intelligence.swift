@@ -3,7 +3,7 @@ import Foundation
 import OpenTuneCore
 import RecommendationKit
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 extension SiriManager {
     /// Bounded wait for work an existing manager started asynchronously. Returns whether the condition was met.
     func wait(upTo timeout: Duration = .seconds(22), until condition: @MainActor () -> Bool) async throws -> Bool {

@@ -277,6 +277,3 @@ struct OpenLyricsIntent: AppIntent {
         return .result()
     }
 }
-
-@available(iOS 27.3, *)
-extension SetSleepTimerIntent: ToolIntent {}

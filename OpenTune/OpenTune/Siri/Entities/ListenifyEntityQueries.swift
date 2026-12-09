@@ -6,12 +6,12 @@ import OpenTuneCore
 // Queries resolve identifiers against the live library every time, so renamed content returns its
 // current name and deleted content simply isn't returned. Results are always bounded.
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ListenifySongFilter: Sendable {
     let matches: @Sendable (ListenifySong) -> Bool
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ListenifySongQuery: EntityStringQuery, EntityPropertyQuery, IndexedEntityQuery {
     @Dependency private var siri: SiriManager
 
@@ -37,8 +37,7 @@ struct ListenifySongQuery: EntityStringQuery, EntityPropertyQuery, IndexedEntity
 
     typealias ComparatorMappingType = ListenifySongFilter
 
-    static var properties: QueryProperties {
-        QueryProperties {
+    nonisolated(unsafe) static let properties = QueryProperties {
         Property(\ListenifySong.$title) {
             ContainsComparator { needle in ListenifySongFilter { SiriEntityResolver.matches($0.title, needle) } }
             EqualToComparator { needle in ListenifySongFilter { MusicMemorySnapshot.key($0.title) == MusicMemorySnapshot.key(needle) } }
@@ -63,15 +62,12 @@ struct ListenifySongQuery: EntityStringQuery, EntityPropertyQuery, IndexedEntity
             GreaterThanComparator { value in ListenifySongFilter { $0.playCount > value } }
             LessThanComparator { value in ListenifySongFilter { $0.playCount < value } }
         }
-        }
     }
 
-    static var sortingOptions: SortingOptions {
-        SortingOptions {
-            SortableBy(\ListenifySong.$title)
-            SortableBy(\ListenifySong.$artistName)
-            SortableBy(\ListenifySong.$playCount)
-        }
+    nonisolated(unsafe) static let sortingOptions = SortingOptions {
+        SortableBy(\ListenifySong.$title)
+        SortableBy(\ListenifySong.$artistName)
+        SortableBy(\ListenifySong.$playCount)
     }
 
     private enum SortKey: Sendable { case title, artist, playCount }
@@ -130,7 +126,7 @@ struct ListenifySongQuery: EntityStringQuery, EntityPropertyQuery, IndexedEntity
     }
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ListenifyPlaylistQuery: EntityStringQuery, IndexedEntityQuery {
     @Dependency private var siri: SiriManager
 
@@ -167,7 +163,7 @@ struct ListenifyPlaylistQuery: EntityStringQuery, IndexedEntityQuery {
     }
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ListenifyAlbumQuery: EntityStringQuery, IndexedEntityQuery {
     @Dependency private var siri: SiriManager
 
@@ -197,7 +193,7 @@ struct ListenifyAlbumQuery: EntityStringQuery, IndexedEntityQuery {
     }
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ListenifyArtistQuery: EntityStringQuery, IndexedEntityQuery {
     @Dependency private var siri: SiriManager
 
@@ -226,7 +222,7 @@ struct ListenifyArtistQuery: EntityStringQuery, IndexedEntityQuery {
 }
 
 /// Radio favourites and recently played stations are a small local set; other stations resolve from the directory.
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ListenifyRadioStationQuery: EntityStringQuery {
     @Dependency private var siri: SiriManager
 
@@ -259,7 +255,7 @@ struct ListenifyRadioStationQuery: EntityStringQuery {
     }
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ListenifyMoodStationQuery: EnumerableEntityQuery, EntityStringQuery {
     @Dependency private var siri: SiriManager
 
@@ -281,7 +277,7 @@ struct ListenifyMoodStationQuery: EnumerableEntityQuery, EntityStringQuery {
     }
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ListenifyMixQuery: EnumerableEntityQuery, EntityStringQuery {
     @Dependency private var siri: SiriManager
 
@@ -301,7 +297,7 @@ struct ListenifyMixQuery: EnumerableEntityQuery, EntityStringQuery {
     }
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ListenifyEqualizerPresetQuery: EnumerableEntityQuery {
     @Dependency private var siri: SiriManager
 
@@ -316,7 +312,7 @@ struct ListenifyEqualizerPresetQuery: EnumerableEntityQuery {
     }
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ListenifyPlaylistFolderQuery: EnumerableEntityQuery {
     @Dependency private var siri: SiriManager
 

@@ -244,7 +244,7 @@ enum SiriActionPreviewRunner {
         case .sleepTimerStatus: return manager.sleepTimerDescription()
         default: break
         }
-        guard #available(iOS 27.3, *) else { return String(localized: "Requires iOS 27.3 or later.") }
+        guard #available(iOS 27.0, *) else { return String(localized: "Requires iOS 27 or later.") }
         do {
             switch preview {
             case .nowPlayingStatus, .sleepTimerStatus: return ""

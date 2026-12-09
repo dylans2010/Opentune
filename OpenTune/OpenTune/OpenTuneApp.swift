@@ -24,12 +24,14 @@ struct OpenTuneApp: App {
     @StateObject private var socialCenter: SocialCenter
     @StateObject private var authManager = OpenAuthManager()
     @StateObject private var cloudServices: CloudAccountServices
+    @StateObject private var localization = ListenifyLocalizationManager.shared
     private let playlistSync: CloudPlaylistSync
     private let playbackSync: CloudPlaybackSync
     private let listeningSync: CloudListeningSync
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        ListenifyLocalizationManager.shared.applyStoredPreference()
         AppPerformanceIntegration.bootstrap()
         DownloadManager.registerBackgroundTasks()
         MetricKitSubscriber.shared.start()
@@ -124,6 +126,9 @@ struct OpenTuneApp: App {
                     }
                 }
                 .modifier(AppReadability())
+                .environment(\.locale, localization.locale)
+                .environment(\.layoutDirection, localization.layoutDirection)
+                .environmentObject(localization)
                 .environmentObject(library)
                 .environmentObject(player)
                 .environmentObject(player.progress)
@@ -178,7 +183,7 @@ struct OpenTuneApp: App {
                     }
                     playbackSync.start()
                     listeningSync.start()
-                    await cloud.attach(
+                    cloud.attach(
                         authManager: authManager,
                         firebaseToken: { try await social.ecosystem.authService.freshIDToken() },
                         applier: PlaylistChangeApplier(library: library),

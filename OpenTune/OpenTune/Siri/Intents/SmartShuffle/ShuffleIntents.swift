@@ -2,8 +2,7 @@ import AppIntents
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct SetListenifyShuffleModeIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Set Listenify Shuffle Mode"
     static let description = IntentDescription(
@@ -48,7 +47,7 @@ struct SetListenifyShuffleModeIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct GetListenifyShuffleModeIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Shuffle Mode"
     static let description = IntentDescription(
@@ -76,7 +75,7 @@ struct GetListenifyShuffleModeIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ShuffleListenifyPlaylistIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Shuffle Listenify Playlist"
     static let description = IntentDescription(
@@ -116,7 +115,7 @@ struct ShuffleListenifyPlaylistIntent: SiriCataloguedIntent, AudioPlaybackIntent
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ShuffleListenifyArtistIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Shuffle Listenify Artist"
     static let description = IntentDescription(
@@ -156,7 +155,7 @@ struct ShuffleListenifyArtistIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct ShuffleListenifyAlbumIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Shuffle Listenify Album"
     static let description = IntentDescription(
@@ -192,7 +191,7 @@ struct ShuffleListenifyAlbumIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 extension SiriActionRegistry {
     static let shuffleIntents: [any SiriCataloguedIntent.Type] = [
         SetListenifyShuffleModeIntent.self, GetListenifyShuffleModeIntent.self, ShuffleListenifyPlaylistIntent.self,

@@ -3,7 +3,7 @@ import Foundation
 import OpenTuneCore
 import RecommendationKit
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 extension SiriManager {
     // MARK: Playlists
 

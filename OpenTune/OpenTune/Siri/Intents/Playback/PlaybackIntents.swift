@@ -2,8 +2,7 @@ import AppIntents
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct PlayListenifyLibraryCollectionIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Play Listenify Library Collection"
     static let description = IntentDescription(
@@ -50,8 +49,7 @@ struct PlayListenifyLibraryCollectionIntent: SiriCataloguedIntent, AudioPlayback
     )
 }
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct PlayListenifySongInPlaylistIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Play Song in Listenify Playlist"
     static let description = IntentDescription(
@@ -96,8 +94,7 @@ struct PlayListenifySongInPlaylistIntent: SiriCataloguedIntent, AudioPlaybackInt
     )
 }
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct SeekListenifyPlaybackIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Seek in Listenify"
     static let description = IntentDescription(
@@ -141,8 +138,7 @@ struct SeekListenifyPlaybackIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
-@AppIntent(.tool)
+@available(iOS 27.0, *)
 struct SetListenifyRepeatModeIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Set Listenify Repeat Mode"
     static let description = IntentDescription(
@@ -182,7 +178,7 @@ struct SetListenifyRepeatModeIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct StopListenifyPlaybackIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Stop Listenify Playback"
     static let description = IntentDescription(
@@ -207,7 +203,7 @@ struct StopListenifyPlaybackIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct SetListenifyPlaybackSpeedIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Set Listenify Playback Speed"
     static let description = IntentDescription(
@@ -240,7 +236,7 @@ struct SetListenifyPlaybackSpeedIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 struct SleepListenifyAtEndOfSongIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Stop Listenify After This Song"
     static let description = IntentDescription(
@@ -266,7 +262,7 @@ struct SleepListenifyAtEndOfSongIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 extension SiriActionRegistry {
     static let playbackIntents: [any SiriCataloguedIntent.Type] = [
         PlayListenifyAudioIntent.self, PlayListenifyLibraryCollectionIntent.self, PlayListenifySongInPlaylistIntent.self,

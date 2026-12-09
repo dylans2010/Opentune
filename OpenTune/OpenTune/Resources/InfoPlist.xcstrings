@@ -1,0 +1,1766 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "CFBundleDisplayName": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listenify"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        }
+      }
+    },
+    "CFBundleName": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listenify"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        }
+      }
+    },
+    "NSAppleMusicUsageDescription": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "يقرأ Listenify قوائم التشغيل والأغاني الموجودة في مكتبة Apple Music الخاصة بك حتى تتمكن من نقلها. لم يتم تغيير أي شيء في مكتبة Apple Music الخاصة بك."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify čte seznamy skladeb a skladby ve vaší knihovně Apple Music, abyste je mohli přenést. Ve vaší knihovně Apple Music se nic nezměnilo."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify læser afspilningslisterne og sangene i dit Apple Music-bibliotek, så du kan overføre dem. Intet i dit Apple Music-bibliotek er ændret."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify liest die Playlists und Songs in Ihrer Apple Music-Bibliothek, damit Sie sie übertragen können. In Ihrer Apple Music-Bibliothek wird nichts geändert."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Το Listenify διαβάζει τις λίστες αναπαραγωγής και τα τραγούδια στη βιβλιοθήκη Apple Music, ώστε να μπορείτε να τα μεταφέρετε. Τίποτα στη βιβλιοθήκη Apple Music δεν έχει αλλάξει."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listenify reads the playlists and songs in your Apple Music library so you can transfer them. Nothing in your Apple Music library is changed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify lee las listas de reproducción y canciones de su biblioteca Apple Music para que pueda transferirlas. No se cambia nada en su biblioteca Apple Music."
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify lee las listas de reproducción y canciones de su biblioteca Apple Music para que pueda transferirlas. No se cambia nada en su biblioteca Apple Music."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify lukee Apple Music-kirjastossasi olevat soittolistat ja kappaleet, jotta voit siirtää ne. Mikään Apple Music-kirjastossasi ei ole muuttunut."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Binabasa ng Listenify ang mga playlist at kanta sa iyong library ng Apple Music para mailipat mo ang mga ito. Walang binago sa iyong Apple Music library."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Le Listenify lit les listes de lecture et les chansons de votre bibliothèque Apple Music afin que vous puissiez les transférer. Rien dans votre bibliothèque Apple Music n'est modifié."
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Le Listenify lit les listes de lecture et les chansons de votre bibliothèque Apple Music pour que vous puissiez les transférer. Rien dans votre bibliothèque Apple Music n'est modifié."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify קורא את רשימות ההשמעה והשירים בספריית Apple Music שלך כדי שתוכל להעביר אותם. שום דבר בספריית Apple Music שלך לא השתנה."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify आपकी Apple Music लाइब्रेरी में प्लेलिस्ट और गाने पढ़ता है ताकि आप उन्हें स्थानांतरित कर सकें। आपकी Apple Music लाइब्रेरी में कुछ भी नहीं बदला गया है।"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify čita popise za reprodukciju i pjesme u vašoj Apple Music knjižnici kako biste ih mogli prenijeti. Ništa u vašoj biblioteci Apple Music nije promijenjeno."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "A Listenify beolvassa a lejátszási listákat és a dalokat a Apple Music könyvtárában, így átviheti őket. A Apple Music könyvtárában semmi sem változott."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify membaca daftar putar dan lagu di perpustakaan Apple Music Anda sehingga Anda dapat mentransfernya. Tidak ada apa pun di perpustakaan Apple Music Anda yang diubah."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify legge le playlist e i brani nella libreria Apple Music in modo da poterli trasferire. Non è stato modificato nulla nella libreria Apple Music."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify は、Apple Music ライブラリ内のプレイリストと曲を読み取るので、それらを転送できます。 Apple Music ライブラリは何も変更されません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify는 Apple Music 라이브러리에 있는 재생 목록과 노래를 읽어 전송할 수 있습니다. Apple Music 라이브러리에는 아무것도 변경되지 않습니다."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify membaca senarai main dan lagu dalam pustaka Apple Music anda supaya anda boleh memindahkannya. Tiada apa-apa dalam pustaka Apple Music anda diubah."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify leser spillelistene og sangene i Apple Music-biblioteket ditt slik at du kan overføre dem. Ingenting i Apple Music-biblioteket ditt er endret."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify leest de afspeellijsten en nummers in uw Apple Music-bibliotheek, zodat u deze kunt overbrengen. Er is niets gewijzigd in uw Apple Music-bibliotheek."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify odczytuje listy odtwarzania i utwory z Twojej biblioteki Apple Music, dzięki czemu możesz je przenieść. Nic w Twojej bibliotece Apple Music nie uległo zmianie."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify lê as playlists e músicas da sua biblioteca Apple Music para que você possa transferi-las. Nada na sua biblioteca Apple Music foi alterado."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "O Listenify lê as listas de reprodução e as músicas da sua biblioteca Apple Music para que as possa transferir. Nada na sua biblioteca Apple Music foi alterado."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify citește listele de redare și melodiile din biblioteca dvs. Apple Music, astfel încât să le puteți transfera. Nimic din biblioteca dvs. Apple Music nu este schimbat."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify считывает плейлисты и песни из вашей библиотеки Apple Music, чтобы вы могли их перенести. Ничего в вашей библиотеке Apple Music не изменилось."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify číta zoznamy skladieb a skladby vo vašej knižnici Apple Music, takže ich môžete preniesť. Nič vo vašej knižnici Apple Music sa nezmenilo."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify läser spellistorna och låtarna i ditt Apple Music-bibliotek så att du kan överföra dem. Ingenting i ditt Apple Music-bibliotek har ändrats."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify อ่านเพลย์ลิสต์และเพลงในไลบรารี Apple Music ของคุณ เพื่อให้คุณสามารถถ่ายโอนได้ ไม่มีการเปลี่ยนแปลงในไลบรารี Apple Music ของคุณ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify, Apple Music kitaplığınızdaki çalma listelerini ve şarkıları okur, böylece bunları aktarabilirsiniz. Apple Music kitaplığınızdaki hiçbir şey değişmedi."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify читає списки відтворення та пісні у вашій бібліотеці Apple Music, щоб ви могли їх передавати. У вашій бібліотеці Apple Music нічого не змінено."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify đọc danh sách phát và bài hát trong thư viện Apple Music để bạn có thể chuyển chúng. Không có gì trong thư viện Apple Music của bạn bị thay đổi."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify 读取 Apple Music 库中的播放列表和歌曲，以便您可以传输它们。 Apple Music 库中的任何内容都没有更改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify 读取 Apple Music 库中的播放列表和歌曲，以便您可以传输它们。 Apple Music 库中的任何内容都没有更改。"
+          }
+        }
+      }
+    },
+    "NSCalendarsWriteOnlyAccessUsageDescription": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "تضيف Listenify حفلة موسيقية إلى التقويم الخاص بك عندما تختار ذلك."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify přidá koncert do vašeho kalendáře, když se tak rozhodnete."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify tilføjer en koncert til din kalender, når du vælger det."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify fügt Ihrem Kalender ein Konzert hinzu, wenn Sie möchten."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Το Listenify προσθέτει μια συναυλία στο ημερολόγιό σας όταν το επιλέξετε."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listenify adds a concert to your calendar when you choose to."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify agrega un concierto a tu calendario cuando así lo deseas."
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify agrega un concierto a tu calendario cuando así lo deseas."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify lisää konsertin kalenteriisi, kun haluat."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Nagdaragdag ang Listenify ng konsiyerto sa iyong kalendaryo kapag pinili mo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify ajoute un concert à votre calendrier lorsque vous le souhaitez."
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify ajoute un concert à votre calendrier quand vous le souhaitez."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify מוסיף קונצרט ללוח השנה שלך כאשר תבחר בכך."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "जब आप चुनते हैं तो Listenify आपके कैलेंडर में एक संगीत कार्यक्रम जोड़ता है।"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify dodaje koncert u vaš kalendar kada vi to odlučite."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "A Listenify felvesz egy koncertet a naptárába, amikor úgy dönt."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify menambahkan konser ke kalender Anda kapan pun Anda mau."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify aggiunge un concerto al tuo calendario quando lo desideri."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify は、必要に応じてカレンダーにコンサートを追加します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify는 원하는 경우 캘린더에 콘서트를 추가합니다."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify menambah konsert pada kalendar anda apabila anda mahu."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify legger til en konsert i kalenderen din når du velger det."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify voegt een concert toe aan uw agenda wanneer u dat wilt."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify dodaje koncert do Twojego kalendarza, kiedy tylko tego chcesz."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify adiciona um show ao seu calendário quando você quiser."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify adiciona um espetáculo ao seu calendário quando quiser."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify adaugă un concert în calendarul dvs. atunci când alegeți."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify добавит концерт в ваш календарь, когда вы захотите."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify pridá do vášho kalendára koncert, keď sa tak rozhodnete."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify lägger till en konsert i din kalender när du väljer det."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify เพิ่มคอนเสิร์ตลงในปฏิทินของคุณเมื่อคุณเลือก"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify, seçtiğinizde takviminize bir konser ekler."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify додає концерт до вашого календаря, коли ви захочете."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify thêm buổi hòa nhạc vào lịch của bạn khi bạn chọn."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "当您选择时，Listenify 将音乐会添加到您的日历中。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "当您选择时，Listenify 将音乐会添加到您的日历中。"
+          }
+        }
+      }
+    },
+    "NSCameraUsageDescription": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "تستخدم Listenify الكاميرا عند التقاط صورة لغلاف قائمة التشغيل."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify používá fotoaparát, když pořizujete fotografii pro titulní stranu seznamu skladeb."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify bruger kameraet, når du tager et billede til en afspilningslisteforside."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Der Listenify nutzt die Kamera, wenn Sie ein Foto für ein Playlist-Cover aufnehmen."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Το Listenify χρησιμοποιεί την κάμερα όταν τραβάτε μια φωτογραφία για εξώφυλλο λίστας αναπαραγωγής."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listenify uses the camera when you take a photo for a playlist cover."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify usa la cámara cuando tomas una foto para la portada de una lista de reproducción."
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify usa la cámara cuando tomas una foto para la portada de una lista de reproducción."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify käyttää kameraa, kun otat valokuvan soittolistan kantta varten."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ginagamit ng Listenify ang camera kapag kumuha ka ng larawan para sa cover ng playlist."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Le Listenify utilise l'appareil photo lorsque vous prenez une photo pour la couverture d'une liste de lecture."
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Le Listenify utilise la caméra lorsque vous prenez une photo pour la couverture d'une liste de lecture."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify משתמש במצלמה כאשר אתה מצלם תמונה עבור עטיפת רשימת השמעה."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "जब आप प्लेलिस्ट कवर के लिए फोटो लेते हैं तो Listenify कैमरे का उपयोग करता है।"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify koristi kameru kada snimite fotografiju za naslovnicu playliste."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "A Listenify a kamerát használja, amikor a lejátszási lista borítójához fényképet készít."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify menggunakan kamera saat Anda mengambil foto untuk sampul daftar putar."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify utilizza la fotocamera quando scatti una foto per la copertina di una playlist."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify は、プレイリストのカバー用に写真を撮るときにカメラを使用します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify는 재생 목록 표지 사진을 찍을 때 카메라를 사용합니다."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify menggunakan kamera apabila anda mengambil foto untuk penutup senarai main."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify bruker kameraet når du tar et bilde for et spillelistedeksel."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify gebruikt de camera wanneer je een foto maakt voor de omslag van een afspeellijst."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify używa aparatu, gdy robisz zdjęcie na okładkę playlisty."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify usa a câmera quando você tira uma foto para a capa de uma playlist."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify utiliza a câmara quando tiras uma fotografia para a capa de uma playlist."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify folosește camera când faceți o fotografie pentru coperta unei liste de redare."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify использует камеру, когда вы делаете фотографию для обложки плейлиста."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify používa fotoaparát pri fotení na titulnú stranu zoznamu skladieb."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify använder kameran när du tar ett foto för ett spellistomslag."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify ใช้กล้องเมื่อคุณถ่ายภาพปกเพลย์ลิสต์"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify, bir çalma listesi kapağı için fotoğraf çektiğinizde kamerayı kullanır."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify використовує камеру, коли ви робите фотографію для обкладинки списку відтворення."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify sử dụng máy ảnh khi bạn chụp ảnh làm bìa danh sách phát."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "当您为播放列表封面拍照时，Listenify 使用相机。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "當您為播放清單封面拍照時，Listenify 使用相機。"
+          }
+        }
+      }
+    },
+    "NSLocalNetworkUsageDescription": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "يستخدم Listenify الشبكة المحلية للاقتران بأجهزة Apple الأخرى، ومزامنة مكتبتك وإعداداتك، وإظهار ما يتم تشغيله عبر الأجهزة، ومشاركة الموسيقى القريبة مع Music Drop، وإدراج مكبرات الصوت وأجهزة التلفزيون AirPlay على شبكتك."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify využívá místní síť ke spárování s vašimi dalšími zařízeními Apple, synchronizaci vaší knihovny a nastavení, zobrazení toho, co se hraje na různých zařízeních, sdílení hudby v okolí pomocí Music Drop a zobrazení seznamu reproduktorů a televizorů AirPlay ve vaší síti."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify bruger det lokale netværk til at parre med dine andre Apple-enheder, synkronisere dit bibliotek og dine indstillinger, vise, hvad der afspilles på tværs af enheder, dele musik i nærheden med Music Drop og liste AirPlay-højttalerne og tv'erne på dit netværk."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify nutzt das lokale Netzwerk, um sich mit Ihren anderen Apple-Geräten zu koppeln, Ihre Bibliothek und Einstellungen zu synchronisieren, anzuzeigen, was auf allen Geräten abgespielt wird, Musik in der Nähe mit Music Drop zu teilen und die AirPlay-Lautsprecher und Fernseher in Ihrem Netzwerk aufzulisten."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Το Listenify χρησιμοποιεί το τοπικό δίκτυο για σύζευξη με τις άλλες συσκευές σας Apple, για συγχρονισμό της βιβλιοθήκης και των ρυθμίσεών σας, για εμφάνιση της αναπαραγωγής σε όλες τις συσκευές, για κοινή χρήση μουσικής σε κοντινή απόσταση με το Music Drop και για λίστα με τα ηχεία και τις τηλεοράσεις AirPlay στο δίκτυό σας."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listenify uses the local network to pair with your other Apple devices, sync your library and settings, show what's playing across devices, share music nearby with Music Drop, and list the AirPlay speakers and TVs on your network."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify usa la red local para emparejarse con sus otros dispositivos Apple, sincronizar su biblioteca y configuraciones, mostrar lo que se reproduce en todos los dispositivos, compartir música cercana con Music Drop y enumerar los parlantes y televisores AirPlay en su red."
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify usa la red local para emparejarse con sus otros dispositivos Apple, sincronizar su biblioteca y configuraciones, mostrar lo que se reproduce en todos los dispositivos, compartir música cercana con Music Drop y enumerar los parlantes y televisores AirPlay en su red."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify käyttää paikallista verkkoa muodostaakseen pariliitoksen muiden Apple-laitteidesi kanssa, synkronoidakseen kirjastosi ja asetuksesi, näyttääkseen, mitä toistetaan eri laitteissa, jakaakseen lähellä olevaa musiikkia Music Dropin avulla ja listatakseen AirPlay-kaiuttimet ja -televisiot verkossasi."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ginagamit ng Listenify ang lokal na network upang ipares sa iyong iba pang mga Apple device, i-sync ang iyong library at mga setting, ipakita kung ano ang nagpe-play sa mga device, magbahagi ng musika sa malapit sa Music Drop, at ilista ang mga AirPlay speaker at TV sa iyong network."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Le Listenify utilise le réseau local pour se coupler à vos autres appareils Apple, synchroniser votre bibliothèque et vos paramètres, afficher ce qui est diffusé sur tous les appareils, partager de la musique à proximité avec Music Drop et répertorier les haut-parleurs et téléviseurs AirPlay sur votre réseau."
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Le Listenify utilise le réseau local pour se coupler à vos autres appareils Apple, synchroniser votre bibliothèque et vos paramètres, afficher ce qui est diffusé sur tous les appareils, partager de la musique à proximité avec Music Drop et répertorier les haut-parleurs et téléviseurs AirPlay sur votre réseau."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify משתמש ברשת המקומית כדי להתאים עם מכשירי Apple האחרים שלך, לסנכרן את הספרייה וההגדרות שלך, להראות מה מתנגן במכשירים, לשתף מוזיקה בקרבת מקום עם Music Drop ולפרט את הרמקולים והטלוויזיות של AirPlay ברשת שלך."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify आपके अन्य Apple डिवाइस के साथ जुड़ने, आपकी लाइब्रेरी और सेटिंग्स को सिंक करने, सभी डिवाइस पर क्या चल रहा है यह दिखाने, म्यूजिक ड्रॉप के साथ आस-पास के संगीत को साझा करने और अपने नेटवर्क पर AirPlay स्पीकर और टीवी को सूचीबद्ध करने के लिए स्थानीय नेटवर्क का उपयोग करता है।"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify koristi lokalnu mrežu za uparivanje s vašim drugim Apple uređajima, sinkronizaciju vaše biblioteke i postavki, prikaz onoga što se svira na svim uređajima, dijeljenje glazbe u blizini uz Music Drop i popis AirPlay zvučnika i TV-a na vašoj mreži."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "A Listenify a helyi hálózatot használja a többi Apple-eszközzel való párosításhoz, a könyvtár és a beállítások szinkronizálásához, a különböző eszközökön lejátszott műsorok megjelenítéséhez, a Music Drop segítségével a közeli zenék megosztásához, valamint a hálózaton lévő AirPlay hangszórók és tévék listázásához."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify menggunakan jaringan lokal untuk memasangkan dengan perangkat Apple Anda yang lain, menyinkronkan perpustakaan dan pengaturan Anda, menampilkan apa yang sedang diputar di seluruh perangkat, berbagi musik di sekitar dengan Music Drop, dan mencantumkan speaker dan TV AirPlay di jaringan Anda."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify utilizza la rete locale per accoppiarsi con gli altri dispositivi Apple, sincronizzare la libreria e le impostazioni, mostrare cosa viene riprodotto su tutti i dispositivi, condividere musica nelle vicinanze con Music Drop ed elencare gli altoparlanti e i TV AirPlay sulla rete."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify はローカル ネットワークを使用して、他の Apple デバイスとペアリングし、ライブラリと設定を同期し、デバイス間で再生中の曲を表示し、Music Drop で近くの音楽を共有し、ネットワーク上の AirPlay スピーカーとテレビを一覧表示します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify는 로컬 네트워크를 사용하여 다른 Apple 기기와 페어링하고, 라이브러리와 설정을 동기화하고, 여러 기기에서 재생 중인 항목을 표시하고, Music Drop으로 근처의 음악을 공유하고, 네트워크에 있는 AirPlay 스피커 및 TV 목록을 표시합니다."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify menggunakan rangkaian tempatan untuk berpasangan dengan peranti Apple anda yang lain, menyegerakkan pustaka dan tetapan anda, menunjukkan perkara yang dimainkan merentas peranti, berkongsi muzik berdekatan dengan Music Drop dan menyenaraikan pembesar suara dan TV AirPlay pada rangkaian anda."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify bruker det lokale nettverket til å pare med de andre Apple-enhetene dine, synkronisere biblioteket og innstillingene, vise hva som spilles på tvers av enheter, dele musikk i nærheten med Music Drop, og liste opp AirPlay-høyttalerne og TV-ene på nettverket ditt."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "De Listenify gebruikt het lokale netwerk om te koppelen met uw andere Apple-apparaten, uw bibliotheek en instellingen te synchroniseren, te laten zien wat er op verschillende apparaten wordt afgespeeld, muziek in de buurt te delen met Music Drop en de AirPlay-luidsprekers en tv's in uw netwerk weer te geven."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify wykorzystuje sieć lokalną do parowania z innymi urządzeniami Apple, synchronizowania biblioteki i ustawień, pokazywania tego, co jest odtwarzane na różnych urządzeniach, udostępniania muzyki w pobliżu za pomocą Music Drop oraz wyświetlania listy głośników i telewizorów AirPlay w Twojej sieci."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify usa a rede local para emparelhar com seus outros dispositivos Apple, sincronizar sua biblioteca e configurações, mostrar o que está tocando em todos os dispositivos, compartilhar músicas próximas com o Music Drop e listar os alto-falantes e TVs AirPlay em sua rede."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify utiliza a rede local para emparelhar com os seus outros dispositivos Apple, sincronizar a sua biblioteca e definições, mostrar o que está a ser reproduzido em todos os dispositivos, partilhar música próxima com o Music Drop e listar as colunas e televisores AirPlay na sua rede."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify folosește rețeaua locală pentru a asocia cu celelalte dispozitive Apple, pentru a vă sincroniza biblioteca și setările, pentru a afișa ce se redă pe dispozitive, pentru a partaja muzică din apropiere cu Music Drop și pentru a enumera difuzoarele și televizoarele AirPlay din rețeaua dvs."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify использует локальную сеть для сопряжения с другими вашими устройствами Apple, синхронизации вашей библиотеки и настроек, показа того, что воспроизводится на разных устройствах, обмена музыкой поблизости с помощью Music Drop и внесения в список динамиков и телевизоров AirPlay в вашей сети."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify používa lokálnu sieť na spárovanie s vašimi ďalšími zariadeniami Apple, synchronizáciu vašej knižnice a nastavení, zobrazenie toho, čo sa prehráva na rôznych zariadeniach, zdieľanie hudby v okolí pomocou Music Drop a zoznam reproduktorov a televízorov AirPlay vo vašej sieti."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify använder det lokala nätverket för att para ihop med dina andra Apple-enheter, synkronisera ditt bibliotek och inställningar, visa vad som spelas mellan enheter, dela musik i närheten med Music Drop och lista AirPlay-högtalarna och TV-apparaterna i ditt nätverk."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify ใช้เครือข่ายท้องถิ่นเพื่อจับคู่กับอุปกรณ์ Apple อื่นๆ ของคุณ ซิงค์ไลบรารีและการตั้งค่าของคุณ แสดงเพลงที่กำลังเล่นบนอุปกรณ์ต่างๆ แบ่งปันเพลงใกล้เคียงด้วย Music Drop และแสดงรายการลำโพงและทีวี AirPlay บนเครือข่ายของคุณ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify, diğer Apple aygıtlarınızla eşleştirmek, kitaplığınızı ve ayarlarınızı senkronize etmek, aygıtlar arasında neyin çaldığını göstermek, Music Drop ile yakındaki müzikleri paylaşmak ve ağınız üzerindeki AirPlay hoparlörleri ve TV'leri listelemek için yerel ağı kullanır."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify використовує локальну мережу для з’єднання з вашими іншими пристроями Apple, синхронізації вашої бібліотеки та налаштувань, показу, що відтворюється на різних пристроях, обміну музикою поблизу за допомогою Music Drop, а також списку динаміків і телевізорів AirPlay у вашій мережі."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify sử dụng mạng cục bộ để ghép nối với các thiết bị Apple khác của bạn, đồng bộ hóa thư viện và cài đặt của bạn, hiển thị nội dung đang phát trên các thiết bị, chia sẻ nhạc ở gần với Music Drop cũng như liệt kê các loa và TV AirPlay trên mạng của bạn."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify 使用本地网络与您的其他 Apple 设备配对、同步您的资料库和设置、显示跨设备播放的内容、通过 Music Drop 共享附近的音乐，以及列出网络上的 AirPlay 扬声器和电视。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify 使用本地网络与您的其他 Apple 设备配对、同步您的资料库和设置、显示跨设备播放的内容、通过 Music Drop 共享附近的音乐，以及列出网络上的 AirPlay 扬声器和电视。"
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "يستخدم Listenify موقعك لعرض الحفلات الموسيقية القريبة منك على صفحة الفنان. يمكنك أيضًا إدخال الموقع يدويًا."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify používá vaši polohu k zobrazení koncertů ve vašem okolí na stránce umělce. Místo můžete zadat také ručně."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify bruger din placering til at vise koncerter i nærheden af ​​dig på en kunstners side. Du kan også indtaste en placering manuelt."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify nutzt Ihren Standort, um Konzerte in Ihrer Nähe auf der Seite eines Künstlers anzuzeigen. Sie können einen Standort auch manuell eingeben."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Το Listenify χρησιμοποιεί την τοποθεσία σας για να εμφανίζει συναυλίες κοντά σας στη σελίδα ενός καλλιτέχνη. Μπορείτε επίσης να εισαγάγετε μια τοποθεσία με μη αυτόματο τρόπο."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listenify uses your location to show concerts near you on an artist's page. You can also enter a location manually."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify usa tu ubicación para mostrar conciertos cerca de ti en la página de un artista. También puede ingresar una ubicación manualmente."
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify usa tu ubicación para mostrar conciertos cerca de ti en la página de un artista. También puede ingresar una ubicación manualmente."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify käyttää sijaintiasi näyttääkseen lähelläsi olevat konsertit artistin sivulla. Voit myös syöttää sijainnin manuaalisesti."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ginagamit ng Listenify ang iyong lokasyon upang magpakita ng mga konsiyerto na malapit sa iyo sa pahina ng isang artist. Maaari ka ring magpasok ng isang lokasyon nang manu-mano."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify utilise votre emplacement pour afficher des concerts près de chez vous sur la page d'un artiste. Vous pouvez également saisir un emplacement manuellement."
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify utilise votre emplacement pour afficher des concerts près de chez vous sur la page d'un artiste. Vous pouvez également entrer un emplacement manuellement."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify משתמש במיקום שלך כדי להציג קונצרטים בקרבת מקום בדף של אמן. אתה יכול גם להזין מיקום באופן ידני."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify किसी कलाकार के पेज पर आपके आस-पास के संगीत कार्यक्रम दिखाने के लिए आपके स्थान का उपयोग करता है। आप कोई स्थान मैन्युअल रूप से भी दर्ज कर सकते हैं."
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify koristi vašu lokaciju za prikaz koncerata u vašoj blizini na stranici izvođača. Lokaciju možete unijeti i ručno."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "A Listenify az Ön tartózkodási helye alapján jeleníti meg a közeli koncerteket egy előadó oldalán. A helyet kézzel is megadhatja."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify menggunakan lokasi Anda untuk menampilkan konser di dekat Anda di halaman artis. Anda juga dapat memasukkan lokasi secara manual."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify utilizza la tua posizione per mostrare i concerti vicino a te sulla pagina di un artista. Puoi anche inserire una posizione manualmente."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify はあなたの位置情報を使用して、アーティストのページに近くのコンサートを表示します。 場所を手動で入力することもできます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify는 사용자의 위치를 ​​사용하여 아티스트 페이지에 가까운 콘서트를 표시합니다. 수동으로 위치를 입력할 수도 있습니다."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify menggunakan lokasi anda untuk menunjukkan konsert berdekatan anda pada halaman artis. Anda juga boleh memasukkan lokasi secara manual."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify bruker posisjonen din til å vise konserter nær deg på en artists side. Du kan også angi en plassering manuelt."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify gebruikt uw locatie om concerten bij u in de buurt te tonen op een artiestenpagina. U kunt ook handmatig een locatie invoeren."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify wykorzystuje Twoją lokalizację, aby wyświetlać koncerty w Twojej okolicy na stronie artysty. Możesz także wprowadzić lokalizację ręcznie."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify usa sua localização para mostrar shows perto de você na página de um artista. Você também pode inserir um local manualmente."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify utiliza a sua localização para mostrar concertos perto de si na página de um artista. Também pode inserir um local manualmente."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify folosește locația dvs. pentru a afișa concerte din apropierea dvs. pe pagina unui artist. De asemenea, puteți introduce manual o locație."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify использует ваше местоположение, чтобы показывать концерты рядом с вами на странице исполнителя. Вы также можете ввести местоположение вручную."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify používa vašu polohu na zobrazenie koncertov vo vašom okolí na stránke interpreta. Polohu môžete zadať aj manuálne."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify använder din plats för att visa konserter nära dig på en artists sida. Du kan också ange en plats manuellt."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify ใช้ตำแหน่งของคุณเพื่อแสดงคอนเสิร์ตใกล้คุณบนเพจของศิลปิน คุณยังสามารถป้อนตำแหน่งด้วยตนเองได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify, yakınınızdaki konserleri bir sanatçının sayfasında göstermek için konumunuzu kullanır. Ayrıca manuel olarak da konum girebilirsiniz."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify використовує ваше місцезнаходження, щоб показувати концерти поблизу вас на сторінці виконавця. Ви також можете ввести місцезнаходження вручну."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify sử dụng vị trí của bạn để hiển thị các buổi hòa nhạc gần bạn trên trang của nghệ sĩ. Bạn cũng có thể nhập vị trí theo cách thủ công."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify 使用您的位置在艺术家页面上显示您附近的音乐会。 您也可以手动输入位置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify 使用您的位置在藝術家頁面上顯示您附近的音樂會。 您也可以手动输入位置。"
+          }
+        }
+      }
+    },
+    "NSPhotoLibraryAddUsageDescription": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "يقوم Listenify بحفظ بطاقات المشاركة التي تحددها بعد لقطة الشاشة في مكتبة الصور الخاصة بك."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify ukládá sdílené karty, které vytvoříte po snímku obrazovky, do vaší knihovny fotografií."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify gemmer de delekort, du styler efter et skærmbillede i dit fotobibliotek."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify speichert die von Ihnen gestalteten Share Cards nach einem Screenshot in Ihrer Fotobibliothek."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Το Listenify αποθηκεύει τις κάρτες κοινής χρήσης που διαμορφώνετε μετά από ένα στιγμιότυπο οθόνης στη βιβλιοθήκη φωτογραφιών σας."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listenify saves the share cards you style after a screenshot to your photo library."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify guarda las tarjetas compartidas que diseña después de una captura de pantalla en su biblioteca de fotos."
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify guarda las tarjetas compartidas que diseña después de una captura de pantalla en su biblioteca de fotos."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify tallentaa kuvakaappauksen jälkeen muotoilemasi jakokortit valokuvakirjastoosi."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Sine-save ng Listenify ang mga share card na iyong ini-istilo pagkatapos ng screenshot sa iyong library ng larawan."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify enregistre les cartes de partage que vous stylisez après une capture d'écran dans votre photothèque."
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify enregistre les cartes de partage que vous stylisez après une capture d'écran dans votre photothèque."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify שומר את כרטיסי השיתוף שאתה מעצב לאחר צילום מסך בספריית התמונות שלך."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify स्क्रीनशॉट के बाद आपके द्वारा स्टाइल किए गए शेयर कार्ड को आपकी फोटो लाइब्रेरी में सेव करता है।"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify sprema dijeljene kartice koje stilizirate nakon snimke zaslona u svoju biblioteku fotografija."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "A Listenify a képernyőkép elkészítése után stílusos megosztási kártyákat a fotókönyvtárába menti."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify menyimpan kartu berbagi yang Anda gaya setelah tangkapan layar ke perpustakaan foto Anda."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify salva le carte condivise a cui hai assegnato uno stile dopo uno screenshot nella tua libreria di foto."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify は、スクリーンショットの後にスタイルを設定した共有カードを写真ライブラリに保存します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify는 스크린샷 이후에 스타일을 지정한 공유 카드를 사진 라이브러리에 저장합니다."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify menyimpan kad kongsi yang anda gayakan selepas tangkapan skrin ke pustaka foto anda."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify lagrer delingskortene du stiler etter et skjermbilde i fotobiblioteket ditt."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify slaat de deelkaarten die u opmaakt na een screenshot op in uw fotobibliotheek."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify zapisuje karty udostępniania, które stylizujesz po wykonaniu zrzutu ekranu w bibliotece zdjęć."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify salva os cartões de compartilhamento que você estiliza após uma captura de tela em sua biblioteca de fotos."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify guarda os cartões de partilha que estiliza após uma captura de ecrã na sua biblioteca de fotografias."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify salvează cardurile de partajare pe care le stilați după o captură de ecran în biblioteca dvs. de fotografii."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify сохраняет карточки общего доступа, которые вы стилизуете после снимка экрана, в вашей библиотеке фотографий."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify ukladá zdieľané karty, ktoré vytvoríte po snímke obrazovky, do vašej knižnice fotografií."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify sparar delningskorten du stylar efter en skärmdump i ditt fotobibliotek."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify บันทึกการ์ดแชร์ที่คุณจัดรูปแบบหลังภาพหน้าจอลงในไลบรารีรูปภาพของคุณ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify, bir ekran görüntüsünün ardından şekillendirdiğiniz paylaşım kartlarını fotoğraf kitaplığınıza kaydeder."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify зберігає спільні картки, які ви стилізували після знімка екрана, у вашій бібліотеці фотографій."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify lưu các thẻ chia sẻ mà bạn tạo kiểu sau khi chụp ảnh màn hình vào thư viện ảnh của mình."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify 将您在屏幕截图后设置的共享卡保存到您的照片库中。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify 将您在屏幕截图后设置的共享卡保存到您的照片库中。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

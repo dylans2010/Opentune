@@ -6,7 +6,7 @@ import OpenTuneCore
 
 // MARK: Apple audio schema enums
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 @AppEnum(schema: .audio.playbackAttributes)
 enum ListenifyPlaybackAttribute: String {
     case shuffle
@@ -18,7 +18,7 @@ enum ListenifyPlaybackAttribute: String {
     ]
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 @AppEnum(schema: .audio.queueInsertionLocation)
 enum ListenifyQueueLocation: String {
     case next
@@ -30,7 +30,7 @@ enum ListenifyQueueLocation: String {
     ]
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 @AppEnum(schema: .audio.affinityState)
 enum ListenifyAffinity: String {
     case like
@@ -46,7 +46,7 @@ enum ListenifyAffinity: String {
 
 // MARK: Playback
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 enum ListenifyShuffleSetting: String, AppEnum {
     case off, standard, smart
 
@@ -58,7 +58,7 @@ enum ListenifyShuffleSetting: String, AppEnum {
     ]
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 enum ListenifyRepeatMode: String, AppEnum {
     case off, all, one
 
@@ -86,7 +86,7 @@ enum ListenifyRepeatMode: String, AppEnum {
     }
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 enum ListenifySeekMode: String, AppEnum {
     case to, forward, backward, restart
 
@@ -99,7 +99,7 @@ enum ListenifySeekMode: String, AppEnum {
     ]
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 enum ListenifyLibraryCollection: String, AppEnum {
     case favorites, downloads, recentlyAdded, recentlyPlayed, mostPlayed, allSongs, imported, notPlayedLately
 
@@ -144,7 +144,7 @@ enum ListenifyLibraryCollection: String, AppEnum {
 
 // MARK: Playlists
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 enum ListenifyPlaylistSource: String, AppEnum {
     case favorites, recentlyPlayed, listeningHistory, downloads, recommendations, topSongs, queue, similarToCurrent
 
@@ -161,7 +161,7 @@ enum ListenifyPlaylistSource: String, AppEnum {
     ]
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 enum ListenifyPlaylistSort: String, AppEnum {
     case title, artist, album, dateAdded, mostPlayed, duration, reversed, shuffled
 
@@ -180,7 +180,7 @@ enum ListenifyPlaylistSort: String, AppEnum {
 
 // MARK: Intelligence
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 enum ListenifyDJMode: String, AppEnum {
     case forYou, discover, favorites, rediscover, mix, mood, similar, energy, chill, focus, throwback, surprise
 
@@ -203,7 +203,7 @@ enum ListenifyDJMode: String, AppEnum {
     var mode: DJListeningMode { DJListeningMode(rawValue: rawValue) ?? .forYou }
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 enum ListenifyMood: String, AppEnum {
     case lateNight, focus, workout, relax, energy, chill, discovery
 
@@ -221,7 +221,7 @@ enum ListenifyMood: String, AppEnum {
     var kind: MoodStationKind { MoodStationKind(rawValue: rawValue) ?? .chill }
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 enum ListenifyDJFeedback: String, AppEnum {
     case moreLikeThis, lessLikeThis, notThisSong, avoidArtist
 
@@ -234,7 +234,7 @@ enum ListenifyDJFeedback: String, AppEnum {
     ]
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 enum ListenifyRecommendationKind: String, AppEnum {
     case forYou, discovery, rediscover, recentListening, notHeardLately, timeOfDay
 
@@ -251,7 +251,7 @@ enum ListenifyRecommendationKind: String, AppEnum {
 
 // MARK: Statistics
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 enum ListenifyPeriod: String, AppEnum {
     case today, yesterday, thisWeek, lastWeek, thisMonth, lastMonth, thisYear, lastYear, allTime
 
@@ -287,7 +287,7 @@ enum ListenifyPeriod: String, AppEnum {
     }
 }
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 enum ListenifyChartKind: String, AppEnum {
     case songs, artists, albums, genres, newArtists
 
@@ -303,7 +303,7 @@ enum ListenifyChartKind: String, AppEnum {
 
 // MARK: Audio
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 enum ListenifyAudioSetting: String, AppEnum {
     case equalizer, volumeNormalization, automaticTransitions, gapless, monoAudio, effectsBypass, losslessAudio, spatialAudio, autoplay, keepPitch
 
@@ -324,7 +324,7 @@ enum ListenifyAudioSetting: String, AppEnum {
 
 // MARK: Downloads
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 enum ListenifyDownloadControl: String, AppEnum {
     case pauseAll, resumeAll, retryFailed, cancelAll
 
@@ -339,7 +339,7 @@ enum ListenifyDownloadControl: String, AppEnum {
 
 // MARK: Navigation
 
-@available(iOS 27.3, *)
+@available(iOS 27.0, *)
 enum ListenifyScreen: String, AppEnum {
     case home, search, library, nowPlaying, lyrics, queue
     case likedSongs, downloads, recentlyPlayed, playlists, albums, artists, imported

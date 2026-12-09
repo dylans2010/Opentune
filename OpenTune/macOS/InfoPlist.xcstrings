@@ -1,0 +1,666 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "CFBundleDisplayName": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listenify"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        }
+      }
+    },
+    "CFBundleName": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listenify"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify"
+          }
+        }
+      }
+    },
+    "NSLocalNetworkUsageDescription": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "يستخدم Listenify الشبكة المحلية للإقران بجهاز iPhone أو iPad أو Mac، ومزامنة مكتبتك وإعداداتك، وإظهار ما يتم تشغيله عبر الأجهزة، ومشاركة الموسيقى القريبة باستخدام Music Drop."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify využívá místní síť ke spárování s vaším iPhonem, iPadem nebo Macem, synchronizuje vaši knihovnu a nastavení, ukazuje, co se hraje na různých zařízeních, a sdílejte hudbu v okolí pomocí Music Drop."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify bruger det lokale netværk til at oprette binding til din iPhone, iPad eller Mac, synkronisere dit bibliotek og dine indstillinger, vise, hvad der afspilles på tværs af enheder, og dele musik i nærheden med Music Drop."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify verwendet das lokale Netzwerk, um sich mit Ihrem iPhone, iPad oder Mac zu koppeln, Ihre Bibliothek und Einstellungen zu synchronisieren, anzuzeigen, was auf allen Geräten abgespielt wird, und Musik in der Nähe mit Music Drop zu teilen."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Το Listenify χρησιμοποιεί το τοπικό δίκτυο για σύζευξη με το iPhone, το iPad ή το Mac σας, για συγχρονισμό της βιβλιοθήκης και των ρυθμίσεών σας, για εμφάνιση της αναπαραγωγής σε όλες τις συσκευές και για κοινή χρήση μουσικής σε κοντινή απόσταση με το Music Drop."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listenify uses the local network to pair with your iPhone, iPad, or Mac, sync your library and settings, show what's playing across devices, and share music nearby with Music Drop."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify utiliza la red local para vincularse con tu iPhone, iPad o Mac, sincronizar tu biblioteca y tus ajustes, mostrar lo que se está reproduciendo en todos los dispositivos y compartir música con los dispositivos cercanos mediante Music Drop."
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify utiliza la red local para emparejarse con tu iPhone, iPad o Mac, sincronizar tu biblioteca y tus ajustes, mostrar lo que se está reproduciendo en todos los dispositivos y compartir música cerca con Music Drop."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify käyttää paikallista verkkoa muodostaakseen pariliitoksen iPhonen, iPadin tai Macin kanssa, synkronoida kirjastosi ja asetukset, näyttää, mitä toistetaan eri laitteilla ja jakaa musiikkia lähellä Music Dropilla."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ginagamit ng Listenify ang lokal na network upang ipares sa iyong iPhone, iPad, o Mac, i-sync ang iyong library at mga setting, ipakita kung ano ang nagpe-play sa mga device, at magbahagi ng musika sa malapit sa Music Drop."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify utilise le réseau local pour se jumeler à votre iPhone, iPad ou Mac, synchroniser votre bibliothèque et vos réglages, afficher ce qui est en cours de lecture sur tous les appareils et partager de la musique à proximité grâce à Music Drop."
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify utilise le réseau local pour se jumeler à votre iPhone, iPad ou Mac, synchroniser votre bibliothèque et vos réglages, afficher ce qui est en cours de lecture sur tous les appareils et partager de la musique à proximité avec Music Drop."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify משתמש ברשת המקומית כדי להתאים עם ה-iPhone, ה-iPad או ה-Mac שלך, לסנכרן את הספרייה וההגדרות שלך, להראות מה מתנגן במכשירים ולשתף מוזיקה בקרבת מקום עם Music Drop."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify आपके iPhone, iPad या Mac के साथ पेयर करने, आपकी लाइब्रेरी और सेटिंग को सिंक करने, सभी डिवाइस पर क्या चल रहा है यह दिखाने और Music Drop के ज़रिए आस-पास मौजूद लोगों के साथ म्यूज़िक शेयर करने के लिए लोकल नेटवर्क का इस्तेमाल करता है।"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify koristi lokalnu mrežu za uparivanje s vašim iPhoneom, iPadom ili Mac uređajem, sinkronizaciju vaše biblioteke i postavki, prikaz onoga što se svira na svim uređajima i dijeljenje glazbe u blizini uz Music Drop."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "A Listenify a helyi hálózatot használja az iPhone, iPad vagy Mac készülékkel való párosításhoz, a könyvtár és a beállítások szinkronizálásához, a különböző eszközökön lejátszott zenék megjelenítéséhez, valamint a Music Drop segítségével a közeli zenék megosztásához."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify menggunakan jaringan lokal untuk memasangkan dengan iPhone, iPad, atau Mac Anda, menyinkronkan perpustakaan dan pengaturan Anda, menampilkan apa yang sedang diputar di seluruh perangkat, dan berbagi musik di sekitar dengan Music Drop."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify utilizza la rete locale per l’accoppiamento con il tuo iPhone, iPad o Mac, per sincronizzare la tua libreria e le tue impostazioni, per mostrare cosa viene riprodotto sui vari dispositivi e per condividere la musica nelle vicinanze con Music Drop."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenifyは、ローカルネットワークを使用してiPhone、iPad、またはMacとペアリングし、ライブラリと設定を同期し、どのデバイスで何が再生されているかを表示し、Music Dropで近くのデバイスと音楽を共有します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify는 로컬 네트워크를 사용하여 iPhone, iPad 또는 Mac과 페어링하고, 라이브러리와 설정을 동기화하고, 여러 기기에서 재생 중인 콘텐츠를 표시하고, Music Drop으로 근처에서 음악을 공유합니다."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify menggunakan rangkaian tempatan untuk berpasangan dengan iPhone, iPad atau Mac anda, menyegerakkan pustaka dan tetapan anda, menunjukkan perkara yang dimainkan merentas peranti dan berkongsi muzik berdekatan dengan Music Drop."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify bruker det lokale nettverket til å koble til iPhone, iPad eller Mac, synkronisere biblioteket og innstillingene dine, vise hva som spilles av på tvers av enheter og dele musikk i nærheten med Music Drop."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify gebruikt het lokale netwerk om te koppelen met je iPhone, iPad of Mac, je bibliotheek en instellingen te synchroniseren, te laten zien wat er op verschillende apparaten wordt afgespeeld en muziek in de buurt te delen met Music Drop."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify korzysta z sieci lokalnej, aby sparować się z Twoim iPhonem, iPadem lub Maciem, synchronizować Twoją bibliotekę i ustawienia, pokazywać, co jest odtwarzane na różnych urządzeniach, oraz udostępniać muzykę w pobliżu za pomocą funkcji Music Drop."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "O Listenify usa a rede local para se conectar ao seu iPhone, iPad ou Mac, sincronizar sua biblioteca e suas configurações, mostrar o que está sendo reproduzido em todos os dispositivos e compartilhar músicas nas proximidades com o Music Drop."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "O Listenify utiliza a rede local para emparelhar com o seu iPhone, iPad ou Mac, sincronizar a sua biblioteca e as suas definições, mostrar o que está a ser reproduzido em todos os dispositivos e partilhar música nas proximidades com o Music Drop."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify utilizează rețeaua locală pentru a se asocia cu iPhone, iPad sau Mac, pentru a vă sincroniza biblioteca și setările, pentru a arăta ce se redă pe dispozitive și pentru a partaja muzică din apropiere cu Music Drop."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify использует локальную сеть для сопряжения с вашим iPhone, iPad или Mac, синхронизации вашей библиотеки и настроек, отображения воспроизводимого контента на всех устройствах и обмена музыкой с находящимися поблизости устройствами с помощью функции Music Drop."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify využíva lokálnu sieť na spárovanie s vaším iPhone, iPad alebo Mac, synchronizáciu vašej knižnice a nastavení, zobrazenie toho, čo sa prehráva na rôznych zariadeniach, a zdieľanie hudby v okolí pomocou Music Drop."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify använder det lokala nätverket för att parkoppla med din iPhone, iPad eller Mac, synkronisera ditt bibliotek och dina inställningar, visa vad som spelas på olika enheter och dela musik i närheten med Music Drop."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify ใช้เครือข่ายท้องถิ่นเพื่อจับคู่กับ iPhone, iPad หรือ Mac ของคุณ ซิงค์ไลบรารีและการตั้งค่าของคุณ แสดงเพลงที่กำลังเล่นบนอุปกรณ์ต่างๆ และแบ่งปันเพลงที่อยู่ใกล้เคียงด้วย Music Drop"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify, iPhone, iPad veya Mac'inizle eşleşmek, kitaplığınızı ve ayarlarınızı senkronize etmek, cihazlarda ne çalındığını göstermek ve Music Drop ile yakındaki kişilerle müzik paylaşmak için yerel ağı kullanır."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify використовує локальну мережу для під’єднання до вашого iPhone, iPad або Mac, синхронізації вашої бібліотеки та налаштувань, відображення того, що відтворюється на різних пристроях, і надсилання музики на пристрої поблизу за допомогою функції Music Drop."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify sử dụng mạng cục bộ để ghép nối với iPhone, iPad hoặc Mac của bạn, đồng bộ hóa thư viện và cài đặt của bạn, hiển thị nội dung đang phát trên các thiết bị và chia sẻ nhạc ở gần với Music Drop."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify 使用本地网络与您的 iPhone、iPad 或 Mac 配对，同步您的媒体库和设置，显示各设备正在播放的内容，并通过 Music Drop 与附近的人共享音乐。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Listenify 會使用區域網路與您的 iPhone、iPad 或 Mac 配對，同步您的媒體庫和設定，顯示各裝置正在播放的內容，並透過 Music Drop 與附近的人分享音樂。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
