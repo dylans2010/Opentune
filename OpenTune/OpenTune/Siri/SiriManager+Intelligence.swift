@@ -22,7 +22,7 @@ extension SiriManager {
     private var dj: DJSession { DJSession.shared }
 
     /// Starts or redirects the DJ and reports the real outcome the DJ engine produced.
-    func startDJ(mode: ListenifyDJMode?, instruction: String?, seed: [Song]? = nil) async throws -> String {
+    func startDJ(mode: ListenifyDJMode?, instruction: String?, seed: [Song]? = nil, offlineOnly: Bool = false) async throws -> String {
         try require(FeatureFlags.dj, "The DJ")
         if RadioPlaybackManager.shared.isActive { RadioPlaybackManager.shared.stop() }
         if let seed, let first = seed.first {
@@ -31,11 +31,11 @@ extension SiriManager {
         }
         let trimmed = instruction?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !trimmed.isEmpty {
-            dj.instruct(trimmed)
+            dj.instruct(trimmed, offlineOnly: offlineOnly)
         } else if dj.isActive, let mode {
-            dj.setMode(mode.mode)
+            dj.setMode(mode.mode, offlineOnly: offlineOnly)
         } else {
-            dj.start(mode: mode?.mode)
+            dj.start(mode: mode?.mode, offlineOnly: offlineOnly)
         }
         let finished = try await wait { !self.dj.isGenerating }
         guard finished else { throw SiriError.stillPreparing(String(localized: "the DJ session")) }

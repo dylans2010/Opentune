@@ -188,7 +188,7 @@ extension SiriManager {
                 let shuffle = configuration.shuffleRaw.flatMap(ListenifyShuffleSetting.init(rawValue:))
                 if let djRaw = configuration.djModeRaw, let mode = ListenifyDJMode(rawValue: djRaw) {
                     let instruction = mode == .mood ? configuration.moodRaw : nil
-                    direction = try await manager.startDJ(mode: mode, instruction: instruction, seed: songs)
+                    direction = try await manager.startDJ(mode: mode, instruction: instruction, seed: songs, offlineOnly: configuration.requiresOffline)
                 } else {
                     try manager.start(songs, source: .named(record.name, icon: "calendar.badge.clock"), shuffle: shuffle)
                 }
