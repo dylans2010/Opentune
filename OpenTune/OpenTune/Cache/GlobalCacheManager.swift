@@ -220,13 +220,13 @@ actor ArtworkCache {
                 work.append((url, size, hash))
             }
         }
-        guard !work.isEmpty else { return }
-        var changed = false
-        for item in work where !pinnedKeys.contains(item.hash) {
-            pinnedKeys.insert(item.hash)
-            changed = true
+        let currentPins = Set(work.map(\.hash))
+        if pinnedKeys != currentPins {
+            pinnedKeys = currentPins
+            schedulePinnedSave()
+            pruneDiskIfNeeded()
         }
-        if changed { schedulePinnedSave() }
+        guard !work.isEmpty else { return }
         let batchSize = 4
         for start in stride(from: 0, to: work.count, by: batchSize) {
             if Task.isCancelled { return }
