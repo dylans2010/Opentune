@@ -92,7 +92,15 @@ extension SiriManager {
             if let automaticTransitions { record.configuration.transitionRaw = automaticTransitions ? ListenifyAudioSetting.automaticTransitions.rawValue : nil }
             if let downloadOffline { record.configuration.downloadOffline = downloadOffline }
             if let durationMinutes { record.configuration.durationMinutes = durationMinutes }
-            if let recommendationKind { record.configuration.recommendationKindRaw = recommendationKind.rawValue }
+            if let recommendationKind {
+                record.configuration.recommendationKindRaw = recommendationKind.rawValue
+                let usesRecommendationsSource = record.configuration.sourceRaw.flatMap(ListenifyPlaylistSource.init(rawValue:)) == .recommendations
+                if !usesRecommendationsSource {
+                    record.configuration.sourceRaw = nil
+                    record.configuration.playlistID = nil
+                    record.configuration.playlistName = nil
+                }
+            }
             if let excludedArtists { record.configuration.excludedArtists = excludedArtists.compactMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty } }
             if let requiresOffline { record.configuration.requiresOffline = requiresOffline }
         }
@@ -171,15 +179,16 @@ extension SiriManager {
 
     private func routineSongs(_ configuration: ListenifyMusicRoutineConfiguration) async throws -> [Song] {
         var songs: [Song]
+        let configuredSource = configuration.sourceRaw.flatMap(ListenifyPlaylistSource.init(rawValue:))
         if let playlistID = configuration.playlistID {
             guard let playlist = library.playlist(playlistID) else { throw SiriError.playlistMissing }
             songs = playlist.songs
         } else if let kindRaw = configuration.recommendationKindRaw,
                   let kind = ListenifyRecommendationKind(rawValue: kindRaw),
-                  configuration.sourceRaw == nil {
+                  configuredSource == nil || configuredSource == .recommendations {
             songs = try await recommendations(kind, limit: 200)
         } else {
-            let source = configuration.sourceRaw.flatMap(ListenifyPlaylistSource.init(rawValue:)) ?? .favorites
+            let source = configuredSource ?? .favorites
             songs = try await self.songs(from: source, limit: 500)
         }
 
