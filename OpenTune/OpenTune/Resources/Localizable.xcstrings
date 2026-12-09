@@ -215143,6 +215143,221 @@
         }
       }
     },
+    "Delete the %@ music routine?": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "هل تريد حذف روتين الموسيقى %1$@؟"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Smazat hudební rutinu %1$@?"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Vil du slette %1$@ musikrutinen?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Musikroutine %1$@ löschen?"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Διαγραφή της μουσικής ρουτίνας %1$@;"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "¿Eliminar la rutina musical %1$@?"
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "¿Eliminar la rutina musical %1$@?"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Poistetaanko musiikkirutiini %1$@?"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Tanggalin ang %1$@ music routine?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Supprimer la routine musicale %1$@ ?"
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Supprimer la routine musicale %1$@ ?"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "האם למחוק את שגרת המוזיקה %1$@?"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "%1$@ संगीत रूटीन हटाएं?"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Izbrisati glazbenu rutinu %1$@?"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Törli a %1$@ zenei rutint?"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Hapus rutinitas musik %1$@?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Eliminare la routine musicale %1$@?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "%1$@ 音楽ルーチンを削除しますか?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "%1$@ 음악 루틴을 삭제하시겠습니까?"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Padamkan rutin muzik %1$@?"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Vil du slette %1$@ musikkrutinen?"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "De %1$@ muziekroutine verwijderen?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Usunąć procedurę muzyczną %1$@?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Excluir a rotina musical %1$@?"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Apagar a rotina musical %1$@?"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ștergeți rutina muzicală %1$@?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Удалить музыкальную процедуру %1$@?"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Odstrániť hudobnú rutinu %1$@?"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Vill du ta bort musikrutinen %1$@?"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "ลบรูทีนเพลง %1$@ หรือไม่"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "%1$@ müzik rutini silinsin mi?"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Видалити музичну програму %1$@?"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Xóa thói quen nghe nhạc %1$@?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "删除 %1$@ 音乐例程吗？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "刪除 %1$@ 音樂例程嗎？"
+          }
+        }
+      }
+    },
     "Delete this model?": {
       "localizations": {
         "ar": {
