@@ -4,6 +4,7 @@ import RecommendationNative
 public actor RecommendationOrchestrator {
     public nonisolated let catalog: any RecommendationCatalog
     public nonisolated let storage: any RecommendationStorageLocation
+    public nonisolated let scopeIdentifier: String
     public nonisolated let learning: UserMusicLearningSystem
     public nonisolated let patterns: ListeningPatternEngine
     public nonisolated let sequence: MusicSequencePredictionEngine
@@ -45,6 +46,7 @@ public actor RecommendationOrchestrator {
     ) {
         self.catalog = catalog
         self.storage = storage
+        self.scopeIdentifier = IndividualPersonalizationSystem.sanitize(scopeIdentifier)
         self.logger = logger
 
         let persistence = RecommendationPersistenceSystem(storage: storage, logger: logger)
@@ -388,7 +390,6 @@ public actor RecommendationOrchestrator {
                 if lhs.score != rhs.score { return lhs.score > rhs.score }
                 return lhs.item.id < rhs.item.id
             }
-            scoredCandidates = Array(scoredCandidates.prefix(policy.limit))
         }
 
         guard !scoredCandidates.isEmpty else {
@@ -500,7 +501,7 @@ public actor RecommendationOrchestrator {
             results.append(result)
             await feedback.noteDisplayed(result, features: entry.vector)
         }
-        await learning.noteRecommended(results.map(\.recommendationID), at: request.context.date)
+        await learning.noteRecommended(results.map(\.item.id), at: request.context.date)
 
         let bundle = RecommendationResultBundle(
             results: results,

@@ -300,7 +300,7 @@ final class SmartShuffleController: ObservableObject {
                 origin.metadata["baseOriginKind"] = origin.kind.rawValue
             }
             origin.kind = .smartShuffle
-            origin.recommendationPolicy = "smartShuffle"
+            origin.recommendationPolicy = "intelligentShuffle"
             smartShuffleOrigin = origin
         }
         let playbackOrigin = smartShuffleOrigin

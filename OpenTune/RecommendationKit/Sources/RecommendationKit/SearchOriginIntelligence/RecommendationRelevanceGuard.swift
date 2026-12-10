@@ -103,7 +103,11 @@ public enum RecommendationRelevanceGuard {
         candidate: MusicItem,
         profile: UserMusicProfile,
         now: Date
-    ) -> Double {
+    ) -> Double? {
+        let hasEvidence = profile.tracks.entries[candidate.id] != nil
+            || (!candidate.artistKey.isEmpty && profile.artists.entries[candidate.artistKey] != nil)
+            || (!candidate.genreKey.isEmpty && profile.genres.entries[candidate.genreKey] != nil)
+        guard hasEvidence else { return nil }
         let track = max(0, profile.tracks.value(for: candidate.id, at: now))
         let artist = max(0, profile.artists.value(for: candidate.artistKey, at: now))
         let genre = max(0, profile.genres.value(for: candidate.genreKey, at: now))

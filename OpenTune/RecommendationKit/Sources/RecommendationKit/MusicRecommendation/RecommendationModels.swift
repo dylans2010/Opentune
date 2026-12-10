@@ -260,6 +260,7 @@ public struct RecommendationExplanation: Hashable, Codable, Sendable {
         case favoriteArtist(String)
         case favoriteGenre(String)
         case similarTo(String)
+        case similarToSelection(String)
         case previouslyEnjoyed(String)
         case listeningContext(String)
         case controlledDiscovery
@@ -270,6 +271,7 @@ public struct RecommendationExplanation: Hashable, Codable, Sendable {
             case let .favoriteArtist(name): return "You listen to \(name) often"
             case let .favoriteGenre(genre): return "A \(genre) pick that fits your taste"
             case let .similarTo(title): return "Similar to \(title), which you play often"
+            case let .similarToSelection(title): return "Similar to \(title)"
             case let .previouslyEnjoyed(title): return "A favorite you have played before: \(title)"
             case let .listeningContext(context): return "Fits your \(context) listening"
             case .controlledDiscovery: return "A new direction for your library"

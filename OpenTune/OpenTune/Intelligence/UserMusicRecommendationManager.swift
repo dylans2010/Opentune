@@ -461,8 +461,13 @@ final class UserMusicRecommendationManager: ObservableObject {
                 context.sessionID = playbackOrigin.sessionID
                 context.playbackOrigin = recommendationOriginMetadata(from: playbackOrigin, anchor: seedItem)
             }
+            let consumer: RecommendationKit.RecommendationConsumer = switch playbackOrigin?.kind {
+            case .smartShuffle: .intelligentShuffle
+            case .dj: .dj
+            default: .automaticQueue
+            }
             return await recommendationResults(
-                for: .automaticQueue,
+                for: consumer,
                 seed: seed,
                 context: context,
                 limit: limit,

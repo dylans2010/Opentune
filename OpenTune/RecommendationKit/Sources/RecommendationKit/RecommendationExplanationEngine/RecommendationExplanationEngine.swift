@@ -100,13 +100,12 @@ public struct RecommendationExplanationEngine: Sendable {
         case .liked:
             guard candidate.isLiked else { return nil }
             return RecommendationExplanation(reason: .previouslyEnjoyed(candidate.title))
-        case .seedArtist, .seedGenre:
+        case .seedArtist, .seedGenre, .similarity:
             guard let seed = context.seed, seed.id != candidate.id else { return nil }
-            guard context.allowUnplayedSeed || profile.playCounts[seed.id, default: 0] >= 3 else { return nil }
-            return RecommendationExplanation(reason: .similarTo(seed.title))
-        case .similarity:
-            guard let seed = context.seed, seed.id != candidate.id else { return nil }
-            guard context.allowUnplayedSeed || profile.playCounts[seed.id, default: 0] >= 3 else { return nil }
+            guard profile.playCounts[seed.id, default: 0] >= 3 else {
+                guard context.allowUnplayedSeed else { return nil }
+                return RecommendationExplanation(reason: .similarToSelection(seed.title))
+            }
             return RecommendationExplanation(reason: .similarTo(seed.title))
         case .context:
             let source = context.sources.contains(.library) ? "library" : "discovery"

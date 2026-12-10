@@ -11,7 +11,10 @@ public actor MusicRecommendationsSystem {
         searchSessions: SearchSessionIntelligenceEngine? = nil
     ) {
         self.orchestrator = orchestrator
-        self.searchSessions = searchSessions ?? SearchSessionIntelligenceEngine(storage: orchestrator.storage)
+        self.searchSessions = searchSessions ?? SearchSessionIntelligenceEngine(
+            storage: orchestrator.storage,
+            scopeIdentifier: orchestrator.scopeIdentifier
+        )
         self.predictions = PredictiveRecommendationSystem(loader: { [orchestrator] request in
             await orchestrator.recommend(request)
         })

@@ -4,26 +4,27 @@ public enum SessionDriftReason: String, Codable, Hashable, Sendable {
     case missingAnchor
     case missingSession
     case sessionMismatch
+    case missingOrigin
+    case missingOriginSession
     case originKindMismatch
     case originSessionMismatch
+    case missingOriginTrack
+    case originTrackMismatch
 }
 
 public struct SessionDriftAssessment: Hashable, Sendable {
     public var allowsAutomaticContinuation: Bool
     public var driftRisk: Double
     public var reasons: [SessionDriftReason]
-    public var usesRecoveredAnchor: Bool
 
     public init(
         allowsAutomaticContinuation: Bool,
         driftRisk: Double,
-        reasons: [SessionDriftReason],
-        usesRecoveredAnchor: Bool
+        reasons: [SessionDriftReason]
     ) {
         self.allowsAutomaticContinuation = allowsAutomaticContinuation
         self.driftRisk = driftRisk.isFinite ? AffinityMath.clamp(driftRisk, 0, 1) : 1
         self.reasons = reasons
-        self.usesRecoveredAnchor = usesRecoveredAnchor
     }
 }
 
@@ -33,8 +34,7 @@ public enum SessionDriftPreventionEngine {
             return SessionDriftAssessment(
                 allowsAutomaticContinuation: true,
                 driftRisk: 0,
-                reasons: [],
-                usesRecoveredAnchor: false
+                reasons: []
             )
         }
 
@@ -44,28 +44,43 @@ public enum SessionDriftPreventionEngine {
         if request.context.sessionID == nil { reasons.append(.missingSession) }
 
         if let anchor = storedAnchor {
-            if let sessionID = request.context.sessionID, sessionID != anchor.sessionID {
-                reasons.append(.sessionMismatch)
+            if let sessionID = request.context.sessionID {
+                if sessionID != anchor.sessionID { reasons.append(.sessionMismatch) }
             }
-            if let origin = request.context.playbackOrigin {
-                if origin.kind != .search && origin.kind != .siri { reasons.append(.originKindMismatch) }
-                if let originSession = origin.sessionID, originSession != anchor.sessionID {
-                    reasons.append(.originSessionMismatch)
-                }
+            guard let origin = request.context.playbackOrigin else {
+                reasons.append(.missingOrigin)
+                return SessionDriftAssessment(
+                    allowsAutomaticContinuation: false,
+                    driftRisk: 1,
+                    reasons: reasons
+                )
+            }
+            if origin.kind != .search && origin.kind != .siri { reasons.append(.originKindMismatch) }
+            guard let originSession = origin.sessionID else {
+                reasons.append(.missingOriginSession)
+                return SessionDriftAssessment(
+                    allowsAutomaticContinuation: false,
+                    driftRisk: 1,
+                    reasons: reasons
+                )
+            }
+            if originSession != anchor.sessionID {
+                reasons.append(.originSessionMismatch)
+            }
+            if let selectedTrackID = origin.identifier {
+                if selectedTrackID != anchor.item.id { reasons.append(.originTrackMismatch) }
+            } else {
+                reasons.append(.missingOriginTrack)
             }
         }
 
-        let recovered = storedAnchor == nil && request.seedItem != nil
-        let hardFailure = reasons.contains(.sessionMismatch)
-            || reasons.contains(.originKindMismatch)
-            || reasons.contains(.originSessionMismatch)
-            || (storedAnchor == nil && !recovered)
-        let risk = hardFailure ? 1 : (recovered ? 0.4 : (reasons.isEmpty ? 0 : 0.25))
+        let hardFailure = storedAnchor == nil
+            || request.context.sessionID == nil
+            || !reasons.isEmpty
         return SessionDriftAssessment(
             allowsAutomaticContinuation: !hardFailure,
-            driftRisk: risk,
-            reasons: reasons,
-            usesRecoveredAnchor: recovered
+            driftRisk: hardFailure ? 1 : 0,
+            reasons: reasons
         )
     }
 }

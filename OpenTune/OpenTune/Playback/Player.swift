@@ -214,6 +214,9 @@ final class Player: ObservableObject {
         didSet {
             guard shuffleMode != oldValue else { return }
             UserDefaults.standard.set(shuffleMode.rawValue, forKey: "player.shuffleMode")
+            if oldValue == .intelligent, shuffleMode != .intelligent {
+                deactivateSmartShufflePlaybackOrigin()
+            }
             reshuffleUpcoming()
         }
     }
@@ -1678,12 +1681,22 @@ final class Player: ObservableObject {
         }
     }
 
+    private func deactivateSmartShufflePlaybackOrigin() {
+        guard var origin = playbackOriginSnapshot, origin.kind == .smartShuffle else { return }
+        let baseKind = origin.metadata["baseOriginKind"].flatMap(PlaybackOriginKind.init(rawValue:))
+        origin.kind = baseKind.map { $0 == .smartShuffle ? .unknown : $0 } ?? .unknown
+        origin.queueOwnershipPolicy = .playlistContinuation
+        origin.recommendationPolicy = nil
+        origin.timestamp = Date()
+        playbackOriginSnapshot = origin
+    }
+
     func selectShuffleMode(_ mode: ShuffleMode, enable: Bool = true) {
         guard let currentSong = current else { return }
         let effective = FeatureFlags.isEnabled(FeatureFlags.smartShuffle) ? mode : .standard
         let changed = shuffleMode != effective
         if changed { shuffleMode = effective }
-        if enable, effective == .intelligent, playbackOriginSnapshot?.kind != .smartShuffle {
+        if enable, effective == .intelligent, changed || playbackOriginSnapshot?.kind != .smartShuffle {
             cancelRadioTask()
             afterPlaylistGeneration = UUID()
             let replacedSearchSessionID = playbackOriginSnapshot?.isAnchoredSearchSession == true
@@ -1698,7 +1711,7 @@ final class Player: ObservableObject {
             origin.sessionID = UUID()
             origin.timestamp = Date()
             origin.isUserInitiated = true
-            origin.recommendationPolicy = "smartShuffle"
+            origin.recommendationPolicy = "intelligentShuffle"
             playbackOriginSnapshot = origin
             recommendationAnchorSong = currentSong
             Task { await UserMusicRecommendationManager.shared.clearSearchPlaybackSession(expectedSessionID: replacedSearchSessionID) }
@@ -1833,6 +1846,8 @@ final class Player: ObservableObject {
         let repeatMode: RepeatMode
         let position: Double
         let wasPlaying: Bool
+        let playbackOrigin: PlaybackOriginSnapshot?
+        let recommendationAnchorTrackID: String?
     }
 
     func snapshotPlaybackState() -> PlaybackSnapshot? {
@@ -1841,7 +1856,9 @@ final class Player: ObservableObject {
             queueState: queueState,
             repeatMode: repeatMode,
             position: max(0, precisePosition),
-            wasPlaying: isPlaying || playbackIntent
+            wasPlaying: isPlaying || playbackIntent,
+            playbackOrigin: playbackOriginSnapshot,
+            recommendationAnchorTrackID: recommendationAnchorSong?.videoId
         )
     }
 
@@ -1865,6 +1882,8 @@ final class Player: ObservableObject {
             player.replaceCurrentItem(with: nil)
             resourceLoader = nil
             queueState = QueueState()
+            playbackOriginSnapshot = nil
+            recommendationAnchorSong = nil
             isPlaying = false
             isBuffering = false
             position = 0
@@ -1877,6 +1896,26 @@ final class Player: ObservableObject {
         let previousVideoId = current?.videoId
         queueState = snapshot.queueState
         repeatMode = snapshot.repeatMode
+        playbackOriginSnapshot = snapshot.playbackOrigin
+        recommendationAnchorSong = snapshot.recommendationAnchorTrackID.flatMap { id in
+            if let queued = queueState.songs.first(where: { $0.videoId == id }) { return queued }
+            guard let origin = snapshot.playbackOrigin,
+                  origin.selectedTrackID == id,
+                  let title = origin.metadata["selectedTrackTitle"],
+                  let artist = origin.metadata["selectedTrackArtist"]
+            else { return nil }
+            return Song(
+                videoId: id,
+                title: title,
+                artist: artist,
+                durationText: origin.metadata["selectedTrackDuration"],
+                artistId: origin.artistID,
+                albumId: origin.albumID,
+                albumName: origin.metadata["selectedTrackAlbum"],
+                isExplicit: origin.metadata["selectedTrackExplicit"].map { $0 == "1" },
+                genre: origin.metadata["selectedTrackGenre"]
+            )
+        }
 
         var restoredPosition = max(0, snapshot.position)
         if let song = queueState.current {

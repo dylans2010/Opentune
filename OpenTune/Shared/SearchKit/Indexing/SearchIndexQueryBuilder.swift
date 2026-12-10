@@ -144,7 +144,9 @@ enum SearchIndexQueryBuilder {
         let placeholders = (0..<trigramSlots).map { "?\($0 + 5)" }.joined(separator: ", ")
         return """
             SELECT \(columns) FROM (\
-            SELECT entity_rowid, COUNT(*) AS hits FROM trigram WHERE gram IN (\(placeholders)) \
+            SELECT entity_rowid, COUNT(*) AS hits FROM trigram \
+            JOIN entity scoped_entity ON scoped_entity.id = trigram.entity_rowid \
+            WHERE gram IN (\(placeholders)) AND ((?2 >> scoped_entity.kind) & 1) = 1 AND (scoped_entity.flags & ?3) = ?3 \
             GROUP BY entity_rowid HAVING hits >= ?1 ORDER BY hits DESC LIMIT ?4) t \
             JOIN entity e ON e.id = t.entity_rowid WHERE \(filters) ORDER BY t.hits DESC, \(personalOrder)
             """
@@ -154,7 +156,9 @@ enum SearchIndexQueryBuilder {
         let placeholders = (0..<phoneticSlots).map { "?\($0 + 5)" }.joined(separator: ", ")
         return """
             SELECT \(columns) FROM (\
-            SELECT entity_rowid, COUNT(*) AS hits FROM phonetic_token WHERE token IN (\(placeholders)) \
+            SELECT entity_rowid, COUNT(*) AS hits FROM phonetic_token \
+            JOIN entity scoped_entity ON scoped_entity.id = phonetic_token.entity_rowid \
+            WHERE token IN (\(placeholders)) AND ((?2 >> scoped_entity.kind) & 1) = 1 AND (scoped_entity.flags & ?3) = ?3 \
             GROUP BY entity_rowid ORDER BY hits DESC LIMIT ?4) p \
             JOIN entity e ON e.id = p.entity_rowid WHERE \(filters) ORDER BY p.hits DESC, \(personalOrder)
             """

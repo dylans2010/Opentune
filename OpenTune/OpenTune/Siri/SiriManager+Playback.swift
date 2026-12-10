@@ -103,7 +103,18 @@ extension SiriManager {
             persist()
             return content.name
         }
-        try start(content.songs, source: content.source, shuffle: attributes.contains(.shuffle) ? shuffleSettingForRequest : nil)
+        let playbackOrigin: PlaybackOriginSnapshot?
+        if case .song = item, content.songs.count == 1, let song = content.songs.first {
+            playbackOrigin = .siriSearch(selectedTrack: song, query: nil)
+        } else {
+            playbackOrigin = nil
+        }
+        try start(
+            content.songs,
+            source: content.source,
+            shuffle: attributes.contains(.shuffle) ? shuffleSettingForRequest : nil,
+            playbackOrigin: playbackOrigin
+        )
         if attributes.contains(.repeat) {
             player.repeatMode = content.songs.count == 1 ? .one : .all
         }
