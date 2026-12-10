@@ -503,8 +503,6 @@ struct PlayerView: View, Equatable {
 
     private var coverPane: some View {
         artworkTile
-            .opacity(fullscreenMotionActive ? 0 : 1)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.4), value: fullscreenMotionActive)
             .playerCollapsingArtwork(
                 pausedScale: (player.isPlaying ? 1 : 0.9) * (autoMixActive && !reduceMotion ? 0.93 : 1),
                 corner: 10,
@@ -527,6 +525,8 @@ struct PlayerView: View, Equatable {
             .animation(reduceMotion ? nil : .spring(response: 0.7, dampingFraction: 0.78), value: autoMixActive)
             .animation(reduceMotion ? nil : .spring(response: 0.8, dampingFraction: 0.8), value: autoMixPending?.videoId)
             .modifier(AutoMixArtworkLanding(handovers: autoMixHandovers, reduceMotion: reduceMotion))
+            .opacity(fullscreenMotionActive ? 0 : 1)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.4), value: fullscreenMotionActive)
             .playerDismissalDrag()
             .zIndex(1)
     }

@@ -272,7 +272,12 @@ struct MotionArtworkFullscreenSurface: View {
     }
 
     var body: some View {
-        Group {
+        ZStack {
+            // A permanent base keeps the surface attached even before playback
+            // exists; an empty conditional never receives lifecycle events.
+            Color.clear
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             if let playback {
                 MotionArtworkLayerView(player: playback.player) { ready in
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { isReady = ready }
@@ -316,7 +321,7 @@ struct MotionArtworkFullscreenSurface: View {
         .onChange(of: phase, initial: true) { _, next in
             apply(next)
         }
-        .onChange(of: isReady) { _, _ in
+        .onChange(of: isReady) { _, ready in
             onActive(active)
         }
     }
