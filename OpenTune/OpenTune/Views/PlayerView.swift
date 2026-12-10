@@ -39,6 +39,7 @@ struct PlayerView: View, Equatable {
     @State private var sharePlayMessage: String?
     @State private var autoMixIncoming: Song?
     @State private var autoMixHandovers = 0
+    @State private var fullscreenMotionActive = false
 
     private enum PlayerSheet: Identifiable {
         case audioSettings
@@ -128,6 +129,24 @@ struct PlayerView: View, Equatable {
                 } else {
                     ZStack {
                         NowPlayingBackdrop(song: player.current)
+                        if animatedBackground {
+                            MotionArtworkFullscreenSurface(song: player.current) { active in
+                                guard active != fullscreenMotionActive else { return }
+                                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.4)) {
+                                    fullscreenMotionActive = active
+                                }
+                            }
+                            .id(player.current?.videoId)
+                        }
+                        if fullscreenMotionActive {
+                            LinearGradient(
+                                colors: [.black.opacity(0.42), .black.opacity(0.18), .black.opacity(0.55)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .allowsHitTesting(false)
+                            .transition(.opacity)
+                        }
                         if let incoming = autoMixPending {
                             AutoMixBackdropBlend(song: incoming, fadeDuration: autoMixFadeDuration, reduceMotion: reduceMotion)
                                 .id(incoming.videoId)
@@ -484,6 +503,8 @@ struct PlayerView: View, Equatable {
 
     private var coverPane: some View {
         artworkTile
+            .opacity(fullscreenMotionActive ? 0 : 1)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.4), value: fullscreenMotionActive)
             .playerCollapsingArtwork(
                 pausedScale: (player.isPlaying ? 1 : 0.9) * (autoMixActive && !reduceMotion ? 0.93 : 1),
                 corner: 10,
@@ -549,13 +570,8 @@ struct PlayerView: View, Equatable {
 
     private var artworkImage: some View {
         ZStack {
-            MotionArtworkView(
-                song: player.current,
-                staticURL: player.current?.thumbnailUrl,
-                size: Art.player,
-                corner: 10
-            )
-            .id(player.current?.videoId)
+            Artwork(url: player.current?.thumbnailUrl, size: Art.player, corner: 10)
+                .id(player.current?.videoId)
             .transition(
                 reduceMotion
                     ? .opacity

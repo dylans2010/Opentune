@@ -206,6 +206,155 @@ private struct MotionArtworkSurface: View {
     }
 }
 
+/// Full-bleed motion artwork for the player: resolves the tall rendition and
+/// renders the loop edge to edge. Reports whether the loop is actively visible
+/// through `onActive` so the caller can fade competing artwork out.
+struct MotionArtworkFullscreenSurface: View {
+    let song: Song?
+    let onActive: (Bool) -> Void
+
+    @ObservedObject private var manager = MotionArtworkManager.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.motionArtworkCovered) private var covered
+    @AppStorage(MotionArtworkPreference.storageKey) private var storedPreference = MotionArtworkPreference.always.rawValue
+    @AppStorage("player.animatedBackground") private var animatedBackground = true
+    @State private var presenter = UUID()
+    @State private var asset: MotionArtworkAsset?
+    @State private var playback: MotionArtworkPlayback?
+    @State private var holdsPlayback = false
+    @State private var isVisible = false
+    @State private var isReady = false
+
+    private enum Phase: Hashable {
+        case idle
+        case paused(String)
+        case playing(String)
+    }
+
+    private struct ResolveID: Hashable {
+        let request: String?
+        let revision: Int
+        let enabled: Bool
+    }
+
+    private var preference: MotionArtworkPreference {
+        MotionArtworkPreference(rawValue: storedPreference) ?? .always
+    }
+
+    private var isEnabled: Bool {
+        preference.isEnabled && animatedBackground
+    }
+
+    private var request: MotionArtworkRequest? {
+        song.map { MotionArtworkRequest(song: $0, prefersTall: true) }
+    }
+
+    private var phase: Phase {
+        guard let asset, animatedBackground else { return .idle }
+        let reason = MotionArtworkPolicy.pauseReason(MotionArtworkEnvironment(
+            preference: preference,
+            reduceMotion: reduceMotion,
+            videoAutoplayEnabled: manager.conditions.videoAutoplayEnabled,
+            lowPowerMode: manager.conditions.lowPowerMode,
+            thermalStateRaw: manager.conditions.thermalStateRaw,
+            memoryPressured: manager.memoryPressured,
+            isVisible: isVisible && scenePhase != .background,
+            isCovered: covered || manager.activePresenter != presenter,
+            isSceneActive: scenePhase == .active
+        ))
+        if reason == nil { return .playing(asset.id) }
+        return MotionArtworkPolicy.keepsPlayerWhilePaused(reason) ? .paused(asset.id) : .idle
+    }
+
+    private var active: Bool {
+        isReady && playback != nil && phase == .playing(asset?.id ?? "")
+    }
+
+    var body: some View {
+        Group {
+            if let playback {
+                MotionArtworkLayerView(player: playback.player) { ready in
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { isReady = ready }
+                }
+                .opacity(isReady ? 1 : 0)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: isReady)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
+        .onAppear {
+            isVisible = true
+            if !covered {
+                manager.presenterAppeared(presenter)
+            }
+        }
+        .onDisappear {
+            isVisible = false
+            manager.presenterDisappeared(presenter)
+            holdsPlayback = false
+            playback = nil
+            isReady = false
+            onActive(false)
+        }
+        .onChange(of: covered) { _, isCovered in
+            if isCovered {
+                manager.presenterDisappeared(presenter)
+            } else if isVisible {
+                manager.presenterAppeared(presenter)
+            }
+        }
+        .task(id: ResolveID(request: request?.id, revision: manager.revision, enabled: isEnabled)) {
+            guard let request, isEnabled else {
+                asset = nil
+                return
+            }
+            let resolved = await manager.asset(for: request)
+            guard !Task.isCancelled else { return }
+            asset = resolved
+        }
+        .onChange(of: phase, initial: true) { _, next in
+            apply(next)
+        }
+        .onChange(of: isReady) { _, _ in
+            onActive(active)
+        }
+    }
+
+    private func apply(_ phase: Phase) {
+        switch phase {
+        case .idle:
+            guard holdsPlayback else {
+                onActive(false)
+                return
+            }
+            holdsPlayback = false
+            isReady = false
+            playback = nil
+            manager.releasePlayback(owner: presenter)
+        case .paused, .playing:
+            guard let asset else {
+                onActive(false)
+                return
+            }
+            if !holdsPlayback || playback?.assetID != asset.id {
+                let next = manager.acquirePlayback(for: asset, owner: presenter, pixelSide: 1080)
+                if next !== playback {
+                    playback = next
+                    isReady = next.player.currentItem?.status == .readyToPlay
+                }
+                holdsPlayback = true
+            }
+            if case .playing = phase {
+                playback?.setPlaying(true)
+            } else {
+                playback?.setPlaying(false)
+            }
+        }
+        onActive(active)
+    }
+}
+
 private struct MotionArtworkLayerView: UIViewRepresentable {
     let player: AVPlayer
     let onReady: @MainActor (Bool) -> Void

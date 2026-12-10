@@ -362,9 +362,11 @@
   drawing underneath.
 - Now Playing is tinted by its own artwork: `NowPlayingBackdrop` blurs and enlarges a small copy of the cover
   (`NowPlayingWashCache`) so the screen takes its colours with a ghost of its shapes, under a graduated scrim. The
-  background is colour only — animated artwork belongs to the artwork tile (`MotionArtworkView`), where a genuine clip
-  replaces the still outright and the still is drawn only while motion artwork is off, absent or paused away. Never
-  reintroduce dominant-colour/MeshGradient backgrounds, put a video back behind the player, use the accent as the
+  background is colour only until motion artwork resolves: `MotionArtworkFullscreenSurface` renders the genuine
+  clip edge to edge across the whole player behind a legibility scrim, the square tile fades out while the loop is
+  actively playing (matching the Apple Music full-screen motion presentation), and the still returns whenever motion
+  artwork is off, absent or paused away. `MotionArtworkView` still owns the small in-place loops outside the player
+  (browse rows, album headers). Never reintroduce dominant-colour/MeshGradient backgrounds, use the accent as the
   background, or draw the cover itself at readable size behind the interface.
 
 ## Listenify Transfer
