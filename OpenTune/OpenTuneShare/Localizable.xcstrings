@@ -1,2206 +1,2213 @@
 {
-  "sourceLanguage": "en",
-  "strings": {
-    "Couldn't Save That": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "تعذّر الحفظ"
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Couldn't Save That" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعذّر الحفظ"
           }
         },
-        "cs": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "To se nepodařilo uložit"
+        "cs" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "To se nepodařilo uložit"
           }
         },
-        "da": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Kunne ikke gemme det"
+        "da" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kunne ikke gemme det"
           }
         },
-        "de": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Das konnte nicht gespeichert werden"
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das konnte nicht gespeichert werden"
           }
         },
-        "el": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Δεν ήταν δυνατή η αποθήκευση αυτού"
+        "el" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Δεν ήταν δυνατή η αποθήκευση αυτού"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't Save That"
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't Save That"
           }
         },
-        "es": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "No se ha podido guardar"
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se ha podido guardar"
           }
         },
-        "es-419": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "No se pudo guardar eso"
+        "es-419" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se pudo guardar eso"
           }
         },
-        "fi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Sitä ei voitu tallentaa"
+        "fi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sitä ei voitu tallentaa"
           }
         },
-        "fil": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Hindi ma-save iyon"
+        "fil" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hindi ma-save iyon"
           }
         },
-        "fr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Impossible d'enregistrer cela"
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Impossible d'enregistrer cela"
           }
         },
-        "fr-CA": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Impossible d'enregistrer cela"
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Impossible d'enregistrer cela"
           }
         },
-        "he": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "לא הצלחתי להציל את זה"
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא הצלחתי להציל את זה"
           }
         },
-        "hi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "इसे सेव नहीं किया जा सका"
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इसे सेव नहीं किया जा सका"
           }
         },
-        "hr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "To se nije moglo spremiti"
+        "hr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "To se nije moglo spremiti"
           }
         },
-        "hu": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Nem sikerült elmenteni"
+        "hu" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nem sikerült elmenteni"
           }
         },
-        "id": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Tidak Dapat Menyimpan Itu"
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak Dapat Menyimpan Itu"
           }
         },
-        "it": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Impossibile salvare"
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Impossibile salvare"
           }
         },
-        "ja": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "保存できませんでした"
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "保存できませんでした"
           }
         },
-        "ko": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "저장할 수 없습니다."
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "저장할 수 없습니다."
           }
         },
-        "ms": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Tidak Dapat Simpan Itu"
+        "ms" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak Dapat Simpan Itu"
           }
         },
-        "nb": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Kunne ikke lagre det"
+        "nb" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kunne ikke lagre det"
           }
         },
-        "nl": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Kon dat niet opslaan"
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kon dat niet opslaan"
           }
         },
-        "pl": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Nie udało się tego zapisać"
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie udało się tego zapisać"
           }
         },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Não foi possível salvar isso"
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não foi possível salvar isso"
           }
         },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Não foi possível guardar isso"
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não foi possível guardar isso"
           }
         },
-        "ro": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Nu am putut salva asta"
+        "ro" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nu am putut salva asta"
           }
         },
-        "ru": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Не удалось сохранить"
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не удалось сохранить"
           }
         },
-        "sk": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Nepodarilo sa to uložiť"
+        "sk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nepodarilo sa to uložiť"
           }
         },
-        "sv": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Kunde inte spara det"
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kunde inte spara det"
           }
         },
-        "th": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "ไม่สามารถบันทึกสิ่งนั้นได้"
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไม่สามารถบันทึกสิ่งนั้นได้"
           }
         },
-        "tr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Bu Kaydedilemedi"
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu Kaydedilemedi"
           }
         },
-        "uk": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Не вдалося зберегти"
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не вдалося зберегти"
           }
         },
-        "vi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Không thể lưu cái đó"
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không thể lưu cái đó"
           }
         },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "无法保存该内容"
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "无法保存该内容"
           }
         },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "無法儲存該項目"
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "無法儲存該項目"
           }
         }
       }
     },
-    "Done": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "تم"
+    "Done" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تم"
           }
         },
-        "cs": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Hotovo"
+        "cs" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hotovo"
           }
         },
-        "da": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Færdig"
+        "da" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Færdig"
           }
         },
-        "de": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Fertig"
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Fertig"
           }
         },
-        "el": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Έγινε"
+        "el" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Έγινε"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Done"
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
           }
         },
-        "es": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listo"
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listo"
           }
         },
-        "es-419": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listo"
+        "es-419" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listo"
           }
         },
-        "fi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Valmis"
+        "fi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Valmis"
           }
         },
-        "fil": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Tapos na"
+        "fil" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tapos na"
           }
         },
-        "fr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Terminé"
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Terminé"
           }
         },
-        "fr-CA": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Terminé"
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Terminé"
           }
         },
-        "he": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "בוצע"
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בוצע"
           }
         },
-        "hi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "हो गया"
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "हो गया"
           }
         },
-        "hr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Gotovo"
+        "hr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gotovo"
           }
         },
-        "hu": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Kész"
+        "hu" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kész"
           }
         },
-        "id": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Selesai"
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Selesai"
           }
         },
-        "it": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Fatto"
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Fatto"
           }
         },
-        "ja": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "完了"
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "完了"
           }
         },
-        "ko": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "완료"
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "완료"
           }
         },
-        "ms": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Selesai"
+        "ms" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Selesai"
           }
         },
-        "nb": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Ferdig"
+        "nb" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ferdig"
           }
         },
-        "nl": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Klaar"
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Klaar"
           }
         },
-        "pl": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Gotowe"
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gotowe"
           }
         },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Concluído"
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Concluído"
           }
         },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Concluído"
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Concluído"
           }
         },
-        "ro": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Gata"
+        "ro" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gata"
           }
         },
-        "ru": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Готово"
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Готово"
           }
         },
-        "sk": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Hotovo"
+        "sk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hotovo"
           }
         },
-        "sv": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Klart"
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Klart"
           }
         },
-        "th": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "เสร็จแล้ว"
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เสร็จแล้ว"
           }
         },
-        "tr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Tamamlandı"
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tamamlandı"
           }
         },
-        "uk": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Готово"
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Готово"
           }
         },
-        "vi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Xong"
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Xong"
           }
         },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "完成"
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "完成"
           }
         },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "完成"
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "完成"
           }
         }
       }
     },
-    "Listenify can import playlist links, playlist files and track lists.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "يمكن لـ Listenify استيراد روابط قوائم التشغيل وملفات قوائم التشغيل وقوائم المسارات."
+    "Listenify can import playlist links, playlist files and track lists." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يمكن لـ Listenify استيراد روابط قوائم التشغيل وملفات قوائم التشغيل وقوائم المسارات."
           }
         },
-        "cs": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify umí importovat odkazy na seznamy skladeb, soubory seznamů skladeb a seznamy skladeb."
+        "cs" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify umí importovat odkazy na seznamy skladeb, soubory seznamů skladeb a seznamy skladeb."
           }
         },
-        "da": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify kan importere links til afspilningslister, afspilningslistefiler og numreliste."
+        "da" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify kan importere links til afspilningslister, afspilningslistefiler og numreliste."
           }
         },
-        "de": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify kann Playlist-Links, Playlist-Dateien und Tracklisten importieren."
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify kann Playlist-Links, Playlist-Dateien und Tracklisten importieren."
           }
         },
-        "el": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Το Listenify μπορεί να εισάγει συνδέσμους playlist, αρχεία playlist και λίστες κομματιών."
+        "el" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Το Listenify μπορεί να εισάγει συνδέσμους playlist, αρχεία playlist και λίστες κομματιών."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Listenify can import playlist links, playlist files and track lists."
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listenify can import playlist links, playlist files and track lists."
           }
         },
-        "es": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify puede importar enlaces de listas de reproducción, archivos de listas de reproducción y listas de pistas."
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify puede importar enlaces de listas de reproducción, archivos de listas de reproducción y listas de pistas."
           }
         },
-        "es-419": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify puede importar enlaces de listas de reproducción, archivos de listas de reproducción y listas de pistas."
+        "es-419" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify puede importar enlaces de listas de reproducción, archivos de listas de reproducción y listas de pistas."
           }
         },
-        "fi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify voi tuoda soittolistalinkkejä, soittolistatiedostoja ja kappalelistoja."
+        "fi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify voi tuoda soittolistalinkkejä, soittolistatiedostoja ja kappalelistoja."
           }
         },
-        "fil": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Ang Listenify ay maaaring mag-import ng mga link sa playlist, mga file ng playlist at mga listahan ng track."
+        "fil" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ang Listenify ay maaaring mag-import ng mga link sa playlist, mga file ng playlist at mga listahan ng track."
           }
         },
-        "fr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify peut importer des liens de listes de lecture, des fichiers de listes de lecture et des listes de titres."
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify peut importer des liens de listes de lecture, des fichiers de listes de lecture et des listes de titres."
           }
         },
-        "fr-CA": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify peut importer des liens de listes de lecture, des fichiers de listes de lecture et des listes de pistes."
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify peut importer des liens de listes de lecture, des fichiers de listes de lecture et des listes de pistes."
           }
         },
-        "he": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify יכול לייבא קישורי פלייליסט, קבצי פלייליסט ורשימות רצועות."
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify יכול לייבא קישורי פלייליסט, קבצי פלייליסט ורשימות רצועות."
           }
         },
-        "hi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify प्लेलिस्ट लिंक, प्लेलिस्ट फ़ाइलें और ट्रैक लिस्ट इंपोर्ट कर सकता है।"
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify प्लेलिस्ट लिंक, प्लेलिस्ट फ़ाइलें और ट्रैक लिस्ट इंपोर्ट कर सकता है।"
           }
         },
-        "hr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify može uvesti veze popisa pjesama, datoteke popisa pjesama i popise pjesama."
+        "hr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify može uvesti veze popisa pjesama, datoteke popisa pjesama i popise pjesama."
           }
         },
-        "hu": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "A Listenify képes lejátszási lista hivatkozásokat, lejátszási listafájlokat és zeneszámlistákat importálni."
+        "hu" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A Listenify képes lejátszási lista hivatkozásokat, lejátszási listafájlokat és zeneszámlistákat importálni."
           }
         },
-        "id": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify dapat mengimpor link playlist, file playlist dan daftar lagu."
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify dapat mengimpor link playlist, file playlist dan daftar lagu."
           }
         },
-        "it": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify può importare link di playlist, file di playlist ed elenchi di brani."
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify può importare link di playlist, file di playlist ed elenchi di brani."
           }
         },
-        "ja": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenifyは、プレイリストのリンク、プレイリストファイル、トラックリストをインポートできます。"
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenifyは、プレイリストのリンク、プレイリストファイル、トラックリストをインポートできます。"
           }
         },
-        "ko": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify는 재생목록 링크, 재생목록 파일 및 트랙 목록을 가져올 수 있습니다."
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify는 재생목록 링크, 재생목록 파일 및 트랙 목록을 가져올 수 있습니다."
           }
         },
-        "ms": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify boleh mengimport pautan senarai main, fail senarai main dan senarai lagu."
+        "ms" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify boleh mengimport pautan senarai main, fail senarai main dan senarai lagu."
           }
         },
-        "nb": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify kan importere spillelistelenker, spillelistefiler og sporlister."
+        "nb" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify kan importere spillelistelenker, spillelistefiler og sporlister."
           }
         },
-        "nl": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify kan links naar afspeellijsten, afspeellijstbestanden en nummerslijsten importeren."
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify kan links naar afspeellijsten, afspeellijstbestanden en nummerslijsten importeren."
           }
         },
-        "pl": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify może importować linki do playlist, pliki playlist i listy utworów."
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify może importować linki do playlist, pliki playlist i listy utworów."
           }
         },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "O Listenify pode importar links de playlists, arquivos de playlists e listas de faixas."
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O Listenify pode importar links de playlists, arquivos de playlists e listas de faixas."
           }
         },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "O Listenify pode importar links de listas de reprodução, ficheiros de listas de reprodução e listas de faixas."
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O Listenify pode importar links de listas de reprodução, ficheiros de listas de reprodução e listas de faixas."
           }
         },
-        "ro": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify poate importa link-uri de liste de redare, fișiere de liste de redare și liste de melodii."
+        "ro" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify poate importa link-uri de liste de redare, fișiere de liste de redare și liste de melodii."
           }
         },
-        "ru": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify может импортировать ссылки на плейлисты, файлы плейлистов и списки треков."
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify может импортировать ссылки на плейлисты, файлы плейлистов и списки треков."
           }
         },
-        "sk": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify dokáže importovať odkazy na zoznamy skladieb, súbory zoznamov skladieb a zoznamy skladieb."
+        "sk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify dokáže importovať odkazy na zoznamy skladieb, súbory zoznamov skladieb a zoznamy skladieb."
           }
         },
-        "sv": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify kan importera spellistlänkar, spellistfiler och låtlistor."
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify kan importera spellistlänkar, spellistfiler och låtlistor."
           }
         },
-        "th": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify สามารถนำเข้าลิงก์เพลย์ลิสต์ ไฟล์เพลย์ลิสต์ และรายการเพลง"
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify สามารถนำเข้าลิงก์เพลย์ลิสต์ ไฟล์เพลย์ลิสต์ และรายการเพลง"
           }
         },
-        "tr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify çalma listesi bağlantılarını, çalma listesi dosyalarını ve parça listelerini içe aktarabilir."
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify çalma listesi bağlantılarını, çalma listesi dosyalarını ve parça listelerini içe aktarabilir."
           }
         },
-        "uk": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify може імпортувати посилання на списки відтворення, файли списків відтворення та списки композицій."
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify може імпортувати посилання на списки відтворення, файли списків відтворення та списки композицій."
           }
         },
-        "vi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify có thể nhập liên kết danh sách phát, tệp danh sách phát và danh sách bản nhạc."
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify có thể nhập liên kết danh sách phát, tệp danh sách phát và danh sách bản nhạc."
           }
         },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify可以导入播放列表链接、播放列表文件和曲目列表。"
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify可以导入播放列表链接、播放列表文件和曲目列表。"
           }
         },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify 可以匯入播放清單連結、播放清單檔案和曲目清單。"
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify 可以匯入播放清單連結、播放清單檔案和曲目清單。"
           }
         }
       }
     },
-    "Listenify couldn't reach its shared storage. Open Listenify and import from there instead.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "تعذّر على Listenify الوصول إلى مساحته التخزينية المشتركة. افتح Listenify واستورد منه بدلاً من ذلك."
+    "Listenify couldn't reach its shared storage. Open Listenify and import from there instead." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعذّر على Listenify الوصول إلى مساحته التخزينية المشتركة. افتح Listenify واستورد منه بدلاً من ذلك."
           }
         },
-        "cs": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify nemůže dosáhnout svého sdíleného úložiště. Otevřete Listenify a místo toho importujte odtud."
+        "cs" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify nemůže dosáhnout svého sdíleného úložiště. Otevřete Listenify a místo toho importujte odtud."
           }
         },
-        "da": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify kunne ikke få adgang til sin delte lagerplads. Åbn Listenify, og importer derfra i stedet."
+        "da" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify kunne ikke få adgang til sin delte lagerplads. Åbn Listenify, og importer derfra i stedet."
           }
         },
-        "de": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify konnte nicht auf seinen freigegebenen Speicher zugreifen. Öffnen Sie stattdessen Listenify und importieren Sie von dort aus."
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify konnte nicht auf seinen freigegebenen Speicher zugreifen. Öffnen Sie stattdessen Listenify und importieren Sie von dort aus."
           }
         },
-        "el": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Το Listenify δεν μπόρεσε να φτάσει στον κοινόχρηστο αποθηκευτικό του χώρο. Ανοίξτε το Listenify και κάντε εισαγωγή από εκεί."
+        "el" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Το Listenify δεν μπόρεσε να φτάσει στον κοινόχρηστο αποθηκευτικό του χώρο. Ανοίξτε το Listenify και κάντε εισαγωγή από εκεί."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Listenify couldn't reach its shared storage. Open Listenify and import from there instead."
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listenify couldn't reach its shared storage. Open Listenify and import from there instead."
           }
         },
-        "es": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify no ha podido acceder a su almacenamiento compartido. Abre Listenify e importa desde allí en su lugar."
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify no ha podido acceder a su almacenamiento compartido. Abre Listenify e importa desde allí en su lugar."
           }
         },
-        "es-419": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify no pudo acceder a su almacenamiento compartido. Abre Listenify e importa desde allí en su lugar."
+        "es-419" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify no pudo acceder a su almacenamiento compartido. Abre Listenify e importa desde allí en su lugar."
           }
         },
-        "fi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify ei saavuttanut jaettua tallennustilaansa. Avaa Listenify ja tuo sen sijaan sieltä."
+        "fi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify ei saavuttanut jaettua tallennustilaansa. Avaa Listenify ja tuo sen sijaan sieltä."
           }
         },
-        "fil": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Hindi maabot ng Listenify ang nakabahaging storage nito. Buksan ang Listenify at mag-import mula doon sa halip."
+        "fil" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hindi maabot ng Listenify ang nakabahaging storage nito. Buksan ang Listenify at mag-import mula doon sa halip."
           }
         },
-        "fr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify n’a pas pu accéder à son espace de stockage partagé. Ouvrez Listenify et importez à partir de là à la place."
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify n’a pas pu accéder à son espace de stockage partagé. Ouvrez Listenify et importez à partir de là à la place."
           }
         },
-        "fr-CA": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify n'a pas pu accéder à son espace de stockage partagé. Ouvrez Listenify et importez à partir de là plutôt."
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify n'a pas pu accéder à son espace de stockage partagé. Ouvrez Listenify et importez à partir de là plutôt."
           }
         },
-        "he": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify לא הצליח להגיע לאחסון המשותף שלו. פתח את Listenify וייבא משם במקום זאת."
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify לא הצליח להגיע לאחסון המשותף שלו. פתח את Listenify וייבא משם במקום זאת."
           }
         },
-        "hi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify अपने शेयर किए गए स्टोरेज तक नहीं पहुँच सका। इसके बजाय Listenify खोलें और वहाँ से इंपोर्ट करें।"
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify अपने शेयर किए गए स्टोरेज तक नहीं पहुँच सका। इसके बजाय Listenify खोलें और वहाँ से इंपोर्ट करें।"
           }
         },
-        "hr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify nije mogao doći do svoje zajedničke pohrane. Otvorite Listenify i umjesto toga uvezite od tamo."
+        "hr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify nije mogao doći do svoje zajedničke pohrane. Otvorite Listenify i umjesto toga uvezite od tamo."
           }
         },
-        "hu": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "A Listenify nem tudta elérni a megosztott tárhelyét. Nyissa meg a Listenify-t, és importálja onnan."
+        "hu" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A Listenify nem tudta elérni a megosztott tárhelyét. Nyissa meg a Listenify-t, és importálja onnan."
           }
         },
-        "id": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify tidak dapat menjangkau penyimpanan bersama. Buka Listenify dan impor dari sana."
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify tidak dapat menjangkau penyimpanan bersama. Buka Listenify dan impor dari sana."
           }
         },
-        "it": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify non è riuscito ad accedere al suo spazio di archiviazione condiviso. Apri Listenify e importa da lì invece."
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify non è riuscito ad accedere al suo spazio di archiviazione condiviso. Apri Listenify e importa da lì invece."
           }
         },
-        "ja": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenifyが共有ストレージにアクセスできませんでした。代わりにListenifyを開いて、そこからインポートしてください。"
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenifyが共有ストレージにアクセスできませんでした。代わりにListenifyを開いて、そこからインポートしてください。"
           }
         },
-        "ko": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify가 공유 저장소에 연결할 수 없습니다. 대신 Listenify를 열고 거기서 가져오세요."
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify가 공유 저장소에 연결할 수 없습니다. 대신 Listenify를 열고 거기서 가져오세요."
           }
         },
-        "ms": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify tidak dapat mencapai storan kongsinya. Buka Listenify dan import dari sana sebaliknya."
+        "ms" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify tidak dapat mencapai storan kongsinya. Buka Listenify dan import dari sana sebaliknya."
           }
         },
-        "nb": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify kunne ikke nå den delte lagringen. Åpne Listenify og importer derfra i stedet."
+        "nb" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify kunne ikke nå den delte lagringen. Åpne Listenify og importer derfra i stedet."
           }
         },
-        "nl": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify kon zijn gedeelde opslag niet bereiken. Open Listenify en importeer in plaats daarvan vanaf daar."
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify kon zijn gedeelde opslag niet bereiken. Open Listenify en importeer in plaats daarvan vanaf daar."
           }
         },
-        "pl": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Aplikacja Listenify nie mogła uzyskać dostępu do swojej pamięci współdzielonej. Otwórz Listenify i zamiast tego zaimportuj stamtąd."
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aplikacja Listenify nie mogła uzyskać dostępu do swojej pamięci współdzielonej. Otwórz Listenify i zamiast tego zaimportuj stamtąd."
           }
         },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "O Listenify não conseguiu acessar seu armazenamento compartilhado. Abra o Listenify e importe a partir dele."
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O Listenify não conseguiu acessar seu armazenamento compartilhado. Abra o Listenify e importe a partir dele."
           }
         },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "O Listenify não conseguiu aceder ao seu armazenamento partilhado. Abra o Listenify e importe a partir daí."
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O Listenify não conseguiu aceder ao seu armazenamento partilhado. Abra o Listenify e importe a partir daí."
           }
         },
-        "ro": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify nu a putut accesa spațiul de stocare comun. Deschideți Listenify și importați de acolo."
+        "ro" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify nu a putut accesa spațiul de stocare comun. Deschideți Listenify și importați de acolo."
           }
         },
-        "ru": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify не удалось получить доступ к общему хранилищу. Откройте Listenify и выполните импорт оттуда."
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify не удалось получить доступ к общему хранилищу. Откройте Listenify и выполните импорт оттуда."
           }
         },
-        "sk": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify sa nepodarilo dosiahnuť zdieľané úložisko. Otvorte Listenify a namiesto toho importujte odtiaľ."
+        "sk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify sa nepodarilo dosiahnuť zdieľané úložisko. Otvorte Listenify a namiesto toho importujte odtiaľ."
           }
         },
-        "sv": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify kunde inte nå sin delade lagring. Öppna Listenify och importera därifrån istället."
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify kunde inte nå sin delade lagring. Öppna Listenify och importera därifrån istället."
           }
         },
-        "th": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify ไม่สามารถเข้าถึงที่เก็บข้อมูลที่ใช้ร่วมกันได้ เปิด Listenify แล้วนำเข้าจากที่นั่นแทน"
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify ไม่สามารถเข้าถึงที่เก็บข้อมูลที่ใช้ร่วมกันได้ เปิด Listenify แล้วนำเข้าจากที่นั่นแทน"
           }
         },
-        "tr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify paylaşılan depolama alanına erişemedi. Bunun yerine Listenify'yu açın ve oradan içe aktarın."
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify paylaşılan depolama alanına erişemedi. Bunun yerine Listenify'yu açın ve oradan içe aktarın."
           }
         },
-        "uk": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify не вдалося отримати доступ до свого спільного сховища. Відкрийте Listenify та імпортуйте звідти."
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify не вдалося отримати доступ до свого спільного сховища. Відкрийте Listenify та імпортуйте звідти."
           }
         },
-        "vi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify không thể truy cập bộ nhớ dùng chung. Thay vào đó, hãy mở Listenify và nhập từ đó."
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify không thể truy cập bộ nhớ dùng chung. Thay vào đó, hãy mở Listenify và nhập từ đó."
           }
         },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify无法访问其共享存储。请打开 Listenify，改从那里导入。"
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify无法访问其共享存储。请打开 Listenify，改从那里导入。"
           }
         },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify 無法存取其共用儲存空間。請改為開啟 Listenify，並從該處匯入。"
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify 無法存取其共用儲存空間。請改為開啟 Listenify，並從該處匯入。"
           }
         }
       }
     },
-    "Open Listenify to choose playlists and start the transfer.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "افتح Listenify لاختيار قوائم التشغيل وبدء النقل."
+    "Open Listenify to choose playlists and start the transfer." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "افتح Listenify لاختيار قوائم التشغيل وبدء النقل."
           }
         },
-        "cs": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Otevřete Listenify, vyberte seznamy skladeb a spusťte přenos."
+        "cs" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Otevřete Listenify, vyberte seznamy skladeb a spusťte přenos."
           }
         },
-        "da": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Åbn Listenify for at vælge afspilningslister og starte overførslen."
+        "da" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Åbn Listenify for at vælge afspilningslister og starte overførslen."
           }
         },
-        "de": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Öffnen Sie Listenify, um Wiedergabelisten auszuwählen und die Übertragung zu starten."
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Öffnen Sie Listenify, um Wiedergabelisten auszuwählen und die Übertragung zu starten."
           }
         },
-        "el": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Ανοίξτε το Listenify για να επιλέξετε λίστες αναπαραγωγής και να ξεκινήσετε τη μεταφορά."
+        "el" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ανοίξτε το Listenify για να επιλέξετε λίστες αναπαραγωγής και να ξεκινήσετε τη μεταφορά."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open Listenify to choose playlists and start the transfer."
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Listenify to choose playlists and start the transfer."
           }
         },
-        "es": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Abre Listenify para elegir las listas de reproducción e iniciar la transferencia."
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abre Listenify para elegir las listas de reproducción e iniciar la transferencia."
           }
         },
-        "es-419": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Abra Listenify para elegir las listas de reproducción e iniciar la transferencia."
+        "es-419" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abra Listenify para elegir las listas de reproducción e iniciar la transferencia."
           }
         },
-        "fi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Avaa Listenify valitaksesi soittolistoja ja aloittaaksesi siirron."
+        "fi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Avaa Listenify valitaksesi soittolistoja ja aloittaaksesi siirron."
           }
         },
-        "fil": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Buksan ang Listenify upang pumili ng mga playlist at simulan ang paglipat."
+        "fil" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buksan ang Listenify upang pumili ng mga playlist at simulan ang paglipat."
           }
         },
-        "fr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Ouvrez Listenify pour choisir des listes de lecture et lancer le transfert."
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ouvrez Listenify pour choisir des listes de lecture et lancer le transfert."
           }
         },
-        "fr-CA": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Ouvrez Listenify pour choisir des listes de lecture et lancer le transfert."
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ouvrez Listenify pour choisir des listes de lecture et lancer le transfert."
           }
         },
-        "he": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "פתח את Listenify כדי לבחור רשימות השמעה ולהתחיל בהעברה."
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "פתח את Listenify כדי לבחור רשימות השמעה ולהתחיל בהעברה."
           }
         },
-        "hi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "प्लेलिस्ट चुनने और ट्रांसफ़र शुरू करने के लिए Listenify खोलें।"
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "प्लेलिस्ट चुनने और ट्रांसफ़र शुरू करने के लिए Listenify खोलें।"
           }
         },
-        "hr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Otvorite Listenify za odabir popisa za reprodukciju i početak prijenosa."
+        "hr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Otvorite Listenify za odabir popisa za reprodukciju i početak prijenosa."
           }
         },
-        "hu": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Nyissa meg a Listenify alkalmazást a lejátszási listák kiválasztásához és az átvitel megkezdéséhez."
+        "hu" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nyissa meg a Listenify alkalmazást a lejátszási listák kiválasztásához és az átvitel megkezdéséhez."
           }
         },
-        "id": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Buka Listenify untuk memilih daftar putar dan memulai transfer."
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buka Listenify untuk memilih daftar putar dan memulai transfer."
           }
         },
-        "it": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Apri Listenify per scegliere le playlist e avviare il trasferimento."
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Apri Listenify per scegliere le playlist e avviare il trasferimento."
           }
         },
-        "ja": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenifyを開いてプレイリストを選択し、転送を開始します。"
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenifyを開いてプレイリストを選択し、転送を開始します。"
           }
         },
-        "ko": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify를 열어 재생 목록을 선택하고 전송을 시작하세요."
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify를 열어 재생 목록을 선택하고 전송을 시작하세요."
           }
         },
-        "ms": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Buka Listenify untuk memilih senarai main dan mulakan pemindahan."
+        "ms" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buka Listenify untuk memilih senarai main dan mulakan pemindahan."
           }
         },
-        "nb": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Åpne Listenify for å velge spillelister og starte overføringen."
+        "nb" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Åpne Listenify for å velge spillelister og starte overføringen."
           }
         },
-        "nl": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Open Listenify om afspeellijsten te kiezen en de overdracht te starten."
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Open Listenify om afspeellijsten te kiezen en de overdracht te starten."
           }
         },
-        "pl": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Otwórz Listenify, aby wybrać playlisty i rozpocząć przesyłanie."
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Otwórz Listenify, aby wybrać playlisty i rozpocząć przesyłanie."
           }
         },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Abra o Listenify para escolher as playlists e iniciar a transferência."
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abra o Listenify para escolher as playlists e iniciar a transferência."
           }
         },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Abra o Listenify para escolher as listas de reprodução e iniciar a transferência."
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abra o Listenify para escolher as listas de reprodução e iniciar a transferência."
           }
         },
-        "ro": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Deschideți Listenify pentru a alege liste de redare și pentru a începe transferul."
+        "ro" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deschideți Listenify pentru a alege liste de redare și pentru a începe transferul."
           }
         },
-        "ru": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Откройте Listenify, чтобы выбрать плейлисты и начать передачу."
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Откройте Listenify, чтобы выбрать плейлисты и начать передачу."
           }
         },
-        "sk": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Otvorte Listenify, vyberte zoznamy skladieb a spustite prenos."
+        "sk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Otvorte Listenify, vyberte zoznamy skladieb a spustite prenos."
           }
         },
-        "sv": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Öppna Listenify för att välja spellistor och starta överföringen."
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Öppna Listenify för att välja spellistor och starta överföringen."
           }
         },
-        "th": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "เปิด Listenify เพื่อเลือกเพลย์ลิสต์และเริ่มการถ่ายโอน"
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เปิด Listenify เพื่อเลือกเพลย์ลิสต์และเริ่มการถ่ายโอน"
           }
         },
-        "tr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Çalma listelerini seçmek ve aktarımı başlatmak için Listenify'yu açın."
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Çalma listelerini seçmek ve aktarımı başlatmak için Listenify'yu açın."
           }
         },
-        "uk": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Відкрийте Listenify, щоб вибрати списки відтворення та розпочати передавання."
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Відкрийте Listenify, щоб вибрати списки відтворення та розпочати передавання."
           }
         },
-        "vi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Mở Listenify để chọn danh sách phát và bắt đầu truyền."
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mở Listenify để chọn danh sách phát và bắt đầu truyền."
           }
         },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "打开 Listenify 以选择播放列表并开始传输。"
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打开 Listenify 以选择播放列表并开始传输。"
           }
         },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "開啟 Listenify 以選擇播放清單並開始傳輸。"
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "開啟 Listenify 以選擇播放清單並開始傳輸。"
           }
         }
       }
     },
-    "Preparing…": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "جارٍ التحضير…"
+    "Preparing…" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جارٍ التحضير…"
           }
         },
-        "cs": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Příprava…"
+        "cs" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Příprava…"
           }
         },
-        "da": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Forbereder ..."
+        "da" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Forbereder ..."
           }
         },
-        "de": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Vorbereitung …"
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vorbereitung …"
           }
         },
-        "el": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Προετοιμασία…"
+        "el" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Προετοιμασία…"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preparing…"
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing…"
           }
         },
-        "es": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Preparando…"
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Preparando…"
           }
         },
-        "es-419": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Preparando…"
+        "es-419" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Preparando…"
           }
         },
-        "fi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Valmistellaan…"
+        "fi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Valmistellaan…"
           }
         },
-        "fil": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Inihahanda…"
+        "fil" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Inihahanda…"
           }
         },
-        "fr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Préparation…"
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Préparation…"
           }
         },
-        "fr-CA": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Préparation…"
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Préparation…"
           }
         },
-        "he": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "מתכונן..."
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מתכונן..."
           }
         },
-        "hi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "तैयारी की जा रही है…"
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "तैयारी की जा रही है…"
           }
         },
-        "hr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Priprema…"
+        "hr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Priprema…"
           }
         },
-        "hu": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Felkészülés…"
+        "hu" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Felkészülés…"
           }
         },
-        "id": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Mempersiapkan…"
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mempersiapkan…"
           }
         },
-        "it": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Preparazione in corso…"
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Preparazione in corso…"
           }
         },
-        "ja": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "準備中…"
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "準備中…"
           }
         },
-        "ko": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "준비 중…"
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "준비 중…"
           }
         },
-        "ms": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Menyediakan…"
+        "ms" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Menyediakan…"
           }
         },
-        "nb": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Forbereder…"
+        "nb" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Forbereder…"
           }
         },
-        "nl": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Aan het voorbereiden…"
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aan het voorbereiden…"
           }
         },
-        "pl": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Przygotowywanie…"
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Przygotowywanie…"
           }
         },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Preparando…"
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Preparando…"
           }
         },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "A preparar…"
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A preparar…"
           }
         },
-        "ro": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Se pregătesc…"
+        "ro" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se pregătesc…"
           }
         },
-        "ru": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Подготовка…"
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Подготовка…"
           }
         },
-        "sk": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Pripravuje sa…"
+        "sk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pripravuje sa…"
           }
         },
-        "sv": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Förbereder..."
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Förbereder..."
           }
         },
-        "th": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "กำลังเตรียม..."
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "กำลังเตรียม..."
           }
         },
-        "tr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Hazırlanıyor…"
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hazırlanıyor…"
           }
         },
-        "uk": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Підготовка…"
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Підготовка…"
           }
         },
-        "vi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Đang chuẩn bị…"
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đang chuẩn bị…"
           }
         },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "正在准备……"
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在准备……"
           }
         },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "正在準備中……"
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在準備中……"
           }
         }
       }
     },
-    "Ready to transfer": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "جاهز للنقل"
+    "Ready to transfer" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جاهز للنقل"
           }
         },
-        "cs": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Připraveno k přenosu"
+        "cs" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Připraveno k přenosu"
           }
         },
-        "da": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Klar til overførsel"
+        "da" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Klar til overførsel"
           }
         },
-        "de": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Bereit zur Übertragung"
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bereit zur Übertragung"
           }
         },
-        "el": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Έτοιμο για μεταφορά"
+        "el" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Έτοιμο για μεταφορά"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ready to transfer"
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready to transfer"
           }
         },
-        "es": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listo para transferir"
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listo para transferir"
           }
         },
-        "es-419": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listo para transferir"
+        "es-419" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listo para transferir"
           }
         },
-        "fi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Valmis siirtoon"
+        "fi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Valmis siirtoon"
           }
         },
-        "fil": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Handa nang ilipat"
+        "fil" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Handa nang ilipat"
           }
         },
-        "fr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Prêt pour le transfert"
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Prêt pour le transfert"
           }
         },
-        "fr-CA": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Prêt pour le transfert"
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Prêt pour le transfert"
           }
         },
-        "he": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "מוכן להעברה"
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מוכן להעברה"
           }
         },
-        "hi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "ट्रांसफ़र करने के लिए तैयार है"
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ट्रांसफ़र करने के लिए तैयार है"
           }
         },
-        "hr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Spremno za prijenos"
+        "hr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Spremno za prijenos"
           }
         },
-        "hu": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Átvitelre kész"
+        "hu" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Átvitelre kész"
           }
         },
-        "id": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Siap untuk ditransfer"
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Siap untuk ditransfer"
           }
         },
-        "it": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Pronto per il trasferimento"
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pronto per il trasferimento"
           }
         },
-        "ja": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "転送の準備ができました"
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "転送の準備ができました"
           }
         },
-        "ko": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "전송 준비 완료"
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "전송 준비 완료"
           }
         },
-        "ms": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Sedia untuk dipindahkan"
+        "ms" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sedia untuk dipindahkan"
           }
         },
-        "nb": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Klar til overføring"
+        "nb" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Klar til overføring"
           }
         },
-        "nl": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Klaar om over te zetten"
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Klaar om over te zetten"
           }
         },
-        "pl": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Gotowe do przesłania"
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gotowe do przesłania"
           }
         },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Tudo pronto para a transferência"
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tudo pronto para a transferência"
           }
         },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Pronto para transferir"
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pronto para transferir"
           }
         },
-        "ro": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Gata de transfer"
+        "ro" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gata de transfer"
           }
         },
-        "ru": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Готово к передаче"
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Готово к передаче"
           }
         },
-        "sk": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Pripravené na prenos"
+        "sk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pripravené na prenos"
           }
         },
-        "sv": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Klar att överföra"
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Klar att överföra"
           }
         },
-        "th": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "พร้อมโอน"
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "พร้อมโอน"
           }
         },
-        "tr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Aktarmaya hazır"
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aktarmaya hazır"
           }
         },
-        "uk": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Готово до передачі"
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Готово до передачі"
           }
         },
-        "vi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Sẵn sàng chuyển giao"
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sẵn sàng chuyển giao"
           }
         },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "已准备好传输"
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已准备好传输"
           }
         },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "已準備好傳輸"
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已準備好傳輸"
           }
         }
       }
     },
-    "Shared text": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "نص مشترك"
+    "Shared text" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نص مشترك"
           }
         },
-        "cs": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Sdílený text"
+        "cs" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sdílený text"
           }
         },
-        "da": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Delt tekst"
+        "da" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Delt tekst"
           }
         },
-        "de": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Geteilter Text"
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geteilter Text"
           }
         },
-        "el": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Κοινό κείμενο"
+        "el" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Κοινό κείμενο"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shared text"
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared text"
           }
         },
-        "es": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Texto compartido"
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texto compartido"
           }
         },
-        "es-419": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Texto compartido"
+        "es-419" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texto compartido"
           }
         },
-        "fi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Jaettu teksti"
+        "fi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jaettu teksti"
           }
         },
-        "fil": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Nakabahaging text"
+        "fil" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nakabahaging text"
           }
         },
-        "fr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Texte partagé"
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texte partagé"
           }
         },
-        "fr-CA": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Texte partagé"
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texte partagé"
           }
         },
-        "he": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "טקסט משותף"
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "טקסט משותף"
           }
         },
-        "hi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "शेयर किया गया टेक्स्ट"
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "शेयर किया गया टेक्स्ट"
           }
         },
-        "hr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Dijeljeni tekst"
+        "hr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dijeljeni tekst"
           }
         },
-        "hu": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Megosztott szöveg"
+        "hu" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Megosztott szöveg"
           }
         },
-        "id": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Teks bersama"
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Teks bersama"
           }
         },
-        "it": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Testo condiviso"
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Testo condiviso"
           }
         },
-        "ja": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "共有されたテキスト"
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "共有されたテキスト"
           }
         },
-        "ko": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "공유된 텍스트"
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "공유된 텍스트"
           }
         },
-        "ms": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Teks kongsi"
+        "ms" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Teks kongsi"
           }
         },
-        "nb": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Delt tekst"
+        "nb" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Delt tekst"
           }
         },
-        "nl": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Gedeelde tekst"
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gedeelde tekst"
           }
         },
-        "pl": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Udostępniony tekst"
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Udostępniony tekst"
           }
         },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Texto compartilhado"
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texto compartilhado"
           }
         },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Texto partilhado"
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texto partilhado"
           }
         },
-        "ro": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Text partajat"
+        "ro" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Text partajat"
           }
         },
-        "ru": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Общий текст"
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Общий текст"
           }
         },
-        "sk": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Zdieľaný text"
+        "sk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zdieľaný text"
           }
         },
-        "sv": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Delad text"
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Delad text"
           }
         },
-        "th": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "ข้อความที่แชร์"
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้อความที่แชร์"
           }
         },
-        "tr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Paylaşılan metin"
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Paylaşılan metin"
           }
         },
-        "uk": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Спільний текст"
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Спільний текст"
           }
         },
-        "vi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Văn bản được chia sẻ"
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Văn bản được chia sẻ"
           }
         },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "已共享文本"
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已共享文本"
           }
         },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "已分享的文字"
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已分享的文字"
           }
         }
       }
     },
-    "This file is too large to import.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "هذا الملف كبير جدًا بحيث لا يمكن استيراده."
+    "This file is too large to import." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هذا الملف كبير جدًا بحيث لا يمكن استيراده."
           }
         },
-        "cs": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Tento soubor je pro import příliš velký."
+        "cs" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tento soubor je pro import příliš velký."
           }
         },
-        "da": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Denne fil er for stor til at blive importeret."
+        "da" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Denne fil er for stor til at blive importeret."
           }
         },
-        "de": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Diese Datei ist zu groß, um importiert zu werden."
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Diese Datei ist zu groß, um importiert zu werden."
           }
         },
-        "el": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Αυτό το αρχείο είναι πολύ μεγάλο για εισαγωγή."
+        "el" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Αυτό το αρχείο είναι πολύ μεγάλο για εισαγωγή."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This file is too large to import."
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file is too large to import."
           }
         },
-        "es": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Este archivo es demasiado grande para importarlo."
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este archivo es demasiado grande para importarlo."
           }
         },
-        "es-419": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Este archivo es demasiado grande para importarlo."
+        "es-419" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este archivo es demasiado grande para importarlo."
           }
         },
-        "fi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Tämä tiedosto on liian suuri tuotavaksi."
+        "fi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tämä tiedosto on liian suuri tuotavaksi."
           }
         },
-        "fil": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Masyadong malaki ang file na ito para i-import."
+        "fil" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Masyadong malaki ang file na ito para i-import."
           }
         },
-        "fr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Ce fichier est trop volumineux pour être importé."
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ce fichier est trop volumineux pour être importé."
           }
         },
-        "fr-CA": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Ce fichier est trop volumineux pour être importé."
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ce fichier est trop volumineux pour être importé."
           }
         },
-        "he": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "קובץ זה גדול מדי לייבא."
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קובץ זה גדול מדי לייבא."
           }
         },
-        "hi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "यह फ़ाइल इंपोर्ट करने के लिए बहुत बड़ी है।"
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "यह फ़ाइल इंपोर्ट करने के लिए बहुत बड़ी है।"
           }
         },
-        "hr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Ova datoteka je prevelika za uvoz."
+        "hr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ova datoteka je prevelika za uvoz."
           }
         },
-        "hu": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Ez a fájl túl nagy az importáláshoz."
+        "hu" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ez a fájl túl nagy az importáláshoz."
           }
         },
-        "id": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "File ini terlalu besar untuk diimpor."
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File ini terlalu besar untuk diimpor."
           }
         },
-        "it": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Questo file è troppo grande per essere importato."
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questo file è troppo grande per essere importato."
           }
         },
-        "ja": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "このファイルは大きすぎてインポートできません。"
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このファイルは大きすぎてインポートできません。"
           }
         },
-        "ko": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "이 파일은 너무 커서 가져올 수 없습니다."
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 파일은 너무 커서 가져올 수 없습니다."
           }
         },
-        "ms": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Fail ini terlalu besar untuk diimport."
+        "ms" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Fail ini terlalu besar untuk diimport."
           }
         },
-        "nb": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Denne filen er for stor til å importeres."
+        "nb" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Denne filen er for stor til å importeres."
           }
         },
-        "nl": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Dit bestand is te groot om te importeren."
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit bestand is te groot om te importeren."
           }
         },
-        "pl": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Ten plik jest zbyt duży, aby go zaimportować."
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ten plik jest zbyt duży, aby go zaimportować."
           }
         },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Este arquivo é muito grande para ser importado."
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este arquivo é muito grande para ser importado."
           }
         },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Este ficheiro é demasiado grande para ser importado."
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este ficheiro é demasiado grande para ser importado."
           }
         },
-        "ro": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Acest fișier este prea mare pentru a fi importat."
+        "ro" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Acest fișier este prea mare pentru a fi importat."
           }
         },
-        "ru": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Этот файл слишком большой для импорта."
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Этот файл слишком большой для импорта."
           }
         },
-        "sk": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Tento súbor je príliš veľký na import."
+        "sk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tento súbor je príliš veľký na import."
           }
         },
-        "sv": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Den här filen är för stor för att importeras."
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den här filen är för stor för att importeras."
           }
         },
-        "th": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "ไฟล์นี้มีขนาดใหญ่เกินกว่าจะนำเข้าได้"
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์นี้มีขนาดใหญ่เกินกว่าจะนำเข้าได้"
           }
         },
-        "tr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Bu dosya içe aktarılamayacak kadar büyük."
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu dosya içe aktarılamayacak kadar büyük."
           }
         },
-        "uk": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Цей файл завеликий для імпортування."
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Цей файл завеликий для імпортування."
           }
         },
-        "vi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Tệp này quá lớn để nhập."
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp này quá lớn để nhập."
           }
         },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "此文件过大，无法导入。"
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此文件过大，无法导入。"
           }
         },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "此檔案太大，無法匯入。"
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此檔案太大，無法匯入。"
           }
         }
       }
     },
-    "Transfer to Listenify": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "النقل إلى Listenify"
+    "Transfer to Listenify" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "النقل إلى Listenify"
           }
         },
-        "cs": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Převod na Listenify"
+        "cs" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Převod na Listenify"
           }
         },
-        "da": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Overfør til Listenify"
+        "da" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Overfør til Listenify"
           }
         },
-        "de": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Übertragen an Listenify"
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Übertragen an Listenify"
           }
         },
-        "el": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Μεταφορά στο Listenify"
+        "el" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Μεταφορά στο Listenify"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transfer to Listenify"
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transfer to Listenify"
           }
         },
-        "es": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Transferir a Listenify"
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transferir a Listenify"
           }
         },
-        "es-419": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Transferir a Listenify"
+        "es-419" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transferir a Listenify"
           }
         },
-        "fi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Siirrä kohteeseen Listenify"
+        "fi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Siirrä kohteeseen Listenify"
           }
         },
-        "fil": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Ilipat sa Listenify"
+        "fil" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ilipat sa Listenify"
           }
         },
-        "fr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Transférer vers Listenify"
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transférer vers Listenify"
           }
         },
-        "fr-CA": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Transférer vers Listenify"
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transférer vers Listenify"
           }
         },
-        "he": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "העבר ל-Listenify"
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "העבר ל-Listenify"
           }
         },
-        "hi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify पर ट्रांसफ़र करें"
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify पर ट्रांसफ़र करें"
           }
         },
-        "hr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Prijenos na Listenify"
+        "hr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Prijenos na Listenify"
           }
         },
-        "hu": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Transzfer a Listenify-ra"
+        "hu" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transzfer a Listenify-ra"
           }
         },
-        "id": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Transfer ke Listenify"
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transfer ke Listenify"
           }
         },
-        "it": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Trasferisci su Listenify"
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Trasferisci su Listenify"
           }
         },
-        "ja": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenifyに転送"
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenifyに転送"
           }
         },
-        "ko": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify로 전송"
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify로 전송"
           }
         },
-        "ms": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Pindahkan ke Listenify"
+        "ms" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pindahkan ke Listenify"
           }
         },
-        "nb": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Overfør til Listenify"
+        "nb" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Overfør til Listenify"
           }
         },
-        "nl": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Overzetten naar Listenify"
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Overzetten naar Listenify"
           }
         },
-        "pl": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Przenieś do Listenify"
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Przenieś do Listenify"
           }
         },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Transferir para Listenify"
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transferir para Listenify"
           }
         },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Transferir para Listenify"
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transferir para Listenify"
           }
         },
-        "ro": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Transferați la Listenify"
+        "ro" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transferați la Listenify"
           }
         },
-        "ru": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Передать на Listenify"
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Передать на Listenify"
           }
         },
-        "sk": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Preneste na Listenify"
+        "sk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Preneste na Listenify"
           }
         },
-        "sv": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Överför till Listenify"
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Överför till Listenify"
           }
         },
-        "th": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "ถ่ายโอนไปยัง Listenify"
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ถ่ายโอนไปยัง Listenify"
           }
         },
-        "tr": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Listenify'ya aktar"
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listenify'ya aktar"
           }
         },
-        "uk": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Передати на Listenify"
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Передати на Listenify"
           }
         },
-        "vi": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "Chuyển sang Listenify"
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chuyển sang Listenify"
           }
         },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "传输到 Listenify"
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "传输到 Listenify"
           }
         },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "machine_translated",
-            "value": "轉移至 Listenify"
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "轉移至 Listenify"
           }
         }
       }
     }
   },
-  "version": "1.0"
+  "version" : "1.3"
 }
