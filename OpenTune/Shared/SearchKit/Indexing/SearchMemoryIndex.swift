@@ -214,7 +214,9 @@ struct SearchMemoryProbe {
         self.plan = plan
         tokenSets = ([plan.tokens] + plan.alternateTokenSets).map { set in set.map { ($0, " " + $0) } }
         initials = Set(plan.fuzzyTokens.compactMap(\.unicodeScalars.first))
-        phoneticKeys = Set(plan.fuzzyTokens.map(SearchPhoneticEncoder.tokenKey(for:)).filter { $0.unicodeScalars.count >= 4 })
+        phoneticKeys = Set(plan.fuzzyTokens.compactMap { token in
+            token.unicodeScalars.count >= 4 ? SearchPhoneticEncoder.tokenKey(for: token) : nil
+        }.filter { !$0.isEmpty })
         isUnsegmented = SearchIndexFuzzyLookup.isUnsegmented(plan.primaryText)
     }
 

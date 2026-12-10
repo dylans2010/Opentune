@@ -50,8 +50,7 @@ public actor SearchSessionIntelligenceEngine {
         restoreIfNeeded()
         if let current,
            let sessionID = originInput.sessionID,
-           current.sessionID == sessionID,
-           current.item.id == item.id {
+           current.sessionID == sessionID {
             return current
         }
         return establish(anchor: item, origin: originInput, at: date)

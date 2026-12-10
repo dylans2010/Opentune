@@ -76,7 +76,8 @@ struct SearchFuzzyMatcher: Sendable {
            SearchText.collapsingRepeats(compact, maxRun: 1) == query.collapsed {
             return Self.collapsedScore
         }
-        if query.phoneticCompactKey.unicodeScalars.count >= 4,
+        if query.compact.unicodeScalars.count >= 4,
+           !query.phoneticCompactKey.isEmpty,
            SearchPhoneticEncoder.tokenKey(for: compact) == query.phoneticCompactKey {
             return Self.phoneticScore
         }
@@ -101,7 +102,8 @@ struct SearchFuzzyMatcher: Sendable {
                     break
                 }
                 let fieldText = fieldTokenStrings[fieldTokenIndex]
-                if queryPhonetic.unicodeScalars.count >= 4,
+                if token.count >= 4,
+                   !queryPhonetic.isEmpty,
                    SearchPhoneticEncoder.tokenKey(for: fieldText) == queryPhonetic {
                     best = max(best, Self.phoneticScore)
                     continue

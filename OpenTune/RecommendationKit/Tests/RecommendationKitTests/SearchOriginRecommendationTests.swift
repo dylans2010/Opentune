@@ -289,8 +289,8 @@ struct SearchOriginRecommendationTests {
         #expect(current?.generation == established.generation)
     }
 
-    @Test("Concurrent search-session establishment reuses the same generation")
-    func searchSessionEstablishmentIsIdempotentForSameSessionAnchor() async {
+    @Test("Search-session continuation never replaces the original anchor")
+    func searchSessionContinuationNeverReplacesOriginalAnchor() async {
         let storage = SearchOriginStorage(tag: "idempotent")
         defer { storage.delete() }
         let anchor = searchOriginItem("idem-anchor", title: "Same", artist: "Same Artist", genre: "rock")
@@ -304,7 +304,9 @@ struct SearchOriginRecommendationTests {
 
         let replacement = searchOriginItem("replacement-anchor", title: "Replacement", artist: "Same Artist", genre: "rock")
         let replaced = await engine.establishIfNeeded(anchor: replacement, origin: origin)
-        #expect(replaced.generation == first.generation + 1)
+        #expect(replaced.item.id == first.item.id)
+        #expect(replaced.origin.identifier == first.origin.identifier)
+        #expect(replaced.generation == first.generation)
     }
 
     @Test("Song flow rejects abrupt transitions only when multiple real signals agree")

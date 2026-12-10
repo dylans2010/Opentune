@@ -476,7 +476,8 @@ final class UserMusicRecommendationManager: ObservableObject {
         }
         guard let system,
               let catalog,
-              let anchorSong = anchor ?? seed
+              let anchorSong = anchor ?? seed,
+              anchorSong.videoId == playbackOrigin.selectedTrackID
         else { return [] }
 
         let anchorItem = catalog.makeItem(for: anchorSong)
