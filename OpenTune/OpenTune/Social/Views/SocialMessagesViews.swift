@@ -521,6 +521,40 @@ struct SocialConversationView: View {
             messaging.setTyping(false, in: conversationId)
             Task { await messaging.stopObservingActiveConversation() }
         }
+        .keyboardConversationContext {
+            conversationSnapshot()
+        }
+        .onChange(of: messages.last?.id) {
+            UIConversationContextManager.shared.refreshFirstResponderContext()
+        }
+    }
+
+    /// Maps the genuine thread into the keyboard's conversation context: real participants,
+    /// real message text, real senders and dates — nothing invented. Only the most recent
+    /// messages are included since smart replies react to the latest exchange.
+    private func conversationSnapshot() -> UIConversationContextManager.Snapshot? {
+        guard let selfId = socialCenter.currentUser?.uid else { return nil }
+        let recent = messages.suffix(15)
+        let entries: [(id: String, text: String, senderId: String, sentDate: Date, recipients: Set<String>, replyThreadId: String?)] = recent.compactMap { message in
+            guard message.deletedAt == nil else { return nil }
+            let body: String
+            if let text = message.text, !text.isEmpty {
+                body = text
+            } else if let attachment = message.attachment {
+                body = attachment.track?.title ?? attachment.playlistTitle ?? "Shared music"
+            } else {
+                return nil
+            }
+            let others = Set((conversation?.memberIds ?? []).filter { $0 != message.senderId })
+            return (message.id, body, message.senderId, message.createdAt, others.isEmpty ? [selfId] : others, message.replyToMessageId)
+        }
+        guard !entries.isEmpty else { return nil }
+        return UIConversationContextManager.Snapshot(
+            threadIdentifier: conversationId,
+            selfIdentifiers: [selfId],
+            entries: entries,
+            participants: [:]
+        )
     }
 
     private func messageRow(_ message: SocialMessage) -> some View {

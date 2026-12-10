@@ -8,6 +8,19 @@ struct GeneralSettingsView: View {
     @AppStorage("general.region") private var region = Locale.current.region?.identifier ?? "US"
     @AppStorage("general.startupTab") private var startupTab = AppTab.home.rawValue
     @AppStorage("general.restoreSession") private var restoreSession = true
+    @AppStorage(UIConversationContextManager.preferenceKey) private var keyboardSuggestions = true
+
+    private var keyboardSuggestionsBinding: Binding<Bool> {
+        Binding(
+            get: { keyboardSuggestions },
+            set: { newValue in
+                keyboardSuggestions = newValue
+                if newValue {
+                    UIConversationContextManager.shared.refreshFirstResponderContext()
+                }
+            }
+        )
+    }
 
     private let languages: [(code: String, name: String)] = [
         ("en", "English"),
@@ -75,6 +88,14 @@ struct GeneralSettingsView: View {
                 Toggle("Restore playback session", isOn: $restoreSession)
             } footer: {
                 Text("Language and region pick the catalogue Listenify searches and browses.")
+            }
+
+            if FeatureFlags.isEnabled(FeatureFlags.intelligentKeyboardSuggestions) {
+                Section {
+                    Toggle("Keyboard Suggestions", isOn: keyboardSuggestionsBinding)
+                } footer: {
+                    Text("Shows intelligent suggestions on every keyboard in Listenify, powered by the conversation context of the screen you're on. In message threads, suggestions are based on the real conversation. Requires iOS 18.4 or later.")
+                }
             }
         }
         .navigationTitle("General")

@@ -76,6 +76,7 @@ struct OpenTuneApp: App {
         ListeningStatisticsManager.shared.start(library: library)
         IntelligentDownloadCoordinator.shared.start(library: library)
         SearchKitHost.start(library: library, player: player)
+        UIConversationContextManager.shared.start()
         let defaults = UserDefaults.standard
         let lang = defaults.string(forKey: "general.language") ?? Locale.current.language.languageCode?.identifier ?? "en"
         let region = defaults.string(forKey: "general.region") ?? Locale.current.region?.identifier ?? "US"
