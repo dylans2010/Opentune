@@ -315,6 +315,20 @@ struct SearchOriginRecommendationTests {
         #expect(drift.reasons.contains(.sessionMismatch))
     }
 
+    @Test("Provider seed relationships remain evidence when sparse metadata is missing")
+    func sparseProviderRelatedCandidateIsNotDiscardedAsInsufficientEvidence() {
+        let anchor = searchOriginItem("sparse-anchor", title: "Sparse Anchor", artist: "Sparse Artist", genre: "")
+        let candidate = searchOriginItem("sparse-related", title: "Sparse Related", artist: "Other Artist", genre: "")
+        let assessment = RecommendationRelevanceGuard.assess(
+            anchor: anchor,
+            candidate: candidate,
+            signals: AnchorRelevanceSignals(artistRelationship: 0.3),
+            sources: [.relatedToSeed]
+        )
+        #expect(assessment.passes)
+        #expect(!assessment.rejectionReasons.contains(.insufficientEvidence))
+    }
+
     @Test("Siri-originated anchored playback keeps a compatible strict continuation session")
     func siriAnchoredPlaybackDoesNotTriggerDrift() async {
         let storage = SearchOriginStorage(tag: "siri")

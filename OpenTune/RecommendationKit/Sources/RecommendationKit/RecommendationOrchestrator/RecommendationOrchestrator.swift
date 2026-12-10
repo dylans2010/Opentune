@@ -315,13 +315,26 @@ public actor RecommendationOrchestrator {
                 let musicalFlow = candidateSignals.acousticSimilarity.map {
                     $0 * 0.65 + candidateSignals.similarity * 0.35
                 } ?? candidateSignals.similarity
-                let hasTransitionEvidence = await sequence.hasTransitionEvidence(after: anchor)
+                var transitionEntries: [(value: Double, weight: Double)] = []
+                if await sequence.hasTransitionEvidence(after: anchor) {
+                    transitionEntries.append((candidateSignals.sequence, 0.6))
+                }
+                if let currentSeed = request.seedItem,
+                   currentSeed.id != anchor.id,
+                   await sequence.hasTransitionEvidence(after: currentSeed) {
+                    let currentTransition = await sequence.likelihood(of: candidate.item, after: currentSeed)
+                    transitionEntries.append((currentTransition, 0.4))
+                }
+                let transitionWeight = transitionEntries.reduce(0) { $0 + $1.weight }
+                let transitionCompatibility = transitionWeight > 0
+                    ? transitionEntries.reduce(0) { $0 + $1.value * $1.weight } / transitionWeight
+                    : nil
                 let anchorSignals = AnchorRelevanceSignals(
                     musicalFlow: musicalFlow,
                     genreCompatibility: ContextualPriorityEngine.genreCompatibility(anchor: anchor, candidate: candidate.item),
                     artistRelationship: artistRelationship,
                     moodEnergyCompatibility: candidateSignals.moodEnergyCompatibility,
-                    transitionCompatibility: hasTransitionEvidence ? candidateSignals.sequence : nil,
+                    transitionCompatibility: transitionCompatibility,
                     tempoRhythmCompatibility: candidateSignals.tempoRhythmCompatibility,
                     historicalPreference: RecommendationRelevanceGuard.historicalPreference(
                         candidate: candidate.item,

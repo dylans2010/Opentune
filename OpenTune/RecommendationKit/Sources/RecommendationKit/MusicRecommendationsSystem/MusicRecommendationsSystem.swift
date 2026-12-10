@@ -115,8 +115,12 @@ public actor MusicRecommendationsSystem {
         at date: Date = Date()
     ) async -> SearchSessionAnchor {
         updatedAt = Date()
-        await predictions.invalidate(consumer: .automaticQueue)
-        return await searchSessions.establishIfNeeded(anchor: item, origin: origin, at: date)
+        let prior = await searchSessions.currentAnchor()
+        let anchor = await searchSessions.establishIfNeeded(anchor: item, origin: origin, at: date)
+        if prior?.sessionID != anchor.sessionID || prior?.generation != anchor.generation {
+            await predictions.invalidate(consumer: .automaticQueue)
+        }
+        return anchor
     }
 
     public func currentSearchSession() async -> SearchSessionAnchor? {

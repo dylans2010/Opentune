@@ -62,6 +62,7 @@ public enum RecommendationRelevanceGuard {
         }
 
         let directEvidence = sameArtist
+            || providerSeedEvidence
             || (genre ?? 0) >= 0.5
             || musicalFlow >= 0.35
             || transition >= 0.4
