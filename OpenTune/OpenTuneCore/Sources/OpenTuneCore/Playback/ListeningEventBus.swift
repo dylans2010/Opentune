@@ -19,6 +19,16 @@ public struct ListeningSession: Codable, Hashable, Sendable, Identifiable {
     public var endReason: EndReason
     public var wasShuffled: Bool
     public var isOffline: Bool
+    /// Number of times the listener scrubbed forward during this session.
+    public var seekForwardCount: Int?
+    /// Number of times the listener scrubbed backward to hear part of the track again.
+    public var seekBackCount: Int?
+    /// Number of times playback was paused and resumed within this session.
+    public var pauseCount: Int?
+    /// The playback speed most recently used during this session; nil means normal speed.
+    public var playbackSpeed: Double?
+    /// True when this session began shortly after the same track's previous session ended.
+    public var isRepeatReplay: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -30,7 +40,12 @@ public struct ListeningSession: Codable, Hashable, Sendable, Identifiable {
         startPositionMs: Int64 = 0,
         endReason: EndReason,
         wasShuffled: Bool = false,
-        isOffline: Bool = false
+        isOffline: Bool = false,
+        seekForwardCount: Int? = nil,
+        seekBackCount: Int? = nil,
+        pauseCount: Int? = nil,
+        playbackSpeed: Double? = nil,
+        isRepeatReplay: Bool? = nil
     ) {
         self.id = id
         self.song = song
@@ -42,6 +57,11 @@ public struct ListeningSession: Codable, Hashable, Sendable, Identifiable {
         self.endReason = endReason
         self.wasShuffled = wasShuffled
         self.isOffline = isOffline
+        self.seekForwardCount = seekForwardCount
+        self.seekBackCount = seekBackCount
+        self.pauseCount = pauseCount
+        self.playbackSpeed = playbackSpeed
+        self.isRepeatReplay = isRepeatReplay
     }
 
     public static let qualifyingListenMs: Int64 = 30_000

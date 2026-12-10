@@ -5,7 +5,7 @@ import OpenTuneCore
 @available(iOS 27.0, *)
 struct SetListenifyShuffleModeIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Set Listenify Shuffle Mode"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Changes how the current Listenify queue is ordered: off plays in order, Shuffle is random, and Smart Shuffle orders songs by the person's taste and mixes in recommendations. Choosing the mode that is already on reshuffles and refreshes its recommendations. Needs a loaded song.",
         categoryName: "Smart Shuffle",
         searchKeywords: ["shuffle", "smart shuffle", "regular shuffle", "turn off shuffle", "stop shuffling", "refresh recommendations"]
@@ -50,7 +50,7 @@ struct SetListenifyShuffleModeIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct GetListenifyShuffleModeIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Shuffle Mode"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Returns whether Listenify is playing in order, with Shuffle, or with Smart Shuffle.",
         categoryName: "Smart Shuffle"
     )
@@ -78,7 +78,7 @@ struct GetListenifyShuffleModeIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct ShuffleListenifyPlaylistIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Shuffle Listenify Playlist"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Plays one of the person's Listenify playlists shuffled, with either standard Shuffle or Smart Shuffle.",
         categoryName: "Smart Shuffle"
     )
@@ -118,7 +118,7 @@ struct ShuffleListenifyPlaylistIntent: SiriCataloguedIntent, AudioPlaybackIntent
 @available(iOS 27.0, *)
 struct ShuffleListenifyArtistIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Shuffle Listenify Artist"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Plays the library songs of one artist shuffled in Listenify, with either standard Shuffle or Smart Shuffle.",
         categoryName: "Smart Shuffle"
     )
@@ -158,7 +158,7 @@ struct ShuffleListenifyArtistIntent: SiriCataloguedIntent, AudioPlaybackIntent {
 @available(iOS 27.0, *)
 struct ShuffleListenifyAlbumIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Shuffle Listenify Album"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Plays the songs of an album in the Listenify library in shuffled order.",
         categoryName: "Smart Shuffle"
     )

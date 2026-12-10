@@ -5,7 +5,7 @@ import OpenTuneCore
 @available(iOS 27.0, *)
 struct PlayListenifyLibraryCollectionIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Play Listenify Library Collection"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Starts playing one of the person's own Listenify collections: Liked Songs, Downloads, Recently Added, Recently Played, Most Played, All Songs, Imported files, or library songs not played lately. Replaces the current queue. Use this for collections; to play a named song, album, artist or playlist, play that item instead.",
         categoryName: "Playback",
         searchKeywords: ["favorites", "liked songs", "downloaded music", "offline", "recently added", "recently played", "most played", "library"]
@@ -52,7 +52,7 @@ struct PlayListenifyLibraryCollectionIntent: SiriCataloguedIntent, AudioPlayback
 @available(iOS 27.0, *)
 struct PlayListenifySongInPlaylistIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Play Song in Listenify Playlist"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Plays one specific song from inside one of the person's Listenify playlists, then continues with the rest of that playlist. Fails with an explanation if the song is not in that playlist; it never plays a different song instead.",
         categoryName: "Playback",
         searchKeywords: ["from my playlist", "song in playlist"]
@@ -97,7 +97,7 @@ struct PlayListenifySongInPlaylistIntent: SiriCataloguedIntent, AudioPlaybackInt
 @available(iOS 27.0, *)
 struct SeekListenifyPlaybackIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Seek in Listenify"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Moves the playback position of the song loaded in Listenify: jump to a position, skip forward or backward by a number of seconds, or restart the song. Needs a loaded song.",
         categoryName: "Playback",
         searchKeywords: ["skip ahead", "rewind", "go back", "fast forward", "restart", "start over", "jump to"]
@@ -141,7 +141,7 @@ struct SeekListenifyPlaybackIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct SetListenifyRepeatModeIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Set Listenify Repeat Mode"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Sets how Listenify repeats: off, repeat the whole queue, or repeat the current song.",
         categoryName: "Playback",
         searchKeywords: ["repeat", "loop", "repeat this song", "stop repeating"]
@@ -181,7 +181,7 @@ struct SetListenifyRepeatModeIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct StopListenifyPlaybackIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Stop Listenify Playback"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Stops music or radio in Listenify and cancels any sleep timer. The queue is kept, so playback can be resumed.",
         categoryName: "Playback",
         searchKeywords: ["stop", "stop the music"]
@@ -206,7 +206,7 @@ struct StopListenifyPlaybackIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct SetListenifyPlaybackSpeedIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Set Listenify Playback Speed"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Changes how fast Listenify plays, from half speed to double speed. 1 is normal speed.",
         categoryName: "Playback",
         searchKeywords: ["speed", "faster", "slower", "tempo", "normal speed"]
@@ -239,7 +239,7 @@ struct SetListenifyPlaybackSpeedIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct SleepListenifyAtEndOfSongIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Stop Listenify After This Song"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Lets the current song finish, then pauses Listenify. To stop after a number of minutes, set the Listenify sleep timer instead.",
         categoryName: "Playback",
         searchKeywords: ["after this song", "end of song", "sleep"]

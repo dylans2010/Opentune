@@ -68,12 +68,19 @@ public struct RecommendationScoringEngine: Sendable {
         let artistAffinity = profile.artists.value(for: item.artistKey, at: now)
         let albumAffinity = profile.albums.value(for: item.albumKey, at: now)
         let genreAffinity = profile.genres.value(for: item.genreKey, at: now)
-        let temporal = TemporalIntelligenceEngine.neighbourAffinity(
+        let artistTemporal = TemporalIntelligenceEngine.neighbourAffinity(
             scope: .artist,
             key: item.artistKey,
             at: now,
             profile: profile
         )
+        let trackTemporal = TemporalIntelligenceEngine.neighbourAffinity(
+            scope: .track,
+            key: item.id,
+            at: now,
+            profile: profile
+        )
+        let temporal = abs(trackTemporal) > abs(artistTemporal) ? trackTemporal : artistTemporal
         let contextual = ContextualIntelligenceSystem.relevance(
             scope: .artist,
             key: item.artistKey,
@@ -125,6 +132,18 @@ public struct RecommendationScoringEngine: Sendable {
             (.negative, AffinityMath.clamp(max(signals.negative, 0), 0, 1)),
             (.novelty, novelty),
         ])
+
+        // Replays and deliberate rewinds are stronger evidence of affinity than
+        // ordinary plays, so they intensify the play feature beyond the raw count.
+        let replays = profile.replayCounts[item.id, default: 0]
+        let relistens = profile.relistenCounts[item.id, default: 0]
+        if playCount > 0 {
+            let intensity = min(1, Double(replays) / 3) * 0.2
+                + min(1, Double(relistens) / 6) * 0.1
+            if intensity > 0 {
+                vector[.play] = AffinityMath.clamp(vector[.play] + intensity, 0, 1)
+            }
+        }
 
         if policy.avoidRecentlyRecommended {
             vector[.recency] = AffinityMath.clamp(vector[.recency] - repetitionPenalty * 0.6, 0, 1)

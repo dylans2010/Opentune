@@ -5,7 +5,7 @@ import OpenTuneCore
 @available(iOS 27.0, *)
 struct DownloadListenifySongIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Download Song in Listenify"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Queues a song for download in Listenify so it can be played offline. Uses the song playing now when no song is given. The download continues in the background; this reports that it was queued, not that it finished.",
         categoryName: "Downloads",
         searchKeywords: ["download this song", "save offline", "make available offline"]
@@ -42,7 +42,7 @@ struct DownloadListenifySongIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct DownloadListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Download Playlist in Listenify"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Queues every song of a playlist that isn't downloaded yet for download in Listenify. Reports how many were queued.",
         categoryName: "Downloads"
     )
@@ -81,7 +81,7 @@ struct DownloadListenifyPlaylistIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct DownloadListenifyAlbumIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Download Album in Listenify"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Queues the songs of an album in the library that aren't downloaded yet for download in Listenify.",
         categoryName: "Downloads"
     )
@@ -119,7 +119,7 @@ struct DownloadListenifyAlbumIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct GetListenifyDownloadStatusIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Download Status"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Returns how many songs are downloaded in Listenify, how many downloads are active, queued, paused or failed, the overall progress of unfinished downloads, and the storage downloads use. Read-only.",
         categoryName: "Downloads",
         searchKeywords: ["download progress", "are my downloads done", "pending downloads", "how much storage"]
@@ -149,7 +149,7 @@ struct GetListenifyDownloadStatusIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct ControlListenifyDownloadsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Control Listenify Downloads"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Pauses, resumes, retries or cancels Listenify's unfinished downloads. Finished downloads are never removed by this action.",
         categoryName: "Downloads"
     )
@@ -186,7 +186,7 @@ struct ControlListenifyDownloadsIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct CancelListenifyDownloadIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Cancel Song Download in Listenify"
-    static let description = IntentDescription("Cancels the unfinished download of one song in Listenify.", categoryName: "Downloads")
+    static let description: IntentDescription? = IntentDescription("Cancels the unfinished download of one song in Listenify.", categoryName: "Downloads")
     static let supportedModes: IntentModes = .background
 
     @Parameter(title: "Song", description: "A song that is downloading or queued.")
@@ -215,7 +215,7 @@ struct CancelListenifyDownloadIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct RemoveListenifyDownloadIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Remove Download in Listenify"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Deletes the downloaded file of one song from this device after asking for confirmation. The song stays in the library and can be streamed or downloaded again.",
         categoryName: "Downloads"
     )

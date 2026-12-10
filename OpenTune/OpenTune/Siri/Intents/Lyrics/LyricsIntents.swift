@@ -5,7 +5,7 @@ import OpenTuneCore
 @available(iOS 27.0, *)
 struct OpenListenifySongLyricsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Open Lyrics for Song in Listenify"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Plays a song in Listenify, if it isn't already playing, and opens its lyrics. Lyrics are shown inside Listenify only.",
         categoryName: "Lyrics"
     )
@@ -37,7 +37,7 @@ struct OpenListenifySongLyricsIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct GetListenifyLyricsAvailabilityIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Check Lyrics Availability in Listenify"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Reports whether Listenify has lyrics for the song playing now. It reports availability only and never returns lyric text.",
         categoryName: "Lyrics"
     )
@@ -62,7 +62,7 @@ struct GetListenifyLyricsAvailabilityIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct SetListenifyLyricsTranslationIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Set Listenify Lyrics Translation"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Changes Listenify's lyrics translation preferences: whether lyrics translate automatically, and the language to translate into.",
         categoryName: "Lyrics"
     )
@@ -100,7 +100,7 @@ struct SetListenifyLyricsTranslationIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct OpenListenifySingIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Open Sing in Listenify"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Opens Sing, Listenify's vocal-level control for singing along, for the song playing now. The song must be downloaded.",
         categoryName: "Lyrics"
     )
@@ -124,7 +124,7 @@ struct OpenListenifySingIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct ExitListenifySingIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Exit Sing in Listenify"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Turns Sing off for the current song in Listenify and restores the original vocals.",
         categoryName: "Lyrics"
     )

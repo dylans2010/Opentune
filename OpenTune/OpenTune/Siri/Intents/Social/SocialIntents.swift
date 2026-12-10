@@ -5,7 +5,7 @@ import OpenTuneCore
 @available(iOS 27.0, *)
 struct ShareListenifySongIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Get Share Link for Song in Listenify"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Returns a public link for a song so it can be passed to a share or message action. Uses the song playing now when no song is given. Nothing is sent by this action itself; imported files have no link.",
         categoryName: "Social"
     )
@@ -39,7 +39,7 @@ struct ShareListenifySongIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct ShareListenifyAlbumIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Get Shareable Text for Album in Listenify"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Returns an album's title, artist and track list from the Listenify library as text, ready to pass to a share or message action. Nothing is sent by this action itself.",
         categoryName: "Social"
     )
@@ -75,7 +75,7 @@ struct ShareListenifyAlbumIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct SetListenifyPrivateListeningIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Turn Listenify Private Listening On or Off"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Turns private listening on or off for the signed-in Listenify account. While it is on, friends can't see what the person is listening to.",
         categoryName: "Social"
     )
@@ -109,7 +109,7 @@ struct SetListenifyPrivateListeningIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct SetListenifyListeningHistoryIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Turn Listenify Listening History On or Off"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Turns recording of listening history on or off in Listenify. While it is off, plays are not added to history, statistics or recommendations.",
         categoryName: "Settings"
     )

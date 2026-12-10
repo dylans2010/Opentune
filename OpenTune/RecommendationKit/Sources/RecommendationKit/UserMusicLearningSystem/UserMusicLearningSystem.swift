@@ -72,6 +72,14 @@ public actor UserMusicLearningSystem {
                 profile.notePlayed(event.item, at: event.occurredAt)
             }
         }
+        if countsPlay {
+            if event.isRepeatReplay == true, event.completionRatio >= 0.5 {
+                profile.noteReplayed(event.item)
+            }
+            if let rewinds = event.seekBackCount, rewinds > 0, event.completionRatio >= 0.3 {
+                profile.noteRelistened(event.item, count: rewinds)
+            }
+        }
         for signal in signals where signal.weight > 0 && !signal.key.isEmpty {
             var table = profile.affinityTable(for: signal.scope)
             table.observe(

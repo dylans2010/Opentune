@@ -5,7 +5,7 @@ import OpenTuneCore
 @available(iOS 27.0, *)
 struct PlayListenifyRecommendationsIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Play Listenify Recommendations"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Plays music Listenify recommends from the person's real listening: For You, Discovery (new songs and artists), Rediscover (forgotten favorites), music based on recent listening, library songs not heard lately, or a station matched to the time of day. Replaces the current queue.",
         categoryName: "Recommendations",
         searchKeywords: ["recommend music", "discover new music", "something new", "forgotten favorites", "music for right now", "music I haven't heard"]
@@ -44,7 +44,7 @@ struct PlayListenifyRecommendationsIntent: SiriCataloguedIntent, AudioPlaybackIn
 @available(iOS 27.0, *)
 struct GetListenifyRecommendationsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Get Listenify Recommendations"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Returns songs Listenify recommends, without playing them, so they can be queued or added to a playlist.",
         categoryName: "Recommendations"
     )
@@ -78,7 +78,7 @@ struct GetListenifyRecommendationsIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct PlayListenifyMoodIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Play Listenify Mood Station"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Starts one of Listenify's mood stations, an endless personal station for a mood or activity: Late Night, Focus, Workout, Relax, Energy, Chill or Discovery.",
         categoryName: "Recommendations",
         searchKeywords: ["music for working out", "music to focus", "relaxing music", "chill music", "late night music", "music for studying"]
@@ -118,7 +118,7 @@ struct PlayListenifyMoodIntent: SiriCataloguedIntent, AudioPlaybackIntent {
 @available(iOS 27.0, *)
 struct CreateListenifyMoodStationIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Create Listenify Mood Station"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Creates a new personal mood station in Listenify from a description, such as rainy Sunday jazz. The station appears with the other Mood Stations.",
         categoryName: "Recommendations"
     )
@@ -150,7 +150,7 @@ struct CreateListenifyMoodStationIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct PlayListenifyMixIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Play Listenify Mix"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Plays one of the mixes Listenify generated from the person's listening: a Made For You mix, a Smart Collection, a Rediscover collection or an Offline Mix.",
         categoryName: "Recommendations"
     )
@@ -187,7 +187,7 @@ struct PlayListenifyMixIntent: SiriCataloguedIntent, AudioPlaybackIntent {
 @available(iOS 27.0, *)
 struct GetListenifySimilarSongsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Find Songs Similar to a Song in Listenify"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Returns songs related to a given song, from Listenify's recommendation system and catalogue. Uses the song playing now when no song is given.",
         categoryName: "Recommendations"
     )
@@ -224,7 +224,7 @@ struct GetListenifySimilarSongsIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct GetListenifySimilarArtistSongsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Find Music Similar to an Artist in Listenify"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Returns songs by other artists that are related to a given artist in the Listenify library.",
         categoryName: "Recommendations"
     )
@@ -260,7 +260,7 @@ struct GetListenifySimilarArtistSongsIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct RateListenifyRecommendationIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Rate Listenify Recommendation"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Tells Listenify's recommendation system whether the song playing now was a good or a bad suggestion, so future recommendations adjust.",
         categoryName: "Recommendations"
     )

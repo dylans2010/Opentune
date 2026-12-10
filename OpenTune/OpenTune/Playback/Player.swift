@@ -666,13 +666,13 @@ final class Player: ObservableObject {
 
     func finishVideoPlayback() {
         if repeatMode == .one {
-            seek(to: 0)
+            seek(to: 0, countAsUserAction: false)
             player.play()
             return
         }
         player.pause()
         isPlaying = false
-        seek(to: 0)
+        seek(to: 0, countAsUserAction: false)
         syncNowPlayingState()
     }
     private let audioEnginePlayer = AudioEnginePlayer()
@@ -711,9 +711,14 @@ final class Player: ObservableObject {
         var listened: Double = 0
         var wasShuffled: Bool
         var isOffline: Bool
+        var seekForwardCount = 0
+        var seekBackCount = 0
+        var pauseCount = 0
+        var isRepeatReplay = false
     }
 
     private var listenTracker: ListenTracker?
+    private var lastEndedListen: (videoId: String, endedAt: Date)?
     var intelligentShuffleOrder: (@MainActor (_ upcoming: [Song], _ current: Song?) -> [Song])?
 
     private var wasInterruptedWhilePlaying = false
@@ -1594,12 +1599,14 @@ final class Player: ObservableObject {
         guard current != nil else { return play([song]) }
         queueState.playNext(song)
         queueChanged()
+        Task { await UserMusicRecommendationManager.shared.recordPreference(for: song, event: .queueModified) }
     }
 
     func addToQueue(_ song: Song) {
         guard current != nil else { return play([song]) }
         queueState.append(song)
         queueChanged()
+        Task { await UserMusicRecommendationManager.shared.recordPreference(for: song, event: .queueModified) }
     }
 
     func addToQueue(_ songs: [Song]) {
@@ -1772,13 +1779,17 @@ final class Player: ObservableObject {
         } else {
             finishListening(.replaced)
             guard isPlaying else { return }
+            let repeatReplay = lastEndedListen.map {
+                $0.videoId == song.videoId && Date().timeIntervalSince($0.endedAt) < 240
+            } ?? false
             listenTracker = ListenTracker(
                 song: song,
                 startedAt: Date(),
                 startPosition: seconds,
                 lastTick: seconds,
                 wasShuffled: shuffled,
-                isOffline: library.offline(song.videoId) != nil
+                isOffline: library.offline(song.videoId) != nil,
+                isRepeatReplay: repeatReplay
             )
         }
     }
@@ -1798,8 +1809,14 @@ final class Player: ObservableObject {
             startPositionMs: Int64(tracker.startPosition * 1000),
             endReason: reason,
             wasShuffled: tracker.wasShuffled,
-            isOffline: tracker.isOffline
+            isOffline: tracker.isOffline,
+            seekForwardCount: tracker.seekForwardCount > 0 ? tracker.seekForwardCount : nil,
+            seekBackCount: tracker.seekBackCount > 0 ? tracker.seekBackCount : nil,
+            pauseCount: tracker.pauseCount > 0 ? tracker.pauseCount : nil,
+            playbackSpeed: speed == 1 ? nil : Double(speed),
+            isRepeatReplay: tracker.isRepeatReplay ? true : nil
         )))
+        lastEndedListen = (tracker.song.videoId, Date())
     }
 
     func flushListeningSessionIfIdle() {
@@ -1932,7 +1949,7 @@ final class Player: ObservableObject {
         if previousVideoId == snapshot.queueState.current?.videoId,
            isUsingAudioEngine || player.currentItem != nil {
             if abs(precisePosition - restoredPosition) > 1.0 {
-                seek(to: restoredPosition)
+                seek(to: restoredPosition, countAsUserAction: false)
             }
             if snapshot.wasPlaying, !isPlaying {
                 toggle()
@@ -2092,6 +2109,10 @@ final class Player: ObservableObject {
 
     func pause() {
         playbackIntent = false
+        if isPlaying, var tracker = listenTracker {
+            tracker.pauseCount += 1
+            listenTracker = tracker
+        }
         pausePlayers()
     }
 
@@ -2168,12 +2189,26 @@ final class Player: ObservableObject {
     }
 
     func seek(to seconds: Double) {
+        seek(to: seconds, countAsUserAction: true)
+    }
+
+    private func seek(to seconds: Double, countAsUserAction: Bool) {
         guard seconds.isFinite else { return }
         cancelCrossfade()
         clearPendingRadioAdvance()
         var target = duration > 0 ? min(duration, max(0, seconds)) : max(0, seconds)
         if isSectionLooping, let range = repeatSection, target >= range.upperBound {
             target = range.lowerBound
+        }
+        if countAsUserAction, var tracker = listenTracker, tracker.song.videoId == current?.videoId {
+            let prior = position
+            if target < prior - 1.5 {
+                tracker.seekBackCount += 1
+                listenTracker = tracker
+            } else if target > prior + 1.5 {
+                tracker.seekForwardCount += 1
+                listenTracker = tracker
+            }
         }
         position = target
         if !isPlaying { pausedPlaybackPosition = target }
@@ -3691,11 +3726,11 @@ final class Player: ObservableObject {
                 queueState.jump(to: index + 1)
                 load(autoplay: false)
             } else {
-                seek(to: 0)
+                seek(to: 0, countAsUserAction: false)
             }
         } else if autoAdvanceRepeatMode == .one {
             ensureAudioSessionActive()
-            seek(to: 0)
+            seek(to: 0, countAsUserAction: false)
             if isUsingAudioEngine {
                 audioEnginePlayer.play()
                 isPlaying = audioEnginePlayer.isPlaying

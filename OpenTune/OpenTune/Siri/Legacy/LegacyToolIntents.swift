@@ -4,7 +4,7 @@ import Foundation
 @available(iOS 27.0, *)
 struct GetListenifyPlaybackIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Playback Status"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Returns what is loaded in Listenify right now: the song with its artist and album, whether it is playing or paused, elapsed and remaining time, where playback started from, the shuffle and repeat modes, how many songs are up next, or the radio station that is playing. Read-only: it does not start playback or identify audio from the microphone.",
         categoryName: "Playback",
         searchKeywords: ["what's playing", "what song is this", "current song", "who sings this", "time left", "which album"]
@@ -35,7 +35,7 @@ struct GetListenifyPlaybackIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct GetListenifySleepTimerIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Sleep Timer Status"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Returns whether Listenify will stop at the end of the song, after a number of minutes, or has no active sleep timer. This reads Listenify's playback timer, not a system clock timer.",
         categoryName: "Playback"
     )

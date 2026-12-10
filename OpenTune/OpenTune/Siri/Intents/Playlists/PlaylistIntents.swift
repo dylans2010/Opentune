@@ -5,7 +5,7 @@ import OpenTuneCore
 @available(iOS 27.0, *)
 struct CreateListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Create Listenify Playlist"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Creates a new playlist in Listenify with the given name. It can start empty or with specific songs the person named. To fill a playlist from a description such as a mood, genre or activity, generate a playlist instead.",
         categoryName: "Playlists",
         searchKeywords: ["new playlist", "make a playlist", "empty playlist"]
@@ -52,7 +52,7 @@ struct CreateListenifyPlaylistIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct CreateListenifyPlaylistFromSourceIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Create Listenify Playlist from Listening"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Creates a new playlist from something the person already has in Listenify: liked songs, recently played songs, listening history, downloads, personal recommendations, all-time top songs, the current queue, or songs similar to the one playing now.",
         categoryName: "Playlists",
         searchKeywords: ["playlist from favorites", "playlist from history", "playlist from downloads", "similar to what I'm listening to", "recommended playlist"]
@@ -107,7 +107,7 @@ struct CreateListenifyPlaylistFromSourceIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct GenerateListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Generate Listenify Playlist from Description"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Builds a new playlist of real songs in Listenify from a plain-language description, such as a mood, genre, artist, era or activity, and saves it. Uses Listenify's own search and recommendation services; if not enough matching songs exist, nothing is created.",
         categoryName: "Playlists",
         searchKeywords: ["make me a playlist", "playlist for", "relaxing music", "workout playlist", "playlist based on an artist", "genre playlist", "mood playlist"]
@@ -154,7 +154,7 @@ struct GenerateListenifyPlaylistIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct AddSongsToListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Add Songs to Listenify Playlist"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Adds several songs to one of the person's Listenify playlists. Songs already in the playlist are not added twice.",
         categoryName: "Playlists"
     )
@@ -195,7 +195,7 @@ struct AddSongsToListenifyPlaylistIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct AddCurrentSongToListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Add Current Song to Listenify Playlist"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Adds the song that is playing in Listenify right now to one of the person's playlists. Needs a loaded song.",
         categoryName: "Playlists",
         searchKeywords: ["add this song", "save this to", "put this in"]
@@ -235,7 +235,7 @@ struct AddCurrentSongToListenifyPlaylistIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct RemoveSongFromListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Remove Song from Listenify Playlist"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Removes one song from one of the person's Listenify playlists. The song stays in the library and in other playlists.",
         categoryName: "Playlists",
         searchKeywords: ["take out", "remove from playlist"]
@@ -272,7 +272,7 @@ struct RemoveSongFromListenifyPlaylistIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct RenameListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Rename Listenify Playlist"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Changes the name of one of the person's Listenify playlists. Its songs are unchanged.",
         categoryName: "Playlists"
     )
@@ -308,7 +308,7 @@ struct RenameListenifyPlaylistIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct DuplicateListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Duplicate Listenify Playlist"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Makes a copy of one of the person's Listenify playlists with the same songs.",
         categoryName: "Playlists"
     )
@@ -345,7 +345,7 @@ struct DuplicateListenifyPlaylistIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct MergeListenifyPlaylistsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Merge Listenify Playlists"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Combines two or more of the person's Listenify playlists into one new playlist, keeping each song once. The original playlists are not changed.",
         categoryName: "Playlists",
         searchKeywords: ["combine playlists", "join playlists"]
@@ -382,7 +382,7 @@ struct MergeListenifyPlaylistsIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct RemoveListenifyPlaylistDuplicatesIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Remove Duplicate Songs from Listenify Playlist"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Removes repeated songs from one of the person's Listenify playlists, keeping the first copy of each.",
         categoryName: "Playlists"
     )
@@ -418,7 +418,7 @@ struct RemoveListenifyPlaylistDuplicatesIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct SortListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Sort Listenify Playlist"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Permanently reorders the songs of one of the person's Listenify playlists: by title, artist, album, date added, play count or duration, reversed, or into a random order.",
         categoryName: "Playlists"
     )
@@ -454,7 +454,7 @@ struct SortListenifyPlaylistIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct GetListenifyPlaylistSongsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Playlist Contents"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Returns the songs in one of the person's Listenify playlists in order, with the playlist's song count and total duration. Optionally narrows the result to songs whose title, artist or album contains some text. Read-only.",
         categoryName: "Playlists",
         searchKeywords: ["what's in my playlist", "how many songs", "how long is my playlist", "search my playlist"]
@@ -519,7 +519,7 @@ struct GetListenifyPlaylistSongsIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct FindListenifyPlaylistsWithSongIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Find Listenify Playlists Containing Song"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Returns each of the person's Listenify playlists that contains a given song.",
         categoryName: "Playlists"
     )
@@ -555,7 +555,7 @@ struct FindListenifyPlaylistsWithSongIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct ShareListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Share Listenify Playlist"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Produces a text copy of one of the person's Listenify playlists, with its name and numbered song list, ready to pass to a share or message action. Nothing is sent by this action itself.",
         categoryName: "Playlists"
     )
@@ -587,7 +587,7 @@ struct ShareListenifyPlaylistIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct DeleteListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Delete Listenify Playlist"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Permanently deletes one of the person's Listenify playlists after asking for confirmation. The songs stay in the library.",
         categoryName: "Playlists",
         searchKeywords: ["delete playlist", "remove playlist"]
@@ -628,7 +628,7 @@ struct DeleteListenifyPlaylistIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct CreateListenifyPlaylistFolderIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Create Listenify Playlist Folder"
-    static let description = IntentDescription("Creates a new, empty folder for organising playlists in Listenify.", categoryName: "Playlists")
+    static let description: IntentDescription? = IntentDescription("Creates a new, empty folder for organising playlists in Listenify.", categoryName: "Playlists")
     static let supportedModes: IntentModes = .background
 
     @Parameter(title: "Name")
@@ -657,7 +657,7 @@ struct CreateListenifyPlaylistFolderIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct MoveListenifyPlaylistToFolderIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Move Listenify Playlist to Folder"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Moves a playlist into a playlist folder in Listenify, or out of its folder when no folder is given.",
         categoryName: "Playlists"
     )
@@ -696,7 +696,7 @@ struct MoveListenifyPlaylistToFolderIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct PinListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Pin Listenify Playlist"
-    static let description = IntentDescription("Pins a playlist to the top of the Listenify library, or unpins it.", categoryName: "Playlists")
+    static let description: IntentDescription? = IntentDescription("Pins a playlist to the top of the Listenify library, or unpins it.", categoryName: "Playlists")
     static let supportedModes: IntentModes = .background
 
     @Parameter(title: "Playlist")

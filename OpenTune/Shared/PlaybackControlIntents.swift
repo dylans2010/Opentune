@@ -23,7 +23,7 @@ enum PlaybackControlRegistry {
 @available(iOS 16.0, *)
 struct PlayPauseIntent: AppIntent {
     static let title: LocalizedStringResource = "Play or Pause"
-    static let description = IntentDescription("Toggles music playback in Listenify.")
+    static let description: IntentDescription? = IntentDescription("Toggles music playback in Listenify.")
 
     @MainActor
     func perform() async throws -> some IntentResult {
@@ -35,7 +35,7 @@ struct PlayPauseIntent: AppIntent {
 @available(iOS 16.0, *)
 struct PausePlaybackIntent: AppIntent {
     static let title: LocalizedStringResource = "Pause Playback"
-    static let description = IntentDescription("Pauses the currently playing track in Listenify.")
+    static let description: IntentDescription? = IntentDescription("Pauses the currently playing track in Listenify.")
 
     @MainActor
     func perform() async throws -> some IntentResult {
@@ -47,7 +47,7 @@ struct PausePlaybackIntent: AppIntent {
 @available(iOS 16.0, *)
 struct ResumePlaybackIntent: AppIntent {
     static let title: LocalizedStringResource = "Resume Playback"
-    static let description = IntentDescription("Resumes playback in Listenify.")
+    static let description: IntentDescription? = IntentDescription("Resumes playback in Listenify.")
 
     @MainActor
     func perform() async throws -> some IntentResult {
@@ -59,7 +59,7 @@ struct ResumePlaybackIntent: AppIntent {
 @available(iOS 16.0, *)
 struct NextTrackIntent: AppIntent {
     static let title: LocalizedStringResource = "Next Track"
-    static let description = IntentDescription("Skips to the next track in the Listenify queue.")
+    static let description: IntentDescription? = IntentDescription("Skips to the next track in the Listenify queue.")
 
     @MainActor
     func perform() async throws -> some IntentResult {
@@ -71,7 +71,7 @@ struct NextTrackIntent: AppIntent {
 @available(iOS 16.0, *)
 struct PreviousTrackIntent: AppIntent {
     static let title: LocalizedStringResource = "Previous Track"
-    static let description = IntentDescription("Returns to the previous track in Listenify.")
+    static let description: IntentDescription? = IntentDescription("Returns to the previous track in Listenify.")
 
     @MainActor
     func perform() async throws -> some IntentResult {

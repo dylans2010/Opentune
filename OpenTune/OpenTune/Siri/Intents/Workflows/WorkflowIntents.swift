@@ -4,7 +4,7 @@ import Foundation
 @available(iOS 27.0, *)
 struct GenerateSavePlayListenifyPlaylistWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Generate, Save and Play Listenify Playlist"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Generates a playlist of real songs from a description, saves it, then starts playback. If generation or saving fails, playback is not started and the partial playlist is removed.",
         categoryName: "Workflows",
         searchKeywords: ["generate and play", "make a playlist and play it", "compound playlist workflow"]
@@ -45,7 +45,7 @@ struct GenerateSavePlayListenifyPlaylistWorkflowIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct GenerateDownloadListenifyPlaylistWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Generate, Save and Download Listenify Playlist"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Generates a playlist of real songs from a description, saves it, and queues downloads for the songs that are not already offline. The dialog says how many downloads were newly queued.",
         categoryName: "Workflows"
     )
@@ -83,7 +83,7 @@ struct GenerateDownloadListenifyPlaylistWorkflowIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct AddSongToPlaylistAndPlayNextWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Add Song to Playlist and Play Next"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Adds a resolved song to a playlist, then places that exact song next in the playback queue. If adding fails, the queue is not changed.",
         categoryName: "Workflows"
     )
@@ -120,7 +120,7 @@ struct AddSongToPlaylistAndPlayNextWorkflowIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct StartListenifyPlaylistDJWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Start DJ from Listenify Playlist"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Starts the Listenify DJ using a real playlist as the musical seed, optionally steering the session toward a mood.",
         categoryName: "Workflows"
     )
@@ -155,7 +155,7 @@ struct StartListenifyPlaylistDJWorkflowIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct CreateListenifyStatisticsPlaylistWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Create Playlist from Listenify Statistics"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Creates a playlist from the person's real top songs for a listening period, with optional immediate playback.",
         categoryName: "Workflows"
     )
@@ -200,7 +200,7 @@ struct CreateListenifyStatisticsPlaylistWorkflowIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct MergeDeduplicateListenifyPlaylistsWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Merge and Deduplicate Listenify Playlists"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Merges two or more playlists into a new playlist and removes duplicate songs. The original playlists are not changed.",
         categoryName: "Workflows"
     )
@@ -236,7 +236,7 @@ struct MergeDeduplicateListenifyPlaylistsWorkflowIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct PrepareListenifyOfflineMusicWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Prepare Listenify Music for Offline Listening"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Selects real music from a source such as favorites, listening history or recommendations, optionally saves it as a playlist, and queues downloads for songs that are not already offline.",
         categoryName: "Workflows"
     )
@@ -283,7 +283,7 @@ struct PrepareListenifyOfflineMusicWorkflowIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct ApplyListenifyAudioAndPlayWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Apply Audio Setting and Play Music"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Enables one real Listenify audio setting, then starts playback of a library collection with optional shuffling.",
         categoryName: "Workflows"
     )
@@ -320,7 +320,7 @@ struct ApplyListenifyAudioAndPlayWorkflowIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct CreateListenifyRediscoveryPlaylistWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Create Rediscovery Playlist in Listenify"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Finds forgotten favorites using Listenify's real recommendation data, saves them as a playlist, and can start them with Smart Shuffle.",
         categoryName: "Workflows"
     )
@@ -362,7 +362,7 @@ struct CreateListenifyRediscoveryPlaylistWorkflowIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct CreateListenifyDurationPlaylistWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Create Listenify Playlist for a Duration"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Creates a playlist from a real music source, adding songs until the requested listening duration is reached, and can start playback.",
         categoryName: "Workflows"
     )
@@ -404,7 +404,7 @@ struct CreateListenifyDurationPlaylistWorkflowIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct PrepareListenifyFavoritesOfflineWithLyricsWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Prepare Favorite Music and Lyrics Offline"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Queues downloads for liked songs and requests supported lyrics translations only when automatic lyrics translation is enabled. The result reports the number of newly queued downloads, not completed downloads.",
         categoryName: "Workflows"
     )

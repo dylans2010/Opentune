@@ -5,7 +5,7 @@ import OpenTuneCore
 @available(iOS 27.0, *)
 struct OpenListenifyScreenIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Open Listenify Screen"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Brings Listenify to the foreground on one of its own screens: Home, Search, a Library section, Now Playing, Lyrics, Rewind, the DJ, Radio, a browse page, a Social page, Transfer, or a Settings page such as Playback, Audio Experience, or Siri & Apple Intelligence. It navigates only; to open a specific song, album, artist or playlist, open that item instead.",
         categoryName: "Navigation",
         searchKeywords: ["open", "show", "go to", "settings", "library", "downloads", "home", "discover", "siri tools"]
@@ -45,7 +45,7 @@ struct OpenListenifyScreenIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct OpenListenifyPlaylistIntent: SiriCataloguedIntent, OpenIntent {
     static let title: LocalizedStringResource = "Open Playlist in Listenify"
-    static let description = IntentDescription("Opens one of the person's playlists in Listenify.", categoryName: "Navigation")
+    static let description: IntentDescription? = IntentDescription("Opens one of the person's playlists in Listenify.", categoryName: "Navigation")
     static let supportedModes: IntentModes = .foreground
 
     @Parameter(title: "Playlist")
@@ -74,7 +74,7 @@ struct OpenListenifyPlaylistIntent: SiriCataloguedIntent, OpenIntent {
 @available(iOS 27.0, *)
 struct OpenListenifyArtistIntent: SiriCataloguedIntent, OpenIntent {
     static let title: LocalizedStringResource = "Open Artist in Listenify"
-    static let description = IntentDescription("Opens an artist's page in Listenify.", categoryName: "Navigation")
+    static let description: IntentDescription? = IntentDescription("Opens an artist's page in Listenify.", categoryName: "Navigation")
     static let supportedModes: IntentModes = .foreground
 
     @Parameter(title: "Artist")
@@ -103,7 +103,7 @@ struct OpenListenifyArtistIntent: SiriCataloguedIntent, OpenIntent {
 @available(iOS 27.0, *)
 struct OpenListenifyAlbumIntent: SiriCataloguedIntent, OpenIntent {
     static let title: LocalizedStringResource = "Open Album in Listenify"
-    static let description = IntentDescription("Opens an album from the library in Listenify.", categoryName: "Navigation")
+    static let description: IntentDescription? = IntentDescription("Opens an album from the library in Listenify.", categoryName: "Navigation")
     static let supportedModes: IntentModes = .foreground
 
     @Parameter(title: "Album")
@@ -132,7 +132,7 @@ struct OpenListenifyAlbumIntent: SiriCataloguedIntent, OpenIntent {
 @available(iOS 27.0, *)
 struct OpenListenifySongIntent: SiriCataloguedIntent, OpenIntent {
     static let title: LocalizedStringResource = "Open Song in Listenify"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Plays a song in Listenify, if it isn't already playing, and opens Now Playing. Use it to open a search result.",
         categoryName: "Navigation"
     )
@@ -164,7 +164,7 @@ struct OpenListenifySongIntent: SiriCataloguedIntent, OpenIntent {
 @available(iOS 27.0, *)
 struct GetListenifyFeatureStatusIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Feature Status"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Returns which Listenify features are on right now: shuffle, Smart Shuffle, the DJ, DJ Voice, autoplay, AutoMix, the equalizer, volume normalization, listening history, Sing and Audio Experience.",
         categoryName: "Settings"
     )

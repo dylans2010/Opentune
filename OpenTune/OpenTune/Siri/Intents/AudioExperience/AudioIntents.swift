@@ -5,7 +5,7 @@ import OpenTuneCore
 @available(iOS 27.0, *)
 struct SetListenifyAudioSettingIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Turn Listenify Audio Setting On or Off"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Turns one of Listenify's audio settings on or off: Equalizer, Volume Normalization, AutoMix (automatic transitions between songs), Gapless Playback, Mono Audio, Bypass Effects, Lossless Audio, Spatial Audio, Autoplay, or Keep Pitch. The change applies to the audio engine and the Settings screens immediately.",
         categoryName: "Audio",
         searchKeywords: ["equalizer", "EQ", "normalization", "crossfade", "AutoMix", "gapless", "mono", "lossless", "spatial audio", "autoplay"]
@@ -53,7 +53,7 @@ struct SetListenifyAudioSettingIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct SetListenifyAudioExperienceIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Turn Listenify Audio Experience On or Off"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Turns Audio Experience, Listenify's per-track sound optimisation, on or off.",
         categoryName: "Audio"
     )
@@ -85,7 +85,7 @@ struct SetListenifyAudioExperienceIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct SetListenifyEqualizerPresetIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Apply Listenify Equalizer Preset"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Applies one of Listenify's equalizer presets, built-in or created by the person, and turns the equalizer on.",
         categoryName: "Audio",
         searchKeywords: ["bass boost", "EQ preset", "equalizer preset", "more bass", "treble"]
@@ -118,7 +118,7 @@ struct SetListenifyEqualizerPresetIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct SetListenifyCrossfadeIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Set Listenify Crossfade Duration"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Sets how many seconds Listenify overlaps the end of one song with the start of the next. Zero turns crossfading off.",
         categoryName: "Audio"
     )
@@ -150,7 +150,7 @@ struct SetListenifyCrossfadeIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct ResetListenifyAudioSettingsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Reset Listenify Sound Settings"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Restores every Listenify playback and sound setting to its default after asking for confirmation: equalizer, effects, normalization, transitions, speed, repeat and Audio Experience.",
         categoryName: "Audio"
     )
@@ -179,7 +179,7 @@ struct ResetListenifyAudioSettingsIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct GetListenifyAudioStatusIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Audio Configuration"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Returns Listenify's current sound configuration: the equalizer and its preset, volume normalization, AutoMix, crossfade length and Audio Experience, and whether effects are actually processing the current song. Read-only.",
         categoryName: "Audio",
         searchKeywords: ["is the equalizer on", "audio settings", "is Audio Experience on", "sound settings"]

@@ -16,6 +16,11 @@ public struct UserMusicProfile: Codable, Hashable, Sendable {
     public var familiarity: Double
     public var playCounts: [String: Int]
     public var skipCounts: [String: Int]
+    /// Times a track was replayed shortly after finishing — a much stronger
+    /// engagement signal than an ordinary play.
+    public var replayCounts: [String: Int]
+    /// Times the listener scrubbed backward to re-hear part of a track.
+    public var relistenCounts: [String: Int]
     public var lastPlayed: [String: Date]
     public var lastRecommended: [String: Date]
     public var recentTrackIDs: [String]
@@ -36,6 +41,8 @@ public struct UserMusicProfile: Codable, Hashable, Sendable {
         familiarity = 0.5
         playCounts = [:]
         skipCounts = [:]
+        replayCounts = [:]
+        relistenCounts = [:]
         lastPlayed = [:]
         lastRecommended = [:]
         recentTrackIDs = []
@@ -60,6 +67,8 @@ public struct UserMusicProfile: Codable, Hashable, Sendable {
         familiarity = try container.decodeIfPresent(Double.self, forKey: .familiarity) ?? 0.5
         playCounts = try container.decodeIfPresent([String: Int].self, forKey: .playCounts) ?? [:]
         skipCounts = try container.decodeIfPresent([String: Int].self, forKey: .skipCounts) ?? [:]
+        replayCounts = try container.decodeIfPresent([String: Int].self, forKey: .replayCounts) ?? [:]
+        relistenCounts = try container.decodeIfPresent([String: Int].self, forKey: .relistenCounts) ?? [:]
         lastPlayed = try container.decodeIfPresent([String: Date].self, forKey: .lastPlayed) ?? [:]
         lastRecommended = try container.decodeIfPresent([String: Date].self, forKey: .lastRecommended) ?? [:]
         recentTrackIDs = try container.decodeIfPresent([String].self, forKey: .recentTrackIDs) ?? []
@@ -123,6 +132,22 @@ public struct UserMusicProfile: Codable, Hashable, Sendable {
         if playCounts.count > 20_000 {
             let kept = playCounts.sorted { $0.value > $1.value }.prefix(10_000)
             playCounts = Dictionary(uniqueKeysWithValues: kept.map { ($0.key, $0.value) })
+        }
+    }
+
+    public mutating func noteReplayed(_ item: MusicItem) {
+        replayCounts[item.id, default: 0] += 1
+        if replayCounts.count > 5_000 {
+            let kept = replayCounts.sorted { $0.value > $1.value }.prefix(3_000)
+            replayCounts = Dictionary(uniqueKeysWithValues: kept.map { ($0.key, $0.value) })
+        }
+    }
+
+    public mutating func noteRelistened(_ item: MusicItem, count: Int = 1) {
+        relistenCounts[item.id, default: 0] += max(1, count)
+        if relistenCounts.count > 5_000 {
+            let kept = relistenCounts.sorted { $0.value > $1.value }.prefix(3_000)
+            relistenCounts = Dictionary(uniqueKeysWithValues: kept.map { ($0.key, $0.value) })
         }
     }
 

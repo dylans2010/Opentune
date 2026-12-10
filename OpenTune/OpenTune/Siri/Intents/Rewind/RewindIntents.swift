@@ -5,7 +5,7 @@ import OpenTuneCore
 @available(iOS 27.0, *)
 struct GetListenifyListeningSummaryIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Listening Statistics"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Returns the person's real Listenify listening statistics for a period: minutes listened, plays, distinct songs and artists, the most-played song, artist, album and genre, active days, listening streaks, and newly discovered artists. Periods: today, yesterday, this or last week, month or year, and all time. Read-only.",
         categoryName: "Rewind",
         searchKeywords: ["how much music have I listened to", "listening time", "most played song", "most listened artist", "favorite genre", "listening streak", "my stats"]
@@ -54,7 +54,7 @@ struct GetListenifyListeningSummaryIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct GetListenifyChartIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Personal Chart"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Returns one of the person's ranked Listenify charts for a period, most played first: top songs, top artists, top albums, top genres, or artists first heard in that period. Each line has the rank, the name and the play count. Read-only.",
         categoryName: "Rewind",
         searchKeywords: ["top songs", "top artists", "top albums", "my charts", "new artists I discovered"]
@@ -109,7 +109,7 @@ struct GetListenifyChartIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct PlayListenifyTopSongsIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Play Listenify Top Songs"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Plays the person's most-listened songs in Listenify for a period, most played first, taken from real listening statistics.",
         categoryName: "Rewind",
         searchKeywords: ["play my top songs", "play my most listened songs", "play my most played"]
@@ -146,7 +146,7 @@ struct PlayListenifyTopSongsIntent: SiriCataloguedIntent, AudioPlaybackIntent {
 @available(iOS 27.0, *)
 struct CreateListenifyTopSongsPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Create Listenify Playlist from Top Songs"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Creates a playlist from the person's most-played songs in a period, using Listenify's real listening statistics.",
         categoryName: "Rewind"
     )
@@ -188,7 +188,7 @@ struct CreateListenifyTopSongsPlaylistIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct OpenListenifyRewindIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Open Listenify Rewind"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Opens Rewind, Listenify's listening statistics, or its yearly Replay recap.",
         categoryName: "Rewind"
     )

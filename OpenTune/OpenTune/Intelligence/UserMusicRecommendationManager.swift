@@ -307,7 +307,12 @@ final class UserMusicRecommendationManager: ObservableObject {
             completionRatio: completion,
             sessionID: stitchGroup(for: session),
             source: session.isOffline ? .offline : .library,
-            isOffline: session.isOffline
+            isOffline: session.isOffline,
+            seekForwardCount: session.seekForwardCount,
+            seekBackCount: session.seekBackCount,
+            pauseCount: session.pauseCount,
+            playbackSpeed: session.playbackSpeed,
+            isRepeatReplay: session.isRepeatReplay
         )
         await system.handle(event)
 

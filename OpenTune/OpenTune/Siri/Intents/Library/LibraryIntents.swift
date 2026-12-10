@@ -5,7 +5,7 @@ import OpenTuneCore
 @available(iOS 27.0, *)
 struct SetListenifySongLikedIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Like or Unlike Song in Listenify"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Adds a song to Liked Songs in Listenify or removes it. Uses the song playing now when no song is given.",
         categoryName: "Library",
         searchKeywords: ["favorite", "like", "unlike", "heart"]
@@ -48,7 +48,7 @@ struct SetListenifySongLikedIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct SetListenifySongSavedIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Save or Remove Song in Listenify Library"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Saves a song to the Listenify library or removes a saved song from it. Uses the song playing now when no song is given. Removing does not delete downloads or playlist entries.",
         categoryName: "Library"
     )
@@ -90,7 +90,7 @@ struct SetListenifySongSavedIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct FollowListenifyArtistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Follow or Unfollow Artist in Listenify"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Follows an artist in Listenify so they appear under followed artists, or stops following them.",
         categoryName: "Library"
     )
@@ -125,7 +125,7 @@ struct FollowListenifyArtistIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct GetListenifyLibrarySongsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Library Collection"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Returns songs from one of the person's Listenify collections without playing them: Liked Songs, Downloads, Recently Added, Recently Played, Most Played, All Songs, Imported files, or songs not played lately. Read-only.",
         categoryName: "Library",
         searchKeywords: ["what are my favorite songs", "what did I listen to", "recently added", "most played", "what have I downloaded"]
@@ -173,7 +173,7 @@ struct GetListenifyLibrarySongsIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct GetListenifyLibraryStatisticsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Library Statistics"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Returns how many songs, liked songs, playlists, albums, artists, downloads and imported files are in the Listenify library, and how much storage downloads use.",
         categoryName: "Library"
     )

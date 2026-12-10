@@ -5,7 +5,7 @@ import OpenTuneCore
 @available(iOS 27.0, *)
 struct PlayListenifyRadioStationIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Play Listenify Internet Radio"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Plays live internet radio in Listenify: a specific saved or recently played station, or the best matching station for a genre and, optionally, a country. Live radio replaces music playback. Needs an internet connection.",
         categoryName: "Radio",
         searchKeywords: ["radio station", "live radio", "jazz radio", "news radio", "radio from", "favorite station"]
@@ -66,7 +66,7 @@ struct PlayListenifyRadioStationIntent: SiriCataloguedIntent, AudioPlaybackInten
 @available(iOS 27.0, *)
 struct FindListenifyRadioStationsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Find Internet Radio Stations in Listenify"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Returns internet radio stations from Listenify's radio directory that match a name.",
         categoryName: "Radio"
     )
@@ -97,7 +97,7 @@ struct FindListenifyRadioStationsIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct SetListenifyRadioFavoriteIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Save or Remove Listenify Radio Station"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Adds a radio station to the person's Listenify radio favorites or removes it. Uses the station playing now when none is given.",
         categoryName: "Radio"
     )
@@ -132,7 +132,7 @@ struct SetListenifyRadioFavoriteIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct StopListenifyRadioIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Stop Listenify Radio"
-    static let description = IntentDescription("Stops the internet radio station playing in Listenify.", categoryName: "Radio")
+    static let description: IntentDescription? = IntentDescription("Stops the internet radio station playing in Listenify.", categoryName: "Radio")
     static let supportedModes: IntentModes = .background
 
     @Dependency private var siri: SiriManager

@@ -5,7 +5,7 @@ import OpenTuneCore
 @available(iOS 27.0, *)
 struct StartListenifyDJIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Start Listenify DJ"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Starts a Listenify DJ session, a continuous personal stream of music, or switches a running session to another mode. Modes: For You (personal), Discover (new music), Favorites, Rediscover (forgotten favorites), Mix, Mood, Similar (close to the current song), Energy, Chill, Focus, Throwback and Surprise. To describe the music in free words instead, give the DJ an instruction.",
         categoryName: "DJ",
         searchKeywords: ["DJ", "start the DJ", "discovery session", "focus session", "throwback", "surprise me", "energy"]
@@ -43,7 +43,7 @@ struct StartListenifyDJIntent: SiriCataloguedIntent, AudioPlaybackIntent {
 @available(iOS 27.0, *)
 struct InstructListenifyDJIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Give Listenify DJ an Instruction"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Tells the Listenify DJ what to play in the person's own words and starts or redirects the session accordingly, for example energetic music, something mellow for a rainy evening, or music based on my favorite artists.",
         categoryName: "DJ",
         searchKeywords: ["tell the DJ", "ask the DJ", "DJ play", "custom session"]
@@ -80,7 +80,7 @@ struct InstructListenifyDJIntent: SiriCataloguedIntent, AudioPlaybackIntent {
 @available(iOS 27.0, *)
 struct StartListenifyDJFromPlaylistIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Start Listenify DJ from Playlist"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Starts a Listenify DJ session that begins with a playlist's opening song and continues with music in the same vein.",
         categoryName: "DJ"
     )
@@ -116,7 +116,7 @@ struct StartListenifyDJFromPlaylistIntent: SiriCataloguedIntent, AudioPlaybackIn
 @available(iOS 27.0, *)
 struct SetListenifyDJMoodIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Change Listenify DJ Mood"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Changes the mood of the running Listenify DJ session. The DJ must already be on.",
         categoryName: "DJ"
     )
@@ -148,7 +148,7 @@ struct SetListenifyDJMoodIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct SendListenifyDJFeedbackIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Steer Listenify DJ"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Gives the running Listenify DJ feedback about the song playing now: ask for more like it, less like it, skip it and keep it out of this session, or stop picking its artist. The DJ must be on and a song must be playing.",
         categoryName: "DJ",
         searchKeywords: ["more like this", "less like this", "not this song", "avoid this artist", "play more songs like this one"]
@@ -191,7 +191,7 @@ struct SendListenifyDJFeedbackIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct RefreshListenifyDJIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Refresh Listenify DJ Picks"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Asks the running Listenify DJ for a new direction and a fresh queue. The current song keeps playing.",
         categoryName: "DJ"
     )
@@ -215,7 +215,7 @@ struct RefreshListenifyDJIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct ExplainListenifySongPickIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Explain Listenify Recommendation"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Explains why Listenify's DJ or Smart Shuffle picked the song playing now, using the reason Listenify recorded when it made the pick. Fails if the song was not a recommendation.",
         categoryName: "DJ",
         searchKeywords: ["why is this playing", "why did you pick this", "why this song"]
@@ -240,7 +240,7 @@ struct ExplainListenifySongPickIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct SetListenifyDJVoiceIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Turn Listenify DJ Voice On or Off"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Turns the spoken DJ Voice commentary between songs on or off in Listenify.",
         categoryName: "DJ"
     )
@@ -272,7 +272,7 @@ struct SetListenifyDJVoiceIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct SaveListenifyDJSessionIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Save Listenify DJ Session as Playlist"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Saves the songs the running Listenify DJ session has played and lined up as a new playlist. The DJ must be on.",
         categoryName: "DJ",
         searchKeywords: ["save the DJ", "keep this session"]
@@ -297,7 +297,7 @@ struct SaveListenifyDJSessionIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct EndListenifyDJIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "End Listenify DJ Session"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Ends the running Listenify DJ session and returns to what was playing before it started.",
         categoryName: "DJ",
         searchKeywords: ["stop the DJ", "turn off the DJ", "end the session"]
@@ -322,7 +322,7 @@ struct EndListenifyDJIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct GetListenifyDJStatusIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify DJ Status"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Returns whether the Listenify DJ is on, its direction and mode, how many songs it has lined up, and whether DJ Voice is on.",
         categoryName: "DJ"
     )

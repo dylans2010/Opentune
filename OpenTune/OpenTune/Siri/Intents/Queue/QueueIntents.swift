@@ -5,7 +5,7 @@ import OpenTuneCore
 @available(iOS 27.0, *)
 struct AddToListenifyQueueIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Add Songs to Listenify Queue"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Adds one or more songs to the Listenify queue, either right after the current song or at the end. Starts playing them if nothing is loaded.",
         categoryName: "Queue",
         searchKeywords: ["queue", "play next", "play later", "up next"]
@@ -50,7 +50,7 @@ struct AddToListenifyQueueIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct AddListenifyPlaylistToQueueIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Add Playlist to Listenify Queue"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Adds every song of a playlist to the Listenify queue without interrupting the current song.",
         categoryName: "Queue"
     )
@@ -92,7 +92,7 @@ struct AddListenifyPlaylistToQueueIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct AddListenifyAlbumToQueueIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Add Album to Listenify Queue"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Adds the songs of an album in the library to the Listenify queue, in track order, without interrupting the current song.",
         categoryName: "Queue"
     )
@@ -133,7 +133,7 @@ struct AddListenifyAlbumToQueueIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct RemoveFromListenifyQueueIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Remove Song from Listenify Queue"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Removes an upcoming song from the Listenify queue. The song stays in the library.",
         categoryName: "Queue"
     )
@@ -165,7 +165,7 @@ struct RemoveFromListenifyQueueIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct MoveInListenifyQueueIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Move Song in Listenify Queue"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Moves an upcoming song to a new place in the Listenify queue. Position 1 is the song that plays next.",
         categoryName: "Queue"
     )
@@ -200,7 +200,7 @@ struct MoveInListenifyQueueIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct ClearListenifyQueueIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Clear Listenify Queue"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Removes every upcoming song from the Listenify queue. The current song keeps playing, and the previous queue can be restored.",
         categoryName: "Queue",
         searchKeywords: ["empty the queue", "clear up next"]
@@ -225,7 +225,7 @@ struct ClearListenifyQueueIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct ShuffleListenifyQueueIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Shuffle Listenify Queue"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Rearranges the upcoming songs in the Listenify queue using the current shuffle mode. Running it again produces a new order.",
         categoryName: "Queue"
     )
@@ -249,7 +249,7 @@ struct ShuffleListenifyQueueIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct GetListenifyQueueIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Queue"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Returns the songs waiting in the Listenify queue, in the order they will play. The first song returned is the one that plays next. Read-only.",
         categoryName: "Queue",
         searchKeywords: ["what's next", "up next", "next song", "coming up"]
@@ -285,7 +285,7 @@ struct GetListenifyQueueIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct SaveListenifyQueueAsPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Save Listenify Queue as Playlist"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Creates a new playlist containing the song playing now and every song up next in the Listenify queue.",
         categoryName: "Queue",
         searchKeywords: ["save queue", "keep this queue"]
@@ -320,7 +320,7 @@ struct SaveListenifyQueueAsPlaylistIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct RestoreListenifyQueueIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Restore Previous Listenify Queue"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Undoes the last change to the Listenify queue, such as clearing it or removing songs. Works once, for the most recent change in this session.",
         categoryName: "Queue"
     )

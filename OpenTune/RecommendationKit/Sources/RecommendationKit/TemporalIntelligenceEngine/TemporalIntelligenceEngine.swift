@@ -12,7 +12,7 @@ public enum TemporalIntelligenceEngine {
     ) {
         guard event.item.isTrack else { return }
         let signals = BehaviorSignalExtractor.signals(for: event)
-            .filter { $0.scope == .artist || $0.scope == .genre }
+            .filter { $0.scope == .artist || $0.scope == .genre || $0.scope == .track }
         guard !signals.isEmpty else { return }
 
         let key = hourKey(for: event.occurredAt, calendar: calendar)

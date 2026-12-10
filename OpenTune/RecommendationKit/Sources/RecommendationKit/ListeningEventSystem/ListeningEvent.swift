@@ -65,6 +65,16 @@ public struct ListeningEvent: Hashable, Codable, Sendable, Identifiable {
     public var sessionID: UUID
     public var source: ListeningSource
     public var isOffline: Bool
+    /// Number of times the listener scrubbed forward during the track.
+    public var seekForwardCount: Int?
+    /// Number of times the listener scrubbed backward to re-hear part of the track.
+    public var seekBackCount: Int?
+    /// Number of times playback was paused and resumed within the track.
+    public var pauseCount: Int?
+    /// Playback speed used for the track; nil means normal speed.
+    public var playbackSpeed: Double?
+    /// True when the track started again shortly after its previous session ended.
+    public var isRepeatReplay: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -78,7 +88,12 @@ public struct ListeningEvent: Hashable, Codable, Sendable, Identifiable {
         recommendationID: String? = nil,
         sessionID: UUID = UUID(),
         source: ListeningSource = .library,
-        isOffline: Bool = false
+        isOffline: Bool = false,
+        seekForwardCount: Int? = nil,
+        seekBackCount: Int? = nil,
+        pauseCount: Int? = nil,
+        playbackSpeed: Double? = nil,
+        isRepeatReplay: Bool? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -95,6 +110,11 @@ public struct ListeningEvent: Hashable, Codable, Sendable, Identifiable {
         self.sessionID = sessionID
         self.source = source
         self.isOffline = isOffline
+        self.seekForwardCount = seekForwardCount
+        self.seekBackCount = seekBackCount
+        self.pauseCount = pauseCount
+        self.playbackSpeed = playbackSpeed
+        self.isRepeatReplay = isRepeatReplay
     }
 
     public static func completed(

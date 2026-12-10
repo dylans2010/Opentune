@@ -4,7 +4,7 @@ import Foundation
 @available(iOS 27.0, *)
 struct CreateListenifyMusicRoutineIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Create Listenify Music Routine"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Saves a named, structured music routine. Routines run when explicitly invoked; Listenify does not claim to schedule arbitrary Siri actions by itself.",
         categoryName: "Music Routines"
     )
@@ -65,7 +65,7 @@ struct CreateListenifyMusicRoutineIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct RunListenifyMusicRoutineIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Run Listenify Music Routine"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Runs a saved music routine immediately: validates its source, applies configured audio options, optionally queues downloads and starts playback or a DJ session.",
         categoryName: "Music Routines"
     )
@@ -99,7 +99,7 @@ struct RunListenifyMusicRoutineIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct RenameListenifyMusicRoutineIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Rename Listenify Music Routine"
-    static let description = IntentDescription("Renames a saved music routine.", categoryName: "Music Routines")
+    static let description: IntentDescription? = IntentDescription("Renames a saved music routine.", categoryName: "Music Routines")
     static let supportedModes: IntentModes = .background
 
     @Parameter(title: "Routine") var routine: ListenifyMusicRoutine
@@ -124,7 +124,7 @@ struct RenameListenifyMusicRoutineIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct ModifyListenifyMusicRoutineIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Modify Listenify Music Routine"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Updates only the supplied fields in a saved music routine. Unsupplied fields stay unchanged.",
         categoryName: "Music Routines"
     )
@@ -184,7 +184,7 @@ struct ModifyListenifyMusicRoutineIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct DuplicateListenifyMusicRoutineIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Duplicate Listenify Music Routine"
-    static let description = IntentDescription("Copies a music routine and its structured configuration under a unique name.", categoryName: "Music Routines")
+    static let description: IntentDescription? = IntentDescription("Copies a music routine and its structured configuration under a unique name.", categoryName: "Music Routines")
     static let supportedModes: IntentModes = .background
 
     @Parameter(title: "Routine") var routine: ListenifyMusicRoutine
@@ -211,7 +211,7 @@ struct DuplicateListenifyMusicRoutineIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct DeleteListenifyMusicRoutineIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Delete Listenify Music Routine"
-    static let description = IntentDescription("Deletes a saved music routine. Music, playlists and listening history are not changed.", categoryName: "Music Routines")
+    static let description: IntentDescription? = IntentDescription("Deletes a saved music routine. Music, playlists and listening history are not changed.", categoryName: "Music Routines")
     static let supportedModes: IntentModes = .foreground
 
     @Parameter(title: "Routine") var routine: ListenifyMusicRoutine
@@ -236,7 +236,7 @@ struct DeleteListenifyMusicRoutineIntent: SiriCataloguedIntent {
 @available(iOS 27.0, *)
 struct GetListenifyMusicRoutinesIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Get Listenify Music Routines"
-    static let description = IntentDescription("Returns every music routine saved on this device, with its name, configuration summary and last-run date.", categoryName: "Music Routines")
+    static let description: IntentDescription? = IntentDescription("Returns every music routine saved on this device, with its name, configuration summary and last-run date.", categoryName: "Music Routines")
     static let supportedModes: IntentModes = .background
 
     static var parameterSummary: some ParameterSummary { Summary("Get my Listenify music routines") }

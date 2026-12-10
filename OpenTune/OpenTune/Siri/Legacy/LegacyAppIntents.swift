@@ -110,7 +110,7 @@ struct PlayFavoritesIntent: AppIntent, AudioPlaybackIntent {
     @Dependency private var siriManager: SiriManager
 
     static let title: LocalizedStringResource = "Play Favorites"
-    static let description = IntentDescription("Plays your liked songs in Listenify.")
+    static let description: IntentDescription? = IntentDescription("Plays your liked songs in Listenify.")
     static let supportedModes: IntentModes = .background
 
     @MainActor
@@ -125,7 +125,7 @@ struct StartShuffleIntent: AppIntent, AudioPlaybackIntent {
     @Dependency private var siriManager: SiriManager
 
     static let title: LocalizedStringResource = "Shuffle Library"
-    static let description = IntentDescription("Shuffles your queue or library in Listenify.")
+    static let description: IntentDescription? = IntentDescription("Shuffles your queue or library in Listenify.")
     static let supportedModes: IntentModes = .background
 
     @MainActor
@@ -140,7 +140,7 @@ struct PlayPlaylistIntent: AppIntent, AudioPlaybackIntent {
     @Dependency private var siriManager: SiriManager
 
     static let title: LocalizedStringResource = "Play Playlist"
-    static let description = IntentDescription("Plays one of your Listenify playlists.")
+    static let description: IntentDescription? = IntentDescription("Plays one of your Listenify playlists.")
     static let supportedModes: IntentModes = .background
 
     @Parameter(title: "Playlist")
@@ -167,7 +167,7 @@ struct PlaySongIntent: AppIntent, AudioPlaybackIntent {
     @Dependency private var siriManager: SiriManager
 
     static let title: LocalizedStringResource = "Play Song"
-    static let description = IntentDescription("Plays a song from your Listenify library, followed by its radio.")
+    static let description: IntentDescription? = IntentDescription("Plays a song from your Listenify library, followed by its radio.")
     static let supportedModes: IntentModes = .background
 
     @Parameter(title: "Song")
@@ -189,7 +189,7 @@ struct StartRadioIntent: AppIntent, AudioPlaybackIntent {
     @Dependency private var siriManager: SiriManager
 
     static let title: LocalizedStringResource = "Start Radio"
-    static let description = IntentDescription(
+    static let description: IntentDescription? = IntentDescription(
         "Starts a radio station from a song, or from the song playing now when none is chosen."
     )
     static let supportedModes: IntentModes = .background
@@ -211,7 +211,7 @@ struct StartRadioIntent: AppIntent, AudioPlaybackIntent {
 @available(iOS 16.0, *)
 struct SearchLibraryIntent: AppIntent {
     static let title: LocalizedStringResource = "Search in Listenify"
-    static let description = IntentDescription("Opens Listenify's search with your query.")
+    static let description: IntentDescription? = IntentDescription("Opens Listenify's search with your query.")
     static let supportedModes: IntentModes = .foreground
 
     @Parameter(title: "Query", requestValueDialog: "What do you want to search for?")
@@ -233,7 +233,7 @@ struct SetSleepTimerIntent: AppIntent {
     @Dependency private var siriManager: SiriManager
 
     static let title: LocalizedStringResource = "Set Listenify Sleep Timer"
-    static let description = IntentDescription("Schedules Listenify music playback to stop after the specified number of minutes. Zero cancels the scheduled stop. A song must be loaded to schedule a stop. Controls only Listenify playback; does not create, pause, or cancel Clock app timers.")
+    static let description: IntentDescription? = IntentDescription("Schedules Listenify music playback to stop after the specified number of minutes. Zero cancels the scheduled stop. A song must be loaded to schedule a stop. Controls only Listenify playback; does not create, pause, or cancel Clock app timers.")
 
     @Parameter(title: "Minutes", description: "Minutes until Listenify pauses playback. Use zero to cancel the timer.")
     var minutes: Int
@@ -255,7 +255,7 @@ struct SetSleepTimerIntent: AppIntent {
 @available(iOS 16.0, *)
 struct OpenNowPlayingIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Now Playing"
-    static let description = IntentDescription("Opens the Now Playing screen in Listenify.")
+    static let description: IntentDescription? = IntentDescription("Opens the Now Playing screen in Listenify.")
     static let supportedModes: IntentModes = .foreground
 
     @MainActor
@@ -268,7 +268,7 @@ struct OpenNowPlayingIntent: AppIntent {
 @available(iOS 16.0, *)
 struct OpenLyricsIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Lyrics"
-    static let description = IntentDescription("Opens lyrics for the current track in Listenify.")
+    static let description: IntentDescription? = IntentDescription("Opens lyrics for the current track in Listenify.")
     static let supportedModes: IntentModes = .foreground
 
     @MainActor

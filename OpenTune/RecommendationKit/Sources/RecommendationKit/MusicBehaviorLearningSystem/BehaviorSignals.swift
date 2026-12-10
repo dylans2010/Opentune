@@ -161,10 +161,33 @@ public enum BehaviorSignalExtractor {
             add(.track, key: item.id, target: 0.5, weight: 0.6, reason: "search-selected")
             add(.artist, key: item.artistKey, target: 0.3, weight: 0.4, reason: "search-selected")
 
+        case .queueModified:
+            if event.origin == .user {
+                add(.track, key: item.id, target: 0.5, weight: 0.5, reason: "queued-intent")
+                add(.artist, key: item.artistKey, target: 0.3, weight: 0.35, reason: "queued-intent")
+            }
+
         case .playbackStarted, .playbackPaused, .playbackResumed, .automaticSelection,
-             .recommendationIgnored, .searchPerformed, .playlistPlayed, .queueModified,
+             .recommendationIgnored, .searchPerformed, .playlistPlayed,
              .sessionStarted, .sessionEnded:
             break
+        }
+
+        // Fine-grained in-track engagement factors. Seeking and replaying are always
+        // deliberate listener actions, so they apply regardless of how playback started.
+        if event.kind == .playbackCompleted || event.kind == .playbackAbandoned {
+            if event.isRepeatReplay == true, event.completionRatio >= 0.5 {
+                addTrackAndContext(target: 1, weight: 1.2, reason: "replayed")
+            }
+            let rewinds = event.seekBackCount ?? 0
+            if rewinds > 0, event.completionRatio >= 0.3 {
+                let strength = min(1, Double(rewinds) / 3)
+                addTrackAndContext(target: 0.6, weight: 0.4 + 0.3 * strength, reason: "rewound-to-relisten")
+            }
+            let forwardScrubs = event.seekForwardCount ?? 0
+            if forwardScrubs >= 2, event.completionRatio < 0.7 {
+                addTrackAndContext(target: -0.35, weight: 0.3, reason: "scrubbed-forward")
+            }
         }
         return result
     }
