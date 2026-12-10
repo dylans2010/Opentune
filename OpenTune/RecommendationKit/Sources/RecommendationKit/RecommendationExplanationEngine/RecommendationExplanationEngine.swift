@@ -7,19 +7,22 @@ public struct RecommendationExplanationEngine: Sendable {
         public var sources: Set<CandidateSource>
         public var objective: RecommendationObjective?
         public var now: Date
+        public var allowUnplayedSeed: Bool
 
         public init(
             seed: MusicItem? = nil,
             profile: UserMusicProfile,
             sources: Set<CandidateSource> = [],
             objective: RecommendationObjective? = nil,
-            now: Date = Date()
+            now: Date = Date(),
+            allowUnplayedSeed: Bool = false
         ) {
             self.seed = seed
             self.profile = profile
             self.sources = sources
             self.objective = objective
             self.now = now
+            self.allowUnplayedSeed = allowUnplayedSeed
         }
     }
 
@@ -99,11 +102,11 @@ public struct RecommendationExplanationEngine: Sendable {
             return RecommendationExplanation(reason: .previouslyEnjoyed(candidate.title))
         case .seedArtist, .seedGenre:
             guard let seed = context.seed, seed.id != candidate.id else { return nil }
-            guard profile.playCounts[seed.id, default: 0] >= 3 else { return nil }
+            guard context.allowUnplayedSeed || profile.playCounts[seed.id, default: 0] >= 3 else { return nil }
             return RecommendationExplanation(reason: .similarTo(seed.title))
         case .similarity:
             guard let seed = context.seed, seed.id != candidate.id else { return nil }
-            guard profile.playCounts[seed.id, default: 0] >= 3 else { return nil }
+            guard context.allowUnplayedSeed || profile.playCounts[seed.id, default: 0] >= 3 else { return nil }
             return RecommendationExplanation(reason: .similarTo(seed.title))
         case .context:
             let source = context.sources.contains(.library) ? "library" : "discovery"

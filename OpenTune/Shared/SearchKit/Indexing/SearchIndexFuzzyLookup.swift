@@ -78,6 +78,10 @@ enum SearchIndexFuzzyLookup {
             if let cost = SearchEditDistance.fuzzyTokenMatch(token, candidate), cost < (best ?? Int.max) {
                 best = cost
             }
+            if token.count >= 4,
+               SearchPhoneticEncoder.tokenKey(for: token) == SearchPhoneticEncoder.tokenKey(for: candidate) {
+                best = min(best ?? Int.max, 1)
+            }
         }
         return best
     }
@@ -88,18 +92,45 @@ extension SearchIndex {
         let text = plan.primaryText
         guard limit > 0, text.unicodeScalars.count >= SearchIndexFuzzyLookup.minimumTextLength else { return [] }
         let grams = SearchIndexFuzzyLookup.grams(for: text)
-        guard grams.count >= 2 else { return [] }
-        var values: [SearchDatabaseValue] = [
-            .int(SearchIndexFuzzyLookup.minimumSharedGrams(for: text, gramCount: grams.count)),
-            .integer(plan.kindMask),
-            .integer(plan.flagMask),
-            .int(max(1, configuration.fuzzyCandidateLimit))
-        ]
-        for slot in 0..<SearchIndexQueryBuilder.trigramSlots {
-            values.append(slot < grams.count ? .text(grams[slot]) : .null)
+        var candidates: [SearchIndexRow] = []
+        var seen = Set<Int64>()
+        if grams.count >= 2 {
+            var values: [SearchDatabaseValue] = [
+                .int(SearchIndexFuzzyLookup.minimumSharedGrams(for: text, gramCount: grams.count)),
+                .integer(plan.kindMask),
+                .integer(plan.flagMask),
+                .int(max(1, configuration.fuzzyCandidateLimit))
+            ]
+            for slot in 0..<SearchIndexQueryBuilder.trigramSlots {
+                values.append(slot < grams.count ? .text(grams[slot]) : .null)
+            }
+            for row in try rows(SearchIndexQueryBuilder.trigramCandidates, values, in: database) where seen.insert(row.id).inserted {
+                candidates.append(row)
+            }
         }
-        let candidates = try rows(SearchIndexQueryBuilder.trigramCandidates, values, in: database)
+
         let tokens = plan.fuzzyTokens
+        let phoneticKeys = Array(Set(
+            tokens.compactMap { token in
+                token.unicodeScalars.count >= 4 ? SearchPhoneticEncoder.tokenKey(for: token) : nil
+            }
+        )).sorted()
+        if !phoneticKeys.isEmpty {
+            var values: [SearchDatabaseValue] = [
+                .int(1),
+                .integer(plan.kindMask),
+                .integer(plan.flagMask),
+                .int(max(1, configuration.fuzzyCandidateLimit))
+            ]
+            for slot in 0..<SearchIndexQueryBuilder.phoneticSlots {
+                values.append(slot < phoneticKeys.count ? .text(phoneticKeys[slot]) : .null)
+            }
+            for row in try rows(SearchIndexQueryBuilder.phoneticCandidates, values, in: database) where seen.insert(row.id).inserted {
+                candidates.append(row)
+            }
+        }
+        guard !candidates.isEmpty else { return [] }
+
         var scored: [(row: SearchIndexRow, score: Double, order: Int)] = []
         for (order, row) in candidates.enumerated() {
             if order % 32 == 31, Task.isCancelled { return [] }

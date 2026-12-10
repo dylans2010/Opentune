@@ -300,7 +300,11 @@ extension SiriManager {
         case let .song(entity):
             let song = try song(for: entity)
             if player.current?.videoId != song.videoId {
-                try start([song], source: .named(String(localized: "Siri"), icon: "waveform"))
+                try start(
+                    [song],
+                    source: .named(String(localized: "Siri"), icon: "waveform"),
+                    playbackOrigin: .siriSearch(selectedTrack: song, query: nil)
+                )
             }
             bridge.openNowPlaying()
         case let .songCollection(entity):

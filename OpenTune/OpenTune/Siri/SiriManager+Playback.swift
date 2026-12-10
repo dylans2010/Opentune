@@ -7,11 +7,17 @@ extension SiriManager {
     // MARK: Starting playback
 
     /// Starts a queue through the app's player and confirms the player really took it.
-    func start(_ songs: [Song], at index: Int = 0, source: PlaybackSource, shuffle: ListenifyShuffleSetting? = nil) throws {
+    func start(
+        _ songs: [Song],
+        at index: Int = 0,
+        source: PlaybackSource,
+        shuffle: ListenifyShuffleSetting? = nil,
+        playbackOrigin: PlaybackOriginSnapshot? = nil
+    ) throws {
         guard songs.indices.contains(index) else { throw SiriError.emptyCollection(source.title) }
         let first = songs[index]
         if isOffline, !(first.isLocalTrack || library.isDownloaded(first)) { throw SiriError.offline }
-        player.play(songs, from: index, source: source)
+        player.play(songs, from: index, source: source, playbackOrigin: playbackOrigin)
         guard player.current?.videoId == first.videoId else { throw SiriError.playbackUnavailable }
         if let shuffle { try applyShuffle(shuffle) }
         persist()

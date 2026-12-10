@@ -1,0 +1,368 @@
+import Foundation
+import Testing
+@testable import RecommendationKit
+
+private func searchOriginItem(
+    _ id: String,
+    title: String,
+    artist: String,
+    genre: String,
+    duration: Double = 210
+) -> MusicItem {
+    MusicItem(
+        id: id,
+        title: title,
+        artistID: artist,
+        artistName: artist,
+        genreName: genre,
+        durationSeconds: duration
+    )
+}
+
+private actor SearchOriginCatalog: RecommendationCatalog {
+    private var byID: [String: MusicItem]
+    private var library: [MusicItem]
+    private var related: [String: [MusicItem]]
+    private var searches: [String: [MusicItem]]
+
+    init(
+        items: [MusicItem],
+        library: [MusicItem],
+        related: [String: [MusicItem]] = [:],
+        searches: [String: [MusicItem]] = [:]
+    ) {
+        byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        self.library = library
+        self.related = related
+        self.searches = searches
+    }
+
+    func item(id: String) async -> MusicItem? { byID[id] }
+    func libraryItems(limit: Int) async -> [MusicItem] { Array(library.prefix(limit)) }
+    func popularItems(limit: Int) async -> [MusicItem] { Array(library.suffix(limit)) }
+    func relatedItems(to item: MusicItem, limit: Int) async -> [MusicItem] {
+        Array((related[item.id] ?? []).prefix(limit))
+    }
+    func searchItems(matching query: String, limit: Int) async -> [MusicItem] {
+        Array((searches[query] ?? []).prefix(limit))
+    }
+}
+
+private struct SearchOriginStorage: RecommendationStorageLocation {
+    let root: URL
+    var persistentRoot: URL { root }
+    var cacheRoot: URL { root }
+
+    init(tag: String) {
+        root = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("rk-search-origin-\(tag)-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    func delete() { try? FileManager.default.removeItem(at: root) }
+}
+
+@Suite("Search-origin automatic queues")
+struct SearchOriginRecommendationTests {
+    @Test("Search-origin queues prefer anchor relevance over unrelated listening history")
+    func strictAnchorRejectsUnrelatedHistory() async {
+        let storage = SearchOriginStorage(tag: "strict")
+        defer { storage.delete() }
+        let anchor = searchOriginItem("anchor", title: "Anchor Song", artist: "Anchor Artist", genre: "rock")
+        let related = searchOriginItem("related", title: "Related Song", artist: "Related Artist", genre: "rock")
+        let unrelated = searchOriginItem("unrelated", title: "Unrelated Song", artist: "Unrelated Artist", genre: "jazz")
+        let catalog = SearchOriginCatalog(
+            items: [anchor, related, unrelated],
+            library: [anchor, related, unrelated],
+            related: [anchor.id: [related, unrelated]],
+            searches: [
+                "Anchor Artist songs": [related],
+                "Anchor Artist similar artists": [related],
+                "rock essentials": [related],
+            ]
+        )
+        let system = MusicRecommendationsSystem(
+            orchestrator: RecommendationOrchestrator(
+                catalog: catalog,
+                storage: storage,
+                scopeIdentifier: "strict"
+            )
+        )
+        await system.start()
+        for index in 0..<8 {
+            await system.handle(
+                ListeningEvent.completed(
+                    item: unrelated,
+                    sessionID: UUID(),
+                    at: Date(timeIntervalSince1970: 1_800_000_000 + Double(index) * 200)
+                )
+            )
+        }
+        let sessionID = UUID()
+        let origin = PlaybackOriginMetadata.search(track: anchor, query: "anchor artist anchor song", sessionID: sessionID)
+        let sessionAnchor = await system.establishSearchSession(anchor: anchor, origin: origin)
+        let request = RecommendationRequest(
+            consumer: .automaticQueue,
+            policy: RecommendationPolicy(objective: .search, limit: 5, explorationRate: 0),
+            context: RecommendationContextSnapshot(
+                source: .search,
+                seedItemID: anchor.id,
+                sessionID: sessionID,
+                playbackOrigin: origin,
+                searchAnchor: sessionAnchor
+            ),
+            seedItem: anchor,
+            excludedItemIDs: [anchor.id]
+        )
+
+        let bundle = await system.recommend(request)
+        let ids = bundle.results.map(\.item.id)
+        #expect(ids.contains(related.id))
+        #expect(!ids.contains(unrelated.id))
+        let diagnostics = await system.orchestrator.diagnosticsSnapshot()
+        #expect(diagnostics.contextualRejections > 0)
+    }
+
+    @Test("Automatic track playback does not replace the original search anchor")
+    func automaticTrackDoesNotReanchor() async {
+        let storage = SearchOriginStorage(tag: "anchor")
+        defer { storage.delete() }
+        let anchor = searchOriginItem("root", title: "Root", artist: "Root Artist", genre: "alternative rock")
+        let automatic = searchOriginItem("automatic", title: "Automatic", artist: "Automatic Artist", genre: "alternative rock")
+        let relatedToRoot = searchOriginItem("root-related", title: "Root Related", artist: "Root Related Artist", genre: "alternative rock")
+        let unrelatedToRoot = searchOriginItem("pop-history", title: "Pop History", artist: "Pop Artist", genre: "dance pop")
+        let catalog = SearchOriginCatalog(
+            items: [anchor, automatic, relatedToRoot, unrelatedToRoot],
+            library: [anchor, automatic, relatedToRoot, unrelatedToRoot],
+            related: [
+                anchor.id: [relatedToRoot, unrelatedToRoot],
+                automatic.id: [unrelatedToRoot],
+            ],
+            searches: [
+                "Root Artist songs": [relatedToRoot],
+                "Root Artist similar artists": [relatedToRoot],
+                "alternative rock essentials": [relatedToRoot],
+            ]
+        )
+        let system = MusicRecommendationsSystem(
+            orchestrator: RecommendationOrchestrator(
+                catalog: catalog,
+                storage: storage,
+                scopeIdentifier: "anchor"
+            )
+        )
+        await system.start()
+        let sessionID = UUID()
+        let origin = PlaybackOriginMetadata.search(track: anchor, query: "root", sessionID: sessionID)
+        let sessionAnchor = await system.establishSearchSession(anchor: anchor, origin: origin)
+        let request = RecommendationRequest(
+            consumer: .automaticQueue,
+            policy: RecommendationPolicy(objective: .search, limit: 5),
+            context: RecommendationContextSnapshot(
+                source: .search,
+                seedItemID: automatic.id,
+                sessionID: sessionID,
+                playbackOrigin: origin,
+                searchAnchor: sessionAnchor
+            ),
+            seedItem: automatic,
+            excludedItemIDs: [anchor.id, automatic.id]
+        )
+
+        let bundle = await system.recommend(request)
+        let ids = bundle.results.map(\.item.id)
+        #expect(ids.contains(relatedToRoot.id))
+        #expect(!ids.contains(unrelatedToRoot.id))
+    }
+
+    @Test("Search-origin queues return no filler when every candidate is unrelated")
+    func strictAnchorReturnsFewerRatherThanUnrelatedFiller() async {
+        let storage = SearchOriginStorage(tag: "no-filler")
+        defer { storage.delete() }
+        let anchor = searchOriginItem("no-filler-anchor", title: "Dense Rap Song", artist: "Rap Artist", genre: "hip-hop")
+        let unrelated = searchOriginItem("quiet-jazz", title: "Quiet Jazz", artist: "Jazz Artist", genre: "jazz")
+        let catalog = SearchOriginCatalog(
+            items: [anchor, unrelated],
+            library: [anchor, unrelated],
+            related: [anchor.id: [unrelated]],
+            searches: [
+                "Rap Artist songs": [unrelated],
+                "Rap Artist similar artists": [unrelated],
+                "hip-hop essentials": [unrelated],
+            ]
+        )
+        let system = MusicRecommendationsSystem(
+            orchestrator: RecommendationOrchestrator(
+                catalog: catalog,
+                storage: storage,
+                scopeIdentifier: "no-filler"
+            )
+        )
+        await system.start()
+        let sessionID = UUID()
+        let origin = PlaybackOriginMetadata.search(track: anchor, query: "dense rap song", sessionID: sessionID)
+        let sessionAnchor = await system.establishSearchSession(anchor: anchor, origin: origin)
+        let bundle = await system.recommend(
+            RecommendationRequest(
+                consumer: .automaticQueue,
+                policy: RecommendationPolicy(objective: .search, limit: 5, explorationRate: 0),
+                context: RecommendationContextSnapshot(
+                    source: .search,
+                    seedItemID: anchor.id,
+                    sessionID: sessionID,
+                    playbackOrigin: origin,
+                    searchAnchor: sessionAnchor
+                ),
+                seedItem: anchor,
+                excludedItemIDs: [anchor.id]
+            )
+        )
+
+        #expect(bundle.results.isEmpty)
+        let diagnostics = await system.orchestrator.diagnosticsSnapshot()
+        #expect(diagnostics.contextualRejections > 0)
+        #expect(!diagnostics.contextualRejectionReasons.isEmpty)
+    }
+
+    @Test("Search sessions restore without replacing their anchor")
+    func searchSessionPersists() async {
+        let storage = SearchOriginStorage(tag: "persist")
+        defer { storage.delete() }
+        let anchor = searchOriginItem("persist-anchor", title: "Persist", artist: "Persist Artist", genre: "rock")
+        let engine = SearchSessionIntelligenceEngine(storage: storage, scopeIdentifier: "persist")
+        let origin = PlaybackOriginMetadata.search(track: anchor, query: "persist", sessionID: UUID())
+        let established = await engine.establish(anchor: anchor, origin: origin)
+
+        let restored = SearchSessionIntelligenceEngine(storage: storage, scopeIdentifier: "persist")
+        let current = await restored.currentAnchor()
+        #expect(current?.item.id == anchor.id)
+        #expect(current?.sessionID == established.sessionID)
+        #expect(current?.generation == established.generation)
+    }
+
+    @Test("Concurrent search-session establishment reuses the same generation")
+    func searchSessionEstablishmentIsIdempotentForSameSessionAnchor() async {
+        let storage = SearchOriginStorage(tag: "idempotent")
+        defer { storage.delete() }
+        let anchor = searchOriginItem("idem-anchor", title: "Same", artist: "Same Artist", genre: "rock")
+        let engine = SearchSessionIntelligenceEngine(storage: storage, scopeIdentifier: "idempotent")
+        let sessionID = UUID()
+        let origin = PlaybackOriginMetadata.search(track: anchor, query: "same", sessionID: sessionID)
+        let first = await engine.establishIfNeeded(anchor: anchor, origin: origin)
+        let reused = await engine.establishIfNeeded(anchor: anchor, origin: origin)
+        #expect(reused.sessionID == first.sessionID)
+        #expect(reused.generation == first.generation)
+
+        let replacement = searchOriginItem("replacement-anchor", title: "Replacement", artist: "Same Artist", genre: "rock")
+        let replaced = await engine.establishIfNeeded(anchor: replacement, origin: origin)
+        #expect(replaced.generation == first.generation + 1)
+    }
+
+    @Test("Song flow rejects abrupt transitions only when multiple real signals agree")
+    func songFlowRejectsOnlyEvidenceBackedAbruptTransitions() {
+        let anchor = searchOriginItem("flow-anchor", title: "Flow", artist: "Flow Artist", genre: "electronic")
+        let candidate = searchOriginItem("flow-candidate", title: "Candidate", artist: "Other Artist", genre: "folk")
+        let abrupt = RecommendationRelevanceGuard.assess(
+            anchor: anchor,
+            candidate: candidate,
+            signals: AnchorRelevanceSignals(
+                musicalFlow: 0.1,
+                genreCompatibility: 1,
+                artistRelationship: 0,
+                moodEnergyCompatibility: 0.05,
+                transitionCompatibility: 0.1,
+                tempoRhythmCompatibility: 0.05
+            ),
+            sources: [.relatedToSeed]
+        )
+        #expect(abrupt.rejectionReasons.contains(.abruptTransition))
+        #expect(!abrupt.passes)
+
+        let unknownAudio = RecommendationRelevanceGuard.assess(
+            anchor: anchor,
+            candidate: candidate,
+            signals: AnchorRelevanceSignals(genreCompatibility: 1, artistRelationship: 0),
+            sources: [.relatedToSeed]
+        )
+        #expect(!unknownAudio.rejectionReasons.contains(.abruptTransition))
+    }
+
+    @Test("Session drift prevention rejects mismatched automatic continuation sessions")
+    func sessionDriftPreventionRejectsMismatchedSession() {
+        let anchor = searchOriginItem("drift-anchor", title: "Drift", artist: "Drift Artist", genre: "rock")
+        let sessionID = UUID()
+        let sessionAnchor = SearchSessionAnchor(
+            item: anchor,
+            origin: PlaybackOriginMetadata.search(track: anchor, query: "drift", sessionID: sessionID),
+            sessionID: sessionID,
+            generation: 1
+        )
+        let request = RecommendationRequest(
+            consumer: .automaticQueue,
+            policy: RecommendationPolicy(objective: .search),
+            context: RecommendationContextSnapshot(
+                source: .search,
+                seedItemID: anchor.id,
+                sessionID: UUID(),
+                playbackOrigin: sessionAnchor.origin,
+                searchAnchor: sessionAnchor
+            ),
+            seedItem: anchor,
+            excludedItemIDs: []
+        )
+        let drift = SessionDriftPreventionEngine.assess(request)
+        #expect(!drift.allowsAutomaticContinuation)
+        #expect(drift.reasons.contains(.sessionMismatch))
+    }
+
+    @Test("Siri-originated anchored playback keeps a compatible strict continuation session")
+    func siriAnchoredPlaybackDoesNotTriggerDrift() async {
+        let storage = SearchOriginStorage(tag: "siri")
+        defer { storage.delete() }
+        let anchor = searchOriginItem("siri-anchor", title: "Siri Song", artist: "Siri Artist", genre: "rock")
+        let engine = SearchSessionIntelligenceEngine(storage: storage, scopeIdentifier: "siri")
+        let sessionID = UUID()
+        let origin = PlaybackOriginMetadata(
+            kind: .siri,
+            identifier: anchor.id,
+            searchQuery: nil,
+            artistID: anchor.artistID,
+            albumID: anchor.albumID,
+            sessionID: sessionID,
+            recommendationPolicy: .search
+        )
+        let sessionAnchor = await engine.establish(anchor: anchor, origin: origin)
+        #expect(sessionAnchor.origin.kind == .siri)
+        let drift = SessionDriftPreventionEngine.assess(
+            RecommendationRequest(
+                consumer: .automaticQueue,
+                policy: RecommendationPolicy(objective: .search),
+                context: RecommendationContextSnapshot(
+                    source: .search,
+                    seedItemID: anchor.id,
+                    sessionID: sessionID,
+                    playbackOrigin: origin,
+                    searchAnchor: sessionAnchor
+                ),
+                seedItem: anchor,
+                excludedItemIDs: []
+            )
+        )
+        #expect(drift.allowsAutomaticContinuation)
+        #expect(!drift.reasons.contains(.originKindMismatch))
+    }
+
+    @Test("Contextual priorities normalize when audio evidence is unavailable")
+    func contextualPrioritiesNormalize() {
+        let score = ContextualPriorityEngine.score(
+            signals: AnchorRelevanceSignals(
+                musicalFlow: 0.5,
+                genreCompatibility: 1,
+                artistRelationship: 1
+            )
+        )
+        #expect(score.score > 0.7)
+        #expect(score.usedSignals == 3)
+        #expect(score.evidenceCoverage > 0.6)
+    }
+}

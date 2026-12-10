@@ -26,7 +26,11 @@ public struct AESSegmenter: Sendable {
             let previous = features[index - 1]
             let next = features[index + 1]
             let width = min(previous.count, min(features[index].count, next.count))
-            return (0..<width).map { (previous[$0] + 2 * features[index][$0] + next[$0]) / 4 }
+            let current = features[index]
+            return (0..<width).map { position in
+                let weightedSum = previous[position] + 2.0 * current[position] + next[position]
+                return weightedSum / 4.0
+            }
         }
         let normalized = smoothed.map { vector -> [Double] in
             let norm = vector.reduce(0) { $0 + $1 * $1 }.squareRoot()

@@ -13,6 +13,8 @@ public actor RecommendationDiagnosticsSystem {
         public var lastDurationSeconds: Double
         public var averageDurationSeconds: Double
         public var lastEmptyReason: RecommendationEmptyReason?
+        public var contextualRejections: Int
+        public var contextualRejectionReasons: [String: Int]
 
         public init() {
             recommendationsGenerated = 0
@@ -26,6 +28,8 @@ public actor RecommendationDiagnosticsSystem {
             lastDurationSeconds = 0
             averageDurationSeconds = 0
             lastEmptyReason = nil
+            contextualRejections = 0
+            contextualRejectionReasons = [:]
         }
     }
 
@@ -40,10 +44,16 @@ public actor RecommendationDiagnosticsSystem {
         resultCount: Int,
         durationSeconds: Double,
         emptyReason: RecommendationEmptyReason,
-        cacheHit: Bool
+        cacheHit: Bool,
+        contextualRejections: Int = 0,
+        contextualRejectionReasons: [String: Int] = [:]
     ) {
         snapshot.recommendationsGenerated += 1
         snapshot.candidateCount += max(0, candidateCount)
+        snapshot.contextualRejections += max(0, contextualRejections)
+        for (reason, count) in contextualRejectionReasons {
+            snapshot.contextualRejectionReasons[reason, default: 0] += max(0, count)
+        }
         if resultCount == 0 { snapshot.emptyBundles += 1 }
         snapshot.lastEmptyReason = resultCount == 0 ? emptyReason : nil
         if cacheHit {

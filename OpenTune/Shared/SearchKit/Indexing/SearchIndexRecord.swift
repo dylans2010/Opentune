@@ -155,6 +155,7 @@ struct SearchIndexRecord: Sendable {
     var normAlbum: String
     var normGenre: String
     var compactTitle: String
+    var phoneticTokenKeys: Set<String>
 
     init(_ draft: SearchIndexDraft) {
         self.draft = draft
@@ -164,6 +165,7 @@ struct SearchIndexRecord: Sendable {
         normAlbum = entity.kind == .album ? "" : SearchText.normalizedKey(entity.albumName ?? "")
         normGenre = SearchText.normalizedKey(entity.genre ?? "")
         compactTitle = normTitle.filter { $0 != " " }
+        phoneticTokenKeys = Set(Self.phoneticKeys(normTitle: normTitle, normArtist: normArtist))
     }
 
     var entity: SearchEntity { draft.entity }
@@ -193,6 +195,13 @@ struct SearchIndexRecord: Sendable {
             result.append(gram)
         }
         return result
+    }
+
+    static func phoneticKeys(normTitle: String, normArtist: String) -> [String] {
+        (SearchText.tokens(ofNormalized: normTitle) + SearchText.tokens(ofNormalized: normArtist))
+            .prefix(tokenLimit)
+            .map(SearchPhoneticEncoder.tokenKey(for:))
+            .filter { !$0.isEmpty }
     }
 
     static func tokens(normTitle: String, normArtist: String, normAlbum: String, normGenre: String) -> [String] {

@@ -99,6 +99,7 @@ struct SearchIndexRowCollector {
 
 enum SearchIndexQueryBuilder {
     static let trigramSlots = 24
+    static let phoneticSlots = 8
 
     static let columns = "e.id, e.flags, e.play_count, e.last_played, e.norm_title, e.norm_artist, e.payload"
     private static let filters = "((?2 >> e.kind) & 1) = 1 AND (e.flags & ?3) = ?3"
@@ -146,6 +147,16 @@ enum SearchIndexQueryBuilder {
             SELECT entity_rowid, COUNT(*) AS hits FROM trigram WHERE gram IN (\(placeholders)) \
             GROUP BY entity_rowid HAVING hits >= ?1 ORDER BY hits DESC LIMIT ?4) t \
             JOIN entity e ON e.id = t.entity_rowid WHERE \(filters) ORDER BY t.hits DESC, \(personalOrder)
+            """
+    }()
+
+    static let phoneticCandidates: String = {
+        let placeholders = (0..<phoneticSlots).map { "?\($0 + 5)" }.joined(separator: ", ")
+        return """
+            SELECT \(columns) FROM (\
+            SELECT entity_rowid, COUNT(*) AS hits FROM phonetic_token WHERE token IN (\(placeholders)) \
+            GROUP BY entity_rowid ORDER BY hits DESC LIMIT ?4) p \
+            JOIN entity e ON e.id = p.entity_rowid WHERE \(filters) ORDER BY p.hits DESC, \(personalOrder)
             """
     }()
 

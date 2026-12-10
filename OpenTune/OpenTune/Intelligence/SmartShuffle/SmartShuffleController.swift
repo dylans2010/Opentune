@@ -294,9 +294,20 @@ final class SmartShuffleController: ObservableObject {
         discoverySignature = "\(seed?.videoId ?? "none")|\(excluding.count)"
         discoveryTask?.cancel()
         isPreparingDiscovery = true
+        var smartShuffleOrigin = player.currentPlaybackOrigin
+        if var origin = smartShuffleOrigin {
+            if origin.metadata["baseOriginKind"] == nil {
+                origin.metadata["baseOriginKind"] = origin.kind.rawValue
+            }
+            origin.kind = .smartShuffle
+            origin.recommendationPolicy = "smartShuffle"
+            smartShuffleOrigin = origin
+        }
+        let playbackOrigin = smartShuffleOrigin
         discoveryTask = Task { [weak self] in
             let results = await UserMusicRecommendationManager.shared.automaticQueueRecommendations(
                 seed: seed,
+                playbackOrigin: playbackOrigin,
                 excluding: excluding,
                 limit: Self.maxRecommendations
             )

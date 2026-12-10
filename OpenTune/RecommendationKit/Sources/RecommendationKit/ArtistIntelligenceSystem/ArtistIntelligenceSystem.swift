@@ -76,11 +76,16 @@ public enum ArtistIntelligenceSystem {
         now: Date = Date(),
         limit: Int = 10
     ) -> [ArtistIntelligence] {
-        profile.artists.entries
-            .map { describe(key: $0.key, profile: profile, now: now) }
-            .filter { $0.affinity > 0.1 && $0.confidence > 0.05 && $0.confidence < 0.6 }
-            .sorted { $0.affinity > $1.affinity }
-            .prefix(max(0, limit))
-            .map { $0 }
+        let described: [ArtistIntelligence] = profile.artists.entries.map {
+            describe(key: $0.key, profile: profile, now: now)
+        }
+        let emerging = described.filter {
+            $0.affinity > 0.1 && $0.confidence > 0.05 && $0.confidence < 0.6
+        }
+        return Array(
+            emerging
+                .sorted { $0.affinity > $1.affinity }
+                .prefix(max(0, limit))
+        )
     }
 }

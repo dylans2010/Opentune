@@ -736,6 +736,9 @@ final class Player: ObservableObject {
     private var afterPlaylistRun: AfterPlaylistRun?
     private var afterPlaylistGeneration = UUID()
     private var pendingManualSelectionNote = false
+    private var playbackOriginSnapshot: PlaybackOriginSnapshot?
+    var currentPlaybackOrigin: PlaybackOriginSnapshot? { playbackOriginSnapshot }
+    private var recommendationAnchorSong: Song?
     private var lastFailureRecoveryItem: ObjectIdentifier?
     @Published private(set) var playbackDiagnosticsEvents: [PlaybackDiagnosticsEvent] = []
 
@@ -1422,10 +1425,128 @@ final class Player: ObservableObject {
         queueState.isManual(song)
     }
 
-    func play(_ songs: [Song], from start: Int = 0, source: PlaybackSource? = nil) {
+    private func inferredPlaybackOrigin(
+        for songs: [Song],
+        start: Int,
+        source: PlaybackSource?
+    ) -> PlaybackOriginSnapshot {
+        let selected = songs[start]
+        var kind: PlaybackOriginKind = .unknown
+        var originID: String?
+        var playlistID: String?
+        var artistID = selected.artistId
+        var albumID = selected.albumId
+        var ownership: AutomaticQueueOwnershipPolicy = songs.count > 1 ? .playlistContinuation : .anchoredContextual
+        var metadata = PlaybackOriginSnapshot.trackMetadata(for: selected)
+
+        if let source {
+            metadata["originTitle"] = source.title
+            metadata["originIcon"] = source.icon
+            switch source {
+            case let .route(_, _, route):
+                switch route {
+                case let .collection(browseId, _):
+                    kind = .album
+                    originID = browseId
+                    albumID = browseId
+                case let .artist(browseId):
+                    kind = .artist
+                    originID = browseId
+                    artistID = browseId
+                case let .playlist(id):
+                    kind = .playlist
+                    originID = id
+                    playlistID = id
+                case .radio:
+                    kind = .radio
+                    ownership = .radioContinuation
+                case let .radioStation(station):
+                    kind = .radio
+                    originID = station.id
+                    ownership = .radioContinuation
+                case let .concerts(_, artistId):
+                    kind = .artist
+                    artistID = artistId ?? artistID
+                    originID = artistId
+                case let .artistSongs(_, browseId):
+                    kind = .artist
+                    originID = browseId
+                    artistID = browseId
+                case let .shelf(browseId, _):
+                    kind = .discover
+                    originID = browseId
+                }
+            case let .library(_, _, destination):
+                switch destination {
+                case .likedSongs:
+                    kind = .favorites
+                case let .automaticCollection(collection):
+                    switch collection.type {
+                    case .rediscover, .forgottenFavorites: kind = .rediscover
+                    case .recentlyAdded, .recentlyDiscovered: kind = .recentlyPlayed
+                    default: kind = .quickPicks
+                    }
+                    originID = collection.id
+                case let .localCollection(title, _, _):
+                    kind = .playlist
+                    originID = title
+                    playlistID = title
+                case .collections, .imported:
+                    kind = .library
+                }
+            case .dj:
+                kind = .dj
+                ownership = .djDirected
+            case let .label(_, icon):
+                switch icon {
+                case "magnifyingglass": kind = .search
+                case "waveform": kind = .siri
+                case "heart.fill": kind = .favorites
+                case "clock": kind = .recentlyPlayed
+                case "clock.arrow.circlepath": kind = .rediscover
+                case "house.fill": kind = .home
+                case "square.stack", "sparkles.rectangle.stack": kind = .quickPicks
+                case "arrow.down.circle", "square.and.arrow.down": kind = .library
+                case InternalSymbol.musicSparkles.name, "sparkles", "dial.medium": kind = .discover
+                case InternalSymbol.social.name, "person.3.fill", "bubble.left.and.bubble.right": kind = .sharedPlaylist
+                case "dot.radiowaves.left.and.right": kind = .radio
+                case "music.microphone": kind = .artist
+                case "square.2.layers.3d", "arrow.triangle.2.circlepath": kind = .external
+                default: kind = .unknown
+                }
+                if kind == .radio { ownership = .radioContinuation }
+            }
+        }
+
+        return PlaybackOriginSnapshot(
+            kind: kind,
+            selectedTrackID: selected.videoId,
+            originID: originID,
+            artistID: artistID,
+            albumID: albumID,
+            playlistID: playlistID,
+            isUserInitiated: true,
+            metadata: metadata,
+            queueOwnershipPolicy: ownership,
+            recommendationPolicy: kind == .dj ? "dj" : nil
+        )
+    }
+
+    func play(
+        _ songs: [Song],
+        from start: Int = 0,
+        source: PlaybackSource? = nil,
+        playbackOrigin explicitOrigin: PlaybackOriginSnapshot? = nil
+    ) {
         guard songs.indices.contains(start) else { return }
         publishedPlaybackSinceLaunch = true
         playbackSource = source
+        let replacedSearchSessionID = playbackOriginSnapshot?.isAnchoredSearchSession == true
+            ? playbackOriginSnapshot?.sessionID
+            : nil
+        let origin = explicitOrigin ?? inferredPlaybackOrigin(for: songs, start: start, source: source)
+        playbackOriginSnapshot = origin
+        recommendationAnchorSong = songs[start]
         cancelCrossfade()
         cancelRadioTask()
         radioPrefetchAttemptedEntryId = nil
@@ -1434,7 +1555,21 @@ final class Player: ObservableObject {
             ? AfterPlaylistRun(songs: songs, generation: afterPlaylistGeneration)
             : nil
         pendingManualSelectionNote = true
+        let preservedManualSongs: [Song]
+        if origin.isAnchoredSearchSession {
+            let replacementIDs = Set(songs.map(\.videoId))
+            preservedManualSongs = queueState.entries
+                .dropFirst(min(queueState.index + 1, queueState.entries.count))
+                .filter { $0.isManual && !replacementIDs.contains($0.song.videoId) }
+                .map(\.song)
+        } else {
+            preservedManualSongs = []
+            Task { await UserMusicRecommendationManager.shared.clearSearchPlaybackSession(expectedSessionID: replacedSearchSessionID) }
+        }
         queueState.replace(songs, start: start)
+        for song in preservedManualSongs {
+            queueState.append(song)
+        }
         load()
         if songs.count == 1 { extendWithRadio() }
         applyDefaultSleepTimerIfNeeded()
@@ -1544,10 +1679,30 @@ final class Player: ObservableObject {
     }
 
     func selectShuffleMode(_ mode: ShuffleMode, enable: Bool = true) {
-        guard current != nil else { return }
+        guard let currentSong = current else { return }
         let effective = FeatureFlags.isEnabled(FeatureFlags.smartShuffle) ? mode : .standard
         let changed = shuffleMode != effective
         if changed { shuffleMode = effective }
+        if enable, effective == .intelligent, playbackOriginSnapshot?.kind != .smartShuffle {
+            cancelRadioTask()
+            afterPlaylistGeneration = UUID()
+            let replacedSearchSessionID = playbackOriginSnapshot?.isAnchoredSearchSession == true
+                ? playbackOriginSnapshot?.sessionID
+                : nil
+            var origin = playbackOriginSnapshot ?? PlaybackOriginSnapshot(kind: .smartShuffle)
+            if origin.metadata["baseOriginKind"] == nil {
+                origin.metadata["baseOriginKind"] = origin.kind.rawValue
+            }
+            origin.kind = .smartShuffle
+            origin.selectedTrackID = currentSong.videoId
+            origin.sessionID = UUID()
+            origin.timestamp = Date()
+            origin.isUserInitiated = true
+            origin.recommendationPolicy = "smartShuffle"
+            playbackOriginSnapshot = origin
+            recommendationAnchorSong = currentSong
+            Task { await UserMusicRecommendationManager.shared.clearSearchPlaybackSession(expectedSessionID: replacedSearchSessionID) }
+        }
         if enable {
             if !shuffled {
                 toggleShuffle()
@@ -1655,7 +1810,9 @@ final class Player: ObservableObject {
             queueState: queueState,
             duration: duration,
             wasPlaying: isPlaying,
-            ended: playbackSessionEnded
+            ended: playbackSessionEnded,
+            playbackOrigin: playbackOriginSnapshot,
+            recommendationAnchorTrackID: recommendationAnchorSong?.videoId
         )
         library.saveSession(state)
         let defaults = UserDefaults.standard
@@ -1763,6 +1920,26 @@ final class Player: ObservableObject {
             )
         }
         queueState = state.restoredQueue
+        playbackOriginSnapshot = state.playbackOrigin
+        recommendationAnchorSong = state.recommendationAnchorTrackID.flatMap { id in
+            if let queued = queueState.songs.first(where: { $0.videoId == id }) { return queued }
+            guard let origin = state.playbackOrigin,
+                  origin.selectedTrackID == id,
+                  let title = origin.metadata["selectedTrackTitle"],
+                  let artist = origin.metadata["selectedTrackArtist"]
+            else { return nil }
+            return Song(
+                videoId: id,
+                title: title,
+                artist: artist,
+                durationText: origin.metadata["selectedTrackDuration"],
+                artistId: origin.artistID,
+                albumId: origin.albumID,
+                albumName: origin.metadata["selectedTrackAlbum"],
+                isExplicit: origin.metadata["selectedTrackExplicit"].map { $0 == "1" },
+                genre: origin.metadata["selectedTrackGenre"]
+            )
+        }
         if let mode = RepeatMode(rawValue: state.repeatMode) {
             repeatMode = mode
         }
@@ -2143,18 +2320,26 @@ final class Player: ObservableObject {
         if listenTracker?.song.videoId != song.videoId || initialPosition == nil { finishListening(.replaced) }
         let noteManualSelectionFirst = pendingManualSelectionNote
         pendingManualSelectionNote = false
+        let isAnchoredSearchSession = playbackOriginSnapshot?.isAnchoredSearchSession == true
+        let recommendationSeed = isAnchoredSearchSession ? (recommendationAnchorSong ?? song) : song
         let afterPlaylistSongs = afterPlaylistRun?.songs
         let afterPlaylistContext = RecommendationContext(
-            seedSong: song,
+            seedSong: recommendationSeed,
             playlistSongs: afterPlaylistSongs ?? [],
             excludedVideoIds: Set(queueState.songs.map(\.videoId))
         )
-        Task.detached(priority: .utility) { [song, afterPlaylistSongs, afterPlaylistContext, noteManualSelectionFirst] in
+        Task.detached(priority: .utility) { [song, recommendationSeed, afterPlaylistSongs, afterPlaylistContext, noteManualSelectionFirst, isAnchoredSearchSession] in
             if noteManualSelectionFirst {
                 await MusicRecommendationsSystem.shared.noteManualSelection()
             }
-            await MusicRecommendationsSystem.shared.noteTrackStarted(song, playlist: afterPlaylistSongs)
-            await MusicRecommendationsSystem.shared.prefetch(after: song, context: afterPlaylistContext, minimumReady: 10)
+            await MusicRecommendationsSystem.shared.noteTrackStarted(
+                song,
+                playlist: afterPlaylistSongs,
+                reanchor: !isAnchoredSearchSession
+            )
+            if !isAnchoredSearchSession {
+                await MusicRecommendationsSystem.shared.prefetch(after: recommendationSeed, context: afterPlaylistContext, minimumReady: 10)
+            }
         }
         cancelCrossfade()
         loadTask?.cancel()
@@ -3633,6 +3818,11 @@ final class Player: ObservableObject {
                 }
             }
             guard let self else { return }
+            let extensionGeneration = self.afterPlaylistGeneration
+            let originSnapshot = self.playbackOriginSnapshot
+            let isAnchoredSearchSession = originSnapshot?.isAnchoredSearchSession == true
+            let anchorSong = self.recommendationAnchorSong ?? self.current ?? seed
+            let continuationSeed = originSnapshot?.queueOwnershipPolicy == .anchoredContextual ? anchorSong : seed
             let excluding = Set(self.queueState.songs.map(\.videoId))
             let allowExplicit = UserDefaults.standard.object(forKey: UserMusicRecommendationManager.explicitTuningKey) as? Bool ?? true
             let acceptsCandidate: (Song) -> Bool = { song in
@@ -3648,47 +3838,71 @@ final class Player: ObservableObject {
                 }
             }
 
-            let recommendationsSystem = MusicRecommendationsSystem.shared
-            let readyCount = thenAdvance ? await recommendationsSystem.readyCount : 0
-            let prefetchCount = readyCount > 0 ? min(20, readyCount) : 20
-            let prefetched = await recommendationsSystem.nextSongs(count: prefetchCount, excluding: excluding)
-            guard !Task.isCancelled else { return }
-            appendCandidates(prefetched)
-            let waitsForAdditionalRecommendations = !thenAdvance || recommended.isEmpty
-            if waitsForAdditionalRecommendations, recommended.count < 10 {
+            if isAnchoredSearchSession {
                 let kitRecommendations = await UserMusicRecommendationManager.shared.automaticQueueRecommendations(
                     seed: self.current,
+                    anchor: anchorSong,
+                    playbackOrigin: originSnapshot,
                     excluding: excluding,
                     limit: 10
                 )
                 guard !Task.isCancelled else { return }
+                guard self.playbackOriginSnapshot == originSnapshot,
+                      self.afterPlaylistGeneration == extensionGeneration,
+                      self.recommendationAnchorSong?.videoId == anchorSong.videoId
+                else { return }
                 appendCandidates(kitRecommendations.map(\.song))
-            }
-            let fromRecommendations = !recommended.isEmpty
-            if waitsForAdditionalRecommendations, recommended.count < 10 {
-                if await NetworkMonitor.shared.status.isConnected {
-                    do {
-                        let fetched = try await MusicRepository.radio(after: seed)
-                        appendCandidates(fetched)
-                    } catch {
-                        guard !Task.isCancelled else { return }
-                        self.recordPlaybackEvent(.radioFailed, song: seed, message: "Radio fetch failed", detail: "\(error)")
-                        if recommended.isEmpty {
-                            self.failPendingRadioAdvance(reason: "Couldn't load more songs")
-                            return
+            } else {
+                let recommendationsSystem = MusicRecommendationsSystem.shared
+                let readyCount = thenAdvance ? await recommendationsSystem.readyCount : 0
+                let prefetchCount = readyCount > 0 ? min(20, readyCount) : 20
+                let prefetched = await recommendationsSystem.nextSongs(count: prefetchCount, excluding: excluding)
+                guard !Task.isCancelled else { return }
+                appendCandidates(prefetched)
+                let waitsForAdditionalRecommendations = !thenAdvance || recommended.isEmpty
+                if waitsForAdditionalRecommendations, recommended.count < 10 {
+                    let kitRecommendations = await UserMusicRecommendationManager.shared.automaticQueueRecommendations(
+                        seed: self.current,
+                        anchor: anchorSong,
+                        playbackOrigin: originSnapshot,
+                        excluding: excluding,
+                        limit: 10
+                    )
+                    guard !Task.isCancelled else { return }
+                    appendCandidates(kitRecommendations.map(\.song))
+                }
+                if waitsForAdditionalRecommendations, recommended.count < 10 {
+                    if await NetworkMonitor.shared.status.isConnected {
+                        do {
+                            let fetched = try await MusicRepository.radio(after: continuationSeed)
+                            appendCandidates(fetched)
+                        } catch {
+                            guard !Task.isCancelled else { return }
+                            self.recordPlaybackEvent(.radioFailed, song: continuationSeed, message: "Radio fetch failed", detail: "\(error)")
+                            if recommended.isEmpty {
+                                self.failPendingRadioAdvance(reason: "Couldn't load more songs")
+                                return
+                            }
                         }
+                    } else if recommended.isEmpty {
+                        self.recordPlaybackEvent(.radioAdvanceSkipped, song: continuationSeed, message: "Radio skipped while offline", detail: nil)
+                        self.endPendingRadioAdvanceOffline()
+                        return
                     }
-                } else if recommended.isEmpty {
-                    self.recordPlaybackEvent(.radioAdvanceSkipped, song: seed, message: "Radio skipped while offline", detail: nil)
-                    self.endPendingRadioAdvanceOffline()
-                    return
                 }
             }
+            let fromRecommendations = !recommended.isEmpty
             let more = recommended
             guard !Task.isCancelled else { return }
             if self.radioAdvancePending, let first = more.first {
                 _ = await MusicRepository.prefetchStream(for: first)
                 guard !Task.isCancelled else { return }
+            }
+            guard self.afterPlaylistGeneration == extensionGeneration else { return }
+            if isAnchoredSearchSession {
+                guard self.playbackOriginSnapshot == originSnapshot,
+                      self.recommendationAnchorSong?.videoId == anchorSong.videoId
+                else { return }
             }
             let added = self.queueState.appendAutoplay(more)
             guard added > 0 else {

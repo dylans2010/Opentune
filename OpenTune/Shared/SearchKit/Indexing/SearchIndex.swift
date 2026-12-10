@@ -371,7 +371,49 @@ actor SearchIndex {
                 builder.add(text: entity.title, key: row.normTitle, entity: entity, isLibrary: row.flags.contains(.inLibrary), plays: row.playCount)
             }
         }
+        if builder.count < limit, !Task.isCancelled {
+            try addPhoneticSuggestions(prefix: prefix, limit: limit, builder: &builder, in: database)
+        }
         return builder.suggestions
+    }
+
+    private func addPhoneticSuggestions(
+        prefix: String,
+        limit: Int,
+        builder: inout SearchSuggestionBuilder,
+        in database: SearchDatabase
+    ) throws {
+        let tokens = Array(SearchText.tokens(ofNormalized: prefix).prefix(SearchIndexQueryPlan.tokenLimit))
+        let keys = Array(Set(
+            tokens.compactMap { token in
+                token.unicodeScalars.count >= 4 ? SearchPhoneticEncoder.tokenKey(for: token) : nil
+            }
+        )).sorted()
+        guard !keys.isEmpty else { return }
+        var values: [SearchDatabaseValue] = [
+            .int(1),
+            .integer(SearchEntityKind.indexMask(nil)),
+            .integer(0),
+            .int(limit * 2),
+        ]
+        for slot in 0..<SearchIndexQueryBuilder.phoneticSlots {
+            values.append(slot < keys.count ? .text(keys[slot]) : .null)
+        }
+        for row in try rows(SearchIndexQueryBuilder.phoneticCandidates, values, in: database) {
+            guard SearchIndexFuzzyLookup.score(text: prefix, tokens: tokens, normTitle: row.normTitle, normArtist: row.normArtist) != nil,
+                  let entity = row.entity(using: decoder)
+            else { continue }
+            let titleKeys = Set(SearchText.tokens(ofNormalized: row.normTitle).map(SearchPhoneticEncoder.tokenKey(for:)))
+            let artistKeys = Set(SearchText.tokens(ofNormalized: row.normArtist).map(SearchPhoneticEncoder.tokenKey(for:)))
+            let queryKeys = Set(keys)
+            if !queryKeys.isDisjoint(with: titleKeys) {
+                builder.add(text: entity.title, key: row.normTitle, entity: entity, isLibrary: row.flags.contains(.inLibrary), plays: row.playCount)
+            }
+            guard !queryKeys.isDisjoint(with: artistKeys) else { continue }
+            for artist in SearchIndexRecord.artistNames(kindCode: entity.kind.indexCode, title: entity.title, artist: entity.artistName) {
+                builder.add(text: artist.display, key: artist.name, entity: nil, isLibrary: row.flags.contains(.inLibrary), plays: row.playCount)
+            }
+        }
     }
 
     static func artistProbes(for query: SearchAnalyzedQuery) -> [String] {

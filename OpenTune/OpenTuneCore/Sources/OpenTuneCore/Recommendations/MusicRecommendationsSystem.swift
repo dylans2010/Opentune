@@ -132,9 +132,10 @@ public actor MusicRecommendationsSystem {
         return taken
     }
 
-    public func noteTrackStarted(_ song: Song, playlist: [Song]?) async {
+    public func noteTrackStarted(_ song: Song, playlist: [Song]?, reanchor: Bool = true) async {
         markPlayed(song)
         lastPlayedSong = song
+        guard reanchor else { return }
         var excluded = currentContext?.excludedVideoIds ?? []
         excluded.formUnion(playedVideoIds)
         let context = RecommendationContext.current(

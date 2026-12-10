@@ -1,4 +1,5 @@
 import Foundation
+import RecommendationNative
 
 public actor RecommendationOrchestrator {
     public nonisolated let catalog: any RecommendationCatalog
@@ -146,11 +147,47 @@ public actor RecommendationOrchestrator {
     public func recommend(_ request: RecommendationRequest) async -> RecommendationResultBundle {
         let startedAt = Date()
         var request = request
+        let strictSearchOrigin = SearchOriginIntelligence.isSearchOrigin(request)
+        if strictSearchOrigin {
+            request.policy.objective = .search
+            request.policy.explorationRate = 0
+            request.policy.diversityWeight = min(request.policy.diversityWeight, 0.2)
+            request.policy.minimumConfidence = 0
+            request.policy.avoidRecentlyRecommended = true
+        }
         let profile = await learning.snapshot()
-        request.policy = await intentShaped(request.policy, request: request, profile: profile)
+        if !strictSearchOrigin {
+            request.policy = await intentShaped(request.policy, request: request, profile: profile)
+        }
         let policy = request.policy
         let model = await training.model(for: policy.objective)
         let version = model.version
+
+        if strictSearchOrigin {
+            let drift = SessionDriftPreventionEngine.assess(request)
+            guard drift.allowsAutomaticContinuation else {
+                let reasonCounts = Dictionary(drift.reasons.map { ($0.rawValue, 1) }, uniquingKeysWith: +)
+                let bundle = RecommendationResultBundle(
+                    results: [],
+                    objective: policy.objective,
+                    modelVersion: version,
+                    emptyReason: .allCandidatesExcluded,
+                    generatedAt: Date(),
+                    durationSeconds: Date().timeIntervalSince(startedAt),
+                    isColdStart: false
+                )
+                await diagnostics.recordBundle(
+                    candidateCount: 0,
+                    resultCount: 0,
+                    durationSeconds: bundle.durationSeconds,
+                    emptyReason: bundle.emptyReason,
+                    cacheHit: false,
+                    contextualRejections: drift.reasons.count,
+                    contextualRejectionReasons: reasonCounts
+                )
+                return bundle
+            }
+        }
 
         if let cached = await cache.cached(
             for: request,
@@ -203,7 +240,7 @@ public actor RecommendationOrchestrator {
         }
 
         var isColdStart = false
-        if candidates.isEmpty {
+        if candidates.isEmpty, !strictSearchOrigin {
             candidates = await coldStart.candidates(
                 profile: profile,
                 catalog: catalog,
@@ -257,8 +294,56 @@ public actor RecommendationOrchestrator {
 
         var prepared: [(item: MusicItem, vector: RecommendationFeatureVector, confidence: Double)] = []
         prepared.reserveCapacity(filtered.count)
+        var strictAssessments: [String: RecommendationRelevanceAssessment] = [:]
+        var strictRejectedCount = 0
+        var strictRejectionReasons: [String: Int] = [:]
         for candidate in filtered {
             let candidateSignals = await signals(for: candidate, request: request, profile: profile)
+            if strictSearchOrigin {
+                guard let anchor = SearchOriginIntelligence.strictAnchor(for: request) else { continue }
+                let sameArtist = !anchor.artistKey.isEmpty && anchor.artistKey == candidate.item.artistKey
+                let artistRelationship: Double
+                if sameArtist {
+                    artistRelationship = 1
+                } else if candidate.sources.contains(.relatedToArtist) {
+                    artistRelationship = 0.45
+                } else if candidate.sources.contains(.relatedToSeed) {
+                    artistRelationship = 0.3
+                } else {
+                    artistRelationship = 0
+                }
+                let musicalFlow = candidateSignals.acousticSimilarity.map {
+                    $0 * 0.65 + candidateSignals.similarity * 0.35
+                } ?? candidateSignals.similarity
+                let hasTransitionEvidence = await sequence.hasTransitionEvidence(after: anchor)
+                let anchorSignals = AnchorRelevanceSignals(
+                    musicalFlow: musicalFlow,
+                    genreCompatibility: ContextualPriorityEngine.genreCompatibility(anchor: anchor, candidate: candidate.item),
+                    artistRelationship: artistRelationship,
+                    moodEnergyCompatibility: candidateSignals.moodEnergyCompatibility,
+                    transitionCompatibility: hasTransitionEvidence ? candidateSignals.sequence : nil,
+                    tempoRhythmCompatibility: candidateSignals.tempoRhythmCompatibility,
+                    historicalPreference: RecommendationRelevanceGuard.historicalPreference(
+                        candidate: candidate.item,
+                        profile: profile,
+                        now: request.context.date
+                    )
+                )
+                let assessment = RecommendationRelevanceGuard.assess(
+                    anchor: anchor,
+                    candidate: candidate.item,
+                    signals: anchorSignals,
+                    sources: candidate.sources
+                )
+                guard assessment.passes else {
+                    strictRejectedCount += 1
+                    for reason in assessment.rejectionReasons {
+                        strictRejectionReasons[reason.rawValue, default: 0] += 1
+                    }
+                    continue
+                }
+                strictAssessments[candidate.item.id] = assessment
+            }
             let vector = scoring.features(
                 for: candidate.item,
                 request: request,
@@ -275,7 +360,23 @@ public actor RecommendationOrchestrator {
             )
         }
 
-        let scoredCandidates = scoring.scored(prepared, model: model, policy: policy)
+        var scoredCandidates = scoring.scored(prepared, model: model, policy: policy)
+        if strictSearchOrigin {
+            scoredCandidates = prepared.compactMap { candidate in
+                guard let assessment = strictAssessments[candidate.item.id] else { return nil }
+                return ScoredCandidate(
+                    item: candidate.item,
+                    score: assessment.score,
+                    vector: candidate.vector,
+                    confidence: max(candidate.confidence, assessment.evidenceCoverage * 0.75)
+                )
+            }
+            .sorted { lhs, rhs in
+                if lhs.score != rhs.score { return lhs.score > rhs.score }
+                return lhs.item.id < rhs.item.id
+            }
+            scoredCandidates = Array(scoredCandidates.prefix(policy.limit))
+        }
 
         guard !scoredCandidates.isEmpty else {
             let bundle = RecommendationResultBundle(
@@ -292,7 +393,9 @@ public actor RecommendationOrchestrator {
                 resultCount: 0,
                 durationSeconds: bundle.durationSeconds,
                 emptyReason: bundle.emptyReason,
-                cacheHit: false
+                cacheHit: false,
+                contextualRejections: strictRejectedCount,
+                contextualRejectionReasons: strictRejectionReasons
             )
             return bundle
         }
@@ -316,16 +419,36 @@ public actor RecommendationOrchestrator {
             else { continue }
             continuationAlbums.insert(key)
         }
-        let outcome = ranking.rankWithDiagnostics(
-            rankable,
-            model: model,
-            diversityWeight: policy.diversityWeight,
-            diversity: .swift,
-            policy: policy,
-            recentlyRecommended: policy.avoidRecentlyRecommended ? recentlyRecommended : [],
-            sequentialAlbumKeys: continuationAlbums
-        )
-        let ranked = Array(outcome.ranked.prefix(policy.limit))
+        let ranked: [RecommendationRankingEngine.Ranked]
+        if strictSearchOrigin {
+            ranked = Array(
+                scoredCandidates
+                    .map { candidate in
+                        let repetitionPenalty = policy.avoidRecentlyRecommended && recentlyRecommended.contains(candidate.item.id) ? 0.8 : 1
+                        return RecommendationRankingEngine.Ranked(
+                            item: candidate.item,
+                            score: candidate.score * repetitionPenalty,
+                            vector: candidate.vector
+                        )
+                    }
+                    .sorted { lhs, rhs in
+                        if lhs.score != rhs.score { return lhs.score > rhs.score }
+                        return lhs.item.id < rhs.item.id
+                    }
+                    .prefix(policy.limit)
+            )
+        } else {
+            let outcome = ranking.rankWithDiagnostics(
+                rankable,
+                model: model,
+                diversityWeight: policy.diversityWeight,
+                diversity: .swift,
+                policy: policy,
+                recentlyRecommended: policy.avoidRecentlyRecommended ? recentlyRecommended : [],
+                sequentialAlbumKeys: continuationAlbums
+            )
+            ranked = Array(outcome.ranked.prefix(policy.limit))
+        }
 
         var results: [RecommendationResult] = []
         results.reserveCapacity(ranked.count)
@@ -343,10 +466,12 @@ public actor RecommendationOrchestrator {
                 features: entry.vector,
                 model: model,
                 context: RecommendationExplanationEngine.Context(
-                    seed: request.seedItem,
+                    seed: SearchOriginIntelligence.strictAnchor(for: request) ?? request.seedItem,
                     profile: profile,
                     sources: candidates.first(where: { $0.item.id == entry.item.id })?.sources ?? [],
-                    now: request.context.date
+                    objective: policy.objective,
+                    now: request.context.date,
+                    allowUnplayedSeed: strictSearchOrigin
                 )
             )
             let id = UUID().uuidString
@@ -386,7 +511,9 @@ public actor RecommendationOrchestrator {
             resultCount: results.count,
             durationSeconds: bundle.durationSeconds,
             emptyReason: bundle.emptyReason,
-            cacheHit: false
+            cacheHit: false,
+            contextualRejections: strictRejectedCount,
+            contextualRejectionReasons: strictRejectionReasons
         )
         scheduleAudioAnalysis(for: results.map(\.item))
         return bundle
@@ -472,8 +599,30 @@ public actor RecommendationOrchestrator {
         request: RecommendationRequest,
         profile: UserMusicProfile
     ) async -> CandidateSignals {
+        let strictAnchor = SearchOriginIntelligence.strictAnchor(for: request)
+        let comparisonSeed = strictAnchor ?? request.seedItem
+        let candidateFeatures = strictAnchor == nil ? nil : await audio.anyCachedFeatures(for: candidate.item.id)
+        let anchorFeatures: RKAudioFeatures? = if let strictAnchor {
+            await audio.anyCachedFeatures(for: strictAnchor.id)
+        } else {
+            nil
+        }
+        let seedAnalysis: RKAudioFeatures?
+        if let anchorFeatures {
+            seedAnalysis = anchorFeatures
+        } else if let seed = request.seedItem {
+            seedAnalysis = await audio.anyCachedFeatures(for: seed.id)
+        } else {
+            seedAnalysis = nil
+        }
+        let candidateAnalysis: RKAudioFeatures?
+        if let candidateFeatures {
+            candidateAnalysis = candidateFeatures
+        } else {
+            candidateAnalysis = await audio.anyCachedFeatures(for: candidate.item.id)
+        }
         let similarity: Double = await {
-            guard let seed = request.seedItem, seed.id != candidate.item.id else { return 0 }
+            guard let seed = comparisonSeed, seed.id != candidate.item.id else { return 0 }
             let metadata = MusicSimilarityEngine.metadataSimilarity(seed, candidate.item)
             let behavioral = await graph.weight(
                 from: seed.id,
@@ -485,12 +634,12 @@ public actor RecommendationOrchestrator {
             }
             let embeddings = MusicEmbeddingEngine()
             let cosine = MusicSimilarityEngine.similarity(
-                embeddings.embed(item: seed, analysis: await audio.anyCachedFeatures(for: seed.id)),
-                embeddings.embed(item: candidate.item, analysis: await audio.anyCachedFeatures(for: candidate.item.id))
+                embeddings.embed(item: seed, analysis: seedAnalysis),
+                embeddings.embed(item: candidate.item, analysis: candidateAnalysis)
             )
             return AffinityMath.clamp(max(0, cosine) * 0.6, 0, 1)
         }()
-        let sequence = await self.sequence.likelihood(of: candidate.item, after: request.seedItem)
+        let sequence = await self.sequence.likelihood(of: candidate.item, after: comparisonSeed)
         let negative = negativeLearning.penalty(
             for: candidate.item,
             profile: profile,
@@ -502,7 +651,10 @@ public actor RecommendationOrchestrator {
             similarity: similarity,
             sequence: sequence,
             negative: negative,
-            novelty: novelty
+            novelty: novelty,
+            acousticSimilarity: strictAnchor == nil ? nil : ContextualPriorityEngine.acousticSimilarity(anchorFeatures, candidateFeatures),
+            moodEnergyCompatibility: strictAnchor == nil ? nil : ContextualPriorityEngine.moodEnergyCompatibility(anchorFeatures, candidateFeatures),
+            tempoRhythmCompatibility: strictAnchor == nil ? nil : ContextualPriorityEngine.tempoRhythmCompatibility(anchorFeatures, candidateFeatures)
         )
     }
 

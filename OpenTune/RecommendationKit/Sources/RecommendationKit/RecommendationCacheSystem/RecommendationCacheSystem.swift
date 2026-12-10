@@ -40,7 +40,19 @@ public actor RecommendationCacheSystem {
 
     private func contextKey(_ context: RecommendationContextSnapshot) -> String {
         let hour = Calendar.current.component(.hour, from: context.date)
-        return "\(context.source.rawValue)|\(hour)|\(context.isOffline ? 1 : 0)"
+        let origin = context.playbackOrigin
+        let anchor = context.searchAnchor
+        return [
+            context.source.rawValue,
+            String(hour),
+            context.isOffline ? "1" : "0",
+            origin?.kind.rawValue ?? "-",
+            origin?.identifier ?? "-",
+            origin?.searchQuery ?? "-",
+            origin?.sessionID?.uuidString ?? "-",
+            anchor?.item.id ?? "-",
+            anchor.map { String($0.generation) } ?? "-",
+        ].joined(separator: "|")
     }
 
     public func cached(

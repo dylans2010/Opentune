@@ -92,11 +92,28 @@ struct SearchMemoryIndex: Sendable {
 
     func suggestions(prefix: String, limit: Int) -> [SearchSuggestion] {
         var builder = SearchSuggestionBuilder(limit: limit)
+        let tokens = SearchText.tokens(ofNormalized: prefix)
+        let queryPhoneticKeys = Set(tokens.compactMap { token in
+                token.unicodeScalars.count >= 4 ? SearchPhoneticEncoder.tokenKey(for: token) : nil
+            })
         for (offset, record) in [library, Array(catalog.values)].joined().enumerated() {
             if offset % Self.cancellationStride == 0, Task.isCancelled { break }
             let isLibrary = record.draft.flags.contains(.inLibrary)
             if record.normTitle.hasPrefix(prefix) {
                 builder.add(text: record.entity.title, key: record.normTitle, entity: record.entity, isLibrary: isLibrary, plays: record.draft.playCount)
+            } else if prefix.unicodeScalars.count >= SearchIndexFuzzyLookup.minimumTextLength,
+                      !queryPhoneticKeys.isDisjoint(with: record.phoneticTokenKeys),
+                      SearchIndexFuzzyLookup.score(text: prefix, tokens: tokens, normTitle: record.normTitle, normArtist: record.normArtist) != nil {
+                let titleKeys = Set(SearchText.tokens(ofNormalized: record.normTitle).map(SearchPhoneticEncoder.tokenKey(for:)))
+                let artistKeys = Set(SearchText.tokens(ofNormalized: record.normArtist).map(SearchPhoneticEncoder.tokenKey(for:)))
+                if !queryPhoneticKeys.isDisjoint(with: titleKeys) {
+                    builder.add(text: record.entity.title, key: record.normTitle, entity: record.entity, isLibrary: isLibrary, plays: record.draft.playCount)
+                }
+                if !queryPhoneticKeys.isDisjoint(with: artistKeys) {
+                    for artist in record.artistNames {
+                        builder.add(text: artist.display, key: artist.name, entity: nil, isLibrary: isLibrary, plays: record.draft.playCount)
+                    }
+                }
             }
             guard record.normArtist.contains(prefix) else { continue }
             for artist in record.artistNames where artist.name.hasPrefix(prefix) {
@@ -190,12 +207,14 @@ struct SearchMemoryProbe {
     private let plan: SearchIndexQueryPlan
     private let tokenSets: [[(token: String, inner: String)]]
     private let initials: Set<Unicode.Scalar>
+    private let phoneticKeys: Set<String>
     private let isUnsegmented: Bool
 
     init(plan: SearchIndexQueryPlan) {
         self.plan = plan
         tokenSets = ([plan.tokens] + plan.alternateTokenSets).map { set in set.map { ($0, " " + $0) } }
         initials = Set(plan.fuzzyTokens.compactMap(\.unicodeScalars.first))
+        phoneticKeys = Set(plan.fuzzyTokens.map(SearchPhoneticEncoder.tokenKey(for:)).filter { $0.unicodeScalars.count >= 4 })
         isUnsegmented = SearchIndexFuzzyLookup.isUnsegmented(plan.primaryText)
     }
 
@@ -216,6 +235,7 @@ struct SearchMemoryProbe {
 
     func isFuzzyCandidate(_ record: SearchIndexRecord) -> Bool {
         if isUnsegmented { return true }
+        if !phoneticKeys.isEmpty, !record.phoneticTokenKeys.isDisjoint(with: phoneticKeys) { return true }
         for field in [record.normTitle, record.normArtist] {
             var atWordStart = true
             for scalar in field.unicodeScalars {

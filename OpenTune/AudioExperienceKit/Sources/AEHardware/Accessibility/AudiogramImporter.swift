@@ -88,12 +88,12 @@ public enum AudiogramImporter {
         let sorted = points
             .filter { $0.frequencyHz > 0 && $0.averagedThresholdDBHL != nil }
             .sorted { $0.frequencyHz < $1.frequencyHz }
-        let compensation = sorted.map { point in
+        let compensationDB = sorted.map { point in
             compensation(forThreshold: point.averagedThresholdDBHL ?? referenceThresholdDBHL)
         }
         return AEAudiogramCurve(
             points: sorted,
-            compensationDB: compensation,
+            compensationDB: compensationDB,
             source: source,
             capturedAt: capturedAt
         )
@@ -131,43 +131,55 @@ public enum AudiogramImporter {
 
     #if canImport(HealthKit) && os(iOS)
     private static func requestAuthorization(store: HKHealthStore, type: HKAudiogramSampleType) async throws(AEError) {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, AEError>) in
-            store.requestAuthorization(toShare: [], read: [type]) { success, error in
-                if let error {
-                    continuation.resume(throwing: AEError(
-                        code: .capabilityUnavailable,
-                        message: "Health authorization failed: \(error.localizedDescription)"
-                    ))
-                } else if !success {
-                    continuation.resume(throwing: AEError(
-                        code: .capabilityUnavailable,
-                        message: "Health authorization was not granted."
-                    ))
-                } else {
-                    continuation.resume()
+        do {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                store.requestAuthorization(toShare: [], read: [type]) { success, error in
+                    if let error {
+                        continuation.resume(throwing: AEError(
+                            code: .capabilityUnavailable,
+                            message: "Health authorization failed: \(error.localizedDescription)"
+                        ))
+                    } else if !success {
+                        continuation.resume(throwing: AEError(
+                            code: .capabilityUnavailable,
+                            message: "Health authorization was not granted."
+                        ))
+                    } else {
+                        continuation.resume()
+                    }
                 }
             }
+        } catch let error as AEError {
+            throw error
+        } catch {
+            throw AEError(code: .capabilityUnavailable, message: "Health authorization failed: \(error.localizedDescription)")
         }
     }
 
     private static func latestSample(store: HKHealthStore, type: HKAudiogramSampleType) async throws(AEError) -> HKAudiogramSample? {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<HKAudiogramSample?, AEError>) in
-            let query = HKSampleQuery(
-                sampleType: type,
-                predicate: nil,
-                limit: 1,
-                sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)]
-            ) { _, samples, error in
-                if let error {
-                    continuation.resume(throwing: AEError(
-                        code: .ioFailure,
-                        message: "Audiogram query failed: \(error.localizedDescription)"
-                    ))
-                    return
+        do {
+            return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<HKAudiogramSample?, any Error>) in
+                let query = HKSampleQuery(
+                    sampleType: type,
+                    predicate: nil,
+                    limit: 1,
+                    sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)]
+                ) { _, samples, error in
+                    if let error {
+                        continuation.resume(throwing: AEError(
+                            code: .ioFailure,
+                            message: "Audiogram query failed: \(error.localizedDescription)"
+                        ))
+                        return
+                    }
+                    continuation.resume(returning: samples?.first as? HKAudiogramSample)
                 }
-                continuation.resume(returning: samples?.first as? HKAudiogramSample)
+                store.execute(query)
             }
-            store.execute(query)
+        } catch let error as AEError {
+            throw error
+        } catch {
+            throw AEError(code: .ioFailure, message: "Audiogram query failed: \(error.localizedDescription)")
         }
     }
     #endif

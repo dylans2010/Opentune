@@ -307,7 +307,11 @@ extension SearchIndex {
                 """,
                 values + [.integer(existing.id)]
             )
-            if !sameText { try insertAuxiliary(existing.id, record, in: database) }
+            if sameText {
+                try insertPhoneticAuxiliary(existing.id, record, in: database)
+            } else {
+                try insertAuxiliary(existing.id, record, in: database)
+            }
         } else {
             try database.run(
                 """
@@ -352,11 +356,18 @@ extension SearchIndex {
         for gram in record.grams {
             try database.run("INSERT OR IGNORE INTO trigram(gram, entity_rowid) VALUES(?1, ?2)", [.text(gram), .integer(rowID)])
         }
+        try insertPhoneticAuxiliary(rowID, record, in: database)
         for artist in record.artistNames {
             try database.run(
                 "INSERT OR REPLACE INTO artist_name(name, entity_rowid, display) VALUES(?1, ?2, ?3)",
                 [.text(artist.name), .integer(rowID), .text(artist.display)]
             )
+        }
+    }
+
+    private func insertPhoneticAuxiliary(_ rowID: Int64, _ record: SearchIndexRecord, in database: SearchDatabase) throws {
+        for token in record.phoneticTokenKeys {
+            try database.run("INSERT OR IGNORE INTO phonetic_token(token, entity_rowid) VALUES(?1, ?2)", [.text(token), .integer(rowID)])
         }
     }
 
@@ -380,6 +391,9 @@ extension SearchIndex {
         }
         for gram in SearchIndexRecord.grams(normTitle: existing.normTitle, normArtist: existing.normArtist) {
             try database.run("DELETE FROM trigram WHERE gram = ?1 AND entity_rowid = ?2", [.text(gram), .integer(existing.id)])
+        }
+        for token in SearchIndexRecord.phoneticKeys(normTitle: existing.normTitle, normArtist: existing.normArtist) {
+            try database.run("DELETE FROM phonetic_token WHERE token = ?1 AND entity_rowid = ?2", [.text(token), .integer(existing.id)])
         }
         for artist in SearchIndexRecord.artistNames(kindCode: existing.kindCode, title: existing.title, artist: existing.artist) {
             try database.run("DELETE FROM artist_name WHERE name = ?1 AND entity_rowid = ?2", [.text(artist.name), .integer(existing.id)])

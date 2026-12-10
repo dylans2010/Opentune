@@ -6,6 +6,8 @@ struct SearchFuzzyQuery: Sendable {
     let compact: String
     let collapsed: String
     let tokens: [[Unicode.Scalar]]
+    let phoneticTokenKeys: [String]
+    let phoneticCompactKey: String
     let limit: Int
 
     init(tokens: [String], normalized: String) {
@@ -14,6 +16,8 @@ struct SearchFuzzyQuery: Sendable {
         compact = normalized.filter { $0 != " " }
         collapsed = SearchText.collapsingRepeats(compact, maxRun: 1)
         self.tokens = tokens.map { Array($0.unicodeScalars) }
+        phoneticTokenKeys = tokens.map(SearchPhoneticEncoder.tokenKey(for:))
+        phoneticCompactKey = SearchPhoneticEncoder.tokenKey(for: compact)
         limit = SearchEditDistance.allowedEdits(forLength: scalars.count)
     }
 }
@@ -21,6 +25,7 @@ struct SearchFuzzyQuery: Sendable {
 struct SearchFuzzyMatcher: Sendable {
     static let compactScore = 0.96
     static let collapsedScore = 0.92
+    static let phoneticScore = 0.86
 
     init() {}
 
@@ -71,6 +76,10 @@ struct SearchFuzzyMatcher: Sendable {
            SearchText.collapsingRepeats(compact, maxRun: 1) == query.collapsed {
             return Self.collapsedScore
         }
+        if query.phoneticCompactKey.unicodeScalars.count >= 4,
+           SearchPhoneticEncoder.tokenKey(for: compact) == query.phoneticCompactKey {
+            return Self.phoneticScore
+        }
         guard Self.isPlausible(query.scalars, scalars, limit: query.limit),
               let edits = SearchEditDistance.distance(query.scalars, scalars, limit: query.limit) else { return nil }
         return 1 - Double(edits) / Double(max(query.scalars.count, scalars.count))
@@ -78,16 +87,24 @@ struct SearchFuzzyMatcher: Sendable {
 
     private func tokenScore(_ query: SearchFuzzyQuery, field: String) -> Double? {
         guard !query.tokens.isEmpty else { return nil }
-        let fieldTokens = field.split(separator: " ").map { Array($0.unicodeScalars) }
+        let fieldTokenStrings = field.split(separator: " ").map(String.init)
+        let fieldTokens = fieldTokenStrings.map { Array($0.unicodeScalars) }
         guard !fieldTokens.isEmpty else { return nil }
         var total = 0.0
-        for token in query.tokens {
+        for (tokenIndex, token) in query.tokens.enumerated() {
             let limit = SearchEditDistance.allowedEdits(forLength: token.count)
+            let queryPhonetic = tokenIndex < query.phoneticTokenKeys.count ? query.phoneticTokenKeys[tokenIndex] : ""
             var best = 0.0
-            for fieldToken in fieldTokens {
+            for (fieldTokenIndex, fieldToken) in fieldTokens.enumerated() {
                 if fieldToken == token {
                     best = 1
                     break
+                }
+                let fieldText = fieldTokenStrings[fieldTokenIndex]
+                if queryPhonetic.unicodeScalars.count >= 4,
+                   SearchPhoneticEncoder.tokenKey(for: fieldText) == queryPhonetic {
+                    best = max(best, Self.phoneticScore)
+                    continue
                 }
                 guard Self.isPlausible(token, fieldToken, limit: limit),
                       let edits = SearchEditDistance.distance(token, fieldToken, limit: limit) else { continue }

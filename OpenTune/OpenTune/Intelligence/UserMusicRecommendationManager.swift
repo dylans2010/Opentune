@@ -39,11 +39,18 @@ final class OpenTuneRecommendationCatalog: RecommendationCatalog, @unchecked Sen
         }
     }
 
+    func makeItem(for song: Song) -> MusicItem {
+        item(for: song)
+    }
+
     private func item(for song: Song) -> MusicItem {
+        let flags = lock.withLock {
+            (downloaded: downloadedIDs.contains(song.videoId), liked: likedIDs.contains(song.videoId))
+        }
         let item = Self.item(
             for: song,
-            isDownloaded: downloadedIDs.contains(song.videoId),
-            isLiked: likedIDs.contains(song.videoId)
+            isDownloaded: flags.downloaded,
+            isLiked: flags.liked
         )
         lock.withLock {
             songsByItemID[item.id] = song
@@ -358,7 +365,8 @@ final class UserMusicRecommendationManager: ObservableObject {
         seed: Song?,
         context: RecommendationKit.RecommendationContextSnapshot,
         limit: Int?,
-        excluding: Set<String>
+        excluding: Set<String>,
+        policyOverride: RecommendationKit.RecommendationPolicy? = nil
     ) async -> [Recommendation] {
         guard let system, let catalog else { return [] }
         let defaults = UserDefaults.standard
@@ -368,7 +376,7 @@ final class UserMusicRecommendationManager: ObservableObject {
         let confidence = min(1, max(0, defaults.object(forKey: Self.confidenceTuningKey) as? Double ?? defaultPolicy.minimumConfidence))
         let avoidRecentlyRecommended = defaults.object(forKey: Self.avoidRecentTuningKey) as? Bool ?? defaultPolicy.avoidRecentlyRecommended
         let allowExplicit = defaults.object(forKey: Self.explicitTuningKey) as? Bool ?? defaultPolicy.allowExplicit
-        let policy = RecommendationKit.RecommendationPolicy(
+        let policy = policyOverride ?? RecommendationKit.RecommendationPolicy(
             objective: defaultPolicy.objective,
             limit: limit ?? defaultPolicy.limit,
             explorationRate: defaultPolicy.explorationRate + (discovery - 0.5) * 0.5,
@@ -439,13 +447,94 @@ final class UserMusicRecommendationManager: ObservableObject {
         )
     }
 
-    func automaticQueueRecommendations(seed: Song?, excluding: Set<String>, limit: Int = 10) async -> [Recommendation] {
-        await recommendationResults(
-            for: .automaticQueue,
-            seed: seed,
-            context: RecommendationKit.RecommendationContextSnapshot(source: .recommendation),
+    func automaticQueueRecommendations(
+        seed: Song?,
+        anchor: Song? = nil,
+        playbackOrigin: PlaybackOriginSnapshot? = nil,
+        excluding: Set<String>,
+        limit: Int = 10
+    ) async -> [Recommendation] {
+        guard let playbackOrigin, playbackOrigin.isAnchoredSearchSession else {
+            var context = RecommendationKit.RecommendationContextSnapshot(source: .recommendation)
+            if let playbackOrigin, let seed {
+                let seedItem = OpenTuneRecommendationCatalog.item(for: seed)
+                context.sessionID = playbackOrigin.sessionID
+                context.playbackOrigin = recommendationOriginMetadata(from: playbackOrigin, anchor: seedItem)
+            }
+            return await recommendationResults(
+                for: .automaticQueue,
+                seed: seed,
+                context: context,
+                limit: limit,
+                excluding: excluding
+            )
+        }
+        guard let system,
+              let catalog,
+              let anchorSong = anchor ?? seed
+        else { return [] }
+
+        let anchorItem = catalog.makeItem(for: anchorSong)
+        let originMetadata = recommendationOriginMetadata(from: playbackOrigin, anchor: anchorItem)
+        let sessionAnchor = await system.establishSearchSessionIfNeeded(
+            anchor: anchorItem,
+            origin: originMetadata
+        )
+
+        let defaults = UserDefaults.standard
+        let basePolicy = RecommendationKit.RecommendationConsumer.automaticQueue.defaultPolicy
+        let allowExplicit = defaults.object(forKey: Self.explicitTuningKey) as? Bool ?? basePolicy.allowExplicit
+        let strictPolicy = RecommendationKit.RecommendationPolicy(
+            objective: .search,
             limit: limit,
-            excluding: excluding
+            explorationRate: 0,
+            diversityWeight: 0.2,
+            minimumConfidence: 0,
+            requiresDownloaded: false,
+            allowUnfamiliar: true,
+            avoidRecentlyRecommended: true,
+            allowExplicit: allowExplicit
+        )
+        let context = RecommendationKit.RecommendationContextSnapshot(
+            source: .search,
+            isOffline: !(await NetworkMonitor.shared.status.isConnected),
+            seedItemID: seed?.videoId ?? anchorSong.videoId,
+            sessionID: playbackOrigin.sessionID,
+            playbackOrigin: originMetadata,
+            searchAnchor: sessionAnchor
+        )
+        return await unfilteredRecommendationResults(
+            for: .automaticQueue,
+            seed: seed ?? anchorSong,
+            context: context,
+            limit: limit,
+            excluding: excluding,
+            policyOverride: strictPolicy
+        ).filter { !$0.song.isLocalTrack }
+    }
+
+    func clearSearchPlaybackSession(expectedSessionID: UUID? = nil) async {
+        await system?.clearSearchSession(sessionID: expectedSessionID)
+    }
+
+    private func recommendationOriginMetadata(
+        from snapshot: PlaybackOriginSnapshot,
+        anchor: MusicItem
+    ) -> RecommendationKit.PlaybackOriginMetadata {
+        RecommendationKit.PlaybackOriginMetadata(
+            kind: RecommendationKit.PlaybackOriginKind(rawValue: snapshot.kind.rawValue) ?? .unknown,
+            identifier: snapshot.originID,
+            title: snapshot.metadata["originTitle"],
+            searchQuery: snapshot.query,
+            artistID: snapshot.artistID ?? anchor.artistID,
+            albumID: snapshot.albumID ?? anchor.albumID,
+            playlistID: snapshot.playlistID,
+            sessionID: snapshot.sessionID,
+            isUserInitiated: snapshot.isUserInitiated,
+            timestamp: snapshot.timestamp,
+            recommendationPolicy: snapshot.recommendationPolicy.flatMap {
+                RecommendationKit.RecommendationObjective(rawValue: $0)
+            }
         )
     }
 

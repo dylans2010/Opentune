@@ -40,7 +40,11 @@ enum SearchEntityOpener {
         session.recordSelection(entity)
         switch entity.payload {
         case let .song(song):
-            player.play([song], source: playbackSource)
+            player.play(
+                [song],
+                source: playbackSource,
+                playbackOrigin: .search(selectedTrack: song, query: session.trimmedText)
+            )
         case let .browse(item):
             openRoute?(Route.of(browseId: item.browseId, title: item.title))
         case let .localPlaylist(reference):

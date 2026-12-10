@@ -91,19 +91,25 @@ public struct RecommendationContextSnapshot: Hashable, Codable, Sendable {
     public var isOffline: Bool
     public var seedItemID: String?
     public var sessionID: UUID?
+    public var playbackOrigin: PlaybackOriginMetadata?
+    public var searchAnchor: SearchSessionAnchor?
 
     public init(
         date: Date = Date(),
         source: ListeningSource = .library,
         isOffline: Bool = false,
         seedItemID: String? = nil,
-        sessionID: UUID? = nil
+        sessionID: UUID? = nil,
+        playbackOrigin: PlaybackOriginMetadata? = nil,
+        searchAnchor: SearchSessionAnchor? = nil
     ) {
         self.date = date
         self.source = source
         self.isOffline = isOffline
         self.seedItemID = seedItemID
         self.sessionID = sessionID
+        self.playbackOrigin = playbackOrigin
+        self.searchAnchor = searchAnchor
     }
 
     public var hour: Int { Calendar.current.component(.hour, from: date) }

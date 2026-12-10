@@ -2,11 +2,16 @@ import Foundation
 
 public actor MusicRecommendationsSystem {
     public nonisolated let orchestrator: RecommendationOrchestrator
+    public nonisolated let searchSessions: SearchSessionIntelligenceEngine
     private let predictions: PredictiveRecommendationSystem
     private var updatedAt: Date = Date()
 
-    public init(orchestrator: RecommendationOrchestrator) {
+    public init(
+        orchestrator: RecommendationOrchestrator,
+        searchSessions: SearchSessionIntelligenceEngine? = nil
+    ) {
         self.orchestrator = orchestrator
+        self.searchSessions = searchSessions ?? SearchSessionIntelligenceEngine(storage: orchestrator.storage)
         self.predictions = PredictiveRecommendationSystem(loader: { [orchestrator] request in
             await orchestrator.recommend(request)
         })
@@ -26,6 +31,10 @@ public actor MusicRecommendationsSystem {
                 scopeIdentifier: scopeIdentifier,
                 logger: logger,
                 scheduler: scheduler
+            ),
+            searchSessions: SearchSessionIntelligenceEngine(
+                storage: storage,
+                scopeIdentifier: scopeIdentifier
             )
         )
     }
@@ -88,6 +97,42 @@ public actor MusicRecommendationsSystem {
         await predictions.invalidate(consumer: consumer)
     }
 
+    @discardableResult
+    public func establishSearchSession(
+        anchor item: MusicItem,
+        origin: PlaybackOriginMetadata,
+        at date: Date = Date()
+    ) async -> SearchSessionAnchor {
+        updatedAt = date
+        await predictions.invalidate(consumer: .automaticQueue)
+        return await searchSessions.establish(anchor: item, origin: origin, at: date)
+    }
+
+    @discardableResult
+    public func establishSearchSessionIfNeeded(
+        anchor item: MusicItem,
+        origin: PlaybackOriginMetadata,
+        at date: Date = Date()
+    ) async -> SearchSessionAnchor {
+        updatedAt = Date()
+        await predictions.invalidate(consumer: .automaticQueue)
+        return await searchSessions.establishIfNeeded(anchor: item, origin: origin, at: date)
+    }
+
+    public func currentSearchSession() async -> SearchSessionAnchor? {
+        await searchSessions.currentAnchor()
+    }
+
+    public func clearSearchSession(sessionID: UUID? = nil) async {
+        updatedAt = Date()
+        if let sessionID {
+            await searchSessions.clearIfCurrent(sessionID: sessionID)
+        } else {
+            await searchSessions.clear()
+        }
+        await predictions.invalidate(consumer: .automaticQueue)
+    }
+
     public func handle(_ event: ListeningEvent) async {
         updatedAt = Date()
         await orchestrator.learn(event)
@@ -130,6 +175,7 @@ public actor MusicRecommendationsSystem {
 
     public func deleteAllLearning() async {
         await orchestrator.deleteAllLearning()
+        await searchSessions.clear()
         await predictions.invalidate()
     }
 

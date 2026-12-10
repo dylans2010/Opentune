@@ -150,9 +150,33 @@ public struct CandidateRetrievalEngine: Sendable {
         )
         let offlineOnly = request.context.isOffline || request.policy.requiresDownloaded
 
+        let strictSearchAnchor = SearchOriginIntelligence.strictAnchor(for: request)
         var jobs: [Job] = []
         jobs.append(.library(limit: configuration.libraryLimit))
-        if let seed {
+        if let anchor = strictSearchAnchor {
+            jobs.append(.related(to: anchor, limit: configuration.relatedLimit))
+            if let artistName = anchor.artistName?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !artistName.isEmpty {
+                jobs.append(.search(
+                    source: .searchArtist,
+                    query: "\(artistName) songs",
+                    limit: configuration.searchLimit
+                ))
+                jobs.append(.search(
+                    source: .relatedToArtist,
+                    query: "\(artistName) similar artists",
+                    limit: configuration.searchLimit
+                ))
+            }
+            if let genre = anchor.genreName?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !genre.isEmpty {
+                jobs.append(.search(
+                    source: .searchGenre,
+                    query: "\(genre) essentials",
+                    limit: configuration.searchLimit
+                ))
+            }
+        } else if let seed {
             jobs.append(.related(to: seed, limit: configuration.relatedLimit))
             for artist in artists.prefix(2) where !artist.displayName.isEmpty {
                 jobs.append(.search(
@@ -170,17 +194,19 @@ public struct CandidateRetrievalEngine: Sendable {
                 ))
             }
         }
-        for genre in genres {
-            let components = Self.genreComponents(genre.key)
-            guard let name = components.sorted().first, !name.isEmpty else { continue }
-            jobs.append(.search(
-                source: .searchGenre,
-                query: "\(name) essentials",
-                limit: configuration.searchLimit
-            ))
-        }
-        if profile.isEmpty || objective == .rediscovery || objective == .quickPicks {
-            jobs.append(.popular(limit: configuration.searchLimit * 2))
+        if strictSearchAnchor == nil {
+            for genre in genres {
+                let components = Self.genreComponents(genre.key)
+                guard let name = components.sorted().first, !name.isEmpty else { continue }
+                jobs.append(.search(
+                    source: .searchGenre,
+                    query: "\(name) essentials",
+                    limit: configuration.searchLimit
+                ))
+            }
+            if profile.isEmpty || objective == .rediscovery || objective == .quickPicks {
+                jobs.append(.popular(limit: configuration.searchLimit * 2))
+            }
         }
         if let sequencer, let seed, configuration.sequenceLimit > 0 {
             let successors = await sequencer.successors(of: seed, limit: configuration.sequenceLimit)
@@ -190,8 +216,12 @@ public struct CandidateRetrievalEngine: Sendable {
         }
         if let graph, configuration.coOccurrenceLimit > 0 {
             var keys: [String] = []
-            if let seed { keys.append(seed.id) }
-            keys.append(contentsOf: profile.recentTrackIDs.prefix(3))
+            if let anchor = strictSearchAnchor {
+                keys.append(anchor.id)
+            } else {
+                if let seed { keys.append(seed.id) }
+                keys.append(contentsOf: profile.recentTrackIDs.prefix(3))
+            }
             var ids: [String] = []
             for key in Set(keys) {
                 for edge in await graph.edges(

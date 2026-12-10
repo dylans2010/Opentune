@@ -5,12 +5,26 @@ public struct CandidateSignals: Hashable, Sendable {
     public var sequence: Double
     public var negative: Double
     public var novelty: Double
+    public var acousticSimilarity: Double?
+    public var moodEnergyCompatibility: Double?
+    public var tempoRhythmCompatibility: Double?
 
-    public init(similarity: Double = 0, sequence: Double = 0, negative: Double = 0, novelty: Double = 0) {
+    public init(
+        similarity: Double = 0,
+        sequence: Double = 0,
+        negative: Double = 0,
+        novelty: Double = 0,
+        acousticSimilarity: Double? = nil,
+        moodEnergyCompatibility: Double? = nil,
+        tempoRhythmCompatibility: Double? = nil
+    ) {
         self.similarity = similarity
         self.sequence = sequence
         self.negative = negative
         self.novelty = novelty
+        self.acousticSimilarity = acousticSimilarity
+        self.moodEnergyCompatibility = moodEnergyCompatibility
+        self.tempoRhythmCompatibility = tempoRhythmCompatibility
     }
 }
 

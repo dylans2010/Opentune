@@ -273,6 +273,8 @@ public struct PlaybackSessionState: Codable, Hashable, Sendable {
     public var duration: Double
     public var wasPlaying: Bool
     public var ended: Bool
+    public var playbackOrigin: PlaybackOriginSnapshot?
+    public var recommendationAnchorTrackID: String?
 
     public init(
         queue: [Song],
@@ -284,7 +286,9 @@ public struct PlaybackSessionState: Codable, Hashable, Sendable {
         queueState: QueueState? = nil,
         duration: Double = 0,
         wasPlaying: Bool = false,
-        ended: Bool = false
+        ended: Bool = false,
+        playbackOrigin: PlaybackOriginSnapshot? = nil,
+        recommendationAnchorTrackID: String? = nil
     ) {
         self.queue = queue
         self.index = index
@@ -296,10 +300,12 @@ public struct PlaybackSessionState: Codable, Hashable, Sendable {
         self.duration = duration
         self.wasPlaying = wasPlaying
         self.ended = ended
+        self.playbackOrigin = playbackOrigin
+        self.recommendationAnchorTrackID = recommendationAnchorTrackID
     }
 
     private enum CodingKeys: String, CodingKey {
-        case queue, index, position, shuffled, repeatMode, savedAt, queueState, duration, wasPlaying, ended
+        case queue, index, position, shuffled, repeatMode, savedAt, queueState, duration, wasPlaying, ended, playbackOrigin, recommendationAnchorTrackID
     }
 
     public init(from decoder: Decoder) throws {
@@ -314,6 +320,8 @@ public struct PlaybackSessionState: Codable, Hashable, Sendable {
         duration = (try? c.decodeIfPresent(Double.self, forKey: .duration)) ?? 0
         wasPlaying = (try? c.decodeIfPresent(Bool.self, forKey: .wasPlaying)) ?? false
         ended = (try? c.decodeIfPresent(Bool.self, forKey: .ended)) ?? false
+        playbackOrigin = try? c.decodeIfPresent(PlaybackOriginSnapshot.self, forKey: .playbackOrigin)
+        recommendationAnchorTrackID = try? c.decodeIfPresent(String.self, forKey: .recommendationAnchorTrackID)
     }
 
     public var restoredQueue: QueueState {

@@ -106,6 +106,11 @@ public actor MusicSequencePredictionEngine {
         return AffinityMath.clamp(score, 0, 1)
     }
 
+    public func hasTransitionEvidence(after current: MusicItem) -> Bool {
+        if trackTransitions[current.id] != nil { return true }
+        return !current.artistKey.isEmpty && artistTransitions[current.artistKey] != nil
+    }
+
     public func successors(of current: MusicItem, limit: Int = 10, now: Date = Date()) -> [(trackID: String, probability: Double)] {
         guard let targets = trackTransitions[current.id] else { return [] }
         let total = targets.values.reduce(0) { $0 + weight($1, now: now) }
