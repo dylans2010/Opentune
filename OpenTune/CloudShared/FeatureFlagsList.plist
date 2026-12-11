@@ -137,10 +137,10 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-	<key>com.Listenify.VoiceCatalog.isEnabled</key>
+	<key>com.OpenTunes.VoiceCatalog.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
-		<string>Production</string>
+		<string>Beta</string>
 		<key>IsEnabled</key>
 		<true/>
 		<key>SupportedPlatform</key>
