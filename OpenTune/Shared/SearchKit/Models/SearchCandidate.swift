@@ -21,6 +21,8 @@ struct SearchPersonalSignals: Codable, Hashable, Sendable {
     var queryAffinity = 0.0
     var artistAffinity = 0.0
     var kindAffinity = 0.0
+    /// Local behavioural affinity in [-1, 1] from the on-device intelligence kit.
+    var externalAffinity = 0.0
 
     static let none = SearchPersonalSignals()
 }

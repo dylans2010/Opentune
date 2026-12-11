@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 enum SearchCacheSchema {
-    static let version = 2
+    static let version = 3  // v3: SearchPersonalSignals gained externalAffinity
 }
 
 struct SearchCacheKey: Hashable, Sendable {

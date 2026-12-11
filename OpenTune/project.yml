@@ -13,6 +13,8 @@ packages:
     path: AudioExperienceKit
   RecommendationKit:
     path: RecommendationKit
+  MusicIntelligenceKit:
+    path: MusicIntelligenceKit
   OpenSocialKit:
     path: OpenSocialKit
   OpenAuthKit:
@@ -94,6 +96,7 @@ targets:
       - package: OpenSocialKit
       - package: OpenAuthKit
       - package: OpenTunesCloudKit
+      - package: MusicIntelligenceKit
       - package: GlassIntroKit
       - package: SonicKit
       - package: WhatsNewKit

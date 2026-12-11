@@ -1549,6 +1549,9 @@ final class Player: ObservableObject {
         guard songs.indices.contains(start) else { return }
         publishedPlaybackSinceLaunch = true
         playbackSource = source
+        // Hands the playback origin to the local intelligence runtime so a song
+        // picked in Search anchors the session instead of unrelated history.
+        MusicIntelligenceRuntime.shared.notePlaybackStarted(song: songs[start], source: source)
         let replacedSearchSessionID = playbackOriginSnapshot?.isAnchoredSearchSession == true
             ? playbackOriginSnapshot?.sessionID
             : nil

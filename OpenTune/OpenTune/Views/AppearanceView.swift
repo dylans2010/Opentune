@@ -25,6 +25,7 @@ enum SettingsDestination: Hashable {
     case licenses
     case providerPrivacy
     case musicMemory
+    case intelligence
     case djVoice
     case transitionStudio
     case audioEffects
@@ -144,6 +145,9 @@ struct AppearanceView: View {
                 }
                 NavigationLink(value: SettingsDestination.musicMemory) {
                     FeatureTitleLabel("Music Memory", systemImage: "brain", flag: FeatureFlags.musicMemory)
+                }
+                NavigationLink(value: SettingsDestination.intelligence) {
+                    Label("Music Intelligence", systemImage: "sparkles")
                 }
                 NavigationLink(value: SettingsDestination.djVoice) {
                     FeatureTitleLabel("DJ Voice", systemImage: "waveform", flag: FeatureFlags.djVoice)
@@ -268,6 +272,7 @@ struct SettingsDestinationView: View {
         case .licenses: OpenSourceLicensesView()
         case .providerPrivacy: ProviderPrivacyView()
         case .musicMemory: MusicMemorySettingsView()
+        case .intelligence: IntelligencePrivacyView()
         case .djVoice: DJCustomizeVoiceView()
         case .transitionStudio: TransitionStudioView()
         case .audioEffects: AudioEffectsView()

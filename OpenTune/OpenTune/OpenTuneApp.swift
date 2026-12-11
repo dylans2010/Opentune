@@ -76,6 +76,9 @@ struct OpenTuneApp: App {
         ListeningStatisticsManager.shared.start(library: library)
         IntelligentDownloadCoordinator.shared.start(library: library)
         SearchKitHost.start(library: library, player: player)
+        // Subscribes to the listening bus and starts the local intelligence
+        // store; heavy work stays deferred through BackgroundWorkCoordinator.
+        MusicIntelligenceRuntime.shared.start(library: library, player: player)
         UIConversationContextManager.shared.start()
         let defaults = UserDefaults.standard
         let lang = defaults.string(forKey: "general.language") ?? Locale.current.language.languageCode?.identifier ?? "en"

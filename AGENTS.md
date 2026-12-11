@@ -193,6 +193,35 @@
   so it also works inside sheets and the player, and only one announcement is up at a time. Settings → Show Welcome
   Views calls `WhatsNewManager.resetAll()`. Copy must describe what the app really does.
 
+## MusicIntelligenceKit (local behavioural intelligence)
+
+- `OpenTune/MusicIntelligenceKit` is the shared on-device intelligence package: C kernels
+  (`MIKernels.c`), C++ engines (`MICore.cpp`: preference tables, ANN, MMR, graph walk, Markov,
+  Thompson sampling, online logistic), Objective-C++ platform glue for file protection and the
+  device-only Keychain key, and Swift actors for events, storage, ranking and DJ steering.
+  It has no network code; `PrivacyAuditTests` scans the sources and fails on any networking or
+  cloud symbol. Do not add one.
+- Verify: `cd OpenTune/MusicIntelligenceKit && swift test` (also `swift test -c release` for the
+  benchmarks). The package is compiled into the iOS app target only.
+- The app talks to it through `MusicIntelligenceRuntime` (`OpenTune/Intelligence/`):
+  `OpenTuneApp.init` starts it, `ListeningEventBus` feeds play/skip completion facts, and
+  `Player.play(_:from:source:)` hands over the playback origin so a song chosen in Search anchors
+  the session (this is the fix that stops search-origin playback turning into unrelated history).
+- Storage lives in `Application Support/OpenTune/MusicIntelligence/`: SQLite with WAL,
+  `secure_delete`, file protection and backup exclusion, plus `model.bin` sealed with AES-GCM and a
+  Keychain key that is `ThisDeviceOnly` and non-synchronisable. Never move behavioural data into
+  `UserDefaults`, caches or any cloud path. Settings → Music Intelligence is the only UI that reads
+  or clears it; clearing deletes rows and snapshots and never rebuilds them.
+- Search personalisation crosses into SearchKit only as `SearchExternalAffinity` (a locked map of
+  values in [-1, 1]); `SearchPersonalizationEngine` applies it inside the relevance tier, so exact
+  matches are still protected. Keep SearchKit free of the package import.
+- Thermal, power and memory pressure arrive as a budget from `AppPerformanceSystem`'s policy
+  (`coordinator.observe`); the kit never observes them itself and scores rank on the caller's actor,
+  not the main thread or the audio thread.
+- Measured (Release, macOS 27.3): rank from 2,000 items 55.8 ms, 10k cosine pairs 0.85 ms, C cosine
+  32,768×96 2.43 ms vs Metal 3.07 ms — the pipeline stays on CPU. Do not claim a GPU speedup
+  without a new measurement.
+
 ## Recommendations never include files
 
 - Imported and local files (`Song.isLocalTrack`) are never recommended: `QueueState.appendAutoplay` drops them (DJ, radio
@@ -592,3 +621,13 @@
   untouched; turning the flag on brings the entry back.
 - Flags are read once at launch; changing the plist requires a rebuild (or editing the bundled
   copy). Do not add a runtime toggle UI unless asked.
+
+**How to create a Feature Flag?**
+- The `com.OpenTunes.` is the main app domain, it will NEVER change.
+- The thing after that like `FirebaseDiagnostics` is the subdomain/the feature name.
+- If I tell you to create the feature but NOT show it, the `isEnabled` must be switched to false, if it's on false, that means the feature exists but it may not be usable until is switched to true. 
+- The`DevelopmentPhase` key is to determine in what phase the feature is in, if we are testing it internally, use the Internal value, if its on Beta it means we are letting users test the feature. If its on Production, the feature is live and ready for use. 
+- `SupportedPlatform` is used to show which feature is for what platform, if we add iOS, this feature will ONLY be for iOS, same behavior goes into macOS. For support on both platforms, we use Both. 
+
+When to create a flag?
+- You must ALWAYS create a flag for EVERY SINGLE NEW FEATURE. Always use a proper subdomain (most of the time I will tell you) but always use DevelopmentPhase in Beta and `SupportedPlatform `on Both (unless I tell you what platform to be used)
