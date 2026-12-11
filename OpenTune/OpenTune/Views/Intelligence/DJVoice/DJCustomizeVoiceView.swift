@@ -15,8 +15,19 @@ struct DJCustomizeVoiceView: View {
     @State private var showingPreview = false
     @State private var confirmingRemoveModel = false
     @State private var confirmingReset = false
+    @State private var confirmingClearCache = false
     @State private var instructionsDraft = ""
     @State private var instructionsCommitTask: Task<Void, Never>?
+    @State private var commentaryExpanded = false
+    @State private var audioExpanded = false
+    @State private var profilesExpanded = false
+    @State private var modelExpanded = false
+    @State private var playbackExpanded = false
+    @State private var temporaryCacheBytes: Int64 = 0
+    @AppStorage("djvoice.narrationCaptions") private var narrationCaptions = true
+    @AppStorage("djvoice.voiceVisualization") private var voiceVisualization = true
+    @AppStorage("djvoice.cellularPreparation") private var cellularPreparation = true
+    @ObservedObject private var privacyController = AXPrivacyController.shared
 
     private var profile: DJVoiceProfile { profileManager.activeProfile }
 
@@ -68,6 +79,7 @@ struct DJCustomizeVoiceView: View {
             speechSection
             commentarySection
             audioSection
+            playbackSection
             profilesSection
             modelSection
         }
@@ -105,6 +117,22 @@ struct DJCustomizeVoiceView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("The downloaded voice model is deleted from this device. DJ keeps working with the system voice, and you can download the model again any time.")
+        }
+        .confirmationDialog(
+            "Clear DJ Temporary Cache?",
+            isPresented: $confirmingClearCache,
+            titleVisibility: .visible
+        ) {
+            Button("Clear Cache", role: .destructive) {
+                Task {
+                    await AXTemporaryCacheManager.shared.clearCache()
+                    await DJVoiceCacheManager().clear()
+                    temporaryCacheBytes = 0
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Pre-loaded songs and narration are removed. Your downloaded music and DJ preferences are kept.")
         }
         .confirmationDialog(
             "Reset Active Profile?",
@@ -154,6 +182,20 @@ struct DJCustomizeVoiceView: View {
                     $0.processing[keyPath: keyPath] = newValue
                     $0.processingPreset = .custom
                 }
+            }
+        )
+    }
+
+    private var paceBinding: Binding<Double> {
+        Binding(
+            get: {
+                let rate = profileManager.activeProfile.speechRate
+                if abs(rate - 0.85) < 0.03 { return 0.85 }
+                if abs(rate - 1.3) < 0.03 { return 1.3 }
+                return 1.0
+            },
+            set: { newValue in
+                profileManager.updateActiveProfile { $0.speechRate = newValue }
             }
         )
     }
@@ -281,8 +323,34 @@ struct DJCustomizeVoiceView: View {
         }
     }
 
+    private var speechLanguages: [String] {
+        var seen = Set<String>()
+        var languages = DJVoiceCatalog.languages
+        for language in ListenifyVoiceService.shared.catalog.flatMap(\.languages) where seen.insert(language).inserted {
+            languages.append(language)
+        }
+        if !languages.contains(profile.language) { languages.append(profile.language) }
+        return languages.sorted()
+    }
+
     private var speechSection: some View {
         Section("Speech") {
+            Picker("Language", selection: binding(\.language)) {
+                ForEach(speechLanguages, id: \.self) { language in
+                    Text(ListenifyVoiceCatalog.languageDisplayName(for: language)).tag(language)
+                }
+            }
+            .pickerStyle(.menu)
+            .accessibilityLabel("DJ narration language")
+
+            Picker("Pace", selection: paceBinding) {
+                Text("Relaxed").tag(0.85)
+                Text("Natural").tag(1.0)
+                Text("Brisk").tag(1.3)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityLabel("Speaking pace")
+
             VStack(alignment: .leading, spacing: AppSpacing.xs) {
                 HStack {
                     Text("Speaking Speed")
@@ -322,7 +390,19 @@ struct DJCustomizeVoiceView: View {
     }
 
     private var commentarySection: some View {
-        Section("Commentary") {
+        Section {
+            DisclosureGroup(isExpanded: $commentaryExpanded) {
+                commentaryContent
+            } label: {
+                Text("Commentary")
+            }
+        } footer: {
+            Text("Commentary never talks over a song's vocals — it speaks before songs, between them, or over intros, as you allow here.")
+        }
+    }
+
+    private var commentaryContent: some View {
+        Group {
             Picker("How Often", selection: binding(\.commentaryFrequency)) {
                 ForEach(DJCommentaryFrequency.allCases, id: \.self) { frequency in
                     Text(frequency.title).tag(frequency)
@@ -346,8 +426,6 @@ struct DJCustomizeVoiceView: View {
             Toggle("Speak Over Intros", isOn: binding(\.speakOverIntros))
             Toggle("Session Greeting", isOn: binding(\.sessionGreeting))
             Toggle("Session Summary", isOn: binding(\.sessionSummary))
-        } footer: {
-            Text("Commentary never talks over a song's vocals — it speaks before songs, between them, or over intros, as you allow here.")
         }
     }
 
@@ -367,7 +445,19 @@ struct DJCustomizeVoiceView: View {
     }
 
     private var audioSection: some View {
-        Section("Audio") {
+        Section {
+            DisclosureGroup(isExpanded: $audioExpanded) {
+                audioContent
+            } label: {
+                Text("Audio")
+            }
+        } footer: {
+            Text("Ducking lowers the music while the DJ speaks, then restores it over the restore duration. Customizing any processing value switches the preset to Custom.")
+        }
+    }
+
+    private var audioContent: some View {
+        Group {
             VStack(alignment: .leading, spacing: AppSpacing.xs) {
                 HStack {
                     Text("Voice Volume")
@@ -444,8 +534,6 @@ struct DJCustomizeVoiceView: View {
                     profileManager.updateActiveProfile { $0.processingPreset = .custom }
                 }
             }
-        } footer: {
-            Text("Ducking lowers the music while the DJ speaks, then restores it over the restore duration. Customizing any processing value switches the preset to Custom.")
         }
     }
 
@@ -485,7 +573,51 @@ struct DJCustomizeVoiceView: View {
     }
 
     private var profilesSection: some View {
-        Section("Profiles") {
+        Section {
+            DisclosureGroup(isExpanded: $profilesExpanded) {
+                profilesContent
+            } label: {
+                Text("Profiles")
+            }
+        } footer: {
+            Text("Profiles hold a voice, personality, speech, commentary and audio setup together. Built-in presets are listed alongside profiles you create.")
+        }
+    }
+
+    private var playbackSection: some View {
+        Section {
+            DisclosureGroup(isExpanded: $playbackExpanded) {
+                Toggle("Narration Captions", isOn: $narrationCaptions)
+                Toggle("Speaking Visualization", isOn: $voiceVisualization)
+                Toggle("Private DJ Sessions", isOn: privacyBinding)
+                Toggle("Prepare Tracks on Cellular", isOn: $cellularPreparation)
+                LabeledContent("Temporary Cache", value: temporaryCacheBytes.formatted(.byteCount(style: .file)))
+                Button("Clear DJ Temporary Cache", role: .destructive) {
+                    confirmingClearCache = true
+                }
+            } label: {
+                Text("Playback & Cache")
+            }
+        } footer: {
+            Text("Private sessions stop the DJ from learning from this listening — nothing is saved to Music Memory or personalization. The temporary cache pre-loads upcoming songs and narration so the next track starts instantly; it is separate from your downloads.")
+        }
+        .task(id: playbackExpanded) {
+            guard playbackExpanded else { return }
+            let sessionBytes = await AXTemporaryCacheManager.shared.storageBytes()
+            let voiceBytes = await DJVoiceCacheManager().storageBytes()
+            temporaryCacheBytes = sessionBytes + voiceBytes
+        }
+    }
+
+    private var privacyBinding: Binding<Bool> {
+        Binding(
+            get: { privacyController.isPrivateSessionEnabled },
+            set: { privacyController.isPrivateSessionEnabled = $0 }
+        )
+    }
+
+    private var profilesContent: some View {
+        Group {
             Picker("Current Profile", selection: Binding(
                 get: { profileManager.activeProfile.id },
                 set: { id in profileManager.selectProfile(id) }
@@ -505,13 +637,23 @@ struct DJCustomizeVoiceView: View {
             Button("Reset Active Profile to Defaults", role: .destructive) {
                 confirmingReset = true
             }
-        } footer: {
-            Text("Profiles hold a voice, personality, speech, commentary and audio setup together. Built-in presets are listed alongside profiles you create.")
         }
     }
 
     private var modelSection: some View {
-        Section("Model") {
+        Section {
+            DisclosureGroup(isExpanded: $modelExpanded) {
+                modelContent
+            } label: {
+                Text("Model")
+            }
+        } footer: {
+            Text("The voice model is optional and downloaded on demand. Without it the DJ speaks with Listenify — DJ is never broken without the model. Turning the model off does not delete the download; removal is the separate action above. Automatic fallback switches to the system voice whenever a voice engine is unavailable.")
+        }
+    }
+
+    private var modelContent: some View {
+        Group {
             Toggle("Use Voice Model for DJ", isOn: $useVoiceModel)
                 .onChange(of: useVoiceModel) { _, enabled in
                     if enabled {
@@ -562,8 +704,6 @@ struct DJCustomizeVoiceView: View {
                 confirmingRemoveModel = true
             }
             .disabled(!isModelInstalled)
-        } footer: {
-            Text("The voice model is optional and downloaded on demand. Without it the DJ speaks with Listenify — DJ is never broken without the model. Turning the model off does not delete the download; removal is the separate action above. Automatic fallback switches to the system voice whenever a voice engine is unavailable.")
         }
     }
 

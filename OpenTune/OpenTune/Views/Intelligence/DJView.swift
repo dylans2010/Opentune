@@ -33,6 +33,7 @@ struct DJView: View {
                 modeStrip
                 directionHeader
                 voiceCard
+                AXSpeakingVoiceView(style: .banner)
                 if let message = session.message {
                     messageBanner(message)
                 }
@@ -65,7 +66,7 @@ struct DJView: View {
     private var voiceCard: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
             HStack(spacing: AppSpacing.sm) {
-                DJVoiceSpeakingIndicator()
+                AXSpeakingVoiceView(style: .compact)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(voiceProfileManager.activeProfile.name)
                         .font(.subheadline.weight(.semibold))

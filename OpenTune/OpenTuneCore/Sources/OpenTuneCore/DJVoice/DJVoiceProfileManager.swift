@@ -233,13 +233,16 @@ public final class DJVoiceProfileManager: ObservableObject {
 
     public func updateActiveProfile(_ mutate: (inout DJVoiceProfile) -> Void) {
         var profile = activeProfile
+        let previousVoiceId = profile.voiceId
         mutate(&profile)
         if !DJVoiceCatalog.isSelectableVoiceId(profile.voiceId) {
             profile.voiceId = DJVoiceCatalog.defaultVoiceId
         }
-        profile.language = DJVoiceCatalog.language(forVoiceId: profile.voiceId)
-            ?? ListenifyVoiceCatalog.language(forVoiceId: profile.voiceId)
-            ?? "en-US"
+        if profile.voiceId != previousVoiceId || profile.language.isEmpty {
+            profile.language = DJVoiceCatalog.language(forVoiceId: profile.voiceId)
+                ?? ListenifyVoiceCatalog.language(forVoiceId: profile.voiceId)
+                ?? "en-US"
+        }
         profile.customInstructions = DJVoiceProfile.clampedInstructions(profile.customInstructions)
         profile.updatedAt = Date()
         activeProfile = profile

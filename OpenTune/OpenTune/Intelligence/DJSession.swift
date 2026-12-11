@@ -33,6 +33,12 @@ final class DJSession: ObservableObject {
     private static let initialPoolSize = 90
     private static let refillPoolSize = 45
 
+    let axState = AXSessionStateMachine()
+    private let narrationContext = AXNarrationContextEngine()
+    private let narration = AXNarrationEngine()
+    private var transitionEngine = AXSessionTransitionEngine()
+    private let queuePreparation = AXQueuePreparationEngine.shared
+
     private weak var player: Player?
     private weak var library: Library?
     private var picks: [String: DJPick] = [:]
@@ -43,6 +49,7 @@ final class DJSession: ObservableObject {
     private var signals = SessionSignals()
     private var variation = 0
     private var generation = 0
+    private var voiceObserver: AnyCancellable?
     private var task: Task<Void, Never>?
     private var eventTask: Task<Void, Never>?
     private var queueObserver: AnyCancellable?
@@ -82,6 +89,12 @@ final class DJSession: ObservableObject {
                 }
             }
         DJVoicePlaybackCoordinator.shared.attach(player: player)
+        voiceObserver = DJVoicePlaybackCoordinator.shared.$voiceState
+            .sink { [weak self] state in
+                Task { @MainActor [weak self] in
+                    self?.axState.setVoice(AXVoiceSubstate(state))
+                }
+            }
     }
 
     var canSave: Bool { isActive && (current != nil || !upcoming.isEmpty) }
@@ -267,6 +280,9 @@ final class DJSession: ObservableObject {
         restorablePicks = []
         restorableDirection = nil
         offlineOnly = false
+        transitionEngine = AXSessionTransitionEngine()
+        queuePreparation.reset()
+        axState.end()
         if restorePreviousPlayback, wasActive {
             player?.restorePlaybackState(snapshot)
         }
@@ -275,11 +291,13 @@ final class DJSession: ObservableObject {
 
     func more(like song: Song) {
         signals.more(like: song)
-        feedback.moreLike(song)
-        Self.saveFeedback(feedback)
-        MusicMemoryManager.shared.setFeedback(1, for: song)
-        Task {
-            await UserMusicRecommendationManager.shared.recordDJFeedback(for: song, liked: true)
+        if AXPrivacyController.shared.shouldRecordBehavior {
+            feedback.moreLike(song)
+            Self.saveFeedback(feedback)
+            MusicMemoryManager.shared.setFeedback(1, for: song)
+            Task {
+                await UserMusicRecommendationManager.shared.recordDJFeedback(for: song, liked: true)
+            }
         }
         if isActive {
             var intent = direction.intent
@@ -296,11 +314,13 @@ final class DJSession: ObservableObject {
 
     func less(like song: Song) {
         signals.less(like: song)
-        feedback.lessLike(song)
-        Self.saveFeedback(feedback)
-        MusicMemoryManager.shared.setFeedback(-1, for: song)
-        Task {
-            await UserMusicRecommendationManager.shared.recordDJFeedback(for: song, liked: false)
+        if AXPrivacyController.shared.shouldRecordBehavior {
+            feedback.lessLike(song)
+            Self.saveFeedback(feedback)
+            MusicMemoryManager.shared.setFeedback(-1, for: song)
+            Task {
+                await UserMusicRecommendationManager.shared.recordDJFeedback(for: song, liked: false)
+            }
         }
         pruneBlocked()
         if isActive {
@@ -316,8 +336,10 @@ final class DJSession: ObservableObject {
 
     func notThisSong(_ song: Song) {
         signals.skippedIds.insert(song.videoId)
-        feedback.reject(song)
-        Self.saveFeedback(feedback)
+        if AXPrivacyController.shared.shouldRecordBehavior {
+            feedback.reject(song)
+            Self.saveFeedback(feedback)
+        }
         announce("Removed \(song.title) from this session")
         pruneBlocked()
         if isActive { run(.direction(direction), mode: .replaceUpcoming) }
@@ -325,8 +347,10 @@ final class DJSession: ObservableObject {
 
     func avoidArtist(_ song: Song) {
         let artist = MusicMemorySnapshot.primaryArtist(song.artist)
-        feedback.avoid(artistOf: song)
-        Self.saveFeedback(feedback)
+        if AXPrivacyController.shared.shouldRecordBehavior {
+            feedback.avoid(artistOf: song)
+            Self.saveFeedback(feedback)
+        }
         if !direction.avoidArtists.contains(MusicMemorySnapshot.artistKey(for: song)) {
             direction.avoidArtists.append(MusicMemorySnapshot.artistKey(for: song))
         }
@@ -412,6 +436,17 @@ final class DJSession: ObservableObject {
         let token = generation
         task?.cancel()
         isGenerating = true
+        if !isActive {
+            axState.beginSession()
+            _ = axState.transition(to: .analyzingContext)
+            _ = axState.transition(to: .generatingQueue)
+        } else if mode == .extend {
+            _ = axState.transition(to: .replenishingQueue)
+            _ = axState.transition(to: .preparingNextSession)
+        } else {
+            _ = axState.transition(to: .generatingQueue)
+        }
+        axState.setQueue(.generating)
         message = nil
         let playing = player.current
         let queue = player.queue
@@ -439,9 +474,11 @@ final class DJSession: ObservableObject {
                 count: poolSize
             )
             if outcome.online, let first = outcome.picks.first {
+                self?.axState.transition(to: .preparingTracks)
                 _ = await MusicRepository.prefetchStream(for: first.song)
             }
-            let segments = await Self.planSegments(from: outcome.picks, context: planContext)
+            self?.axState.transition(to: .preparingNarration)
+            let segments = await AXNarrationPlanner.segments(for: outcome.picks, context: planContext)
             guard let self, token == self.generation, !Task.isCancelled else { return }
             self.isGenerating = false
             self.task = nil
@@ -455,29 +492,13 @@ final class DJSession: ObservableObject {
 
     private func segmentPlanContext(isOpening: Bool) -> DJSegmentPlanContext {
         let profile = DJVoiceProfileManager.shared.activeProfile
-        let memory = MusicMemoryManager.shared.snapshot
-        return DJSegmentPlanContext(
-            modeTitle: direction.title,
-            personalityTitle: profile.personality.title,
-            language: profile.language,
-            customInstructions: profile.customInstructions,
-            facts: DJSegmentPlanner.listenerFacts(memory: memory),
-            memory: memory,
+        return narrationContext.segmentPlanContext(
+            direction: direction,
+            profile: profile,
+            memory: MusicMemoryManager.shared.snapshot,
             segmentCount: Self.segmentBacklogTarget,
             isOpening: isOpening
         )
-    }
-
-    private nonisolated static func planSegments(
-        from picks: [DJPick], context: DJSegmentPlanContext
-    ) async -> [DJPlannedSegment] {
-        let candidates = picks.map(\.song).filter { !$0.isLocalTrack }
-        guard !candidates.isEmpty else { return [] }
-        let planned = await DJSegmentPlanner.plan(candidates: candidates, context: context)
-        if planned.isEmpty {
-            return DJSegmentPlanner.fallback(candidates: candidates, context: context)
-        }
-        return planned
     }
 
     private func apply(_ outcome: Outcome, segments: [DJPlannedSegment], mode: Mode) {
@@ -546,14 +567,30 @@ final class DJSession: ObservableObject {
             observeSession()
             DJVoicePlaybackCoordinator.shared.sessionStarted(mode: self.mode, segmentsDriven: true)
         }
+        axState.setQueue(.ready)
         if let openingSegment, !queued.isEmpty {
-            DJVoicePlaybackCoordinator.shared.speakSegmentText(
-                openingSegment.userText,
-                targetSongId: queued.first?.videoId,
-                isOpening: !wasActive
+            let canGreet = narration.shouldNarrate(
+                .sessionOpening,
+                frequency: DJVoiceProfileManager.shared.activeProfile.commentaryFrequency,
+                sessionGreetingEnabled: DJVoiceProfileManager.shared.activeProfile.sessionGreeting
             )
+            if canGreet {
+                DJVoicePlaybackCoordinator.shared.speakSegmentText(
+                    openingSegment.userText,
+                    targetSongId: queued.first?.videoId,
+                    isOpening: !wasActive
+                )
+            }
             prefetchSegmentStart(queued)
         }
+        if !queued.isEmpty, axState.state != .speaking {
+            _ = axState.transition(to: .playing)
+        }
+        queuePreparation.updateQueue(
+            current: player.current,
+            upNext: Array(player.upNext),
+            nextSegmentSongs: pendingSegments.first?.songs ?? []
+        )
         prepareNextSegmentAudio()
         syncQueue()
         persistState()
@@ -577,18 +614,22 @@ final class DJSession: ObservableObject {
 
     private func advanceSegment() {
         guard isActive, let player else { return }
+        _ = axState.transition(to: .transitioning)
         while let segment = pendingSegments.first {
             pendingSegments.removeFirst()
-            let songs = segment.songs.filter { !$0.isLocalTrack }
-            guard !songs.isEmpty else { continue }
+            guard case let .ready(songs, narrationText) = transitionEngine.promote(segment) else { continue }
             activeSegmentIds = Set(songs.map(\.videoId))
             sessionIds.formUnion(songs.map(\.videoId))
             player.appendAutomatic(songs)
-            DJVoicePlaybackCoordinator.shared.speakSegmentText(
-                segment.userText, targetSongId: songs.first?.videoId
-            )
+            let profile = DJVoiceProfileManager.shared.activeProfile
+            if narration.shouldNarrate(.segmentBoundary, frequency: profile.commentaryFrequency, sessionGreetingEnabled: profile.sessionGreeting) {
+                DJVoicePlaybackCoordinator.shared.speakSegmentText(
+                    narrationText, targetSongId: songs.first?.videoId
+                )
+            }
             prefetchSegmentStart(songs)
             prepareNextSegmentAudio()
+            axState.setQueue(.ready)
             return
         }
         if !isGenerating {
@@ -626,6 +667,7 @@ final class DJSession: ObservableObject {
         if signals.consecutiveSkips >= 2, !isGenerating {
             signals.consecutiveSkips = 0
             variation += 1
+            axState.recover()
             let refreshed = refreshedDirection(using: player?.current)
             run(.direction(refreshed), mode: .replaceUpcoming)
             message = "Adjusting after your skips"
@@ -666,17 +708,21 @@ final class DJSession: ObservableObject {
         guard let playing = player.current else {
             if player.queue.isEmpty {
                 if let segment = pendingSegments.first {
-                    let songs = segment.songs.filter { !$0.isLocalTrack }
-                    if !songs.isEmpty {
-                        pendingSegments.removeFirst()
+                    pendingSegments.removeFirst()
+                    if case let .ready(songs, narrationText) = transitionEngine.promote(segment) {
+                        _ = axState.transition(to: .transitioning)
                         activeSegmentIds = Set(songs.map(\.videoId))
                         sessionIds.formUnion(songs.map(\.videoId))
                         player.play(songs, source: .dj)
-                        DJVoicePlaybackCoordinator.shared.speakSegmentText(
-                            segment.userText, targetSongId: songs.first?.videoId
-                        )
+                        let profile = DJVoiceProfileManager.shared.activeProfile
+                        if narration.shouldNarrate(.segmentBoundary, frequency: profile.commentaryFrequency, sessionGreetingEnabled: profile.sessionGreeting) {
+                            DJVoicePlaybackCoordinator.shared.speakSegmentText(
+                                narrationText, targetSongId: songs.first?.videoId
+                            )
+                        }
                         prefetchSegmentStart(songs)
                         prepareNextSegmentAudio()
+                        axState.setQueue(.ready)
                     }
                 } else if !isGenerating {
                     run(.direction(direction), mode: .extend)
@@ -687,12 +733,22 @@ final class DJSession: ObservableObject {
         if !sessionIds.contains(playing.videoId) {
             sessionIds.insert(playing.videoId)
         }
+        if current?.videoId != playing.videoId {
+            if let previous = current { queuePreparation.markCompleted(previous) }
+            queuePreparation.markPlaying(playing)
+        }
+        axState.setMusic(player.isPlaying ? .playing : .paused)
         let next = Array(player.upNext)
         if current != playing { current = playing }
         if upcoming != next { upcoming = next }
         DJVoicePlaybackCoordinator.shared.upcomingSongsChanged(
             current: playing, upcoming: next, picks: picks,
             memory: MusicMemoryManager.shared.snapshot, mode: mode
+        )
+        queuePreparation.updateQueue(
+            current: playing,
+            upNext: next,
+            nextSegmentSongs: pendingSegments.first?.songs ?? []
         )
         let remainingActive = next.filter { activeSegmentIds.contains($0.videoId) }
         if remainingActive.isEmpty {

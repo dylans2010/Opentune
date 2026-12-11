@@ -1270,7 +1270,7 @@ struct PlayerView: View, Equatable {
         } label: {
             HStack(spacing: 6) {
                 if voiceCoordinator.voiceState == .speaking {
-                    DJVoiceSpeakingIndicator()
+                    AXSpeakingVoiceView(style: .compact)
                         .frame(width: 12)
                 } else if djSession.isGenerating {
                     ProgressView()

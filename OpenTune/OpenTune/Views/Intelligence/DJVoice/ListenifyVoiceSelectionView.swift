@@ -42,6 +42,17 @@ struct ListenifyVoiceSelectionView: View {
 
     var body: some View {
         List {
+            Section {
+                Picker("Language", selection: $languageFilter) {
+                    Text("All Languages").tag("")
+                    ForEach(languages, id: \.self) { language in
+                        Text(ListenifyVoiceCatalog.languageDisplayName(for: language)).tag(language)
+                    }
+                }
+                .pickerStyle(.menu)
+                .accessibilityLabel("Filter voices by language")
+            }
+
             if !favorites.isEmpty && query.isEmpty && languageFilter.isEmpty {
                 Section("Favorites") {
                     ForEach(favorites) { voice in voiceRow(voice) }
@@ -57,7 +68,7 @@ struct ListenifyVoiceSelectionView: View {
             Section {
                 ForEach(filtered) { voice in voiceRow(voice) }
             } header: {
-                Text("All Voices (\(filtered.count))")
+                Text(languageFilter.isEmpty ? "All Voices (\(filtered.count))" : "\(ListenifyVoiceCatalog.languageDisplayName(for: languageFilter)) Voices (\(filtered.count))")
             } footer: {
                 if filtered.isEmpty {
                     Text(service.isLoading ? "Loading voices…" : "No voices match these filters.")
@@ -73,12 +84,6 @@ struct ListenifyVoiceSelectionView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Picker("Language", selection: $languageFilter) {
-                        Text("All Languages").tag("")
-                        ForEach(languages, id: \.self) { language in
-                            Text(ListenifyVoiceCatalog.languageDisplayName(for: language)).tag(language)
-                        }
-                    }
                     Toggle("Favorites only", isOn: $favoritesOnly)
                 } label: {
                     Image(systemName: "line.3.horizontal.decrease.circle")
@@ -99,7 +104,7 @@ struct ListenifyVoiceSelectionView: View {
             } label: {
                 HStack(spacing: AppSpacing.sm) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(voice.title)
+                        Text(name(of: voice))
                             .font(.body.weight(isSelected ? .semibold : .regular))
                             .foregroundStyle(AppTheme.primaryText)
                             .lineLimit(1)
@@ -130,7 +135,7 @@ struct ListenifyVoiceSelectionView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(isFavorite ? "Remove \(voice.title) from favorites" : "Add \(voice.title) to favorites")
+            .accessibilityLabel(isFavorite ? "Remove \(name(of: voice)) from favorites" : "Add \(name(of: voice)) to favorites")
 
             Button {
                 select(voice)
@@ -142,7 +147,7 @@ struct ListenifyVoiceSelectionView: View {
             }
             .buttonStyle(.plain)
             .disabled(coordinator.voiceState == .preparing || coordinator.voiceState == .generating)
-            .accessibilityLabel(isPreviewing ? "Stop preview of \(voice.title)" : "Preview \(voice.title)")
+            .accessibilityLabel(isPreviewing ? "Stop preview of \(name(of: voice))" : "Preview \(name(of: voice))")
         }
     }
 
@@ -152,8 +157,12 @@ struct ListenifyVoiceSelectionView: View {
         return names.joined(separator: " · ")
     }
 
+    private func name(of voice: ListenifyVoice) -> String {
+        AXVoiceCatalog.localizedName(for: voice)
+    }
+
     private func voiceAccessibilityLabel(_ voice: ListenifyVoice, isSelected: Bool) -> String {
-        var parts = [voice.title]
+        var parts = [name(of: voice)]
         if !voice.isDefaultVoice { parts.append(voiceDetail(voice)) }
         if isSelected { parts.append("Selected") }
         return parts.joined(separator: ", ")

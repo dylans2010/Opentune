@@ -21,6 +21,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
     @Published private(set) var speakingLevel: Float = 0
     @Published private(set) var isMuted = false
     @Published private(set) var currentPreviewText: String?
+    @Published private(set) var currentNarrationText: String?
 
     private weak var player: Player?
     private let processor = DJVoiceAudioProcessor()
@@ -45,7 +46,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
     private var spokenSongIds: Set<String> = []
     private var skippedSongIds: Set<String> = []
     private var lastQueueSignature = ""
-    private var synthesisBackoffUntil: Date?
+    private var speechRequestedAt: Date?
     private var lastPreview: ReadySpeech?
     private var batchAnnouncementPending = false
     private var sessionOverlay = DJVoiceSessionOverlay()
@@ -264,7 +265,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
             _ = nextGeneration()
         }
         guard canBeginSpeech else { return }
-        synthesisBackoffUntil = nil
+        await AXRecoveryEngine.shared.recordSuccess("speech")
         let token = nextGeneration()
         voiceState = .preparing
         currentPreviewText = trimmed
@@ -390,7 +391,10 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
             }
         }
         guard Self.isVoiceEnabled else { return }
-        if !mandatoryHandoff, let backoff = synthesisBackoffUntil, Date() < backoff { return }
+        if !mandatoryHandoff {
+            let canAttempt = await AXRecoveryEngine.shared.canAttempt("speech", policy: AXRecoveryEngine.speechPolicy)
+            guard canAttempt else { return }
+        }
         guard generation == self.generation, !Task.isCancelled else { return }
         let profile = effectiveProfile
         if voiceState == .idle || voiceState == .failed || voiceState == .ready {
@@ -426,7 +430,8 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         generation: Int
     ) async {
         guard Self.isVoiceEnabled else { return }
-        if let backoff = synthesisBackoffUntil, Date() < backoff { return }
+        let canAttempt = await AXRecoveryEngine.shared.canAttempt("speech", policy: AXRecoveryEngine.speechPolicy)
+        guard canAttempt else { return }
         guard generation == self.generation, !Task.isCancelled else { return }
         if voiceState == .idle || voiceState == .failed || voiceState == .ready {
             voiceState = .preparing
@@ -472,15 +477,20 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
             processingFingerprint: profile.processing.fingerprint(),
             engineKind: requestedKind
         )
+        speechRequestedAt = Date()
         let audio: DJVoiceAudio
         do {
             audio = try await DJVoiceManager.shared.synthesize(request)
         } catch {
             OpenTuneLog.intelligence.error("DJ voice synthesis unavailable; continuing without voice: \(error.localizedDescription, privacy: .public)")
-            if kind != .preview { synthesisBackoffUntil = Date().addingTimeInterval(60) }
+            if kind != .preview {
+                await AXRecoveryEngine.shared.recordFailure("speech", policy: AXRecoveryEngine.speechPolicy)
+            }
+            AXDiagnosticsEngine.shared.increment("narration.synthesisFailed")
             voiceState = .failed
             return nil
         }
+        await AXRecoveryEngine.shared.recordSuccess("speech")
         guard generation == self.generation, !Task.isCancelled else { return nil }
         let processed: DJVoiceProcessedAudio
         do {
@@ -610,20 +620,25 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         speechPlayer = speech
 
         if player.isPlaying {
-            let duckTarget = Float(1.0 - Double(profile.ducking))
-            if duckTarget < 1 {
-                player.setDJVoiceDuckFactor(duckTarget, animated: true, duration: duckDuration)
-                if duckDuration > 0 {
-                    try? await Task.sleep(for: .seconds(duckDuration))
-                }
-            }
+            let engine = AXAudioDuckingEngine(profile: profile, fadeInOverride: duckDuration)
+            await AXAudioCoordinator.shared.duckMusic(player: player, engine: engine)
         }
         guard generation == self.generation, !Task.isCancelled, !isMuted else {
             stopSpeechAndRestore()
             return
         }
         voiceState = .speaking
-        if ready.kind == .preview { currentPreviewText = ready.text }
+        if ready.kind == .preview {
+            currentPreviewText = ready.text
+        } else {
+            currentNarrationText = ready.text
+            if let requested = speechRequestedAt {
+                AXDiagnosticsEngine.shared.recordLatency(
+                    "narration.preparation", seconds: Date().timeIntervalSince(requested))
+                speechRequestedAt = nil
+            }
+            AXDiagnosticsEngine.shared.increment("narration.spoken")
+        }
         speech.play()
         if ready.targetSongId != nil { spokenSongIds.insert(ready.targetSongId!) }
         lastSpokenAt = Date()
@@ -647,6 +662,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         speakingLevel = 0
         if voiceState == .speaking { voiceState = .idle }
         if activeKind == .preview { currentPreviewText = nil }
+        currentNarrationText = nil
         if activeKind == .batchTransition { finishBatchAnnouncement() }
         activeKind = nil
         speechPlayer = nil
@@ -672,12 +688,15 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
             voiceState = .idle
         }
         if activeKind == .preview { currentPreviewText = nil }
+        currentNarrationText = nil
         activeKind = nil
         restoreMusicVolume()
     }
 
     private func restoreMusicVolume() {
-        player?.restoreDJVoiceDuck(duration: effectiveProfile.restoreDuration)
+        guard let player else { return }
+        AXAudioCoordinator.shared.restoreMusic(
+            player: player, engine: AXAudioCoordinator.shared.duckingEngine(for: effectiveProfile))
     }
 
     private func contextFor(

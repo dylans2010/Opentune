@@ -21,6 +21,25 @@ public enum DJVoiceSettings {
         get { UserDefaults.standard.object(forKey: automaticFallbackKey) as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: automaticFallbackKey) }
     }
+
+    public static let narrationCaptionsKey = "djvoice.narrationCaptions"
+    public static let voiceVisualizationKey = "djvoice.voiceVisualization"
+    public static let cellularPreparationKey = "djvoice.cellularPreparation"
+
+    public static var narrationCaptions: Bool {
+        get { UserDefaults.standard.object(forKey: narrationCaptionsKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: narrationCaptionsKey) }
+    }
+
+    public static var voiceVisualization: Bool {
+        get { UserDefaults.standard.object(forKey: voiceVisualizationKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: voiceVisualizationKey) }
+    }
+
+    public static var cellularPreparation: Bool {
+        get { UserDefaults.standard.object(forKey: cellularPreparationKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: cellularPreparationKey) }
+    }
 }
 
 @MainActor

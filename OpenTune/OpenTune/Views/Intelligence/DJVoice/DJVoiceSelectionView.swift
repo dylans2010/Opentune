@@ -49,6 +49,17 @@ struct DJVoiceSelectionView: View {
 
     var body: some View {
         List {
+            Section {
+                Picker("Language", selection: $languageFilter) {
+                    Text("All Languages").tag("")
+                    ForEach(languages, id: \.self) { language in
+                        Text(DJVoiceCatalogEntry.languageDisplayName(for: language)).tag(language)
+                    }
+                }
+                .pickerStyle(.menu)
+                .accessibilityLabel("Filter voices by language")
+            }
+
             if !favorites.isEmpty && query.isEmpty && languageFilter.isEmpty && accentFilter == nil {
                 Section("Favorites") {
                     ForEach(favorites) { entry in voiceRow(entry) }
@@ -64,7 +75,7 @@ struct DJVoiceSelectionView: View {
             Section {
                 ForEach(filtered) { entry in voiceRow(entry) }
             } header: {
-                Text("All Voices (\(filtered.count))")
+                Text(languageFilter.isEmpty ? "All Voices (\(filtered.count))" : "\(DJVoiceCatalogEntry.languageDisplayName(for: languageFilter)) Voices (\(filtered.count))")
             } footer: {
                 if filtered.isEmpty {
                     Text("No voices match these filters.")
@@ -80,12 +91,6 @@ struct DJVoiceSelectionView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Picker("Language", selection: $languageFilter) {
-                        Text("All Languages").tag("")
-                        ForEach(languages, id: \.self) { language in
-                            Text(DJVoiceCatalogEntry.languageDisplayName(for: language)).tag(language)
-                        }
-                    }
                     Picker("Accent", selection: $accentFilter) {
                         Text("All Accents").tag(nil as DJVoiceAccent?)
                         ForEach(accents, id: \.self) { accent in

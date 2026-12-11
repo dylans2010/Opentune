@@ -137,6 +137,15 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
+	<key>com.Listenify.VoiceCatalog.isEnabled</key>
+	<dict>
+		<key>DevelopmentPhase</key>
+		<string>Production</string>
+		<key>IsEnabled</key>
+		<true/>
+		<key>SupportedPlatform</key>
+		<string>Both</string>
+	</dict>
 	<key>com.Listenify.DeepLinks.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
