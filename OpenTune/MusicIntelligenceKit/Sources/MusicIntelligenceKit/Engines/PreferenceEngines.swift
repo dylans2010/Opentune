@@ -142,11 +142,15 @@ final class OnlineLearningEngine {
     static let featureNames = [
         "bias", "pref", "short", "context", "similarity", "artist", "genre",
         "novelty", "familiarity", "momentum", "exploration", "confidence",
+        "taste", "profile", "bandit", "transition",
     ]
     private var weights: [Float]
     private(set) var updates = 0
 
-    init(weights: [Float] = [0.0, 0.9, 0.7, 0.4, 0.8, 0.5, 0.4, 0.15, 0.2, 0.3, 0.1, 0.2]) {
+    // The four personalisation features start at zero: their explicit terms in
+    // `RankingIntelligenceEngine` already carry the signal, and the online model
+    // learns their weights from real feedback instead of double counting.
+    init(weights: [Float] = [0.0, 0.9, 0.7, 0.4, 0.8, 0.5, 0.4, 0.15, 0.2, 0.3, 0.1, 0.2, 0.0, 0.0, 0.0, 0.0]) {
         var normalized = weights
         if normalized.count != Self.featureNames.count {
             normalized = [Float](repeating: 0.1, count: Self.featureNames.count)

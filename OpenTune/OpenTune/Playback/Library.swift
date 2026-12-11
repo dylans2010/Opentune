@@ -298,6 +298,7 @@ final class Library: ObservableObject {
         var seen = Set<String>()
         let unique = songs.filter { seen.insert($0.videoId).inserted }
         let id = store.createPlaylist(name, description: description, songs: unique, folderId: nil, transferID: nil)
+        MusicIntelligenceRuntime.shared.notePlaylistCreated(unique)
         refresh()
         return id
     }
@@ -379,6 +380,7 @@ final class Library: ObservableObject {
         guard !song.isLocalTrack, !isDownloaded(song) else { return }
         recordDownloadOwner(.song(song.videoId), videoIds: [song.videoId])
         IntelligentDownloadCoordinator.shared.noteManualDownloads([song.videoId])
+        MusicIntelligenceRuntime.shared.noteDownloaded(song)
         Task { await downloadManager.enqueue(song) }
     }
 
@@ -1056,6 +1058,7 @@ final class Library: ObservableObject {
 
     func recordSearch(_ query: String) {
         store.recordSearch(query)
+        MusicIntelligenceRuntime.shared.noteSearchSubmitted(query)
         refresh()
     }
 

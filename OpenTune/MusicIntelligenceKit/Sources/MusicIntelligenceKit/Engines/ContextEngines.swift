@@ -121,6 +121,15 @@ final class MusicMemoryEngine {
 
     func apply(_ event: MIEvent) {
         guard let itemID = event.itemID else { return }
+        // Only playback facts create memory. A like or a tap must not invent a
+        // play count, or it would become a false session seed.
+        switch event.kind {
+        case .playbackStarted, .playbackCompleted, .playbackSkippedEarly,
+             .playbackSkippedLate, .replayImmediate, .playbackPaused, .playbackResumed:
+            break
+        default:
+            return
+        }
         var memory = items[itemID] ?? ItemMemory()
         switch event.kind {
         case .playbackStarted:

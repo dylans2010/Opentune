@@ -55,6 +55,40 @@ public enum MIEventKind: String, Codable, Sendable, CaseIterable {
     case downloaded
     case downloadRemoved
 
+    // Deeper activity. Each case is a real interaction the app already knows
+    // about; none of them carries text, location or a device identifier.
+    case searchSuggestionAccepted
+    case searchFilterApplied
+    case searchResultPreviewed
+    case homeSectionOpened
+    case artistFollowed
+    case artistUnfollowed
+    case albumSaved
+    case albumUnsaved
+    case playlistFollowed
+    case playlistUnfollowed
+    case songShared
+    case songHidden
+    case songUnhidden
+    case lyricsScrolled
+    case sleepTimerSet
+    case equalizerChanged
+    case crossfadeChanged
+    case playbackSpeedChanged
+    case djModeSelected
+    case djSteered
+    case djSessionStarted
+    case djSessionEnded
+    case moodSelected
+    case widgetOpened
+    case carPlayStarted
+    case outputRouteChanged
+    case offlineModeStarted
+    case queueCleared
+    case recommendationRefreshed
+    case recommendationSaved
+    case trackRestarted
+
     // Privacy
     case privateSessionStarted
     case privateSessionEnded
@@ -179,6 +213,11 @@ public struct MIEvent: Codable, Sendable, Identifiable, Hashable {
         case .recommendationSelected, .searchResultPlayed, .searchResultSaved: return 0.8
         case .recommendationDismissed: return 0.1
         case .recommendationIgnored: return 0.3
+        case .artistFollowed, .albumSaved, .trackRestarted: return 0.9
+        case .recommendationSaved: return 0.85
+        case .playlistFollowed, .songShared: return 0.7
+        case .searchSuggestionAccepted: return 0.55
+        case .songHidden, .artistUnfollowed, .albumUnsaved, .playlistUnfollowed: return 0.05
         case .playbackInterrupted, .playbackFailed: return nil
         case .searchResultSelected: return 0.75
         case .recommendationExposed, .searchSubmitted, .searchRefined, .searchAbandoned,
@@ -187,7 +226,12 @@ public struct MIEvent: Codable, Sendable, Identifiable, Hashable {
              .playlistEdited, .downloadRemoved, .repeatModeChanged, .shuffleModeChanged,
              .smartShuffleAccepted, .seekForward, .seekBackward, .playbackPaused,
              .playbackResumed, .playbackStopped, .queueOpened, .privateSessionStarted,
-             .privateSessionEnded:
+             .privateSessionEnded, .searchFilterApplied, .searchResultPreviewed,
+             .homeSectionOpened, .lyricsScrolled, .sleepTimerSet, .equalizerChanged,
+             .crossfadeChanged, .playbackSpeedChanged, .djModeSelected, .djSteered,
+             .djSessionStarted, .djSessionEnded, .moodSelected, .widgetOpened,
+             .carPlayStarted, .outputRouteChanged, .offlineModeStarted, .queueCleared,
+             .recommendationRefreshed, .songUnhidden:
             return nil
         }
     }
@@ -196,6 +240,7 @@ public struct MIEvent: Codable, Sendable, Identifiable, Hashable {
         if isTechnicalInterruption { return false }
         switch kind {
         case .recommendationDismissed, .unliked, .libraryRemoved, .downloadRemoved: return true
+        case .songHidden, .artistUnfollowed, .albumUnsaved, .playlistUnfollowed: return true
         case .playbackSkippedEarly: return true
         default: return false
         }

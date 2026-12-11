@@ -14,6 +14,9 @@ Sources/
   MusicIntelligenceCXX/      C kernels + C++ engines behind one C ABI
     include/.../MICore.h     the stable header Swift imports
     MIKernels.c              decay, EWMA, BM25, cosine, Beta sampling, drift
+    MIPersonalization.c      per-listener taste vector, contextual bandit,
+                             decaying sequence model, Wilson facet profile,
+                             score calibration, rank fusion
     MICore.cpp               preference tables, ANN index, MMR, Markov,
                              random-walk ranking, feature hashing, Thompson
                              sampling, online logistic regression
@@ -43,6 +46,27 @@ Retention prunes raw events after the policy's window and enforces an event cap.
 Deleting intelligence removes rows, snapshots and caches; nothing is rebuilt from
 retained records.
 
+## Per-listener models (C)
+
+`MIPersonalization.c` holds the models that make a recommendation specific to one
+listener. They are plain C behind opaque handles, so Swift only sees the ABI.
+
+| Model | What it learns | Where it is used |
+| --- | --- | --- |
+| `mi_taste` | A latent taste vector over the local metadata embedding, updated with online logistic regression from this device's rewards. | `taste` score term in ranking. |
+| `mi_bandit` | One diagonal-ridge weight vector per candidate source, with an optimistic upper bound. | Bounded ±0.08 exploration bonus. |
+| `mi_seq` | Time-decayed track-to-track hand-overs with a per-source total. | `ListeningPatternEngine`, next-track prediction. |
+| `mi_profile` | Facet counters (artist, genre, era, energy, tempo, valence, album, duration) with a Wilson lower bound. | `profile` score term, so thin evidence cannot outrank deep evidence. |
+| `mi_cal` | Binned mapping from model score to the reward the listener actually gave. | Final score calibration. |
+| `mi_rrf_fuse` | Reciprocal rank fusion of several local ranked lists. | `RankFusionEngine`. |
+
+Every model is bounded, decays with time and is saved inside the encrypted
+`model.bin` snapshot. `clear(.all)` resets all of them.
+
+A strong session anchor (Search, Siri, a manual pick) scales the taste, profile
+and bandit terms down for **every** candidate, so an explicit choice is never
+overruled by history.
+
 ## Engines
 
 | Area | Types |
@@ -55,6 +79,7 @@ retained records.
 | Graph | `MusicRelationshipGraphEngine`, `ArtistRelationshipEngine`, `GenreRelationshipEngine`, `UserInterestGraphEngine` |
 | Retrieval | `MusicEmbeddingEngine`, `AudioSimilarityEngine`, `VectorSearchEngine`, `CandidateGenerationEngine` |
 | Ranking | `RankingIntelligenceEngine`, `RecommendationDiversityEngine`, `ExplorationExploitationEngine`, `NegativeFeedbackEngine`, `ColdStartIntelligenceEngine` |
+| Personalisation (C) | `TasteVectorEngine`, `ContextualBanditEngine`, `SequenceModelEngine`, `FacetProfileEngine`, `ScoreCalibrationEngine`, `RankFusionEngine` |
 | Language | `IntentPredictionEngine`, `MINaturalLanguageIntent` |
 | DJ | `DJModeProfile`, `DJIntentEngine`, `DJEnergyProgressionEngine`, `DJSessionMemoryEngine`, `DJRecoveryEngine`, `DJNarrativeEngine` |
 | Support | `LocalStorageEngine`, `IntelligencePrivacyEngine`, `IntelligencePerformanceEngine`, `IntelligenceDiagnosticsEngine`, `IntelligenceMigrationEngine`, `IntelligenceRecoveryEngine` |

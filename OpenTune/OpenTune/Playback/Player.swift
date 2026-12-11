@@ -1602,6 +1602,7 @@ final class Player: ObservableObject {
         guard current != nil else { return play([song]) }
         queueState.playNext(song)
         queueChanged()
+        MusicIntelligenceRuntime.shared.noteQueued(song, next: true)
         Task { await UserMusicRecommendationManager.shared.recordPreference(for: song, event: .queueModified) }
     }
 
@@ -1609,6 +1610,7 @@ final class Player: ObservableObject {
         guard current != nil else { return play([song]) }
         queueState.append(song)
         queueChanged()
+        MusicIntelligenceRuntime.shared.noteQueued(song, next: false)
         Task { await UserMusicRecommendationManager.shared.recordPreference(for: song, event: .queueModified) }
     }
 

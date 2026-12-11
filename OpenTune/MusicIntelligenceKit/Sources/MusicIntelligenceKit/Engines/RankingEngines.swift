@@ -4,6 +4,9 @@ import MusicIntelligenceCXX
 public enum MISource: String, Sendable, CaseIterable {
     case library, session, similar, artistGraph, genreGraph, recent, forgotten
     case search, playlist, catalogue, exploration, history, transition
+
+    /// Stable arm index for the contextual bandit.
+    var armIndex: Int { MISource.allCases.firstIndex(of: self) ?? 0 }
 }
 
 struct MICandidate: Sendable {
@@ -101,6 +104,15 @@ final class RankingIntelligenceEngine {
         var negativePenalty: Double
         var exploration: Double
         var confidence: Double
+        /// Learned latent taste score in [0, 1].
+        var taste: Double
+        /// Wilson-scored facet profile value in [0, 1].
+        var profile: Double
+        var profileConfidence: Double
+        /// Optimistic contextual-bandit bonus.
+        var bandit: Double
+        /// Strength of the session anchor, shared by every candidate.
+        var anchorStrength: Double
     }
 
     struct Output {
@@ -130,6 +142,10 @@ final class RankingIntelligenceEngine {
             "penalty": input.negativePenalty,
             "exploration": input.exploration,
             "confidence": input.confidence,
+            "taste": input.taste,
+            "profile": input.profile,
+            "profileConfidence": input.profileConfidence,
+            "bandit": input.bandit,
         ]
         // A strong session anchor makes long-term history secondary, so a song
         // chosen from Search does not flip the session to unrelated favourites.
@@ -148,14 +164,28 @@ final class RankingIntelligenceEngine {
             Float(input.momentum),
             Float(input.exploration),
             Float(input.confidence),
+            Float(input.taste),
+            Float(input.profile),
+            Float(max(0, input.bandit)),
+            Float(input.transition),
         ]
         var probability = online.predict(features)
         probability += input.anchor * 0.22
         probability += input.candidate.graphScore * 0.08
         probability += input.transition * 0.06
         probability += input.temporal * 0.02
+        // The latent taste model and the facet profile are the two strongest
+        // per-listener signals; the bandit adds a bounded exploration bonus.
+        // A strong session anchor suppresses all three, so an explicit choice
+        // (Search, Siri, a manual pick) is never overruled by history.
+        let personalizationScale = 1 - 0.8 * min(1, input.anchorStrength / 0.55)
+        probability += (input.taste - 0.5) * 0.38 * personalizationScale
+        probability += (input.profile - 0.5) * 0.26 * input.profileConfidence * personalizationScale
+        probability += input.bandit * personalizationScale
         probability -= input.negativePenalty
-        probability = min(1, max(0, probability))
+        // No upper clamp: a very strong signal must still sort above a slightly
+        // weaker one. Callers clamp the reported score, not the ordering.
+        probability = max(0, probability)
 
         var reasons: [String] = []
         if input.anchor > 0.2 { reasons.append("Fits what you started this session with") }
@@ -165,6 +195,10 @@ final class RankingIntelligenceEngine {
         if input.candidate.sources.contains(.forgotten) { reasons.append("You have not played it in a while") }
         if input.candidate.sources.contains(.recent) { reasons.append("From your recent listening") }
         if input.habit > 0.1 { reasons.append("Fits your usual listening at this time") }
+        if input.taste > 0.62 { reasons.append("Matches the taste model built from your listening") }
+        if input.profile > 0.6, input.profileConfidence > 0.3 {
+            reasons.append("Close to artists and genres you keep choosing")
+        }
         if reasons.isEmpty {
             if input.novelty > 0.6 { reasons.append("Something outside your usual rotation") }
             else { reasons.append("Related to your library") }
@@ -189,7 +223,7 @@ final class RecommendationDiversityEngine {
         var indices = [Int32](repeating: 0, count: min(limit, count))
         var produced: Int32 = 0
         mi_mmr_select(scores, vectors, Int32(count), Int32(dim), Float(lambda), Int32(min(limit, count)), &indices, &produced)
-        return (0..<Int(produced)).map { Int($0) }
+        return (0..<Int(produced)).map { Int(indices[$0]) }
     }
 }
 

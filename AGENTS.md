@@ -215,12 +215,17 @@
 - Search personalisation crosses into SearchKit only as `SearchExternalAffinity` (a locked map of
   values in [-1, 1]); `SearchPersonalizationEngine` applies it inside the relevance tier, so exact
   matches are still protected. Keep SearchKit free of the package import.
+- The per-listener models live in `MusicIntelligenceCXX/MIPersonalization.c` (taste vector,
+  contextual bandit, decaying sequence model, Wilson facet profile, calibration, rank fusion) and
+  reach Swift through `Engines/DeepPersonalizationEngines.swift`. They are saved in `model.bin` and
+  reset by `clear(.all)`. A strong session anchor scales all three personalisation terms down for
+  every candidate, so Search, Siri and manual picks are never overruled by history.
 - Thermal, power and memory pressure arrive as a budget from `AppPerformanceSystem`'s policy
   (`coordinator.observe`); the kit never observes them itself and scores rank on the caller's actor,
   not the main thread or the audio thread.
-- Measured (Release, macOS 27.3): rank from 2,000 items 55.8 ms, 10k cosine pairs 0.85 ms, C cosine
-  32,768×96 2.43 ms vs Metal 3.07 ms — the pipeline stays on CPU. Do not claim a GPU speedup
-  without a new measurement.
+- Measured (Release, macOS 27.3): rank from 2,000 items 57.9 ms with the per-listener models on,
+  10k cosine pairs 0.82 ms, C cosine 32,768×96 2.46 ms vs Metal 3.50 ms — the pipeline stays on CPU.
+  Do not claim a GPU speedup without a new measurement.
 
 ## Recommendations never include files
 

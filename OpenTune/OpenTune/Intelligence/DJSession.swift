@@ -167,6 +167,7 @@ final class DJSession: ObservableObject {
         }
         self.offlineOnly = offlineOnly
         if let selected { mode = selected }
+        MusicIntelligenceRuntime.shared.noteDJ(mode: String(describing: mode), started: true)
         variation += 1
         let base = DJIntent()
         let made = DJEngine.direction(
@@ -181,6 +182,7 @@ final class DJSession: ObservableObject {
         if let offlineOnly { self.offlineOnly = offlineOnly }
         guard newMode != mode || constraintChanged else { return }
         mode = newMode
+        MusicIntelligenceRuntime.shared.noteDJ(mode: String(describing: newMode), started: true)
         variation += 1
         if isActive || isGenerating {
             let made = DJEngine.direction(
@@ -255,6 +257,7 @@ final class DJSession: ObservableObject {
     }
 
     func stop(restorePreviousPlayback: Bool = true) {
+        MusicIntelligenceRuntime.shared.noteDJ(mode: String(describing: mode), started: false)
         let wasActive = isActive
         let snapshot = preDJSnapshot
         preDJSnapshot = nil

@@ -268,6 +268,87 @@ final class MusicIntelligenceRuntime: ObservableObject {
         scheduleBoostRefresh()
     }
 
+    // MARK: Extra activity
+
+    /// Search text is redacted before it reaches the kit. A query that looks like
+    /// personal data is dropped, not stored.
+    func noteSearchSubmitted(_ query: String) {
+        guard let sanitized = MIRedaction.sanitizeQuery(query) else { return }
+        Task { [kit] in
+            await kit.record(MIEvent.search(.searchSubmitted, query: sanitized, context: Self.context()))
+        }
+    }
+
+    func noteSearchResultSelected(_ song: Song) {
+        let item = Self.item(for: song)
+        Task { [kit] in
+            await kit.record(.interaction(
+                .searchResultSelected, item: item, surface: "search",
+                strength: 0.8, context: Self.context()
+            ))
+        }
+    }
+
+    func noteQueued(_ song: Song, next: Bool) {
+        let item = Self.item(for: song)
+        Task { [kit] in
+            await kit.record(.interaction(
+                .queued, item: item, surface: next ? "playNext" : "queue",
+                strength: 0.6, context: Self.context()
+            ))
+        }
+    }
+
+    func noteDownloaded(_ song: Song) {
+        let item = Self.item(for: song)
+        Task { [kit] in
+            await kit.record(.interaction(
+                .downloaded, item: item, surface: "library",
+                strength: 0.9, context: Self.context()
+            ))
+        }
+    }
+
+    func notePlaylistCreated(_ songs: [Song]) {
+        guard !songs.isEmpty else { return }
+        let items = songs.prefix(20).map { Self.item(for: $0) }
+        Task { [kit] in
+            await kit.record(items.map {
+                .interaction(.playlistCreated, item: $0, surface: "library", strength: 0.7, context: Self.context())
+            })
+        }
+    }
+
+    func noteLyricsOpened(_ song: Song) {
+        let item = Self.item(for: song)
+        Task { [kit] in
+            await kit.record(.interaction(
+                .lyricsOpened, item: item, surface: "lyrics",
+                strength: 0.5, context: Self.context()
+            ))
+        }
+    }
+
+    func noteArtistOpened(_ artist: String) {
+        let key = MIKey.artist(artist)
+        guard !key.isEmpty else { return }
+        Task { [kit] in
+            await kit.record(MIEvent(
+                kind: .artistOpened, artistKey: key, surface: "artist",
+                strength: 0.5, context: Self.context()
+            ))
+        }
+    }
+
+    func noteDJ(mode: String, started: Bool) {
+        Task { [kit] in
+            await kit.record(MIEvent(
+                kind: started ? .djSessionStarted : .djSessionEnded,
+                surface: "dj", origin: mode, strength: 0.5, context: Self.context()
+            ))
+        }
+    }
+
     // MARK: Ranking
 
     /// Ranks the listener's library with the shared pipeline. Returns real

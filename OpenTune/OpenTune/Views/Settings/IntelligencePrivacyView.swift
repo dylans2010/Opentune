@@ -82,6 +82,9 @@ struct IntelligencePrivacyView: View {
                 LabeledContent("Ranking", value: runtime.status?.isRunning == true ? "On device" : "Off")
                 LabeledContent("Learned dimensions", value: "\(runtime.status?.preferenceDimensions ?? 0)")
                 LabeledContent("Model updates", value: "\(runtime.status?.modelUpdates ?? 0)")
+                LabeledContent("Taste model updates", value: "\(runtime.status?.tasteUpdates ?? 0)")
+                LabeledContent("Learned facets", value: "\(runtime.status?.profileFacets ?? 0)")
+                LabeledContent("Sequence links", value: "\(runtime.status?.sequenceEdges ?? 0)")
                 if let drift = runtime.status?.drift, drift > 0 {
                     LabeledContent("Preference drift", value: String(format: "%.2f", drift))
                 }

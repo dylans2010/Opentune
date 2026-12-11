@@ -27,6 +27,9 @@ public struct MIStatus: Sendable {
     public var policy: IntelligencePrivacyPolicy
     public var averageRankMs: Double
     public var counters: [String: Int]
+    public var tasteUpdates: Int
+    public var profileFacets: Int
+    public var sequenceEdges: Int
 }
 
 /// The shared on-device intelligence facade.
@@ -64,6 +67,11 @@ public actor MusicIntelligence {
     private let bandit = ExplorationExploitationEngine()
     private let negative = NegativeFeedbackEngine()
     private let coldStart = ColdStartIntelligenceEngine()
+    // Per-listener models. All of them live in C and learn from this device only.
+    private let tasteModel = TasteVectorEngine()
+    private let contextualBandit = ContextualBanditEngine()
+    private let facetProfile = FacetProfileEngine()
+    private let calibration = ScoreCalibrationEngine()
     private let performance = IntelligencePerformanceEngine()
     private let diagnostics = IntelligenceDiagnosticsEngine()
     private let recovery = IntelligenceRecoveryEngine()
@@ -78,6 +86,8 @@ public actor MusicIntelligence {
     private var vectorDirty = true
     private var pendingFeedback: [String: [Float]] = [:]
     private var pendingSources: [String: Set<MISource>] = [:]
+    private var pendingScores: [String: Double] = [:]
+    private var pendingBandit: [String: [Float]] = [:]
     private var lastFlush = Date.distantPast
     private var isRunning = false
     private var flushTask: Task<Void, Never>?
@@ -236,14 +246,38 @@ public actor MusicIntelligence {
                 if let genre = event.genreKey {
                     shortTerm.observe("slot:\(slot):genre:\(genre)", reward: observation.reward, weight: observation.weight * 0.4, at: event.at)
                 }
+                // Every rewarded event teaches the per-listener models.
+                if let itemID = event.itemID, let item = catalogue[itemID] {
+                    tasteModel.observe(
+                        item, reward: observation.reward,
+                        weight: observation.weight, embedding: embedding
+                    )
+                    facetProfile.observe(
+                        item, reward: observation.reward,
+                        weight: observation.weight, at: event.at
+                    )
+                    if let predicted = pendingScores[itemID] {
+                        calibration.observe(
+                            predicted: predicted, observed: observation.reward,
+                            weight: observation.weight
+                        )
+                    }
+                }
                 if let itemID = event.itemID, let features = pendingFeedback[itemID] {
                     let label = observation.isNegative ? 0.0 : observation.reward
                     online.learn(features: features, label: label)
                     if let sources = pendingSources[itemID] {
                         bandit.reward(sources, success: label > 0.55)
+                        if let banditFeatures = pendingBandit[itemID] {
+                            for source in sources {
+                                contextualBandit.update(source, features: banditFeatures, reward: label)
+                            }
+                        }
                     }
                     pendingFeedback.removeValue(forKey: itemID)
                     pendingSources.removeValue(forKey: itemID)
+                    pendingScores.removeValue(forKey: itemID)
+                    pendingBandit.removeValue(forKey: itemID)
                     diagnostics.increment(.learningUpdates)
                 }
             }
@@ -328,7 +362,10 @@ public actor MusicIntelligence {
                 seedArtist: request.seed != nil || session.anchor != nil
             )
             let momentum = session.momentum
-            var scored: [(candidate: MICandidate, score: Double, output: RankingIntelligenceEngine.Output)] = []
+            // One anchor strength for the whole request: an explicit choice
+            // suppresses history for every candidate, not just for its own.
+            let sessionAnchorStrength = session.anchor?.strength ?? 0
+            var scored: [(candidate: MICandidate, score: Double, output: RankingIntelligenceEngine.Output, bandit: [Float])] = []
             scored.reserveCapacity(generated.count)
 
             for candidate in generated {
@@ -372,6 +409,14 @@ public actor MusicIntelligence {
                 if strategy == .libraryOnly || strategy == .artistCohort {
                     exploration = candidate.sources.contains(.library) || candidate.seedSimilarity > 0.2 ? 0.05 : -0.05
                 }
+                let taste = tasteModel.score(item, embedding: embedding)
+                let profile = facetProfile.score(item, now: now)
+                let banditFeatures = banditFeatures(
+                    candidate: candidate, preference: blended, familiarity: familiarity,
+                    novelty: novelty, momentum: momentum, confidence: confidence,
+                    transition: transition
+                )
+                let banditBonus = contextualBandit.bonus(for: candidate.sources, features: banditFeatures)
                 let input = RankingIntelligenceEngine.Input(
                     candidate: candidate,
                     longTerm: blended,
@@ -388,22 +433,38 @@ public actor MusicIntelligence {
                     transition: transition,
                     negativePenalty: negative.penalty(for: item, now: now),
                     exploration: max(0, exploration),
-                    confidence: confidence
+                    confidence: confidence,
+                    taste: taste,
+                    profile: profile.value,
+                    profileConfidence: profile.confidence,
+                    bandit: banditBonus,
+                    anchorStrength: sessionAnchorStrength
                 )
                 let output = ranking.score(input, online: online)
                 var adjusted = output.score
                 adjusted += objectiveAdjustment(request.objective, item: item, familiarity: familiarity, memory: memory, novelty: novelty)
                 if candidate.sources.contains(.library) { adjusted += 0.02 }
                 if request.objective == .discover && candidate.sources.contains(.library) { adjusted -= 0.05 }
-                scored.append((candidate, max(0, min(1, adjusted)), output))
+                // Calibration maps the model score to the reward this listener
+                // actually gave at that score. Above 1 the excess is kept, so a
+                // strong signal still sorts above a weaker one.
+                let bounded = max(0, min(1, adjusted))
+                adjusted = calibration.apply(bounded) + (adjusted - bounded)
+                scored.append((candidate, adjusted, output, banditFeatures))
             }
 
             guard !scored.isEmpty else {
                 diagnostics.increment(.rankEmpty)
                 return []
             }
-            scored.sort {
-                $0.score == $1.score ? $0.candidate.order < $1.candidate.order : $0.score > $1.score
+            // Ties go to the item that fits the session anchor, so an explicit
+            // choice is never lost to an unrelated favourite with the same score.
+            scored.sort { left, right in
+                if abs(left.score - right.score) > 1e-9 { return left.score > right.score }
+                let leftAnchor = left.output.components["anchor"] ?? 0
+                let rightAnchor = right.output.components["anchor"] ?? 0
+                if abs(leftAnchor - rightAnchor) > 1e-9 { return leftAnchor > rightAnchor }
+                return left.candidate.order < right.candidate.order
             }
 
             let lambda: Double
@@ -431,7 +492,7 @@ public actor MusicIntelligence {
                 let isExploration = entry.candidate.sources.contains(.catalogue) && entry.output.components["familiarity"] == 0
                 results.append(MIRankedItem(
                     item: entry.candidate.item,
-                    score: entry.score,
+                    score: min(1, max(0, entry.score)),
                     components: entry.output.components,
                     reasons: entry.output.reasons,
                     confidence: entry.output.components["confidence"] ?? 0.5,
@@ -440,13 +501,15 @@ public actor MusicIntelligence {
                 if pendingFeedback.count < 400 {
                     pendingFeedback[entry.candidate.item.id] = entry.output.features
                     pendingSources[entry.candidate.item.id] = entry.candidate.sources
+                    pendingScores[entry.candidate.item.id] = entry.score
+                    pendingBandit[entry.candidate.item.id] = entry.bandit
                 }
             }
             // Guarantee a non-empty answer when the catalogue has music.
             if results.isEmpty {
                 for entry in shortlist.prefix(request.limit) {
                     results.append(MIRankedItem(
-                        item: entry.candidate.item, score: entry.score,
+                        item: entry.candidate.item, score: min(1, max(0, entry.score)),
                         components: entry.output.components, reasons: entry.output.reasons,
                         confidence: entry.output.components["confidence"] ?? 0.5
                     ))
@@ -454,6 +517,24 @@ public actor MusicIntelligence {
             }
             return results
         }
+    }
+
+    /// Eight context features for the contextual bandit. They describe the
+    /// candidate, not the listener's identity.
+    private func banditFeatures(
+        candidate: MICandidate, preference: Double, familiarity: Double,
+        novelty: Double, momentum: Double, confidence: Double, transition: Double
+    ) -> [Float] {
+        [
+            1,
+            Float(min(1, max(0, candidate.seedSimilarity))),
+            Float(min(1, max(0, novelty))),
+            Float(min(1, max(0, familiarity))),
+            Float(min(1, max(0, momentum))),
+            Float(min(1, max(0, preference))),
+            Float(min(1, max(0, candidate.graphScore))),
+            Float(min(1, max(0, transition + confidence * 0.25))),
+        ]
     }
 
     private func seedItems(for request: MIRequest, now: Date) -> [MIMusicItem] {
@@ -638,9 +719,15 @@ public actor MusicIntelligence {
             }
             pendingFeedback.removeAll()
             pendingSources.removeAll()
+            pendingScores.removeAll()
+            pendingBandit.removeAll()
+            tasteModel.reset()
+            facetProfile.reset()
+            calibration.reset()
         case .dj:
             negative.wipe()
             interestGraph.wipe()
+            patterns.reset()
             session.begin()
         case .all:
             longTerm.preferences.reset()
@@ -651,6 +738,13 @@ public actor MusicIntelligence {
             graph.wipe()
             pendingFeedback.removeAll()
             pendingSources.removeAll()
+            pendingScores.removeAll()
+            pendingBandit.removeAll()
+            tasteModel.reset()
+            contextualBandit.reset()
+            facetProfile.reset()
+            calibration.reset()
+            patterns.reset()
             vectorDirty = true
             graphDirty = true
             await privacy.wipeCounters()
@@ -680,8 +774,29 @@ public actor MusicIntelligence {
             isDrifting: evolution.isDrifting,
             policy: policy,
             averageRankMs: performance.averageRankMs,
-            counters: diagnostics.snapshot()
+            counters: diagnostics.snapshot(),
+            tasteUpdates: tasteModel.updates,
+            profileFacets: facetProfile.count,
+            sequenceEdges: patterns.edgeCount()
         )
+    }
+
+    /// What the per-listener models have learned, for the privacy page.
+    public func personalizationSnapshot() -> [String: String] {
+        var output: [String: String] = [:]
+        output["tasteUpdates"] = String(tasteModel.updates)
+        output["profileFacets"] = String(facetProfile.count)
+        output["sequenceEdges"] = String(patterns.edgeCount())
+        let bins = calibration.export()
+        var error = 0.0
+        var counted = 0
+        for (index, bin) in bins.enumerated() where bin.predicted > 0 || bin.observed > 0 {
+            let centre = (Double(index) + 0.5) / Double(ScoreCalibrationEngine.bins)
+            error += abs(centre - bin.observed)
+            counted += 1
+        }
+        output["calibrationError"] = String(format: "%.3f", counted > 0 ? error / Double(counted) : 0)
+        return output
     }
 
     public func diagnosticsSnapshot() async -> [String: String] {
@@ -718,12 +833,38 @@ public actor MusicIntelligence {
         var beta: Double
     }
 
+    private struct StoredEdge: Codable {
+        var from: String
+        var to: String
+        var weight: Double
+        var at: Double
+    }
+
+    private struct StoredFacet: Codable {
+        var facet: UInt32
+        var successes: Double
+        var trials: Double
+    }
+
+    private struct StoredBin: Codable {
+        var predicted: Double
+        var observed: Double
+    }
+
     private struct Persisted: Codable {
         var version: Int
         var longTerm: [StoredEntry]
         var shortTerm: [StoredEntry]
         var weights: [String: Double]
         var bandit: [String: StoredBandit]
+        var taste: [Double]?
+        var tasteBias: Double?
+        var tasteUpdates: Int?
+        var banditWeights: [Double]?
+        var banditPrecision: [Double]?
+        var profile: [StoredFacet]?
+        var calibration: [StoredBin]?
+        var sequence: [StoredEdge]?
     }
 
     private func scheduleFlushIfNeeded() {
@@ -740,12 +881,28 @@ public actor MusicIntelligence {
     public func flush() async {
         guard let storage else { return }
         lastFlush = Date()
+        let taste = tasteModel.export()
+        let contextual = contextualBandit.export()
         let payload = Persisted(
             version: MusicIntelligenceVersion.schema,
             longTerm: longTerm.preferences.export().map { StoredEntry(key: $0.key, value: $0.value, confidence: $0.confidence) },
             shortTerm: shortTerm.preferences.export().map { StoredEntry(key: $0.key, value: $0.value, confidence: $0.confidence) },
             weights: online.snapshot(),
-            bandit: bandit.snapshot().mapValues { StoredBandit(alpha: $0.alpha, beta: $0.beta) }
+            bandit: bandit.snapshot().mapValues { StoredBandit(alpha: $0.alpha, beta: $0.beta) },
+            taste: taste.vector,
+            tasteBias: taste.bias,
+            tasteUpdates: tasteModel.updates,
+            banditWeights: contextual.weights,
+            banditPrecision: contextual.precision,
+            profile: facetProfile.export().map {
+                StoredFacet(facet: $0.facet, successes: $0.successes, trials: $0.trials)
+            },
+            calibration: calibration.export().map {
+                StoredBin(predicted: $0.predicted, observed: $0.observed)
+            },
+            sequence: patterns.exportEdges().map {
+                StoredEdge(from: $0.from, to: $0.to, weight: $0.weight, at: $0.at)
+            }
         )
         do {
             let data = try JSONEncoder().encode(payload)
@@ -771,6 +928,25 @@ public actor MusicIntelligence {
             shortTerm.preferences.restore(payload.shortTerm.map { ($0.key, $0.value, $0.confidence) })
             online.restore(payload.weights)
             bandit.restore(payload.bandit.mapValues { ($0.alpha, $0.beta) })
+            if let vector = payload.taste, let bias = payload.tasteBias {
+                tasteModel.restore(vector: vector, bias: bias, updates: payload.tasteUpdates ?? 0)
+            }
+            if let weights = payload.banditWeights, let precision = payload.banditPrecision {
+                contextualBandit.restore(weights: weights, precision: precision)
+            }
+            if let profile = payload.profile {
+                facetProfile.restore(profile.map {
+                    FacetProfileEngine.Entry(facet: $0.facet, successes: $0.successes, trials: $0.trials)
+                })
+            }
+            if let bins = payload.calibration {
+                calibration.restore(bins.map { (predicted: $0.predicted, observed: $0.observed) })
+            }
+            if let sequence = payload.sequence {
+                patterns.restore(sequence.map {
+                    SequenceModelEngine.Edge(from: $0.from, to: $0.to, weight: $0.weight, at: $0.at)
+                })
+            }
         }
         let edges = try await storage.loadEdges()
         graph.load(edges)

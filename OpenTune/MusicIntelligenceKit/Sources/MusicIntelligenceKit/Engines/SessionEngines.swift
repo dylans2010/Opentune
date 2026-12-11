@@ -123,8 +123,11 @@ final class SessionIntelligenceEngine {
 }
 
 /// Markov transition model over track sequences, built from real hand-overs.
+///
+/// The counting, decay and normalisation live in C (`mi_seq_*`), so the model
+/// stays bounded and cheap even after months of listening.
 final class ListeningPatternEngine {
-    private var transitions: [String: [String: Double]] = [:]
+    private let model = SequenceModelEngine()
     private var lastItem: String?
     private var lastAt: Date?
     private let freshnessWindow: TimeInterval = 30 * 60
@@ -133,22 +136,28 @@ final class ListeningPatternEngine {
         defer { lastItem = itemID; lastAt = date }
         guard let previous = lastItem, previous != itemID else { return }
         if let lastAt, date.timeIntervalSince(lastAt) > freshnessWindow { return }
-        transitions[previous, default: [:]][itemID, default: 0] += 1
-        if transitions.count > 5_000 { transitions.removeValue(forKey: transitions.keys.first ?? "") }
+        model.observe(from: previous, to: itemID, at: date)
     }
 
-    func distribution(after itemID: String) -> [String: Double] {
-        guard let row = transitions[itemID], !row.isEmpty else { return [:] }
-        let total = row.values.reduce(0, +)
-        guard total > 0 else { return [:] }
-        return row.mapValues { $0 / total }
+    func distribution(after itemID: String, now: Date = Date()) -> [String: Double] {
+        Dictionary(uniqueKeysWithValues: model.distribution(after: itemID, now: now, limit: 16).map { ($0.itemID, $0.probability) })
+    }
+
+    func probability(from itemID: String, to nextID: String, now: Date = Date()) -> Double {
+        model.probability(from: itemID, to: nextID, now: now)
     }
 
     func predict(after itemID: String, limit: Int) -> [(itemID: String, probability: Double)] {
-        distribution(after: itemID).sorted { $0.value > $1.value }.prefix(limit).map { ($0.key, $0.value) }
+        model.distribution(after: itemID, limit: limit)
     }
 
-    func edgeCount() -> Int { transitions.values.reduce(0) { $0 + $1.count } }
+    func edgeCount() -> Int { model.edgeCount }
+
+    func exportEdges() -> [SequenceModelEngine.Edge] { model.exportEdges() }
+
+    func restore(_ edges: [SequenceModelEngine.Edge]) { model.restore(edges) }
+
+    func reset() { model.reset() }
 }
 
 /// Repeated (time slot, genre/artist) patterns with a minimum support.

@@ -125,6 +125,97 @@ float mi_logistic_predict(const float *weights, const float *features, int32_t n
 /// Bounded in-place normalisation to unit length. Returns the original norm.
 float mi_normalize_inplace(float *vector, int32_t n);
 
+#pragma mark - Personalisation models (C, see MIPersonalization.c)
+
+/// Wilson score lower bound for a Bernoulli mean. Used to keep thin evidence
+/// from outranking deep evidence.
+float mi_kern_wilson(float successes, float trials, float z);
+
+/// Jensen-Shannon divergence between two normalised distributions, in bits.
+float mi_kern_js(const float *p, const float *q, int32_t n);
+
+/// Shannon entropy of a normalised distribution, in bits.
+float mi_kern_entropy(const float *p, int32_t n);
+
+/// Samples an index from unnormalised weights. Returns -1 when nothing is
+/// positive. Advances the supplied xorshift state.
+int32_t mi_kern_sample_cdf(const float *weights, int32_t n, uint64_t *state);
+
+/// Per-listener latent taste vector, learned with online logistic regression.
+/// The vector is the listener's own; item vectors come from local metadata.
+typedef struct mi_taste mi_taste;
+mi_taste *mi_taste_create(int32_t dim, float learning_rate, float l2);
+void mi_taste_destroy(mi_taste *model);
+void mi_taste_observe(mi_taste *model, const float *item, float reward, float weight);
+float mi_taste_score(const mi_taste *model, const float *item);
+void mi_taste_export(const mi_taste *model, float *vector, float *bias, int32_t count);
+int32_t mi_taste_import(mi_taste *model, const float *vector, float bias, int32_t count);
+void mi_taste_reset(mi_taste *model);
+int32_t mi_taste_updates(const mi_taste *model);
+void mi_taste_set_updates(mi_taste *model, int32_t value);
+
+/// Diagonal-ridge contextual bandit. One weight vector and one precision
+/// vector per arm; the score is an optimistic upper bound.
+typedef struct mi_bandit mi_bandit;
+mi_bandit *mi_bandit_create(int32_t arms, int32_t dim, float alpha);
+void mi_bandit_destroy(mi_bandit *model);
+float mi_bandit_score(const mi_bandit *model, int32_t arm, const float *features);
+void mi_bandit_update(mi_bandit *model, int32_t arm, const float *features, float reward);
+void mi_bandit_export(const mi_bandit *model, float *weights, float *precision);
+int32_t mi_bandit_import(mi_bandit *model, const float *weights, const float *precision);
+void mi_bandit_reset(mi_bandit *model);
+
+/// Time-decayed sequence model over track hand-overs. Sparse and bounded.
+typedef struct mi_seq mi_seq;
+mi_seq *mi_seq_create(int32_t capacity, double half_life_seconds);
+void mi_seq_destroy(mi_seq *model);
+void mi_seq_observe(mi_seq *model, int32_t from, int32_t to, double at, float weight);
+float mi_seq_score(const mi_seq *model, int32_t from, int32_t to, double now);
+int32_t mi_seq_top(const mi_seq *model, int32_t from, double now, int32_t k,
+                   int32_t *out_ids, float *out_scores);
+int32_t mi_seq_export(const mi_seq *model, int32_t *from, int32_t *to,
+                      float *weight, double *at, int32_t capacity);
+int32_t mi_seq_import(mi_seq *model, const int32_t *from, const int32_t *to,
+                      const float *weight, const double *at, int32_t count);
+int32_t mi_seq_count(const mi_seq *model);
+void mi_seq_reset(mi_seq *model);
+
+/// Facet profile with Wilson confidence. Facets are caller-hashed strings such
+/// as `artist:radiohead`, `genre:shoegaze`, `era:1990`, `energy:3`.
+typedef struct mi_profile mi_profile;
+mi_profile *mi_profile_create(int32_t capacity, double half_life_seconds);
+void mi_profile_destroy(mi_profile *model);
+void mi_profile_observe(mi_profile *model, uint32_t facet, float reward,
+                        float weight, double at);
+float mi_profile_value(const mi_profile *model, uint32_t facet, double now);
+float mi_profile_confidence(const mi_profile *model, uint32_t facet, double now);
+float mi_profile_score(const mi_profile *model, const uint32_t *facets,
+                       const float *weights, int32_t count, double now);
+int32_t mi_profile_export(const mi_profile *model, uint32_t *facets,
+                          float *values, float *confidences, int32_t capacity);
+int32_t mi_profile_import(mi_profile *model, const uint32_t *facets,
+                          const float *values, const float *confidences,
+                          int32_t count);
+int32_t mi_profile_count(const mi_profile *model);
+void mi_profile_reset(mi_profile *model);
+
+/// Binned score calibration. Maps a model score to the reward the listener
+/// actually gave at that score, with shrinkage toward the raw score.
+typedef struct mi_cal mi_cal;
+mi_cal *mi_cal_create(int32_t bins);
+void mi_cal_destroy(mi_cal *model);
+void mi_cal_observe(mi_cal *model, float predicted, float observed, float weight);
+float mi_cal_apply(const mi_cal *model, float predicted);
+int32_t mi_cal_export(const mi_cal *model, float *predicted, float *observed);
+int32_t mi_cal_import(mi_cal *model, const float *predicted, const float *observed);
+void mi_cal_reset(mi_cal *model);
+
+/// Reciprocal rank fusion of several ranked id lists. `offsets` has
+/// `list_count + 1` entries into the concatenated `ids` array.
+void mi_rrf_fuse(const int32_t *ids, const int32_t *offsets, int32_t list_count,
+                 int32_t k, int32_t max_out, int32_t *out_ids,
+                 float *out_scores, int32_t *out_count);
+
 #ifdef __cplusplus
 }
 #endif
