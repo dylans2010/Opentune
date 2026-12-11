@@ -95,14 +95,26 @@ struct MacPlayerView: View {
         var id: String { rawValue }
     }
 
+    private enum CompactTab: String, Hashable {
+        case player
+        case lyrics
+        case queue
+    }
+
+    private static let compactBreakpoint: CGFloat = 800
+    private static let toolbarChromeHeight: CGFloat = 52
+
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var library: MacLibrary
     @EnvironmentObject private var player: MacPlayer
     @EnvironmentObject private var settings: MacSettingsStore
     @EnvironmentObject private var socialCenter: MacSocialCenter
 
-    @State private var selectedPanel: SidePanel = .lyrics
-    @State private var showSidePanel = true
+    @AppStorage("playerWindow.showSidePanel") private var showSidePanel = true
+    @AppStorage("playerWindow.sidePanel") private var selectedPanel: SidePanel = .lyrics
+    @AppStorage("playerWindow.alwaysOnTop") private var alwaysOnTop = false
+
+    @State private var viewportSize = CGSize(width: 920, height: 660)
     @State private var isScrubbing = false
     @State private var scrubValue: Double = 0
     @State private var shareMode: MacSocialShareMode?
@@ -127,6 +139,38 @@ struct MacPlayerView: View {
         sleepDeadline != nil || sleepAtEndOfTrack
     }
 
+    private var isCompactLayout: Bool {
+        viewportSize.width < Self.compactBreakpoint
+    }
+
+    private var contentSize: CGSize {
+        CGSize(
+            width: viewportSize.width,
+            height: max(0, viewportSize.height - Self.toolbarChromeHeight)
+        )
+    }
+
+    private var compactTab: Binding<CompactTab> {
+        Binding(
+            get: {
+                guard showSidePanel else { return .player }
+                return selectedPanel == .queue ? .queue : .lyrics
+            },
+            set: { tab in
+                switch tab {
+                case .player:
+                    showSidePanel = false
+                case .lyrics:
+                    selectedPanel = .lyrics
+                    showSidePanel = true
+                case .queue:
+                    selectedPanel = .queue
+                    showSidePanel = true
+                }
+            }
+        )
+    }
+
     var body: some View {
         ZStack {
             MacBlurredArtworkBackdrop(
@@ -134,35 +178,30 @@ struct MacPlayerView: View {
                 animated: settings.animatedBackground
             )
 
-            VStack(spacing: 0) {
-                topBar
-                Divider()
-                    .opacity(0.25)
-
-                if let song = currentSong {
-                    HStack(spacing: MacSpacing.xl) {
-                        playerControlsColumn(song: song)
-                            .frame(maxWidth: showSidePanel ? 420 : 520, maxHeight: .infinity)
-
-                        if showSidePanel {
-                            sidePanelColumn
-                                .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
-                                .transition(.move(edge: .trailing).combined(with: .opacity))
-                        }
-                    }
-                    .padding(MacSpacing.xl)
-                    .animation(.easeInOut(duration: 0.22), value: showSidePanel)
-                } else {
-                    ContentUnavailableView(
-                        "Nothing Playing",
-                        systemImage: "music.note",
-                        description: Text("Select a song from your library or search to start listening.")
-                    )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+            if let song = currentSong {
+                playerContent(song: song)
+                    .padding(.horizontal, MacSpacing.lg)
+                    .padding(.vertical, MacSpacing.md)
+            } else {
+                ContentUnavailableView(
+                    "Nothing Playing",
+                    systemImage: "music.note",
+                    description: Text("Select a song from your library or search to start listening.")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(minWidth: 760, minHeight: 540)
+        .frame(minWidth: 340, minHeight: 460)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { newSize in
+            viewportSize = newSize
+        }
+        .background {
+            MacPlayerWindowConfigurator(alwaysOnTop: alwaysOnTop)
+        }
+        .navigationTitle("Now Playing")
+        .toolbar {
+            playerToolbar
+        }
         .onChange(of: player.current?.videoId) { oldId, newId in
             if sleepAtEndOfTrack, oldId != nil, oldId != newId {
                 sleepAtEndOfTrack = false
@@ -179,26 +218,46 @@ struct MacPlayerView: View {
         }
     }
 
-    private var topBar: some View {
-        HStack(spacing: MacSpacing.md) {
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(width: 28, height: 28)
+    @ViewBuilder
+    private func playerContent(song: Song) -> some View {
+        if isCompactLayout {
+            if showSidePanel {
+                sidePanelColumn
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
+            } else {
+                playerControlsColumn(song: song)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
             }
-            .buttonStyle(.plain)
-            .macGlassCapsule(interactive: true)
-            .help("Close Now Playing")
+        } else {
+            HStack(spacing: MacSpacing.lg) {
+                playerControlsColumn(song: song)
+                    .frame(maxWidth: showSidePanel ? 460 : 560, maxHeight: .infinity)
 
-            Text("Now Playing")
-                .font(MacType.cardTitle)
-                .foregroundStyle(MacTheme.primaryText)
+                if showSidePanel {
+                    sidePanelColumn
+                        .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .animation(.easeInOut(duration: 0.22), value: showSidePanel)
+        }
+    }
 
-            Spacer()
-
-            HStack(spacing: MacSpacing.xs) {
+    @ToolbarContentBuilder
+    private var playerToolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            if isCompactLayout {
+                Picker("View", selection: compactTab) {
+                    Text("Player").tag(CompactTab.player)
+                    ForEach(SidePanel.allCases) { panel in
+                        Text(panel.rawValue).tag(panel == .queue ? CompactTab.queue : .lyrics)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 220)
+            } else {
                 if showSidePanel {
                     Picker("Panel", selection: $selectedPanel) {
                         ForEach(SidePanel.allCases) { panel in
@@ -217,67 +276,95 @@ struct MacPlayerView: View {
                     Image(systemName: "sidebar.right")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(showSidePanel ? MacTheme.accent : MacTheme.subtle)
-                        .frame(width: 30, height: 28)
                 }
-                .buttonStyle(.plain)
-                .macGlassCapsule(interactive: true)
                 .help(showSidePanel ? "Hide Lyrics & Queue" : "Show Lyrics & Queue")
             }
+
+            Button {
+                alwaysOnTop.toggle()
+            } label: {
+                Image(systemName: alwaysOnTop ? "pin.fill" : "pin")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(alwaysOnTop ? MacTheme.accent : MacTheme.subtle)
+            }
+            .help(alwaysOnTop ? "Unpin — Stop Floating Above Other Windows" : "Keep Now Playing Above Other Windows")
         }
-        .padding(.horizontal, MacSpacing.lg)
-        .padding(.vertical, MacSpacing.sm)
+    }
+
+    private var artworkEdge: CGFloat {
+        let controlsWidth: CGFloat
+        if isCompactLayout {
+            controlsWidth = contentSize.width - 2 * MacSpacing.lg
+        } else {
+            controlsWidth = showSidePanel
+                ? min(460, contentSize.width * 0.52)
+                : min(560, contentSize.width * 0.72)
+        }
+        let reserved: CGFloat = 240
+        let fit = min(controlsWidth - 32, contentSize.height - reserved)
+        return min(max(fit, 110), 340)
+    }
+
+    private var controlsColumnWidth: CGFloat {
+        min(max(artworkEdge + 40, 300), max(280, contentSize.width - 2 * MacSpacing.lg))
     }
 
     private func playerControlsColumn(song: Song) -> some View {
-        VStack(spacing: MacSpacing.lg) {
+        VStack(spacing: MacSpacing.md) {
             Spacer(minLength: 0)
 
             MacArtworkImage(
                 url: song.thumbnailUrl,
-                size: showSidePanel ? 270 : 320,
+                size: artworkEdge,
                 cornerRadius: MacRadius.lg,
                 pixelSize: Art.header
             )
-            .shadow(color: Color.black.opacity(0.32), radius: 24, y: 12)
+            .shadow(color: Color.black.opacity(0.35), radius: 30, y: 16)
 
-            HStack(alignment: .center, spacing: MacSpacing.md) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(song.title)
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(MacTheme.primaryText)
-                        .lineLimit(2)
-
-                    Text(song.artist)
-                        .font(.title3)
-                        .foregroundStyle(MacTheme.subtle)
-                        .lineLimit(1)
+            VStack(spacing: MacSpacing.md) {
+                titleRow(song: song)
+                scrubberSection
+                transportSection
+                ViewThatFits(in: .horizontal) {
+                    utilityRow
+                    compactUtilityRow
                 }
-
-                Spacer()
-
-                Button {
-                    library.toggleLike(song)
-                } label: {
-                    let liked = library.isLiked(song)
-                    Image(systemName: liked ? "heart.fill" : "heart")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(liked ? MacTheme.accent : MacTheme.subtle)
-                        .padding(8)
-                }
-                .buttonStyle(.plain)
-                .help(library.isLiked(song) ? "Unlike" : "Like")
             }
-            .frame(maxWidth: 360)
-
-            scrubberSection
-                .frame(maxWidth: 360)
-
-            transportSection
-
-            utilityRow
-                .frame(maxWidth: 360)
+            .frame(maxWidth: controlsColumnWidth)
 
             Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func titleRow(song: Song) -> some View {
+        HStack(alignment: .center, spacing: MacSpacing.md) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(song.title)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(MacTheme.primaryText)
+                    .lineLimit(2)
+
+                Text(song.artist)
+                    .font(.title3)
+                    .foregroundStyle(MacTheme.subtle)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            Button {
+                library.toggleLike(song)
+            } label: {
+                let liked = library.isLiked(song)
+                Image(systemName: liked ? "heart.fill" : "heart")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(liked ? MacTheme.accent : MacTheme.subtle)
+                    .frame(width: 34, height: 34)
+                    .macGlassCapsule(interactive: true)
+            }
+            .buttonStyle(.plain)
+            .help(library.isLiked(song) ? "Unlike" : "Like")
         }
     }
 
@@ -313,12 +400,12 @@ struct MacPlayerView: View {
     }
 
     private var transportSection: some View {
-        HStack(spacing: MacSpacing.lg) {
+        HStack(spacing: MacSpacing.xl) {
             Button {
                 MacShuffleModePresenter.shared.activate(for: player)
             } label: {
                 Image(systemName: "shuffle")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(player.isShuffled ? MacTheme.accent : MacTheme.subtle)
             }
             .buttonStyle(.plain)
@@ -328,7 +415,7 @@ struct MacPlayerView: View {
                 player.previous()
             } label: {
                 Image(systemName: "backward.fill")
-                    .font(.system(size: 24, weight: .semibold))
+                    .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(MacTheme.primaryText)
             }
             .buttonStyle(.plain)
@@ -337,14 +424,22 @@ struct MacPlayerView: View {
             Button {
                 player.toggle()
             } label: {
-                if player.isLoading {
-                    ProgressView()
-                        .controlSize(.regular)
-                        .frame(width: 54, height: 54)
-                } else {
-                    Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                        .font(.system(size: 54, weight: .semibold))
-                        .foregroundStyle(MacTheme.primaryText)
+                ZStack {
+                    Circle()
+                        .fill(MacTheme.accent)
+                        .frame(width: 62, height: 62)
+                        .shadow(color: MacTheme.accent.opacity(0.45), radius: 16, y: 7)
+
+                    if player.isLoading {
+                        ProgressView()
+                            .controlSize(.regular)
+                            .tint(.white)
+                    } else {
+                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundStyle(.white)
+                            .offset(x: player.isPlaying ? 0 : 2)
+                    }
                 }
             }
             .buttonStyle(.plain)
@@ -354,7 +449,7 @@ struct MacPlayerView: View {
                 player.next()
             } label: {
                 Image(systemName: "forward.fill")
-                    .font(.system(size: 24, weight: .semibold))
+                    .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(MacTheme.primaryText)
             }
             .buttonStyle(.plain)
@@ -364,7 +459,7 @@ struct MacPlayerView: View {
                 player.cycleRepeat()
             } label: {
                 Image(systemName: repeatIcon)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(player.repeatMode == .off ? MacTheme.subtle : MacTheme.accent)
             }
             .buttonStyle(.plain)
@@ -379,152 +474,186 @@ struct MacPlayerView: View {
         }
     }
 
-    private var utilityRow: some View {
-        HStack(spacing: MacSpacing.md) {
-            HStack(spacing: 6) {
-                Button {
-                    player.setVolume(player.volume > 0.01 ? 0 : 0.8)
-                } label: {
-                    Image(systemName: volumeIcon)
-                        .font(.subheadline)
-                        .foregroundStyle(MacTheme.subtle)
-                        .frame(width: 18)
-                }
-                .buttonStyle(.plain)
-
-                Slider(
-                    value: Binding(
-                        get: { Double(player.volume) },
-                        set: { player.setVolume(Float($0)) }
-                    ),
-                    in: 0...1
-                )
-                .controlSize(.small)
-                .tint(MacTheme.accent)
+    private var volumeControl: some View {
+        HStack(spacing: 6) {
+            Button {
+                player.setVolume(player.volume > 0.01 ? 0 : 0.8)
+            } label: {
+                Image(systemName: volumeIcon)
+                    .font(.subheadline)
+                    .foregroundStyle(MacTheme.subtle)
+                    .frame(width: 18)
             }
+            .buttonStyle(.plain)
 
-            Menu {
-                ForEach(playbackSpeeds, id: \.self) { speed in
-                    Button {
-                        player.setPlaybackRate(Float(speed))
-                        settings.playbackSpeed = speed
-                    } label: {
-                        HStack {
-                            Text(formatSpeed(speed))
-                            if abs(Double(player.playbackRate) - speed) < 0.01 {
-                                Image(systemName: "checkmark")
-                            }
+            Slider(
+                value: Binding(
+                    get: { Double(player.volume) },
+                    set: { player.setVolume(Float($0)) }
+                ),
+                in: 0...1
+            )
+            .controlSize(.small)
+            .tint(MacTheme.accent)
+            .frame(minWidth: 60, maxWidth: 130)
+        }
+    }
+
+    private var playbackSpeedMenu: some View {
+        Menu {
+            ForEach(playbackSpeeds, id: \.self) { speed in
+                Button {
+                    player.setPlaybackRate(Float(speed))
+                    settings.playbackSpeed = speed
+                } label: {
+                    HStack {
+                        Text(formatSpeed(speed))
+                        if abs(Double(player.playbackRate) - speed) < 0.01 {
+                            Image(systemName: "checkmark")
                         }
                     }
                 }
+            }
+        } label: {
+            Text(formatSpeed(Double(player.playbackRate)))
+                .font(.caption.weight(.semibold).monospacedDigit())
+                .foregroundStyle(abs(Double(player.playbackRate) - 1.0) > 0.01 ? MacTheme.accent : MacTheme.subtle)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .macGlassCapsule(interactive: true)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Playback Speed")
+    }
+
+    private var sleepTimerMenu: some View {
+        Menu {
+            Button("Off") {
+                cancelSleepTimer()
+            }
+            Divider()
+            ForEach([15, 30, 45, 60], id: \.self) { minutes in
+                Button("\(minutes) minutes") {
+                    startSleepTimer(minutes: minutes)
+                }
+            }
+            Button("End of Track") {
+                sleepTask?.cancel()
+                sleepDeadline = nil
+                sleepAtEndOfTrack = true
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: hasActiveSleepTimer ? "moon.zzz.fill" : "moon.zzz")
+                    .font(.caption)
+                if sleepAtEndOfTrack {
+                    Text("End")
+                        .font(.caption2)
+                } else if let sleepDeadline {
+                    Text(sleepDeadline, style: .timer)
+                        .font(.caption2.monospacedDigit())
+                }
+            }
+            .foregroundStyle(hasActiveSleepTimer ? MacTheme.accent : MacTheme.subtle)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .macGlassCapsule(interactive: true)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Sleep Timer")
+    }
+
+    @ViewBuilder
+    private var socialMenu: some View {
+        if let song = currentSong {
+            Menu {
+                Button {
+                    Task {
+                        await socialCenter.quickStartSharedPlaylist(
+                            title: song.title,
+                            initialTrack: song.asSocialTrackRef,
+                            initialQueue: player.queue.prefix(10).map(\.asSocialTrackRef)
+                        )
+                        dismiss()
+                    }
+                } label: {
+                    Label("Start Shared Playlists", systemImage: "waveform.badge.plus")
+                }
+
+                Button {
+                    Task {
+                        await socialCenter.quickStartSharePlay(
+                            title: song.title,
+                            initialTrack: song.asSocialTrackRef
+                        )
+                    }
+                } label: {
+                    Label("SharePlay", systemImage: "shareplay")
+                }
+
+                Divider()
+
+                Button {
+                    shareMode = .musicDrop
+                } label: {
+                    Label("Music Drop…", systemImage: "dot.radiowaves.left.and.right")
+                }
+
+                Button {
+                    shareMode = .messages
+                } label: {
+                    Label("Send in Messages…", systemImage: "bubble.left.and.bubble.right")
+                }
+
+                Button {
+                    let shareText = "\(song.title) — \(song.artist)\nhttps://music.youtube.com/watch?v=\(song.videoId)"
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(shareText, forType: .string)
+                    socialCenter.showStatusBanner("Song link copied to clipboard")
+                } label: {
+                    Label("Share Song", systemImage: "square.and.arrow.up")
+                }
             } label: {
-                Text(formatSpeed(Double(player.playbackRate)))
-                    .font(.caption.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(abs(Double(player.playbackRate) - 1.0) > 0.01 ? MacTheme.accent : MacTheme.subtle)
+                Image(systemName: "person.2")
+                    .font(.caption)
+                    .foregroundStyle(socialCenter.hasActiveSharedSession ? MacTheme.accent : MacTheme.subtle)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .macGlassCapsule(interactive: true)
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .help("Playback Speed")
+            .help("Social & Sharing")
+        }
+    }
 
-            Menu {
-                Button("Off") {
-                    cancelSleepTimer()
-                }
-                Divider()
-                ForEach([15, 30, 45, 60], id: \.self) { minutes in
-                    Button("\(minutes) minutes") {
-                        startSleepTimer(minutes: minutes)
-                    }
-                }
-                Button("End of Track") {
-                    sleepTask?.cancel()
-                    sleepDeadline = nil
-                    sleepAtEndOfTrack = true
-                }
+    private var utilityRow: some View {
+        HStack(spacing: MacSpacing.md) {
+            volumeControl
+            playbackSpeedMenu
+            sleepTimerMenu
+            socialMenu
+        }
+    }
+
+    private var compactUtilityRow: some View {
+        HStack(spacing: MacSpacing.md) {
+            Button {
+                player.setVolume(player.volume > 0.01 ? 0 : 0.8)
             } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: hasActiveSleepTimer ? "moon.zzz.fill" : "moon.zzz")
-                        .font(.caption)
-                    if sleepAtEndOfTrack {
-                        Text("End")
-                            .font(.caption2)
-                    } else if let sleepDeadline {
-                        Text(sleepDeadline, style: .timer)
-                            .font(.caption2.monospacedDigit())
-                    }
-                }
-                .foregroundStyle(hasActiveSleepTimer ? MacTheme.accent : MacTheme.subtle)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .macGlassCapsule(interactive: true)
+                Image(systemName: volumeIcon)
+                    .font(.subheadline)
+                    .foregroundStyle(MacTheme.subtle)
+                    .frame(width: 18)
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .help("Sleep Timer")
+            .buttonStyle(.plain)
+            .help("Mute / Unmute")
 
-            if let song = currentSong {
-                Menu {
-                    Button {
-                        Task {
-                            await socialCenter.quickStartSharedPlaylist(
-                                title: song.title,
-                                initialTrack: song.asSocialTrackRef,
-                                initialQueue: player.queue.prefix(10).map(\.asSocialTrackRef)
-                            )
-                            dismiss()
-                        }
-                    } label: {
-                        Label("Start Shared Playlists", systemImage: "waveform.badge.plus")
-                    }
-
-                    Button {
-                        Task {
-                            await socialCenter.quickStartSharePlay(
-                                title: song.title,
-                                initialTrack: song.asSocialTrackRef
-                            )
-                        }
-                    } label: {
-                        Label("SharePlay", systemImage: "shareplay")
-                    }
-
-                    Divider()
-
-                    Button {
-                        shareMode = .musicDrop
-                    } label: {
-                        Label("Music Drop…", systemImage: "dot.radiowaves.left.and.right")
-                    }
-
-                    Button {
-                        shareMode = .messages
-                    } label: {
-                        Label("Send in Messages…", systemImage: "bubble.left.and.bubble.right")
-                    }
-
-                    Button {
-                        let shareText = "\(song.title) — \(song.artist)\nhttps://music.youtube.com/watch?v=\(song.videoId)"
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(shareText, forType: .string)
-                        socialCenter.showStatusBanner("Song link copied to clipboard")
-                    } label: {
-                        Label("Share Song", systemImage: "square.and.arrow.up")
-                    }
-                } label: {
-                    Image(systemName: "person.2")
-                        .font(.caption)
-                        .foregroundStyle(socialCenter.hasActiveSharedSession ? MacTheme.accent : MacTheme.subtle)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .macGlassCapsule(interactive: true)
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .help("Social & Sharing")
-            }
+            playbackSpeedMenu
+            sleepTimerMenu
+            socialMenu
         }
     }
 
@@ -578,5 +707,42 @@ struct MacPlayerView: View {
         guard seconds.isFinite && seconds >= 0 else { return "0:00" }
         let total = Int(seconds)
         return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+private struct MacPlayerWindowConfigurator: NSViewRepresentable {
+    var alwaysOnTop: Bool
+
+    final class TrackerView: NSView {
+        var onWindowChange: ((NSWindow?) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            onWindowChange?(window)
+        }
+    }
+
+    func makeNSView(context: Context) -> TrackerView {
+        let view = TrackerView()
+        view.onWindowChange = { [alwaysOnTop] window in
+            apply(alwaysOnTop: alwaysOnTop, to: window)
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: TrackerView, context: Context) {
+        nsView.onWindowChange = { [alwaysOnTop] window in
+            apply(alwaysOnTop: alwaysOnTop, to: window)
+        }
+        apply(alwaysOnTop: alwaysOnTop, to: nsView.window)
+    }
+
+    private func apply(alwaysOnTop: Bool, to window: NSWindow?) {
+        guard let window else { return }
+        window.isMovableByWindowBackground = true
+        window.level = alwaysOnTop ? .floating : .normal
+        window.standardWindowButton(.closeButton)?.isEnabled = true
+        window.standardWindowButton(.miniaturizeButton)?.isEnabled = true
+        window.standardWindowButton(.zoomButton)?.isEnabled = true
     }
 }

@@ -49,13 +49,14 @@ struct MacRootView: View {
     @EnvironmentObject private var syncManager: MacLocalSyncManager
     @EnvironmentObject private var socialCenter: MacSocialCenter
 
+    @Environment(\.openWindow) private var openWindow
+
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var selection: MacSidebarDestination? = .home
     @State private var searchQuery: String = ""
     @State private var searchSubmitCount = 0
     @FocusState private var isToolbarSearchFocused: Bool
 
-    @State private var showPlayerView = false
     @State private var showQueuePopover = false
     @State private var showLyricsPopover = false
 
@@ -70,7 +71,7 @@ struct MacRootView: View {
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if player.currentSong != nil {
                         MacBottomPlayerBar(
-                            onOpenPlayer: { showPlayerView = true },
+                            onOpenPlayer: { openWindow(id: "now-playing") },
                             onToggleQueue: { showQueuePopover.toggle() },
                             onToggleLyrics: { showLyricsPopover.toggle() },
                             showQueuePopover: $showQueuePopover,
@@ -91,10 +92,6 @@ struct MacRootView: View {
                 }
                 deviceSyncBadgeButton
             }
-        }
-        .sheet(isPresented: $showPlayerView) {
-            MacPlayerView()
-                .frame(minWidth: 760, minHeight: 540)
         }
         .onChange(of: socialCenter.requestedSection) { _, newSection in
             guard let newSection else { return }

@@ -137,7 +137,6 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
-
 	<key>com.Listenify.DeepLinks.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>

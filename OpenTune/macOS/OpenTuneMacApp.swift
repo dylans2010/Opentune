@@ -1,9 +1,22 @@
+import AppKit
 import OpenAuthKit
 import OpenTuneCore
 import SwiftUI
 
+final class MacAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        true
+    }
+}
+
 @main
 struct OpenTuneMacApp: App {
+    @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var appDelegate
+
     @StateObject private var authManager = OpenAuthManager()
     @StateObject private var library: MacLibrary
     @StateObject private var player: MacPlayer
@@ -11,6 +24,9 @@ struct OpenTuneMacApp: App {
     @StateObject private var syncManager: MacLocalSyncManager
     @StateObject private var socialCenter: MacSocialCenter
     @StateObject private var cloudServices: CloudAccountServices
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openURL) private var openURL
+    @AppStorage(MacHelpTopic.storageKey) private var helpTopic = MacHelpTopic.gettingStarted.rawValue
     private let playlistSync: MacCloudPlaylistSync
 
     init() {
@@ -67,7 +83,7 @@ struct OpenTuneMacApp: App {
                     let cloud = cloudServices
                     let playlistSync = self.playlistSync
                     let libraryStore = self.library
-                    await cloud.attach(
+                    cloud.attach(
                         authManager: authManager,
                         firebaseToken: { try await social.ecosystem.authService.freshIDToken() },
                         applier: MacPlaylistChangeApplier(library: libraryStore),
@@ -119,7 +135,59 @@ struct OpenTuneMacApp: App {
                 }
                 .keyboardShortcut(.downArrow, modifiers: .command)
             }
+
+            CommandGroup(before: .windowList) {
+                Button("Now Playing") {
+                    openWindow(id: "now-playing")
+                }
+                .keyboardShortcut("0", modifiers: .command)
+            }
+
+            CommandGroup(replacing: .help) {
+                Button("Listenify Help") {
+                    helpTopic = MacHelpTopic.gettingStarted.rawValue
+                    openWindow(id: "help")
+                }
+                .keyboardShortcut("?", modifiers: .command)
+
+                Button("Keyboard Shortcuts") {
+                    helpTopic = MacHelpTopic.shortcuts.rawValue
+                    openWindow(id: "help")
+                }
+                .keyboardShortcut("/", modifiers: .command)
+
+                Divider()
+
+                Button("Listenify on GitHub") {
+                    openURL(Branding.repositoryURL)
+                }
+            }
         }
+
+        Window("Now Playing", id: "now-playing") {
+            MacPlayerView()
+                .environmentObject(authManager)
+                .environmentObject(library)
+                .environmentObject(player)
+                .environmentObject(settings)
+                .environmentObject(syncManager)
+                .environmentObject(socialCenter)
+                .environmentObject(cloudServices)
+                .preferredColorScheme(settings.preferredColorScheme)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowToolbarStyle(.unified)
+        .defaultPosition(.center)
+        .defaultSize(width: 900, height: 640)
+        .defaultLaunchBehavior(.suppressed)
+
+        Window("Listenify Help", id: "help") {
+            MacHelpView()
+                .preferredColorScheme(settings.preferredColorScheme)
+        }
+        .defaultPosition(.center)
+        .defaultSize(width: 760, height: 540)
+        .defaultLaunchBehavior(.suppressed)
 
         Settings {
             MacSettingsView()
