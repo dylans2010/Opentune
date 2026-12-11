@@ -270,10 +270,12 @@ public struct DJVoiceProfile: Codable, Hashable, Sendable, Identifiable {
     ) {
         self.id = id
         self.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolvedVoiceId = DJVoiceCatalog.contains(id: voiceId) ? voiceId : DJVoiceCatalog.defaultVoiceId
+        let resolvedVoiceId = DJVoiceCatalog.isSelectableVoiceId(voiceId) ? voiceId : DJVoiceCatalog.defaultVoiceId
         self.voiceId = resolvedVoiceId
-        self.engine = engine
-        self.language = DJVoiceCatalog.language(forVoiceId: resolvedVoiceId) ?? "en-US"
+        self.engine = engine == .appleSpeech ? .listenify : engine
+        self.language = DJVoiceCatalog.language(forVoiceId: resolvedVoiceId)
+            ?? ListenifyVoiceCatalog.language(forVoiceId: resolvedVoiceId)
+            ?? "en-US"
         self.personality = personality
         self.customInstructions = Self.clampedInstructions(customInstructions)
         self.speechRate = min(2.0, max(0.5, speechRate))
@@ -306,13 +308,14 @@ public struct DJVoiceProfile: Codable, Hashable, Sendable, Identifiable {
         let lengthRaw = try c.decodeIfPresent(String.self, forKey: .commentaryLength)
         let categoriesRaw = try c.decodeIfPresent(Set<String>.self, forKey: .enabledCategories)
         let voiceId = try c.decodeIfPresent(String.self, forKey: .voiceId) ?? DJVoiceCatalog.defaultVoiceId
-        let resolvedVoiceId = DJVoiceCatalog.contains(id: voiceId) ? voiceId : DJVoiceCatalog.defaultVoiceId
+        let resolvedVoiceId = DJVoiceCatalog.isSelectableVoiceId(voiceId) ? voiceId : DJVoiceCatalog.defaultVoiceId
         let preset = DJVoiceProcessingPreset(rawValue: presetRaw ?? "") ?? .natural
+        let storedEngine = DJVoiceEngineKind(rawValue: engineRaw ?? "") ?? .kokoroMLX
         self.init(
             id: try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID(),
             name: try c.decodeIfPresent(String.self, forKey: .name) ?? "DJ Voice",
             voiceId: resolvedVoiceId,
-            engine: DJVoiceEngineKind(rawValue: engineRaw ?? "") ?? .kokoroMLX,
+            engine: storedEngine == .appleSpeech ? .listenify : storedEngine,
             personality: DJPersonality(rawValue: personalityRaw ?? "") ?? .natural,
             customInstructions: try c.decodeIfPresent(String.self, forKey: .customInstructions) ?? "",
             speechRate: try c.decodeIfPresent(Double.self, forKey: .speechRate) ?? 1.0,

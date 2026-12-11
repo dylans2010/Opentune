@@ -3,6 +3,7 @@ import Foundation
 public enum DJVoiceEngineKind: String, Codable, CaseIterable, Sendable {
     case kokoroMLX
     case kokoroCoreML
+    case listenify
     case appleSpeech
 }
 
@@ -62,7 +63,9 @@ public struct DJVoiceRequest: Sendable, Hashable {
     ) {
         self.text = text
         self.voiceId = voiceId
-        self.language = DJVoiceCatalog.language(forVoiceId: voiceId) ?? "en-US"
+        self.language = DJVoiceCatalog.language(forVoiceId: voiceId)
+            ?? ListenifyVoiceCatalog.language(forVoiceId: voiceId)
+            ?? "en-US"
         self.speechRate = speechRate
         self.processingFingerprint = processingFingerprint
         self.modelVersion = modelVersion
@@ -172,7 +175,12 @@ public extension DJVoiceEngineKind {
         switch self {
         case .kokoroMLX: return "Neural Voice"
         case .kokoroCoreML: return "Neural Voice (Core ML)"
-        case .appleSpeech: return "Apple Speech"
+        case .listenify: return "Listenify"
+        case .appleSpeech: return "System Voice"
         }
+    }
+
+    var usesNeuralModel: Bool {
+        self == .kokoroMLX || self == .kokoroCoreML
     }
 }

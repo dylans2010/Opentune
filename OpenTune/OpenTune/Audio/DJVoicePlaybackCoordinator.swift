@@ -36,6 +36,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
     private var interruptedSpeech = false
 
     private var isSessionActive = false
+    private var segmentsDriven = false
     private var lastMode: DJListeningMode = .forYou
     private var sessionStartedAt: Date?
     private var lastSpokenAt: Date?
@@ -62,6 +63,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         case summary
         case commentary
         case batchTransition
+        case segmentIntro
         case preview
     }
 
@@ -108,9 +110,10 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         self.player = player
     }
 
-    func sessionStarted(mode: DJListeningMode) {
+    func sessionStarted(mode: DJListeningMode, segmentsDriven: Bool = false) {
         lastMode = mode
         isSessionActive = true
+        self.segmentsDriven = segmentsDriven
         batchAnnouncementPending = false
         sessionStartedAt = Date()
         spokenSongIds.removeAll()
@@ -121,6 +124,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         lastSpokenScript = nil
         sessionOverlay = DJVoiceSessionOverlay()
         let token = nextGeneration()
+        guard !segmentsDriven else { return }
         guard !isMuted else { return }
         let profile = effectiveProfile
         guard profile.commentaryFrequency != .off, profile.sessionGreeting else { return }
@@ -139,6 +143,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
     func sessionEnded() {
         let wasActive = isSessionActive
         isSessionActive = false
+        segmentsDriven = false
         batchAnnouncementPending = false
         stopSpeechAndRestore()
         _ = nextGeneration()
@@ -170,6 +175,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         let signature = ([current?.videoId].compactMap { $0 } + upcoming.map(\.videoId)).joined(separator: ",")
         guard signature != lastQueueSignature else { return }
         lastQueueSignature = signature
+        guard !segmentsDriven else { return }
         guard isSessionActive, !isMuted, let target = upcoming.first else { return }
         guard !batchAnnouncementPending else { return }
         guard activeGenerationKind != .greeting, activeGenerationKind != .summary else { return }
@@ -213,6 +219,40 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         if let current = player?.current { skippedSongIds.insert(current.videoId) }
         stopSpeechAndRestore()
         _ = nextGeneration()
+    }
+
+    func speakSegmentText(_ text: String, targetSongId: String?, isOpening: Bool = false) {
+        guard isSessionActive, !isMuted else { return }
+        let profile = effectiveProfile
+        guard profile.commentaryFrequency != .off else { return }
+        if isOpening, !profile.sessionGreeting { return }
+        let cleaned = DJSegmentPlanner.sanitizedSpeech(text)
+        guard !DJSegmentPlanner.plain(cleaned).isEmpty else { return }
+        let kind: SpeechKind = isOpening ? .greeting : .segmentIntro
+        let token = nextGeneration()
+        activeGenerationKind = kind
+        generationTask = Task { [weak self] in
+            guard let self else { return }
+            defer { self.activeGenerationKind = nil }
+            await self.generatePrepared(text: cleaned, targetSongId: targetSongId, kind: kind, generation: token)
+        }
+    }
+
+    func prepareSegmentText(_ text: String) {
+        guard isSessionActive, Self.isVoiceEnabled, !isMuted else { return }
+        let profile = effectiveProfile
+        guard profile.commentaryFrequency != .off else { return }
+        let cleaned = DJSegmentPlanner.sanitizedSpeech(text)
+        guard !DJSegmentPlanner.plain(cleaned).isEmpty else { return }
+        let request = DJVoiceRequest(
+            text: cleaned,
+            voiceId: profile.voiceId,
+            language: profile.language,
+            speechRate: profile.speechRate,
+            processingFingerprint: profile.processing.fingerprint(),
+            engineKind: Self.requestedEngineKind(for: profile)
+        )
+        Task { _ = try? await DJVoiceManager.shared.synthesize(request) }
     }
 
     func preview(text: String) async {
@@ -379,6 +419,41 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         placementScheduled = true
     }
 
+    private func generatePrepared(
+        text: String,
+        targetSongId: String?,
+        kind: SpeechKind,
+        generation: Int
+    ) async {
+        guard Self.isVoiceEnabled else { return }
+        if let backoff = synthesisBackoffUntil, Date() < backoff { return }
+        guard generation == self.generation, !Task.isCancelled else { return }
+        if voiceState == .idle || voiceState == .failed || voiceState == .ready {
+            voiceState = .preparing
+        }
+        guard generation == self.generation, text != lastSpokenScript else {
+            if voiceState == .preparing { voiceState = .idle }
+            return
+        }
+        guard let ready = await synthesizeAndProcess(
+            text: text, targetSongId: targetSongId, generation: generation, kind: kind
+        ) else {
+            if voiceState == .preparing { voiceState = .idle }
+            return
+        }
+        guard generation == self.generation, !Task.isCancelled else { return }
+        voiceState = .ready
+        place(ready, target: nil, generation: generation)
+    }
+
+    static func requestedEngineKind(for profile: DJVoiceProfile) -> DJVoiceEngineKind {
+        switch profile.engine {
+        case .kokoroMLX, .kokoroCoreML: return .kokoroCoreML
+        case .listenify: return .listenify
+        case .appleSpeech: return .appleSpeech
+        }
+    }
+
     private func synthesizeAndProcess(
         text: String,
         targetSongId: String?,
@@ -386,14 +461,16 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         kind: SpeechKind
     ) async -> ReadySpeech? {
         let profile = effectiveProfile
-        if !Self.voiceModelOptedIn, profile.engine != .appleSpeech, !DJVoiceSettings.automaticFallback { return nil }
+        let requestedKind = Self.requestedEngineKind(for: profile)
+        if requestedKind == .kokoroCoreML, !Self.voiceModelOptedIn, !DJVoiceSettings.automaticFallback { return nil }
         if voiceState == .preparing { voiceState = .generating }
         let request = DJVoiceRequest(
             text: text,
             voiceId: profile.voiceId,
             language: profile.language,
             speechRate: profile.speechRate,
-            processingFingerprint: profile.processing.fingerprint()
+            processingFingerprint: profile.processing.fingerprint(),
+            engineKind: requestedKind
         )
         let audio: DJVoiceAudio
         do {
@@ -433,7 +510,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
             switch ready.kind {
             case .greeting, .summary:
                 await self.placeSessionSpeech(ready, generation: generation)
-            case .batchTransition:
+            case .batchTransition, .segmentIntro:
                 await self.placeBatchTransition(ready, generation: generation)
             case .commentary:
                 guard let target else { return }

@@ -186,8 +186,8 @@ import Testing
         #expect(decoded == category)
     }
     #expect(Set(DJCommentaryCategory.allCases.map(\.rawValue)).count == DJCommentaryCategory.allCases.count)
-    #expect(DJVoiceEngineKind.allCases.count == 3)
-    #expect(Set(DJVoiceEngineKind.allCases) == [.kokoroMLX, .kokoroCoreML, .appleSpeech])
+    #expect(DJVoiceEngineKind.allCases.count == 4)
+    #expect(Set(DJVoiceEngineKind.allCases) == [.kokoroMLX, .kokoroCoreML, .listenify, .appleSpeech])
 }
 
 @Test func djVoiceFeedbackAppliesActionsDurablyWithoutMutatingTheOriginal() throws {

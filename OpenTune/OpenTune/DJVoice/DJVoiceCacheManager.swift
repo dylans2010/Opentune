@@ -24,7 +24,7 @@ actor DJVoiceCacheManager: FeatureCacheParticipant {
     }
 
     nonisolated func cachedAudio(forKey key: String) -> URL? {
-        let url = fileURL(forKey: key)
+        guard let url = existingFileURL(forKey: key) else { return nil }
         guard let values = try? url.resourceValues(
             forKeys: [.contentModificationDateKey, .isRegularFileKey]),
             values.isRegularFile == true else { return nil }
@@ -56,10 +56,10 @@ actor DJVoiceCacheManager: FeatureCacheParticipant {
     nonisolated func storeAudio(_ url: URL, forKey key: String) throws -> URL {
         try FileManager.default.createDirectory(
             at: directory, withIntermediateDirectories: true)
-        let dest = fileURL(forKey: key)
-        if FileManager.default.fileExists(atPath: dest.path) {
-            try FileManager.default.removeItem(at: dest)
+        for other in Self.audioExtensions {
+            try? FileManager.default.removeItem(at: fileURL(forKey: key, ext: other))
         }
+        let dest = fileURL(forKey: key, ext: url.pathExtension)
         try FileManager.default.copyItem(at: url, to: dest)
         pruneSync()
         return dest
@@ -117,8 +117,20 @@ actor DJVoiceCacheManager: FeatureCacheParticipant {
     }
     #endif
 
-    nonisolated private func fileURL(forKey key: String) -> URL {
-        directory.appendingPathComponent(key + ".wav")
+    private static let audioExtensions = ["wav", "mp3", "m4a", "aac"]
+
+    nonisolated private func fileURL(forKey key: String, ext: String) -> URL {
+        let cleaned = ext.lowercased()
+        let resolved = Self.audioExtensions.contains(cleaned) ? cleaned : "wav"
+        return directory.appendingPathComponent(key + "." + resolved)
+    }
+
+    nonisolated private func existingFileURL(forKey key: String) -> URL? {
+        for ext in Self.audioExtensions {
+            let url = fileURL(forKey: key, ext: ext)
+            if FileManager.default.fileExists(atPath: url.path) { return url }
+        }
+        return nil
     }
 
     nonisolated private func sidecarURL(forKey key: String) -> URL {

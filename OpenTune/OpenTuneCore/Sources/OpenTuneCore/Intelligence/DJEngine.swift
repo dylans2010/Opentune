@@ -297,13 +297,15 @@ public struct DJSessionState: Codable, Sendable, Equatable {
     public var signals: SessionSignals
     public var variation: Int
     public var savedAt: Date
+    public var segments: [DJPlannedSegment]
 
-    public init(direction: DJDirection, picks: [DJPick], signals: SessionSignals, variation: Int, savedAt: Date) {
+    public init(direction: DJDirection, picks: [DJPick], signals: SessionSignals, variation: Int, savedAt: Date, segments: [DJPlannedSegment] = []) {
         self.direction = direction
         self.picks = picks
         self.signals = signals
         self.variation = variation
         self.savedAt = savedAt
+        self.segments = segments
     }
 
     public init(from decoder: Decoder) throws {
@@ -313,6 +315,7 @@ public struct DJSessionState: Codable, Sendable, Equatable {
         signals = try c.decodeIfPresent(SessionSignals.self, forKey: .signals) ?? SessionSignals()
         variation = try c.decodeIfPresent(Int.self, forKey: .variation) ?? 0
         savedAt = try c.decodeIfPresent(Date.self, forKey: .savedAt) ?? .distantPast
+        segments = try c.decodeIfPresent([DJPlannedSegment].self, forKey: .segments) ?? []
     }
 }
 

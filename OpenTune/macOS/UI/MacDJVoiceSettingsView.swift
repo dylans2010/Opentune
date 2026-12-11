@@ -42,13 +42,21 @@ struct MacDJVoiceSettingsView: View {
                         Text(DJVoiceCatalogEntry.languageDisplayName(for: language)).tag(language)
                     }
                 }
-                Picker("Voice", selection: voiceBinding) {
-                    ForEach(filteredVoices) { voice in
-                        Text(voice.displayName).tag(voice.id)
+                if profile.engine == .listenify {
+                    Picker("Voice", selection: voiceBinding) {
+                        ForEach(ListenifyVoiceCatalog.fallbackVoices) { voice in
+                            Text(voice.title).tag(voice.id)
+                        }
+                    }
+                } else {
+                    Picker("Voice", selection: voiceBinding) {
+                        ForEach(filteredVoices) { voice in
+                            Text(voice.displayName).tag(voice.id)
+                        }
                     }
                 }
-                Picker("Voice Engine", selection: binding(\.engine)) {
-                    ForEach(DJVoiceEngineKind.allCases, id: \.self) { engine in
+                Picker("Voice Engine", selection: engineBinding) {
+                    ForEach([DJVoiceEngineKind.listenify, .kokoroCoreML], id: \.self) { engine in
                         Text(engine.displayName).tag(engine)
                     }
                 }
@@ -56,10 +64,10 @@ struct MacDJVoiceSettingsView: View {
             } header: {
                 Text("Voice")
             } footer: {
-                if profile.engine != .appleSpeech {
-                    Text("The neural voice needs the voice model. Until it is available on this Mac, the DJ speaks with the system voice.")
+                if profile.engine.usesNeuralModel {
+                    Text("The neural voice needs the voice model. Until it is available on this Mac, the DJ speaks with Listenify.")
                 } else {
-                    Text("The DJ speaks with the system voice. No download needed.")
+                    Text("The DJ speaks with Listenify voices generated online. If you're offline it falls back to the system voice.")
                 }
             }
 
@@ -182,7 +190,7 @@ struct MacDJVoiceSettingsView: View {
             Section("Model") {
                 Toggle("Use Voice Model for DJ", isOn: $useVoiceModel)
                 Toggle("Automatic Fallback", isOn: $automaticFallback)
-                Text("The voice model is optional and downloaded on demand. Without it the DJ speaks with the system voice — DJ is never broken without the model. Download progress and removal are not available in this Mac pane.")
+                Text("The voice model is optional and downloaded on demand. Without it the DJ speaks with Listenify — DJ is never broken without the model. Download progress and removal are not available in this Mac pane.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -195,6 +203,23 @@ struct MacDJVoiceSettingsView: View {
         .onChange(of: profile.customInstructions) { _, newValue in
             if instructionsDraft != newValue { instructionsDraft = newValue }
         }
+    }
+
+    private var engineBinding: Binding<DJVoiceEngineKind> {
+        Binding(
+            get: { profileManager.activeProfile.engine == .kokoroMLX ? .kokoroCoreML : profileManager.activeProfile.engine },
+            set: { engine in
+                profileManager.updateActiveProfile { profile in
+                    profile.engine = engine
+                    let listenifyVoice = DJVoiceCatalog.isListenifyVoiceId(profile.voiceId)
+                    if engine == .listenify, !listenifyVoice {
+                        profile.voiceId = DJVoiceCatalog.listenifyDefaultVoiceId
+                    } else if engine.usesNeuralModel, listenifyVoice {
+                        profile.voiceId = DJVoiceCatalog.defaultVoiceId
+                    }
+                }
+            }
+        )
     }
 
     private var voiceBinding: Binding<String> {

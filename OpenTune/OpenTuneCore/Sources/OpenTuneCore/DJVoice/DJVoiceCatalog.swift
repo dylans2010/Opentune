@@ -168,6 +168,17 @@ public enum DJVoiceCatalog {
         entry(for: id) != nil
     }
 
+    public static let listenifyVoiceIdPrefix = "lf_"
+    public static let listenifyDefaultVoiceId = "lf_default"
+
+    public static func isListenifyVoiceId(_ id: String) -> Bool {
+        id.hasPrefix(listenifyVoiceIdPrefix)
+    }
+
+    public static func isSelectableVoiceId(_ id: String) -> Bool {
+        contains(id: id) || isListenifyVoiceId(id)
+    }
+
     public static func language(forVoiceId id: String) -> String? {
         entry(for: id)?.language
     }

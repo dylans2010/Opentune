@@ -22,8 +22,19 @@ struct DJCustomizeVoiceView: View {
 
     private var catalog: [DJVoiceCatalogEntry] { DJVoiceCatalog.all }
 
+    private var listenifyVoiceSelected: Bool {
+        DJVoiceCatalog.isListenifyVoiceId(profile.voiceId)
+    }
+
     private var selectedVoice: DJVoiceCatalogEntry? {
         DJVoiceCatalog.entry(for: profile.voiceId)
+    }
+
+    private var selectedVoiceName: String {
+        if listenifyVoiceSelected {
+            return ListenifyVoiceService.shared.displayName(for: profile.voiceId)
+        }
+        return selectedVoice?.displayName ?? profile.voiceId
     }
 
     private var isModelInstalled: Bool {
@@ -42,11 +53,11 @@ struct DJCustomizeVoiceView: View {
     }
 
     private var availableEngines: [DJVoiceEngineKind] {
-        voiceManager.availableEngines.isEmpty ? [.appleSpeech] : voiceManager.availableEngines
+        voiceManager.availableEngines.isEmpty ? [.listenify] : voiceManager.availableEngines
     }
 
     private var neuralEngineSelected: Bool {
-        profile.engine != .appleSpeech
+        profile.engine.usesNeuralModel
     }
 
     var body: some View {
@@ -69,7 +80,13 @@ struct DJCustomizeVoiceView: View {
             if instructionsDraft != newValue { instructionsDraft = newValue }
         }
         .sheet(isPresented: $showingVoiceSelection) {
-            NavigationStack { DJVoiceSelectionView() }
+            NavigationStack {
+                if profile.engine == .listenify {
+                    ListenifyVoiceSelectionView()
+                } else {
+                    DJVoiceSelectionView()
+                }
+            }
         }
         .sheet(isPresented: $showingProfiles) {
             NavigationStack { DJVoiceProfilesView() }
@@ -101,6 +118,23 @@ struct DJCustomizeVoiceView: View {
         } message: {
             Text("The active profile's voice, personality, speech, commentary and audio settings return to their defaults.")
         }
+    }
+
+    private var engineBinding: Binding<DJVoiceEngineKind> {
+        Binding(
+            get: { profileManager.activeProfile.engine == .kokoroMLX ? .kokoroCoreML : profileManager.activeProfile.engine },
+            set: { engine in
+                profileManager.updateActiveProfile { profile in
+                    profile.engine = engine
+                    let listenifyVoice = DJVoiceCatalog.isListenifyVoiceId(profile.voiceId)
+                    if engine == .listenify, !listenifyVoice {
+                        profile.voiceId = DJVoiceCatalog.listenifyDefaultVoiceId
+                    } else if engine.usesNeuralModel, listenifyVoice {
+                        profile.voiceId = DJVoiceCatalog.defaultVoiceId
+                    }
+                }
+            }
+        )
     }
 
     private func binding<Value>(_ keyPath: WritableKeyPath<DJVoiceProfile, Value>) -> Binding<Value> {
@@ -148,7 +182,7 @@ struct DJCustomizeVoiceView: View {
 
     private var voiceSection: some View {
         Section("Voice") {
-            Picker("Voice Engine", selection: binding(\.engine)) {
+            Picker("Voice Engine", selection: engineBinding) {
                 ForEach(availableEngines, id: \.self) { engine in
                     Text(engine.displayName).tag(engine)
                 }
@@ -161,7 +195,7 @@ struct DJCustomizeVoiceView: View {
             } label: {
                 HStack(spacing: AppSpacing.sm) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(selectedVoice?.displayName ?? profile.voiceId)
+                        Text(selectedVoiceName)
                             .foregroundStyle(AppTheme.primaryText)
                         Text(voiceSubtitle)
                             .font(.caption)
@@ -175,7 +209,7 @@ struct DJCustomizeVoiceView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Choose a voice, currently \(selectedVoice?.displayName ?? profile.voiceId)")
+            .accessibilityLabel("Choose a voice, currently \(selectedVoiceName)")
 
             Button {
                 showingPreview = true
@@ -187,15 +221,20 @@ struct DJCustomizeVoiceView: View {
         } footer: {
             if neuralEngineSelected && !isModelInstalled {
                 Text(useVoiceModel
-                    ? "The voice model is not downloaded yet, so the DJ speaks with the system voice until the download finishes."
-                    : "The neural voice needs the voice model. Turn on “Use Voice Model for DJ” below to download it — until then the DJ speaks with the system voice.")
-            } else if profile.engine == .appleSpeech {
-                Text("The DJ speaks with the system voice. No download needed.")
+                    ? "The voice model is not downloaded yet, so the DJ speaks with Listenify until the download finishes."
+                    : "The neural voice needs the voice model. Turn on “Use Voice Model for DJ” below to download it — until then the DJ speaks with Listenify.")
+            } else if profile.engine == .listenify {
+                Text("The DJ speaks with Listenify voices generated online. If you're offline it falls back to the system voice.")
             }
         }
     }
 
     private var voiceSubtitle: String {
+        if listenifyVoiceSelected {
+            let voice = ListenifyVoiceService.shared.voice(for: profile.voiceId)
+            let names = (voice?.languages ?? []).map(ListenifyVoiceCatalog.languageDisplayName)
+            return names.isEmpty ? profile.language : names.prefix(3).joined(separator: " · ")
+        }
         guard let voice = selectedVoice else { return profile.language }
         var parts = [DJVoiceCatalogEntry.languageDisplayName(for: voice.language)]
         if let accent = voice.accent { parts.append(accent.title) }
@@ -524,7 +563,7 @@ struct DJCustomizeVoiceView: View {
             }
             .disabled(!isModelInstalled)
         } footer: {
-            Text("The voice model is optional and downloaded on demand. Without it the DJ speaks with the system voice — DJ is never broken without the model. Turning the model off does not delete the download; removal is the separate action above. Automatic fallback switches to the system voice whenever the model is unavailable.")
+            Text("The voice model is optional and downloaded on demand. Without it the DJ speaks with Listenify — DJ is never broken without the model. Turning the model off does not delete the download; removal is the separate action above. Automatic fallback switches to the system voice whenever a voice engine is unavailable.")
         }
     }
 

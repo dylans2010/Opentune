@@ -32,7 +32,7 @@ public final class DJVoiceManager: ObservableObject {
 
     public var activeEngineKind: DJVoiceEngineKind {
         if DJVoiceSettings.useVoiceModel, isModelInstalled { return .kokoroCoreML }
-        return .appleSpeech
+        return .listenify
     }
 
     public var isModelInstalled: Bool {
@@ -43,6 +43,7 @@ public final class DJVoiceManager: ObservableObject {
     private let modelManager = DJVoiceModelManager()
     private let cacheManager = DJVoiceCacheManager()
     private let kokoroEngine = KokoroVoiceEngine()
+    private let listenifyEngine = ListenifyVoiceEngine()
     private let appleEngine = AppleSpeechVoiceEngine()
     private var inFlight: [String: Task<DJVoiceAudio, Error>] = [:]
     private var observers: [NSObjectProtocol] = []
@@ -113,12 +114,9 @@ public final class DJVoiceManager: ObservableObject {
     }
 
     private func refreshAvailableEngines() {
-        var engines: [DJVoiceEngineKind] = []
+        var engines: [DJVoiceEngineKind] = [.listenify]
         if DJVoiceSettings.useVoiceModel, isModelInstalled, kokoroEngine.isAvailable {
             engines.append(.kokoroCoreML)
-        }
-        if DJVoiceSettings.voiceEnabled, appleEngine.isAvailable {
-            engines.append(.appleSpeech)
         }
         availableEngines = engines
     }
@@ -139,20 +137,24 @@ public final class DJVoiceManager: ObservableObject {
         }
         let neuralReady = DJVoiceSettings.useVoiceModel && isModelInstalled
             && kokoroEngine.isAvailable
-        let requestedNeural = request.engineKind == .kokoroCoreML
-            || request.engineKind == .kokoroMLX
         let effectiveKind: DJVoiceEngineKind
         let engine: any DJVoiceEngine
-        if requestedNeural, neuralReady {
-            effectiveKind = .kokoroCoreML
-            engine = kokoroEngine
-        } else if requestedNeural {
-            guard DJVoiceSettings.automaticFallback, appleEngine.isAvailable else {
-                throw DJVoiceError.modelUnavailable
+        switch request.engineKind {
+        case .listenify:
+            effectiveKind = .listenify
+            engine = listenifyEngine
+        case .kokoroCoreML, .kokoroMLX:
+            if neuralReady {
+                effectiveKind = .kokoroCoreML
+                engine = kokoroEngine
+            } else {
+                guard DJVoiceSettings.automaticFallback else {
+                    throw DJVoiceError.modelUnavailable
+                }
+                effectiveKind = .listenify
+                engine = listenifyEngine
             }
-            effectiveKind = .appleSpeech
-            engine = appleEngine
-        } else {
+        case .appleSpeech:
             guard appleEngine.isAvailable else { throw DJVoiceError.engineUnavailable }
             effectiveKind = .appleSpeech
             engine = appleEngine
@@ -160,7 +162,7 @@ public final class DJVoiceManager: ObservableObject {
         let effectiveVersion = effectiveKind == .kokoroCoreML
             ? DJVoiceModelManager.modelVersion : ""
         var effectiveRequest = request
-        effectiveRequest.text = trimmed
+        effectiveRequest.text = effectiveKind == .listenify ? trimmed : DJSegmentPlanner.plain(trimmed)
         effectiveRequest.engineKind = effectiveKind
         effectiveRequest.modelVersion = effectiveVersion
         let key = cacheKey(for: effectiveRequest, modelVersion: effectiveVersion)
@@ -192,17 +194,15 @@ public final class DJVoiceManager: ObservableObject {
             throw DJVoiceError.cancelled
         } catch {
             inFlight[key] = nil
-            if effectiveKind == .kokoroCoreML,
-               DJVoiceSettings.automaticFallback,
-               appleEngine.isAvailable,
-               !Task.isCancelled {
-                var fallbackRequest = request
-                fallbackRequest.text = trimmed
-                fallbackRequest.engineKind = .appleSpeech
-                fallbackRequest.modelVersion = ""
-                return try await synthesize(fallbackRequest)
+            guard DJVoiceSettings.automaticFallback, appleEngine.isAvailable, !Task.isCancelled,
+                  effectiveKind != .appleSpeech else {
+                throw error
             }
-            throw error
+            var fallbackRequest = request
+            fallbackRequest.text = trimmed
+            fallbackRequest.engineKind = .appleSpeech
+            fallbackRequest.modelVersion = ""
+            return try await synthesize(fallbackRequest)
         }
     }
 }

@@ -28,15 +28,18 @@ final class DJSession: ObservableObject {
         didSet { UserDefaults.standard.set(showsExplanations, forKey: Self.explanationsKey) }
     }
 
+    private static let segmentBacklogTarget = 10
+    private static let segmentRefillThreshold = 4
+    private static let initialPoolSize = 90
+    private static let refillPoolSize = 45
+
     private weak var player: Player?
     private weak var library: Library?
     private var picks: [String: DJPick] = [:]
     private var sessionIds: Set<String> = []
     private var played: [Song] = []
-    private var completedSessionIds: Set<UUID> = []
-    private var completedPickCount = 0
-    private var batchAnnouncementPending = false
-    private var batchEndingSong: Song?
+    private var pendingSegments: [DJPlannedSegment] = []
+    private var activeSegmentIds: Set<String> = []
     private var signals = SessionSignals()
     private var variation = 0
     private var generation = 0
@@ -99,6 +102,7 @@ final class DJSession: ObservableObject {
             guard !state.picks.isEmpty, Date().timeIntervalSince(state.savedAt) < 7 * 86_400 else { return }
             self.restorableDirection = state.direction
             self.restorablePicks = state.picks
+            self.restorableSegments = state.segments
         }
     }
 
@@ -114,22 +118,29 @@ final class DJSession: ObservableObject {
         restorableDirection = nil
         for pick in picks { self.picks[pick.id] = pick }
         sessionIds = Set(songs.map(\.videoId))
-        completedSessionIds.removeAll()
-        completedPickCount = 0
-        batchAnnouncementPending = false
-        batchEndingSong = nil
+        pendingSegments = stateSegments
+        activeSegmentIds = sessionIds
         preDJSnapshot = player.snapshotPlaybackState()
         player.play(songs.filter { !$0.isLocalTrack }, source: .dj)
         isActive = true
         observeSession()
-        DJVoicePlaybackCoordinator.shared.sessionStarted(mode: mode)
+        DJVoicePlaybackCoordinator.shared.sessionStarted(mode: mode, segmentsDriven: true)
         syncQueue()
         persistState()
+    }
+
+    private var restorableSegments: [DJPlannedSegment] = []
+
+    private var stateSegments: [DJPlannedSegment] {
+        let segments = restorableSegments
+        restorableSegments = []
+        return segments.filter { !$0.songs.isEmpty }
     }
 
     func dismissRestoredSession() {
         restorablePicks = []
         restorableDirection = nil
+        restorableSegments = []
         Task.detached(priority: .utility) {
             await IntelligenceFeatureCache.shared.remove(key: DJSession.stateKey)
         }
@@ -245,10 +256,9 @@ final class DJSession: ObservableObject {
         startedAt = nil
         sessionIds.removeAll()
         played.removeAll()
-        completedSessionIds.removeAll()
-        completedPickCount = 0
-        batchAnnouncementPending = false
-        batchEndingSong = nil
+        pendingSegments.removeAll()
+        activeSegmentIds.removeAll()
+        restorableSegments.removeAll()
         picks.removeAll()
         signals = SessionSignals()
         upcoming = []
@@ -397,6 +407,7 @@ final class DJSession: ObservableObject {
         }
         restorablePicks = []
         restorableDirection = nil
+        restorableSegments = []
         generation += 1
         let token = generation
         task?.cancel()
@@ -408,6 +419,8 @@ final class DJSession: ObservableObject {
         var exclude = Set(played.map(\.videoId)).union(signals.playedIds)
         if let playing { exclude.insert(playing.videoId) }
         if mode == .extend { exclude.formUnion(queue.map(\.videoId)) }
+        let poolSize = mode == .extend ? Self.refillPoolSize : Self.initialPoolSize
+        let planContext = segmentPlanContext(isOpening: mode == .replaceUpcoming && !isActive)
         let librarySongs = library.allLibrarySongs
         let store = library.intelligenceStore
         let signals = signals
@@ -422,11 +435,13 @@ final class DJSession: ObservableObject {
             let outcome = await Self.build(
                 request: request, current: playing, after: after,
                 librarySongs: librarySongs, store: store, signals: signals, exclude: excluded, variation: variation,
-                mode: listeningMode, preferences: preferences, feedback: feedback, offlineOnly: offlineOnly
+                mode: listeningMode, preferences: preferences, feedback: feedback, offlineOnly: offlineOnly,
+                count: poolSize
             )
             if outcome.online, let first = outcome.picks.first {
                 _ = await MusicRepository.prefetchStream(for: first.song)
             }
+            let segments = await Self.planSegments(from: outcome.picks, context: planContext)
             guard let self, token == self.generation, !Task.isCancelled else { return }
             self.isGenerating = false
             self.task = nil
@@ -434,11 +449,38 @@ final class DJSession: ObservableObject {
                 if self.isActive { self.syncQueue() }
                 return
             }
-            self.apply(outcome, mode: mode)
+            self.apply(outcome, segments: segments, mode: mode)
         }
     }
 
-    private func apply(_ outcome: Outcome, mode: Mode) {
+    private func segmentPlanContext(isOpening: Bool) -> DJSegmentPlanContext {
+        let profile = DJVoiceProfileManager.shared.activeProfile
+        let memory = MusicMemoryManager.shared.snapshot
+        return DJSegmentPlanContext(
+            modeTitle: direction.title,
+            personalityTitle: profile.personality.title,
+            language: profile.language,
+            customInstructions: profile.customInstructions,
+            facts: DJSegmentPlanner.listenerFacts(memory: memory),
+            memory: memory,
+            segmentCount: Self.segmentBacklogTarget,
+            isOpening: isOpening
+        )
+    }
+
+    private nonisolated static func planSegments(
+        from picks: [DJPick], context: DJSegmentPlanContext
+    ) async -> [DJPlannedSegment] {
+        let candidates = picks.map(\.song).filter { !$0.isLocalTrack }
+        guard !candidates.isEmpty else { return [] }
+        let planned = await DJSegmentPlanner.plan(candidates: candidates, context: context)
+        if planned.isEmpty {
+            return DJSegmentPlanner.fallback(candidates: candidates, context: context)
+        }
+        return planned
+    }
+
+    private func apply(_ outcome: Outcome, segments: [DJPlannedSegment], mode: Mode) {
         guard let player else { return }
         if mode == .replaceUpcoming {
             direction = outcome.direction
@@ -455,38 +497,103 @@ final class DJSession: ObservableObject {
         if !outcome.online {
             message = "You're offline. DJ is using downloaded music only."
         }
-        let songs = outcome.picks.map(\.song).filter { !$0.isLocalTrack }
         for pick in outcome.picks { picks[pick.id] = pick }
-        sessionIds.formUnion(songs.map(\.videoId))
-        if !isActive {
-            completedSessionIds.removeAll()
-            completedPickCount = 0
-            batchAnnouncementPending = false
-            batchEndingSong = nil
+        let wasActive = isActive
+        var openingSegment: DJPlannedSegment?
+        if mode == .replaceUpcoming {
+            pendingSegments = segments
+            if !pendingSegments.isEmpty {
+                openingSegment = pendingSegments.removeFirst()
+            }
+        } else {
+            pendingSegments += segments
+            trimPendingSegments()
+        }
+        var queued = openingSegment?.songs.filter { !$0.isLocalTrack } ?? []
+        if mode == .replaceUpcoming, queued.isEmpty {
+            queued = outcome.picks.map(\.song).filter { !$0.isLocalTrack }
+        }
+        sessionIds.formUnion(queued.map(\.videoId))
+        if mode == .replaceUpcoming {
+            activeSegmentIds = Set(queued.map(\.videoId))
+        }
+        if !wasActive {
             preDJSnapshot = player.snapshotPlaybackState()
         }
         if player.current == nil {
-            player.play(songs.filter { !$0.isLocalTrack }, source: .dj)
+            guard !queued.isEmpty else {
+                if mode == .replaceUpcoming {
+                    message = outcome.online
+                        ? "Nothing playable matched “\(outcome.direction.title)”. Try another direction."
+                        : "You're offline, so DJ can only use downloaded music — and nothing downloaded fits this direction."
+                }
+                return
+            }
+            player.play(queued, source: .dj)
         } else {
             if let playing = player.current { sessionIds.insert(playing.videoId) }
-            if mode == .extend {
-                player.appendAutomatic(songs)
-            } else {
+            if mode == .replaceUpcoming, !queued.isEmpty {
                 let automatic = IndexSet(player.upNext.enumerated().compactMap { offset, song in
                     player.isManuallyQueued(song) ? nil : offset
                 })
                 player.remove(at: automatic)
-                player.appendAutomatic(songs)
+                player.appendAutomatic(queued)
             }
         }
         if !isActive {
             isActive = true
             startedAt = Date()
             observeSession()
-            DJVoicePlaybackCoordinator.shared.sessionStarted(mode: self.mode)
+            DJVoicePlaybackCoordinator.shared.sessionStarted(mode: self.mode, segmentsDriven: true)
         }
+        if let openingSegment, !queued.isEmpty {
+            DJVoicePlaybackCoordinator.shared.speakSegmentText(
+                openingSegment.userText,
+                targetSongId: queued.first?.videoId,
+                isOpening: !wasActive
+            )
+            prefetchSegmentStart(queued)
+        }
+        prepareNextSegmentAudio()
         syncQueue()
         persistState()
+    }
+
+    private func prefetchSegmentStart(_ songs: [Song]) {
+        guard let first = songs.first else { return }
+        Task { _ = await MusicRepository.prefetchStream(for: first) }
+    }
+
+    private func prepareNextSegmentAudio() {
+        guard let next = pendingSegments.first else { return }
+        DJVoicePlaybackCoordinator.shared.prepareSegmentText(next.userText)
+    }
+
+    private func trimPendingSegments() {
+        if pendingSegments.count > Self.segmentBacklogTarget + 4 {
+            pendingSegments = Array(pendingSegments.suffix(Self.segmentBacklogTarget + 4))
+        }
+    }
+
+    private func advanceSegment() {
+        guard isActive, let player else { return }
+        while let segment = pendingSegments.first {
+            pendingSegments.removeFirst()
+            let songs = segment.songs.filter { !$0.isLocalTrack }
+            guard !songs.isEmpty else { continue }
+            activeSegmentIds = Set(songs.map(\.videoId))
+            sessionIds.formUnion(songs.map(\.videoId))
+            player.appendAutomatic(songs)
+            DJVoicePlaybackCoordinator.shared.speakSegmentText(
+                segment.userText, targetSongId: songs.first?.videoId
+            )
+            prefetchSegmentStart(songs)
+            prepareNextSegmentAudio()
+            return
+        }
+        if !isGenerating {
+            run(.direction(refreshedDirection(using: player.current)), mode: .extend)
+        }
     }
 
     private func observeSession() {
@@ -512,15 +619,6 @@ final class DJSession: ObservableObject {
         if session.countsAsPlay, !played.contains(where: { $0.videoId == session.song.videoId }), sessionIds.contains(session.song.videoId) {
             played.append(session.song)
             if played.count > 200 { played.removeFirst(played.count - 200) }
-        }
-        if isSessionPick(session.song), session.isCompleted,
-           completedSessionIds.insert(session.id).inserted {
-            completedPickCount += 1
-            if DJEngine.shouldAnnounce(afterCompletedSongs: completedPickCount) {
-                batchAnnouncementPending = true
-                batchEndingSong = session.song
-                syncQueue()
-            }
         }
         guard session.isSkip else { return }
         DJVoicePlaybackCoordinator.shared.songSkipped()
@@ -566,7 +664,24 @@ final class DJSession: ObservableObject {
             return
         }
         guard let playing = player.current else {
-            if player.queue.isEmpty, !isGenerating { run(.direction(direction), mode: .extend) }
+            if player.queue.isEmpty {
+                if let segment = pendingSegments.first {
+                    let songs = segment.songs.filter { !$0.isLocalTrack }
+                    if !songs.isEmpty {
+                        pendingSegments.removeFirst()
+                        activeSegmentIds = Set(songs.map(\.videoId))
+                        sessionIds.formUnion(songs.map(\.videoId))
+                        player.play(songs, source: .dj)
+                        DJVoicePlaybackCoordinator.shared.speakSegmentText(
+                            segment.userText, targetSongId: songs.first?.videoId
+                        )
+                        prefetchSegmentStart(songs)
+                        prepareNextSegmentAudio()
+                    }
+                } else if !isGenerating {
+                    run(.direction(direction), mode: .extend)
+                }
+            }
             return
         }
         if !sessionIds.contains(playing.videoId) {
@@ -575,36 +690,32 @@ final class DJSession: ObservableObject {
         let next = Array(player.upNext)
         if current != playing { current = playing }
         if upcoming != next { upcoming = next }
-        if batchAnnouncementPending, let batchEndingSong {
-            let target = playing.videoId == batchEndingSong.videoId ? next.first : playing
-            if let target {
-                batchAnnouncementPending = false
-                self.batchEndingSong = nil
-                DJVoicePlaybackCoordinator.shared.announceBatchTransition(
-                    from: batchEndingSong, to: target, pick: picks[target.videoId],
-                    memory: MusicMemoryManager.shared.snapshot, mode: mode
-                )
-            }
-        } else {
-            DJVoicePlaybackCoordinator.shared.upcomingSongsChanged(
-                current: playing, upcoming: next, picks: picks,
-                memory: MusicMemoryManager.shared.snapshot, mode: mode
-            )
-        }
-        if next.count <= DJEngine.refillThreshold, !isGenerating {
+        DJVoicePlaybackCoordinator.shared.upcomingSongsChanged(
+            current: playing, upcoming: next, picks: picks,
+            memory: MusicMemoryManager.shared.snapshot, mode: mode
+        )
+        let remainingActive = next.filter { activeSegmentIds.contains($0.videoId) }
+        if remainingActive.isEmpty {
+            advanceSegment()
+        } else if pendingSegments.count <= Self.segmentRefillThreshold, !isGenerating {
             variation += 1
             let refreshed = refreshedDirection(using: playing)
             run(.direction(refreshed), mode: .extend)
         }
+        persistState()
     }
 
     private func persistState() {
         var storedPicks = upcoming.compactMap { picks[$0.videoId] }
+        storedPicks += pendingSegments.flatMap { $0.songs.compactMap { picks[$0.videoId] } }
         if let current, let pick = picks[current.videoId], !storedPicks.contains(where: { $0.id == pick.id }) {
             storedPicks.insert(pick, at: 0)
         }
+        var seen = Set<String>()
+        storedPicks = storedPicks.filter { seen.insert($0.id).inserted }
         let state = DJSessionState(
-            direction: direction, picks: storedPicks, signals: signals, variation: variation, savedAt: Date()
+            direction: direction, picks: storedPicks, signals: signals, variation: variation, savedAt: Date(),
+            segments: pendingSegments
         )
         Task.detached(priority: .utility) {
             await IntelligenceFeatureCache.shared.store(state, key: Self.stateKey)
@@ -614,7 +725,8 @@ final class DJSession: ObservableObject {
     private nonisolated static func build(
         request: Request, current: Song?, after: Song?, librarySongs: [Song], store: LibraryStore,
         signals: SessionSignals, exclude: Set<String>, variation: Int,
-        mode: DJListeningMode, preferences: DJPreferences, feedback: DJFeedback, offlineOnly: Bool
+        mode: DJListeningMode, preferences: DJPreferences, feedback: DJFeedback, offlineOnly: Bool,
+        count: Int
     ) async -> Outcome {
         let now = Date()
         let memory = await MusicMemoryStore.shared.snapshot()
@@ -693,7 +805,7 @@ final class DJSession: ObservableObject {
             ? [] : IntelligenceInputs.recentlyPlayedIds(in: memory, now: now)
         var selected = DJEngine.select(
             candidates: candidates, direction: direction, plan: plan, memory: memory, signals: signals, libraryIds: libraryIds,
-            exclude: exclude.union(recent), analyses: analyses, after: after, now: now, seed: UInt64.random(in: 0...UInt64.max),
+            exclude: exclude.union(recent), analyses: analyses, after: after, count: count, now: now, seed: UInt64.random(in: 0...UInt64.max),
             preferences: preferences, feedback: feedback,
             prioritizeUnplayed: offlineOnly && direction.intent.action == .discover
         )

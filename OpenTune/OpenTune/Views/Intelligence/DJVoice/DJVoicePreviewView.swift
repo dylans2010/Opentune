@@ -46,6 +46,9 @@ struct DJVoicePreviewView: View {
 
     private var voiceName: String {
         let voiceId = profileManager.activeProfile.voiceId
+        if DJVoiceCatalog.isListenifyVoiceId(voiceId) {
+            return ListenifyVoiceService.shared.displayName(for: voiceId)
+        }
         return DJVoiceCatalog.entry(for: voiceId)?.displayName ?? voiceId
     }
 

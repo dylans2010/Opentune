@@ -80,9 +80,9 @@ public final class DJVoiceProfileManager: ObservableObject {
             profiles = Self.builtInProfiles
         }
         self.profiles = profiles
-        self.favoriteVoiceIds = Set(loaded.document.favoriteVoiceIds.filter(DJVoiceCatalog.contains(id:)))
+        self.favoriteVoiceIds = Set(loaded.document.favoriteVoiceIds.filter(DJVoiceCatalog.isSelectableVoiceId))
         self.recentlyUsedVoiceIds = Array(
-            loaded.document.recentlyUsedVoiceIds.filter(DJVoiceCatalog.contains(id:)).prefix(Self.maxRecentlyUsedVoices)
+            loaded.document.recentlyUsedVoiceIds.filter(DJVoiceCatalog.isSelectableVoiceId).prefix(Self.maxRecentlyUsedVoices)
         )
         self.loadNotes = notes
         let activeId = UserDefaults.standard.string(forKey: Self.activeProfileDefaultsKey)
@@ -124,7 +124,7 @@ public final class DJVoiceProfileManager: ObservableObject {
         do {
             let document = try JSONDecoder().decode(DJVoiceProfileStoreDocument.self, from: data)
             var notes: [String] = []
-            for voiceId in Set(rawVoiceIds(in: data)) where !DJVoiceCatalog.contains(id: voiceId) {
+            for voiceId in Set(rawVoiceIds(in: data)) where !DJVoiceCatalog.isSelectableVoiceId(voiceId) {
                 notes.append("A saved DJ voice profile used the unavailable voice “\(voiceId)”, so it now uses the default voice.")
             }
             return LoadedStore(document: document, notes: notes, hadFile: true)
@@ -160,9 +160,9 @@ public final class DJVoiceProfileManager: ObservableObject {
         var profiles = loaded.document.profiles
         if profiles.isEmpty { profiles = Self.builtInProfiles }
         self.profiles = profiles
-        self.favoriteVoiceIds = Set(loaded.document.favoriteVoiceIds.filter(DJVoiceCatalog.contains(id:)))
+        self.favoriteVoiceIds = Set(loaded.document.favoriteVoiceIds.filter(DJVoiceCatalog.isSelectableVoiceId))
         self.recentlyUsedVoiceIds = Array(
-            loaded.document.recentlyUsedVoiceIds.filter(DJVoiceCatalog.contains(id:)).prefix(Self.maxRecentlyUsedVoices)
+            loaded.document.recentlyUsedVoiceIds.filter(DJVoiceCatalog.isSelectableVoiceId).prefix(Self.maxRecentlyUsedVoices)
         )
         self.loadNotes = loaded.notes
         let activeId = UserDefaults.standard.string(forKey: Self.activeProfileDefaultsKey)
@@ -234,10 +234,12 @@ public final class DJVoiceProfileManager: ObservableObject {
     public func updateActiveProfile(_ mutate: (inout DJVoiceProfile) -> Void) {
         var profile = activeProfile
         mutate(&profile)
-        if !DJVoiceCatalog.contains(id: profile.voiceId) {
+        if !DJVoiceCatalog.isSelectableVoiceId(profile.voiceId) {
             profile.voiceId = DJVoiceCatalog.defaultVoiceId
         }
-        profile.language = DJVoiceCatalog.language(forVoiceId: profile.voiceId) ?? "en-US"
+        profile.language = DJVoiceCatalog.language(forVoiceId: profile.voiceId)
+            ?? ListenifyVoiceCatalog.language(forVoiceId: profile.voiceId)
+            ?? "en-US"
         profile.customInstructions = DJVoiceProfile.clampedInstructions(profile.customInstructions)
         profile.updatedAt = Date()
         activeProfile = profile
@@ -255,7 +257,7 @@ public final class DJVoiceProfileManager: ObservableObject {
     }
 
     public func toggleFavoriteVoice(_ id: String) {
-        guard DJVoiceCatalog.contains(id: id) else { return }
+        guard DJVoiceCatalog.isSelectableVoiceId(id) else { return }
         if favoriteVoiceIds.contains(id) {
             favoriteVoiceIds.remove(id)
         } else {
@@ -265,7 +267,7 @@ public final class DJVoiceProfileManager: ObservableObject {
     }
 
     public func recordVoiceUse(_ id: String) {
-        guard DJVoiceCatalog.contains(id: id) else { return }
+        guard DJVoiceCatalog.isSelectableVoiceId(id) else { return }
         recentlyUsedVoiceIds.removeAll { $0 == id }
         recentlyUsedVoiceIds.insert(id, at: 0)
         if recentlyUsedVoiceIds.count > Self.maxRecentlyUsedVoices {
@@ -313,7 +315,7 @@ public final class DJVoiceProfileManager: ObservableObject {
         guard let rawVoiceId = profileJSON["voiceId"] as? String, !rawVoiceId.isEmpty else {
             throw DJVoiceProfileImportError.missingField("voiceId")
         }
-        guard DJVoiceCatalog.contains(id: rawVoiceId) else {
+        guard DJVoiceCatalog.isSelectableVoiceId(rawVoiceId) else {
             throw DJVoiceProfileImportError.unknownVoice(id: rawVoiceId, fallbackVoiceId: DJVoiceCatalog.defaultVoiceId)
         }
         let profileData: Data

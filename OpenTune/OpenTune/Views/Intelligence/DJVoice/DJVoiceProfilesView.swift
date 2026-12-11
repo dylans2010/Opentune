@@ -237,7 +237,9 @@ struct DJVoiceProfilesView: View {
     }
 
     private func profileSummary(_ profile: DJVoiceProfile) -> String {
-        let voiceName = DJVoiceCatalog.entry(for: profile.voiceId)?.displayName ?? profile.voiceId
+        let voiceName = DJVoiceCatalog.isListenifyVoiceId(profile.voiceId)
+            ? ListenifyVoiceService.shared.displayName(for: profile.voiceId)
+            : DJVoiceCatalog.entry(for: profile.voiceId)?.displayName ?? profile.voiceId
         return "\(voiceName) · \(profile.personality.title)"
     }
 
