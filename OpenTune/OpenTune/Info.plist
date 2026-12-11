@@ -9,6 +9,7 @@
 		<string>com.opentune.lyrics.translate</string>
 		<string>com.opentune.openshare.sync</string>
 		<string>com.opentune.intelligence.refresh</string>
+		<string>com.opentune.maintenance.refresh</string>
 	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>

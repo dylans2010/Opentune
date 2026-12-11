@@ -7,6 +7,7 @@ import UIKit
 enum SettingsDestination: Hashable {
     case hub
     case general
+    case backgroundTasks
     case appearance
     case playback
     case smartShuffle
@@ -254,6 +255,7 @@ struct SettingsDestinationView: View {
         switch destination {
         case .hub: AppearanceView().whatsNew(.settings)
         case .general: GeneralSettingsView()
+        case .backgroundTasks: BackgroundTasksSettingsView()
         case .appearance: AppearanceCustomizationView().whatsNew(.appIcons)
         case .playback: PlaybackSettingsView().whatsNew(.soundQuality)
         case .smartShuffle: SmartShuffleSettingsView()

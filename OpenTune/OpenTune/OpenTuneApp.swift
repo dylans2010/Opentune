@@ -79,6 +79,7 @@ struct OpenTuneApp: App {
         // Subscribes to the listening bus and starts the local intelligence
         // store; heavy work stays deferred through BackgroundWorkCoordinator.
         MusicIntelligenceRuntime.shared.start(library: library, player: player)
+        BackgroundTaskManager.shared.start(library: library, player: player)
         UIConversationContextManager.shared.start()
         let defaults = UserDefaults.standard
         let lang = defaults.string(forKey: "general.language") ?? Locale.current.language.languageCode?.identifier ?? "en"
@@ -215,6 +216,7 @@ struct OpenTuneApp: App {
                         IntelligentDownloadCoordinator.shared.handleAppBackground()
                         openShare.scheduleBackgroundSync()
                         DownloadManager.scheduleBackgroundRefresh()
+                        BackgroundTaskManager.shared.handleAppBackground()
                         scheduleLyricsBackgroundRefresh()
                         if LyricsTranslationManager.shared.preparationSnapshot().pending > 0 {
                             LyricsTranslationManager.shared.scheduleLibraryTranslationBackgroundTask()
@@ -309,7 +311,8 @@ private func registerLyricsBackgroundRefresh(library: Library) {
             Task { LyricsTranslationManager.shared.cancelAllTranslations() }
         }
         Task { @MainActor in
-            guard !ProcessInfo.processInfo.isLowPowerModeEnabled,
+            guard BackgroundTaskPolicy.isEnabled,
+                  !ProcessInfo.processInfo.isLowPowerModeEnabled,
                   LyricsTranslationManager.shared.isAutomaticTranslationEnabled else {
                 box.task.setTaskCompleted(success: true)
                 return
@@ -340,7 +343,8 @@ private func registerLyricsBackgroundRefresh(library: Library) {
         }
         let box = LyricsBackgroundTaskBox(processingTask)
         let workTask = Task { @MainActor in
-            guard !ProcessInfo.processInfo.isLowPowerModeEnabled else {
+            guard BackgroundTaskPolicy.isEnabled,
+                  !ProcessInfo.processInfo.isLowPowerModeEnabled else {
                 box.task.setTaskCompleted(success: true)
                 return
             }
@@ -367,7 +371,8 @@ private func registerLyricsBackgroundRefresh(library: Library) {
 
 private func scheduleLyricsBackgroundRefresh() {
     #if canImport(BackgroundTasks)
-    guard !ProcessInfo.processInfo.isLowPowerModeEnabled,
+    guard BackgroundTaskPolicy.isEnabled,
+          !ProcessInfo.processInfo.isLowPowerModeEnabled,
           LyricsTranslationManager.shared.isAutomaticTranslationEnabled else { return }
     let request = BGProcessingTaskRequest(identifier: LyricsTranslationManager.backgroundTaskIdentifier)
     request.requiresNetworkConnectivity = true

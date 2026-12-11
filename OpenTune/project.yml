@@ -142,6 +142,7 @@ targets:
           - com.opentune.lyrics.translate
           - com.opentune.openshare.sync
           - com.opentune.intelligence.refresh
+          - com.opentune.maintenance.refresh
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
         NSUserActivityTypes:

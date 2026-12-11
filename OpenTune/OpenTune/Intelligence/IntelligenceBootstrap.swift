@@ -74,6 +74,10 @@ enum IntelligenceBootstrap {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: refreshTaskIdentifier, using: nil) { task in
             let box = RefreshTaskBox(task)
             let work = Task { @MainActor in
+                guard BackgroundTaskPolicy.isEnabled else {
+                    box.complete(true)
+                    return
+                }
                 await refreshCaches()
                 box.complete(!Task.isCancelled)
                 scheduleBackgroundRefresh()
@@ -88,7 +92,8 @@ enum IntelligenceBootstrap {
 
     nonisolated static func scheduleBackgroundRefresh() {
         #if canImport(BackgroundTasks)
-        guard !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
+        guard BackgroundTaskPolicy.isEnabled,
+              !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
         let request = BGProcessingTaskRequest(identifier: refreshTaskIdentifier)
         request.requiresNetworkConnectivity = false
         request.requiresExternalPower = false

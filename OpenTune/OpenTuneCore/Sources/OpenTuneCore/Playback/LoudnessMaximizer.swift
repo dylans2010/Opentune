@@ -14,9 +14,9 @@ import Foundation
 ///
 /// All storage is allocated once; `process` neither allocates nor locks.
 public final class LoudnessMaximizer {
-    public static let ceiling: Float = 0.977
+    public static let ceiling: Float = 0.99
     public static let limiterTarget: Float = 1.05
-    public static let knee: Float = 0.97
+    public static let knee: Float = 0.94
     private static let maxLookahead = 256
     private static let filterCount = 5
     private static let lowSplit = 0
@@ -50,7 +50,7 @@ public final class LoudnessMaximizer {
     private var peakEnvRelease: Float = 0
     private var bandPeakEnv: (Float, Float, Float) = (0, 0, 0)
     private var bandGain: (Float, Float, Float) = (1, 1, 1)
-    private static let bandCeiling: (Float, Float, Float) = (0.95, 1.0, 0.9)
+    private static let bandCeiling: (Float, Float, Float) = (0.52, 0.82, 0.72)
     private static let densityDrive: Float = 2.2
     private var hold = 0
     private var holdFrames = 530
@@ -87,7 +87,7 @@ public final class LoudnessMaximizer {
         limiterAttack = (1 - exp(-4 / Float(lookahead))) * 0.7
         holdFrames = max(lookahead, Int(sampleRate * 0.030))
         limiterReleaseFast = coefficient(0.015)
-        limiterReleaseSlow = coefficient(0.040)
+        limiterReleaseSlow = coefficient(0.025)
         peakEnvRelease = coefficient(0.030)
         Biquad.lowpass(frequency: 180, q: 0.7071, sampleRate: sampleRate, into: coefficients + Self.lowSplit * 5)
         Biquad.lowpass(frequency: 3_200, q: 0.7071, sampleRate: sampleRate, into: coefficients + Self.highSplit * 5)
@@ -243,7 +243,7 @@ public final class LoudnessMaximizer {
         // Detect on a slow peak envelope so the gain is near-static on sustained cycles —
         // intra-cycle wiggle is what pumps the mids; the soft clip catches instant peaks.
         let peak = max(abs(levelledL), abs(levelledR))
-        peakEnv += (peak - peakEnv) * (peak > peakEnv ? 0.06 : peakEnvRelease)
+        peakEnv += (peak - peakEnv) * (peak > peakEnv ? 0.045 : peakEnvRelease)
         let wanted = peakEnv > Self.limiterTarget ? Self.limiterTarget / peakEnv : 1
         if wanted < limiterGain {
             limiterGain += (wanted - limiterGain) * limiterAttack

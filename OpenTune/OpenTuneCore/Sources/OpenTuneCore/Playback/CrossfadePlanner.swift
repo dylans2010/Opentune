@@ -482,7 +482,7 @@ public struct TransitionLibrary: Codable, Hashable, Sendable {
 
 public struct TransitionPlan: Equatable, Sendable {
     public enum Adjustment: String, Sendable, CaseIterable {
-        case skippedTrailingSilence, skippedLeadingSilence, skippedQuietIntro, shortenedForQuietEnding, shortenedForEnergeticEnding, outroCovered, tempoMatched, tempoClash, cutAligned, beatAligned, beatMatched, phraseAligned, earlyEntry, loudnessMatched, blendBalanced, eqSwept, shortenedForTrackLength
+        case skippedTrailingSilence, skippedLeadingSilence, skippedQuietIntro, shortenedForQuietEnding, shortenedForEnergeticEnding, outroCovered, tempoMatched, tempoClash, cutAligned, beatAligned, beatMatched, phraseAligned, earlyEntry, hitAligned, fadeQuantized, loudnessMatched, blendBalanced, eqSwept, shortenedForTrackLength
 
         public var title: String {
             switch self {
@@ -499,6 +499,8 @@ public struct TransitionPlan: Equatable, Sendable {
             case .beatMatched: return "Beats lined up with the next song"
             case .phraseAligned: return "Aligned to a 4-beat phrase"
             case .earlyEntry: return "Next song joins early"
+            case .hitAligned: return "Lands on the drop"
+            case .fadeQuantized: return "Counts the fade in whole bars"
             case .loudnessMatched: return "Matched transition loudness"
             case .blendBalanced: return "Evens out the blend"
             case .eqSwept: return "Bass-swap EQ blend"
@@ -674,6 +676,21 @@ public enum TransitionPlanner {
             adjustments.append(.shortenedForTrackLength)
         }
         guard fade >= minimumFade, end > fade else { return nil }
+
+        // Count the fade in whole bars (whole beats without phrase alignment) so the
+        // fade start, the incoming entry and the outgoing exit can all sit on the
+        // shared grid — the transition is composed, not just overlapped.
+        if profile.automatic,
+           let bpm = outgoing.analysis?.tempoBPM, bpm > 0,
+           temposCompatible(bpm, incoming.analysis?.tempoBPM) {
+            let quantum = profile.phraseAlign ? 240.0 / bpm : 60.0 / bpm
+            let quantized = (fade / quantum).rounded() * quantum
+            if quantized >= minimumFade, quantized <= end, abs(quantized - fade) > 0.01 {
+                fade = quantized
+                adjustments.append(.fadeQuantized)
+            }
+        }
+        var fadeInCurve = profile.fadeInCurve
         var overlap = fade * overlapRatio
         if profile.automatic,
            let bpm = outgoing.analysis?.tempoBPM, bpm > 0,
@@ -696,11 +713,19 @@ public enum TransitionPlanner {
             }
         }
         if profile.automatic {
-            let earlyOverlap = min(fade, fade - 1.5)
+            // Enter almost at once — the listener hears the next song arriving under
+            // the ending instead of waiting through seconds of fade for it.
+            let delay = min(1.0, fade * 0.15)
+            let earlyOverlap = min(fade, fade - delay)
             if overlap < earlyOverlap {
                 overlap = earlyOverlap
                 adjustments.append(.earlyEntry)
             }
+        }
+        if adjustments.contains(.earlyEntry), fadeInCurve == .sCurve || fadeInCurve == .smoothPower {
+            // Early entries need a fast-rising curve so the incoming song is actually
+            // audible during the overlap, not buried under the outgoing fade.
+            fadeInCurve = .equalPower
         }
         var fadeStart = end - fade
 
@@ -726,7 +751,17 @@ public enum TransitionPlanner {
                     end += shift
                     adjustments.append(phraseBeat != nil ? .phraseAligned : (cutting ? .cutAligned : .beatAligned))
                     if let next = incoming.analysis {
-                        if matched, let nextBeat = next.beatTimes.first(where: { $0 >= incomingStart }),
+                        // Enter on the drop when one is close: the first strong
+                        // transient is the musical handover point, and since the
+                        // entry was just snapped to this song's bar, the drop lands
+                        // on it too.
+                        if matched, !adjustments.contains(.skippedQuietIntro),
+                           let hit = firstStrongLevel(in: next, from: incomingStart, to: min(incomingStart + 8, next.durationSeconds)),
+                           hit - incomingStart > 0.15, hit - incomingStart <= 4 {
+                            incomingStart = hit
+                            adjustments.removeAll { $0 == .beatAligned }
+                            adjustments.append(.hitAligned)
+                        } else if matched, let nextBeat = next.beatTimes.first(where: { $0 >= incomingStart }),
                            nextBeat - incomingStart < 60 / max(next.tempoBPM ?? bpm, 1) * 2 {
                             incomingStart = nextBeat
                             adjustments.removeAll { $0 == .beatAligned }
@@ -771,7 +806,7 @@ public enum TransitionPlanner {
 
         return TransitionPlan(
             outgoingFadeStart: fadeStart, fadeDuration: fade, overlap: overlap, incomingStart: incomingStart,
-            fadeOutCurve: profile.fadeOutCurve, fadeInCurve: profile.fadeInCurve, volume: volume,
+            fadeOutCurve: profile.fadeOutCurve, fadeInCurve: fadeInCurve, volume: volume,
             eqStyle: profile.eqStyle, incomingGainCompensation: incomingGainCompensation, adjustments: adjustments
         )
     }

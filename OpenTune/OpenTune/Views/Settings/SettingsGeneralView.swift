@@ -8,6 +8,7 @@ struct GeneralSettingsView: View {
     @AppStorage("general.region") private var region = Locale.current.region?.identifier ?? "US"
     @AppStorage("general.startupTab") private var startupTab = AppTab.home.rawValue
     @AppStorage("general.restoreSession") private var restoreSession = true
+    @AppStorage(BackgroundTaskPolicy.enabledKey) private var backgroundTasks = true
     @AppStorage(UIConversationContextManager.preferenceKey) private var keyboardSuggestions = true
 
     private var keyboardSuggestionsBinding: Binding<Bool> {
@@ -88,6 +89,15 @@ struct GeneralSettingsView: View {
                 Toggle("Restore playback session", isOn: $restoreSession)
             } footer: {
                 Text("Language and region pick the catalogue Listenify searches and browses.")
+            }
+
+            Section {
+                Toggle("Allow Background Tasks", isOn: $backgroundTasks)
+                NavigationLink(value: SettingsDestination.backgroundTasks) {
+                    Label("Background Tasks", systemImage: "checklist")
+                }
+            } footer: {
+                Text("When off, Listenify schedules nothing in the background — no lyrics translation, recommendation refreshes, search index updates, Offline Mix rebuilding, artwork downloading or cache maintenance, and no download continuation, intelligence refresh or Listenify Transfer sync. Everything still works while the app is open.")
             }
 
             if FeatureFlags.isEnabled(FeatureFlags.intelligentKeyboardSuggestions) {

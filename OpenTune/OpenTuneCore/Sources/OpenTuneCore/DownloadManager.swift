@@ -1827,6 +1827,10 @@ public actor DownloadManager {
                 return
             }
             Task {
+                guard BackgroundTaskPolicy.isEnabled else {
+                    processingTask.setTaskCompleted(success: true)
+                    return
+                }
                 if let manager = DownloadManager.primaryInstance() {
                     await manager.runBackgroundProcessingTask(processingTask)
                 } else {
@@ -1839,7 +1843,8 @@ public actor DownloadManager {
 
     public static func scheduleBackgroundRefresh() {
         #if canImport(BackgroundTasks) && !os(macOS)
-        guard !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
+        guard BackgroundTaskPolicy.isEnabled,
+              !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
         let request = BGProcessingTaskRequest(identifier: backgroundTaskIdentifier)
         request.requiresNetworkConnectivity = true
         request.requiresExternalPower = false

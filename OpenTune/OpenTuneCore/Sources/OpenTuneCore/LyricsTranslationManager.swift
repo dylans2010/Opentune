@@ -641,7 +641,8 @@ public final class LyricsTranslationManager: @unchecked Sendable {
 
     public func scheduleLibraryTranslationBackgroundTask() {
         #if canImport(BackgroundTasks) && !os(macOS)
-        guard !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
+        guard BackgroundTaskPolicy.isEnabled,
+              !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
         let request = BGProcessingTaskRequest(identifier: Self.libraryTranslateBackgroundTaskIdentifier)
         request.requiresNetworkConnectivity = true
         request.requiresExternalPower = true

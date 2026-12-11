@@ -58,6 +58,7 @@ struct RootView: View {
     @AppStorage("transfer.onboardingShown") private var transferOnboardingShown = false
     @AppStorage("general.restoreSession") private var restoreSession = true
     @AppStorage("appearance.colorScheme") private var colorSchemeSetting = "system"
+    @AppStorage("library.tab") private var libraryTab = ""
     @AppStorage(AppearanceStore.showTabLabelsKey) private var showTabLabels = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedTab: AppTab
@@ -168,6 +169,12 @@ struct RootView: View {
         PlayerTransitionCoordinator.shared.open(cover)
     }
 
+    /// "View Offline Options" on the offline banner — Library, straight to Downloads.
+    private func showOfflineOptions() {
+        libraryTab = LibraryView.Tab.downloads.rawValue
+        selectedTab = .library
+    }
+
     private var rootPresentedContent: some View {
         OnLaunchBoard(isPresented: $showsOnboarding) {
             tabContent
@@ -204,14 +211,6 @@ struct RootView: View {
         .screenshotSharing()
         .onChange(of: selectedTab) { _, _ in
             Haptics.selection()
-        }
-        .safeAreaPadding(.bottom, connection.showsStatus ? ConnectionStatusAlert.reservedHeight : 0)
-        .overlay(alignment: .bottom) {
-            if connection.showsStatus {
-                ConnectionStatusAlert(phase: connection.phase)
-                    .ignoresSafeArea(edges: .horizontal)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
         }
         .animation(.snappy(duration: 0.32), value: connection.phase)
     }
@@ -268,6 +267,14 @@ struct RootView: View {
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.never)
         .tint(AppTheme.accent)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if connection.showsStatus {
+                ConnectionStatusAlert(phase: connection.phase) {
+                    showOfflineOptions()
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
         .background {
             TabBarTitleBridge(showsTitle: showTabLabels)
                 .frame(width: 0, height: 0)

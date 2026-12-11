@@ -65,6 +65,9 @@ final class ConnectionStatusMonitor {
 
 struct ConnectionStatusAlert: View {
     let phase: ConnectionStatusMonitor.Phase
+    /// Offline only — jumps to Library → Downloads so the user can get at what's
+    /// already on the device.
+    var offlineAction: (() -> Void)? = nil
 
     private var title: LocalizedStringKey {
         switch phase {
@@ -106,9 +109,19 @@ struct ConnectionStatusAlert: View {
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
                 .contentTransition(.opacity)
+            if phase == .offline, let offlineAction {
+                Spacer(minLength: 8)
+                Button("View Offline Options", action: offlineAction)
+                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .tint(.white)
+                    .accessibilityHint("Opens Downloads in your library")
+            }
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity)
+        .padding(.horizontal, phase == .offline ? 12 : 0)
         .frame(height: Self.reservedHeight)
         .background(alignment: .bottom) {
             // Full-width status bar covering the entire bottom edge of the app, reaching

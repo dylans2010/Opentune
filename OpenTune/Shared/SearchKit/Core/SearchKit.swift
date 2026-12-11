@@ -93,6 +93,20 @@ final class SearchKit {
         await cache.flush()
     }
 
+    /// The background-task entry point: syncs the freshest library snapshot into the
+    /// index and runs scheduled maintenance (FTS optimize + cache prune). Deliberately
+    /// incremental — a full `rebuildIndex()` would drop learned selections, so
+    /// scheduled maintenance must stay on the synchronize path.
+    func performBackgroundMaintenance() async {
+        guard isActivated else { return }
+        if let provider = librarySnapshotProvider {
+            libraryStore.update(provider())
+        }
+        let finished = await coordinator.synchronizeLibraryIfNeeded()
+        if finished { libraryIsDirty = false }
+        await coordinator.performMaintenanceIfDue()
+    }
+
     func releaseMemory(aggressive: Bool) async {
         SearchDiagnostics.shared.count(.memoryPressureResponse)
         await coordinator.releaseMemory(aggressive: aggressive)

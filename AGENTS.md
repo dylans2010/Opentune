@@ -516,7 +516,7 @@
   output port — headphones get extra low end/presence, the built-in speaker a high-pass), a three-band
   subtraction-split leveler, per-band peak limiting (so bass GR never pumps the mids), and a full-band
   1.5 ms look-ahead limiter on a slow peak envelope with a bass-cycle hold and fast GR recovery into a soft knee
-  at −0.2 dBFS. Its tests compare LUFS and intermodulation against the old 24 dB brickwall; keep both assertions
+  at −0.09 dBFS. Its tests compare LUFS and intermodulation against the old 24 dB brickwall; keep both assertions
   passing — sidebands at 50 Hz harmonics means no clipping may ever touch the low band.
 - AutoMix hand-over rules: `AudioEnginePlayer.recoverIfPremature` measures against the transition's hand-over frame, not the
   file length (a skipped silent ending used to look like a premature end and threw the next song to the wrong position).

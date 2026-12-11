@@ -92,6 +92,10 @@ final class OpenShareCenter: ObservableObject {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: backgroundSyncTaskIdentifier, using: nil) { @Sendable task in
             let box = OpenShareBackgroundTaskBox(task)
             let work = Task.detached(priority: .utility) {
+                guard BackgroundTaskPolicy.isEnabled else {
+                    box.complete(true)
+                    return
+                }
                 await Self.submitNextBackgroundSync(configuration)
                 let conditions = await BackgroundWorkCoordinator.shared.currentConditions()
                 guard !conditions.shouldThrottleBackgroundWork, !conditions.isPlaybackStarting else {
@@ -123,7 +127,8 @@ final class OpenShareCenter: ObservableObject {
     }
 
     private nonisolated static func submitNextBackgroundSync(_ configuration: OpenShareConfiguration) async {
-        guard await configuration.client.hasBackgroundSyncWork(for: configuration.destination) else {
+        guard BackgroundTaskPolicy.isEnabled,
+              await configuration.client.hasBackgroundSyncWork(for: configuration.destination) else {
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: backgroundSyncTaskIdentifier)
             return
         }

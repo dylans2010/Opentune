@@ -90,7 +90,6 @@ private struct SearchBrowseSection: View {
     @EnvironmentObject private var library: Library
     @AppStorage("discovery.personalizationEnabled") private var personalizationEnabled = true
     @ObservedObject private var rediscover = RediscoverStore.shared
-    @ObservedObject private var offlineMixes = OfflineMixStore.shared
 
     var body: some View {
         Section {
@@ -112,11 +111,6 @@ private struct SearchBrowseSection: View {
                     NavigationLink(value: SearchBrowseDestination.smartCollections) {
                         SearchBrowseLabel(title: "Smart Collections", systemImage: "square.stack.3d.up")
                     }
-                }
-            }
-            if !offlineMixes.mixes.isEmpty {
-                NavigationLink(value: SearchBrowseDestination.offlineMixes) {
-                    SearchBrowseLabel(title: "Offline Mixes", systemImage: "arrow.down.circle")
                 }
             }
             NavigationLink(value: Route.radio) {

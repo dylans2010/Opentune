@@ -88,6 +88,7 @@ struct LibraryView: View {
         case artists = "Artists"
         case favorites = "Favorites"
         case downloads = "Downloads"
+        case offline = "Offline"
         case recents = "Recents"
         case statistics = "Statistics"
         case recentlyPlayed = "Recently Played"
@@ -95,7 +96,7 @@ struct LibraryView: View {
         var id: String { rawValue }
 
         static var displayedTabs: [Tab] {
-            [.all, .playlists, .liked, .songs, .albums, .artists, .downloads, .recents, .statistics]
+            [.all, .playlists, .liked, .songs, .albums, .artists, .downloads, .offline, .recents, .statistics]
         }
 
         var title: String {
@@ -110,6 +111,7 @@ struct LibraryView: View {
             case .all: return "square.stack.3d.up.fill"
             case .liked: return "heart.fill"
             case .downloads: return "arrow.down.circle.fill"
+            case .offline: return "arrow.down.to.line.circle.fill"
             case .statistics: return InternalSymbol.rewind.name
             default: return nil
             }
@@ -120,6 +122,7 @@ struct LibraryView: View {
             case .all: return AppTheme.accent
             case .liked: return Color(red: 0.93, green: 0.29, blue: 0.48)
             case .downloads: return Color(red: 0.16, green: 0.50, blue: 0.94)
+            case .offline: return Color(red: 0.13, green: 0.65, blue: 0.46)
             case .statistics: return Color(red: 0.55, green: 0.35, blue: 0.92)
             default: return nil
             }
@@ -176,6 +179,7 @@ struct LibraryView: View {
             return .library(title: String(localized: "Liked Songs"), icon: "heart.fill", destination: .likedSongs)
         case .songs: return .named(String(localized: "Songs"), icon: "music.note")
         case .downloads: return .named(String(localized: "Downloads"), icon: "arrow.down.circle")
+        case .offline: return .named(String(localized: "Offline"), icon: "arrow.down.to.line")
         case .recents, .recentlyPlayed: return .named(String(localized: "Recently Played"), icon: "clock")
         case .all, .playlists, .albums, .artists, .statistics:
             return .named(String(localized: "Your Library"), icon: "books.vertical.fill")
@@ -663,9 +667,90 @@ struct LibraryView: View {
             )
         case .downloads:
             downloadsView
+        case .offline:
+            offlineView
         case .recents, .recentlyPlayed:
             recentlyPlayedView
         }
+    }
+
+    /// The "Offline" chip: every Offline Mix, rendered like a playlist. Everything
+    /// here is built from verified on-device files — nothing needs a connection.
+    private var offlineView: some View {
+        List {
+            if offlineMixes.mixes.isEmpty {
+                EmptyState(
+                    systemImage: "arrow.down.to.line.circle",
+                    title: offlineMixes.isRefreshing ? "Building your offline mixes" : "No offline mixes yet",
+                    message: "Offline mixes are playlists made only from songs verified on this device. Download a few tracks and they'll appear here."
+                )
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            } else {
+                Section {
+                    ForEach(offlineMixes.mixes) { mix in
+                        NavigationLink(value: OfflineDestination.mix(mix.kind)) {
+                            offlineMixRow(mix)
+                        }
+                        .listRowBackground(Color.clear)
+                    }
+                } header: {
+                    HStack {
+                        Text("Offline Mixes")
+                        Spacer()
+                        if offlineMixes.isRefreshing {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Button {
+                                offlineMixes.refresh(force: true)
+                            } label: {
+                                Label("Refresh", systemImage: "arrow.clockwise")
+                                    .font(.caption.weight(.semibold))
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(AppTheme.textAccent)
+                        }
+                    }
+                } footer: {
+                    Text("Playlists built only from \(songCount(offlineMixes.verifiedCount)) verified on this device. Nothing here needs a connection.")
+                }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .bottomScrollClearance()
+        .task {
+            offlineMixes.activate()
+            await IntelligentDownloadCoordinator.shared.loadIfNeeded()
+        }
+    }
+
+    /// Playlist-styled row for one offline mix — the mixes stay playlists, so they
+    /// read and behave like every other collection here.
+    private func offlineMixRow(_ mix: OfflineMix) -> some View {
+        HStack(spacing: AppSpacing.sm) {
+            MixCover(songs: mix.songs)
+                .frame(width: 56, height: 56)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(mix.title)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(AppTheme.primaryText)
+                    .lineLimit(1)
+                Text(mix.subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(AppTheme.subtle)
+                    .lineLimit(2)
+                Label(songCount(mix.songs.count), systemImage: "checkmark.circle.fill")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.subtle)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "arrow.down.to.line")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color(red: 0.13, green: 0.65, blue: 0.46))
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private var playlistsView: some View {
@@ -1493,20 +1578,33 @@ struct LibraryView: View {
     }
 
     private var downloadsView: some View {
-        let songs = memoizedSongs("downloads") { filteredAndSorted(library.downloads.map(\.song)) }
+        let downloadedIds = library.downloadedIds
+        let downloadedPlaylists = library.playlists.filter { playlist in
+            playlist.songs.contains { downloadedIds.contains($0.videoId) }
+        }
+        let groupedVideoIds = Set(downloadedPlaylists.flatMap { playlist in
+            playlist.songs.map(\.videoId).filter(downloadedIds.contains)
+        })
+        // Downloaded tracks that belong to no playlist at all get a flat section of
+        // their own; everything else lives under its playlist so nothing that isn't
+        // on the device is ever listed.
+        let looseSongs = memoizedSongs("downloads") {
+            filteredAndSorted(library.downloads.map(\.song).filter { !groupedVideoIds.contains($0.videoId) })
+        }
         let activeJobs = downloadObserver.activeJobs
         let queuedJobs = downloadObserver.queuedJobs
         let pausedJobs = downloadObserver.pausedJobs
         let failedJobs = downloadObserver.failedJobs
         let batches = downloadObserver.batches
         let hasQueueItems = !activeJobs.isEmpty || !queuedJobs.isEmpty || !pausedJobs.isEmpty || !failedJobs.isEmpty
+        let hasContent = !downloadedPlaylists.isEmpty || !looseSongs.isEmpty || !offlineMixes.mixes.isEmpty
 
         return List {
-            if songs.isEmpty && !hasQueueItems {
+            if !hasContent && !hasQueueItems {
                 EmptyState(
                     systemImage: "arrow.down.circle",
                     title: "Nothing downloaded",
-                    message: "Choose Download in a song, album, or playlist menu to listen offline."
+                    message: "Choose Download in a song, album, or playlist menu to listen offline. Offline Mixes also appear here once built."
                 )
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -1598,53 +1696,45 @@ struct LibraryView: View {
                     }
                 }
 
-                if !songs.isEmpty {
+                if !isSelecting, !offlineMixes.mixes.isEmpty {
                     Section {
-                        if !isSelecting, !offlineMixes.mixes.isEmpty {
-                            NavigationLink(value: OfflineDestination.mixes) {
-                                OfflineMixesRow(mixes: offlineMixes.mixes)
+                        ForEach(offlineMixes.mixes) { mix in
+                            NavigationLink(value: OfflineDestination.mix(mix.kind)) {
+                                offlineMixRow(mix)
                             }
                             .listRowBackground(Color.clear)
                         }
+                    } header: {
+                        Text("Offline Mixes")
+                    }
+                }
 
-                        playShuffleHeader(songs)
+                ForEach(downloadedPlaylists) { playlist in
+                    downloadedPlaylistSection(playlist)
+                }
+
+                if !looseSongs.isEmpty {
+                    Section {
+                        playShuffleHeader(looseSongs)
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
 
-                        ForEach(songs.indexed) { entry in
+                        ForEach(looseSongs.indexed) { entry in
                             let index = entry.index
                             let song = entry.song
-                            SongRow(
-                                song: song,
-                                isSelected: isSelecting ? selectedIds.contains(song.videoId) : nil
-                            ) {
-                                if isSelecting {
-                                    toggleSelection(song.videoId)
-                                } else {
-                                    player.play(songs, from: index, source: librarySource)
-                                }
-                            }
-                            .overlay(alignment: .bottomLeading) {
-                                if !isSelecting {
-                                    AutomaticDownloadMark(videoId: song.videoId)
-                                }
-                            }
-                            .listRowBackground(Color.clear)
-                            .swipeActions {
-                                Button(role: .destructive) {
-                                    library.removeDownload(song.videoId)
-                                } label: {
-                                    Label("Remove", systemImage: "trash")
-                                }
-                            }
+                            downloadedSongRow(song, in: looseSongs, at: index, source: librarySource)
                         }
                     } header: {
-                        if hasQueueItems {
-                            Text("Downloaded")
-                        }
+                        Text(downloadedPlaylists.isEmpty ? "Downloaded" : "Songs")
                     } footer: {
-                        Text("\(songCount(songs.count)) • \(ByteCountFormatter.string(fromByteCount: library.downloadedBytes, countStyle: .file)) stored offline")
+                        Text("\(songCount(library.downloads.count)) • \(ByteCountFormatter.string(fromByteCount: library.downloadedBytes, countStyle: .file)) stored offline")
                     }
+                } else if !downloadedPlaylists.isEmpty {
+                    Text("\(songCount(library.downloads.count)) • \(ByteCountFormatter.string(fromByteCount: library.downloadedBytes, countStyle: .file)) stored offline")
+                        .font(.footnote)
+                        .foregroundStyle(AppTheme.subtle)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
             }
         }
@@ -1655,6 +1745,77 @@ struct LibraryView: View {
             await downloadObserver.reload()
             offlineMixes.activate()
             await IntelligentDownloadCoordinator.shared.loadIfNeeded()
+        }
+    }
+
+    /// One downloaded playlist: the playlist header row, then only the songs that
+    /// are actually on the device — non-downloaded tracks never appear.
+    private func downloadedPlaylistSection(_ playlist: LocalPlaylist) -> some View {
+        let downloaded = playlist.songs.filter { library.downloadedIds.contains($0.videoId) }
+        let source = PlaybackSource.named(playlist.name, icon: "music.note.list")
+        return Section {
+            Button {
+                openRoute?(.playlist(id: playlist.id))
+            } label: {
+                HStack(spacing: AppSpacing.sm) {
+                    PlaylistCover(playlist: playlist)
+                        .frame(width: 56, height: 56)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(playlist.name)
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(AppTheme.primaryText)
+                            .lineLimit(1)
+                        Text("\(downloaded.count) of \(songCount(playlist.songs.count)) downloaded")
+                            .font(.subheadline)
+                            .foregroundStyle(AppTheme.subtle)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(AppTheme.tertiaryText)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+
+            playShuffleHeader(downloaded)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+
+            ForEach(downloaded.indexed) { entry in
+                downloadedSongRow(entry.song, in: downloaded, at: entry.index, source: source)
+            }
+        } header: {
+            Text("Downloaded Playlist")
+        }
+    }
+
+    private func downloadedSongRow(_ song: Song, in songs: [Song], at index: Int, source: PlaybackSource) -> some View {
+        SongRow(
+            song: song,
+            isSelected: isSelecting ? selectedIds.contains(song.videoId) : nil
+        ) {
+            if isSelecting {
+                toggleSelection(song.videoId)
+            } else {
+                player.play(songs, from: index, source: source)
+            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            if !isSelecting {
+                AutomaticDownloadMark(videoId: song.videoId)
+            }
+        }
+        .listRowBackground(Color.clear)
+        .swipeActions {
+            Button(role: .destructive) {
+                library.removeDownload(song.videoId)
+            } label: {
+                Label("Remove", systemImage: "trash")
+            }
         }
     }
 

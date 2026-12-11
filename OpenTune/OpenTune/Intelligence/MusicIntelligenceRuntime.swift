@@ -118,6 +118,15 @@ final class MusicIntelligenceRuntime: ObservableObject {
         }
     }
 
+    /// Retention + compaction on demand — the background task manager calls this
+    /// during the consolidated maintenance pass.
+    func maintainNow() async {
+        guard started else { return }
+        await kit.maintenance()
+        await kit.flush()
+        refreshStatus()
+    }
+
     func stop() {
         eventTask?.cancel()
         maintenanceTask?.cancel()
