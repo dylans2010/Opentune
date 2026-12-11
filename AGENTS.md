@@ -222,7 +222,11 @@
   every candidate, so Search, Siri and manual picks are never overruled by history.
 - Ranking quality levers, all in `MusicIntelligence.rank`: the exposure ledger
   (`Engines/RecommendationQualityEngines.swift`) sinks items shown but never picked and penalises a
-  repeat within 20 hours; `MIRequest.explorationBudget` reserves slots for items the listener has
+  repeat within 20 hours. The Home shelf feeds it: `ShelfItemSection.onAppear` reports each card
+  that really scrolls into view through `MusicIntelligenceRuntime.noteRecommendationShown`
+  (`MusicIntelligence.noteShown`, ledger only, no behavioural event), and a tap calls
+  `noteRecommendationSelected`. Only ids in `recommendationVideoIds` are reported, so a library
+  shelf never penalises a favourite; `MIRequest.explorationBudget` reserves slots for items the listener has
   never played; the album cap applies only when the pool has 6+ albums; and the MMR lambda is per
   objective (mood and era objectives stay coherent, discovery objectives get variety). `rankDJ`
   filters through `DJSessionMemoryEngine`, so one DJ session never repeats a song. Home re-ranks its
@@ -622,23 +626,23 @@
 - Missing keys or entries without the `isEnabled` suffix are off, and an unknown phase reports
   `Internal`, so a malformed plist can never enable or promote a feature by accident.
 - Adding a flag:
-  1. Add a dictionary entry to `FeatureFlagsList.plist` (e.g. `com.OpenTunes.Example.isEnabled`
+  1. Add a dictionary entry to `FeatureFlagsList.plist` (e.g. `com.Listenify.Example.isEnabled`
      with `IsEnabled` true, `DevelopmentPhase` `Production`, `SupportedPlatform` `Both`).
-  2. Add a matching `static let example = "com.OpenTunes.Example.isEnabled"` to `FeatureFlags`.
+  2. Add a matching `static let example = "com.Listenify.Example.isEnabled"` to `FeatureFlags`.
   3. Gate the feature with `if FeatureFlags.isEnabled(FeatureFlags.example) { … }`.
 - Phase badges: `PhaseFeatureStateBadge` (`OpenTune/OpenTune/Views/Components/PhaseFeatureStateBadge.swift`)
   shows a red **Internal** or yellow **Beta** capsule next to a feature's name; `Production` shows
   nothing. Use `FeatureTitleLabel("Name", systemImage: "…", flag: FeatureFlags.example)` for
   Settings-style rows, or place `PhaseFeatureStateBadge(FeatureFlags.example)` in an `HStack`
   beside a feature title. The badge derives its phase from the plist, never from a local switch.
-- `com.OpenTunes.FirebaseDiagnostics.isEnabled` is off: it hides the "Check Firebase Connections" entry in iOS
+- `com.Listenify.FirebaseDiagnostics.isEnabled` is off: it hides the "Check Firebase Connections" entry in iOS
   Settings and the macOS General tab. `SocialDebugView` / `MacFirebaseDebugView` and everything they check are
   untouched; turning the flag on brings the entry back.
 - Flags are read once at launch; changing the plist requires a rebuild (or editing the bundled
   copy). Do not add a runtime toggle UI unless asked.
 
 **How to create a Feature Flag?**
-- The `com.OpenTunes.` is the main app domain, it will NEVER change.
+- The `com.Listenify.` is the main app domain, it will NEVER change.
 - The thing after that like `FirebaseDiagnostics` is the subdomain/the feature name.
 - If I tell you to create the feature but NOT show it, the `isEnabled` must be switched to false, if it's on false, that means the feature exists but it may not be usable until is switched to true. 
 - The`DevelopmentPhase` key is to determine in what phase the feature is in, if we are testing it internally, use the Internal value, if its on Beta it means we are letting users test the feature. If its on Production, the feature is live and ready for use. 

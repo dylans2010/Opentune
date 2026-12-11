@@ -944,6 +944,9 @@ struct ShelfItemSection: View {
     var strapline: String = ""
     let items: [ShelfItem]
     var seeAll: (() -> Void)? = nil
+    /// Called when a card really scrolls into view. The row is a `LazyHStack`,
+    /// so this fires per visible card, not for the whole list.
+    var onAppear: ((ShelfItem) -> Void)? = nil
     var onSelect: (ShelfItem) -> Void
 
     var body: some View {
@@ -956,6 +959,7 @@ struct ShelfItemSection: View {
                     ShelfCard(item: item)
                 }
                 .buttonStyle(.plain)
+                .onAppear { onAppear?(item) }
             }
         }
     }

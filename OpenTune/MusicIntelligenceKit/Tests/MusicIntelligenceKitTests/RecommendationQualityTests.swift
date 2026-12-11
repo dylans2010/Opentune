@@ -19,9 +19,12 @@ final class RecommendationQualityTests: XCTestCase {
         let before = await intelligence.rank(MIRequest(objective: .forYou, limit: 12))
         let beforePosition = before.firstIndex { $0.item.id == target.id } ?? .max
 
+        // The app path: a card became visible, nothing was played.
         for _ in 0..<10 {
-            await intelligence.noteExposure([target], surface: "home")
+            await intelligence.noteShown([target])
         }
+        let status = await intelligence.status()
+        XCTAssertEqual(status.eventCount, 0, "A visible card must not store a behavioural event")
 
         let after = await intelligence.rank(MIRequest(objective: .forYou, limit: 12))
         let afterPosition = after.firstIndex { $0.item.id == target.id } ?? .max

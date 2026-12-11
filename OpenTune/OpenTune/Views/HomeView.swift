@@ -25,6 +25,11 @@ struct HomeView: View {
     @State private var kitOutcomes: [String: KitQuickPickOutcome] = [:]
     @State private var kitHomeRecommendations: [Song] = []
     @State private var kitHomeOutcomes: [String: KitQuickPickOutcome] = [:]
+    /// Video ids that belong to a recommendation surface. Only these feed the
+    /// exposure ledger, so a library favourite is never punished for being shown.
+    @State private var recommendationVideoIds: Set<String> = []
+    /// Cards already counted in this Home load, so a scroll back does not double count.
+    @State private var exposedRecommendationIds: Set<String> = []
     @State private var shelves: [HomeShelf] = []
     @State private var continuation: String?
     @State private var loading = false
@@ -78,6 +83,7 @@ struct HomeView: View {
             .filter { !shownPredictiveVideoIds.contains($0.videoId) }
         topTrackItems = items(for: heavyRotationSongs)
         recommendedItems = items(for: homeRecommendations)
+        recommendationVideoIds = Set(homeRecommendations.map(\.videoId))
         rebuildFeedShelves()
     }
 
@@ -167,22 +173,39 @@ struct HomeView: View {
                 }
 
                 if !recommendedItems.isEmpty {
-                    ShelfItemSection(title: "Recommended For You", items: recommendedItems, seeAll: {
-                        selectedShelf = ShelfSelection(title: "Recommended For You", items: recommendedItems, songs: homeRecommendations)
-                    }) { item in
+                    ShelfItemSection(
+                        title: "Recommended For You",
+                        items: recommendedItems,
+                        seeAll: {
+                            selectedShelf = ShelfSelection(title: "Recommended For You", items: recommendedItems, songs: homeRecommendations)
+                        },
+                        onAppear: { item in
+                            if let song = homeRecommendations.first(where: { $0.videoId == item.videoId }) {
+                                noteRecommendationShown(song)
+                            }
+                        }
+                    ) { item in
                         open(item, in: recommendedItems, songs: homeRecommendations, sourceTitle: String(localized: "Recommended For You"))
                     }
                 }
 
                 if personalizationEnabled {
                     ForEach(feedShelves) { shelf in
-                        ShelfItemSection(title: shelf.title, strapline: shelf.strapline, items: shelf.items, seeAll: {
-                            selectedShelf = ShelfSelection(
-                                title: shelf.title,
-                                items: shelf.items,
-                                songs: shelf.items.compactMap(\.song)
-                            )
-                        }) { item in
+                        ShelfItemSection(
+                            title: shelf.title,
+                            strapline: shelf.strapline,
+                            items: shelf.items,
+                            seeAll: {
+                                selectedShelf = ShelfSelection(
+                                    title: shelf.title,
+                                    items: shelf.items,
+                                    songs: shelf.items.compactMap(\.song)
+                                )
+                            },
+                            onAppear: { item in
+                                if let song = item.song { noteRecommendationShown(song) }
+                            }
+                        ) { item in
                             openFeed(item, in: shelf)
                         }
                     }
@@ -579,6 +602,8 @@ struct HomeView: View {
         kitHomeRecommendations = await MusicIntelligenceRuntime.shared.rerank(
             homeResults.map(\.song), objective: .forYou, limit: 30
         )
+        // A new Home load is a new exposure opportunity for every card.
+        exposedRecommendationIds.removeAll()
         var homeOutcomes: [String: KitQuickPickOutcome] = [:]
         for entry in homeResults {
             homeOutcomes[entry.song.videoId] = KitQuickPickOutcome(
@@ -679,7 +704,20 @@ struct HomeView: View {
         }
     }
 
+    /// Only recommendation surfaces feed the exposure ledger.
+    private func noteRecommendationShown(_ song: Song) {
+        guard recommendationVideoIds.contains(song.videoId) else { return }
+        guard exposedRecommendationIds.insert(song.videoId).inserted else { return }
+        MusicIntelligenceRuntime.shared.noteRecommendationShown(song)
+    }
+
+    private func noteRecommendationSelected(_ song: Song) {
+        guard recommendationVideoIds.contains(song.videoId) else { return }
+        MusicIntelligenceRuntime.shared.noteRecommendationSelected(song)
+    }
+
     private func recordKitHomeSelection(_ song: Song) {
+        noteRecommendationSelected(song)
         guard let picked = kitHomeOutcomes[song.videoId] else { return }
         Task {
             await UserMusicRecommendationManager.shared.recordOutcome(

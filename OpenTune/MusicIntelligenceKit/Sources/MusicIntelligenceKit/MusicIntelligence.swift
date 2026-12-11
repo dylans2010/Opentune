@@ -305,6 +305,17 @@ public actor MusicIntelligence {
         await record(items.map { .interaction(.recommendationExposed, item: $0, surface: surface, strength: 0.2) })
     }
 
+    /// Records that an item was visible on a surface. This writes the exposure
+    /// ledger only: no behavioural event is stored, because the item was not
+    /// played. A shelf can call this once per visible card.
+    public func noteShown(_ items: [MIMusicItem]) async {
+        guard !items.isEmpty else { return }
+        for item in items {
+            try? await storage?.recordExposure(item.id, selected: false, dismissed: false)
+            exposure.noteShown(item.id)
+        }
+    }
+
     public func markSelected(_ item: MIMusicItem, surface: String) async {
         try? await storage?.recordExposure(item.id, selected: true, dismissed: false)
         exposure.noteSelected(item.id)

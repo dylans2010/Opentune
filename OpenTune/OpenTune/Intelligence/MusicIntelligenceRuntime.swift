@@ -349,6 +349,25 @@ final class MusicIntelligenceRuntime: ObservableObject {
         }
     }
 
+    // MARK: Exposure
+
+    /// A recommendation card became visible. This feeds the exposure ledger only,
+    /// so an item shown many times and never picked can sink in the ranking.
+    func noteRecommendationShown(_ song: Song) {
+        let item = Self.item(for: song)
+        Task { [kit] in
+            await kit.noteShown([item])
+        }
+    }
+
+    /// A recommendation card was tapped. This is a real positive signal.
+    func noteRecommendationSelected(_ song: Song) {
+        let item = Self.item(for: song)
+        Task { [kit] in
+            await kit.markSelected(item, surface: "home")
+        }
+    }
+
     // MARK: Ranking
 
     /// Ranks the listener's library with the shared pipeline. Returns real
