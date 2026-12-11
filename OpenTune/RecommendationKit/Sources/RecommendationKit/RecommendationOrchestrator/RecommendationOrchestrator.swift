@@ -19,6 +19,7 @@ public actor RecommendationOrchestrator {
     public nonisolated let privacy: RecommendationPrivacySystem
     public nonisolated let graph: MusicRelationshipGraph
     public nonisolated let audio: AudioIntelligenceEngine
+    public nonisolated let deep: DeepPersonalizationEngine
 
     private let logger: any RecommendationLogger
     private let retrieval: CandidateRetrievalEngine
@@ -94,6 +95,7 @@ public actor RecommendationOrchestrator {
         self.cache = RecommendationCacheSystem()
         self.graph = graph
         self.privacy = RecommendationPrivacySystem(persistence: persistence, scope: scope, logger: logger)
+        deep = DeepPersonalizationEngine(scope: self.scopeIdentifier, storage: storage)
 
         retrieval = CandidateRetrievalEngine()
         discovery = MusicDiscoveryEngine()
@@ -113,6 +115,7 @@ public actor RecommendationOrchestrator {
         guard !started else { return }
         started = true
         await scope.activate(scope.activeScope)
+        await deep.load()
         guard let snapshot = await persistence.load() else {
             logger.log("orchestrator", "no persisted learning state")
             return
@@ -128,10 +131,14 @@ public actor RecommendationOrchestrator {
 
     public func learn(_ event: ListeningEvent) async {
         await continuous.ingest(event)
+        await deep.observe(event)
     }
 
     public func learn(_ events: [ListeningEvent]) async {
         await continuous.ingest(events)
+        for event in events {
+            await deep.observe(event)
+        }
     }
 
     public func consume(_ summary: ListeningSessionSummary) async {
@@ -390,6 +397,8 @@ public actor RecommendationOrchestrator {
                 if lhs.score != rhs.score { return lhs.score > rhs.score }
                 return lhs.item.id < rhs.item.id
             }
+        } else {
+            scoredCandidates = await blendWithDeepPersonalization(scoredCandidates, request: request)
         }
 
         guard !scoredCandidates.isEmpty else {
@@ -608,6 +617,36 @@ public actor RecommendationOrchestrator {
         return policy
     }
 
+    /// Blends the native per-user score (taste embedding, playlist co-membership, search
+    /// interest — all in C++) into the model score. Base scores are min-max normalized so the
+    /// two scales can mix; the deep channel carries 25% of the final weight.
+    private func blendWithDeepPersonalization(
+        _ candidates: [ScoredCandidate],
+        request: RecommendationRequest
+    ) async -> [ScoredCandidate] {
+        guard !candidates.isEmpty else { return candidates }
+        let scores = candidates.map(\.score)
+        guard let low = scores.min(), let high = scores.max(), high > low else { return candidates }
+        let deepScores = await deep.scores(
+            items: candidates.map(\.item),
+            seed: request.seedItem,
+            now: request.context.date
+        )
+        let deepWeight = 0.25
+        var blended = candidates
+        for index in blended.indices {
+            let normalized = (scores[index] - low) / (high - low)
+            blended[index] = ScoredCandidate(
+                item: blended[index].item,
+                score: normalized * (1 - deepWeight) + deepScores[index] * deepWeight,
+                vector: blended[index].vector,
+                confidence: blended[index].confidence,
+                isExploration: blended[index].isExploration
+            )
+        }
+        return blended
+    }
+
     private func signals(
         for candidate: RecommendationCandidate,
         request: RecommendationRequest,
@@ -708,6 +747,7 @@ public actor RecommendationOrchestrator {
     }
 
     public func flush() async {
+        await deep.save()
         await continuous.flush()
         _ = await persistence.save(
             models: training.activeModels(),
@@ -728,6 +768,7 @@ public actor RecommendationOrchestrator {
         await training.purge()
         await feedback.clear()
         await cache.invalidateAll()
+        await deep.reset()
     }
 
     public func catalogDidChange() {

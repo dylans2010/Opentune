@@ -115,6 +115,20 @@ final class SearchKit {
         return await coordinator.frequentSelections(limit: limit)
     }
 
+    /// Bounded artist lookup for non-interactive resolvers (Siri, shortcuts). Returns the
+    /// catalogue's artist hits in service order; the caller decides how strictly to match.
+    func artistHits(matching text: String, limit: Int = 8) async -> [(name: String, browseId: String?)] {
+        let snapshot = await coordinator.searchOnce(text, category: .artists, generation: nextGeneration())
+        var hits: [(name: String, browseId: String?)] = []
+        for section in snapshot.sections where section.kind == .artists {
+            for result in section.results {
+                hits.append((result.entity.title, result.entity.browseItem?.browseId))
+                if hits.count >= limit { return hits }
+            }
+        }
+        return hits
+    }
+
     func artistBrowseID(named name: String) async -> String? {
         let wanted = SearchText.normalizedKey(name)
         guard !wanted.isEmpty else { return nil }

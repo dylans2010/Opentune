@@ -209,17 +209,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             if connection.showsStatus {
                 ConnectionStatusAlert(phase: connection.phase)
-                    .padding(.bottom, 2)
-                    .frame(maxWidth: .infinity)
-                    .background(alignment: .bottom) {
-                        Rectangle()
-                            .fill(.ultraThinMaterial)
-                            .opacity(0.55)
-                            .mask(LinearGradient(colors: [.clear, .black, .black], startPoint: .top, endPoint: .bottom))
-                            .frame(height: ConnectionStatusAlert.reservedHeight + 40)
-                            .ignoresSafeArea(edges: .bottom)
-                            .allowsHitTesting(false)
-                    }
+                    .ignoresSafeArea(edges: .horizontal)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }

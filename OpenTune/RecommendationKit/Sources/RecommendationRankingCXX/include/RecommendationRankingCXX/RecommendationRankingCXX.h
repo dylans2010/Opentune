@@ -1,6 +1,8 @@
 #ifndef RECOMMENDATION_RANKING_CXX_H
 #define RECOMMENDATION_RANKING_CXX_H
 
+#include "RKPersonalizer.h"
+
 #include <stddef.h>
 #include <stdint.h>
 

@@ -740,12 +740,18 @@ struct PlayerView: View, Equatable {
 
     private func playerDock(tight: Bool) -> some View {
         VStack(spacing: 0) {
-            PlayerSeekBar(
-                scrub: $scrub,
-                tint: activeTint,
-                repeatSection: player.repeatSection,
-                repeatSectionEnabled: player.repeatSectionEnabled
-            )
+            if player.isBuffering && !player.isPlaying {
+                PlayerSeekLoadingBar(tint: activeTint)
+                    .transition(.opacity)
+            } else {
+                PlayerSeekBar(
+                    scrub: $scrub,
+                    tint: activeTint,
+                    repeatSection: player.repeatSection,
+                    repeatSectionEnabled: player.repeatSectionEnabled
+                )
+                .transition(.opacity)
+            }
             transportRow(tight: tight)
                 .padding(.top, tight ? 10 : 26)
             bottomRow

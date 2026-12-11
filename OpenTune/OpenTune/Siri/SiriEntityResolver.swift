@@ -113,13 +113,25 @@ final class SiriEntityResolver {
 
     /// Library first. The catalogue is only searched when the library has no song with that exact
     /// title, so a request for something the person owns never costs a network request.
+    /// Understands "song by artist" phrasing ("I wonder by Kanye West"), which is how Siri
+    /// transcribes titled requests.
     func findSongs(matching text: String, limit: Int = 25) async -> [Song] {
         let needle = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !needle.isEmpty else { return [] }
-        let key = MusicMemorySnapshot.key(needle)
-        var result = rank(library.allLibrarySongs, title: needle)
+        var titleNeedle = needle
+        var artistNeedle: String?
+        if let range = needle.range(of: " by ", options: .backwards) {
+            let title = String(needle[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
+            let artist = String(needle[range.upperBound...]).trimmingCharacters(in: .whitespaces)
+            if !title.isEmpty, !artist.isEmpty {
+                titleNeedle = title
+                artistNeedle = artist
+            }
+        }
+        let key = MusicMemorySnapshot.key(titleNeedle)
+        var result = rank(library.allLibrarySongs, title: titleNeedle, artist: artistNeedle)
         let hasExactTitle = result.first.map { MusicMemorySnapshot.key($0.title) == key } ?? false
-        if result.count < limit {
+        if result.count < limit, artistNeedle == nil {
             result.append(contentsOf: library.allLibrarySongs.filter {
                 MusicMemorySnapshot.key($0.artist).contains(key) || MusicMemorySnapshot.key($0.albumName ?? "").contains(key)
             })
@@ -127,8 +139,15 @@ final class SiriEntityResolver {
         var seen = Set<String>()
         result = result.filter { seen.insert($0.videoId).inserted }
         if !hasExactTitle, result.count < limit, !ConnectionStatusMonitor.shared.isOffline {
-            let found = await SearchKit.shared.songs(matching: needle, limit: limit)
-            let fresh = found.filter { seen.insert($0.videoId).inserted }
+            // With an artist clause, search "title artist" so the catalogue ranking already
+            // favours the right artist; otherwise search the raw request.
+            let query = artistNeedle.map { "\(titleNeedle) \($0)" } ?? needle
+            let found = await SearchKit.shared.songs(matching: query, limit: limit)
+            let ordered = artistNeedle == nil
+                ? found
+                : rank(found, title: titleNeedle, artist: artistNeedle)
+                    + found.filter { MusicMemorySnapshot.key($0.title) != MusicMemorySnapshot.key(titleNeedle) }
+            let fresh = ordered.filter { seen.insert($0.videoId).inserted }
             remember(fresh)
             // An exact catalogue title outranks partial library matches.
             let exact = fresh.filter { MusicMemorySnapshot.key($0.title) == key }
@@ -165,6 +184,7 @@ final class SiriEntityResolver {
 
     func artist(_ key: String) -> ArtistGroup? {
         refreshIfNeeded()
+        if let catalog = catalogArtists[key] { return catalog }
         if let songs = artistSongs[key], let name = artistNames[key] {
             let browseId = songs.lazy.compactMap(\.artistId).first
                 ?? library.savedArtists.first { Self.artistKey($0.name) == key }?.browseId
@@ -174,6 +194,29 @@ final class SiriEntityResolver {
             return ArtistGroup(key: key, name: saved.name, songs: [], browseId: saved.browseId)
         }
         return nil
+    }
+
+    /// Artists that only exist in the catalogue (found while resolving a request like
+    /// "Play Drake" when Drake isn't in the library). Their songs are fetched on demand,
+    /// so the group starts empty and `SiriManager` fills it from the catalogue.
+    private var catalogArtists: [String: ArtistGroup] = [:]
+
+    /// Registers a catalogue artist and returns its group — stable entity id either from the
+    /// browseId or the normalized name when the service didn't report a browseId.
+    @discardableResult
+    func rememberCatalogArtist(name: String, browseId: String?) -> ArtistGroup {
+        let key = "catalog-artist:\(browseId ?? Self.artistKey(name))"
+        if let existing = catalogArtists[key] { return existing }
+        let group = ArtistGroup(key: key, name: name, songs: [], browseId: browseId)
+        catalogArtists[key] = group
+        return group
+    }
+
+    /// Puts fetched catalogue songs on a previously remembered catalogue artist so a later
+    /// `artist(_:)` lookup sees them.
+    func updateCatalogArtist(key: String, songs: [Song]) {
+        guard catalogArtists[key] != nil else { return }
+        catalogArtists[key]?.songs = songs
     }
 
     func artists(matching text: String? = nil, limit: Int = 50) -> [ArtistGroup] {

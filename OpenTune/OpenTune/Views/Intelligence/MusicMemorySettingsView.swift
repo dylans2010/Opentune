@@ -1,6 +1,7 @@
 import Charts
 import FoundationModels
 import OpenTuneCore
+import RecommendationKit
 import SwiftUI
 
 struct MusicMemorySettingsView: View {
@@ -17,6 +18,9 @@ struct MusicMemorySettingsView: View {
     @AppStorage("recommendations.taste.minimumConfidence") private var minimumConfidence = 0.0
     @AppStorage("recommendations.taste.avoidRecent") private var avoidRecentlyRecommended = true
     @AppStorage("recommendations.taste.allowExplicit") private var allowExplicit = true
+    @State private var personalization: RecommendationKit.DeepPersonalizationEngine.Summary?
+    @State private var confirmingPersonalizationReset = false
+    @State private var relearningPersonalization = false
 
     private struct Derived {
         var artists: [(key: String, name: String, affinity: Double)] = []
@@ -79,6 +83,7 @@ struct MusicMemorySettingsView: View {
             }
 
             if manager.isLoaded { myMusicTasteSection }
+            if manager.isLoaded { personalizationSection }
 
             Section {
                 Button("Reset Learned Taste", role: .destructive) { confirmingReset = true }
@@ -102,6 +107,62 @@ struct MusicMemorySettingsView: View {
         } message: {
             Text("This erases taste learning and turns Music Memory off. Downloads, recent searches, and listening history are not changed.")
         }
+        .confirmationDialog("Reset Recommendation Data?", isPresented: $confirmingPersonalizationReset, titleVisibility: .visible) {
+            Button("Reset", role: .destructive) {
+                Task {
+                    await UserMusicRecommendationManager.shared.resetLearning()
+                    await refreshPersonalizationSummary()
+                }
+            }
+        } message: {
+            Text("This erases everything the recommendation engine has learned about you — taste profile, playlist links and search interest. Downloads, searches and listening history are not changed.")
+        }
+        .task { await refreshPersonalizationSummary() }
+    }
+
+    private var personalizationSection: some View {
+        Section {
+            if let personalization {
+                LabeledContent("Signals observed", value: personalization.observations.formatted())
+                LabeledContent("Learned affinities", value: personalization.affinities.formatted())
+                LabeledContent("Playlist song links", value: personalization.playlistLinks.formatted())
+                if personalization.libraryItemsIngested > 0 {
+                    LabeledContent("Library songs analyzed", value: personalization.libraryItemsIngested.formatted())
+                }
+                if personalization.searchTermsIngested > 0 {
+                    LabeledContent("Search terms learned", value: personalization.searchTermsIngested.formatted())
+                }
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel("Loading recommendation data")
+            }
+            Button {
+                guard !relearningPersonalization else { return }
+                relearningPersonalization = true
+                Task {
+                    await UserMusicRecommendationManager.shared.refreshPersonalizationData()
+                    await refreshPersonalizationSummary()
+                    relearningPersonalization = false
+                }
+            } label: {
+                Label(
+                    relearningPersonalization ? "Relearning…" : "Relearn from Library & Playlists",
+                    systemImage: "arrow.triangle.2.circlepath"
+                )
+            }
+            .disabled(relearningPersonalization)
+            Button("Reset Recommendation Data", role: .destructive) { confirmingPersonalizationReset = true }
+                .tint(AppTheme.destructive)
+        } header: {
+            Text("Recommendation Engine")
+        } footer: {
+            Text("RecommendationKit learns a private taste profile on this device from your library, playlists, searches and listening. It powers For You, Quick Picks, DJ and automatic queue recommendations.")
+        }
+    }
+
+    private func refreshPersonalizationSummary() async {
+        personalization = await UserMusicRecommendationManager.shared.personalizationSummary()
     }
 
     private var myMusicTasteSection: some View {

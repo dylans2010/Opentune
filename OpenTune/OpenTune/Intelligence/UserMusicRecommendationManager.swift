@@ -250,11 +250,62 @@ final class UserMusicRecommendationManager: ObservableObject {
         system = created
         eventTask = Task { [weak self] in
             await created.start()
+            await self?.ingestPersonalizationData(system: created, catalog: adapter, library: library)
             guard let self else { return }
             for await event in ListeningEventBus.shared.events() {
                 await self.handle(event)
             }
         }
+    }
+
+    /// Seeds the native personalization engine with the signals that exist before any listening
+    /// event: the library's play counts and likes, every playlist (co-membership links), and the
+    /// user's real search history (term and artist interest).
+    private func ingestPersonalizationData(
+        system: RecommendationKit.MusicRecommendationsSystem,
+        catalog: OpenTuneRecommendationCatalog,
+        library: Library
+    ) async {
+        let deep = system.orchestrator.deep
+        let libraryItems: [(item: MusicItem, playCount: Int, isLiked: Bool)] = library.allLibrarySongs
+            .filter { !$0.isLocalTrack && !$0.videoId.isEmpty }
+            .map { song in
+                (catalog.makeItem(for: song), library.playCount(for: song.videoId), library.isLiked(song))
+            }
+        await deep.ingestLibrary(libraryItems)
+        await deep.ingestPlaylists(
+            library.playlists.map { playlist in
+                playlist.songs.filter { !$0.isLocalTrack }.map(catalog.makeItem)
+            }
+        )
+        var terms: [String] = []
+        var artists: [String] = []
+        for entry in SearchHistoryStore.shared.entries {
+            switch entry.content {
+            case let .query(text): terms.append(text)
+            case let .entity(entity):
+                if entity.kind == .artist { artists.append(entity.title) }
+                else { terms.append(entity.title) }
+            }
+        }
+        await deep.ingestSearchInterest(terms: terms, artistNames: artists)
+        await deep.save()
+    }
+
+    /// Learned-data counts for the Music Memory data-management UI.
+    func personalizationSummary() async -> RecommendationKit.DeepPersonalizationEngine.Summary? {
+        await system?.orchestrator.deep.summary()
+    }
+
+    func resetLearning() async {
+        await system?.deleteAllLearning()
+    }
+
+    /// Re-runs the snapshot ingest (e.g. from Settings after the library changed a lot).
+    func refreshPersonalizationData() async {
+        guard let system, let catalog, let library else { return }
+        await system.orchestrator.deep.reset()
+        await ingestPersonalizationData(system: system, catalog: catalog, library: library)
     }
 
     private func handle(_ event: OpenTuneCore.ListeningEvent) async {

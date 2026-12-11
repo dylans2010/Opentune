@@ -101,9 +101,10 @@ struct ExplainLyricsSheet: View {
 
     private var header: some View {
         HStack(spacing: AppSpacing.md) {
-            Artwork(url: song.thumbnailUrl, size: Art.card, corner: AppRadius.md)
-                .frame(width: 72, height: 72)
-            VStack(alignment: .leading, spacing: 3) {
+            Artwork(url: song.thumbnailUrl, size: Art.card, corner: AppRadius.lg)
+                .frame(width: 88, height: 88)
+                .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
+            VStack(alignment: .leading, spacing: 4) {
                 Text(song.title)
                     .font(.title3.bold())
                     .foregroundStyle(AppTheme.primaryText)
@@ -111,44 +112,100 @@ struct ExplainLyricsSheet: View {
                 SubtitleLine(text: song.artistLine, explicit: song.isExplicit == true, font: .subheadline)
                 Label("Apple Intelligence", systemImage: "apple.intelligence")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(AppTheme.intelligenceGradient)
-                    .padding(.top, 2)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(AppTheme.intelligenceGradient, in: Capsule())
+                    .padding(.top, 4)
             }
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
     }
 
+    private static let loadingSteps: [LocalizedStringKey] = [
+        "Reading the lyrics…",
+        "Finding themes…",
+        "Composing the story…",
+        "Finishing touches…"
+    ]
+
     private var loadingCard: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            HStack(spacing: AppSpacing.sm) {
-                ProgressView()
-                Text("Reading the lyrics…")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(AppTheme.primaryText)
+        VStack(alignment: .leading, spacing: AppSpacing.md) {
+            HStack(spacing: AppSpacing.md) {
+                ZStack {
+                    Circle()
+                        .fill(AppTheme.intelligenceGradient)
+                        .frame(width: 46, height: 46)
+                        .phaseAnimator([false, true]) { circle, pulse in
+                            circle
+                                .scaleEffect(pulse ? 1.12 : 0.94)
+                                .opacity(pulse ? 0.85 : 1)
+                        } animation: { _ in
+                            .easeInOut(duration: 1.1)
+                        }
+                    Image(systemName: "apple.intelligence")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    TimelineView(.periodic(from: .now, by: 1.8)) { context in
+                        let step = Int(context.date.timeIntervalSinceReferenceDate / 1.8) % Self.loadingSteps.count
+                        Text(Self.loadingSteps[step])
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppTheme.intelligenceGradient)
+                            .contentTransition(.numericText())
+                            .animation(.easeInOut(duration: 0.3), value: step)
+                    }
+                    Text("Written on this device — can take a few seconds.")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                }
+                Spacer(minLength: 0)
             }
-            Text("This happens on your device and can take a few seconds.")
-                .font(.caption)
-                .foregroundStyle(AppTheme.subtle)
+
+            VStack(alignment: .leading, spacing: 9) {
+                ForEach(0..<3, id: \.self) { row in
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(AppTheme.subtle.opacity(0.18))
+                        .frame(width: [0.92, 0.68, 0.8][row] * 320)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(height: 10)
+                        .phaseAnimator([false, true]) { bar, shimmer in
+                            bar.opacity(shimmer ? 0.45 : 1)
+                        } animation: { _ in
+                            .easeInOut(duration: 1.0).delay(Double(row) * 0.18)
+                        }
+                }
+            }
+            .accessibilityHidden(true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(AppSpacing.md)
         .intelligenceCard()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Explaining the lyrics")
     }
 
     private func unavailableCard(_ message: String) -> some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            Label(message, systemImage: "exclamationmark.triangle")
+        VStack(spacing: AppSpacing.md) {
+            Image(systemName: "text.badge.xmark")
+                .font(.system(size: 34, weight: .semibold))
+                .foregroundStyle(AppTheme.intelligenceGradient)
+                .accessibilityHidden(true)
+            Text(message)
                 .font(.subheadline)
                 .foregroundStyle(AppTheme.primaryText)
+                .multilineTextAlignment(.center)
             if LyricsExplainer.isModelAvailable {
                 Button("Try Again") { generation += 1 }
                     .liquidGlassButton()
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(AppSpacing.md)
-        .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+        .frame(maxWidth: .infinity)
+        .padding(AppSpacing.lg)
+        .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
     }
 
     private func chip(_ text: String, tint: Color) -> some View {

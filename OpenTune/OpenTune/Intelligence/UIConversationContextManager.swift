@@ -42,7 +42,7 @@ final class UIConversationContextManager {
     private var providerOrder: [UUID] = []
     private var appliedEntryCount: [ObjectIdentifier: Int] = [:]
     private var started = false
-    private var observer: NSObjectProtocol?
+    private var observers: [NSObjectProtocol] = []
 
     private var isActive: Bool {
         guard FeatureFlags.isEnabled(FeatureFlags.intelligentKeyboardSuggestions) else { return false }
@@ -55,13 +55,23 @@ final class UIConversationContextManager {
     func start() {
         guard !started else { return }
         started = true
-        observer = NotificationCenter.default.addObserver(
-            forName: UIResponder.keyboardWillShowNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in
-                self?.attachContextToFirstResponder()
+        // The keyboard snapshots conversationContext when the input becomes first responder,
+        // which can precede keyboardWillShow — so attach as soon as editing begins and again
+        // when the keyboard appears as a safety net.
+        let names: [Notification.Name] = [
+            UITextField.textDidBeginEditingNotification,
+            UITextView.textDidBeginEditingNotification,
+            UIResponder.keyboardWillShowNotification
+        ]
+        observers = names.map { name in
+            NotificationCenter.default.addObserver(
+                forName: name,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in
+                    self?.attachContextToFirstResponder()
+                }
             }
         }
     }
@@ -183,9 +193,12 @@ final class UIConversationContextManager {
         let context = UIMessageConversationContext()
         context.threadIdentifier = snapshot.threadIdentifier
         context.selfIdentifiers = snapshot.selfIdentifiers
-        context.participantNameByIdentifier = snapshot.participants
+        // Smart reply requires UIMessageConversationContext.MessageEntry objects — the plain
+        // base-class entries are ignored by the keyboard.
         context.entries = snapshot.entries.map { entry in
-            let item = UIConversationContext.Entry()
+            let item = UIMessageConversationContext.MessageEntry()
+            item.dataKind = .text
+            item.wasSentBySelf = snapshot.selfIdentifiers.contains(entry.senderId)
             item.entryIdentifier = entry.id
             item.text = entry.text
             item.senderIdentifier = entry.senderId
@@ -194,9 +207,30 @@ final class UIConversationContextManager {
             item.replyThreadIdentifier = entry.replyThreadId
             return item
         }
-        if let last = snapshot.entries.last {
-            context.responsePrimaryRecipientIdentifiers = [last.senderId]
+        // Replies are addressed to the other participants — the most recent non-self sender
+        // when there is one, otherwise the recipients of the last entry.
+        let otherSenders = snapshot.entries.reversed()
+            .map(\.senderId)
+            .filter { !snapshot.selfIdentifiers.contains($0) }
+        let responseRecipients: Set<String> = otherSenders.first.map { [$0] }
+            ?? snapshot.entries.last?.recipients
+            ?? []
+        context.responsePrimaryRecipientIdentifiers = responseRecipients
+        // Every participant seen in the thread needs a name entry so the keyboard can
+        // resolve sender/recipient identifiers.
+        var participants = snapshot.participants
+        for entry in snapshot.entries {
+            if participants[entry.senderId] == nil {
+                participants[entry.senderId] = PersonNameComponents()
+            }
+            for recipient in entry.recipients where participants[recipient] == nil {
+                participants[recipient] = PersonNameComponents()
+            }
         }
+        for selfId in snapshot.selfIdentifiers where participants[selfId] == nil {
+            participants[selfId] = PersonNameComponents()
+        }
+        context.participantNameByIdentifier = participants
         return context
     }
 
@@ -207,18 +241,23 @@ final class UIConversationContextManager {
     private func fallbackContext() -> UIConversationContext? {
         let terms = recentRealInputTerms()
         guard !terms.isEmpty else { return nil }
-        let context = UIConversationContext()
+        let context = UIMessageConversationContext()
         context.threadIdentifier = "listenify.self.input"
         context.selfIdentifiers = ["self"]
+        context.participantNameByIdentifier = ["self": PersonNameComponents()]
+        let now = Date()
         context.entries = terms.enumerated().map { index, term in
-            let item = UIConversationContext.Entry()
+            let item = UIMessageConversationContext.MessageEntry()
+            item.dataKind = .text
+            item.wasSentBySelf = true
             item.entryIdentifier = "self-\(index)"
             item.text = term
             item.senderIdentifier = "self"
-            item.sentDate = Date()
+            item.sentDate = now.addingTimeInterval(Double(index))
             item.primaryRecipientIdentifiers = ["self"]
             return item
         }
+        context.responsePrimaryRecipientIdentifiers = ["self"]
         return context
     }
 

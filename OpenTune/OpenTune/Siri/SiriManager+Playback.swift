@@ -54,7 +54,9 @@ extension SiriManager {
     }
 
     /// Songs and a header source for any audio item. Radio and mood stations are handled by the caller.
-    func content(of item: ListenifyAudioItem) throws -> (songs: [Song], source: PlaybackSource, name: String)? {
+    /// Artists that only exist in the catalogue get their songs fetched here, so "Play Drake"
+    /// works even when Drake isn't in the library.
+    func content(of item: ListenifyAudioItem) async throws -> (songs: [Song], source: PlaybackSource, name: String)? {
         switch item {
         case let .song(entity):
             let song = try song(for: entity)
@@ -63,7 +65,13 @@ extension SiriManager {
             let album = try album(for: entity)
             return (album.songs, .named(album.title, icon: "square.stack"), album.title)
         case let .artist(entity):
-            let artist = try artist(for: entity)
+            var artist = try artist(for: entity)
+            if artist.songs.isEmpty {
+                artist.songs = await catalogueSongs(for: artist)
+                if !artist.songs.isEmpty {
+                    resolver.updateCatalogArtist(key: artist.key, songs: artist.songs)
+                }
+            }
             guard !artist.songs.isEmpty else { throw SiriError.artistMissing }
             return (artist.songs, source(for: artist), artist.name)
         case let .playlist(entity):
@@ -92,7 +100,7 @@ extension SiriManager {
         default:
             break
         }
-        guard let content = try content(of: item) else { throw SiriError.playbackUnavailable }
+        guard let content = try await content(of: item) else { throw SiriError.playbackUnavailable }
         if let queueLocation, player.current != nil {
             switch queueLocation {
             case .next:
@@ -119,6 +127,26 @@ extension SiriManager {
             player.repeatMode = content.songs.count == 1 ? .one : .all
         }
         return content.name
+    }
+
+    /// Songs for an artist the library doesn't know: the artist page when a browseId is known,
+    /// a browseId lookup by name, then a plain song search filtered to the artist as last resort.
+    private func catalogueSongs(for artist: SiriEntityResolver.ArtistGroup) async -> [Song] {
+        guard !isOffline else { return [] }
+        var browseId = artist.browseId
+        if browseId == nil {
+            browseId = await SearchKit.shared.artistBrowseID(named: artist.name)
+        }
+        if let browseId, let page = try? await MusicRepository.artist(browseId), !page.songs.isEmpty {
+            resolver.remember(page.songs)
+            return page.songs
+        }
+        let found = await SearchKit.shared.songs(matching: artist.name, limit: 25)
+        let key = SiriEntityResolver.artistKey(artist.name)
+        let byArtist = found.filter { MusicMemorySnapshot.key($0.artist).contains(key) }
+        let songs = byArtist.isEmpty ? found : byArtist
+        resolver.remember(songs)
+        return songs
     }
 
     /// A shuffle request keeps the person's chosen shuffle mode (Smart Shuffle when that is their preference).

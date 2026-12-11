@@ -213,6 +213,57 @@ struct PlayerSeekBar: View {
     }
 }
 
+/// Replaces the seek bar while a track is resolving/buffering so the user can tell the
+/// song is loading instead of staring at a static scrubber. Same footprint as
+/// `PlayerSeekBar` (24pt track + time row) so the dock doesn't jump.
+struct PlayerSeekLoadingBar: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let tint: Color
+
+    var body: some View {
+        VStack(spacing: 6) {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule(style: .continuous)
+                        .fill(Color.white.opacity(0.22))
+                    if reduceMotion {
+                        Capsule(style: .continuous)
+                            .fill(tint.opacity(0.85))
+                            .frame(width: max(geo.size.width * 0.35, 24))
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    } else {
+                        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
+                            let cycle = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.4) / 1.4
+                            Capsule(style: .continuous)
+                                .fill(tint)
+                                .frame(width: max(geo.size.width * 0.32, 24))
+                                .offset(x: -max(geo.size.width * 0.32, 24)
+                                    + (geo.size.width + max(geo.size.width * 0.32, 24)) * cycle)
+                        }
+                    }
+                }
+                .frame(height: 8)
+                .clipShape(Capsule())
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            }
+            .frame(height: 24)
+
+            HStack(spacing: 6) {
+                ProgressView()
+                    .controlSize(.mini)
+                Text("Loading")
+                    .contentTransition(.opacity)
+                Spacer()
+            }
+            .font(.caption2.monospacedDigit())
+            .accessibilityHidden(true)
+            .foregroundStyle(Color.white.opacity(0.70))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading")
+    }
+}
+
 enum PlaybackSpeed {
     static let options: [Float] = [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2]
 

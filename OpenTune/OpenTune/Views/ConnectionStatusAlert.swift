@@ -93,29 +93,32 @@ struct ConnectionStatusAlert: View {
         }
     }
 
-    static let reservedHeight: CGFloat = 40
+    static let reservedHeight: CGFloat = 34
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: systemImage)
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 22, height: 22)
-                .background(tint.gradient, in: Circle())
+                .font(.system(size: 13, weight: .bold))
                 .symbolEffect(.pulse, options: .repeating, isActive: phase == .offline || phase == .slow)
                 .symbolEffect(.bounce, value: phase == .restored)
                 .contentTransition(.symbolEffect(.replace))
             Text(title)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.primary)
+                .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
                 .contentTransition(.opacity)
         }
-        .padding(.leading, 6)
-        .padding(.trailing, 14)
-        .padding(.vertical, 6)
-        .glassEffect(.regular.tint(tint.opacity(0.18)), in: Capsule(style: .continuous))
-        .shadow(color: tint.opacity(0.25), radius: 12, y: 4)
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity)
+        .frame(height: Self.reservedHeight)
+        .background(alignment: .bottom) {
+            // Full-width status bar covering the entire bottom edge of the app, reaching
+            // under the home indicator so no gap shows beneath it.
+            ZStack {
+                Rectangle().fill(tint.gradient)
+                Rectangle().fill(.ultraThinMaterial).opacity(0.25)
+            }
+            .ignoresSafeArea(edges: [.bottom, .horizontal])
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(title))
         .accessibilityAddTraits(.isStaticText)

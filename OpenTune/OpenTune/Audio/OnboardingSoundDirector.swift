@@ -73,7 +73,11 @@ final class OnboardingSoundDirector: SonicAudioSessionCoordinating {
     private func end(_ ending: GlassIntroEnding) {
         switch ending {
         case .finished:
-            controller.endSession(.ringOut)
+            // ringOut waits for every scheduled voice — including the long pre-rendered
+            // opening score — so the sound would keep playing for over a minute after the
+            // "Welcome to Listenify" animation ends. fadeOut drops unstarted voices and
+            // lets whatever is actually sounding decay quickly.
+            controller.endSession(.fadeOut(1.4))
         case .skipped:
             controller.endSession(.fadeOut(0.18))
         case .interrupted:

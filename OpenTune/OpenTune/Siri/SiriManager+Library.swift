@@ -237,7 +237,7 @@ extension SiriManager {
             let name = try await setRadioFavorite(state == .like, stationID: entity.id)
             return name
         default:
-            guard let content = try content(of: item) else { throw SiriError.playbackUnavailable }
+            guard let content = try await content(of: item) else { throw SiriError.playbackUnavailable }
             for song in content.songs {
                 switch state {
                 case .like:
@@ -266,7 +266,7 @@ extension SiriManager {
         case .algorithmicRadioStation:
             throw SiriError.nothingMatched(String(localized: "anything to add: mood stations are already part of Listenify"))
         default:
-            guard let content = try content(of: item) else { throw SiriError.playbackUnavailable }
+            guard let content = try await content(of: item) else { throw SiriError.playbackUnavailable }
             for song in content.songs { setSaved(true, song) }
             return content.name
         }

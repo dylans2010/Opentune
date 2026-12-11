@@ -202,9 +202,24 @@ struct ListenifyArtistQuery: EntityStringQuery, IndexedEntityQuery {
         identifiers.compactMap(siri.resolver.artist).map(siri.entity)
     }
 
+    /// Library first; when nothing matches, artists that only exist in the catalogue are
+    /// remembered so a request like "Play Drake" still resolves and the artist's songs are
+    /// fetched when the intent runs.
     @MainActor
     func entities(matching string: String) async throws -> [ListenifyArtist] {
-        siri.resolver.artists(matching: string, limit: 40).map(siri.entity)
+        let needle = MusicMemorySnapshot.key(string)
+        var groups = siri.resolver.artists(matching: string, limit: 40)
+        let hasExact = groups.contains { MusicMemorySnapshot.key($0.name) == needle }
+        if !hasExact, !needle.isEmpty, !siri.isOffline {
+            let hits = await SearchKit.shared.artistHits(matching: string, limit: 6)
+            for hit in hits {
+                let group = siri.resolver.rememberCatalogArtist(name: hit.name, browseId: hit.browseId)
+                groups.append(group)
+                // The catalogue's first hit is authoritative — no need for more.
+                if MusicMemorySnapshot.key(hit.name) == needle { break }
+            }
+        }
+        return groups.map(siri.entity)
     }
 
     @MainActor

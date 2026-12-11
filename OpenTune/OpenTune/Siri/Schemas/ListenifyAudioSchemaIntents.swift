@@ -79,7 +79,7 @@ struct AddListenifyAudioToPlaylistIntent: SiriCataloguedIntent {
 
     func perform() async throws -> some IntentResult {
         _ = try await siri.run(Self.catalog.id) { manager in
-            guard let content = try manager.content(of: audioEntity) else {
+            guard let content = try await manager.content(of: audioEntity) else {
                 throw SiriError.nothingMatched(String(localized: "songs to add: stations can't be added to a playlist"))
             }
             return try manager.add(content.songs, to: playlist).added
