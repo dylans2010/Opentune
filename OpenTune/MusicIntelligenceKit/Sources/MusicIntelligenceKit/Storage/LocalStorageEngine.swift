@@ -343,13 +343,16 @@ public actor LocalStorageEngine {
         })
     }
 
-    public func exposureCounts() throws -> [String: (shown: Int, selected: Int, ignored: Int, dismissed: Int)] {
-        var result: [String: (Int, Int, Int, Int)] = [:]
-        let rows = try database.query("SELECT item, shown, selected, ignored, dismissed FROM exposures;") {
-            ($0.string(0) ?? "", Int($0.int(1)), Int($0.int(2)), Int($0.int(3)), Int($0.int(4)))
+    public func exposureCounts() throws -> [String: (shown: Int, selected: Int, ignored: Int, dismissed: Int, last: Date)] {
+        var result: [String: (Int, Int, Int, Int, Date)] = [:]
+        let rows = try database.query("SELECT item, shown, selected, ignored, dismissed, last FROM exposures;") {
+            (
+                $0.string(0) ?? "", Int($0.int(1)), Int($0.int(2)), Int($0.int(3)), Int($0.int(4)),
+                Date(timeIntervalSince1970: $0.double(5))
+            )
         }
-        for (item, shown, selected, ignored, dismissed) in rows where !item.isEmpty {
-            result[item] = (shown, selected, ignored, dismissed)
+        for (item, shown, selected, ignored, dismissed, last) in rows where !item.isEmpty {
+            result[item] = (shown, selected, ignored, dismissed, last)
         }
         return result
     }

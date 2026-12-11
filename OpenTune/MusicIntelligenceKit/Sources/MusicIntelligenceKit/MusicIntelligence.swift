@@ -72,6 +72,7 @@ public actor MusicIntelligence {
     private let contextualBandit = ContextualBanditEngine()
     private let facetProfile = FacetProfileEngine()
     private let calibration = ScoreCalibrationEngine()
+    private let exposure = ExposureIntelligenceEngine()
     private let performance = IntelligencePerformanceEngine()
     private let diagnostics = IntelligenceDiagnosticsEngine()
     private let recovery = IntelligenceRecoveryEngine()
@@ -109,6 +110,14 @@ public actor MusicIntelligence {
             let outcome = await recovery.recover(storage: store)
             if outcome.recovered { diagnostics.increment(.recoveries) }
             try await restoreModel(from: store)
+            if let counts = try? await store.exposureCounts() {
+                exposure.load(counts.mapValues {
+                    ExposureIntelligenceEngine.Stats(
+                        shown: $0.shown, selected: $0.selected,
+                        dismissed: $0.dismissed, last: $0.last
+                    )
+                })
+            }
             diagnostics.increment(.migrations, by: IntelligenceMigrationEngine.plan(from: 0).count)
         } catch {
             isRunning = false
@@ -291,17 +300,20 @@ public actor MusicIntelligence {
         guard !items.isEmpty else { return }
         for item in items {
             try? await storage?.recordExposure(item.id, selected: false, dismissed: false)
+            exposure.noteShown(item.id)
         }
         await record(items.map { .interaction(.recommendationExposed, item: $0, surface: surface, strength: 0.2) })
     }
 
     public func markSelected(_ item: MIMusicItem, surface: String) async {
         try? await storage?.recordExposure(item.id, selected: true, dismissed: false)
+        exposure.noteSelected(item.id)
         await record(.interaction(.recommendationSelected, item: item, surface: surface, strength: 0.9))
     }
 
     public func markDismissed(_ item: MIMusicItem, surface: String) async {
         try? await storage?.recordExposure(item.id, selected: false, dismissed: true)
+        exposure.noteDismissed(item.id)
         if let features = pendingFeedback[item.id] {
             online.learn(features: features, label: 0)
         }
@@ -438,13 +450,21 @@ public actor MusicIntelligence {
                     profile: profile.value,
                     profileConfidence: profile.confidence,
                     bandit: banditBonus,
-                    anchorStrength: sessionAnchorStrength
+                    anchorStrength: sessionAnchorStrength,
+                    seedTitle: seeds.first(where: { $0.genreKey != nil && $0.genreKey == item.genreKey })?.title
+                        ?? seeds.first?.title
                 )
                 let output = ranking.score(input, online: online)
                 var adjusted = output.score
-                adjusted += objectiveAdjustment(request.objective, item: item, familiarity: familiarity, memory: memory, novelty: novelty)
+                adjusted += objectiveAdjustment(
+                    request, item: item, familiarity: familiarity, memory: memory,
+                    novelty: novelty, seeds: seeds, inLibrary: libraryIDs.contains(item.id)
+                )
                 if candidate.sources.contains(.library) { adjusted += 0.02 }
                 if request.objective == .discover && candidate.sources.contains(.library) { adjusted -= 0.05 }
+                // Shown but never picked: the slot is wasted, so the item sinks.
+                adjusted -= exposure.penalty(for: item.id, now: now)
+                adjusted -= exposure.repeatPenalty(for: item.id, now: now)
                 // Calibration maps the model score to the reward this listener
                 // actually gave at that score. Above 1 the excess is kept, so a
                 // strong signal still sorts above a weaker one.
@@ -467,11 +487,19 @@ public actor MusicIntelligence {
                 return left.candidate.order < right.candidate.order
             }
 
+            // Mood and era objectives want a coherent list; discovery objectives
+            // want variety. This is the main diversity lever, so keep it explicit.
             let lambda: Double
             switch request.objective {
-            case .discover, .surprise, .hiddenGems: lambda = 0.55
-            case .favorites, .familiar, .rediscover: lambda = 0.92
-            default: lambda = 0.78
+            case .discover, .surprise, .hiddenGems:
+                lambda = 0.55
+            case .favorites, .familiar, .rediscover, .throwback, .library, .genre:
+                lambda = 0.90
+            case .energy, .chill, .focus, .lateNight, .morning:
+                // A mood request is a filter: relevance first, variety second.
+                lambda = 0.95
+            default:
+                lambda = 0.78
             }
             let mmrCount = min(scored.count, max(request.limit * 3, request.limit))
             let shortlist = Array(scored.prefix(mmrCount))
@@ -480,6 +508,16 @@ public actor MusicIntelligence {
             )
 
             var artistCounts: [String: Int] = [:]
+            var albumCounts: [String: Int] = [:]
+            // One album must not fill the list. Album-led objectives get more room.
+            let albumCap: Int = {
+                switch request.objective {
+                case .favorites, .familiar, .library, .rediscover, .throwback: return 3
+                default: return 2
+                }
+            }()
+            // Only enforce the album cap when there is a real choice of albums.
+            let enforceAlbumCap = Set(pool.compactMap(\.albumID)).count >= 6
             var results: [MIRankedItem] = []
             results.reserveCapacity(request.limit)
             for offset in order {
@@ -488,7 +526,10 @@ public actor MusicIntelligence {
                 let artist = entry.candidate.item.artistKey
                 let allowed = max(request.artistDiversity, entry.candidate.sources.contains(.session) ? 3 : 2)
                 if artistCounts[artist, default: 0] >= allowed { continue }
+                if enforceAlbumCap, let album = entry.candidate.item.albumID,
+                   albumCounts[album, default: 0] >= albumCap { continue }
                 artistCounts[artist, default: 0] += 1
+                if let album = entry.candidate.item.albumID { albumCounts[album, default: 0] += 1 }
                 let isExploration = entry.candidate.sources.contains(.catalogue) && entry.output.components["familiarity"] == 0
                 results.append(MIRankedItem(
                     item: entry.candidate.item,
@@ -505,6 +546,33 @@ public actor MusicIntelligence {
                     pendingBandit[entry.candidate.item.id] = entry.bandit
                 }
             }
+            // Reserve the requested exploration share for items the listener has
+            // not played, so the model keeps learning instead of closing in.
+            let explorationSlots = min(
+                results.count,
+                Int((Double(request.limit) * request.explorationBudget).rounded())
+            )
+            if explorationSlots > 0 {
+                let chosen = Set(results.map(\.item.id))
+                let unseen = scored.filter {
+                    !chosen.contains($0.candidate.item.id)
+                        && ($0.output.components["familiarity"] ?? 0) < 0.08
+                        && !$0.candidate.sources.contains(.session)
+                }.sorted { $0.score > $1.score }
+                var index = results.count - 1
+                for entry in unseen.prefix(explorationSlots) where index >= 0 {
+                    results[index] = MIRankedItem(
+                        item: entry.candidate.item,
+                        score: min(1, max(0, entry.score)),
+                        components: entry.output.components,
+                        reasons: ["Something outside your usual rotation"],
+                        confidence: entry.output.components["confidence"] ?? 0.5,
+                        isExploration: true
+                    )
+                    index -= 1
+                }
+            }
+
             // Guarantee a non-empty answer when the catalogue has music.
             if results.isEmpty {
                 for entry in shortlist.prefix(request.limit) {
@@ -553,19 +621,29 @@ public actor MusicIntelligence {
         return seeds
     }
 
+    /// A real adjustment per objective. Each case uses only facts the app has:
+    /// real memory, real audio features and real catalogue metadata.
     private func objectiveAdjustment(
-        _ objective: MIRequest.Objective, item: MIMusicItem, familiarity: Double,
-        memory: MusicMemoryEngine, novelty: Double
+        _ request: MIRequest, item: MIMusicItem, familiarity: Double,
+        memory: MusicMemoryEngine, novelty: Double, seeds: [MIMusicItem],
+        inLibrary: Bool
     ) -> Double {
-        switch objective {
+        switch request.objective {
         case .discover, .surprise:
             return (1 - familiarity) * 0.12
         case .favorites, .familiar:
             return familiarity * 0.12
         case .rediscover, .throwback:
-            guard let entry = memory.memory(for: item.id) else { return 0 }
-            let age = entry.lastPlayed.map { Date().timeIntervalSince($0) } ?? 0
-            return age > 60 * 86_400 ? min(0.16, age / (365 * 86_400) * 0.2) : -0.05
+            var boost = 0.0
+            if let entry = memory.memory(for: item.id) {
+                let age = entry.lastPlayed.map { Date().timeIntervalSince($0) } ?? 0
+                boost = age > 60 * 86_400 ? min(0.16, age / (365 * 86_400) * 0.2) : -0.05
+            }
+            // A throwback prefers older releases even when the song is new to
+            // this listener, because the era is the request.
+            guard request.objective == .throwback, let year = item.releaseYear else { return boost }
+            let decades = max(0, 2026 - year)
+            return boost + min(0.08, Double(decades) / 40 * 0.08)
         case .hiddenGems:
             guard let entry = memory.memory(for: item.id) else { return 0.06 }
             return entry.plays > 0 && entry.plays <= 3 ? 0.1 : -0.02
@@ -578,8 +656,14 @@ public actor MusicIntelligence {
         case .morning:
             return (item.valence ?? 0.5) * 0.08
         case .similarToSeed, .similarArtist:
-            return 0
-        case .genre, .library, .journey, .forYou:
+            return seeds.contains { $0.artistKey == item.artistKey } ? 0.05 : 0
+        case .genre:
+            let seedGenres = Set(seeds.compactMap(\.genreKey))
+            guard let genre = item.genreKey else { return 0 }
+            return seedGenres.contains(genre) ? 0.10 : -0.02
+        case .library:
+            return inLibrary ? 0.10 : -0.15
+        case .journey, .forYou:
             return novelty * 0.02
         }
     }
@@ -609,7 +693,14 @@ public actor MusicIntelligence {
             let long = longTerm.preferences.adjustedValue(artistKey)
             let short = shortTerm.preferences.adjustedValue(artistKey)
             let familiarity = memory.familiarity(id, now: now)
-            let raw = 0.45 * (long - 0.5) * 2 + 0.25 * (short - 0.5) * 2 + 0.3 * familiarity
+            let taste = tasteModel.score(item, embedding: embedding)
+            let profile = facetProfile.score(item, now: now)
+            // Search keeps its tier system; this only breaks ties inside a tier.
+            let raw = 0.32 * (long - 0.5) * 2
+                + 0.18 * (short - 0.5) * 2
+                + 0.24 * familiarity
+                + 0.16 * (taste - 0.5) * 2
+                + 0.10 * (profile.value - 0.5) * 2 * profile.confidence
             if abs(raw) > 0.01 { boosts[id] = max(-1, min(1, raw)) }
         }
         diagnostics.increment(.searchBoostsApplied)
@@ -745,6 +836,7 @@ public actor MusicIntelligence {
             facetProfile.reset()
             calibration.reset()
             patterns.reset()
+            exposure.wipe()
             vectorDirty = true
             graphDirty = true
             await privacy.wipeCounters()
@@ -818,6 +910,74 @@ public actor MusicIntelligence {
         _ = try? await storage.prune(olderThan: retention.cutoff, keepingKinds: [.liked, .libraryAdded])
         try? await storage.enforceEventLimit(retention.maxEvents)
         diagnostics.increment(.compactions)
+    }
+
+    // MARK: Evaluation
+
+    /// Ranks the listener's own history again and compares the live model with a
+    /// popularity baseline. The report is in-sample by design: it is a regression
+    /// signal, not a promise about music the listener has never heard.
+    public func evaluate(sampleLimit: Int = 12, k: Int = 10) async -> MIEvaluationReport? {
+        guard let storage else { return nil }
+        let events = (try? await storage.recent(limit: 2_000)) ?? []
+        var seen = Set<String>()
+        var heldOut: [String] = []
+        for event in events {
+            guard event.kind == .playbackCompleted || event.kind == .liked || event.kind == .libraryAdded,
+                  let id = event.itemID, catalogue[id] != nil, seen.insert(id).inserted else { continue }
+            heldOut.append(id)
+            if heldOut.count >= max(5, sampleLimit) { break }
+        }
+        guard heldOut.count >= 5 else { return nil }
+        let pool = catalogueOrder.compactMap { catalogue[$0] }
+        guard pool.count > k else { return nil }
+
+        let plays = memory.snapshot(limit: 5_000).reduce(into: [String: Int]()) { $0[$1.id] = $1.memory.plays }
+        let baseline = pool.sorted { left, right in
+            let a = plays[left.id] ?? 0
+            let b = plays[right.id] ?? 0
+            return a == b ? false : a > b
+        }
+        let baselinePosition = Dictionary(uniqueKeysWithValues: baseline.enumerated().map { ($1.id, $0) })
+
+        var modelHits = 0
+        var baselineHits = 0
+        var modelMRR = 0.0
+        var modelNDCG = 0.0
+        var baselineMRR = 0.0
+        var baselineNDCG = 0.0
+        var samples = 0
+
+        for id in heldOut {
+            samples += 1
+            let ranked = rank(MIRequest(objective: .forYou, limit: k * 3), pool: pool)
+            if let position = ranked.firstIndex(where: { $0.item.id == id }) {
+                let rank = position + 1
+                if rank <= k {
+                    modelHits += 1
+                    modelMRR += 1.0 / Double(rank)
+                    modelNDCG += 1.0 / log2(Double(rank) + 1)
+                }
+            }
+            if let offset = baselinePosition[id] {
+                let rank = offset + 1
+                if rank <= k {
+                    baselineHits += 1
+                    baselineMRR += 1.0 / Double(rank)
+                    baselineNDCG += 1.0 / log2(Double(rank) + 1)
+                }
+            }
+        }
+        let total = Double(samples)
+        return MIEvaluationReport(
+            samples: samples,
+            precisionAtK: Double(modelHits) / total,
+            mrr: modelMRR / total,
+            ndcgAtK: modelNDCG / total,
+            baselinePrecisionAtK: Double(baselineHits) / total,
+            baselineMRR: baselineMRR / total,
+            baselineNDCGAtK: baselineNDCG / total
+        )
     }
 
     // MARK: Persistence

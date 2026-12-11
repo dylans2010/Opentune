@@ -380,6 +380,31 @@ final class MusicIntelligenceRuntime: ObservableObject {
         }
     }
 
+    /// Re-ranks candidates that are not in the library, such as the Home shelves.
+    /// The same taste, profile and bandit signals that order a mix also order the
+    /// shelves, and nothing is dropped: items the model left out go to the end.
+    func rerank(
+        _ songs: [Song], objective: MIRequest.Objective, limit: Int, seed: Song? = nil
+    ) async -> [Song] {
+        guard songs.count > 1 else { return songs }
+        var byID: [String: Song] = [:]
+        var items: [MIMusicItem] = []
+        for song in songs where byID[song.videoId] == nil {
+            byID[song.videoId] = song
+            items.append(Self.item(for: song))
+        }
+        let request = MIRequest(
+            objective: objective, limit: limit, context: Self.context(),
+            seed: seed.map { Self.item(for: $0) }, libraryOnly: false,
+            novelty: 0.4, artistDiversity: 2
+        )
+        let ranked = await kit.rank(request, pool: items)
+        var ordered = ranked.compactMap { byID[$0.item.id] }
+        var seen = Set(ordered.map(\.videoId))
+        for song in songs where seen.insert(song.videoId).inserted { ordered.append(song) }
+        return Array(ordered.prefix(limit))
+    }
+
     func rankDJ(
         mode: MIDJMode,
         instruction: String?,

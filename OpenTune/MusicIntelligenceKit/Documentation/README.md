@@ -67,6 +67,26 @@ A strong session anchor (Search, Siri, a manual pick) scales the taste, profile
 and bandit terms down for **every** candidate, so an explicit choice is never
 overruled by history.
 
+## Ranking signals
+
+- **Exposure fatigue.** The exposure ledger already records what was shown. An
+  item shown but never picked loses up to 0.28 of score, and an unpicked item
+  shown again within 20 hours loses a little more. The penalty decays, so one
+  later pick restores the item.
+- **Exploration slots.** `MIRequest.explorationBudget` (default 0.15) reserves
+  the tail of the list for items with no play history, so the model keeps
+  learning instead of closing in on the same songs.
+- **Objective diversity.** The MMR lambda is per objective: `.discover`,
+  `.surprise` and `.hiddenGems` get variety; `.energy`, `.chill`, `.focus`,
+  `.lateNight` and `.morning` stay coherent; the rest sit in between.
+- **Album cap.** One album cannot fill the list once the pool has 6+ albums.
+- **DJ memory.** `rankDJ` filters through `DJSessionMemoryEngine`, so a session
+  never repeats a song while the pool has alternatives.
+- **Evaluation.** `evaluate(sampleLimit:k:)` ranks the listener's own completed
+  plays and likes again and reports precision@K, MRR and NDCG@K against a
+  popularity baseline. It is in-sample, so use it to catch regressions, not to
+  promise future quality.
+
 ## Engines
 
 | Area | Types |
@@ -80,6 +100,7 @@ overruled by history.
 | Retrieval | `MusicEmbeddingEngine`, `AudioSimilarityEngine`, `VectorSearchEngine`, `CandidateGenerationEngine` |
 | Ranking | `RankingIntelligenceEngine`, `RecommendationDiversityEngine`, `ExplorationExploitationEngine`, `NegativeFeedbackEngine`, `ColdStartIntelligenceEngine` |
 | Personalisation (C) | `TasteVectorEngine`, `ContextualBanditEngine`, `SequenceModelEngine`, `FacetProfileEngine`, `ScoreCalibrationEngine`, `RankFusionEngine` |
+| Quality | `ExposureIntelligenceEngine`, `MIEvaluationReport` |
 | Language | `IntentPredictionEngine`, `MINaturalLanguageIntent` |
 | DJ | `DJModeProfile`, `DJIntentEngine`, `DJEnergyProgressionEngine`, `DJSessionMemoryEngine`, `DJRecoveryEngine`, `DJNarrativeEngine` |
 | Support | `LocalStorageEngine`, `IntelligencePrivacyEngine`, `IntelligencePerformanceEngine`, `IntelligenceDiagnosticsEngine`, `IntelligenceMigrationEngine`, `IntelligenceRecoveryEngine` |

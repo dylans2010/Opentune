@@ -289,19 +289,29 @@ extension MusicIntelligence {
         guard !ranked.isEmpty else {
             return DJSegment(mode: mode, picks: [], narrative: nil, steer: steer, recovery: "hold")
         }
-        let startEnergy = ranked.first?.item.energy ?? 0.5
+        // No repeats inside one DJ session, and no artist fatigue. If the pool is
+        // too small the rest of the ranking is used rather than a short segment.
+        var admissible = ranked.filter { pick in
+            djMemory.admits(pick.item, maxPerArtist: profile.artistDiversity)
+        }
+        if admissible.count < min(limit, ranked.count) {
+            let chosen = Set(admissible.map(\.item.id))
+            admissible.append(contentsOf: ranked.filter { !chosen.contains($0.item.id) })
+        }
+        let candidates = Array(admissible.prefix(max(ranked.count, limit)))
+        let startEnergy = candidates.first?.item.energy ?? 0.5
         var target = profile.energyTarget
         if steer.action == .moreEnergy { target = min(1, (target ?? startEnergy) + 0.2) }
         if steer.action == .lessEnergy { target = max(0, (target ?? startEnergy) - 0.2) }
         if steer.action == .keepEnergy { target = startEnergy }
-        let curve = DJEnergyProgressionEngine().curve(from: startEnergy, target: target, count: min(limit, ranked.count))
-        var picks = DJEnergyProgressionEngine().reorder(ranked, curve: curve, maxJump: profile.minimumEnergyJump)
+        let curve = DJEnergyProgressionEngine().curve(from: startEnergy, target: target, count: min(limit, candidates.count))
+        var picks = DJEnergyProgressionEngine().reorder(candidates, curve: curve, maxJump: profile.minimumEnergyJump)
         picks = Array(picks.prefix(limit))
         for pick in picks { djMemory.register(pick.item) }
         let snapshot = sessionSnapshot()
         let recovery = DJRecoveryEngine().reaction(skipStreak: snapshot.skipStreak, momentum: snapshot.momentum).rawValue
         let narrative = DJNarrativeEngine().line(
-            for: picks.first ?? ranked[0],
+            for: picks.first ?? candidates[0],
             previous: sessionAnchorID.flatMap { catalogueItem($0) }
         )
         return DJSegment(mode: mode, picks: picks, narrative: narrative, steer: steer, recovery: recovery)

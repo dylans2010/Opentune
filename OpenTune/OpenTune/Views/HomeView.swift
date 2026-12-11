@@ -574,7 +574,11 @@ struct HomeView: View {
             return
         }
         let homeResults = await UserMusicRecommendationManager.shared.recommendationResults(for: .home, limit: 30)
-        kitHomeRecommendations = homeResults.map(\.song)
+        // The per-listener models re-rank the shelf, so Home uses the same taste
+        // and context signals as the player and the DJ.
+        kitHomeRecommendations = await MusicIntelligenceRuntime.shared.rerank(
+            homeResults.map(\.song), objective: .forYou, limit: 30
+        )
         var homeOutcomes: [String: KitQuickPickOutcome] = [:]
         for entry in homeResults {
             homeOutcomes[entry.song.videoId] = KitQuickPickOutcome(

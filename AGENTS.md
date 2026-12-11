@@ -220,12 +220,22 @@
   reach Swift through `Engines/DeepPersonalizationEngines.swift`. They are saved in `model.bin` and
   reset by `clear(.all)`. A strong session anchor scales all three personalisation terms down for
   every candidate, so Search, Siri and manual picks are never overruled by history.
+- Ranking quality levers, all in `MusicIntelligence.rank`: the exposure ledger
+  (`Engines/RecommendationQualityEngines.swift`) sinks items shown but never picked and penalises a
+  repeat within 20 hours; `MIRequest.explorationBudget` reserves slots for items the listener has
+  never played; the album cap applies only when the pool has 6+ albums; and the MMR lambda is per
+  objective (mood and era objectives stay coherent, discovery objectives get variety). `rankDJ`
+  filters through `DJSessionMemoryEngine`, so one DJ session never repeats a song. Home re-ranks its
+  shelf through `MusicIntelligenceRuntime.rerank`, which appends anything the model left out.
+- `MusicIntelligence.evaluate(sampleLimit:k:)` returns `MIEvaluationReport` (precision@K, MRR,
+  NDCG@K) against a popularity baseline from the same events. It is in-sample by design — a
+  regression signal, not a promise about unheard music. Run it on demand; never at launch.
 - Thermal, power and memory pressure arrive as a budget from `AppPerformanceSystem`'s policy
   (`coordinator.observe`); the kit never observes them itself and scores rank on the caller's actor,
   not the main thread or the audio thread.
-- Measured (Release, macOS 27.3): rank from 2,000 items 57.9 ms with the per-listener models on,
-  10k cosine pairs 0.82 ms, C cosine 32,768×96 2.46 ms vs Metal 3.50 ms — the pipeline stays on CPU.
-  Do not claim a GPU speedup without a new measurement.
+- Measured (Release, macOS 27.3): rank from 2,000 items 64.9 ms with the per-listener models and
+  the exposure signal on, 10k cosine pairs 0.84 ms, C cosine 32,768×96 2.94 ms vs Metal 3.77 ms —
+  the pipeline stays on CPU. Do not claim a GPU speedup without a new measurement.
 
 ## Recommendations never include files
 

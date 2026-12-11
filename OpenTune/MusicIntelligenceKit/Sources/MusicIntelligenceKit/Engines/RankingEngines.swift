@@ -113,6 +113,8 @@ final class RankingIntelligenceEngine {
         var bandit: Double
         /// Strength of the session anchor, shared by every candidate.
         var anchorStrength: Double
+        /// Title of the seed, for a specific "because you played…" reason.
+        var seedTitle: String?
     }
 
     struct Output {
@@ -191,7 +193,13 @@ final class RankingIntelligenceEngine {
         if input.anchor > 0.2 { reasons.append("Fits what you started this session with") }
         if input.shortTerm > 0.65 { reasons.append("You have been playing music like this recently") }
         if input.longTerm > 0.65, input.shortTerm <= 0.65 { reasons.append("Close to a long-term favourite") }
-        if input.candidate.seedSimilarity > 0.45 { reasons.append("Sounds like the song you chose") }
+        if input.candidate.seedSimilarity > 0.45 {
+            if let title = input.seedTitle, !title.isEmpty {
+                reasons.append("Sounds like \(title)")
+            } else {
+                reasons.append("Sounds like the song you chose")
+            }
+        }
         if input.candidate.sources.contains(.forgotten) { reasons.append("You have not played it in a while") }
         if input.candidate.sources.contains(.recent) { reasons.append("From your recent listening") }
         if input.habit > 0.1 { reasons.append("Fits your usual listening at this time") }
