@@ -514,8 +514,10 @@
   is the sleep fade only.
 - UltraLoud engages `LoudnessMaximizer` (Core, inside `EffectsKernel`): route voicing (`AudioOutputVoicing`, from the
   output port — headphones get extra low end/presence, the built-in speaker a high-pass), a three-band
-  subtraction-split leveler, a 1.5 ms look-ahead limiter with a bass-safe hold, and a soft knee to −0.2 dBFS. Its
-  tests compare LUFS and intermodulation against the old 24 dB brickwall; keep both assertions passing.
+  subtraction-split leveler, per-band peak limiting (so bass GR never pumps the mids), and a full-band
+  1.5 ms look-ahead limiter on a slow peak envelope with a bass-cycle hold and fast GR recovery into a soft knee
+  at −0.2 dBFS. Its tests compare LUFS and intermodulation against the old 24 dB brickwall; keep both assertions
+  passing — sidebands at 50 Hz harmonics means no clipping may ever touch the low band.
 - AutoMix hand-over rules: `AudioEnginePlayer.recoverIfPremature` measures against the transition's hand-over frame, not the
   file length (a skipped silent ending used to look like a premature end and threw the next song to the wrong position).
   The two-player fade re-bases a late plan (`TransitionPlan.rebased`) instead of dropping it, prepares streams 10 s ahead,
@@ -583,7 +585,7 @@
   `MotionArtworkProcessor.isMotionVideo` gates every asset before it is stored or presented, so a still is never reported
   as animated artwork. A page without an animation, or a transport failure, is not the same thing: failures are never
   written to the negative cache. `MotionArtworkView` pauses when covered (`.motionArtworkCovered`), for Reduce Motion, Low Power
-  Mode and thermal pressure; the system Now Playing entry uses `MPMediaItemAnimatedArtwork` (1x1 key).
+  Mode and thermal pressure; the system Now Playing entry uses `MPMediaItemAnimatedArtwork` (1x1 and 3x4 keys — the 3:4 `prefersTall` rendition is what animates the expanded Lock Screen player).
 
 ## Siri & App Intents
 

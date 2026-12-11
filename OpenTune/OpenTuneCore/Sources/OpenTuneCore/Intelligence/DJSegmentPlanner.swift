@@ -26,6 +26,8 @@ public struct DJSegmentPlanContext: Sendable {
     public var minSongs: Int
     public var maxSongs: Int
     public var isOpening: Bool
+    public var commentaryLength: DJCommentaryLength
+    public var commentaryFrequency: DJCommentaryFrequency
 
     public init(
         modeTitle: String = "For You",
@@ -37,7 +39,9 @@ public struct DJSegmentPlanContext: Sendable {
         segmentCount: Int = 10,
         minSongs: Int = DJSegmentPlanner.minSongs,
         maxSongs: Int = DJSegmentPlanner.maxSongs,
-        isOpening: Bool = true
+        isOpening: Bool = true,
+        commentaryLength: DJCommentaryLength = .standard,
+        commentaryFrequency: DJCommentaryFrequency = .balanced
     ) {
         self.modeTitle = modeTitle
         self.personalityTitle = personalityTitle
@@ -49,6 +53,8 @@ public struct DJSegmentPlanContext: Sendable {
         self.minSongs = max(1, minSongs)
         self.maxSongs = max(self.minSongs, maxSongs)
         self.isOpening = isOpening
+        self.commentaryLength = commentaryLength
+        self.commentaryFrequency = commentaryFrequency
     }
 }
 
@@ -168,16 +174,18 @@ public enum DJSegmentPlanner {
                 lane: .intelligence, priority: context.isOpening ? .userRequested : .upcomingPlayback
             ) {
                 let instructions = """
-                You are the voice of Listenify DJ, a warm personal DJ inside a music app. \
+                You are the voice of Listenify DJ, a personal DJ inside a music app. \
                 Group the numbered candidate songs into listener segments and write what the DJ says before each one. \
                 Respond with ONLY a JSON array of objects: [{"userText": "...", "songs": [integers]}]
                 Rules:
                 - Produce exactly \(context.segmentCount) segments. Each "songs" list holds \(context.minSongs) to \(context.maxSongs) distinct numbers from CANDIDATES (1-based). Use each number at most once.
                 - Group songs that feel intentional together: a genre run, an artist run, on-repeat favorites, unheard-in-a-while picks, or brand new discoveries.
-                - "userText" is spoken aloud before that segment plays: 1-3 short spoken sentences that name what is coming and why. Reference the listener's habits only from LISTENER FACTS. You may name a song's title or artist only when it belongs to that segment's own picks, usually the first.
+                - "userText" is spoken aloud before that segment plays: \(speechLengthGuidance(for: context.commentaryLength)). Reference the listener's habits only from LISTENER FACTS. You may name a song's title or artist only when it belongs to that segment's own picks, usually the first.
+                - Get straight to the point: the first words after the delivery tag must already name what is coming. No scene-setting, no rhetorical questions, no recapping earlier segments, no hype or filler.
                 - Start each "userText" with exactly one delivery tag in square brackets chosen from: \(deliveryTags.joined(separator: " "))
                 - Vary the angle between segments: favorites, repeats, unheard picks, new finds, mood or genre runs.
-                \(context.isOpening ? "- Segment 1 opens the session: greet the listener briefly, then set up the first picks." : "")
+                \(context.isOpening ? "- Segment 1 opens the session: greet the listener briefly, then set up the first picks." : "- Segment 1 is not an opening: do not greet.")
+                \(speechFrequencyNote(for: context.commentaryFrequency))
                 - Write "userText" in \(context.language). Personality: \(context.personalityTitle).
                 - JSON only. No markdown, no commentary, no trailing text.
                 """
@@ -194,6 +202,32 @@ public enum DJSegmentPlanner {
         }
         #endif
         return nil
+    }
+
+    /// What the Commentary "length" setting asks the model to write.
+    static func speechLengthGuidance(for length: DJCommentaryLength) -> String {
+        switch length {
+        case .brief:
+            return "exactly one short sentence of at most about 12 words that names what plays next"
+        case .standard:
+            return "1-2 short sentences that name what is coming and why"
+        case .detailed:
+            return "up to 3 sentences; you may add one concrete reason grounded in LISTENER FACTS"
+        case .adaptive:
+            return "1-2 short sentences; go longer only when the segment changes direction"
+        }
+    }
+
+    /// What the Commentary "frequency" setting tells the model about pace.
+    static func speechFrequencyNote(for frequency: DJCommentaryFrequency) -> String {
+        switch frequency {
+        case .minimal:
+            return "- The listener hears commentary rarely — make this one line count."
+        case .frequent:
+            return "- The listener hears commentary often — keep every line quick and distinct from the last."
+        default:
+            return ""
+        }
     }
 
     static func modelPrompt(candidates: [Song], context: DJSegmentPlanContext) -> String {
@@ -365,6 +399,9 @@ public enum DJSegmentPlanner {
         guard let first = songs.first else { return "[calm] Here is what is coming up next." }
         if isOpening {
             return "[happy] Let's get into it — here's \(first.title) by \(first.artist), and a set I picked just for you."
+        }
+        if context.commentaryLength == .brief {
+            return "[calm] Up next: \(first.title) by \(first.artist)."
         }
         var genreCounts: [String: Int] = [:]
         for song in songs {

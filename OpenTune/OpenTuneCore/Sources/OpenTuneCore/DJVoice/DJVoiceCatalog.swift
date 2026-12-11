@@ -108,7 +108,7 @@ public struct DJVoiceCatalogEntry: Codable, Hashable, Sendable, Identifiable {
         case "ja-JP": return "Japanese"
         case "pt-BR": return "Portuguese (Brazil)"
         case "zh-CN": return "Mandarin"
-        default: return language
+        default: return ListenifyVoiceCatalog.languageDisplayName(for: language)
         }
     }
 }

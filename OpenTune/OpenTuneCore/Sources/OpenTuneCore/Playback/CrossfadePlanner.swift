@@ -482,17 +482,25 @@ public struct TransitionLibrary: Codable, Hashable, Sendable {
 
 public struct TransitionPlan: Equatable, Sendable {
     public enum Adjustment: String, Sendable, CaseIterable {
-        case skippedTrailingSilence, skippedLeadingSilence, shortenedForQuietEnding, beatAligned, beatMatched, phraseAligned, loudnessMatched, eqSwept, shortenedForTrackLength
+        case skippedTrailingSilence, skippedLeadingSilence, skippedQuietIntro, shortenedForQuietEnding, shortenedForEnergeticEnding, outroCovered, tempoMatched, tempoClash, cutAligned, beatAligned, beatMatched, phraseAligned, earlyEntry, loudnessMatched, blendBalanced, eqSwept, shortenedForTrackLength
 
         public var title: String {
             switch self {
             case .skippedTrailingSilence: return "Skips silence at the end"
             case .skippedLeadingSilence: return "Skips silence at the start"
+            case .skippedQuietIntro: return "Enters on the first hit"
             case .shortenedForQuietEnding: return "Shorter fade for a quiet ending"
+            case .shortenedForEnergeticEnding: return "Tighter fade — the ending stays loud"
+            case .outroCovered: return "Hands over during the fading outro"
+            case .tempoMatched: return "Longer blend — matching tempo"
+            case .tempoClash: return "Shorter blend — tempos differ"
+            case .cutAligned: return "Cuts on a bar"
             case .beatAligned: return "Starts on a beat"
             case .beatMatched: return "Beats lined up with the next song"
             case .phraseAligned: return "Aligned to a 4-beat phrase"
+            case .earlyEntry: return "Next song joins early"
             case .loudnessMatched: return "Matched transition loudness"
+            case .blendBalanced: return "Evens out the blend"
             case .eqSwept: return "Bass-swap EQ blend"
             case .shortenedForTrackLength: return "Shortened to fit the songs"
             }
@@ -533,7 +541,8 @@ public struct TransitionPlan: Equatable, Sendable {
     public var incomingPositionAtHandover: Double { incomingStart + overlap }
     public var incomingResume: Double { incomingStart + fadeDuration }
     public var beatAligned: Bool {
-        adjustments.contains(.beatAligned) || adjustments.contains(.beatMatched) || adjustments.contains(.phraseAligned)
+        adjustments.contains(.beatAligned) || adjustments.contains(.beatMatched)
+            || adjustments.contains(.phraseAligned) || adjustments.contains(.cutAligned)
     }
 
     public func rebased(toOutgoingPosition position: Double) -> TransitionPlan? {
@@ -583,6 +592,9 @@ public enum TransitionPlanner {
     public static let minimumFade = 0.5
     public static let maximumSilenceSkip = 20.0
     public static let quietEndingRatio = 0.35
+    public static let energeticEndingRatio = 1.35
+    public static let maximumQuietIntro = 12.0
+    public static let quietIntroMinimum = 4.0
     public static let tempoTolerance = 0.08
 
     public static func temposCompatible(_ a: Double?, _ b: Double?) -> Bool {
@@ -617,14 +629,41 @@ public enum TransitionPlanner {
                     incomingStart = silence
                     adjustments.append(.skippedLeadingSilence)
                 }
+                let probeEnd = min(analysis.durationSeconds, incomingStart + maximumQuietIntro)
+                if probeEnd - incomingStart >= quietIntroMinimum,
+                   let ratio = analysis.relativeEnergy(from: incomingStart, to: probeEnd), ratio < quietEndingRatio,
+                   let hit = firstStrongLevel(in: analysis, from: incomingStart + 1.5, to: probeEnd) {
+                    incomingStart = hit
+                    adjustments.append(.skippedQuietIntro)
+                }
             }
         }
 
         var end = outgoing.duration - endOffset
         if profile.automatic, let analysis = outgoing.analysis, fade > 2,
-           let ratio = analysis.relativeEnergy(from: end - fade, to: end), ratio < quietEndingRatio {
-            fade = max(2, fade * 0.6)
-            adjustments.append(.shortenedForQuietEnding)
+           let ratio = analysis.relativeEnergy(from: end - fade, to: end) {
+            if ratio < quietEndingRatio {
+                fade = max(2, fade * 0.6)
+                adjustments.append(.shortenedForQuietEnding)
+            } else if ratio > energeticEndingRatio {
+                fade = max(2, fade * 0.75)
+                adjustments.append(.shortenedForEnergeticEnding)
+            }
+        }
+
+        if profile.automatic,
+           let bpm = outgoing.analysis?.tempoBPM, bpm > 0,
+           let inBpm = incoming.analysis?.tempoBPM, inBpm > 0 {
+            fade = temposCompatible(bpm, inBpm) ? fade * 1.15 : fade * 0.8
+        }
+
+        if profile.automatic, let analysis = outgoing.analysis,
+           let onset = outroOnset(in: analysis, endingAt: end) {
+            let pulled = onset + min(fade * 0.5, 6)
+            if pulled < end - 1 {
+                end = pulled
+                adjustments.append(.outroCovered)
+            }
         }
 
         let outgoingRoom = end / 2
@@ -635,34 +674,80 @@ public enum TransitionPlanner {
             adjustments.append(.shortenedForTrackLength)
         }
         guard fade >= minimumFade, end > fade else { return nil }
-        let overlap = fade * overlapRatio
+        var overlap = fade * overlapRatio
+        if profile.automatic,
+           let bpm = outgoing.analysis?.tempoBPM, bpm > 0,
+           let inBpm = incoming.analysis?.tempoBPM, inBpm > 0 {
+            if temposCompatible(bpm, inBpm) {
+                let beat = 60.0 / bpm
+                let quantum = profile.phraseAlign ? beat * 4 : beat
+                let target = max(overlap, fade * 0.75)
+                let snapped = min(fade, max(beat, (target / quantum).rounded() * quantum))
+                if snapped > overlap + 0.5 {
+                    overlap = snapped
+                    adjustments.append(.tempoMatched)
+                }
+            } else {
+                let capped = min(overlap, fade * 0.5)
+                if capped < overlap - 0.5 {
+                    overlap = capped
+                    adjustments.append(.tempoClash)
+                }
+            }
+        }
+        if profile.automatic {
+            let earlyOverlap = min(fade, fade - 1.5)
+            if overlap < earlyOverlap {
+                overlap = earlyOverlap
+                adjustments.append(.earlyEntry)
+            }
+        }
         var fadeStart = end - fade
 
         if profile.automatic, let analysis = outgoing.analysis, let bpm = analysis.tempoBPM, bpm > 0 {
             let period = 60 / bpm
-            let entry = end - overlap
+            let inBpm = incoming.analysis?.tempoBPM
+            let matched = temposCompatible(bpm, inBpm)
+            // Matching (or unknown) tempos blend best when the next song enters on this song's
+            // beat; clashing tempos sound cleaner cutting this song on a bar instead.
+            let cutting = (inBpm ?? 0) > 0 && !matched
+            let anchor = cutting ? end : end - overlap
             let shiftRange = (-fadeStart + 1e-9)...(outgoing.duration - end)
             let phraseBeat = profile.phraseAlign
                 ? nearestPhraseBeat(
-                    in: analysis.beatTimes, to: entry,
+                    in: analysis.beatTimes, to: anchor,
                     within: min(period * 3, 1.5), shiftRange: shiftRange
                   )
                 : nil
-            if let beat = phraseBeat ?? analysis.nearestBeat(to: entry, within: period / 2) {
-                let shift = beat - entry
+            if let beat = phraseBeat ?? analysis.nearestBeat(to: anchor, within: period / 2) {
+                let shift = beat - anchor
                 if fadeStart + shift > 0, end + shift <= outgoing.duration {
                     fadeStart += shift
                     end += shift
-                    adjustments.append(phraseBeat != nil ? .phraseAligned : .beatAligned)
-                    if let next = incoming.analysis, temposCompatible(bpm, next.tempoBPM),
-                       let nextBeat = next.beatTimes.first(where: { $0 >= incomingStart }),
-                       nextBeat - incomingStart < 60 / max(next.tempoBPM ?? bpm, 1) * 2 {
-                        incomingStart = nextBeat
-                        adjustments.removeAll { $0 == .beatAligned }
-                        adjustments.append(.beatMatched)
+                    adjustments.append(phraseBeat != nil ? .phraseAligned : (cutting ? .cutAligned : .beatAligned))
+                    if let next = incoming.analysis {
+                        if matched, let nextBeat = next.beatTimes.first(where: { $0 >= incomingStart }),
+                           nextBeat - incomingStart < 60 / max(next.tempoBPM ?? bpm, 1) * 2 {
+                            incomingStart = nextBeat
+                            adjustments.removeAll { $0 == .beatAligned }
+                            adjustments.append(.beatMatched)
+                        } else if !matched, let nextBpm = next.tempoBPM, nextBpm > 0,
+                                  let nextBeat = next.nearestBeat(to: incomingStart, within: 30 / nextBpm) {
+                            incomingStart = nextBeat
+                        }
                     }
                 }
             }
+        }
+
+        var volume = profile.transitionVolume
+        if profile.automatic, overlap > 1,
+           let outAnalysis = outgoing.analysis, let inAnalysis = incoming.analysis,
+           let outLevel = outAnalysis.relativeEnergy(from: end - overlap, to: end),
+           let inLevel = inAnalysis.relativeEnergy(from: incomingStart, to: incomingStart + overlap),
+           inLevel - outLevel > 0.3 {
+            volume = max(0.5, volume - 0.15)
+            adjustments.append(.blendBalanced)
         }
 
         var incomingGainCompensation = 1.0
@@ -686,9 +771,34 @@ public enum TransitionPlanner {
 
         return TransitionPlan(
             outgoingFadeStart: fadeStart, fadeDuration: fade, overlap: overlap, incomingStart: incomingStart,
-            fadeOutCurve: profile.fadeOutCurve, fadeInCurve: profile.fadeInCurve, volume: profile.transitionVolume,
+            fadeOutCurve: profile.fadeOutCurve, fadeInCurve: profile.fadeInCurve, volume: volume,
             eqStyle: profile.eqStyle, incomingGainCompensation: incomingGainCompensation, adjustments: adjustments
         )
+    }
+
+    /// The last moment before `end` that still has real energy, if everything after it stays
+    /// weak — i.e. where a dying outro begins. The handover rides over that tail instead of
+    /// waiting through it, so the next song is already playing when this one runs out.
+    private static func outroOnset(in analysis: TrackAudioAnalysis, endingAt end: Double) -> Double? {
+        let peak = analysis.waveform.max() ?? 0
+        guard peak > 0 else { return nil }
+        let threshold = peak * 0.5
+        var t = end - 1
+        while t > 0, analysis.level(at: t) < threshold { t -= 1 }
+        guard t > 0, end - t > 3 else { return nil }
+        return t + 1
+    }
+
+    private static func firstStrongLevel(in analysis: TrackAudioAnalysis, from start: Double, to end: Double) -> Double? {
+        let peak = analysis.waveform.max() ?? 0
+        guard peak > 0 else { return nil }
+        let threshold = peak * 0.6
+        let steps = 120
+        for index in 0..<steps {
+            let t = start + (end - start) * (Double(index) + 0.5) / Double(steps)
+            if analysis.level(at: t) >= threshold { return t }
+        }
+        return nil
     }
 
     private static func nearestPhraseBeat(

@@ -15,7 +15,12 @@ struct ListenifyVoiceSelectionView: View {
 
     private var languages: [String] {
         var seen = Set<String>()
-        return catalog.flatMap(\.languages).filter { seen.insert($0).inserted }.sorted()
+        return catalog.flatMap { $0.languages.map(ListenifyVoiceCatalog.normalizedLanguageCode) }
+            .filter { seen.insert($0).inserted }
+            .sorted {
+                ListenifyVoiceCatalog.languageDisplayName(for: $0)
+                    .localizedCaseInsensitiveCompare(ListenifyVoiceCatalog.languageDisplayName(for: $1)) == .orderedAscending
+            }
     }
 
     private var favorites: [ListenifyVoice] {
@@ -29,7 +34,8 @@ struct ListenifyVoiceSelectionView: View {
     private var filtered: [ListenifyVoice] {
         catalog.filter { voice in
             if favoritesOnly && !profileManager.favoriteVoiceIds.contains(voice.id) { return false }
-            if !languageFilter.isEmpty && !voice.languages.contains(languageFilter) { return false }
+            if !languageFilter.isEmpty
+                && !voice.languages.map(ListenifyVoiceCatalog.normalizedLanguageCode).contains(languageFilter) { return false }
             if !query.isEmpty {
                 let needle = query.lowercased()
                 let haystack = ([voice.title] + voice.languages.map(ListenifyVoiceCatalog.languageDisplayName))
@@ -153,12 +159,17 @@ struct ListenifyVoiceSelectionView: View {
 
     private func voiceDetail(_ voice: ListenifyVoice) -> String {
         if voice.isDefaultVoice { return "Default voice" }
-        let names = voice.languages.prefix(3).map(ListenifyVoiceCatalog.languageDisplayName)
+        var seen = Set<String>()
+        let names = voice.languages
+            .map(ListenifyVoiceCatalog.normalizedLanguageCode)
+            .filter { seen.insert($0).inserted }
+            .prefix(3)
+            .map(ListenifyVoiceCatalog.languageDisplayName)
         return names.joined(separator: " · ")
     }
 
     private func name(of voice: ListenifyVoice) -> String {
-        AXVoiceCatalog.localizedName(for: voice)
+        voice.title
     }
 
     private func voiceAccessibilityLabel(_ voice: ListenifyVoice, isSelected: Bool) -> String {

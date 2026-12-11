@@ -619,6 +619,7 @@ struct LyricsPane: View {
         .shadow(color: .white.opacity(isActive && !isUserScrolling ? 0.28 : 0), radius: 14)
         .scaleEffect(reduceMotion || isUserScrolling || isActive ? 1 : 0.95, anchor: .leading)
         .offset(y: reduceMotion || isUserScrolling || isActive ? 0 : 8)
+        .blur(radius: reduceMotion || isUserScrolling || isActive ? 0 : min(4.5, 0.9 * Double(distanceFromActive)))
         .adaptiveAnimation(.spring(response: 0.46, dampingFraction: 0.82), value: focusState, reduceMotion: reduceMotion)
         .adaptiveAnimation(.easeOut(duration: 0.28), value: dimmed, reduceMotion: reduceMotion)
         .accessibilityElement(children: .ignore)

@@ -17,7 +17,9 @@ struct AXNarrationContextEngine {
             facts: DJSegmentPlanner.listenerFacts(memory: memory),
             memory: memory,
             segmentCount: segmentCount,
-            isOpening: isOpening
+            isOpening: isOpening,
+            commentaryLength: profile.commentaryLength,
+            commentaryFrequency: profile.commentaryFrequency
         )
     }
 }

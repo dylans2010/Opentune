@@ -22,6 +22,9 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
     @Published private(set) var isMuted = false
     @Published private(set) var currentPreviewText: String?
     @Published private(set) var currentNarrationText: String?
+    /// True while session narration owns playback — music is fully paused,
+    /// never ducked underneath the voice.
+    @Published private(set) var isExclusiveNarration = false
 
     private weak var player: Player?
     private let processor = DJVoiceAudioProcessor()
@@ -35,6 +38,8 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
     private var activeKind: SpeechKind?
     private var speechPaused = false
     private var interruptedSpeech = false
+    private var pausedMusicForSpeech = false
+    private var musicResumeObserver: AnyCancellable?
 
     private var isSessionActive = false
     private var segmentsDriven = false
@@ -222,21 +227,24 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         _ = nextGeneration()
     }
 
-    func speakSegmentText(_ text: String, targetSongId: String?, isOpening: Bool = false) {
-        guard isSessionActive, !isMuted else { return }
+    @discardableResult
+    func speakSegmentText(_ text: String, targetSongId: String?, isOpening: Bool = false) -> Bool {
+        guard isSessionActive, !isMuted else { return false }
         let profile = effectiveProfile
-        guard profile.commentaryFrequency != .off else { return }
-        if isOpening, !profile.sessionGreeting { return }
+        guard profile.commentaryFrequency != .off else { return false }
+        if isOpening, !profile.sessionGreeting { return false }
         let cleaned = DJSegmentPlanner.sanitizedSpeech(text)
-        guard !DJSegmentPlanner.plain(cleaned).isEmpty else { return }
+        guard !DJSegmentPlanner.plain(cleaned).isEmpty else { return false }
         let kind: SpeechKind = isOpening ? .greeting : .segmentIntro
         let token = nextGeneration()
         activeGenerationKind = kind
+        voiceState = .preparing
         generationTask = Task { [weak self] in
             guard let self else { return }
             defer { self.activeGenerationKind = nil }
             await self.generatePrepared(text: cleaned, targetSongId: targetSongId, kind: kind, generation: token)
         }
+        return true
     }
 
     func prepareSegmentText(_ text: String) {
@@ -619,15 +627,32 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         interruptedSpeech = false
         speechPlayer = speech
 
-        if player.isPlaying {
-            let engine = AXAudioDuckingEngine(profile: profile, fadeInOverride: duckDuration)
-            await AXAudioCoordinator.shared.duckMusic(player: player, engine: engine)
+        if ready.kind == .preview {
+            if player.isPlaying {
+                let engine = AXAudioDuckingEngine(profile: profile, fadeInOverride: duckDuration)
+                await AXAudioCoordinator.shared.duckMusic(player: player, engine: engine)
+            }
+        } else if player.isPlaying {
+            // Exclusive narration: the DJ takes over completely — fade the
+            // song out, pause it and hold it until the line is finished.
+            pausedMusicForSpeech = true
+            let fade = max(0.15, min(0.5, duckDuration))
+            player.setDJVoiceDuckFactor(0, animated: true, duration: fade)
+            try? await Task.sleep(for: .seconds(fade))
+            guard generation == self.generation, !Task.isCancelled, !isMuted else {
+                pausedMusicForSpeech = false
+                stopSpeechAndRestore()
+                return
+            }
+            player.pauseForDJVoice()
+            observeMusicTakeover()
         }
         guard generation == self.generation, !Task.isCancelled, !isMuted else {
             stopSpeechAndRestore()
             return
         }
         voiceState = .speaking
+        isExclusiveNarration = ready.kind != .preview
         if ready.kind == .preview {
             currentPreviewText = ready.text
         } else {
@@ -663,10 +688,11 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         if voiceState == .speaking { voiceState = .idle }
         if activeKind == .preview { currentPreviewText = nil }
         currentNarrationText = nil
+        isExclusiveNarration = false
         if activeKind == .batchTransition { finishBatchAnnouncement() }
         activeKind = nil
         speechPlayer = nil
-        restoreMusicVolume()
+        resumeMusicAfterSpeech()
     }
 
     private func finishBatchAnnouncement() {
@@ -689,14 +715,44 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         }
         if activeKind == .preview { currentPreviewText = nil }
         currentNarrationText = nil
+        isExclusiveNarration = false
         activeKind = nil
-        restoreMusicVolume()
+        resumeMusicAfterSpeech()
     }
 
-    private func restoreMusicVolume() {
+    /// If the DJ paused a playing song for narration, bring it back — unless the
+    /// session ended (DJSession restores the pre-DJ snapshot itself) or the user
+    /// took over playback in the meantime.
+    private func resumeMusicAfterSpeech() {
+        musicResumeObserver?.cancel()
+        musicResumeObserver = nil
+        let shouldResume = pausedMusicForSpeech && isSessionActive
+        pausedMusicForSpeech = false
         guard let player else { return }
-        AXAudioCoordinator.shared.restoreMusic(
-            player: player, engine: AXAudioCoordinator.shared.duckingEngine(for: effectiveProfile))
+        if shouldResume {
+            player.resume()
+            player.restoreDJVoiceDuck(duration: TimeInterval(effectiveProfile.restoreDuration))
+        } else {
+            AXAudioCoordinator.shared.restoreMusic(
+                player: player, engine: AXAudioCoordinator.shared.duckingEngine(for: effectiveProfile))
+        }
+    }
+
+    /// While narration has the song paused, a manual resume means the user took
+    /// control — stop talking rather than talk over music.
+    private func observeMusicTakeover() {
+        musicResumeObserver?.cancel()
+        guard let player else { return }
+        musicResumeObserver = player.$isPlaying
+            .dropFirst()
+            .filter { $0 }
+            .sink { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.pausedMusicForSpeech else { return }
+                    self.pausedMusicForSpeech = false
+                    self.stopSpeechAndRestore()
+                }
+            }
     }
 
     private func contextFor(
@@ -774,7 +830,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
             speakingLevel = 0
         case .ended:
             guard interruptedSpeech else {
-                restoreMusicVolume()
+                resumeMusicAfterSpeech()
                 return
             }
             interruptedSpeech = false

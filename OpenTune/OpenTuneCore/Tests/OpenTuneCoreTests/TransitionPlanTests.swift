@@ -120,7 +120,8 @@ struct TransitionPlanTests {
         #expect(plan.adjustments.contains(.skippedTrailingSilence))
         #expect(plan.adjustments.contains(.skippedLeadingSilence))
         #expect(plan.adjustments.contains(.shortenedForQuietEnding))
-        #expect(abs(plan.outgoingEnd - 196) < 0.6)
+        #expect(plan.adjustments.contains(.outroCovered))
+        #expect(abs(plan.outgoingEnd - 186.4) < 0.6)
         #expect(abs(plan.incomingStart - 2.5) < 0.5)
         #expect(abs(plan.fadeDuration - 4.8) < 1e-9)
 
@@ -150,9 +151,13 @@ struct TransitionPlanTests {
         let aligned = try! #require(TransitionPlanner.plan(
             profile: profile, outgoing: .init(duration: 200.2, analysis: outgoing), incoming: .init(duration: 180, analysis: mismatched)
         ))
-        #expect(aligned.adjustments.contains(.beatAligned))
+        #expect(aligned.adjustments.contains(.cutAligned))
+        #expect(aligned.adjustments.contains(.tempoClash))
         #expect(!aligned.adjustments.contains(.beatMatched))
-        #expect(aligned.incomingStart == 0)
+        #expect(abs(aligned.incomingStart - 0.3) < 1e-9)
+        #expect(aligned.outgoingEnd <= 200.2)
+        let cutPhase = (aligned.outgoingEnd - 0.1).truncatingRemainder(dividingBy: 0.5)
+        #expect(min(cutPhase, 0.5 - cutPhase) < 1e-6)
     }
 
     @Test func tempoCompatibilityAllowsHalfAndDoubleTime() {

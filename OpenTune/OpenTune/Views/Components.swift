@@ -165,6 +165,7 @@ struct SongRow: View {
     let song: Song
     var number: Int?
     var subtitle: String?
+    var trailingText: String?
     var showsArtworkWithNumber = false
     var inPlaylist: String?
     var isSelected: Bool?
@@ -174,6 +175,7 @@ struct SongRow: View {
         song: Song,
         number: Int? = nil,
         subtitle: String? = nil,
+        trailingText: String? = nil,
         showsArtworkWithNumber: Bool = false,
         inPlaylist: String? = nil,
         isSelected: Bool? = nil,
@@ -182,6 +184,7 @@ struct SongRow: View {
         self.song = song
         self.number = number
         self.subtitle = subtitle
+        self.trailingText = trailingText
         self.showsArtworkWithNumber = showsArtworkWithNumber
         self.inPlaylist = inPlaylist
         self.isSelected = isSelected
@@ -240,6 +243,16 @@ struct SongRow: View {
                     }
 
                     Spacer(minLength: 0)
+
+                    if let trailingText {
+                        Text(trailingText)
+                            .font(.caption.weight(.bold).monospacedDigit())
+                            .foregroundStyle(AppTheme.subtle)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(AppTheme.elevatedSurface.opacity(0.85), in: Capsule())
+                            .accessibilityHidden(true)
+                    }
 
                     SongDownloadStatusBadge(videoId: song.videoId)
                 }

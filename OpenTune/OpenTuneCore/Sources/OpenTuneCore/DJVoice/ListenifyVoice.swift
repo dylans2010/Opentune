@@ -73,29 +73,52 @@ public enum ListenifyVoiceCatalog {
         entry(for: voiceId, in: voices)?.languages.first
     }
 
-    public static func languageDisplayName(for language: String) -> String {
-        switch language {
-        case "en-US": return "English (US)"
-        case "en-GB": return "English (UK)"
-        case "es-ES": return "Spanish"
-        case "fr-FR": return "French"
-        case "pt-BR": return "Portuguese"
-        case "ja-JP": return "Japanese"
-        case "zh-CN": return "Mandarin"
-        case "ko-KR": return "Korean"
-        case "hi-IN": return "Hindi"
-        case "ru-RU": return "Russian"
-        case "de-DE": return "German"
-        case "it-IT": return "Italian"
-        case "tr-TR": return "Turkish"
-        case "vi-VN": return "Vietnamese"
-        case "ar-SA": return "Arabic"
-        case "nl-NL": return "Dutch"
-        case "pl-PL": return "Polish"
-        case "sv-SE": return "Swedish"
-        case "th-TH": return "Thai"
-        case "id-ID": return "Indonesian"
-        default: return language
+    /// Canonical grouping code for a raw API language value. The catalog
+    /// endpoint returns a mix of ISO 639 codes ("en", "en-US"), underscored
+    /// variants and full English names ("english") — every form of a language
+    /// must group under one picker entry.
+    public static func normalizedLanguageCode(for language: String) -> String {
+        let lowered = language.trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .replacingOccurrences(of: "_", with: "-")
+        let parts = lowered.components(separatedBy: CharacterSet(charactersIn: ",;/"))
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        for part in parts {
+            if let mapped = languageNameToCode[part] { return mapped }
         }
+        let first = parts.first ?? lowered
+        let base = first.split(separator: "-").first.map(String.init) ?? first
+        return base.isEmpty ? lowered : base
     }
+
+    public static func languageDisplayName(for language: String) -> String {
+        let code = normalizedLanguageCode(for: language)
+        if let curated = languageDisplayNames[code] { return curated }
+        if let localized = Locale.current.localizedString(forLanguageCode: code), localized != code {
+            return localized
+        }
+        return language
+    }
+
+    private static let languageDisplayNames: [String: String] = [
+        "en": "English", "es": "Spanish", "fr": "French", "pt": "Portuguese",
+        "ja": "Japanese", "zh": "Mandarin", "ko": "Korean", "hi": "Hindi",
+        "ru": "Russian", "de": "German", "it": "Italian", "tr": "Turkish",
+        "vi": "Vietnamese", "ar": "Arabic", "nl": "Dutch", "pl": "Polish",
+        "sv": "Swedish", "th": "Thai", "id": "Indonesian",
+    ]
+
+    private static let languageNameToCode: [String: String] = [
+        "english": "en", "spanish": "es", "french": "fr", "german": "de",
+        "japanese": "ja", "chinese": "zh", "mandarin": "zh", "cantonese": "zh",
+        "korean": "ko", "portuguese": "pt", "russian": "ru", "hindi": "hi",
+        "italian": "it", "arabic": "ar", "dutch": "nl", "polish": "pl",
+        "swedish": "sv", "thai": "th", "turkish": "tr", "vietnamese": "vi",
+        "indonesian": "id", "ukrainian": "uk", "norwegian": "no", "danish": "da",
+        "finnish": "fi", "czech": "cs", "greek": "el", "hebrew": "he",
+        "romanian": "ro", "hungarian": "hu", "bengali": "bn", "tamil": "ta",
+        "telugu": "te", "urdu": "ur", "persian": "fa", "farsi": "fa",
+        "malay": "ms", "filipino": "fil", "tagalog": "tl",
+    ]
 }

@@ -312,9 +312,16 @@ struct QueuePane: View {
         let manuallyQueued = self.manuallyQueued
         let autoplayUpcoming = self.autoplayUpcoming
         VStack(spacing: AppSpacing.xs) {
-            queueToolbar
+            queueHeader
 
             List {
+                Section {
+                    playbackControls
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0))
+                        .listRowSeparator(.hidden)
+                }
+
                 if let current = player.current {
                     Section {
                         NowPlayingQueueRow(song: current, badge: badge(for: current))
@@ -465,82 +472,188 @@ struct QueuePane: View {
         }
     }
 
-    private var queueToolbar: some View {
-        LiquidGlassContainer(spacing: AppSpacing.xs) {
-            HStack(spacing: AppSpacing.xs) {
-                if !player.upNext.isEmpty {
-                    Text("\(player.upNext.count) Up Next")
-                        .font(.caption.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(Color.white.opacity(0.60))
-                }
+    private var sleepIsOn: Bool { player.sleepAt != nil || player.sleepAtSongEnd }
 
-                Spacer()
+    private var repeatTitle: String {
+        switch player.repeatMode {
+        case .all: return String(localized: "All")
+        case .one: return String(localized: "One")
+        case .off: return String(localized: "Repeat")
+        }
+    }
 
-                if player.canUndoQueue {
-                    Button {
-                        Haptics.impact(.light)
-                        player.undoQueueChange()
-                    } label: {
-                        Label("Undo", systemImage: "arrow.uturn.backward")
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 6)
+    private var sleepTitle: String {
+        if player.sleepAtSongEnd { return String(localized: "End of Song") }
+        if let at = player.sleepAt { return at.formatted(date: .omitted, time: .shortened) }
+        return String(localized: "Timer")
+    }
+
+    private func controlPill(title: String, systemImage: String, active: Bool) -> some View {
+        Label(title, systemImage: systemImage)
+            .font(.caption.weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 9)
+            .foregroundStyle(active ? AppTheme.textAccent : AppTheme.primaryText)
+            .liquidGlass(in: Capsule(), tint: active ? AppTheme.accent.opacity(0.3) : nil, interactive: true)
+    }
+
+    private var playbackControls: some View {
+        HStack(spacing: AppSpacing.xs) {
+            Button {
+                Haptics.selection()
+                ShuffleModePresenter.shared.activate(for: player)
+            } label: {
+                controlPill(
+                    title: player.shuffled ? player.shuffleMode.title : String(localized: "Shuffle"),
+                    systemImage: "shuffle",
+                    active: player.shuffled
+                )
+            }
+            .buttonStyle(PlayerPressButtonStyle(scale: 0.96))
+            .accessibilityIdentifier("queue-shuffle")
+
+            Button {
+                Haptics.selection()
+                player.repeatMode = player.repeatMode.next
+            } label: {
+                controlPill(
+                    title: repeatTitle,
+                    systemImage: player.repeatMode == .one ? "repeat.1" : "repeat",
+                    active: player.repeatMode != .off
+                )
+            }
+            .buttonStyle(PlayerPressButtonStyle(scale: 0.96))
+            .accessibilityIdentifier("queue-repeat")
+
+            Menu {
+                ForEach([15, 30, 45, 60], id: \.self) { minutes in
+                    Button(String(localized: "\(minutes) minutes")) {
+                        Haptics.selection()
+                        player.sleep(inMinutes: minutes)
                     }
-                    .liquidGlass(in: Capsule(), tint: AppTheme.accent.opacity(0.3), interactive: true)
-                    .buttonStyle(PlayerPressButtonStyle(scale: 0.94))
-                    .foregroundStyle(AppTheme.primaryText)
                 }
+                Button("End of Song") {
+                    Haptics.selection()
+                    player.sleepAtEndOfSong()
+                }
+                if sleepIsOn {
+                    Divider()
+                    Button("Turn Off", role: .destructive) {
+                        Haptics.selection()
+                        player.sleep(inMinutes: nil)
+                    }
+                }
+            } label: {
+                controlPill(title: sleepTitle, systemImage: sleepIsOn ? "moon.zzz.fill" : "moon.zzz", active: sleepIsOn)
+            }
+            .accessibilityIdentifier("queue-sleep-timer")
 
+            Menu {
+                Picker("Speed", selection: Binding(get: { player.speed }, set: { player.speed = $0 })) {
+                    ForEach(PlaybackSpeed.options, id: \.self) { value in
+                        Text(PlaybackSpeed.label(value)).tag(value)
+                    }
+                }
+                Toggle("Keep the pitch", isOn: Binding(get: { player.keepPitch }, set: { player.keepPitch = $0 }))
+            } label: {
+                controlPill(title: PlaybackSpeed.label(player.speed), systemImage: "gauge.with.needle", active: player.speed != 1)
+            }
+            .accessibilityIdentifier("queue-speed")
+        }
+    }
+
+    private var queueSubtitle: String {
+        if player.current == nil, player.upNext.isEmpty { return String(localized: "Nothing queued") }
+        if player.upNext.isEmpty { return String(localized: "Autoplay keeps it going") }
+        return String(localized: "\(player.upNext.count) up next")
+    }
+
+    private var queueHeader: some View {
+        HStack(spacing: AppSpacing.sm) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Queue")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(.white)
+                Text(queueSubtitle)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.5))
+                    .contentTransition(.numericText())
+                    .animation(.default, value: player.upNext.count)
+            }
+
+            Spacer(minLength: 8)
+
+            if player.canUndoQueue {
+                Button {
+                    Haptics.impact(.light)
+                    player.undoQueueChange()
+                } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppTheme.primaryText)
+                        .frame(width: 34, height: 34)
+                        .contentShape(Circle())
+                }
+                .liquidGlass(in: Circle(), tint: AppTheme.accent.opacity(0.25), interactive: true)
+                .buttonStyle(PlayerPressButtonStyle(scale: 0.92))
+                .accessibilityLabel("Undo queue change")
+            }
+
+            Button {
+                Haptics.selection()
+                withAnimation { editMode = editMode == .active ? .inactive : .active }
+            } label: {
+                Text(editMode == .active ? "Done" : "Edit")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(editMode == .active ? AppTheme.textAccent : AppTheme.primaryText)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .contentShape(Capsule())
+            }
+            .liquidGlass(in: Capsule(), tint: editMode == .active ? AppTheme.accent.opacity(0.3) : nil, interactive: true)
+            .buttonStyle(PlayerPressButtonStyle(scale: 0.94))
+            .accessibilityLabel(editMode == .active ? "Done editing queue" : "Edit queue")
+
+            Menu {
                 Button {
                     Haptics.selection()
-                    withAnimation { editMode = editMode == .active ? .inactive : .active }
+                    onShowHistory?()
                 } label: {
-                    Text(editMode == .active ? "Done" : "Edit")
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
+                    Label("History", systemImage: "clock.arrow.circlepath")
                 }
-                .liquidGlass(in: Capsule(), interactive: true)
-                .buttonStyle(PlayerPressButtonStyle(scale: 0.94))
-                .foregroundStyle(AppTheme.primaryText)
-                .accessibilityLabel(editMode == .active ? "Done editing queue" : "Edit queue")
 
-                Menu {
+                if player.current != nil || !player.upNext.isEmpty {
                     Button {
-                        Haptics.selection()
-                        onShowHistory?()
+                        playlistName = player.current.map { "\($0.title) Mix" } ?? "Saved Queue"
+                        showingSavePlaylist = true
                     } label: {
-                        Label("History", systemImage: "clock.arrow.circlepath")
+                        Label("Save Queue as Playlist", systemImage: "text.badge.plus")
                     }
-
-                    if player.current != nil || !player.upNext.isEmpty {
-                        Button {
-                            playlistName = player.current.map { "\($0.title) Mix" } ?? "Saved Queue"
-                            showingSavePlaylist = true
-                        } label: {
-                            Label("Save Queue as Playlist", systemImage: "text.badge.plus")
-                        }
-                    }
-
-                    if !player.upNext.isEmpty {
-                        Button(role: .destructive) {
-                            Haptics.impact(.medium)
-                            player.clearUpcoming()
-                        } label: {
-                            Label("Clear Queue", systemImage: "trash")
-                        }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(AppTheme.primaryText)
-                        .frame(width: 30, height: 30)
                 }
-                .liquidGlass(in: Circle(), interactive: true)
-                .accessibilityLabel("Queue options")
+
+                if !player.upNext.isEmpty {
+                    Button(role: .destructive) {
+                        Haptics.impact(.medium)
+                        player.clearUpcoming()
+                    } label: {
+                        Label("Clear Queue", systemImage: "trash")
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(AppTheme.primaryText)
+                    .frame(width: 34, height: 34)
+                    .contentShape(Circle())
             }
+            .liquidGlass(in: Circle(), interactive: true)
+            .accessibilityLabel("Queue options")
         }
-        .padding(.top, 2)
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 2)
     }
 
     private func move(within section: [IndexedSong], from localSource: IndexSet, to localDestination: Int) {
@@ -570,6 +683,78 @@ struct QueuePane: View {
         guard !tracks.isEmpty else { return }
         library.createPlaylist(name, songs: tracks)
         Haptics.notification(.success)
+    }
+}
+
+struct QueueSheet: View {
+    @State private var showingHistory = false
+
+    var body: some View {
+        QueuePane(onShowHistory: { showingHistory = true })
+            .sheet(isPresented: $showingHistory) {
+                QueueHistorySheet()
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+    }
+}
+
+struct CrossfadeSheet: View {
+    @EnvironmentObject private var player: Player
+
+    private var autoMixOn: Bool {
+        player.transitionProfile.automatic && !player.transitionProfile.crossfades
+    }
+
+    private var durationBinding: Binding<Double> {
+        Binding(
+            get: { player.crossfadeDuration },
+            set: { player.setCrossfadeDuration($0) }
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Crossfade")
+                    .font(.headline)
+                Spacer()
+                Text(player.crossfadeDuration > 0 ? String(format: "%.1f s", player.crossfadeDuration) : String(localized: "Off"))
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+
+            Toggle("Crossfade songs into each other", isOn: Binding(
+                get: { player.crossfadeDuration > 0 },
+                set: { player.setCrossfadeDuration($0 ? player.lastCrossfadeDuration : 0) }
+            ))
+            .tint(AppTheme.accent)
+            .disabled(autoMixOn)
+
+            if player.crossfadeDuration > 0 {
+                Slider(value: durationBinding, in: TransitionProfile.durationRange, step: 0.5) {
+                    Text("Crossfade duration")
+                }
+                .tint(AppTheme.accent)
+                .accessibilityValue(Text(String(format: "%.1f s", player.crossfadeDuration)))
+
+                Picker("Fade curve", selection: $player.crossfadeCurve) {
+                    ForEach(CrossfadeCurve.allCases) { curve in
+                        Text(curve.title).tag(curve)
+                    }
+                }
+            }
+
+            Text(autoMixOn
+                ? "AutoMix is on — turn it off to use Crossfade. They can't run at the same time."
+                : "Crossfade and AutoMix can't run at the same time — turning one on switches the other off.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(24)
+        .frame(maxWidth: 440)
+        .presentationDetents([.height(player.crossfadeDuration > 0 ? 290 : 210)])
+        .presentationDragIndicator(.visible)
     }
 }
 
@@ -607,26 +792,39 @@ private struct QueueBadgeLabel: View {
 }
 
 private struct QueueTrackContent: View {
+    @EnvironmentObject private var status: NowPlayingStatus
+
     let song: Song
     let badge: QueueRowBadge?
     var isNowPlaying = false
 
+    private var subtitleText: String {
+        [song.artistLine, song.durationText].compactMap { $0 }.joined(separator: " • ")
+    }
+
     var body: some View {
         HStack(spacing: AppSpacing.sm) {
-            Artwork(url: song.thumbnailUrl)
-                .frame(width: 42, height: 42)
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
-                )
+            ZStack {
+                Artwork(url: song.thumbnailUrl)
+                    .frame(width: 44, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
+                    )
+                if isNowPlaying {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(.black.opacity(0.5))
+                    NowPlayingBars(playing: status.isPlaying)
+                }
+            }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(song.title)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(isNowPlaying ? AppTheme.textAccent : Color.white)
                     .lineLimit(1)
-                SubtitleLine(text: song.artistLine, explicit: song.isExplicit == true, font: .caption)
+                SubtitleLine(text: subtitleText, explicit: song.isExplicit == true, font: .caption)
                     .foregroundStyle(Color.white.opacity(0.62))
             }
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -634,18 +832,13 @@ private struct QueueTrackContent: View {
             if let badge {
                 QueueBadgeLabel(badge: badge)
             }
-
-            if isNowPlaying {
-                Image(systemName: "waveform")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppTheme.accent)
-                    .accessibilityHidden(true)
-            }
         }
     }
 }
 
 private struct QueueRow: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     let song: Song
     let badge: QueueRowBadge?
     let onTap: () -> Void
@@ -681,6 +874,12 @@ private struct QueueRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityLabel)
+        .scrollTransition(.interactive.threshold(.centered)) { content, phase in
+            content
+                .opacity(phase.isIdentity ? 1 : 0.65)
+                .scaleEffect(reduceMotion || phase.isIdentity ? 1 : 0.96)
+                .offset(y: reduceMotion ? 0 : 8 * phase.value)
+        }
     }
 
     private var accessibilityLabel: String {
@@ -707,6 +906,18 @@ struct QueueHistorySheet: View {
     @EnvironmentObject private var player: Player
     @Environment(\.dismiss) private var dismiss
 
+    private var groupedHistory: [(song: Song, count: Int)] {
+        var groups: [(song: Song, count: Int)] = []
+        for song in player.queueHistory {
+            if groups.last?.song.videoId == song.videoId {
+                groups[groups.count - 1].count += 1
+            } else {
+                groups.append((song, 1))
+            }
+        }
+        return groups
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -718,9 +929,9 @@ struct QueueHistorySheet: View {
                     )
                 } else {
                     List {
-                        ForEach(Array(player.queueHistory.enumerated()), id: \.offset) { _, song in
-                            SongRow(song: song) {
-                                player.play([song], source: .named(String(localized: "History"), icon: "clock"))
+                        ForEach(Array(groupedHistory.enumerated()), id: \.offset) { _, group in
+                            SongRow(song: group.song, trailingText: group.count > 1 ? "×\(group.count)" : nil) {
+                                player.play([group.song], source: .named(String(localized: "History"), icon: "clock"))
                                 dismiss()
                             }
                         }

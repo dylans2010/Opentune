@@ -271,21 +271,30 @@ final class MotionArtworkManager: ObservableObject {
 
     func nowPlayingAnimatedArtworkInfo(for song: Song) -> [String: Any] {
         nowPlayingSong = song
-        let key = MPNowPlayingInfoProperty1x1AnimatedArtwork
         guard FeatureFlags.isEnabled(FeatureFlags.motionArtwork),
               animatedBackgroundEnabled,
-              preference.isEnabled,
-              MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.contains(key) else { return [:] }
-        let request = MotionArtworkRequest(song: song)
+              preference.isEnabled else { return [:] }
+        let supported = MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys
+        var info: [String: Any] = [:]
+        if supported.contains(MPNowPlayingInfoProperty1x1AnimatedArtwork),
+           let artwork = nowPlayingArtwork(for: song, prefersTall: false) {
+            info[MPNowPlayingInfoProperty1x1AnimatedArtwork] = artwork
+        }
+        if supported.contains(MPNowPlayingInfoProperty3x4AnimatedArtwork),
+           let artwork = nowPlayingArtwork(for: song, prefersTall: true) {
+            info[MPNowPlayingInfoProperty3x4AnimatedArtwork] = artwork
+        }
+        return info
+    }
+
+    private func nowPlayingArtwork(for song: Song, prefersTall: Bool) -> MPMediaItemAnimatedArtwork? {
+        let request = MotionArtworkRequest(song: song, prefersTall: prefersTall)
         switch resolved[request.id] {
-        case .found(let asset):
-            guard let artwork = animatedArtwork(for: asset) else { return [:] }
-            return [key: artwork]
-        case .missing:
-            return [:]
+        case .found(let asset): return animatedArtwork(for: asset)
+        case .missing: return nil
         case nil:
             resolveForNowPlaying(song, request)
-            return [:]
+            return nil
         }
     }
 
@@ -297,10 +306,12 @@ final class MotionArtworkManager: ObservableObject {
             let asset = await asset(for: request)
             guard generation == revision else { return }
             nowPlayingResolving[request.id] = nil
-            guard let asset, nowPlayingSong?.videoId == song.videoId, let artwork = animatedArtwork(for: asset),
+            let key = request.prefersTall ? MPNowPlayingInfoProperty3x4AnimatedArtwork : MPNowPlayingInfoProperty1x1AnimatedArtwork
+            guard let asset, MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.contains(key),
+                  nowPlayingSong?.videoId == song.videoId, let artwork = animatedArtwork(for: asset),
                   var info = MPNowPlayingInfoCenter.default().nowPlayingInfo,
                   info[MPMediaItemPropertyTitle] as? String == song.title else { return }
-            info[MPNowPlayingInfoProperty1x1AnimatedArtwork] = artwork
+            info[key] = artwork
             restampPlaybackState(&info)
             MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         }
@@ -346,7 +357,8 @@ final class MotionArtworkManager: ObservableObject {
     private func refreshNowPlaying() {
         guard let song = nowPlayingSong, var info = MPNowPlayingInfoCenter.default().nowPlayingInfo,
               info[MPMediaItemPropertyTitle] as? String == song.title else { return }
-        if info.removeValue(forKey: MPNowPlayingInfoProperty1x1AnimatedArtwork) != nil {
+        if info.removeValue(forKey: MPNowPlayingInfoProperty1x1AnimatedArtwork) != nil
+            || info.removeValue(forKey: MPNowPlayingInfoProperty3x4AnimatedArtwork) != nil {
             restampPlaybackState(&info)
             MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         }

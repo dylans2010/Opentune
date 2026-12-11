@@ -505,6 +505,30 @@ final class Player: ObservableObject {
         get { transitionProfile.gapless }
         set { transitionProfile.gapless = newValue }
     }
+
+    var lastCrossfadeDuration: Double {
+        let saved = UserDefaults.standard.double(forKey: "player.lastCrossfadeDuration")
+        return saved > 0 ? min(saved, TransitionProfile.durationRange.upperBound) : 6
+    }
+
+    func setAutomaticTransitions(_ enabled: Bool) {
+        var profile = transitionProfile
+        guard profile.automatic != enabled else { return }
+        if enabled, profile.crossfadeDuration > 0 {
+            UserDefaults.standard.set(profile.crossfadeDuration, forKey: "player.lastCrossfadeDuration")
+            profile.crossfadeDuration = 0
+            profile.overlapSeconds = 0
+        }
+        profile.automatic = enabled
+        transitionProfile = profile
+    }
+
+    func setCrossfadeDuration(_ seconds: Double) {
+        crossfadeDuration = seconds
+        if seconds > 0, transitionProfile.automatic {
+            transitionProfile.automatic = false
+        }
+    }
     @Published var loudness: LoudnessSettings = Player.savedLoudness {
         didSet {
             guard loudness != oldValue else { return }
@@ -2119,6 +2143,12 @@ final class Player: ObservableObject {
             listenTracker = tracker
         }
         pausePlayers()
+    }
+
+    /// Pauses playback for DJ narration without recording a user pause or
+    /// clearing the play intent — resume() brings the song right back.
+    func pauseForDJVoice() {
+        pausePreservingIntent()
     }
 
     func prepareForRadio() {

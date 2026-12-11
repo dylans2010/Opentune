@@ -5,6 +5,7 @@ struct AXSpeakingVoiceView: View {
     enum Style {
         case compact
         case banner
+        case takeover
     }
 
     let style: Style
@@ -17,7 +18,11 @@ struct AXSpeakingVoiceView: View {
     }
 
     private var visible: Bool {
-        DJVoiceSettings.voiceVisualization && coordinator.voiceState == .speaking
+        guard DJVoiceSettings.voiceVisualization else { return false }
+        switch style {
+        case .takeover: return coordinator.isExclusiveNarration
+        case .compact, .banner: return coordinator.voiceState == .speaking
+        }
     }
 
     var body: some View {
@@ -33,6 +38,9 @@ struct AXSpeakingVoiceView: View {
                             insertion: .opacity.combined(with: .move(edge: .top)).combined(with: .scale(scale: 0.94)),
                             removal: .opacity.combined(with: .scale(scale: 0.94))
                         ))
+                case .takeover:
+                    takeoverContent
+                        .transition(.opacity)
                 }
             }
         }
@@ -81,6 +89,49 @@ struct AXSpeakingVoiceView: View {
                 ? "DJ is speaking: \(DJSegmentPlanner.plain(coordinator.currentNarrationText ?? ""))"
                 : "DJ is speaking"
         )
+    }
+
+    /// Full-player takeover: while the DJ speaks the music is fully paused, so
+    /// the voice is the only thing happening — a dimmed stage, big metered
+    /// waveform and the line being said. Hit-testing stays off so the player
+    /// remains dismissible and a manual play takes control back.
+    private var takeoverContent: some View {
+        ZStack {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .overlay(Color.black.opacity(0.45))
+            VStack(spacing: AppSpacing.md) {
+                HStack(alignment: .center, spacing: 5) {
+                    ForEach(0..<7, id: \.self) { index in
+                        Capsule()
+                            .fill(AppTheme.intelligenceColors[index % AppTheme.intelligenceColors.count])
+                            .frame(width: 5, height: barHeight(for: index, maxHeight: 44))
+                    }
+                }
+                .frame(height: 48)
+                .animation(reduceMotion ? nil : .linear(duration: 0.09), value: coordinator.speakingLevel)
+                Text("DJ")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(AppTheme.intelligenceGradient)
+                if DJVoiceSettings.narrationCaptions, let caption = coordinator.currentNarrationText, !caption.isEmpty {
+                    Text(DJSegmentPlanner.plain(caption))
+                        .font(.callout)
+                        .foregroundStyle(.white.opacity(0.85))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(4)
+                        .padding(.horizontal, AppSpacing.xl)
+                        .transition(.opacity)
+                }
+                Text("Music paused")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.5))
+            }
+            .padding(AppSpacing.xl)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("DJ is speaking — music paused")
     }
 
     private var waveform: some View {

@@ -7,6 +7,7 @@ struct PlaybackSettingsView: View {
     @AppStorage("player.defaultSleepMinutes") private var defaultSleepMinutes = 0
 
     @State private var showingResetConfirmation = false
+    @State private var showingCrossfade = false
 
     var body: some View {
         Form {
@@ -36,10 +37,29 @@ struct PlaybackSettingsView: View {
                         Label("AutoMix", systemImage: "arrow.triangle.merge")
                     }
                 }
+                .disabled(crossfadeOnlyOn)
+                Button {
+                    showingCrossfade = true
+                } label: {
+                    LabeledContent {
+                        Text(player.transitionProfile.crossfades
+                            ? String(format: String(localized: "%.1f s"), player.transitionProfile.crossfadeDuration)
+                            : String(localized: "Off"))
+                            .foregroundStyle(AppTheme.subtle)
+                            .lineLimit(1)
+                    } label: {
+                        Label("Crossfade", systemImage: "waveform.path")
+                    }
+                }
+                .foregroundStyle(AppTheme.primaryText)
+                .disabled(autoMixOnlyOn)
             } header: {
                 Text("Transitions")
             } footer: {
-                Text("Crossfade, overlap, fade curves, gapless playback and per-song transitions.")
+                Text("Crossfade, overlap, fade curves, gapless playback and per-song transitions. Crossfade and AutoMix can't run at the same time.")
+            }
+            .sheet(isPresented: $showingCrossfade) {
+                CrossfadeSheet()
             }
 
             IntelligentVolumeSection()
@@ -183,6 +203,14 @@ struct PlaybackSettingsView: View {
         player.resetPlaybackDefaults()
         defaultSleepMinutes = 0
         Haptics.notification(.success)
+    }
+
+    private var autoMixOnlyOn: Bool {
+        player.transitionProfile.automatic && !player.transitionProfile.crossfades
+    }
+
+    private var crossfadeOnlyOn: Bool {
+        player.transitionProfile.crossfades && !player.transitionProfile.automatic
     }
 
     private var transitionSummary: String {

@@ -6,15 +6,17 @@ import Foundation
 /// every band at unity gain the sum is the input sample for sample and no detail is lost to the
 /// crossover. Each band is levelled towards a target loudness with RMS detection and gains that are
 /// smoothed in decibels at block rate, which raises quiet passages and holds back loud ones without
-/// modulating individual waveform cycles. Peaks are then caught by a look-ahead limiter that starts
-/// reducing gain before the transient arrives, and a soft knee rounds off anything left, so the
-/// result is much denser than a plain gain boost without the clipping a boosted brickwall produces.
+/// modulating individual waveform cycles. Each band then gets its own peak limiter, so deep bass
+/// reduction can never pump the mids, and the sum is driven hard into a full-band look-ahead limiter
+/// that starts reducing gain before a transient arrives and releases quickly back into the body —
+/// the density that makes this loud comes from that recovered body, not from clipping. A soft knee
+/// rounds off anything left.
 ///
 /// All storage is allocated once; `process` neither allocates nor locks.
 public final class LoudnessMaximizer {
     public static let ceiling: Float = 0.977
-    public static let limiterTarget: Float = 1.08
-    public static let knee: Float = 0.85
+    public static let limiterTarget: Float = 1.05
+    public static let knee: Float = 0.97
     private static let maxLookahead = 256
     private static let filterCount = 5
     private static let lowSplit = 0
@@ -44,12 +46,18 @@ public final class LoudnessMaximizer {
     private var limiterAttack: Float = 0
     private var limiterReleaseFast: Float = 0
     private var limiterReleaseSlow: Float = 0
+    private var peakEnv: Float = 0
+    private var peakEnvRelease: Float = 0
+    private var bandPeakEnv: (Float, Float, Float) = (0, 0, 0)
+    private var bandGain: (Float, Float, Float) = (1, 1, 1)
+    private static let bandCeiling: (Float, Float, Float) = (0.95, 1.0, 0.9)
+    private static let densityDrive: Float = 2.2
     private var hold = 0
     private var holdFrames = 530
 
-    private static let maxBoostDb: Float = 24
+    private static let maxBoostDb: Float = 30
     private static let maxCutDb: Float = 18
-    private static let upwardFactor: Float = 0.9
+    private static let upwardFactor: Float = 0.95
     private static let downwardFactor: Float = 0.6
 
     public init() {
@@ -76,10 +84,11 @@ public final class LoudnessMaximizer {
         lookahead = min(max(Int(sampleRate * 0.0015), 16), Self.maxLookahead - 1)
         func coefficient(_ seconds: Float) -> Float { 1 - exp(-1 / (sampleRate * seconds)) }
         envelopeCoefficient = (coefficient(0.060), coefficient(0.030), coefficient(0.015))
-        limiterAttack = 1 - exp(-4 / Float(lookahead))
-        holdFrames = max(lookahead, Int(sampleRate * 0.012))
-        limiterReleaseFast = coefficient(0.025)
-        limiterReleaseSlow = coefficient(0.120)
+        limiterAttack = (1 - exp(-4 / Float(lookahead))) * 0.7
+        holdFrames = max(lookahead, Int(sampleRate * 0.030))
+        limiterReleaseFast = coefficient(0.015)
+        limiterReleaseSlow = coefficient(0.040)
+        peakEnvRelease = coefficient(0.030)
         Biquad.lowpass(frequency: 180, q: 0.7071, sampleRate: sampleRate, into: coefficients + Self.lowSplit * 5)
         Biquad.lowpass(frequency: 3_200, q: 0.7071, sampleRate: sampleRate, into: coefficients + Self.highSplit * 5)
         engaged[Self.lowSplit] = true
@@ -97,6 +106,9 @@ public final class LoudnessMaximizer {
         blockStartGain = (1, 1, 1)
         blockEndGain = (1, 1, 1)
         limiterGain = 1
+        peakEnv = 0
+        bandPeakEnv = (0, 0, 0)
+        bandGain = (1, 1, 1)
         hold = 0
         writeIndex = 0
     }
@@ -112,20 +124,20 @@ public final class LoudnessMaximizer {
         let c = b + 5
         switch next {
         case .headphones:
-            Biquad.shelf(low: true, frequency: 95, gainDb: 2.5, sampleRate: sampleRate, into: a)
-            Biquad.peaking(frequency: 2_800, q: 0.8, gainDb: 2.5, sampleRate: sampleRate, into: b)
-            Biquad.shelf(low: false, frequency: 10_000, gainDb: 2, sampleRate: sampleRate, into: c)
-            targets = (0, 1.5, -2.5)
+            Biquad.shelf(low: true, frequency: 95, gainDb: 3.5, sampleRate: sampleRate, into: a)
+            Biquad.peaking(frequency: 2_800, q: 0.8, gainDb: 3, sampleRate: sampleRate, into: b)
+            Biquad.shelf(low: false, frequency: 10_000, gainDb: 2.5, sampleRate: sampleRate, into: c)
+            targets = (4, 5, 0)
         case .builtInSpeaker:
             Biquad.highpass(frequency: 120, q: 0.7071, sampleRate: sampleRate, into: a)
-            Biquad.peaking(frequency: 2_800, q: 0.8, gainDb: 2.5, sampleRate: sampleRate, into: b)
+            Biquad.peaking(frequency: 2_800, q: 0.8, gainDb: 3, sampleRate: sampleRate, into: b)
             engaged[Self.firstVoicing + 2] = false
-            targets = (-10, 2, -2)
+            targets = (-6, 5, 0.5)
         case .generic:
-            Biquad.peaking(frequency: 2_800, q: 0.8, gainDb: 1.5, sampleRate: sampleRate, into: b)
+            Biquad.peaking(frequency: 2_800, q: 0.8, gainDb: 2, sampleRate: sampleRate, into: b)
             engaged[Self.firstVoicing] = false
             engaged[Self.firstVoicing + 2] = false
-            targets = (-1, 1, -3)
+            targets = (3, 5, 0)
         }
     }
 
@@ -203,18 +215,43 @@ public final class LoudnessMaximizer {
         let g0 = blockStartGain.0 + (blockEndGain.0 - blockStartGain.0) * t
         let g1 = blockStartGain.1 + (blockEndGain.1 - blockStartGain.1) * t
         let g2 = blockStartGain.2 + (blockEndGain.2 - blockStartGain.2) * t
-        let levelledL = lowL * g0 + midL * g1 + highL * g2
-        let levelledR = lowR * g0 + midR * g1 + highR * g2
 
+        let lowGainL = lowL * g0, lowGainR = lowR * g0
+        let midGainL = midL * g1, midGainR = midR * g1
+        let highGainL = highL * g2, highGainR = highR * g2
+
+        // Each band's limiter follows its own smoothed peak, so deep bass reduction never
+        // pumps the mids — the density comes from the bands, not from modulating them.
+        let pL = max(abs(lowGainL), abs(lowGainR))
+        bandPeakEnv.0 += (pL - bandPeakEnv.0) * (pL > bandPeakEnv.0 ? 0.4 : peakEnvRelease)
+        let wL = bandPeakEnv.0 > Self.bandCeiling.0 ? Self.bandCeiling.0 / bandPeakEnv.0 : 1
+        bandGain.0 += (wL - bandGain.0) * (wL < bandGain.0 ? limiterAttack : limiterReleaseFast)
+        let pM = max(abs(midGainL), abs(midGainR))
+        bandPeakEnv.1 += (pM - bandPeakEnv.1) * (pM > bandPeakEnv.1 ? 0.4 : peakEnvRelease)
+        let wM = bandPeakEnv.1 > Self.bandCeiling.1 ? Self.bandCeiling.1 / bandPeakEnv.1 : 1
+        bandGain.1 += (wM - bandGain.1) * (wM < bandGain.1 ? limiterAttack : limiterReleaseFast)
+        let pH = max(abs(highGainL), abs(highGainR))
+        bandPeakEnv.2 += (pH - bandPeakEnv.2) * (pH > bandPeakEnv.2 ? 0.4 : peakEnvRelease)
+        let wH = bandPeakEnv.2 > Self.bandCeiling.2 ? Self.bandCeiling.2 / bandPeakEnv.2 : 1
+        bandGain.2 += (wH - bandGain.2) * (wH < bandGain.2 ? limiterAttack : limiterReleaseFast)
+
+        // Drive into the limiter so its gain flattens the waveform's body, not just its tips —
+        // that's the density that makes this loud, with the limiter (not clipping) doing the work.
+        let levelledL = (lowGainL * bandGain.0 + midGainL * bandGain.1 + highGainL * bandGain.2) * Self.densityDrive
+        let levelledR = (lowGainR * bandGain.0 + midGainR * bandGain.1 + highGainR * bandGain.2) * Self.densityDrive
+
+        // Detect on a slow peak envelope so the gain is near-static on sustained cycles —
+        // intra-cycle wiggle is what pumps the mids; the soft clip catches instant peaks.
         let peak = max(abs(levelledL), abs(levelledR))
-        let wanted = peak > Self.limiterTarget ? Self.limiterTarget / peak : 1
+        peakEnv += (peak - peakEnv) * (peak > peakEnv ? 0.06 : peakEnvRelease)
+        let wanted = peakEnv > Self.limiterTarget ? Self.limiterTarget / peakEnv : 1
         if wanted < limiterGain {
             limiterGain += (wanted - limiterGain) * limiterAttack
             hold = holdFrames
         } else if hold > 0 {
             hold -= 1
         } else {
-            let k = limiterGain < 0.7 ? limiterReleaseSlow : limiterReleaseFast
+            let k = limiterGain < 0.7 ? limiterReleaseFast : limiterReleaseSlow
             limiterGain += (wanted - limiterGain) * k
         }
 

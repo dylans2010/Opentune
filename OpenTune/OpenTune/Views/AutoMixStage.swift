@@ -21,32 +21,43 @@ struct AutoMixIncomingCard: View {
             let width = geometry.size.width
             Artwork(url: song.thumbnailUrl, size: Art.player, corner: 10)
                 .frame(width: width, height: width)
-                .shadow(color: .black.opacity(0.45), radius: 22, y: 14)
+                .shadow(color: AppTheme.accent.opacity(arrived ? 0.4 : 0), radius: 42)
+                .shadow(color: .black.opacity(0.5), radius: 26, y: 16)
                 .overlay {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(.black.opacity(arrived ? 0.1 : 0.42))
+                        .fill(.black.opacity(arrived ? 0.08 : 0.4))
                 }
-                .scaleEffect(reduceMotion ? 0.9 : (arrived ? 0.9 : 0.78))
+                .scaleEffect(reduceMotion ? 0.9 : (arrived ? 0.92 : 0.72))
                 .rotation3DEffect(
-                    .degrees(reduceMotion ? 0 : (arrived ? -8 : -24)),
-                    axis: (x: 0.1, y: 1, z: 0),
+                    .degrees(reduceMotion ? 0 : (arrived ? -5 : -20)),
+                    axis: (x: 0.08, y: 1, z: 0),
                     anchor: .trailing,
-                    perspective: 0.5
+                    perspective: 0.6
                 )
-                .offset(x: reduceMotion ? 0 : (arrived ? width * 0.1 : width * 0.32))
+                .offset(x: reduceMotion ? 0 : (arrived ? width * 0.07 : width * 0.5))
                 .opacity(arrived ? 1 : 0)
+                .blur(radius: reduceMotion ? 0 : (arrived ? 0 : 14))
+                .keyframeAnimator(initialValue: AutoMixLayerPose(), repeating: arrived && !reduceMotion) { view, pose in
+                    view.offset(y: pose.lift)
+                } keyframes: { _ in
+                    KeyframeTrack(\.lift) {
+                        CubicKeyframe(-5, duration: 1.9)
+                        CubicKeyframe(4, duration: 2.1)
+                        CubicKeyframe(0, duration: 1.5)
+                    }
+                }
                 .frame(width: width, height: geometry.size.height)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onAppear {
-            withAnimation(.spring(response: 0.9, dampingFraction: 0.82)) { arrived = true }
+            withAnimation(.spring(duration: 0.85, bounce: 0.26)) { arrived = true }
         }
         .transition(.asymmetric(
             insertion: .identity,
             removal: reduceMotion
                 ? .opacity
-                : .scale(scale: 1.1).combined(with: .opacity).combined(with: .offset(x: -24))
+                : .scale(scale: 1.14).combined(with: AnyTransition(.blurReplace)).combined(with: .offset(x: -32))
         ))
     }
 }
@@ -63,13 +74,13 @@ struct AutoMixBackdropBlend: View {
     var body: some View {
         NowPlayingBackdrop(song: song)
             .opacity(amount)
-            .scaleEffect(reduceMotion ? 1 : 1.32 - 0.14 * amount)
-            .offset(x: reduceMotion ? 0 : 90 * (1 - amount))
+            .scaleEffect(reduceMotion ? 1 : 1.22 - 0.08 * amount)
+            .blur(radius: reduceMotion ? 0 : 20 * (1 - amount))
             .allowsHitTesting(false)
             .onAppear {
-                withAnimation(.easeInOut(duration: max(0.8, fadeDuration))) { amount = 1 }
+                withAnimation(.easeOut(duration: max(0.8, fadeDuration))) { amount = 1 }
             }
-            .transition(.opacity.animation(.easeOut(duration: 0.7)))
+            .transition(reduceMotion ? .opacity.animation(.easeOut(duration: 0.7)) : AnyTransition(.blurReplace).animation(.easeOut(duration: 0.7)))
     }
 }
 
@@ -91,6 +102,7 @@ struct AutoMixBackdropMotion: ViewModifier {
         content
             .scaleEffect(moving ? 1.18 : 1)
             .rotationEffect(.degrees(moving ? 1.5 : 0))
+            .saturation(moving ? 1.12 : 1)
             .animation(.easeInOut(duration: 1.8), value: active)
             .keyframeAnimator(initialValue: AutoMixDrift(), repeating: moving) { view, drift in
                 view
@@ -147,6 +159,8 @@ struct AutoMixDepth: ViewModifier {
                 perspective: 0.45
             )
             .opacity(active ? 1 - 0.07 * Double(depth) : 1)
+            .blur(radius: moving ? 0.4 * depth : 0)
+            .saturation(moving ? 1 + 0.05 * depth : 1)
             .animation(
                 reduceMotion
                     ? .easeInOut(duration: 0.2)
@@ -194,12 +208,13 @@ struct AutoMixArtworkLanding: ViewModifier {
             view.scaleEffect(pose.scale).offset(y: pose.lift)
         } keyframes: { _ in
             KeyframeTrack(\.scale) {
-                SpringKeyframe(1.06, duration: 0.24, spring: .snappy)
-                SpringKeyframe(0.985, duration: 0.24, spring: .smooth)
-                SpringKeyframe(1, duration: 0.5, spring: .bouncy)
+                SpringKeyframe(1.075, duration: 0.22, spring: .snappy)
+                SpringKeyframe(0.98, duration: 0.26, spring: .smooth)
+                SpringKeyframe(1, duration: 0.55, spring: .bouncy)
             }
             KeyframeTrack(\.lift) {
-                SpringKeyframe(-10, duration: 0.24, spring: .snappy)
+                SpringKeyframe(-14, duration: 0.22, spring: .snappy)
+                SpringKeyframe(2, duration: 0.3, spring: .smooth)
                 SpringKeyframe(0, duration: 0.6, spring: .bouncy)
             }
         }
@@ -219,7 +234,7 @@ struct AutoMixBadge: View {
         HStack(spacing: 8) {
             Image(systemName: "arrow.triangle.merge")
                 .font(.system(size: 13, weight: .bold))
-                .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
+                .symbolEffect(.variableColor.iterative, options: .repeating, isActive: !reduceMotion)
             VStack(alignment: .leading, spacing: 4) {
                 Text("AutoMix")
                     .font(.system(size: 13, weight: .semibold))
@@ -229,8 +244,15 @@ struct AutoMixBadge: View {
                         .frame(width: 72, height: 3)
                         .overlay(alignment: .leading) {
                             Capsule()
-                                .fill(.white)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [.white.opacity(0.7), .white],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
                                 .frame(width: 72 * progress, height: 3)
+                                .shadow(color: .white.opacity(0.6), radius: 3)
                         }
                 }
             }
@@ -272,7 +294,7 @@ struct AutoMixNextLine: View {
         }
         .foregroundStyle(.white.opacity(0.85))
         .padding(.top, 2)
-        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: AnyTransition(.blurReplace)))
         .accessibilityElement(children: .combine)
     }
 }

@@ -41,7 +41,7 @@ public enum AudioLevel: String, CaseIterable, Codable, Sendable, Identifiable {
         case .max:
             return String(localized: "Noticeably louder.")
         case .ultraLoud:
-            return String(localized: "Loudest setting. A multiband maximizer raises every part of the song together and a look-ahead limiter keeps transients clean, tuned for headphones.")
+            return String(localized: "Loudest setting. A multiband maximizer densifies every part of the song and per-band look-ahead limiters keep transients clean, tuned for headphones.")
         }
     }
 

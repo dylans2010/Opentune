@@ -229,7 +229,6 @@
 		69D1F8151CDC651E7017F6B2 /* AXNarration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 769A341F355BFA24E04257E7 /* AXNarration.swift */; };
 		6A852A807D7F682042F9D344 /* DJSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58CD1CBC40FCC266B5BECDCC /* DJSession.swift */; };
 		6B2A4F25EDA0CA43728F450F /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 41476962DCABC4B571503801 /* Localizable.xcstrings */; };
-		6B31C9112C811D0F8D4C3566 /* AXVoiceCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24D15F786234B31545C363F3 /* AXVoiceCatalog.swift */; };
 		6B5A92777797C6D28218FC61 /* OpenAuthKit in Frameworks */ = {isa = PBXBuildFile; productRef = 36736395876DA1E12EE74FE7 /* OpenAuthKit */; };
 		6CAEDA2B51C38BDAA483837C /* MacHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CFBD1436E49AF4D4DF2254E /* MacHomeView.swift */; };
 		6D15FB28B46DCE578391F463 /* SearchRankingEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D368B7A85647413B328DBCEB /* SearchRankingEngine.swift */; };
@@ -650,7 +649,6 @@
 		226FDD9BB8FFB3405733AB65 /* SiriOnscreenEntities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiriOnscreenEntities.swift; sourceTree = "<group>"; };
 		23C3240961C6E62B250FD0E2 /* NetworkEfficiencyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkEfficiencyManager.swift; sourceTree = "<group>"; };
 		245779700FBA6C109B1F3CAA /* MoodStationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoodStationManager.swift; sourceTree = "<group>"; };
-		24D15F786234B31545C363F3 /* AXVoiceCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AXVoiceCatalog.swift; sourceTree = "<group>"; };
 		2553D527743E4D2C69F4BBB8 /* SiriNavigator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiriNavigator.swift; sourceTree = "<group>"; };
 		2558FD7C667085BD8A39FE00 /* SongCreditsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongCreditsView.swift; sourceTree = "<group>"; };
 		25CB4A3B72D5D5C193398026 /* BoundedRingBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoundedRingBuffer.swift; sourceTree = "<group>"; };
@@ -2361,7 +2359,6 @@
 				7BB538F31478F0F7E4C7A6D5 /* AXSessionLifecycle.swift */,
 				F7C930AEB17992F03738A2DA /* AXSpeakingVoiceView.swift */,
 				93E3971C9311ADCB7F0FD8D3 /* AXSpeechPipeline.swift */,
-				24D15F786234B31545C363F3 /* AXVoiceCatalog.swift */,
 			);
 			path = AX;
 			sourceTree = "<group>";
@@ -2883,7 +2880,6 @@
 				F0DD0B9466D0E848D3048581 /* AXSessionLifecycle.swift in Sources */,
 				95288B965647E5A331926026 /* AXSpeakingVoiceView.swift in Sources */,
 				F632459524FAFE0D0A42183E /* AXSpeechPipeline.swift in Sources */,
-				6B31C9112C811D0F8D4C3566 /* AXVoiceCatalog.swift in Sources */,
 				39DB378239BC0085023E07E5 /* AdaptiveFrameRateManager.swift in Sources */,
 				75873A491A2EB82BFC6A45FD /* AppPerformanceIntegration.swift in Sources */,
 				9B26501E7C8CFDC3F6839678 /* AppPerformanceSystem.swift in Sources */,

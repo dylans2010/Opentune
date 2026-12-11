@@ -40,6 +40,7 @@ struct PlayerView: View, Equatable {
     @State private var autoMixIncoming: Song?
     @State private var autoMixHandovers = 0
     @State private var fullscreenMotionActive = false
+    @State private var trackDirection: CGFloat = 1
 
     private enum PlayerSheet: Identifiable {
         case audioSettings
@@ -49,6 +50,8 @@ struct PlayerView: View, Equatable {
         case volume
         case mediaOutput
         case history
+        case queue
+        case crossfade
         case djConfig
         case explainLyrics(Song)
         case songLinks(Song)
@@ -67,6 +70,8 @@ struct PlayerView: View, Equatable {
             case .volume: return "volume"
             case .mediaOutput: return "mediaOutput"
             case .history: return "history"
+            case .queue: return "queue"
+            case .crossfade: return "crossfade"
             case .djConfig: return "djConfig"
             case .songLinks(let song): return "songLinks-\(song.videoId)"
             case .explainLyrics(let song): return "explainLyrics-\(song.videoId)"
@@ -92,7 +97,6 @@ struct PlayerView: View, Equatable {
     enum Pane: String, Identifiable, CaseIterable {
         case cover = "Cover"
         case lyrics = "Lyrics"
-        case queue = "Queue"
 
         var id: String { rawValue }
 
@@ -100,7 +104,6 @@ struct PlayerView: View, Equatable {
             switch self {
             case .cover: return String(localized: "Now Playing")
             case .lyrics: return String(localized: "Lyrics")
-            case .queue: return String(localized: "Queue")
             }
         }
     }
@@ -121,6 +124,11 @@ struct PlayerView: View, Equatable {
         }
         .padding(safeAreaInsets)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay {
+            if voiceCoordinator.isExclusiveNarration {
+                AXSpeakingVoiceView(style: .takeover)
+            }
+        }
         .siriOnscreenEntity(player.current.map { .song(id: $0.videoId) })
         .background {
             Group {
@@ -129,7 +137,7 @@ struct PlayerView: View, Equatable {
                 } else {
                     ZStack {
                         NowPlayingBackdrop(song: player.current)
-                        if animatedBackground {
+                        if animatedBackground, pane == .cover {
                             MotionArtworkFullscreenSurface(song: player.current) { active in
                                 guard active != fullscreenMotionActive else { return }
                                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.4)) {
@@ -138,7 +146,7 @@ struct PlayerView: View, Equatable {
                             }
                             .id(player.current?.videoId)
                         }
-                        if fullscreenMotionActive {
+                        if fullscreenMotionActive, pane == .cover {
                             LinearGradient(
                                 colors: [.black.opacity(0.42), .black.opacity(0.18), .black.opacity(0.55)],
                                 startPoint: .top,
@@ -174,13 +182,16 @@ struct PlayerView: View, Equatable {
             PlayerTransitionCoordinator.shared.hasArtworkSource = visible
         }
         .openTuneScrollEdgeEffects()
-        .motionArtworkCovered(false)
-        .adaptiveAnimation(.smooth(duration: 0.26), value: pane, reduceMotion: reduceMotion)
+        .motionArtworkCovered(pane != .cover)
+        .adaptiveAnimation(.snappy(duration: 0.34, extraBounce: 0.08), value: pane, reduceMotion: reduceMotion)
         .task(id: player.current?.videoId) {
             NowPlayingSnapshot.current = player.current
             await MotionArtworkManager.shared.preload(next: player.upNext.first)
         }
         .task(id: pane) {
+            if pane != .cover, fullscreenMotionActive {
+                fullscreenMotionActive = false
+            }
             lyricsChromeTask?.cancel()
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
                 lyricsChromeVisible = true
@@ -255,6 +266,10 @@ struct PlayerView: View, Equatable {
                 )
             case .history:
                 QueueHistorySheet()
+            case .queue:
+                QueueSheet()
+            case .crossfade:
+                CrossfadeSheet()
             case .djConfig:
                 DJControlSheet().whatsNew(.dj)
             case .songLinks(let song):
@@ -313,8 +328,10 @@ struct PlayerView: View, Equatable {
         reduceMotion
             ? .opacity
             : .asymmetric(
-                insertion: .opacity.combined(with: .scale(scale: 0.985, anchor: .top)),
-                removal: .opacity.animation(.easeOut(duration: 0.14))
+                insertion: AnyTransition(.blurReplace)
+                    .combined(with: .offset(y: 20))
+                    .combined(with: .scale(scale: 0.985, anchor: .top)),
+                removal: .opacity.animation(.easeOut(duration: 0.18))
             )
     }
 
@@ -496,8 +513,6 @@ struct PlayerView: View, Equatable {
                 chromeVisible: lyricsChromeVisible,
                 onInteraction: { revealLyricsChrome() }
             )
-        case .queue:
-            QueuePane(onShowHistory: { activeSheet = .history })
         }
     }
 
@@ -525,8 +540,6 @@ struct PlayerView: View, Equatable {
             .animation(reduceMotion ? nil : .spring(response: 0.7, dampingFraction: 0.78), value: autoMixActive)
             .animation(reduceMotion ? nil : .spring(response: 0.8, dampingFraction: 0.8), value: autoMixPending?.videoId)
             .modifier(AutoMixArtworkLanding(handovers: autoMixHandovers, reduceMotion: reduceMotion))
-            .opacity(fullscreenMotionActive ? 0 : 1)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.4), value: fullscreenMotionActive)
             .playerDismissalDrag()
             .zIndex(1)
     }
@@ -576,13 +589,17 @@ struct PlayerView: View, Equatable {
                 reduceMotion
                     ? .opacity
                     : .asymmetric(
-                        insertion: .scale(scale: 1.08).combined(with: .opacity),
-                        removal: .scale(scale: 0.94).combined(with: .opacity)
+                        insertion: AnyTransition(.blurReplace)
+                            .combined(with: .scale(scale: 0.94))
+                            .combined(with: .offset(x: 64 * trackDirection)),
+                        removal: AnyTransition(.blurReplace)
+                            .combined(with: .scale(scale: 0.92))
+                            .combined(with: .offset(x: -64 * trackDirection))
                     )
             )
         }
         .animation(
-            reduceMotion ? .easeInOut(duration: 0.25) : .spring(response: 0.6, dampingFraction: 0.86),
+            reduceMotion ? .easeInOut(duration: 0.25) : .spring(response: 0.55, dampingFraction: 0.82),
             value: player.current?.videoId
         )
     }
@@ -602,7 +619,7 @@ struct PlayerView: View, Equatable {
                 if autoMixActive {
                     AutoMixBadge(incoming: autoMixPending, fadeDuration: autoMixFadeDuration, reduceMotion: reduceMotion)
                         .padding(.bottom, 16)
-                        .transition(reduceMotion ? .opacity : .scale(scale: 0.8).combined(with: .opacity))
+                        .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace).combined(with: .scale(scale: 0.85)).combined(with: .offset(y: 14)))
                 }
             }
             .animation(
@@ -707,8 +724,10 @@ struct PlayerView: View, Equatable {
                         reduceMotion
                             ? .opacity
                             : .asymmetric(
-                                insertion: .offset(y: 16).combined(with: .opacity),
-                                removal: .offset(y: -16).combined(with: .opacity)
+                                insertion: AnyTransition(.blurReplace)
+                                    .combined(with: .offset(x: 22 * trackDirection))
+                                    .combined(with: .offset(y: 10)),
+                                removal: .opacity.combined(with: .offset(x: -22 * trackDirection))
                             )
                     )
 
@@ -784,6 +803,7 @@ struct PlayerView: View, Equatable {
             Spacer(minLength: 8)
 
             transportButton("backward.fill", size: tight ? 30 : 34, label: "Previous track", id: "now-playing-previous-track") {
+                trackDirection = -1
                 player.previous()
             }
 
@@ -794,6 +814,7 @@ struct PlayerView: View, Equatable {
             Spacer(minLength: 8)
 
             transportButton("forward.fill", size: tight ? 30 : 34, label: "Next track", id: "now-playing-next-track") {
+                trackDirection = 1
                 player.next()
             }
 
@@ -850,18 +871,16 @@ struct PlayerView: View, Equatable {
     private var queueButton: some View {
         Button {
             Haptics.selection()
-            pane = pane == .queue ? .cover : .queue
+            activeSheet = .queue
         } label: {
-            Image(systemName: pane == .queue ? "list.bullet.circle.fill" : "list.bullet")
+            Image(systemName: "list.bullet")
                 .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(.white.opacity(pane == .queue ? 1 : 0.88))
-                .contentTransition(.symbolEffect(.replace))
+                .foregroundStyle(.white.opacity(0.88))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PlayerPressButtonStyle())
         .accessibilityLabel("Queue")
-        .accessibilityValue(pane == .queue ? Text("On") : Text("Off"))
         .accessibilityHint("Shows the queue")
         .accessibilityIdentifier("now-playing-queue")
     }
@@ -973,22 +992,20 @@ struct PlayerView: View, Equatable {
         return URL(string: "https://music.youtube.com/watch?v=\(song.videoId)")
     }
 
-    private var sleepIsOn: Bool { player.sleepAt != nil || player.sleepAtSongEnd }
-
-    private var sleepMenuTitle: String {
-        if player.sleepAtSongEnd { return String(localized: "Sleep Timer · End of Song") }
-        if let at = player.sleepAt {
-            return String(localized: "Sleep Timer · \(at.formatted(date: .omitted, time: .shortened))")
-        }
-        return String(localized: "Sleep Timer")
+    private var crossfadeMenuTitle: String {
+        player.transitionProfile.crossfades
+            ? String(format: String(localized: "Crossfade · %.1f s"), player.transitionProfile.crossfadeDuration)
+            : String(localized: "Crossfade · Off")
     }
+
+    private var sleepIsOn: Bool { player.sleepAt != nil || player.sleepAtSongEnd }
 
     private var optionsMenu: some View {
         Menu {
             Section("Player View") {
                 djMenuButton
                 Button {
-                    pane = .queue
+                    activeSheet = .queue
                 } label: {
                     Label("Queue", systemImage: "text.line.first.and.arrowtriangle.forward")
                 }
@@ -1010,68 +1027,7 @@ struct PlayerView: View, Equatable {
 
             Section {
                 Menu {
-                    Button {
-                        Haptics.selection()
-                        ShuffleModePresenter.shared.activate(for: player)
-                    } label: {
-                        Label(player.shuffled ? "Shuffle · \(player.shuffleMode.title)" : "Shuffle", systemImage: "shuffle")
-                    }
-
-                    Button {
-                        Haptics.selection()
-                        player.repeatMode = player.repeatMode.next
-                    } label: {
-                        Label(
-                            player.repeatMode == .off
-                                ? "Repeat · Off"
-                                : player.repeatMode == .all ? "Repeat · All" : "Repeat · One",
-                            systemImage: player.repeatMode == .one ? "repeat.1" : "repeat"
-                        )
-                    }
-
-                    Menu {
-                        ForEach([15, 30, 45, 60], id: \.self) { minutes in
-                            Button(String(localized: "\(minutes) minutes")) {
-                                Haptics.selection()
-                                player.sleep(inMinutes: minutes)
-                            }
-                        }
-                        Button("End of Song") {
-                            Haptics.selection()
-                            player.sleepAtEndOfSong()
-                        }
-                        if sleepIsOn {
-                            Divider()
-                            Button("Turn Off", role: .destructive) {
-                                Haptics.selection()
-                                player.sleep(inMinutes: nil)
-                            }
-                        }
-                    } label: {
-                        Label(sleepMenuTitle, systemImage: sleepIsOn ? "moon.zzz.fill" : "moon.zzz")
-                    }
-
-                    Menu {
-                        Picker("Speed", selection: Binding(get: { player.speed }, set: { player.speed = $0 })) {
-                            ForEach(PlaybackSpeed.options, id: \.self) { value in
-                                Text(PlaybackSpeed.label(value)).tag(value)
-                            }
-                        }
-                        Toggle("Keep the pitch", isOn: Binding(get: { player.keepPitch }, set: { player.keepPitch = $0 }))
-                    } label: {
-                        Label(String(localized: "Speed · \(PlaybackSpeed.label(player.speed))"), systemImage: "gauge.with.needle")
-                    }
-                } label: {
-                    Label("Playback", systemImage: "play.circle")
-                }
-
-                Menu {
                     if let song = player.current {
-                        Button {
-                            activeSheet = .addToPlaylist(song)
-                        } label: {
-                            Label("Add to Playlist", systemImage: "text.badge.plus")
-                        }
                         SongOfflineMenuItems(song: song) {
                             activeSheet = .editInfo(song.videoId)
                         }
@@ -1111,10 +1067,27 @@ struct PlayerView: View, Equatable {
                     } label: {
                         Label("Equalizer & Effects", systemImage: "slider.horizontal.3")
                     }
-                    Button {
-                        activeSheet = .transitionStudio
+                    Menu {
+                        Toggle(isOn: Binding(
+                            get: { player.transitionProfile.automatic },
+                            set: { player.setAutomaticTransitions($0) }
+                        )) {
+                            Label("AutoMix", systemImage: "wand.and.stars")
+                        }
+                        .disabled(player.transitionProfile.crossfades && !player.transitionProfile.automatic)
+                        Button {
+                            activeSheet = .transitionStudio
+                        } label: {
+                            Label("AutoMix Studio…", systemImage: "arrow.triangle.merge")
+                        }
+                        Button {
+                            activeSheet = .crossfade
+                        } label: {
+                            Label(crossfadeMenuTitle, systemImage: "waveform.path")
+                        }
+                        .disabled(player.transitionProfile.automatic && !player.transitionProfile.crossfades)
                     } label: {
-                        Label("AutoMix", systemImage: "arrow.triangle.merge")
+                        Label("Transitions", systemImage: "arrow.triangle.merge")
                     }
                     if player.current != nil {
                         Section("Section Repeat") {

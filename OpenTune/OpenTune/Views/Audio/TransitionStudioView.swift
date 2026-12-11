@@ -124,10 +124,19 @@ struct TransitionStudioView: View {
 
     private var basicSection: some View {
         Section {
-            Toggle(isOn: binding(\.automatic)) {
+            Toggle(isOn: Binding(
+                get: { profile.automatic },
+                set: { enabled in
+                    if editingPair {
+                        update { $0.automatic = enabled }
+                    } else {
+                        player.setAutomaticTransitions(enabled)
+                    }
+                }
+            )) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Automatic Transitions")
-                    Text("Blends each song into the next for you.")
+                    Text(editingPair ? "Blends this pair for you." : "Blends each song into the next for you.")
                         .font(.caption)
                         .foregroundStyle(AppTheme.subtle)
                 }
@@ -420,6 +429,7 @@ struct TransitionStudioView: View {
                             let ratio = profile.crossfadeDuration > 0 ? profile.overlapSeconds / profile.crossfadeDuration : 1
                             profile.crossfadeDuration = value
                             profile.overlapSeconds = follows ? value : value * ratio
+                            if !editingPair, value > 0 { profile.automatic = false }
                         }
                     }
                 ),

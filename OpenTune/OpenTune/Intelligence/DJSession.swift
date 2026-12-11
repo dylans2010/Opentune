@@ -52,6 +52,7 @@ final class DJSession: ObservableObject {
     private var voiceObserver: AnyCancellable?
     private var task: Task<Void, Never>?
     private var eventTask: Task<Void, Never>?
+    private var deferredStartTask: Task<Void, Never>?
     private var queueObserver: AnyCancellable?
     private var radioObserver: AnyCancellable?
     private var restored = false
@@ -266,6 +267,8 @@ final class DJSession: ObservableObject {
         task = nil
         eventTask?.cancel()
         eventTask = nil
+        deferredStartTask?.cancel()
+        deferredStartTask = nil
         queueObserver = nil
         isActive = false
         isGenerating = false
@@ -544,6 +547,7 @@ final class DJSession: ObservableObject {
         if !wasActive {
             preDJSnapshot = player.snapshotPlaybackState()
         }
+        var deferredStart: [Song]?
         if player.current == nil {
             guard !queued.isEmpty else {
                 if mode == .replaceUpcoming {
@@ -553,7 +557,7 @@ final class DJSession: ObservableObject {
                 }
                 return
             }
-            player.play(queued, source: .dj)
+            deferredStart = queued
         } else {
             if let playing = player.current { sessionIds.insert(playing.videoId) }
             if mode == .replaceUpcoming, !queued.isEmpty {
@@ -571,6 +575,7 @@ final class DJSession: ObservableObject {
             DJVoicePlaybackCoordinator.shared.sessionStarted(mode: self.mode, segmentsDriven: true)
         }
         axState.setQueue(.ready)
+        var narrationScheduled = false
         if let openingSegment, !queued.isEmpty {
             let canGreet = narration.shouldNarrate(
                 .sessionOpening,
@@ -578,13 +583,21 @@ final class DJSession: ObservableObject {
                 sessionGreetingEnabled: DJVoiceProfileManager.shared.activeProfile.sessionGreeting
             )
             if canGreet {
-                DJVoicePlaybackCoordinator.shared.speakSegmentText(
+                narrationScheduled = DJVoicePlaybackCoordinator.shared.speakSegmentText(
                     openingSegment.userText,
                     targetSongId: queued.first?.videoId,
                     isOpening: !wasActive
                 )
             }
             prefetchSegmentStart(queued)
+        }
+        if let deferredStart {
+            // The DJ speaks first; the first song starts when the line ends.
+            if narrationScheduled {
+                playAfterNarration(deferredStart)
+            } else {
+                player.play(deferredStart, source: .dj)
+            }
         }
         if !queued.isEmpty, axState.state != .speaking {
             _ = axState.transition(to: .playing)
@@ -602,6 +615,29 @@ final class DJSession: ObservableObject {
     private func prefetchSegmentStart(_ songs: [Song]) {
         guard let first = songs.first else { return }
         Task { _ = await MusicRepository.prefetchStream(for: first) }
+    }
+
+    /// Holds the songs back until the DJ finishes the current narration line,
+    /// so no track ever plays under or alongside the voice. Falls back to
+    /// starting playback anyway if the voice pipeline gets stuck.
+    private func playAfterNarration(_ songs: [Song], timeout: TimeInterval = 20) {
+        deferredStartTask?.cancel()
+        deferredStartTask = Task { @MainActor [weak self] in
+            guard let self, let player else { return }
+            defer { self.deferredStartTask = nil }
+            let deadline = Date().addingTimeInterval(timeout)
+            var settled = false
+            while !settled, Date() < deadline, !Task.isCancelled {
+                switch DJVoicePlaybackCoordinator.shared.voiceState {
+                case .preparing, .generating, .ready, .speaking, .paused:
+                    try? await Task.sleep(for: .milliseconds(120))
+                case .idle, .failed, .cancelled:
+                    settled = true
+                }
+            }
+            guard !Task.isCancelled, self.isActive, player.current == nil else { return }
+            player.play(songs, source: .dj)
+        }
     }
 
     private func prepareNextSegmentAudio() {
@@ -709,6 +745,9 @@ final class DJSession: ObservableObject {
             return
         }
         guard let playing = player.current else {
+            // A deferred start is already waiting for narration to finish —
+            // don't start music underneath the DJ's voice.
+            guard deferredStartTask == nil else { return }
             if player.queue.isEmpty {
                 if let segment = pendingSegments.first {
                     pendingSegments.removeFirst()
@@ -716,12 +755,18 @@ final class DJSession: ObservableObject {
                         _ = axState.transition(to: .transitioning)
                         activeSegmentIds = Set(songs.map(\.videoId))
                         sessionIds.formUnion(songs.map(\.videoId))
-                        player.play(songs, source: .dj)
                         let profile = DJVoiceProfileManager.shared.activeProfile
-                        if narration.shouldNarrate(.segmentBoundary, frequency: profile.commentaryFrequency, sessionGreetingEnabled: profile.sessionGreeting) {
-                            DJVoicePlaybackCoordinator.shared.speakSegmentText(
-                                narrationText, targetSongId: songs.first?.videoId
-                            )
+                        let narrating = narration.shouldNarrate(
+                            .segmentBoundary,
+                            frequency: profile.commentaryFrequency,
+                            sessionGreetingEnabled: profile.sessionGreeting
+                        ) && DJVoicePlaybackCoordinator.shared.speakSegmentText(
+                            narrationText, targetSongId: songs.first?.videoId
+                        )
+                        if narrating {
+                            playAfterNarration(songs)
+                        } else {
+                            player.play(songs, source: .dj)
                         }
                         prefetchSegmentStart(songs)
                         prepareNextSegmentAudio()

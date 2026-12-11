@@ -274,10 +274,18 @@ struct DJCustomizeVoiceView: View {
     private var voiceSubtitle: String {
         if listenifyVoiceSelected {
             let voice = ListenifyVoiceService.shared.voice(for: profile.voiceId)
-            let names = (voice?.languages ?? []).map(ListenifyVoiceCatalog.languageDisplayName)
-            return names.isEmpty ? profile.language : names.prefix(3).joined(separator: " · ")
+            var seen = Set<String>()
+            let names = (voice?.languages ?? [])
+                .map(ListenifyVoiceCatalog.normalizedLanguageCode)
+                .filter { seen.insert($0).inserted }
+                .map(ListenifyVoiceCatalog.languageDisplayName)
+            return names.isEmpty
+                ? DJVoiceCatalogEntry.languageDisplayName(for: profile.language)
+                : names.prefix(3).joined(separator: " · ")
         }
-        guard let voice = selectedVoice else { return profile.language }
+        guard let voice = selectedVoice else {
+            return DJVoiceCatalogEntry.languageDisplayName(for: profile.language)
+        }
         var parts = [DJVoiceCatalogEntry.languageDisplayName(for: voice.language)]
         if let accent = voice.accent { parts.append(accent.title) }
         return parts.joined(separator: " · ")
@@ -324,20 +332,23 @@ struct DJCustomizeVoiceView: View {
     }
 
     private var speechLanguages: [String] {
-        var seen = Set<String>()
+        var seen = Set(DJVoiceCatalog.languages)
         var languages = DJVoiceCatalog.languages
         for language in ListenifyVoiceService.shared.catalog.flatMap(\.languages) where seen.insert(language).inserted {
             languages.append(language)
         }
         if !languages.contains(profile.language) { languages.append(profile.language) }
-        return languages.sorted()
+        return languages.sorted {
+            DJVoiceCatalogEntry.languageDisplayName(for: $0)
+                .localizedCaseInsensitiveCompare(DJVoiceCatalogEntry.languageDisplayName(for: $1)) == .orderedAscending
+        }
     }
 
     private var speechSection: some View {
         Section("Speech") {
             Picker("Language", selection: binding(\.language)) {
                 ForEach(speechLanguages, id: \.self) { language in
-                    Text(ListenifyVoiceCatalog.languageDisplayName(for: language)).tag(language)
+                    Text(DJVoiceCatalogEntry.languageDisplayName(for: language)).tag(language)
                 }
             }
             .pickerStyle(.menu)
