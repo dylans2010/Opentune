@@ -39,6 +39,7 @@ struct PlayerView: View, Equatable {
     @State private var sharePlayMessage: String?
     @State private var autoMixIncoming: Song?
     @State private var autoMixHandovers = 0
+    @State private var autoMixTint: Color?
     @State private var fullscreenMotionActive = false
     @State private var trackDirection: CGFloat = 1
 
@@ -178,12 +179,27 @@ struct PlayerView: View, Equatable {
             autoMixHandovers += 1
             autoMixIncoming = nil
         }
+        .onChange(of: player.index) { old, new in
+            let count = player.queueState.entries.count
+            let wrapsForward = new == 0 && old == count - 1 && count > 1
+            trackDirection = (new > old || wrapsForward) ? 1 : -1
+        }
+        .task(id: autoMixIncoming?.videoId) {
+            guard let song = autoMixIncoming, let url = song.thumbnailUrl.artworkAt(Art.player) else {
+                autoMixTint = nil
+                return
+            }
+            guard let image = await ArtworkImageCache.shared.image(for: url, maxPixelSize: 96),
+                  let color = await ArtworkColorExtractor.shared.dominantColor(for: image, cacheKey: url.absoluteString) else { return }
+            guard !Task.isCancelled, autoMixIncoming?.videoId == song.videoId else { return }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.6)) { autoMixTint = color }
+        }
         .onChange(of: showsArtworkTile, initial: true) { _, visible in
             PlayerTransitionCoordinator.shared.hasArtworkSource = visible
         }
         .openTuneScrollEdgeEffects()
         .motionArtworkCovered(pane != .cover)
-        .adaptiveAnimation(.snappy(duration: 0.34, extraBounce: 0.08), value: pane, reduceMotion: reduceMotion)
+        .adaptiveAnimation(.spring(response: 0.52, dampingFraction: 0.86), value: pane, reduceMotion: reduceMotion)
         .task(id: player.current?.videoId) {
             NowPlayingSnapshot.current = player.current
             await MotionArtworkManager.shared.preload(next: player.upNext.first)
@@ -329,9 +345,11 @@ struct PlayerView: View, Equatable {
             ? .opacity
             : .asymmetric(
                 insertion: AnyTransition(.blurReplace)
-                    .combined(with: .offset(y: 20))
-                    .combined(with: .scale(scale: 0.985, anchor: .top)),
-                removal: .opacity.animation(.easeOut(duration: 0.18))
+                    .combined(with: .offset(y: 34))
+                    .combined(with: .scale(scale: 0.955, anchor: .top)),
+                removal: AnyTransition(.blurReplace)
+                    .combined(with: .scale(scale: 0.985, anchor: .top))
+                    .combined(with: .offset(y: -16))
             )
     }
 
@@ -410,6 +428,11 @@ struct PlayerView: View, Equatable {
             .padding(.horizontal, 22)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.bottom, tight ? 6 : 14)
+            .overlay {
+                if !reduceMotion {
+                    AutoMixSheenSweep(trigger: autoMixHandovers)
+                }
+            }
         }
     }
 
@@ -525,9 +548,17 @@ struct PlayerView: View, Equatable {
             )
             .background {
                 if let incoming = autoMixPending {
-                    AutoMixIncomingCard(song: incoming, fadeDuration: autoMixFadeDuration, reduceMotion: reduceMotion)
+                    ZStack {
+                        AutoMixAura(color: autoMixTint ?? AppTheme.accent, reduceMotion: reduceMotion)
+                        AutoMixIncomingCard(
+                            song: incoming,
+                            fadeDuration: autoMixFadeDuration,
+                            reduceMotion: reduceMotion,
+                            tint: autoMixTint ?? AppTheme.accent
+                        )
                         .id(incoming.videoId)
                         .playerCollapseFade(.lyricPreview)
+                    }
                 }
             }
             .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.6, dampingFraction: 0.82), value: autoMixPending?.videoId)
@@ -582,25 +613,36 @@ struct PlayerView: View, Equatable {
     }
 
     private var artworkImage: some View {
+        // The still cover never sits on top of a playing motion artwork — while the
+        // fullscreen loop is up the tile stays only as layout/transition geometry,
+        // and the image returns if the loop goes away.
         ZStack {
-            Artwork(url: player.current?.thumbnailUrl, size: Art.player, corner: 10)
-                .id(player.current?.videoId)
-            .transition(
-                reduceMotion
-                    ? .opacity
-                    : .asymmetric(
-                        insertion: AnyTransition(.blurReplace)
-                            .combined(with: .scale(scale: 0.94))
-                            .combined(with: .offset(x: 64 * trackDirection)),
-                        removal: AnyTransition(.blurReplace)
-                            .combined(with: .scale(scale: 0.92))
-                            .combined(with: .offset(x: -64 * trackDirection))
-                    )
-            )
+            if !fullscreenMotionActive {
+                Artwork(url: player.current?.thumbnailUrl, size: Art.player, corner: 10)
+                    .id(player.current?.videoId)
+                .transition(
+                    reduceMotion
+                        ? .opacity
+                        : .asymmetric(
+                            insertion: trackChangeTransition(insertion: true),
+                            removal: trackChangeTransition(insertion: false)
+                        )
+                )
+            }
         }
         .animation(
-            reduceMotion ? .easeInOut(duration: 0.25) : .spring(response: 0.55, dampingFraction: 0.82),
+            reduceMotion ? .easeInOut(duration: 0.25) : .spring(response: 0.62, dampingFraction: 0.8),
             value: player.current?.videoId
+        )
+        .animation(reduceMotion ? .easeInOut(duration: 0.25) : .easeInOut(duration: 0.45), value: fullscreenMotionActive)
+    }
+
+    /// Slides the artwork along the skip direction while it leans back, blurs and
+    /// desaturates — a page-turn rather than a crossfade.
+    private func trackChangeTransition(insertion: Bool) -> AnyTransition {
+        .modifier(
+            active: TrackChangePose(progress: 1, direction: Double(trackDirection), insertion: insertion),
+            identity: TrackChangePose(progress: 0, direction: Double(trackDirection), insertion: insertion)
         )
     }
 
@@ -615,9 +657,14 @@ struct PlayerView: View, Equatable {
                     .opacity(autoMixActive ? 0.22 : 0)
                     .allowsHitTesting(false)
             }
+            .overlay {
+                if autoMixActive {
+                    AutoMixGlassEdge(fadeDuration: autoMixFadeDuration, reduceMotion: reduceMotion)
+                }
+            }
             .overlay(alignment: .bottom) {
                 if autoMixActive {
-                    AutoMixBadge(incoming: autoMixPending, fadeDuration: autoMixFadeDuration, reduceMotion: reduceMotion)
+                    AutoMixBadge(incoming: autoMixPending, fadeDuration: autoMixFadeDuration, reduceMotion: reduceMotion, tint: autoMixTint)
                         .padding(.bottom, 16)
                         .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace).combined(with: .scale(scale: 0.85)).combined(with: .offset(y: 14)))
                 }
@@ -725,9 +772,11 @@ struct PlayerView: View, Equatable {
                             ? .opacity
                             : .asymmetric(
                                 insertion: AnyTransition(.blurReplace)
-                                    .combined(with: .offset(x: 22 * trackDirection))
-                                    .combined(with: .offset(y: 10)),
-                                removal: .opacity.combined(with: .offset(x: -22 * trackDirection))
+                                    .combined(with: .offset(x: 30 * trackDirection))
+                                    .combined(with: .offset(y: 8)),
+                                removal: AnyTransition(.blurReplace)
+                                    .combined(with: .offset(x: -24 * trackDirection))
+                                    .combined(with: .offset(y: -4))
                             )
                     )
 
@@ -1344,6 +1393,32 @@ struct PlayerView: View, Equatable {
         .accessibilityLabel(label)
         .accessibilityValue(Text(value))
         .accessibilityIdentifier(id)
+    }
+}
+
+/// The pose the artwork takes while a track swap is in flight: it travels with the
+/// skip direction, leans away around the vertical axis, blurs and washes out.
+/// `progress` is 0 at rest and 1 fully transitioned out; `insertion` flips the travel
+/// side so the new cover always arrives from the direction the old one left towards.
+private struct TrackChangePose: ViewModifier {
+    var progress: Double
+    var direction: Double
+    var insertion: Bool
+
+    func body(content: Content) -> some View {
+        let signed = direction * (insertion ? 1 : -1)
+        content
+            .offset(x: 88 * signed * progress, y: 10 * progress)
+            .scaleEffect(1 - 0.1 * progress)
+            .rotation3DEffect(
+                .degrees(-7 * signed * progress),
+                axis: (x: 0.35, y: 1, z: 0),
+                anchor: .center,
+                perspective: 0.6
+            )
+            .blur(radius: 12 * progress)
+            .saturation(1 - 0.25 * progress)
+            .opacity(1 - progress)
     }
 }
 

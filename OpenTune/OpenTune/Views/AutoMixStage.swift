@@ -8,11 +8,13 @@ import SwiftUI
 
 /// The next song's cover, waiting behind the current artwork. It slides in from the right edge
 /// leaning away, drifts towards the centre for the length of the fade, and steps forward into the
-/// tile when the handover happens.
+/// tile when the handover happens. Its glow takes the incoming artwork's own colour and a thin
+/// glass rim keeps it reading as a floating pane, not a shadow.
 struct AutoMixIncomingCard: View {
     let song: Song
     let fadeDuration: Double
     let reduceMotion: Bool
+    var tint: Color = AppTheme.accent
 
     @State private var arrived = false
 
@@ -21,11 +23,24 @@ struct AutoMixIncomingCard: View {
             let width = geometry.size.width
             Artwork(url: song.thumbnailUrl, size: Art.player, corner: 10)
                 .frame(width: width, height: width)
-                .shadow(color: AppTheme.accent.opacity(arrived ? 0.4 : 0), radius: 42)
+                .shadow(color: tint.opacity(arrived ? 0.5 : 0), radius: 46)
                 .shadow(color: .black.opacity(0.5), radius: 26, y: 16)
                 .overlay {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(.black.opacity(arrived ? 0.08 : 0.4))
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [.white.opacity(0.55), .white.opacity(0.08), .white.opacity(0.32)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1
+                        )
+                        .blendMode(.plusLighter)
+                        .opacity(arrived ? 0.8 : 0)
                 }
                 .scaleEffect(reduceMotion ? 0.9 : (arrived ? 0.92 : 0.72))
                 .rotation3DEffect(
@@ -63,7 +78,8 @@ struct AutoMixIncomingCard: View {
 }
 
 /// The next song's artwork wash, rising over the current one across the fade so the colour of the
-/// screen changes with the music instead of cutting at the handover.
+/// screen changes with the music instead of cutting at the handover. A slow hue drift keeps the
+/// colour moving for the whole blend instead of landing on one static tint.
 struct AutoMixBackdropBlend: View {
     let song: Song
     let fadeDuration: Double
@@ -76,11 +92,125 @@ struct AutoMixBackdropBlend: View {
             .opacity(amount)
             .scaleEffect(reduceMotion ? 1 : 1.22 - 0.08 * amount)
             .blur(radius: reduceMotion ? 0 : 20 * (1 - amount))
+            .saturation(1 + 0.12 * amount)
+            .hueRotation(.degrees(reduceMotion ? 0 : 9 * sin(amount * .pi)))
             .allowsHitTesting(false)
             .onAppear {
                 withAnimation(.easeOut(duration: max(0.8, fadeDuration))) { amount = 1 }
             }
             .transition(reduceMotion ? .opacity.animation(.easeOut(duration: 0.7)) : AnyTransition(.blurReplace).animation(.easeOut(duration: 0.7)))
+    }
+}
+
+/// A soft bloom of the next song's colour breathing behind the artwork while the blend runs.
+struct AutoMixAura: View {
+    let color: Color
+    let reduceMotion: Bool
+
+    @State private var pulse = false
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .blur(radius: 70)
+            .scaleEffect(reduceMotion ? 1 : (pulse ? 1.14 : 0.9))
+            .opacity(pulse ? 0.5 : 0.32)
+            .blendMode(.plusLighter)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onAppear {
+                withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) {
+                    pulse = true
+                }
+            }
+            .transition(.opacity.animation(.easeOut(duration: 0.6)))
+    }
+}
+
+/// Liquid-glass hints on the artwork while a blend is running: a highlight that slowly walks the
+/// rim plus one diagonal shine that travels the face for the length of the fade.
+struct AutoMixGlassEdge: View {
+    let fadeDuration: Double
+    let reduceMotion: Bool
+
+    @State private var sweep: CGFloat = 0
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        ZStack {
+            shape
+                .strokeBorder(
+                    AngularGradient(
+                        colors: [
+                            .white.opacity(0.02), .white.opacity(0.45), .white.opacity(0.06),
+                            .white.opacity(0.28), .white.opacity(0.02)
+                        ],
+                        center: .center
+                    ),
+                    lineWidth: 1.2
+                )
+                .blendMode(.plusLighter)
+                .opacity(0.8)
+
+            if !reduceMotion {
+                GeometryReader { geo in
+                    let w = max(geo.size.width, 1)
+                    LinearGradient(
+                        colors: [.clear, .white.opacity(0.26), .clear],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(width: w * 0.45, height: geo.size.height * 1.5)
+                    .rotationEffect(.degrees(16))
+                    .offset(x: -w * 0.55 + w * 2.1 * sweep)
+                    .blur(radius: 10)
+                    .blendMode(.plusLighter)
+                }
+                .clipShape(shape)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear {
+            guard fadeDuration > 0 else { return }
+            withAnimation(.linear(duration: fadeDuration)) { sweep = 1 }
+        }
+        .transition(.opacity.animation(.easeOut(duration: 0.4)))
+    }
+}
+
+/// A single specular pass across the whole player the moment the next song takes over — the
+/// liquid-glass glint that confirms the handover. Parks fully off-screen between runs.
+struct AutoMixSheenSweep: View {
+    let trigger: Int
+
+    private struct Pose: Equatable {
+        var travel: CGFloat = 0
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = max(geo.size.width, 1)
+            LinearGradient(
+                colors: [.clear, .white.opacity(0.14), .white.opacity(0.05), .clear],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(width: w * 0.55, height: geo.size.height * 1.4)
+            .rotationEffect(.degrees(16))
+            .blendMode(.plusLighter)
+            .keyframeAnimator(initialValue: Pose(), trigger: trigger) { view, pose in
+                view.offset(x: -w + w * 2.2 * pose.travel)
+            } keyframes: { _ in
+                KeyframeTrack(\.travel) {
+                    LinearKeyframe(0, duration: 0.05)
+                    CubicKeyframe(1, duration: 0.9)
+                }
+            }
+        }
+        .opacity(trigger > 0 ? 1 : 0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -103,6 +233,7 @@ struct AutoMixBackdropMotion: ViewModifier {
             .scaleEffect(moving ? 1.18 : 1)
             .rotationEffect(.degrees(moving ? 1.5 : 0))
             .saturation(moving ? 1.12 : 1)
+            .hueRotation(.degrees(moving ? -6 : 0))
             .animation(.easeInOut(duration: 1.8), value: active)
             .keyframeAnimator(initialValue: AutoMixDrift(), repeating: moving) { view, drift in
                 view
@@ -161,6 +292,7 @@ struct AutoMixDepth: ViewModifier {
             .opacity(active ? 1 - 0.07 * Double(depth) : 1)
             .blur(radius: moving ? 0.4 * depth : 0)
             .saturation(moving ? 1 + 0.05 * depth : 1)
+            .brightness(moving ? -0.015 * Double(depth) : 0)
             .animation(
                 reduceMotion
                     ? .easeInOut(duration: 0.2)
@@ -222,11 +354,13 @@ struct AutoMixArtworkLanding: ViewModifier {
 }
 
 /// Shown on the artwork only while two songs are really being blended. A bar fills across the
-/// length of the fade and the next song's cover rides along beside the label.
+/// length of the fade and the next song's cover rides along beside the label; the glass takes the
+/// incoming artwork's colour when it has one.
 struct AutoMixBadge: View {
     var incoming: Song?
     var fadeDuration: Double = 0
     var reduceMotion = false
+    var tint: Color? = nil
 
     @State private var progress: CGFloat = 0
 
@@ -246,7 +380,7 @@ struct AutoMixBadge: View {
                             Capsule()
                                 .fill(
                                     LinearGradient(
-                                        colors: [.white.opacity(0.7), .white],
+                                        colors: [(tint ?? .white).opacity(0.7), .white],
                                         startPoint: .leading,
                                         endPoint: .trailing
                                     )
@@ -265,7 +399,7 @@ struct AutoMixBadge: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .liquidGlass(in: Capsule())
+        .liquidGlass(in: Capsule(), tint: tint?.opacity(0.3))
         .onAppear {
             guard fadeDuration > 0 else { return }
             withAnimation(.linear(duration: fadeDuration)) { progress = 1 }

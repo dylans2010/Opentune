@@ -482,7 +482,7 @@ public struct TransitionLibrary: Codable, Hashable, Sendable {
 
 public struct TransitionPlan: Equatable, Sendable {
     public enum Adjustment: String, Sendable, CaseIterable {
-        case skippedTrailingSilence, skippedLeadingSilence, skippedQuietIntro, shortenedForQuietEnding, shortenedForEnergeticEnding, outroCovered, tempoMatched, tempoClash, cutAligned, beatAligned, beatMatched, phraseAligned, earlyEntry, hitAligned, fadeQuantized, loudnessMatched, blendBalanced, eqSwept, shortenedForTrackLength
+        case skippedTrailingSilence, skippedLeadingSilence, skippedQuietIntro, shortenedForQuietEnding, shortenedForEnergeticEnding, outroCovered, tempoMatched, tempoClash, cutAligned, beatAligned, beatMatched, phraseAligned, earlyEntry, hitAligned, fadeQuantized, loudnessMatched, blendBalanced, eqSwept, shortenedForTrackLength, nextSongAudible
 
         public var title: String {
             switch self {
@@ -505,6 +505,7 @@ public struct TransitionPlan: Equatable, Sendable {
             case .blendBalanced: return "Evens out the blend"
             case .eqSwept: return "Bass-swap EQ blend"
             case .shortenedForTrackLength: return "Shortened to fit the songs"
+            case .nextSongAudible: return "Next song is audible right away"
             }
         }
     }
@@ -518,12 +519,16 @@ public struct TransitionPlan: Equatable, Sendable {
     public var volume: Double
     public var eqStyle: TransitionEQStyle
     public var incomingGainCompensation: Double
+    /// A gain floor the incoming song rises to within ~1.2 s of entering, so the listener
+    /// actually hears it under the outgoing fade instead of waiting for the curve.
+    public var incomingEarlyBoost: Double
     public var adjustments: [Adjustment]
 
     public init(
         outgoingFadeStart: Double, fadeDuration: Double, overlap: Double, incomingStart: Double,
         fadeOutCurve: CrossfadeCurve, fadeInCurve: CrossfadeCurve, volume: Double,
-        eqStyle: TransitionEQStyle = .off, incomingGainCompensation: Double = 1.0, adjustments: [Adjustment] = []
+        eqStyle: TransitionEQStyle = .off, incomingGainCompensation: Double = 1.0, adjustments: [Adjustment] = [],
+        incomingEarlyBoost: Double = 0
     ) {
         self.outgoingFadeStart = outgoingFadeStart
         self.fadeDuration = fadeDuration
@@ -535,6 +540,7 @@ public struct TransitionPlan: Equatable, Sendable {
         self.eqStyle = eqStyle
         self.incomingGainCompensation = incomingGainCompensation
         self.adjustments = adjustments
+        self.incomingEarlyBoost = incomingEarlyBoost
     }
 
     public var outgoingEnd: Double { outgoingFadeStart + fadeDuration }
@@ -576,7 +582,11 @@ public struct TransitionPlan: Equatable, Sendable {
         let local = time - incomingEntryDelay
         if local <= 0 { return 0 }
         if local >= fadeDuration { return 1 }
-        return fadeInCurve.fadeIn(local / fadeDuration) * dip(at: time)
+        var gain = fadeInCurve.fadeIn(local / fadeDuration)
+        if incomingEarlyBoost > 0 {
+            gain = max(gain, incomingEarlyBoost * min(1, local / 1.2))
+        }
+        return gain * dip(at: time)
     }
 }
 
@@ -612,6 +622,7 @@ public enum TransitionPlanner {
         let profile = raw.clamped()
         guard profile.crossfades, outgoing.duration.isFinite, outgoing.duration > 0 else { return nil }
         var adjustments: [TransitionPlan.Adjustment] = []
+        var incomingEarlyBoost = 0.0
         var fade = profile.crossfadeDuration
         let overlapRatio = profile.overlapSeconds / profile.crossfadeDuration
         var endOffset = profile.outgoingEndOffset
@@ -715,11 +726,18 @@ public enum TransitionPlanner {
         if profile.automatic {
             // Enter almost at once — the listener hears the next song arriving under
             // the ending instead of waiting through seconds of fade for it.
-            let delay = min(1.0, fade * 0.15)
+            let delay = min(0.8, fade * 0.1)
             let earlyOverlap = min(fade, fade - delay)
             if overlap < earlyOverlap {
                 overlap = earlyOverlap
                 adjustments.append(.earlyEntry)
+            }
+            if overlap > 1 {
+                // A fast presence ramp lifts the next song to an audible floor within
+                // about a second of its entry, so the blend sounds like a blend for its
+                // whole length rather than only near the handover.
+                incomingEarlyBoost = 0.3
+                adjustments.append(.nextSongAudible)
             }
         }
         if adjustments.contains(.earlyEntry), fadeInCurve == .sCurve || fadeInCurve == .smoothPower {
@@ -807,7 +825,8 @@ public enum TransitionPlanner {
         return TransitionPlan(
             outgoingFadeStart: fadeStart, fadeDuration: fade, overlap: overlap, incomingStart: incomingStart,
             fadeOutCurve: profile.fadeOutCurve, fadeInCurve: fadeInCurve, volume: volume,
-            eqStyle: profile.eqStyle, incomingGainCompensation: incomingGainCompensation, adjustments: adjustments
+            eqStyle: profile.eqStyle, incomingGainCompensation: incomingGainCompensation, adjustments: adjustments,
+            incomingEarlyBoost: incomingEarlyBoost
         )
     }
 

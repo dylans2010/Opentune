@@ -1714,16 +1714,39 @@ struct LibraryView: View {
                 }
 
                 if !looseSongs.isEmpty {
+                    // Downloads never lists songs flat — loose tracks get one button
+                    // into their own page, same as the playlist buttons above.
                     Section {
-                        playShuffleHeader(looseSongs)
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-
-                        ForEach(looseSongs.indexed) { entry in
-                            let index = entry.index
-                            let song = entry.song
-                            downloadedSongRow(song, in: looseSongs, at: index, source: librarySource)
+                        Button {
+                            openLibraryDestination?(.localCollection(
+                                title: String(localized: "Downloaded Songs"),
+                                subtitle: songCount(looseSongs.count),
+                                songs: looseSongs
+                            ))
+                        } label: {
+                            HStack(spacing: AppSpacing.sm) {
+                                Artwork(url: looseSongs.first?.thumbnailUrl, size: Art.card, corner: AppRadius.sm)
+                                    .frame(width: 56, height: 56)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Downloaded Songs")
+                                        .font(.body.weight(.medium))
+                                        .foregroundStyle(AppTheme.primaryText)
+                                        .lineLimit(1)
+                                    Text(songCount(looseSongs.count))
+                                        .font(.subheadline)
+                                        .foregroundStyle(AppTheme.subtle)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(AppTheme.tertiaryText)
+                            }
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                     } header: {
                         Text(downloadedPlaylists.isEmpty ? "Downloaded" : "Songs")
                     } footer: {
@@ -1748,11 +1771,10 @@ struct LibraryView: View {
         }
     }
 
-    /// One downloaded playlist: the playlist header row, then only the songs that
-    /// are actually on the device — non-downloaded tracks never appear.
+    /// One downloaded playlist: just the button into the playlist. The songs are
+    /// browsed inside the playlist itself — the Downloads page never lists them.
     private func downloadedPlaylistSection(_ playlist: LocalPlaylist) -> some View {
         let downloaded = playlist.songs.filter { library.downloadedIds.contains($0.videoId) }
-        let source = PlaybackSource.named(playlist.name, icon: "music.note.list")
         return Section {
             Button {
                 openRoute?(.playlist(id: playlist.id))
@@ -1780,42 +1802,8 @@ struct LibraryView: View {
             .buttonStyle(.plain)
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
-
-            playShuffleHeader(downloaded)
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-
-            ForEach(downloaded.indexed) { entry in
-                downloadedSongRow(entry.song, in: downloaded, at: entry.index, source: source)
-            }
         } header: {
             Text("Downloaded Playlist")
-        }
-    }
-
-    private func downloadedSongRow(_ song: Song, in songs: [Song], at index: Int, source: PlaybackSource) -> some View {
-        SongRow(
-            song: song,
-            isSelected: isSelecting ? selectedIds.contains(song.videoId) : nil
-        ) {
-            if isSelecting {
-                toggleSelection(song.videoId)
-            } else {
-                player.play(songs, from: index, source: source)
-            }
-        }
-        .overlay(alignment: .bottomLeading) {
-            if !isSelecting {
-                AutomaticDownloadMark(videoId: song.videoId)
-            }
-        }
-        .listRowBackground(Color.clear)
-        .swipeActions {
-            Button(role: .destructive) {
-                library.removeDownload(song.videoId)
-            } label: {
-                Label("Remove", systemImage: "trash")
-            }
         }
     }
 
@@ -2402,23 +2390,6 @@ struct ImportedListView: View {
             }
         case .failure(let error):
             errorMessage = "Couldn't open backup file: \(error.localizedDescription)"
-        }
-    }
-}
-
-struct AutomaticDownloadMark: View {
-    @ObservedObject private var index = IntelligentDownloadCoordinator.shared.index
-    let videoId: String
-
-    var body: some View {
-        if index.ids.contains(videoId) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(AppTheme.onAccentGlyph)
-                .padding(3)
-                .background(AppTheme.accent, in: Circle())
-                .offset(x: -4, y: 2)
-                .accessibilityLabel("Downloaded automatically")
         }
     }
 }

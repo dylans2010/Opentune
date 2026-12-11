@@ -284,6 +284,8 @@ struct QueuePane: View {
     @State private var editMode: EditMode = .inactive
     @State private var showingSavePlaylist = false
     @State private var playlistName = ""
+    @State private var entered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var indexedUpNext: [IndexedSong] {
         Array(player.upNext).indexed
@@ -313,10 +315,14 @@ struct QueuePane: View {
         let autoplayUpcoming = self.autoplayUpcoming
         VStack(spacing: AppSpacing.xs) {
             queueHeader
+                .opacity(entered ? 1 : 0)
+                .offset(y: entered ? 0 : -12)
+                .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.5, dampingFraction: 0.85), value: entered)
 
             List {
                 Section {
                     playbackControls
+                        .queueEntrance(entered, index: 0, reduceMotion: reduceMotion)
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0))
                         .listRowSeparator(.hidden)
@@ -325,6 +331,7 @@ struct QueuePane: View {
                 if let current = player.current {
                     Section {
                         NowPlayingQueueRow(song: current, badge: badge(for: current))
+                            .queueEntrance(entered, index: 1, reduceMotion: reduceMotion)
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
                             .listRowSeparatorTint(Color.white.opacity(0.08))
@@ -352,6 +359,7 @@ struct QueuePane: View {
                                     player.remove(at: IndexSet(integer: item.index))
                                 }
                             )
+                            .queueEntrance(entered, index: item.index + 2, reduceMotion: reduceMotion)
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
                             .listRowSeparatorTint(Color.white.opacity(0.08))
@@ -407,6 +415,7 @@ struct QueuePane: View {
                                     },
                                     onMoveToPlayNext: item.index == playNextDestination ? nil : { moveToPlayNext(item) }
                                 )
+                                .queueEntrance(entered, index: item.index + 2, reduceMotion: reduceMotion)
                                 .listRowBackground(Color.clear)
                                 .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
                                 .listRowSeparatorTint(Color.white.opacity(0.08))
@@ -461,6 +470,7 @@ struct QueuePane: View {
             .animation(.default, value: indexedUpNext.map(\.id))
             .environment(\.editMode, $editMode)
         }
+        .onAppear { entered = true }
         .alert("Save Queue as Playlist", isPresented: $showingSavePlaylist) {
             TextField("Playlist name", text: $playlistName)
             Button("Save") {
@@ -758,6 +768,20 @@ struct CrossfadeSheet: View {
     }
 }
 
+private extension View {
+    func queueEntrance(_ entered: Bool, index: Int, reduceMotion: Bool) -> some View {
+        self
+            .opacity(entered ? 1 : 0)
+            .offset(y: entered ? 0 : 16)
+            .animation(
+                reduceMotion
+                    ? .easeInOut(duration: 0.2)
+                    : .spring(response: 0.55, dampingFraction: 0.86).delay(min(0.4, Double(index) * 0.035)),
+                value: entered
+            )
+    }
+}
+
 private enum QueueRowBadge {
     case dj
     case recommended
@@ -846,7 +870,8 @@ private struct QueueRow: View {
     var onMoveToPlayNext: (() -> Void)? = nil
 
     var body: some View {
-        Button(action: onTap) {
+        let motionSafe = reduceMotion
+        return Button(action: onTap) {
             QueueTrackContent(song: song, badge: badge)
                 .contentShape(Rectangle())
         }
@@ -877,8 +902,8 @@ private struct QueueRow: View {
         .scrollTransition(.interactive.threshold(.centered)) { content, phase in
             content
                 .opacity(phase.isIdentity ? 1 : 0.65)
-                .scaleEffect(reduceMotion || phase.isIdentity ? 1 : 0.96)
-                .offset(y: reduceMotion ? 0 : 8 * phase.value)
+                .scaleEffect(motionSafe || phase.isIdentity ? 1 : 0.96)
+                .offset(y: motionSafe ? 0 : 8 * phase.value)
         }
     }
 

@@ -267,8 +267,11 @@ struct MotionArtworkFullscreenSurface: View {
         return MotionArtworkPolicy.keepsPlayerWhilePaused(reason) ? .paused(asset.id) : .idle
     }
 
+    /// The surface is "active" while its video layer is actually on screen — playing,
+    /// or paused on a frame it still displays. As long as it is, nothing static may
+    /// sit on top of it; the still artwork returns only once the layer is gone.
     private var active: Bool {
-        isReady && playback != nil && phase == .playing(asset?.id ?? "")
+        isReady && playback != nil && phase != .idle
     }
 
     var body: some View {

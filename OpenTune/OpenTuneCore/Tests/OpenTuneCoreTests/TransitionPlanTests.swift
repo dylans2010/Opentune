@@ -218,10 +218,13 @@ struct TransitionPlanTests {
             profile: defaults, outgoing: .init(duration: 240), incoming: .init(duration: 240)
         ))
         #expect(plan.fadeDuration == 8)
-        #expect(plan.overlap == 7)
-        #expect(plan.incomingEntryDelay == 1)
+        #expect(plan.overlap == 7.2)
+        #expect(abs(plan.incomingEntryDelay - 0.8) < 0.001)
         #expect(plan.eqStyle == .warmSweep)
         #expect(plan.adjustments.contains(.eqSwept))
+        #expect(plan.adjustments.contains(.earlyEntry))
+        #expect(plan.adjustments.contains(.nextSongAudible))
+        #expect(plan.incomingEarlyBoost > 0)
     }
 
     @Test func standardAutomaticKeepsTheIncomingSongAudibleEarlyInTheOverlap() {

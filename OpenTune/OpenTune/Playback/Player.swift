@@ -3832,7 +3832,12 @@ final class Player: ObservableObject {
                 applyVolume()
             }
         }
-        if duration > 0, (duration - seconds) < 25 {
+        // When a blend is coming, warm the incoming stream well before the crossfade task
+        // reaches for it — the transition should never wait on a cold stream.
+        let prefetchLead: Double = effectiveTransitionProfile.crossfades && !isSectionLooping
+            ? max(25, min(45, TransitionPlanner.leadTime(profile: effectiveTransitionProfile, preroll: 4) + 6))
+            : 25
+        if duration > 0, (duration - seconds) < prefetchLead {
             scheduleNextStreamPrefetch()
         }
         guard !isSectionLooping else { return }
