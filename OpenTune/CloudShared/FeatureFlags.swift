@@ -123,7 +123,7 @@ enum FeatureFlags {
     static let macCommands = "com.Listenify.MacCommands.isEnabled"
     static let libraryTools = "com.Listenify.LibraryTools.isEnabled"
     static let intelligentKeyboardSuggestions = "com.Listenify.IntelligentKeyboardSuggestions.isEnabled"
-    static let voiceCatalog = "com.OpenTunes.VoiceCatalog.isEnabled"
+    static let voiceCatalog = "com.Listenify.VoiceCatalog.isEnabled"
 
     static let identifierSuffix = "isEnabled"
 
