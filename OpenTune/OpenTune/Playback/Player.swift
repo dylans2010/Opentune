@@ -4002,6 +4002,7 @@ final class Player: ObservableObject {
     }
 
     private func handleCurrentTrackEnded() {
+        CleanMusicEngine.shared.playbackDidStop()
         if restartSectionAfterTrackEnd() { return }
         if activeCrossfade?.started == true, completeCrossfadeHandover() { return }
         finishListening(.finished)
@@ -4069,6 +4070,21 @@ final class Player: ObservableObject {
     private func tick(_ seconds: Double) {
         guard seconds.isFinite else { return }
         position = seconds
+        if isPlaying, seconds > 0.15, let song = current {
+            let offlineURL = library.offline(song.videoId)?.url
+            let decision = CleanMusicEngine.shared.decision(for: song, offlineURL: offlineURL)
+            let censored: Bool = {
+                guard case .useProcessed = decision?.action else { return false }
+                return true
+            }()
+            Task {
+                await CleanMusicEngine.shared.playbackDidProgress(
+                    song: song,
+                    analysis: decision?.analysis,
+                    censored: censored
+                )
+            }
+        }
         if isPlaying, lastSessionSaveAt.map({ Date().timeIntervalSince($0) >= 8 }) ?? true {
             saveSession()
         }

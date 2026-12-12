@@ -56,6 +56,7 @@ final class CleanMusicEngine: ObservableObject {
     private var preprocessingTask: Task<Void, Never>?
     private var preprocessingFingerprint = ""
     private var decisionGeneration = 0
+    private var countedCurrentPlayback = false
     private weak var library: Library?
 
     var isFeatureAvailable: Bool {
@@ -639,24 +640,47 @@ final class CleanMusicEngine: ObservableObject {
     }
 
     func playbackDidStart(song: Song, analysis: CleanMusicAnalysis?, censored: Bool) async {
+        countedCurrentPlayback = false
+        guard isActive else { return }
+        if censored, let analysis {
+            state = .ready(trackID: song.videoId, segments: analysis.segments.count)
+        } else if analysis?.hasCensorship == true || !isVerifiedClean(song: song, analysis: analysis) {
+            state = .unsupported(trackID: song.videoId, reason: String(localized: "This song is playing unfiltered."))
+        } else {
+            state = .ready(trackID: song.videoId, segments: 0)
+        }
+    }
+
+    func playbackDidProgress(song: Song, analysis: CleanMusicAnalysis?, censored: Bool) async {
+        guard isActive else { return }
         if censored, let analysis {
             if let reason = partialReason(for: analysis) {
                 state = .partiallySupported(trackID: song.videoId, reason: reason)
             } else {
                 state = .active(trackID: song.videoId, segments: analysis.segments.count)
             }
-        } else if isActive, analysis?.hasCensorship == true {
+        } else if analysis?.hasCensorship == true || !isVerifiedClean(song: song, analysis: analysis) {
             state = .unsupported(trackID: song.videoId, reason: String(localized: "This song is playing unfiltered."))
-        } else if isActive {
-            state = .ready(trackID: song.videoId, segments: analysis?.segments.count ?? 0)
+        } else {
+            state = .ready(trackID: song.videoId, segments: 0)
         }
+        guard !countedCurrentPlayback else { return }
+        countedCurrentPlayback = true
         await cache.notePlayed(song: song, analysis: analysis, censored: censored)
         await refreshStatistics()
     }
 
+    private func isVerifiedClean(song: Song, analysis: CleanMusicAnalysis?) -> Bool {
+        song.isExplicit == false || (analysis?.lyricsAvailable == true && analysis?.alignmentMethod != .unavailable)
+    }
+
     func playbackDidStop() {
-        if case .active = state {
+        countedCurrentPlayback = false
+        switch state {
+        case .active, .partiallySupported, .ready:
             state = configuration.enabled ? .idle : .disabled
+        case .disabled, .idle, .analyzing, .aligning, .preparing, .unsupported, .failed:
+            break
         }
     }
 }

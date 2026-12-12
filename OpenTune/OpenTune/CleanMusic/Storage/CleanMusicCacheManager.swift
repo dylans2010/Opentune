@@ -228,8 +228,6 @@ actor CleanMusicCacheManager: FeatureCacheParticipant {
                 && analysis?.transcriptionOnly != true
             if song.isExplicit == false || timedLyricsVerified {
                 statistics.verifiedCleanPlayed += 1
-            } else {
-                statistics.unsupportedTracks += 1
             }
         }
         statistics.lastUpdated = Date()

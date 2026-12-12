@@ -29,8 +29,21 @@ struct StatisticsView: View {
             )
         } content: { hub in
             if hub.headline.isEmpty {
-                StatisticsEmptyState()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: AppSpacing.lg) {
+                    StatisticsEmptyState()
+                    if FeatureFlags.isEnabled(FeatureFlags.musicCleanMode) {
+                        NavigationLink(value: StatisticsDestination.cleanMusic) {
+                            Label("Clean Music Statistics", systemImage: "waveform.badge.checkmark")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding(AppSpacing.md)
+                                .statisticsCard()
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, AppSpacing.md)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: AppSpacing.lg) {
