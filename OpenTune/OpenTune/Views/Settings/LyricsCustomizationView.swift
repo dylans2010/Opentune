@@ -368,7 +368,8 @@ private struct LyricStyleCard: View {
                                 style: style,
                                 lines: previewLines,
                                 animated: false,
-                                pointSize: 17
+                                pointSize: 17,
+                                lineWindow: 3
                             )
                             .padding(8)
                         }

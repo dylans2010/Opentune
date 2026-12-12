@@ -535,6 +535,14 @@ public enum LyricAnimationStyle: String, Codable, CaseIterable, Identifiable, Se
     case cinematic
     case karaoke
     case sequentialReveal
+    case ripple
+    case flip
+    case laserSweep
+    case magnetic
+    case prism
+    case orbit
+    case neonPulse
+    case cascadeWords
 
     public var id: String { rawValue }
 
@@ -558,6 +566,14 @@ public enum LyricAnimationStyle: String, Codable, CaseIterable, Identifiable, Se
         case .cinematic: return "Cinematic"
         case .karaoke: return "Karaoke"
         case .sequentialReveal: return "Sequential Reveal"
+        case .ripple: return "Ripple"
+        case .flip: return "Flip"
+        case .laserSweep: return "Laser Sweep"
+        case .magnetic: return "Magnetic"
+        case .prism: return "Prism"
+        case .orbit: return "Orbit"
+        case .neonPulse: return "Neon Pulse"
+        case .cascadeWords: return "Cascade Words"
         }
     }
 
@@ -565,7 +581,7 @@ public enum LyricAnimationStyle: String, Codable, CaseIterable, Identifiable, Se
     /// the line-level reveal mask when no word timing exists.
     public var isProgressive: Bool {
         switch self {
-        case .typewriter, .sequentialReveal, .karaoke, .gradientProgression:
+        case .typewriter, .sequentialReveal, .karaoke, .gradientProgression, .laserSweep, .cascadeWords:
             return true
         default:
             return false

@@ -210,10 +210,24 @@ struct CleanMusicTranscriber: Sendable {
     }
 
     private func locale(for languageHint: String?) -> Locale {
+        let supported = Array(SFSpeechRecognizer.supportedLocales())
         if let languageHint, !languageHint.isEmpty {
-            return Locale(identifier: languageHint)
+            let normalized = languageHint.replacingOccurrences(of: "_", with: "-")
+            if let exact = supported.first(where: {
+                $0.identifier.replacingOccurrences(of: "_", with: "-").caseInsensitiveCompare(normalized) == .orderedSame
+            }) {
+                return exact
+            }
+            let language = normalized.split(separator: "-").first.map(String.init) ?? normalized
+            if let regional = supported.first(where: { locale in
+                locale.identifier.replacingOccurrences(of: "_", with: "-").split(separator: "-").first.map(String.init)?.caseInsensitiveCompare(language) == .orderedSame
+            }) {
+                return regional
+            }
         }
-        return Locale(identifier: "en_US")
+        return supported.first(where: { $0.identifier == "en-US" })
+            ?? supported.first(where: { $0.identifier == "en_US" })
+            ?? Locale(identifier: "en_US")
     }
 
     static func requestAuthorizationIfNeeded() async -> Bool {

@@ -11,11 +11,25 @@ public struct LyricWord: Codable, Hashable, Sendable {
     public var startMs: Int64
     public var endMs: Int64
     public var text: String
+    /// Optional alignment confidence when the word came from Listenify's
+    /// word-timing engine. Provider/imported words leave this nil.
+    public var confidence: Double?
+    /// False marks a conservative interpolation between measured boundaries;
+    /// nil/true means the boundary is not known to be estimated.
+    public var acousticallyMeasured: Bool?
 
-    public init(startMs: Int64, endMs: Int64, text: String) {
+    public init(
+        startMs: Int64,
+        endMs: Int64,
+        text: String,
+        confidence: Double? = nil,
+        acousticallyMeasured: Bool? = nil
+    ) {
         self.startMs = startMs
         self.endMs = endMs
         self.text = text
+        self.confidence = confidence
+        self.acousticallyMeasured = acousticallyMeasured
     }
 }
 
@@ -55,7 +69,13 @@ public enum Lyrics: Codable, Hashable, Sendable {
                 let newWords = line.words?.map { word in
                     let wStart = max(0, word.startMs + offsetMs)
                     let wEnd = max(wStart, word.endMs + offsetMs)
-                    return LyricWord(startMs: wStart, endMs: wEnd, text: word.text)
+                    return LyricWord(
+                        startMs: wStart,
+                        endMs: wEnd,
+                        text: word.text,
+                        confidence: word.confidence,
+                        acousticallyMeasured: word.acousticallyMeasured
+                    )
                 }
                 return LyricLine(startMs: newStart, endMs: newEnd, text: line.text, words: newWords)
             }

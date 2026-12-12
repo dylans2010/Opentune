@@ -205,6 +205,22 @@ enum LyricMotionResolver {
             return LyricLineMotion(duration: base, animation: .easeOut(duration: base), offset: distance * 0.4, blur: 0, scale: 1, drifts: false)
         case .cinematic:
             return LyricLineMotion(duration: base * 1.8, animation: .easeInOut(duration: base * 1.8), offset: distance, blur: 3 * config.intensity, scale: 0.98, drifts: false)
+        case .ripple:
+            return LyricLineMotion(duration: base * 1.2, animation: .spring(response: base * 1.7, dampingFraction: 0.68), offset: distance * 0.7, blur: 0, scale: 0.98, drifts: true)
+        case .flip:
+            return LyricLineMotion(duration: base, animation: .spring(response: base * 1.5, dampingFraction: max(0.52, config.damping - 0.1)), offset: distance * 0.3, blur: 0, scale: 0.97, drifts: false)
+        case .laserSweep:
+            return LyricLineMotion(duration: base * 0.8, animation: .easeOut(duration: base * 0.8), offset: 0, blur: 0, scale: 1, drifts: false)
+        case .magnetic:
+            return LyricLineMotion(duration: base, animation: .spring(response: base * 1.35, dampingFraction: 0.62), offset: distance * 0.5, blur: 0, scale: 0.99, drifts: false)
+        case .prism:
+            return LyricLineMotion(duration: base * 1.1, animation: .spring(response: base * 1.6, dampingFraction: config.damping), offset: distance, blur: 2 * config.intensity, scale: 0.98, drifts: false)
+        case .orbit:
+            return LyricLineMotion(duration: base * 1.35, animation: .spring(response: base * 1.8, dampingFraction: 0.7), offset: distance * 1.1, blur: 0, scale: 0.96, drifts: true)
+        case .neonPulse:
+            return LyricLineMotion(duration: base * 0.9, animation: .easeInOut(duration: base * 0.9), offset: 0, blur: 0, scale: 1.01, drifts: true)
+        case .cascadeWords:
+            return LyricLineMotion(duration: base, animation: .spring(response: base * 1.4, dampingFraction: config.damping), offset: distance * 0.8, blur: 0, scale: 1, drifts: false)
         }
     }
 }
@@ -327,11 +343,96 @@ struct KaraokeWordsView: View {
         return CGFloat(min(1, max(0, Double(positionMs - word.startMs) / Double(span))))
     }
 
+    private func wordVerticalOffset(fill: CGFloat, singing: Bool, arc: Double, measured: Bool) -> CGFloat {
+        guard singing, !reduceMotion else { return 0 }
+        let multiplier: Double = switch customization.animation.style {
+        case .magnetic: 1.15
+        case .neonPulse: 0.35 + 0.35 * arc
+        case .ripple: 0.45
+        default: 0.6
+        }
+        return -lift * multiplier * arc * (measured ? 1 : 0.25)
+    }
+
+    private func wordHorizontalOffset(index: Int, fill: CGFloat, singing: Bool, measured: Bool) -> CGFloat {
+        guard singing, !reduceMotion, measured else { return 0 }
+        switch customization.animation.style {
+        case .ripple:
+            return CGFloat(sin((Double(index) * 0.85) + Double(fill) * .pi) * 2.8 * customization.animation.intensity)
+        case .orbit:
+            return CGFloat(cos((Double(index) * 0.55) + Double(fill) * .pi) * 1.6 * customization.animation.intensity)
+        case .magnetic:
+            return CGFloat((index.isMultiple(of: 2) ? -1 : 1)) * CGFloat(1.2 * customization.animation.intensity) * (1 - fill)
+        default:
+            return 0
+        }
+    }
+
+    private func wordRotation(index: Int, fill: CGFloat, singing: Bool, measured: Bool) -> Double {
+        guard singing, !reduceMotion, measured else { return 0 }
+        switch customization.animation.style {
+        case .flip: return (1 - Double(fill)) * 5 * customization.animation.intensity
+        case .orbit: return sin((Double(index) * 0.6) + Double(fill) * .pi) * 1.6 * customization.animation.intensity
+        case .ripple: return sin(Double(fill) * .pi) * 1.2 * customization.animation.intensity
+        default: return 0
+        }
+    }
+
+    private func wordStyleScale(fill: CGFloat, singing: Bool, measured: Bool) -> CGFloat {
+        guard singing, !reduceMotion, measured else { return 1 }
+        switch customization.animation.style {
+        case .magnetic: return 1 + 0.035 * (1 - fill) * customization.animation.intensity
+        case .neonPulse: return 1 + 0.018 * sin(Double(fill) * .pi)
+        case .flip: return 1 + 0.025 * (1 - fill)
+        default: return 1
+        }
+    }
+
+    private func wordGlowOpacity(arc: Double, measured: Bool) -> Double {
+        let multiplier: Double = switch customization.animation.style {
+        case .laserSweep: 1.35
+        case .neonPulse: 1.55 + 0.3 * arc
+        case .prism: 1.15
+        default: 1.0
+        }
+        return min(1, glowAmount * 0.5 * (0.35 + 0.65 * arc) * multiplier * (measured ? 1 : 0.35))
+    }
+
+    /// Playback-synchronized gradient movement. The lyric color palette stays
+    /// unchanged; only the gradient vector progresses with the measured sung
+    /// fraction of the current word.
+    private func dynamicSungStyle(fill: CGFloat) -> AnyShapeStyle {
+        let spec = customization.colors.sungWord
+        guard spec.kind == .gradient,
+              [.gradientProgression, .laserSweep, .neonPulse, .prism].contains(customization.animation.style) else {
+            return sungStyle
+        }
+        let speedMultiplier: Double = customization.animation.style == .gradientProgression ? 1.0 : 0.45
+        let angle = Angle(degrees: spec.angle + Double(fill) * 180 * speedMultiplier)
+        return AnyShapeStyle(LinearGradient(
+            colors: [
+                LyricColorResolver.color(from: spec.hex, opacity: spec.opacity),
+                LyricColorResolver.color(from: spec.hex2, opacity: spec.opacity)
+            ],
+            startPoint: UnitPoint(x: 0.5 - cos(angle.radians) / 2, y: 0.5 - sin(angle.radians) / 2),
+            endPoint: UnitPoint(x: 0.5 + cos(angle.radians) / 2, y: 0.5 + sin(angle.radians) / 2)
+        ))
+    }
+
+    private func wordGlowRadiusMultiplier(arc: Double) -> CGFloat {
+        switch customization.animation.style {
+        case .laserSweep: return CGFloat(0.18 + 0.55 * arc)
+        case .neonPulse: return CGFloat(0.45 + 0.85 * arc)
+        default: return CGFloat(0.3 + 0.7 * arc)
+        }
+    }
+
     var body: some View {
         LyricWordsLayout(horizontalSpacing: customization.typography.wordSpacing, lineSpacing: 5 * customization.lineSpacing) {
-            ForEach(Array(words.enumerated()), id: \.offset) { _, word in
+            ForEach(Array(words.enumerated()), id: \.offset) { wordIndex, word in
                 let fill = fill(for: word)
                 let singing = fill > 0 && fill < 1
+                let measured = word.acousticallyMeasured ?? true
                 let unsung = max(0.05, min(1, customization.unsungBrightness))
                 let arc = sin(.pi * min(1, Double(fill)))
                 let wordStates = customization.textStates.words
@@ -357,7 +458,7 @@ struct KaraokeWordsView: View {
                                 ))
                                 .opacity(unsung)
                             Text(word.text)
-                                .foregroundStyle(sungStyle)
+                                .foregroundStyle(dynamicSungStyle(fill: fill))
                                 .mask(alignment: .leading) {
                                     LinearGradient(
                                         stops: [
@@ -373,13 +474,29 @@ struct KaraokeWordsView: View {
                     }
                 }
                 .fixedSize()
-                .offset(y: singing && !reduceMotion ? -lift * 0.6 * arc : 0)
-                .scaleEffect((singing && !reduceMotion ? 1 + 0.045 * arc : 1) * stateScale, anchor: .bottom)
-                .opacity(stateOpacity)
+                .offset(
+                    x: wordHorizontalOffset(index: wordIndex, fill: fill, singing: singing, measured: measured),
+                    y: wordVerticalOffset(fill: fill, singing: singing, arc: arc, measured: measured)
+                )
+                .rotationEffect(.degrees(wordRotation(index: wordIndex, fill: fill, singing: singing, measured: measured)))
+                .scaleEffect((singing && !reduceMotion && measured ? 1 + 0.045 * arc : 1) * stateScale * wordStyleScale(fill: fill, singing: singing, measured: measured), anchor: .bottom)
+                .opacity(stateOpacity * (measured ? 1 : 0.88))
                 .shadow(
                     color: LyricColorResolver.baseColor(customization.colors.sungWord, artwork: tint)
-                        .opacity(singing ? glowAmount * 0.5 * (0.35 + 0.65 * arc) : 0),
-                    radius: singing ? customization.glowSpread * (0.3 + 0.7 * arc) : 0
+                        .opacity(singing ? wordGlowOpacity(arc: arc, measured: measured) : 0),
+                    radius: singing ? customization.glowSpread * wordGlowRadiusMultiplier(arc: arc) : 0
+                )
+                .shadow(
+                    color: customization.animation.style == .prism && singing ? Color.cyan.opacity(0.22 * customization.animation.intensity) : .clear,
+                    radius: 0,
+                    x: singing && customization.animation.style == .prism ? 1.4 : 0,
+                    y: 0
+                )
+                .shadow(
+                    color: customization.animation.style == .prism && singing ? Color.pink.opacity(0.22 * customization.animation.intensity) : .clear,
+                    radius: 0,
+                    x: singing && customization.animation.style == .prism ? -1.4 : 0,
+                    y: 0
                 )
                 .adaptiveAnimation(.linear(duration: fillDuration), value: fill, reduceMotion: reduceMotion)
             }
@@ -411,7 +528,8 @@ struct KaraokeLetterWaveView: View {
                 let phase = (fill * Double(count) - Double(index))
                 let ramp = min(max(phase, 0), 1)
                 let hop = sin(ramp * .pi)
-                let lift = wave * 4 * hop * customization.animation.intensity
+                let measurementScale = (word.acousticallyMeasured ?? true) ? 1.0 : 0.35
+                let lift = wave * 4 * hop * customization.animation.intensity * measurementScale
                 let reveal = revealAmount(phase: phase)
                 let unsung = max(0.05, min(1, customization.unsungBrightness))
                 Text(String(letter))
@@ -491,12 +609,12 @@ struct KaraokeLineEffects: ViewModifier {
         let automaticScale: CGFloat = (!reduceMotion && !isUserScrolling && !isActive)
             ? max(0.8, min(1.15, customization.otherLineSizes))
             : 1
-        return automaticScale * stateVisual.scale
+        return automaticScale * stateVisual.scale * (isActive ? 1 : motion.scale)
     }
 
     private var lineOffsetY: CGFloat {
         let automaticOffset: CGFloat = (!reduceMotion && !isUserScrolling && !isActive && lineScale < 1) ? 8 : 0
-        return automaticOffset + stateVisual.offsetY
+        return automaticOffset + stateVisual.offsetY + (isActive ? 0 : motion.offset)
     }
 
     private var blurRadius: CGFloat {
@@ -507,17 +625,50 @@ struct KaraokeLineEffects: ViewModifier {
             let base = min(9, customization.blur * 1.8 * Double(distanceFromActive))
             automaticBlur = base + customization.effects.softFocus * 6 * CGFloat(min(distanceFromActive, 3))
         }
-        return automaticBlur + stateVisual.blur
+        return automaticBlur + stateVisual.blur + (isActive ? 0 : motion.blur * 0.35)
+    }
+
+    private var lineStyleOffsetX: CGFloat {
+        guard !reduceMotion, !isUserScrolling else { return 0 }
+        switch customization.animation.style {
+        case .orbit: return isActive ? 0 : CGFloat(5 + distanceFromActive * 2) * customization.animation.intensity
+        case .ripple: return isActive ? 0 : CGFloat(sin(Double(distanceFromActive) * 0.9) * 3) * customization.animation.intensity
+        case .magnetic: return isPast ? -3 * customization.animation.intensity : 0
+        default: return 0
+        }
+    }
+
+    private var lineStyleTiltDegrees: Double {
+        guard !reduceMotion, !isUserScrolling else { return 0 }
+        switch customization.animation.style {
+        case .flip: return isActive ? 0 : min(24, 10 + Double(distanceFromActive) * 4) * customization.animation.intensity
+        case .orbit: return isActive ? 0 : 7 * customization.animation.intensity
+        case .prism: return isActive ? 0 : 4 * customization.animation.intensity
+        default: return 0
+        }
+    }
+
+    private var lineStyleZRotation: Double {
+        guard !reduceMotion, !isUserScrolling else { return 0 }
+        switch customization.animation.style {
+        case .orbit: return isActive ? 0 : (isPast ? -1.8 : 1.8) * customization.animation.intensity
+        case .ripple: return isActive ? 0 : sin(Double(distanceFromActive) * 0.7) * 0.8 * customization.animation.intensity
+        default: return 0
+        }
+    }
+
+    private var lineStyleExtraBlur: CGFloat {
+        guard !reduceMotion, !isUserScrolling, !isActive else { return 0 }
+        switch customization.animation.style {
+        case .prism: return CGFloat(0.7 * customization.animation.intensity)
+        default: return 0
+        }
     }
 
     private var cascadeDelay: Double {
         guard !reduceMotion, !isActive, !isPast else { return 0 }
         return customization.cascade * 0.09 * Double(min(distanceFromActive, 6))
             + customization.animation.delay
-    }
-
-    private var springResponse: Double {
-        motion.duration > 0 ? motion.duration * 1.4 : 0.34 + customization.smoothness * 0.5
     }
 
     private var focusState: KaraokeFocusState {
@@ -530,27 +681,30 @@ struct KaraokeLineEffects: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // Ambient brightness is a glyph-following glow, never a filled
-            // backing layer: finite radial/rectangular backgrounds show hard
-            // edges once they reach their view bounds.
-            .shadow(
-                color: tint.opacity(isActive && !isUserScrolling ? 0.22 * customization.backgroundBrightness : 0),
-                radius: isActive ? 26 * max(0.2, customization.backgroundSize) : 0
-            )
+            // Large whole-row shadow radii merge multiline glyphs into a
+            // rectangular slab. Keep row-level glow tight; genuine word-synced
+            // rendering gets its larger, glyph-following glow per word below.
             .opacity(dimmed)
             .shadow(
-                color: glowColor.opacity(isActive && !isUserScrolling ? customization.glow * 0.5 : 0),
-                radius: isActive ? customization.glowSpread : 0
+                color: glowColor.opacity(isActive && !isUserScrolling ? customization.glow * 0.42 : 0),
+                radius: isActive ? min(customization.glowSpread, 8) : 0
             )
             .shadow(
-                color: glowColor.opacity(isActive && !isUserScrolling ? customization.effects.bloom * 0.35 : 0),
-                radius: isActive ? customization.glowSpread * 1.8 : 0
+                color: glowColor.opacity(isActive && !isUserScrolling ? customization.effects.bloom * 0.22 : 0),
+                radius: isActive ? min(customization.glowSpread * 0.6, 12) : 0
             )
             .scaleEffect(lineScale, anchor: .leading)
-            .offset(y: lineOffsetY)
-            .blur(radius: blurRadius)
+            .offset(x: lineStyleOffsetX, y: lineOffsetY)
+            .rotation3DEffect(
+                .degrees(lineStyleTiltDegrees),
+                axis: (x: 1, y: customization.animation.style == .orbit ? 0.35 : 0, z: 0),
+                anchor: .leading,
+                perspective: 0.75
+            )
+            .rotationEffect(.degrees(lineStyleZRotation), anchor: .leading)
+            .blur(radius: blurRadius + lineStyleExtraBlur)
             .adaptiveAnimation(
-                .spring(response: springResponse, dampingFraction: customization.animation.damping).delay(cascadeDelay),
+                motion.animation.delay(cascadeDelay),
                 value: focusState,
                 reduceMotion: reduceMotion
             )

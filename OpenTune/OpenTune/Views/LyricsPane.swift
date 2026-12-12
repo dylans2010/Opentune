@@ -41,6 +41,7 @@ struct LyricsPane: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorSchemeContrast) private var accessibilityContrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.renderingPolicy) private var renderingPolicy
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
 
@@ -52,11 +53,16 @@ struct LyricsPane: View {
     @AppStorage("lyrics.fontSize") private var fontSizeRaw: String = LyricsFontSize.medium.rawValue
     @ScaledMetric(relativeTo: .title2) private var dynamicScale: CGFloat = 1.0
     @ObservedObject private var lyricStyle = LyricCustomizationStore.shared
+    @ObservedObject private var wordTiming = LyricsWordTimingEngine.shared
 
     @State private var isUserScrolling = false
     @State private var scrollReturnTask: Task<Void, Never>?
     @State private var lastScrollActivity = Date.distantPast
     @State private var isImportingLRC = false
+
+    private var reduceDecorativeMotion: Bool {
+        reduceMotion || !renderingPolicy.animatesDecorations
+    }
     @State private var importErrorMessage: String?
     @State private var showReportDialog = false
     @State private var showReportConfirmation = false
@@ -117,10 +123,10 @@ struct LyricsPane: View {
         let offered = await manager.canDisplayTranslation(of: lyrics, for: song, target: manager.effectiveTargetLanguage())
         guard !Task.isCancelled, player.current?.videoId == song.videoId else { return }
         if offered != translationOffered {
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { translationOffered = offered }
+            withAnimation(reduceDecorativeMotion ? nil : .easeOut(duration: 0.2)) { translationOffered = offered }
         }
         guard translationDisplayMode != .original else {
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
+            withAnimation(reduceDecorativeMotion ? nil : .easeOut(duration: 0.22)) {
                 translated = nil
                 translationStatus = .idle
             }
@@ -129,7 +135,7 @@ struct LyricsPane: View {
         let target = manager.effectiveTargetLanguage()
         if let cached = await manager.cachedTranslation(for: song, target: target) {
             guard !Task.isCancelled, player.current?.videoId == song.videoId else { return }
-            withAnimation(reduceMotion ? nil : .spring(response: 0.44, dampingFraction: 0.88)) {
+            withAnimation(reduceDecorativeMotion ? nil : .spring(response: 0.44, dampingFraction: 0.88)) {
                 translated = cached
                 translationStatus = .done
             }
@@ -138,7 +144,7 @@ struct LyricsPane: View {
         translationStatus = .translating
         if let result = await manager.translatedLyrics(for: song, target: target) {
             guard !Task.isCancelled, player.current?.videoId == song.videoId else { return }
-            withAnimation(reduceMotion ? nil : .spring(response: 0.44, dampingFraction: 0.88)) {
+            withAnimation(reduceDecorativeMotion ? nil : .spring(response: 0.44, dampingFraction: 0.88)) {
                 translated = result
                 translationStatus = .done
             }
@@ -146,7 +152,7 @@ struct LyricsPane: View {
         }
         guard !Task.isCancelled, player.current?.videoId == song.videoId else { return }
         translated = nil
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { translationOffered = false }
+        withAnimation(reduceDecorativeMotion ? nil : .easeOut(duration: 0.2)) { translationOffered = false }
         let sample = lyrics.lineTexts.prefix(8).joined(separator: "\n")
         switch await manager.availability(for: nil, target: target, sample: sample) {
         case .unsupported:
@@ -209,7 +215,7 @@ struct LyricsPane: View {
         LyricRenderStyle(cfg: cfg, tint: artworkTint)
     }
     private var motion: LyricLineMotion {
-        LyricMotionResolver.transition(for: cfg.animation, reduceMotion: reduceMotion)
+        LyricMotionResolver.transition(for: cfg.animation, reduceMotion: reduceDecorativeMotion)
     }
 
     private func lyricFont(size: CGFloat, isActive: Bool, vocal: Bool = false) -> Font {
@@ -258,8 +264,8 @@ struct LyricsPane: View {
                 compactHeader
                     .opacity(entered ? 1 : 0)
                     .offset(y: entered ? 0 : -14)
-                    .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.5, dampingFraction: 0.85).delay(0.06), value: entered)
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
+                    .animation(reduceDecorativeMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.5, dampingFraction: 0.85).delay(0.06), value: entered)
+                    .transition(reduceDecorativeMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
             }
 
             lyricsContent
@@ -267,16 +273,16 @@ struct LyricsPane: View {
                 .opacity(entered ? 1 : 0)
                 .offset(y: entered ? 0 : 18)
                 .blur(radius: entered ? 0 : 7)
-                .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.55, dampingFraction: 0.86), value: entered)
+                .animation(reduceDecorativeMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.55, dampingFraction: 0.86), value: entered)
                 .overlay(alignment: .bottomTrailing) {
                     if chromeVisible {
                         HStack(spacing: 8) {
                             if showSingControl {
                                 SingVocalLevelControl(onOpenSingSettings: { showSingSheet = true })
-                                    .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+                                    .transition(reduceDecorativeMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
                             }
                         }
-                        .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+                        .transition(reduceDecorativeMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
                     }
                 }
                 .overlay(alignment: .bottomLeading) {
@@ -288,14 +294,14 @@ struct LyricsPane: View {
                         }
                         .padding(.leading, 2)
                         .padding(.bottom, 4)
-                        .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+                        .transition(reduceDecorativeMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
                     }
                 }
         }
         .fontDesign(.default)
         .background {
             if cfg.background.kind != .default {
-                LyricBackgroundView(config: cfg.background, tint: artworkTint, reduceMotion: reduceMotion)
+                LyricBackgroundView(config: cfg.background, tint: artworkTint, reduceMotion: reduceDecorativeMotion)
                     .transition(.opacity)
             }
         }
@@ -306,14 +312,14 @@ struct LyricsPane: View {
         }
         .overlay {
             if cfg.effects.particles > 0.01 {
-                LyricParticlesOverlay(density: cfg.effects.particles, tint: artworkTint, reduceMotion: reduceMotion)
+                LyricParticlesOverlay(density: cfg.effects.particles, tint: artworkTint, reduceMotion: reduceDecorativeMotion)
             }
         }
         .overlay(alignment: .top) {
             if showReportConfirmation {
                 reportConfirmationBanner
                     .padding(.top, AppSpacing.sm)
-                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                    .transition(reduceDecorativeMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
         }
         .simultaneousGesture(
@@ -433,6 +439,10 @@ struct LyricsPane: View {
                                 .foregroundStyle(.white)
                                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                             SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: .callout)
+                            if let status = wordTiming.status(for: song.videoId),
+                               [.providerTiming, .cachedTiming, .generatedTiming, .analyzing, .missingAudio].contains(status.phase) {
+                                WordTimingInlineBadge(status: status)
+                            }
                         }
                         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     }
@@ -627,7 +637,7 @@ struct LyricsPane: View {
                     LazyVStack(alignment: lyricAlignment, spacing: 20 * lyricStyle.value.lineSpacing * lineSpacingMultiplier) {
                         if cfg.layout.showInstrumentalBreaks,
                            let first = lines.first, first.startMs > Self.instrumentalGapThresholdMs {
-                            InstrumentalBreakView(isActive: positionMs < first.startMs, reduceMotion: reduceMotion)
+                            InstrumentalBreakView(isActive: positionMs < first.startMs, reduceMotion: reduceDecorativeMotion)
                                 .id("instrumental-intro")
                         }
 
@@ -640,7 +650,7 @@ struct LyricsPane: View {
                                 if line.startMs - prevEnd > Self.instrumentalGapThresholdMs {
                                     InstrumentalBreakView(
                                         isActive: positionMs >= prevEnd && positionMs < line.startMs,
-                                        reduceMotion: reduceMotion
+                                        reduceMotion: reduceDecorativeMotion
                                     )
                                     .id("instrumental-\(index)")
                                 }
@@ -706,7 +716,7 @@ struct LyricsPane: View {
                         .buttonStyle(.plain)
                         .liquidGlass(in: Circle(), tint: artworkTint.opacity(0.28), interactive: true)
                         .padding(.bottom, 66)
-                        .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+                        .transition(reduceDecorativeMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
                         .accessibilityLabel("Return to current lyric line")
                         .accessibilityHint("Resumes automatic scrolling to the active lyric")
                     }
@@ -777,7 +787,7 @@ struct LyricsPane: View {
                             positionMs: positionMs,
                             customization: lyricStyle.value,
                             tint: artworkTint,
-                            reduceMotion: reduceMotion,
+                            reduceMotion: reduceDecorativeMotion,
                             sungStyle: sungFill,
                             letterReveal: wordMode == .characters
                         )
@@ -812,7 +822,7 @@ struct LyricsPane: View {
             isPast: isPast,
             distanceFromActive: distanceFromActive,
             customization: lyricStyle.value,
-            reduceMotion: reduceMotion,
+            reduceMotion: reduceDecorativeMotion,
             increasedContrast: accessibilityContrast == .increased,
             isUserScrolling: isUserScrolling,
             tint: artworkTint
@@ -919,7 +929,7 @@ struct LyricsPane: View {
                                 positionMs: positionMs,
                                 customization: lyricStyle.value,
                                 tint: artworkTint,
-                                reduceMotion: reduceMotion,
+                                reduceMotion: reduceDecorativeMotion,
                                 sungStyle: sungFill,
                                 letterReveal: lyricWordMode == .characters
                             )
@@ -934,7 +944,7 @@ struct LyricsPane: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .id(active)
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 10)))
+                    .transition(reduceDecorativeMotion ? .opacity : .opacity.combined(with: .offset(y: 10)))
 
                     if translationDisplayMode == .originalAndTranslated,
                        let t = translationText(at: active) {
@@ -945,12 +955,12 @@ struct LyricsPane: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
-                    InstrumentalBreakView(isActive: true, reduceMotion: reduceMotion)
+                    InstrumentalBreakView(isActive: true, reduceMotion: reduceDecorativeMotion)
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 22 + cfg.layout.horizontalPadding)
-            .adaptiveAnimation(motion.animation, value: active, reduceMotion: reduceMotion)
+            .adaptiveAnimation(motion.animation, value: active, reduceMotion: reduceDecorativeMotion)
             .contentShape(Rectangle())
             .onTapGesture {
                 if active >= 0, cfg.interactions.tapToSeek {
@@ -1012,7 +1022,7 @@ struct LyricsPane: View {
                 if translationDisplayMode == .translatedOnly && translationActive {
                     plainLyricsRows(lines) { line, index in
                         let lineTranslation = translationText(at: index)
-                        let delay = reduceMotion ? 0 : min(Double(index), 10) * 0.02
+                        let delay = reduceDecorativeMotion ? 0 : min(Double(index), 10) * 0.02
                         return Text(decorated(lineTranslation ?? line))
                             .font(plainFont)
                             .tracking(typo.tracking)
@@ -1022,13 +1032,13 @@ struct LyricsPane: View {
                             .adaptiveAnimation(
                                 .easeOut(duration: 0.32).delay(delay),
                                 value: lineTranslation,
-                                reduceMotion: reduceMotion
+                                reduceMotion: reduceDecorativeMotion
                             )
                     }
                     .textSelection(.enabled)
                 } else if translationActive {
                     plainLyricsRows(lines) { line, index in
-                        let delay = reduceMotion ? 0 : min(Double(index), 10) * 0.02
+                        let delay = reduceDecorativeMotion ? 0 : min(Double(index), 10) * 0.02
                         return Text(decorated(line))
                             .font(plainFont)
                             .tracking(typo.tracking)
@@ -1037,7 +1047,7 @@ struct LyricsPane: View {
                             .modifier(TranslatedLineModifier(
                                 translation: translationText(at: index),
                                 font: plainTranslationFont,
-                                reduceMotion: reduceMotion,
+                                reduceMotion: reduceDecorativeMotion,
                                 staggerDelay: delay
                             ))
                     }
@@ -1340,7 +1350,7 @@ struct LyricsPane: View {
     }
 
     private func scrollToLine(_ target: Int, with proxy: ScrollViewProxy) {
-        if reduceMotion {
+        if reduceDecorativeMotion {
             proxy.scrollTo(target, anchor: lyricScrollAnchor)
         } else {
             withAnimation(.easeInOut(duration: max(0.15, cfg.sync.scrollDuration))) {
@@ -1376,15 +1386,65 @@ struct LyricsPane: View {
     private func showBanner(_ message: String) {
         reportMessage = message
         Haptics.notification(.success)
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+        withAnimation(reduceDecorativeMotion ? nil : .easeInOut(duration: 0.25)) {
             showReportConfirmation = true
         }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_500_000_000)
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+            withAnimation(reduceDecorativeMotion ? nil : .easeInOut(duration: 0.25)) {
                 showReportConfirmation = false
             }
         }
+    }
+}
+
+private struct WordTimingInlineBadge: View {
+    let status: LWTTrackStatus
+
+    private var title: String {
+        switch status.phase {
+        case .providerTiming: return "Provider word sync"
+        case .cachedTiming:
+            return status.validationStatus == .estimated ? "Estimated word sync" : "Validated word sync"
+        case .generatedTiming:
+            return status.validationStatus == .estimated ? "Estimated word sync" : "Generated word sync"
+        case .analyzing: return "Analyzing word sync"
+        case .missingAudio: return "Line sync"
+        default: return "Word timing"
+        }
+    }
+
+    private var color: Color {
+        switch status.phase {
+        case .providerTiming: return .green
+        case .cachedTiming, .generatedTiming:
+            return status.validationStatus == .estimated ? .orange : .green
+        case .analyzing: return .orange
+        default: return .white.opacity(0.55)
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if status.phase == .analyzing {
+                ProgressView()
+                    .controlSize(.mini)
+            } else {
+                Image(systemName: status.phase == .missingAudio ? "text.line.first.and.arrowtriangle.forward" : "waveform.badge.checkmark")
+                    .font(.system(size: 8, weight: .bold))
+            }
+            Text(title)
+                .font(.system(size: 10, weight: .semibold))
+            if let confidence = status.confidence {
+                Text("· \(Int((confidence * 100).rounded()))%")
+                    .font(.system(size: 10, weight: .medium).monospacedDigit())
+            }
+        }
+        .foregroundStyle(color.opacity(0.92))
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(color.opacity(0.12), in: Capsule())
+        .accessibilityElement(children: .combine)
     }
 }
 

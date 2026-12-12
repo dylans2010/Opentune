@@ -36,6 +36,9 @@ struct LyricsCustomizationPreview: View {
     var animated: Bool = true
     /// Preview line font size (points before textSize scaling).
     var pointSize: CGFloat = 24
+    /// Optional number of lines around the active row. Gallery cards use a
+    /// small window instead of squeezing/cropping the whole song.
+    var lineWindow: Int? = nil
 
     @ObservedObject private var store = LyricCustomizationStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -129,6 +132,7 @@ struct LyricsCustomizationPreview: View {
                 LyricParticlesOverlay(density: cfg.effects.particles, tint: tint, reduceMotion: reduceMotion)
             }
         }
+        .clipped()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Lyrics customization preview")
     }
@@ -137,8 +141,18 @@ struct LyricsCustomizationPreview: View {
         let lines = previewLines
         let active = lines.activeIndex(positionMs)
 
+        let enumerated = Array(lines.enumerated())
+        let visible: [(offset: Int, element: LyricLine)]
+        if let lineWindow, lineWindow > 0, enumerated.count > lineWindow {
+            let half = lineWindow / 2
+            let lower = max(0, min(active - half, enumerated.count - lineWindow))
+            visible = Array(enumerated[lower..<(lower + lineWindow)])
+        } else {
+            visible = enumerated
+        }
+
         return VStack(alignment: horizontalAlignment, spacing: 20 * cfg.lineSpacing) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+            ForEach(visible, id: \.offset) { index, line in
                 previewRow(line: line, index: index, active: active, positionMs: positionMs)
             }
         }

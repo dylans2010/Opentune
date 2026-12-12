@@ -114,8 +114,11 @@ struct LyricsSettingsView: View {
             NavigationLink(value: SettingsDestination.lyricsCustomization) {
                 Label("Customization", systemImage: "slider.horizontal.3")
             }
+            NavigationLink(value: SettingsDestination.lyricsWordTiming) {
+                Label("Word Timing", systemImage: "waveform.badge.magnifyingglass")
+            }
         } footer: {
-            Text("Styles, word effects, spacing and background effects for synced lyrics.")
+            Text("Styles, word effects, spacing, background effects, and generated word synchronization.")
         }
     }
 

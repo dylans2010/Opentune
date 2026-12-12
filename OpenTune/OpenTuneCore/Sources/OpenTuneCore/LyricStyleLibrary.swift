@@ -383,7 +383,7 @@ public enum LyricStyleLibrary {
             $0.typography.activeWeight = .bold
             $0.typography.activeScale = 1.06
             $0.colors.sungWord = LyricColorSpec(kind: .gradient, hex: "#59D9FF", hex2: "#FF5CE1", angle: 25)
-            $0.animation = LyricAnimation(style: .smoothReveal, intensity: 0.62)
+            $0.animation = LyricAnimation(style: .prism, speed: 0.86, intensity: 0.68)
             $0.background = LyricBackground(kind: .black, dim: 0.18, vignette: 0.28)
             $0.effects = LyricEffects(bloom: 0.28, chromatic: 0.34)
         }),
@@ -626,6 +626,89 @@ public enum LyricStyleLibrary {
             $0.layout = LyricLayout(mode: .compact, horizontalPadding: 12)
             $0.background = LyricBackground(kind: .black, dim: 0.1, vignette: 0.32)
             $0.effects = LyricEffects(outlineWidth: 1.2)
+        }),
+        .init(id: "ripple", name: "Ripple", subtitle: "Wave-like word motion", style: make(id: "ripple") {
+            $0.textSize = 1.04
+            $0.glow = 0.44
+            $0.letterWave = 0.55
+            $0.fillSoftness = 0.42
+            $0.wordLift = 5
+            $0.cascade = 0.65
+            $0.colors.sungWord = LyricColorSpec(kind: .gradient, hex: "#73E2FF", hex2: "#A78BFA", angle: 15)
+            $0.animation = LyricAnimation(style: .ripple, speed: 0.92, intensity: 0.78, damping: 0.7)
+            $0.background = LyricBackground(kind: .animatedGradient, hex: "#06111D", hex2: "#10233A", hex3: "#03070E", dim: 0.18, animationSpeed: 0.35)
+        }),
+        .init(id: "flip", name: "Flip", subtitle: "Dimensional line turnover", style: make(id: "flip") {
+            $0.textSize = 1.08
+            $0.glow = 0.28
+            $0.letterWave = 0.22
+            $0.wordLift = 3
+            $0.unsungBrightness = 0.4
+            $0.typography.activeWeight = .heavy
+            $0.animation = LyricAnimation(style: .flip, speed: 0.88, intensity: 0.76, damping: 0.68)
+            $0.textStates.previousLine = LyricLineStateVisual(opacity: 0.48, scale: 0.92, blur: 1.2)
+            $0.textStates.distantUpcomingLine = LyricLineStateVisual(opacity: 0.52, scale: 0.9, blur: 1.5)
+            $0.background = LyricBackground(kind: .black, dim: 0.14, vignette: 0.3)
+        }),
+        .init(id: "laser", name: "Laser", subtitle: "Precise high-energy sweep", style: make(id: "laser") {
+            $0.glow = 0.9
+            $0.glowSpread = 18
+            $0.fillSoftness = 0.05
+            $0.wordLift = 2
+            $0.unsungBrightness = 0.3
+            $0.typography = LyricTypography(design: .monospaced, activeWeight: .bold, inactiveWeight: .medium, tracking: 0.8, capitalization: .uppercase)
+            $0.colors.sungWord = LyricColorSpec(kind: .gradient, hex: "#00FFD1", hex2: "#FF2BD6", angle: 0)
+            $0.animation = LyricAnimation(style: .laserSweep, speed: 1.12, intensity: 0.9)
+            $0.background = LyricBackground(kind: .black, dim: 0.08, vignette: 0.34)
+            $0.effects = LyricEffects(chromatic: 0.28, scanlines: 0.18)
+        }),
+        .init(id: "magnetic", name: "Magnetic", subtitle: "Snapping sung-word emphasis", style: make(id: "magnetic") {
+            $0.textSize = 1.05
+            $0.glow = 0.38
+            $0.fillSoftness = 0.18
+            $0.wordLift = 6
+            $0.unsungBrightness = 0.36
+            $0.typography.activeWeight = .black
+            $0.animation = LyricAnimation(style: .magnetic, speed: 1.02, intensity: 0.82, damping: 0.58)
+            $0.textStates.words.activeScale = 1.11
+            $0.textStates.words.completedScale = 0.95
+            $0.background = LyricBackground(kind: .gradient, hex: "#100D18", hex2: "#1B1530", hex3: "#06050A", dim: 0.16)
+        }),
+        .init(id: "orbit", name: "Orbit", subtitle: "Curved floating emphasis", style: make(id: "orbit") {
+            $0.textSize = 1.02
+            $0.glow = 0.4
+            $0.letterWave = 0.36
+            $0.wordLift = 6
+            $0.cascade = 0.72
+            $0.animation = LyricAnimation(style: .orbit, speed: 0.78, intensity: 0.64, damping: 0.76)
+            $0.typography = LyricTypography(design: .rounded, activeWeight: .bold, inactiveWeight: .medium, tracking: 0.2)
+            $0.colors.sungWord = LyricColorSpec(kind: .gradient, hex: "#FFD6A5", hex2: "#9BF6FF", angle: 75)
+            $0.background = LyricBackground(kind: .mesh, hex: "#07101D", hex2: "#1E1B3A", hex3: "#05070D", dim: 0.2)
+        }),
+        .init(id: "neon-pulse", name: "Neon Pulse", subtitle: "Pulsing electric glow", style: make(id: "neon-pulse") {
+            $0.glow = 1
+            $0.glowSpread = 30
+            $0.fillSoftness = 0.28
+            $0.wordLift = 3
+            $0.unsungBrightness = 0.32
+            $0.colors.sungWord = LyricColorSpec(kind: .gradient, hex: "#39FF14", hex2: "#00E5FF", angle: 0)
+            $0.animation = LyricAnimation(style: .neonPulse, speed: 1.08, intensity: 0.88)
+            $0.background = LyricBackground(kind: .black, dim: 0.1, vignette: 0.38)
+            $0.effects = LyricEffects(bloom: 0.8, chromatic: 0.22)
+        }),
+        .init(id: "cascade", name: "Cascade", subtitle: "Sequential wordfall reveal", style: make(id: "cascade") {
+            $0.textSize = 1.06
+            $0.glow = 0.36
+            $0.letterWave = 0.62
+            $0.fillSoftness = 0.2
+            $0.wordLift = 5
+            $0.cascade = 1.0
+            $0.typography.activeWeight = .bold
+            $0.colors.sungWord = LyricColorSpec(kind: .gradient, hex: "#FACC15", hex2: "#FB7185", angle: 25)
+            $0.animation = LyricAnimation(style: .cascadeWords, speed: 0.96, intensity: 0.78, damping: 0.68)
+            $0.textStates.words.activeScale = 1.09
+            $0.textStates.words.upcomingOpacity = 0.68
+            $0.background = LyricBackground(kind: .gradient, hex: "#130A07", hex2: "#28130D", hex3: "#060303", dim: 0.18)
         }),
         .init(id: "rhythm", name: "Rhythm", subtitle: "Timing-driven emphasis", style: make(id: "rhythm") {
             $0.textSize = 1.06
