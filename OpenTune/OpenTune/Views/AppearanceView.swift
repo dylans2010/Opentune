@@ -161,7 +161,11 @@ struct AppearanceView: View {
                 }
                 if FeatureFlags.isEnabled(FeatureFlags.appIntents) {
                     NavigationLink(value: SettingsDestination.siri) {
-                        Label("Siri & Apple Intelligence", systemImage: "apple.intelligence")
+                        Label {
+                            Text("Siri & Apple Intelligence")
+                        } icon: {
+                            IntelligenceSymbol(size: 16)
+                        }
                     }
                 }
             }
@@ -424,15 +428,26 @@ struct AppearanceCustomizationView: View {
 
     @ViewBuilder
     private var themeSection: some View {
-        Section("Theme") {
-            Picker("Color Scheme", selection: Binding(
-                get: { appearance.themeMode },
-                set: { appearance.setThemeMode($0) }
-            )) {
+        Section {
+            HStack(spacing: AppSpacing.sm) {
                 ForEach(AppearanceStore.ThemeMode.allCases) { mode in
-                    Text(mode.displayName).tag(mode)
+                    ThemeModePreviewCard(
+                        mode: mode,
+                        isSelected: appearance.themeMode == mode
+                    ) {
+                        Haptics.selection()
+                        withAnimation(.snappy(duration: 0.22)) {
+                            appearance.setThemeMode(mode)
+                        }
+                    }
                 }
             }
+            .listRowInsets(EdgeInsets(top: AppSpacing.sm, leading: AppSpacing.md, bottom: AppSpacing.sm, trailing: AppSpacing.md))
+            .listRowBackground(Color.clear)
+        } header: {
+            Text("Theme")
+        } footer: {
+            Text("System follows the appearance of this device and changes automatically.")
         }
     }
 
@@ -669,6 +684,74 @@ struct AppearanceCustomizationView: View {
     }
 }
 
+private struct ThemeModePreviewCard: View {
+    let mode: AppearanceStore.ThemeMode
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: AppSpacing.xs) {
+                preview
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 112)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(isSelected ? AppTheme.accent : AppTheme.separator.opacity(0.35), lineWidth: isSelected ? 2.5 : 0.8)
+                    }
+                    .shadow(color: .black.opacity(isSelected ? 0.18 : 0.08), radius: isSelected ? 8 : 4, y: 2)
+
+                HStack(spacing: 4) {
+                    Text(mode.displayName)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(isSelected ? AppTheme.textAccent : AppTheme.primaryText)
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.caption2)
+                            .foregroundStyle(AppTheme.accent)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
+            }
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
+        .accessibilityLabel(mode.displayName)
+        .accessibilityHint(mode == .system ? "Matches the device appearance" : "Switches the app to this appearance")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private var preview: some View {
+        switch mode {
+        case .light:
+            previewImage("ThemePreviewLight")
+        case .dark:
+            previewImage("ThemePreviewDark")
+        case .system:
+            previewImage("ThemePreviewSystem")
+            .overlay(alignment: .bottom) {
+                Image(systemName: "circle.lefthalf.filled")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .padding(5)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .padding(6)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private func previewImage(_ name: String) -> some View {
+        Image(name)
+            .resizable()
+            .scaledToFill()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .clipped()
+    }
+}
+
 private struct BackdropPresetButton: View {
     let title: String
     let blur: Double
@@ -704,7 +787,7 @@ private struct AppearancePreviewCard: View {
         case .frosted:
             return AnyShapeStyle(.regularMaterial)
         case .solid:
-            return AnyShapeStyle(themeMode == .amoled ? Color(white: 0.08) : AppTheme.secondaryBackground)
+            return AnyShapeStyle(AppTheme.secondaryBackground)
         case .minimal:
             return AnyShapeStyle(Color.clear)
         }
@@ -733,7 +816,7 @@ private struct AppearancePreviewCard: View {
                     .font(.headline)
                     .fontDesign(appFontDesign(fontDesign.rawValue))
                     .fontWeight(textWeight(weightOption.rawValue))
-                    .foregroundStyle(themeMode == .amoled ? .white : AppTheme.primaryText)
+                    .foregroundStyle(AppTheme.primaryText)
 
                 Text("Listenify Studio")
                     .font(.subheadline)

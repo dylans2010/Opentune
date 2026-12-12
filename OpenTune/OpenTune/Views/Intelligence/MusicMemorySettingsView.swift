@@ -192,7 +192,11 @@ struct MusicMemorySettingsView: View {
                     if generatingTasteSummary {
                         ProgressView("Writing your summary…")
                     } else {
-                        Label(tasteSummary == nil ? "Create Five-Paragraph Summary" : "Refresh Summary", systemImage: "apple.intelligence")
+                        Label {
+                            Text(tasteSummary == nil ? "Create Five-Paragraph Summary" : "Refresh Summary")
+                        } icon: {
+                            IntelligenceSymbol(size: 16)
+                        }
                     }
                 }
                 .disabled(generatingTasteSummary || !canGenerateTasteSummary)

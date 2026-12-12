@@ -1,4 +1,6 @@
 import Foundation
+import Observation
+import os
 
 enum FeatureDevelopmentPhase: String, CaseIterable, Sendable {
     case internalPhase = "Internal"
@@ -31,7 +33,7 @@ enum FeatureSupportedPlatform: String, CaseIterable, Sendable {
     }
 }
 
-struct FeatureFlag: Sendable {
+struct FeatureFlag: Sendable, Equatable {
     let identifier: String
     let isEnabled: Bool
     let developmentPhase: FeatureDevelopmentPhase
@@ -130,41 +132,157 @@ enum FeatureFlags {
 
     static let plistName = "FeatureFlagsList"
 
-    static var all: [String: FeatureFlag] { registry }
+    static var all: [String: FeatureFlag] { currentRegistry }
 
-    static func flag(_ identifier: String) -> FeatureFlag? { registry[identifier] }
+    static func flag(_ identifier: String) -> FeatureFlag? { currentRegistry[identifier] }
 
     static func isEnabled(_ identifier: String) -> Bool {
-        guard let flag = registry[identifier],
+        guard let flag = currentRegistry[identifier],
               flag.supportedPlatform.supportsCurrentPlatform else { return false }
         return flag.isEnabled
     }
 
     static func developmentPhase(_ identifier: String) -> FeatureDevelopmentPhase {
-        registry[identifier]?.developmentPhase ?? .internalPhase
+        currentRegistry[identifier]?.developmentPhase ?? .internalPhase
     }
 
     static func supportedPlatform(_ identifier: String) -> FeatureSupportedPlatform {
-        registry[identifier]?.supportedPlatform ?? .both
+        currentRegistry[identifier]?.supportedPlatform ?? .both
     }
 
     static func isSupportedOnThisPlatform(_ identifier: String) -> Bool {
-        registry[identifier]?.supportedPlatform.supportsCurrentPlatform ?? false
+        currentRegistry[identifier]?.supportedPlatform.supportsCurrentPlatform ?? false
     }
 
-    private static let registry: [String: FeatureFlag] = loadRegistry()
+    static func startRemoteUpdates() {
+        FeatureFlagsRuntime.shared.startRemoteUpdates()
+    }
 
-    private static func loadRegistry() -> [String: FeatureFlag] {
-        guard let url = Bundle.main.url(forResource: plistName, withExtension: "plist"),
-              let data = try? Data(contentsOf: url),
-              let propertyList = try? PropertyListSerialization.propertyList(from: data, format: nil),
+    static func refreshRemoteFlags() async {
+        await FeatureFlagsRuntime.shared.refreshRemoteFlags()
+    }
+
+    private static var currentRegistry: [String: FeatureFlag] {
+        if Thread.isMainThread {
+            _ = FeatureFlagsRuntime.shared.revision
+        }
+        return FeatureFlagsRuntime.shared.registry
+    }
+}
+
+extension Notification.Name {
+    static let featureFlagsDidChange = Notification.Name("com.Listenify.FeatureFlags.didChange")
+}
+
+private struct FeatureFlagsRuntimeState: Sendable {
+    var registryStorage: [String: FeatureFlag]
+    var refreshTask: Task<Void, Never>?
+    var remoteETag: String?
+    var remoteLastModified: String?
+}
+
+@Observable
+private final class FeatureFlagsRuntime: @unchecked Sendable {
+    static let shared = FeatureFlagsRuntime()
+
+    @ObservationIgnored private let lock: OSAllocatedUnfairLock<FeatureFlagsRuntimeState>
+    @ObservationIgnored private let remoteURL = URL(string: "https://raw.githubusercontent.com/dylans2010/Opentune/main/OpenTune/CloudShared/FeatureFlagsList.plist")!
+    @ObservationIgnored private let refreshIntervalNanoseconds: UInt64 = 5_000_000_000
+
+    private(set) var revision = 0
+
+    private init() {
+        lock = OSAllocatedUnfairLock(initialState: FeatureFlagsRuntimeState(registryStorage: Self.loadBundledRegistry()))
+    }
+
+    var registry: [String: FeatureFlag] {
+        lock.withLock { $0.registryStorage }
+    }
+
+    func startRemoteUpdates() {
+        lock.withLock { state in
+            guard state.refreshTask == nil else { return }
+            state.refreshTask = Task.detached(priority: .utility) { [self] in
+                await refreshRemoteFlags()
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: refreshIntervalNanoseconds)
+                    guard !Task.isCancelled else { break }
+                    await refreshRemoteFlags()
+                }
+            }
+        }
+    }
+
+    func refreshRemoteFlags() async {
+        var components = URLComponents(url: remoteURL, resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "refreshedAt", value: String(Int(Date().timeIntervalSince1970)))]
+        var request = URLRequest(url: components?.url ?? remoteURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        let (etag, lastModified) = validators()
+        if let etag {
+            request.setValue(etag, forHTTPHeaderField: "If-None-Match")
+        }
+        if let lastModified {
+            request.setValue(lastModified, forHTTPHeaderField: "If-Modified-Since")
+        }
+
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let httpResponse = response as? HTTPURLResponse else {
+            return
+        }
+        if httpResponse.statusCode == 304 {
+            return
+        }
+        guard (200..<300).contains(httpResponse.statusCode), !data.isEmpty else {
+            return
+        }
+
+        let remoteRegistry = Self.decodeRegistry(data: data)
+        guard !remoteRegistry.isEmpty, remoteRegistry != registry else {
+            if remoteRegistry == registry {
+                storeValidators(from: httpResponse)
+            }
+            return
+        }
+
+        lock.withLock { state in
+            state.registryStorage = remoteRegistry
+        }
+        storeValidators(from: httpResponse)
+
+        await MainActor.run {
+            revision += 1
+            NotificationCenter.default.post(name: .featureFlagsDidChange, object: nil)
+        }
+    }
+
+    private func validators() -> (String?, String?) {
+        lock.withLock { ($0.remoteETag, $0.remoteLastModified) }
+    }
+
+    private func storeValidators(from response: HTTPURLResponse) {
+        lock.withLock { state in
+            state.remoteETag = response.value(forHTTPHeaderField: "ETag") ?? state.remoteETag
+            state.remoteLastModified = response.value(forHTTPHeaderField: "Last-Modified") ?? state.remoteLastModified
+        }
+    }
+
+    private static func loadBundledRegistry() -> [String: FeatureFlag] {
+        guard let url = Bundle.main.url(forResource: FeatureFlags.plistName, withExtension: "plist"),
+              let data = try? Data(contentsOf: url) else {
+            return [:]
+        }
+        return decodeRegistry(data: data)
+    }
+
+    private static func decodeRegistry(data: Data) -> [String: FeatureFlag] {
+        guard let propertyList = try? PropertyListSerialization.propertyList(from: data, format: nil),
               let entries = propertyList as? [String: Any] else {
             return [:]
         }
 
         var flags: [String: FeatureFlag] = [:]
         for (identifier, value) in entries {
-            guard identifier.hasSuffix(identifierSuffix) else { continue }
+            guard identifier.hasSuffix(FeatureFlags.identifierSuffix) else { continue }
             let enabled: Bool
             let phase: FeatureDevelopmentPhase
             let platform: FeatureSupportedPlatform

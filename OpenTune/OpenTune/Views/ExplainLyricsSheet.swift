@@ -110,12 +110,7 @@ struct ExplainLyricsSheet: View {
                     .foregroundStyle(AppTheme.primaryText)
                     .lineLimit(2)
                 SubtitleLine(text: song.artistLine, explicit: song.isExplicit == true, font: .subheadline)
-                Label("Apple Intelligence", systemImage: "apple.intelligence")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(AppTheme.intelligenceGradient, in: Capsule())
+                AppleIntelligenceLabel("Apple Intelligence")
                     .padding(.top, 4)
             }
             Spacer(minLength: 0)
@@ -144,9 +139,7 @@ struct ExplainLyricsSheet: View {
                         } animation: { _ in
                             .easeInOut(duration: 1.1)
                         }
-                    Image(systemName: "apple.intelligence")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(.white)
+                    IntelligenceSymbol(size: 22)
                         .accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 4) {

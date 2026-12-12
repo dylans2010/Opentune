@@ -30,6 +30,7 @@ struct OpenTuneMacApp: App {
     private let playlistSync: MacCloudPlaylistSync
 
     init() {
+        FeatureFlags.startRemoteUpdates()
         let settingsStore = MacSettingsStore()
         let libraryStore = MacLibrary()
         MacSearchKitHost.start(library: libraryStore)

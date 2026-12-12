@@ -498,9 +498,7 @@ struct GeneratePlaylistView: View {
                     .font(.caption.weight(.medium).monospacedDigit())
                     .foregroundStyle(Color.white.opacity(0.7))
                 if result?.usedFoundationModels == true {
-                    Label("Apple Intelligence", systemImage: "apple.intelligence")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(AppTheme.intelligenceGradient)
+                    AppleIntelligenceLabel("Apple Intelligence")
                 }
             }
             Spacer(minLength: 0)

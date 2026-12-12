@@ -4408,7 +4408,11 @@ struct PlaylistArtworkMenu: View {
                 Button {
                     showImagePlayground = true
                 } label: {
-                    Label("Create with Image Playground", systemImage: "apple.intelligence")
+                    Label {
+                        Text("Create with Image Playground")
+                    } icon: {
+                        IntelligenceSymbol(size: 16)
+                    }
                 }
             }
             Button {

@@ -168,7 +168,6 @@ final class AppearanceStore: @unchecked Sendable {
         case system
         case light
         case dark
-        case amoled
 
         var id: String { rawValue }
 
@@ -177,7 +176,6 @@ final class AppearanceStore: @unchecked Sendable {
             case .system: return String(localized: "System")
             case .light: return String(localized: "Light")
             case .dark: return String(localized: "Dark")
-            case .amoled: return String(localized: "True Black AMOLED")
             }
         }
 
@@ -185,7 +183,7 @@ final class AppearanceStore: @unchecked Sendable {
             switch self {
             case .system: return "system"
             case .light: return "light"
-            case .dark, .amoled: return "dark"
+            case .dark: return "dark"
             }
         }
     }
@@ -607,7 +605,9 @@ final class AppearanceStore: @unchecked Sendable {
 
     private init() {
         let d = UserDefaults.standard
-        if let rawTheme = d.string(forKey: Self.themeModeKey), let parsed = ThemeMode(rawValue: rawTheme) {
+        if d.string(forKey: Self.themeModeKey) == "amoled" || d.string(forKey: Self.colorSchemeKey) == "amoled" {
+            themeMode = .dark
+        } else if let rawTheme = d.string(forKey: Self.themeModeKey), let parsed = ThemeMode(rawValue: rawTheme) {
             themeMode = parsed
         } else if let rawScheme = d.string(forKey: Self.colorSchemeKey), let parsed = ThemeMode(rawValue: rawScheme) {
             themeMode = parsed
@@ -863,7 +863,7 @@ enum AppTheme {
     }
 
     static var background: Color {
-        AppearanceStore.shared.themeMode == .amoled ? .black : Color(.systemGroupedBackground)
+        Color(.systemGroupedBackground)
     }
     static let secondaryBackground = Color(.secondarySystemGroupedBackground)
     static let card = Color(.secondarySystemGroupedBackground)
@@ -1589,14 +1589,41 @@ struct ErrorState: View {
     }
 }
 
+struct AppleIntelligenceGlyph: View {
+    var size: CGFloat = 12
+
+    var body: some View {
+        Image(systemName: "apple.intelligence")
+            .symbolRenderingMode(.multicolor)
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(AppTheme.intelligenceGradient)
+            .accessibilityHidden(true)
+    }
+}
+
+struct AppleIntelligenceLabel: View {
+    let title: LocalizedStringKey
+
+    init(_ title: LocalizedStringKey) {
+        self.title = title
+    }
+
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            AppleIntelligenceGlyph()
+        }
+        .font(.caption2.weight(.semibold))
+        .foregroundStyle(AppTheme.intelligenceGradient)
+    }
+}
+
 struct IntelligenceSymbol: View {
     var size: CGFloat = 20
 
     var body: some View {
-        Image(systemName: "apple.intelligence")
-            .font(.system(size: size, weight: .semibold))
-            .foregroundStyle(AppTheme.intelligenceGradient)
-            .accessibilityHidden(true)
+        AppleIntelligenceGlyph(size: size)
     }
 }
 

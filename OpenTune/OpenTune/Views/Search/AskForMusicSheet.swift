@@ -335,9 +335,7 @@ struct AskForMusicSheet: View {
                         .font(.subheadline)
                         .foregroundStyle(AppTheme.subtle)
                     if result.usedFoundationModels {
-                        Label("Apple Intelligence", systemImage: "apple.intelligence")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(AppTheme.intelligenceGradient)
+                        AppleIntelligenceLabel("Apple Intelligence")
                             .padding(.top, 2)
                     }
                 }

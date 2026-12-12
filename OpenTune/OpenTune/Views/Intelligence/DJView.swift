@@ -217,9 +217,7 @@ struct DJView: View {
             }
 
             if session.direction.usedModel {
-                Label("Apple Intelligence", systemImage: "apple.intelligence")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(AppTheme.intelligenceGradient)
+                AppleIntelligenceLabel("Apple Intelligence")
             }
 
             if session.isGenerating {

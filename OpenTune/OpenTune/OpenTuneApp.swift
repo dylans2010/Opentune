@@ -32,6 +32,7 @@ struct OpenTuneApp: App {
 
     init() {
         ListenifyLocalizationManager.shared.applyStoredPreference()
+        FeatureFlags.startRemoteUpdates()
         AppPerformanceIntegration.bootstrap()
         DownloadManager.registerBackgroundTasks()
         MetricKitSubscriber.shared.start()
@@ -199,6 +200,7 @@ struct OpenTuneApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .active:
+                        Task { await FeatureFlags.refreshRemoteFlags() }
                         Task { await DownloadManager.primaryInstance()?.reconcileBackgroundSession() }
                         Task { await PendingTransferPickup.consumeNext(openShare: openShare) }
                         Task { await socialCenter.handleForeground() }

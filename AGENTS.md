@@ -640,8 +640,11 @@
 - `com.Listenify.FirebaseDiagnostics.isEnabled` is off: it hides the "Check Firebase Connections" entry in iOS
   Settings and the macOS General tab. `SocialDebugView` / `MacFirebaseDebugView` and everything they check are
   untouched; turning the flag on brings the entry back.
-- Flags are read once at launch; changing the plist requires a rebuild (or editing the bundled
-  copy). Do not add a runtime toggle UI unless asked.
+- Flags load from the bundled plist at launch and refresh live from
+  `https://raw.githubusercontent.com/dylans2010/Opentune/main/OpenTune/CloudShared/FeatureFlagsList.plist`
+  every 5 seconds while the app is running (plus when it becomes active). Editing that file on GitHub
+  therefore changes flag state without rebuilding; malformed or unreachable responses keep the last
+  valid registry. Do not add a runtime toggle UI unless asked.
 
 **How to create a Feature Flag?**
 - The `com.Listenify.` is the main app domain, it will NEVER change.

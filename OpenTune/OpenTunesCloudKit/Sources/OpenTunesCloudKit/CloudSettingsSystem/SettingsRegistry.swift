@@ -171,7 +171,7 @@ public struct SettingsRegistry: Sendable {
         SettingDescriptor(key: "cloud.sync.intelligenceEnabled", type: .bool, defaultValue: .bool(true), syncPolicy: .optional),
         SettingDescriptor(key: "cloud.sync.listeningHistoryEnabled", type: .bool, defaultValue: .bool(true), syncPolicy: .optional),
 
-        SettingDescriptor(key: "appearance.colorScheme", type: .string, validation: .oneOf(["system", "light", "dark", "amoled"])),
+        SettingDescriptor(key: "appearance.colorScheme", type: .string, validation: .oneOf(["system", "light", "dark"])),
         SettingDescriptor(key: "appearance.artworkColors", type: .bool, defaultValue: .bool(true)),
         SettingDescriptor(key: "appearance.font", type: .string),
         SettingDescriptor(key: "appearance.weight", type: .string),

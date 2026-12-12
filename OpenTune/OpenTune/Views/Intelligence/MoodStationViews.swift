@@ -239,9 +239,7 @@ struct MoodStationDetailView: View {
                     .multilineTextAlignment(.center)
                     .lineLimit(4)
                 if station.usedModel {
-                    Label("Apple Intelligence", systemImage: "apple.intelligence")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(AppTheme.intelligenceGradient)
+                    AppleIntelligenceLabel("Apple Intelligence")
                         .padding(.top, 2)
                 }
             }

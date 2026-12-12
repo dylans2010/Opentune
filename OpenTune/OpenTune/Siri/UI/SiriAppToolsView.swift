@@ -124,7 +124,11 @@ struct SiriAppToolsView: View {
     private var overviewSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 6) {
-                Label("Ask Siri for Listenify", systemImage: "apple.intelligence")
+                Label {
+                    Text("Ask Siri for Listenify")
+                } icon: {
+                    IntelligenceSymbol(size: 18)
+                }
                     .font(.headline)
                     .foregroundStyle(AppTheme.primaryText)
                 Text("Listenify gives Siri, Shortcuts and Spotlight real actions for playback, your library, playlists, the DJ, downloads, Rewind and more. This directory lists every one, with phrases you can say.")
@@ -268,8 +272,13 @@ struct SiriActionRow: View {
                     }
                 }
             } icon: {
-                Image(systemName: action.symbol)
-                    .foregroundStyle(available ? AppTheme.accent : AppTheme.subtle)
+                if action.symbol == "apple.intelligence" {
+                    IntelligenceSymbol(size: 18)
+                        .opacity(available ? 1 : 0.45)
+                } else {
+                    Image(systemName: action.symbol)
+                        .foregroundStyle(available ? AppTheme.accent : AppTheme.subtle)
+                }
             }
             .padding(.vertical, 2)
         }
