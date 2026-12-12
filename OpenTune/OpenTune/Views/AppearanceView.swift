@@ -17,7 +17,6 @@ enum SettingsDestination: Hashable {
     case library
     case lyrics
     case lyricsCustomization
-    case lyricsWordTiming
     case lyricsEditor(String)
     case lyricsSources
     case lyricsLiveActivity
@@ -295,7 +294,6 @@ struct SettingsDestinationView: View {
         case .library: LibrarySettingsView()
         case .lyrics: LyricsSettingsView()
         case .lyricsCustomization: LyricsCustomizationView()
-        case .lyricsWordTiming: LyricsWordTimingSettingsView()
         case .lyricsEditor(let section): LyricsSectionEditorView(section: section)
         case .lyricsSources: LyricsSourcesView()
         case .lyricsLiveActivity: LyricsLiveActivitySettingsView()

@@ -208,7 +208,7 @@ struct LyricsWordTimingTests {
         #expect(lines.first?.words?.first?.startMs == 100)
         #expect(lines.first?.words?.first?.confidence == 0.9)
         #expect(lines.first?.words?.first?.acousticallyMeasured == true)
-        #expect(source.contains("Listenify Word Timing"))
+        #expect(source == "test")
     }
 
     @Test func intentionalOverlappingVocalsRemainValidWhenWordStartsAreOrdered() {
@@ -217,6 +217,45 @@ struct LyricsWordTimingTests {
             LyricWord(startMs: 350, endMs: 700, text: "harmony")
         ]
         #expect(LWTTimingValidator.isValidWordSequence(words, durationMs: 1_000, lineStart: 100, lineEnd: 900))
+    }
+
+    @Test func recognizerPseudoWordSegmentsWithIdenticalIntervalsAreNotPublishedAsMeasuredTiming() {
+        let lines = [LWTAuthoritativeLine(index: 0, text: "one two three four five six seven eight")]
+        let recognized = [
+            LyricWord(startMs: 100, endMs: 130, text: "one"),
+            LyricWord(startMs: 100, endMs: 130, text: "two"),
+            LyricWord(startMs: 100, endMs: 130, text: "three"),
+            LyricWord(startMs: 100, endMs: 130, text: "four"),
+            LyricWord(startMs: 500, endMs: 530, text: "five"),
+            LyricWord(startMs: 500, endMs: 530, text: "six"),
+            LyricWord(startMs: 500, endMs: 530, text: "seven"),
+            LyricWord(startMs: 500, endMs: 530, text: "eight")
+        ]
+
+        let result = LWTAlignmentEngine().align(
+            authoritativeLines: lines,
+            recognizedWords: recognized,
+            durationMs: 2_000,
+            languageCode: "en",
+            recordingID: "recording-duplicates"
+        )
+
+        #expect(result.validationStatus == .failed)
+        #expect(!result.publishable)
+    }
+
+    @Test func providerTimingThatMateriallyOverrunsTheRecordingIsRejectedAsWrongAssociation() {
+        let lines = [
+            LyricLine(startMs: 0, endMs: 2_000, text: "first", words: [
+                LyricWord(startMs: 0, endMs: 500, text: "first")
+            ]),
+            LyricLine(startMs: 18_000, endMs: 22_000, text: "last", words: [
+                LyricWord(startMs: 18_000, endMs: 18_500, text: "last")
+            ])
+        ]
+        #expect(!LWTTimingValidator.lineTimingMatchesRecordingDuration(lines: lines, durationMs: 15_000))
+        #expect(!LWTTimingValidator.validatedProviderWordTiming(in: lines, durationMs: 15_000))
+        #expect(LWTTimingValidator.lineTimingMatchesRecordingDuration(lines: lines, durationMs: 20_000))
     }
 
 }

@@ -575,7 +575,9 @@ final class CleanMusicEngine: ObservableObject {
     }
 
     private func analyze(song: Song, durationMsOverride: Int64? = nil) async throws -> CleanMusicAnalysis {
-        let lyricOffset = library?.lyricOffset(for: song.videoId) ?? 0
+        // Synchronization is owned by the recording timeline. Legacy manual
+        // lyric shifts are never applied to censorship analysis or display.
+        let lyricOffset: Int64 = 0
         let configurationSnapshot = configuration
         let analysisTask = Task.detached(priority: .utility) {
             try await Self.analyzeOffMain(song: song, configuration: configurationSnapshot, lyricOffset: lyricOffset, durationMsOverride: durationMsOverride)

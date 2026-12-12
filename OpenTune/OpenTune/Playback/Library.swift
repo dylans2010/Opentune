@@ -99,6 +99,9 @@ final class Library: ObservableObject {
     func handleDownloadTerminalState(_ job: DownloadJob) {
         refresh()
         IntelligentDownloadCoordinator.shared.noteTerminal(job)
+        if job.state == .completed {
+            LyricsWordTimingEngine.shared.prepareNewlyAvailable([job.song], library: self)
+        }
     }
 
     func flushPersistence() {
@@ -554,6 +557,7 @@ final class Library: ObservableObject {
         store.addImportedTrack(ingested.song)
         refresh()
         enqueueLyricPreparation(for: [ingested.song])
+        LyricsWordTimingEngine.shared.prepareNewlyAvailable([ingested.song], library: self)
         return ingested.song
     }
 
@@ -720,6 +724,7 @@ final class Library: ObservableObject {
             let importDir = importedDirectory
             enqueueLyricPreparation(for: importedSongs)
             await MainActor.run {
+                LyricsWordTimingEngine.shared.prepareNewlyAvailable(importedSongs, library: self)
                 AudioAnalysisCoordinator.shared.requestAutomatic(importedSongs.compactMap { song in
                     guard let fileName = song.localFileName else { return nil }
                     return AudioAnalysisCoordinator.Request(

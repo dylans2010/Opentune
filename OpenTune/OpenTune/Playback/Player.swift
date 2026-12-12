@@ -641,7 +641,6 @@ final class Player: ObservableObject {
         return String(localized: "Not available for this stream")
     }
 
-    @Published var lyricOffsetMs: Int64 = 0
 
     var isEqualizerActive: Bool { audioEffects.equalizerIsShaping && effectsAreProcessing }
     var effectsAreProcessing: Bool {
@@ -658,9 +657,25 @@ final class Player: ObservableObject {
     var currentSongISRC: String? { currentISRC }
 
     var precisePosition: Double {
-        if isUsingAudioEngine { return audioEnginePlayer.currentTime }
+        if isUsingAudioEngine {
+            let engineTime = audioEnginePlayer.currentTime
+            if engineTime.isFinite {
+                // AVAudioPlayerNode's render clock is upstream of the output
+                // hardware. The audio session exposes the current route's
+                // measured latency, unlike the fixed manual offsets removed
+                // from lyrics settings. Apply it only while the engine is
+                // actually rendering; a paused frame is already a media-time
+                // position rather than sound in flight.
+                let latency = audioEnginePlayer.isPlaying
+                    ? AVAudioSession.sharedInstance().outputLatency + AVAudioSession.sharedInstance().ioBufferDuration
+                    : 0
+                return max(0, engineTime - latency)
+            }
+            return position.isFinite ? max(0, position) : 0
+        }
         let seconds = player.currentTime().seconds
-        return seconds.isFinite && player.currentItem != nil ? max(0, seconds) : position
+        if seconds.isFinite && player.currentItem != nil { return max(0, seconds) }
+        return position.isFinite ? max(0, position) : 0
     }
 
     var hasPublishedNowPlayingSession: Bool {
@@ -719,7 +734,6 @@ final class Player: ObservableObject {
     private var radioTaskId: UUID?
     private var lyricsTask: Task<Void, Never>?
     private var wordTimingTasks: [String: Task<Void, Never>] = [:]
-    private var wordTimingSourceLyrics: [String: Lyrics] = [:]
     private var prefetchTask: Task<Void, Never>?
     private var prefetchingVideoId: String?
     private var prefetchAttemptedVideoId: String?
@@ -1015,7 +1029,7 @@ final class Player: ObservableObject {
 
     private func handleCleanMusicConfigurationChanged(requiresPlaybackReload: Bool) {
         if let rawLyrics {
-            lyrics = displayLyrics(rawLyrics.applyingOffset(lyricOffsetMs))
+            lyrics = displayLyrics(rawLyrics)
         }
         if requiresPlaybackReload {
             cancelStreamPrefetch()
@@ -1478,7 +1492,8 @@ final class Player: ObservableObject {
         if isUsingAudioEngine {
             gaplessEntryId = nil
             audioEnginePlayer.setLoop(range)
-            position = audioEnginePlayer.currentTime
+            let engineTime = audioEnginePlayer.currentTime
+            position = engineTime.isFinite ? max(0, engineTime) : (position.isFinite ? max(0, position) : 0)
             if !isPlaying { pausedPlaybackPosition = position }
             updateDiagnostics()
             updateNowPlaying()
@@ -3802,7 +3817,8 @@ final class Player: ObservableObject {
         durationSource = .none
         setDuration(Double(song.durationMs) / 1000, source: .catalog)
         setDuration(audioEnginePlayer.duration, source: .media)
-        position = audioEnginePlayer.currentTime
+        let engineTime = audioEnginePlayer.currentTime
+        position = engineTime.isFinite ? max(0, engineTime) : 0
         let offline = library.offline(song.videoId)
         setLoudness(offline?.loudnessDb, replayGain: offline.flatMap { cachedReplayGain($0.url) })
         if let offline { readReplayGainIfNeeded(offline.url, for: song.videoId) }
@@ -4393,21 +4409,13 @@ final class Player: ObservableObject {
         saveSession()
     }
 
-    func setLyricOffset(_ ms: Int64) {
-        lyricOffsetMs = ms
-        if let song = current {
-            library.setLyricOffset(ms, for: song.videoId)
-        }
-        lyrics = displayLyrics(rawLyrics?.applyingOffset(ms))
-    }
-
     func applyLyrics(_ text: String, source: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let song = current else { return }
         let parsed = LrcParser.parse(trimmed, durationMs: Int64(duration * 1000))
         let chosen: Lyrics = parsed.isEmpty ? .plain(trimmed, source: source) : .synced(parsed, source: source)
         rawLyrics = chosen
-        lyrics = displayLyrics(chosen.applyingOffset(lyricOffsetMs))
+        lyrics = displayLyrics(chosen)
         lyricsLoading = false
         customLyricsByVideoId[song.videoId] = chosen
         enhanceWordTimingIfNeeded(for: song, sourceLyrics: chosen)
@@ -4423,7 +4431,7 @@ final class Player: ObservableObject {
             : .synced(parsed, source: "Custom LRC")
 
         rawLyrics = imported
-        lyrics = displayLyrics(imported.applyingOffset(lyricOffsetMs))
+        lyrics = displayLyrics(imported)
         lyricsLoading = false
         if let song = current {
             customLyricsByVideoId[song.videoId] = imported
@@ -4459,73 +4467,41 @@ final class Player: ObservableObject {
         for recordingID in staleTimingTasks {
             wordTimingTasks.removeValue(forKey: recordingID)?.cancel()
         }
-        wordTimingTasks[song.videoId]?.cancel()
-        wordTimingSourceLyrics[song.videoId] = sourceLyrics
+        // Reloading or recovering the same recording must not restart or
+        // cancel timing analysis that is already running. Playback recovery is
+        // not a user decision to discard preparation work.
+        guard wordTimingTasks[song.videoId] == nil else {
+            LyricsWordTimingEngine.shared.prepareUpcoming(Array(upNext), library: library)
+            return
+        }
         let audioURL = library.offline(song.videoId)?.url
         let playbackDurationMs = Int64((duration > 0 ? duration : Double(song.durationMs) / 1000) * 1000)
         LyricsWordTimingEngine.shared.prepareUpcoming(Array(upNext), library: library)
         wordTimingTasks[song.videoId] = Task { [weak self] in
             guard let self else { return }
+            defer { self.wordTimingTasks.removeValue(forKey: song.videoId) }
             let enhanced = await LyricsWordTimingEngine.shared.enhancedLyrics(
                 for: song,
                 lyrics: sourceLyrics,
                 audioURL: audioURL,
-                durationMs: playbackDurationMs
+                durationMs: playbackDurationMs,
+                workPriority: .activePlayback
             )
             guard let enhanced,
                   !Task.isCancelled,
                   self.current?.videoId == song.videoId,
                   self.rawLyrics == sourceLyrics else { return }
             self.rawLyrics = enhanced
-            self.lyrics = self.displayLyrics(enhanced.applyingOffset(self.lyricOffsetMs))
+            self.lyrics = self.displayLyrics(enhanced)
         }
-    }
-
-    /// Reapplies a corrected/generated timing record already present in the
-    /// persistent catalog. Used after the Timing Editor saves a manual correction.
-    func reloadWordTimingFromCache() async {
-        guard let song = current,
-              let sourceLyrics = wordTimingSourceLyrics[song.videoId] ?? rawLyrics else { return }
-        let enhanced = await LyricsWordTimingEngine.shared.enhancedLyrics(
-            for: song,
-            lyrics: sourceLyrics,
-            audioURL: library.offline(song.videoId)?.url,
-            durationMs: Int64(duration * 1000)
-        )
-        guard let enhanced,
-              self.current?.videoId == song.videoId,
-              self.wordTimingSourceLyrics[song.videoId] == sourceLyrics else { return }
-        self.rawLyrics = enhanced
-        self.lyrics = displayLyrics(enhanced.applyingOffset(lyricOffsetMs))
-    }
-
-    /// User-initiated regeneration for the currently loaded song. The explicit
-    /// action may use high-quality vocal separation, but still respects lawful
-    /// local audio availability and never fabricates timing on failure.
-    func reanalyzeCurrentWordTiming() async {
-        guard let song = current,
-              let sourceLyrics = wordTimingSourceLyrics[song.videoId] ?? rawLyrics else { return }
-        let enhanced = await LyricsWordTimingEngine.shared.enhancedLyrics(
-            for: song,
-            lyrics: sourceLyrics,
-            audioURL: library.offline(song.videoId)?.url,
-            durationMs: Int64(duration * 1000),
-            force: true
-        )
-        guard let enhanced,
-              self.current?.videoId == song.videoId,
-              self.wordTimingSourceLyrics[song.videoId] == sourceLyrics else { return }
-        self.rawLyrics = enhanced
-        self.lyrics = displayLyrics(enhanced.applyingOffset(lyricOffsetMs))
     }
 
     private func loadLyrics(for song: Song) {
         lyricsTask?.cancel()
-        lyricOffsetMs = library.lyricOffset(for: song.videoId)
 
         if let custom = customLyricsByVideoId[song.videoId] {
             rawLyrics = custom
-            lyrics = displayLyrics(custom.applyingOffset(lyricOffsetMs))
+            lyrics = displayLyrics(custom)
             lyricsLoading = false
             enhanceWordTimingIfNeeded(for: song, sourceLyrics: custom)
             return
@@ -4537,7 +4513,7 @@ final class Player: ObservableObject {
                 guard !Task.isCancelled, let self, self.current?.videoId == song.videoId else { return }
                 self.customLyricsByVideoId[song.videoId] = persistedCustom
                 self.rawLyrics = persistedCustom
-                self.lyrics = self.displayLyrics(persistedCustom.applyingOffset(self.lyricOffsetMs))
+                self.lyrics = self.displayLyrics(persistedCustom)
                 self.lyricsLoading = false
                 self.enhanceWordTimingIfNeeded(for: song, sourceLyrics: persistedCustom)
                 return
@@ -4545,7 +4521,7 @@ final class Player: ObservableObject {
             if let cached = await LyricsCache.shared.get(videoId: song.videoId) {
                 guard !Task.isCancelled, let self, self.current?.videoId == song.videoId else { return }
                 self.rawLyrics = cached
-                self.lyrics = self.displayLyrics(cached.applyingOffset(self.lyricOffsetMs))
+                self.lyrics = self.displayLyrics(cached)
                 self.lyricsLoading = false
                 self.enhanceWordTimingIfNeeded(for: song, sourceLyrics: cached)
                 return
@@ -4553,10 +4529,6 @@ final class Player: ObservableObject {
             guard !Task.isCancelled, let self, self.current?.videoId == song.videoId else { return }
             self.rawLyrics = nil
             self.lyrics = nil
-            if song.isLocalTrack {
-                self.lyricsLoading = false
-                return
-            }
             let found = try? await LyricsCache.shared.fetch(
                 videoId: song.videoId,
                 title: song.title,
@@ -4565,7 +4537,7 @@ final class Player: ObservableObject {
             )
             guard !Task.isCancelled, self.current?.videoId == song.videoId else { return }
             self.rawLyrics = found
-            self.lyrics = self.displayLyrics(found?.applyingOffset(self.lyricOffsetMs))
+            self.lyrics = self.displayLyrics(found)
             self.lyricsLoading = false
             self.enhanceWordTimingIfNeeded(for: song, sourceLyrics: found)
         }

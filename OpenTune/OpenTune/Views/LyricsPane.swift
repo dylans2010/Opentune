@@ -53,7 +53,6 @@ struct LyricsPane: View {
     @AppStorage("lyrics.fontSize") private var fontSizeRaw: String = LyricsFontSize.medium.rawValue
     @ScaledMetric(relativeTo: .title2) private var dynamicScale: CGFloat = 1.0
     @ObservedObject private var lyricStyle = LyricCustomizationStore.shared
-    @ObservedObject private var wordTiming = LyricsWordTimingEngine.shared
 
     @State private var isUserScrolling = false
     @State private var scrollReturnTask: Task<Void, Never>?
@@ -70,6 +69,7 @@ struct LyricsPane: View {
     @State private var showSingSheet = false
     @State private var showAddToPlaylist = false
     @State private var entered = false
+    @State private var preciseActiveLine = -1
 
     @State private var translated: TranslatedLyrics?
     @State private var translationStatus: TranslationStatus = .idle
@@ -365,6 +365,7 @@ struct LyricsPane: View {
         }
         .onChange(of: player.current?.videoId) {
             isUserScrolling = false
+            preciseActiveLine = -1
             translated = nil
             translationStatus = .idle
             translationOffered = false
@@ -439,10 +440,6 @@ struct LyricsPane: View {
                                 .foregroundStyle(.white)
                                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                             SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: .callout)
-                            if let status = wordTiming.status(for: song.videoId),
-                               [.providerTiming, .cachedTiming, .generatedTiming, .analyzing, .missingAudio].contains(status.phase) {
-                                WordTimingInlineBadge(status: status)
-                            }
                         }
                         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     }
@@ -564,9 +561,23 @@ struct LyricsPane: View {
     /// Per-row alignment — duet / alternating-vocal layouts put background
     /// vocals on the opposite edge.
     private func rowAlignment(_ line: LyricLine) -> HorizontalAlignment {
-        let base = lyricAlignment
+        var base = lyricAlignment
+        if base == .leading, containsRightToLeftScript(line.text) {
+            base = .trailing
+        }
         guard cfg.layout.alternateVocalAlignment || cfg.layout.mode == .duet else { return base }
         return isVocalLine(line) ? .trailing : .leading
+    }
+
+    private func containsRightToLeftScript(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            (0x0590...0x05FF).contains(scalar.value)
+                || (0x0600...0x06FF).contains(scalar.value)
+                || (0x0750...0x077F).contains(scalar.value)
+                || (0x08A0...0x08FF).contains(scalar.value)
+                || (0xFB50...0xFDFF).contains(scalar.value)
+                || (0xFE70...0xFEFF).contains(scalar.value)
+        }
     }
 
     private func frameAlignment(for horizontal: HorizontalAlignment) -> Alignment {
@@ -622,10 +633,10 @@ struct LyricsPane: View {
 
     private func syncedLyricsView(lines: [LyricLine], source: String) -> some View {
         ProgressReader { progress in
-            // displayOffset shifts presentation only — playback and the
-            // Clean Music timeline are untouched.
-            let positionMs = Int64(progress.position * 1000) + Int64(cfg.sync.displayOffsetMs)
-            let active = lines.activeIndex(positionMs)
+            // The playback clock is authoritative; visual customization never
+            // applies a timing offset or changes synchronization accuracy.
+            let positionMs = Int64(progress.position * 1000)
+            let active = preciseActiveLine
             // Background-vocal lines are filtered before indexing so the
             // original indices (and scroll anchors) stay intact.
             let rendered: [(index: Int, line: LyricLine)] = lines.enumerated().compactMap { i, line in
@@ -656,15 +667,49 @@ struct LyricsPane: View {
                                 }
                             }
 
-                            syncedLineRow(
-                                line: line,
-                                index: index,
-                                isActive: index == active,
-                                isPast: index < active,
-                                distanceFromActive: abs(index - active),
-                                positionMs: positionMs,
-                                alignment: rowAlignment(line)
-                            )
+                            Group {
+                                if index == active {
+                                    // Only the active row follows the audio clock at
+                                    // display cadence. Inactive rows stay static at the
+                                    // coarse container tick, so word animation does not
+                                    // rebuild the whole lyrics surface every frame. While
+                                    // paused the row is deliberately static, but seeks still
+                                    // use the exact media position published by the player.
+                                    if player.isPlaying {
+                                        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
+                                            syncedLineRow(
+                                                line: line,
+                                                index: index,
+                                                isActive: true,
+                                                isPast: false,
+                                                distanceFromActive: 0,
+                                                positionMs: Int64(player.precisePosition * 1000),
+                                                alignment: rowAlignment(line)
+                                            )
+                                        }
+                                    } else {
+                                        syncedLineRow(
+                                            line: line,
+                                            index: index,
+                                            isActive: true,
+                                            isPast: false,
+                                            distanceFromActive: 0,
+                                            positionMs: Int64(player.precisePosition * 1000),
+                                            alignment: rowAlignment(line)
+                                        )
+                                    }
+                                } else {
+                                    syncedLineRow(
+                                        line: line,
+                                        index: index,
+                                        isActive: false,
+                                        isPast: index < active,
+                                        distanceFromActive: abs(index - active),
+                                        positionMs: positionMs,
+                                        alignment: rowAlignment(line)
+                                    )
+                                }
+                            }
                             .id(index)
                         }
 
@@ -679,6 +724,9 @@ struct LyricsPane: View {
                     .frame(maxWidth: .infinity, alignment: frameAlignment(for: lyricAlignment))
                 }
                 .scrollIndicators(.hidden)
+                .background {
+                    ActiveLineClock(lines: lines, activeIndex: $preciseActiveLine)
+                }
                 .mask(edgeFadeMask)
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 8)
@@ -911,8 +959,8 @@ struct LyricsPane: View {
     // MARK: Focus mode — only the active line, centred
 
     private func focusLyricsView(lines: [LyricLine]) -> some View {
-        ProgressReader { progress in
-            let positionMs = Int64(progress.position * 1000) + Int64(cfg.sync.displayOffsetMs)
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
+            let positionMs = Int64(player.precisePosition * 1000)
             let active = lines.activeIndex(positionMs)
 
             VStack(spacing: 10) {
@@ -1398,53 +1446,37 @@ struct LyricsPane: View {
     }
 }
 
-private struct WordTimingInlineBadge: View {
-    let status: LWTTrackStatus
-
-    private var title: String {
-        switch status.phase {
-        case .providerTiming: return "Provider word sync"
-        case .cachedTiming:
-            return status.validationStatus == .estimated ? "Estimated word sync" : "Validated word sync"
-        case .generatedTiming:
-            return status.validationStatus == .estimated ? "Estimated word sync" : "Generated word sync"
-        case .analyzing: return "Analyzing word sync"
-        case .missingAudio: return "Line sync"
-        default: return "Word timing"
-        }
-    }
-
-    private var color: Color {
-        switch status.phase {
-        case .providerTiming: return .green
-        case .cachedTiming, .generatedTiming:
-            return status.validationStatus == .estimated ? .orange : .green
-        case .analyzing: return .orange
-        default: return .white.opacity(0.55)
-        }
-    }
+/// Tiny display-cadence observer whose only job is to publish active-line
+/// boundaries. The expensive lyric rows are not dependent on the timeline;
+/// SwiftUI invalidates the container only when the integer line index changes.
+private struct ActiveLineClock: View {
+    @EnvironmentObject private var player: Player
+    let lines: [LyricLine]
+    @Binding var activeIndex: Int
 
     var body: some View {
-        HStack(spacing: 4) {
-            if status.phase == .analyzing {
-                ProgressView()
-                    .controlSize(.mini)
-            } else {
-                Image(systemName: status.phase == .missingAudio ? "text.line.first.and.arrowtriangle.forward" : "waveform.badge.checkmark")
-                    .font(.system(size: 8, weight: .bold))
-            }
-            Text(title)
-                .font(.system(size: 10, weight: .semibold))
-            if let confidence = status.confidence {
-                Text("· \(Int((confidence * 100).rounded()))%")
-                    .font(.system(size: 10, weight: .medium).monospacedDigit())
-            }
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !player.isPlaying)) { context in
+            Color.clear
+                .frame(width: 0, height: 0)
+                .onChange(of: context.date) { _, _ in
+                    updateActiveLine()
+                }
         }
-        .foregroundStyle(color.opacity(0.92))
-        .padding(.horizontal, 7)
-        .padding(.vertical, 3)
-        .background(color.opacity(0.12), in: Capsule())
-        .accessibilityElement(children: .combine)
+        .onChange(of: player.position) { _, _ in
+            // Tapping a lyric or scrubbing while paused must re-evaluate the
+            // active line immediately even though the display-cadence timeline
+            // is intentionally frozen.
+            updateActiveLine()
+        }
+        .task { updateActiveLine() }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    @MainActor
+    private func updateActiveLine() {
+        let next = lines.activeIndex(Int64(player.precisePosition * 1000))
+        if next != activeIndex { activeIndex = next }
     }
 }
 

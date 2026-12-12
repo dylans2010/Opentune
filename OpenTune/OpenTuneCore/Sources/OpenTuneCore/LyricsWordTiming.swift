@@ -323,7 +323,7 @@ public struct LWTAlignmentResult: Codable, Hashable, Sendable {
 }
 
 public struct LWTTimingRecord: Codable, Hashable, Sendable {
-    public static let currentAlignmentVersion = 1
+    public static let currentAlignmentVersion = 3
 
     public var recordingID: String
     public var lyricsHash: String
@@ -789,8 +789,12 @@ public struct LWTAlignmentEngine: Sendable {
             let usable = coverage >= 0.28 && words.contains(where: \.acousticallyAligned)
             if !usable { words = [] }
             let lineConfidence = usable ? words.reduce(0) { $0 + $1.confidence } / Double(max(1, words.count)) : coverage * 0.35
-            let inferredStart = authoritative.startMs ?? words.first?.startMs
-            let inferredEnd = authoritative.endMs ?? words.last?.endMs
+            let acousticallyTimedWords = words.filter(\.acousticallyAligned)
+            let acousticStart = acousticallyTimedWords.map(\.startMs).min()
+            let acousticEnd = acousticallyTimedWords.map(\.endMs).max()
+            let useAcousticLineBounds = usable && coverage >= 0.55 && acousticStart != nil && acousticEnd != nil
+            let inferredStart = useAcousticLineBounds ? acousticStart : (authoritative.startMs ?? words.first?.startMs)
+            let inferredEnd = useAcousticLineBounds ? acousticEnd : (authoritative.endMs ?? words.last?.endMs)
             alignedLines.append(LWTAlignedLine(
                 id: lineID(recordingID: recordingID, lineIndex: authoritative.index, text: authoritative.text),
                 index: authoritative.index,
@@ -805,6 +809,20 @@ public struct LWTAlignmentEngine: Sendable {
 
         let totalConfidence = confidenceCount > 0 ? confidenceSum / Double(confidenceCount) : 0
         let acousticCoverage = tokens.isEmpty ? 0 : Double(acousticCount) / Double(tokens.count)
+        let acousticWords = alignedLines.flatMap(\.words).filter(\.acousticallyAligned)
+        var duplicateBoundaryCount = 0
+        if acousticWords.count > 1 {
+            let boundaryCounts = Dictionary(grouping: acousticWords) { "\($0.startMs):\($0.endMs)" }.mapValues(\.count)
+            duplicateBoundaryCount = boundaryCounts.values.reduce(0) { partial, count in
+                partial + max(0, count - 1)
+            }
+        }
+        let duplicateBoundaryRatio = acousticWords.isEmpty ? 0 : Double(duplicateBoundaryCount) / Double(acousticWords.count)
+        // Sequential lyric words cannot independently occupy exactly the same
+        // acoustic interval. Recognizers sometimes expose phrase segments as
+        // several zero-width pseudo-word segments; accepting those as measured
+        // word timing would fabricate precision the audio evidence does not have.
+        let temporallyImplausible = acousticWords.count >= 8 && duplicateBoundaryRatio > 0.22
         var result = LWTAlignmentResult(
             lines: alignedLines,
             granularity: .word,
@@ -815,7 +833,10 @@ public struct LWTAlignmentEngine: Sendable {
             authoritativeWordCount: tokens.count,
             processingSeconds: Date().timeIntervalSince(started)
         )
-        if acousticCoverage < 0.18 || totalConfidence < 0.24 {
+        if temporallyImplausible {
+            result.validationStatus = .failed
+            result.failureReason = "The recognizer did not expose temporally distinct word measurements."
+        } else if acousticCoverage < 0.18 || totalConfidence < 0.24 {
             result.validationStatus = .failed
             result.failureReason = "Recognized vocals did not match the authoritative lyrics closely enough."
         } else if acousticCoverage < 0.38 || totalConfidence < 0.44 {
@@ -930,9 +951,26 @@ public struct LWTAlignmentEngine: Sendable {
 // MARK: - Validation and production conversion
 
 public enum LWTTimingValidator {
+    /// A synchronized lyric document cannot end materially after the end of
+    /// the exact recording. Long instrumental openings and outros are valid,
+    /// so only overrunning timing is treated as evidence of a wrong recording
+    /// association; shorter timing is not penalized.
+    public static func lineTimingMatchesRecordingDuration(
+        lines: [LyricLine],
+        durationMs: Int64,
+        toleranceMs: Int64 = 2_500,
+        overrunRatio: Double = 1.12
+    ) -> Bool {
+        guard durationMs > 0 else { return true }
+        let lastTimedEnd = lines.map(\.endMs).max() ?? 0
+        guard lastTimedEnd > durationMs + toleranceMs else { return true }
+        return Double(lastTimedEnd) <= Double(durationMs) * overrunRatio
+    }
+
     public static func validatedProviderWordTiming(in lines: [LyricLine], durationMs: Int64) -> Bool {
         let timedLines = lines.filter { $0.words?.isEmpty == false }
         guard !timedLines.isEmpty else { return false }
+        guard lineTimingMatchesRecordingDuration(lines: lines, durationMs: durationMs) else { return false }
         var validLines = 0
         for line in timedLines {
             guard let words = line.words, isValidWordSequence(words, durationMs: durationMs, lineStart: line.startMs, lineEnd: line.endMs) else { continue }
@@ -1024,21 +1062,27 @@ public enum LWTTimingValidator {
             let byIndex = Dictionary(uniqueKeysWithValues: record.lines.map { ($0.index, $0) })
             let merged = lines.enumerated().map { index, line in
                 guard let aligned = byIndex[index], !aligned.words.isEmpty else { return line }
+                let useMeasuredLineBounds = record.source == .generatedOnDevice || record.validationStatus == .corrected
+                let production = productionWords(
+                    from: aligned.words,
+                    durationMs: record.durationMs,
+                    lineStart: useMeasuredLineBounds ? (aligned.startMs ?? line.startMs) : line.startMs,
+                    lineEnd: useMeasuredLineBounds ? (aligned.endMs ?? line.endMs) : line.endMs,
+                    repairInvalid: repairInvalid
+                )
+                let measuredStart = useMeasuredLineBounds ? production?.map(\.startMs).min() : nil
+                let measuredEnd = useMeasuredLineBounds ? production?.map(\.endMs).max() : nil
                 return LyricLine(
-                    startMs: line.startMs,
-                    endMs: line.endMs,
+                    startMs: measuredStart ?? line.startMs,
+                    endMs: measuredEnd ?? line.endMs,
                     text: line.text,
-                    words: productionWords(
-                        from: aligned.words,
-                        durationMs: record.durationMs,
-                        lineStart: line.startMs,
-                        lineEnd: line.endMs,
-                        repairInvalid: repairInvalid
-                    )
+                    words: production
                 )
             }
-            let enhancedSource = source.contains("Listenify Word Timing") ? source : "\(source) + Listenify Word Timing"
-            return .synced(merged, source: enhancedSource)
+            // The timing representation is internal. Production attribution keeps
+            // naming the lyric provider rather than exposing synchronization
+            // provenance as a user-facing timing label.
+            return .synced(merged, source: source)
         case let .plain(text, source):
             let plainLines = text.components(separatedBy: .newlines)
             let byIndex = Dictionary(uniqueKeysWithValues: record.lines.map { ($0.index, $0) })
@@ -1064,7 +1108,7 @@ public enum LWTTimingValidator {
             guard synced.count >= requiredLineCount else {
                 return lyrics
             }
-            return .synced(synced, source: "\(source) + Listenify Word Timing")
+            return .synced(synced, source: source)
         }
     }
 }
@@ -1185,7 +1229,16 @@ public actor LWTTimingCache {
         guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey]) else { return }
         for file in files where file.pathExtension == "json" {
             guard let data = try? Data(contentsOf: file),
-                  let record = try? JSONDecoder().decode(LWTTimingRecord.self, from: data) else { continue }
+                  let record = try? JSONDecoder().decode(LWTTimingRecord.self, from: data) else {
+                // Corrupt entries are disposable derived data. Remove them during
+                // catalog load so a damaged file cannot shadow a regenerated record.
+                try? FileManager.default.removeItem(at: file)
+                continue
+            }
+            guard file.deletingPathExtension().lastPathComponent == "lwt-\(record.cacheKey)" else {
+                try? FileManager.default.removeItem(at: file)
+                continue
+            }
             metadata[record.cacheKey] = (file, record.lastAccessedAt, Int64(data.count))
         }
     }

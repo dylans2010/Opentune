@@ -22,7 +22,7 @@ enum LyricEditorSection: String, Identifiable, CaseIterable {
         case .textStates: return "Text States"
         case .colors: return "Colors"
         case .layout: return "Layout"
-        case .sync: return "Synchronization"
+        case .sync: return "Highlight & Scrolling"
         case .animation: return "Animations"
         case .background: return "Background"
         case .effects: return "Visual Effects"
@@ -41,7 +41,7 @@ enum LyricEditorSection: String, Identifiable, CaseIterable {
         case .textStates: return "rectangle.3.group"
         case .colors: return "paintpalette"
         case .layout: return "rectangle.split.3x1"
-        case .sync: return "waveform"
+        case .sync: return "text.line.first.and.arrowtriangle.forward"
         case .animation: return "sparkles"
         case .background: return "photo"
         case .effects: return "wand.and.stars"
@@ -61,7 +61,7 @@ enum LyricEditorSection: String, Identifiable, CaseIterable {
         case .textStates: return ["active", "previous", "upcoming", "completed word", "opacity", "scale", "blur", "offset"]
         case .colors: return ["color", "gradient", "opacity", "highlight", "artwork"]
         case .layout: return ["alignment", "padding", "mode", "subtitle", "focus", "reading", "duet", "scroll anchor", "fade"]
-        case .sync: return ["word timing", "scroll", "offset", "return", "auto"]
+        case .sync: return ["word highlight", "scroll", "return", "auto", "fill softness"]
         case .animation: return ["fade", "spring", "bounce", "slide", "typewriter", "wave", "glow", "cinematic", "speed", "intensity"]
         case .background: return ["artwork", "gradient", "mesh", "black", "image", "vignette", "grain", "dim"]
         case .effects: return ["glow", "outline", "capsule", "bloom", "chromatic", "scanlines", "particles", "shadow"]
@@ -419,14 +419,14 @@ private struct LyricLayoutEditor: View {
     }
 }
 
-// MARK: - Synchronization
+// MARK: - Highlight and scrolling
 
 private struct LyricSyncEditor: View {
     @Binding var style: LyricCustomization
 
     var body: some View {
         Form {
-            Section("Word Timing") {
+            Section("Word Highlight") {
                 Toggle("Word-by-Word Highlight", isOn: $style.sync.wordTiming)
                 LyricSlider(title: "Fill Softness", value: $style.fillSoftness, range: 0...1,
                             caption: "The edge of the color moving through a word")
@@ -439,16 +439,8 @@ private struct LyricSyncEditor: View {
                             caption: "Seconds of idle before returning to the active line — 0 keeps your place")
             }
             Section {
-                LyricSlider(title: "Display Offset", value: $style.sync.displayOffsetMs, range: -2000...2000, step: 50,
-                            caption: "Shift lyric presentation early (negative) or late (positive), in milliseconds")
-            } header: {
-                Text("Timing")
-            } footer: {
-                Text("Only changes how lyrics display — never affects playback or Clean Music.")
-            }
-            Section {
                 Button(role: .destructive) { style.sync = LyricSync() } label: {
-                    Label("Reset Synchronization", systemImage: "arrow.counterclockwise")
+                    Label("Reset Highlight & Scrolling", systemImage: "arrow.counterclockwise")
                 }
             }
         }

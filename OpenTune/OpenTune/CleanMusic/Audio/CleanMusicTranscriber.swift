@@ -11,13 +11,18 @@ struct CleanMusicTranscriptionResult: Sendable {
 
 enum CleanMusicTranscriptionError: Error, LocalizedError {
     case unavailable
+    case recognizerUnavailable
+    case emptyAudio
+    case noDecodableAudio
     case notAuthorized
     case noSpeechRecognized
+    case timedOut
     case failed(String)
 
     var errorDescription: String? {
         switch self {
-        case .unavailable: return String(localized: "On-device speech transcription is not available for this audio or language.")
+        case .unavailable, .recognizerUnavailable, .emptyAudio, .noDecodableAudio, .timedOut:
+            return String(localized: "On-device speech transcription is not available for this audio or language.")
         case .notAuthorized: return String(localized: "Speech recognition permission is required for on-device fallback transcription.")
         case .noSpeechRecognized: return String(localized: "No intelligible vocals were recognized.")
         case let .failed(message): return message
@@ -28,12 +33,12 @@ enum CleanMusicTranscriptionError: Error, LocalizedError {
 struct CleanMusicTranscriber: Sendable {
     static let transcriptionVersion = 3
 
-    func transcribe(sourceURL: URL, languageHint: String?) async throws -> CleanMusicTranscriptionResult {
-        let status = await Self.authorizationStatus()
+    func transcribe(sourceURL: URL, languageHint: String?, requestAuthorization: Bool = true) async throws -> CleanMusicTranscriptionResult {
+        let status = requestAuthorization ? await Self.authorizationStatus() : SFSpeechRecognizer.authorizationStatus()
         guard status == .authorized else { throw CleanMusicTranscriptionError.notAuthorized }
         let locale = locale(for: languageHint)
         guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
-            throw CleanMusicTranscriptionError.unavailable
+            throw CleanMusicTranscriptionError.recognizerUnavailable
         }
         let chunks = try makeChunks(sourceURL: sourceURL)
         defer {
@@ -71,7 +76,7 @@ struct CleanMusicTranscriber: Sendable {
 
     private func makeChunks(sourceURL: URL) throws -> [(url: URL, offset: Double)] {
         let source = try AVAudioFile(forReading: sourceURL)
-        guard source.length > 0 else { throw CleanMusicTranscriptionError.unavailable }
+        guard source.length > 0 else { throw CleanMusicTranscriptionError.emptyAudio }
         let format = source.processingFormat
         let chunkFrames = AVAudioFramePosition(format.sampleRate * 50)
         let capacity: AVAudioFrameCount = 65_536
@@ -126,12 +131,42 @@ struct CleanMusicTranscriber: Sendable {
             }
             index += 1
         }
-        guard !chunks.isEmpty else { throw CleanMusicTranscriptionError.unavailable }
+        guard !chunks.isEmpty else { throw CleanMusicTranscriptionError.noDecodableAudio }
         completed = true
         return chunks
     }
 
     private func recognize(sourceURL: URL, recognizer: SFSpeechRecognizer) async throws -> CleanMusicTranscriptionResult {
+        // Recognition normally completes well inside the length of a chunk,
+        // but the speech service can also leave a request outstanding forever
+        // on a device whose model or asset installation is broken. Bound that
+        // failure so automatic preparation can mark the recording unsupported
+        // and continue preparing the rest of the library.
+        let duration = (try? AVAudioFile(forReading: sourceURL)).map {
+            $0.processingFormat.sampleRate > 0 ? Double($0.length) / $0.processingFormat.sampleRate : 50
+        } ?? 50
+        let timeout = min(90, max(20, duration * 1.5 + 10))
+        let localeIdentifier = recognizer.locale.identifier
+        return try await withThrowingTaskGroup(of: CleanMusicTranscriptionResult.self) { group in
+            group.addTask {
+                guard let taskRecognizer = SFSpeechRecognizer(locale: Locale(identifier: localeIdentifier)) else {
+                    throw CleanMusicTranscriptionError.recognizerUnavailable
+                }
+                return try await self.recognizeOnce(sourceURL: sourceURL, recognizer: taskRecognizer)
+            }
+            group.addTask {
+                try await Task.sleep(for: .seconds(timeout))
+                throw CleanMusicTranscriptionError.timedOut
+            }
+            defer { group.cancelAll() }
+            guard let first = try await group.next() else {
+                throw CleanMusicTranscriptionError.unavailable
+            }
+            return first
+        }
+    }
+
+    private func recognizeOnce(sourceURL: URL, recognizer: SFSpeechRecognizer) async throws -> CleanMusicTranscriptionResult {
         final class TaskBox: @unchecked Sendable {
             private let lock = NSLock()
             private var task: SFSpeechRecognitionTask?
@@ -211,23 +246,46 @@ struct CleanMusicTranscriber: Sendable {
 
     private func locale(for languageHint: String?) -> Locale {
         let supported = Array(SFSpeechRecognizer.supportedLocales())
+        // `supportedLocales` is not ordered by fitness and contains regional
+        // variants whose on-device models are unavailable. Choose only locales
+        // that can actually perform the required on-device recognition; merely
+        // taking the first base-language match can otherwise select an
+        // unsupported variant (for example en-ID instead of en-US).
+        let available = supported.filter { locale in
+            guard let recognizer = SFSpeechRecognizer(locale: locale) else { return false }
+            return recognizer.isAvailable && recognizer.supportsOnDeviceRecognition
+        }
+        guard !available.isEmpty else { return Locale(identifier: "en_US") }
+
+        func normalized(_ identifier: String) -> String {
+            identifier.replacingOccurrences(of: "_", with: "-").lowercased()
+        }
         if let languageHint, !languageHint.isEmpty {
-            let normalized = languageHint.replacingOccurrences(of: "_", with: "-")
-            if let exact = supported.first(where: {
-                $0.identifier.replacingOccurrences(of: "_", with: "-").caseInsensitiveCompare(normalized) == .orderedSame
-            }) {
+            let wanted = normalized(languageHint)
+            if let exact = available.first(where: { normalized($0.identifier) == wanted }) {
                 return exact
             }
-            let language = normalized.split(separator: "-").first.map(String.init) ?? normalized
-            if let regional = supported.first(where: { locale in
-                locale.identifier.replacingOccurrences(of: "_", with: "-").split(separator: "-").first.map(String.init)?.caseInsensitiveCompare(language) == .orderedSame
-            }) {
-                return regional
+            let language = wanted.split(separator: "-").first.map(String.init) ?? wanted
+            let regionalMatches = available.filter { locale in
+                normalized(locale.identifier).split(separator: "-").first.map(String.init) == language
+            }
+            if !regionalMatches.isEmpty {
+                let currentRegion = Locale.current.region?.identifier.lowercased()
+                if let currentRegion,
+                   let deviceRegional = regionalMatches.first(where: {
+                       normalized($0.identifier).split(separator: "-").last.map(String.init) == currentRegion
+                   }) {
+                    return deviceRegional
+                }
+                if language == "en",
+                   let englishUS = regionalMatches.first(where: { normalized($0.identifier) == "en-us" }) {
+                    return englishUS
+                }
+                return regionalMatches[0]
             }
         }
-        return supported.first(where: { $0.identifier == "en-US" })
-            ?? supported.first(where: { $0.identifier == "en_US" })
-            ?? Locale(identifier: "en_US")
+        return available.first(where: { normalized($0.identifier) == "en-us" })
+            ?? available[0]
     }
 
     static func requestAuthorizationIfNeeded() async -> Bool {

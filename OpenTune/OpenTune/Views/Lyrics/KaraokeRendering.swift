@@ -230,6 +230,7 @@ enum LyricMotionResolver {
 struct LyricWordsLayout: Layout {
     var horizontalSpacing: CGFloat
     var lineSpacing: CGFloat
+    var rightToLeft: Bool = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let maxWidth = proposal.width ?? .infinity
@@ -254,20 +255,32 @@ struct LyricWordsLayout: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX
+        var x = rightToLeft ? bounds.maxX : bounds.minX
         var y = bounds.minY
         var rowHeight: CGFloat = 0
         for subview in subviews {
             let size = subview.sizeThatFits(.unspecified)
-            let gap = x > bounds.minX ? horizontalSpacing : 0
-            if x > bounds.minX, x + gap + size.width > bounds.maxX {
-                y += rowHeight + lineSpacing
-                x = bounds.minX
-                rowHeight = 0
+            if rightToLeft {
+                let gap = x < bounds.maxX ? horizontalSpacing : 0
+                if x < bounds.maxX, x - gap - size.width < bounds.minX {
+                    y += rowHeight + lineSpacing
+                    x = bounds.maxX
+                    rowHeight = 0
+                }
+                if x < bounds.maxX { x -= horizontalSpacing }
+                x -= size.width
+                subview.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(width: size.width, height: size.height))
+            } else {
+                let gap = x > bounds.minX ? horizontalSpacing : 0
+                if x > bounds.minX, x + gap + size.width > bounds.maxX {
+                    y += rowHeight + lineSpacing
+                    x = bounds.minX
+                    rowHeight = 0
+                }
+                if x > bounds.minX { x += horizontalSpacing }
+                subview.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(width: size.width, height: size.height))
+                x += size.width
             }
-            if x > bounds.minX { x += horizontalSpacing }
-            subview.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(width: size.width, height: size.height))
-            x += size.width
             rowHeight = max(rowHeight, size.height)
         }
     }
@@ -320,12 +333,8 @@ struct KaraokeWordsView: View {
     /// sequential styles) instead of the gradient sweep.
     var letterReveal = false
 
-    private var fillDuration: Double {
-        (0.2 + customization.smoothness * 0.55) / max(0.25, customization.animation.speed)
-    }
-
     private var edge: Double {
-        0.06 + customization.fillSoftness * 0.3
+        0.04 + customization.fillSoftness * 0.26 + customization.smoothness * 0.08
     }
 
     private var lift: CGFloat {
@@ -427,8 +436,23 @@ struct KaraokeWordsView: View {
         }
     }
 
+    static func isRightToLeftScript(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            (0x0590...0x05FF).contains(scalar.value)
+                || (0x0600...0x06FF).contains(scalar.value)
+                || (0x0750...0x077F).contains(scalar.value)
+                || (0x08A0...0x08FF).contains(scalar.value)
+                || (0xFB50...0xFDFF).contains(scalar.value)
+                || (0xFE70...0xFEFF).contains(scalar.value)
+        }
+    }
+
+    private var containsRightToLeftScript: Bool {
+        words.contains { Self.isRightToLeftScript($0.text) }
+    }
+
     var body: some View {
-        LyricWordsLayout(horizontalSpacing: customization.typography.wordSpacing, lineSpacing: 5 * customization.lineSpacing) {
+        LyricWordsLayout(horizontalSpacing: customization.typography.wordSpacing, lineSpacing: 5 * customization.lineSpacing, rightToLeft: containsRightToLeftScript) {
             ForEach(Array(words.enumerated()), id: \.offset) { wordIndex, word in
                 let fill = fill(for: word)
                 let singing = fill > 0 && fill < 1
@@ -459,15 +483,15 @@ struct KaraokeWordsView: View {
                                 .opacity(unsung)
                             Text(word.text)
                                 .foregroundStyle(dynamicSungStyle(fill: fill))
-                                .mask(alignment: .leading) {
+                                .mask(alignment: Self.isRightToLeftScript(word.text) ? .trailing : .leading) {
                                     LinearGradient(
                                         stops: [
                                             .init(color: .black, location: 0),
                                             .init(color: .black, location: max(0, min(1, Double(fill) - edge))),
                                             .init(color: .clear, location: min(1, Double(fill)))
                                         ],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
+                                        startPoint: Self.isRightToLeftScript(word.text) ? .trailing : .leading,
+                                        endPoint: Self.isRightToLeftScript(word.text) ? .leading : .trailing
                                     )
                                 }
                         }
@@ -498,7 +522,10 @@ struct KaraokeWordsView: View {
                     x: singing && customization.animation.style == .prism ? -1.4 : 0,
                     y: 0
                 )
-                .adaptiveAnimation(.linear(duration: fillDuration), value: fill, reduceMotion: reduceMotion)
+                // The clock itself supplies continuous intermediate states. A
+                // one-frame transaction smooths rasterization without letting
+                // animation duration become an independent timing source.
+                .adaptiveAnimation(.linear(duration: 1.0 / 60.0), value: fill, reduceMotion: reduceMotion)
             }
         }
     }
@@ -519,34 +546,80 @@ struct KaraokeLetterWaveView: View {
         return min(1, max(0, Double(positionMs - word.startMs) / Double(span)))
     }
 
+    private var requiresJoinedShaping: Bool {
+        word.text.unicodeScalars.contains { scalar in
+            switch scalar.value {
+            case 0x0600...0x06FF, 0x0750...0x077F, 0x08A0...0x08FF,
+                 0xFB50...0xFDFF, 0xFE70...0xFEFF,
+                 0x0900...0x097F, 0x0980...0x09FF, 0x0A00...0x0A7F,
+                 0x0A80...0x0AFF, 0x0B00...0x0B7F, 0x0B80...0x0BFF,
+                 0x0C00...0x0C7F, 0x0C80...0x0CFF, 0x0D00...0x0D7F,
+                 0x0E00...0x0E7F, 0x0E80...0x0EFF, 0x1780...0x17FF:
+                return true
+            default:
+                return false
+            }
+        }
+    }
+
     var body: some View {
         let letters = Array(word.text)
         let count = max(1, letters.count)
         let wave = max(customization.letterWave, customization.animation.style == .typewriter ? 0.25 : customization.animation.style == .sequentialReveal ? 0.4 : customization.letterWave)
-        HStack(spacing: 0) {
-            ForEach(Array(letters.enumerated()), id: \.offset) { index, letter in
-                let phase = (fill * Double(count) - Double(index))
-                let ramp = min(max(phase, 0), 1)
-                let hop = sin(ramp * .pi)
-                let measurementScale = (word.acousticallyMeasured ?? true) ? 1.0 : 0.35
-                let lift = wave * 4 * hop * customization.animation.intensity * measurementScale
-                let reveal = revealAmount(phase: phase)
-                let unsung = max(0.05, min(1, customization.unsungBrightness))
-                Text(String(letter))
-                    .foregroundStyle(LyricColorResolver.fill(
-                        customization.colors.active,
-                        artwork: tint,
-                        fallback: Color.white
-                    ))
-                    .opacity(unsung * (1 - reveal))
-                    .overlay {
+        Group {
+            if requiresJoinedShaping {
+                // Arabic, Indic, Thai and similar scripts shape across character
+                // boundaries. Never split them into isolated letters; the whole-word
+                // renderer preserves joining, ligatures, marks and text direction.
+                ZStack(alignment: .leading) {
+                    Text(word.text)
+                        .foregroundStyle(LyricColorResolver.fill(
+                            customization.colors.active,
+                            artwork: tint,
+                            fallback: Color.white
+                        ))
+                        .opacity(max(0.05, min(1, customization.unsungBrightness)))
+                    Text(word.text)
+                        .foregroundStyle(sungStyle)
+                        .mask(alignment: KaraokeWordsView.isRightToLeftScript(word.text) ? .trailing : .leading) {
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .black, location: 0),
+                                    .init(color: .black, location: max(0, fill - max(0.05, customization.fillSoftness))),
+                                    .init(color: .clear, location: min(1, fill))
+                                ],
+                                startPoint: KaraokeWordsView.isRightToLeftScript(word.text) ? .trailing : .leading,
+                                endPoint: KaraokeWordsView.isRightToLeftScript(word.text) ? .leading : .trailing
+                            )
+                        }
+                }
+            } else {
+                HStack(spacing: 0) {
+                    ForEach(Array(letters.enumerated()), id: \.offset) { index, letter in
+                        let phase = (fill * Double(count) - Double(index))
+                        let ramp = min(max(phase, 0), 1)
+                        let hop = sin(ramp * .pi)
+                        let measurementScale = (word.acousticallyMeasured ?? true) ? 1.0 : 0.35
+                        let lift = wave * 4 * hop * customization.animation.intensity * measurementScale
+                        let reveal = revealAmount(phase: phase)
+                        let unsung = max(0.05, min(1, customization.unsungBrightness))
                         Text(String(letter))
-                            .foregroundStyle(sungStyle)
-                            .opacity(reveal)
-                            .accessibilityHidden(true)
+                            .foregroundStyle(LyricColorResolver.fill(
+                                customization.colors.active,
+                                artwork: tint,
+                                fallback: Color.white
+                            ))
+                            .opacity(unsung * (1 - reveal))
+                            .overlay {
+                                Text(String(letter))
+                                    .foregroundStyle(sungStyle)
+                                    .opacity(reveal)
+                                    .accessibilityHidden(true)
+                            }
+                            .offset(y: reduceMotion ? 0 : -lift)
+                            .scaleEffect(reduceMotion ? 1 : 1 + 0.08 * wave * hop, anchor: .bottom)
                     }
-                    .offset(y: reduceMotion ? 0 : -lift)
-                    .scaleEffect(reduceMotion ? 1 : 1 + 0.08 * wave * hop, anchor: .bottom)
+                }
             }
         }
         .fixedSize()

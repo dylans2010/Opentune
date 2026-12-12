@@ -236,6 +236,10 @@ final class BackgroundTaskManager: ObservableObject {
             await SearchKit.shared.performBackgroundMaintenance()
         }
 
+        // Lyric synchronization is a playback capability, so local eligible
+        // recordings are refreshed opportunistically during the same resource-aware pass.
+        LyricsWordTimingEngine.shared.prepareDownloadedMusic(library: library, limit: 48)
+
         // Offline Mixes + intelligent download evaluation.
         guard BackgroundTaskPolicy.isEnabled, !Task.isCancelled else { return }
         await coordinator.run(lane: .maintenance, priority: .maintenance) {
