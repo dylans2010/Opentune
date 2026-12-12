@@ -401,8 +401,9 @@ public enum BackupSettingsCollector {
         snapshot.transitions = await AudioDocumentFile.read(TransitionLibrary.self, from: AudioDocumentFile.url(folder: "Transitions", file: "transitions.json"))
         snapshot.sectionRepeat = await AudioDocumentFile.read([String: SavedRepeatSections].self, from: AudioDocumentFile.url(folder: "SectionRepeat", file: "sections.json"))
 
-        // StyleKit styles sync only when the user left style sync on.
-        if SKStyleManager.shared.settings.synchronizeStyles {
+        // StyleKit styles sync only while the experimental feature itself is
+        // enabled. With the flag off, reading the manager would initialize it.
+        if StyleKitRuntimeGate.isEnabled, SKStyleManager.shared.settings.synchronizeStyles {
             snapshot.styleKit = SKSynchronizationEngine.shared.capture()
         }
 
@@ -642,7 +643,7 @@ public enum BackupSettingsCollector {
             }
             applied += sections.count
         }
-        if let styleKit = snapshot.styleKit {
+        if let styleKit = snapshot.styleKit, StyleKitRuntimeGate.isEnabled {
             SKSynchronizationEngine.shared.apply(payloadString: styleKit)
             applied += 1
         }

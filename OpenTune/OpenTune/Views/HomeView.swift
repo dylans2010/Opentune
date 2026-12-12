@@ -237,7 +237,7 @@ struct HomeView: View {
                     .padding(.horizontal)
                 }
 
-                ForEach(SKLayoutEngine.shared.orderedHomeSections) { section in
+                ForEach(ProductionStyleValues.orderedHomeSections) { section in
                     homeSection(section)
                 }
 

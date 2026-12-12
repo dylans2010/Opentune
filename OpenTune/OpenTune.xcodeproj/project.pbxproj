@@ -24,6 +24,7 @@
 		05C3C2E5255FDA5F8C28FA7D /* SocialMessagesViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68CBD2A94D7844D847A2AF9D /* SocialMessagesViews.swift */; };
 		0624D0950AF7D4CCE51D78B2 /* StatisticsComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AB6585597BA584A10521CA7 /* StatisticsComponents.swift */; };
 		06888B117B7A2D6065432676 /* MacSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 087FF1BC016635F1F2A3AE1A /* MacSearchView.swift */; };
+		07176D13E52498D6BAE3CE9E /* StyleKitRuntimeGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A36DEB7B698C84AA760E21F /* StyleKitRuntimeGate.swift */; };
 		077104A73A758F24A150438C /* SettingsSharingPrivacyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26459D334C6C9367E7292077 /* SettingsSharingPrivacyView.swift */; };
 		07E4A49976EB7290CCEF19DF /* SearchSuggestionMerger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3097A1345C10275B6C57FDE5 /* SearchSuggestionMerger.swift */; };
 		083DCDCB10CAAD0F86EA0F2F /* SearchIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79D4808B0D5D3576785D86EB /* SearchIndex.swift */; };
@@ -762,6 +763,7 @@
 		28E3F46A60FA0D59CE62E2BA /* DownloadIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadIntents.swift; sourceTree = "<group>"; };
 		2978E4170699188736FD2962 /* SKLayoutViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKLayoutViews.swift; sourceTree = "<group>"; };
 		297AB7EAE1E1283F4B8CDE70 /* SKPlayerViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKPlayerViews.swift; sourceTree = "<group>"; };
+		2A36DEB7B698C84AA760E21F /* StyleKitRuntimeGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StyleKitRuntimeGate.swift; sourceTree = "<group>"; };
 		2B7A00FDB883E50700CF35F5 /* ThermalGovernor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThermalGovernor.swift; sourceTree = "<group>"; };
 		2C5B689DE083D2675C8F750B /* SiriManager+Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SiriManager+Library.swift"; sourceTree = "<group>"; };
 		2C5C65A2E4CA1975ED977288 /* DJVoiceAudioProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DJVoiceAudioProcessor.swift; sourceTree = "<group>"; };
@@ -1746,6 +1748,7 @@
 				1762BC95357C4F8FBA3AEACA /* SKStyleCoverageEngine.swift */,
 				F71F66DD0ECB3B021EB4D5B0 /* SKStyleEnvironment.swift */,
 				26582510161CFAE15021620C /* SKStyleInheritanceEngine.swift */,
+				2A36DEB7B698C84AA760E21F /* StyleKitRuntimeGate.swift */,
 			);
 			path = Runtime;
 			sourceTree = "<group>";
@@ -3944,6 +3947,7 @@
 				D4A950A575380D659255F156 /* StatisticsView.swift in Sources */,
 				359B555A3C8A8156301A3531 /* StorageOptimizationManager.swift in Sources */,
 				106C8EF21FC2346BBB8170F9 /* StreamEffectsTap.swift in Sources */,
+				07176D13E52498D6BAE3CE9E /* StyleKitRuntimeGate.swift in Sources */,
 				228517B9B3DA79E95085966A /* ThermalGovernor.swift in Sources */,
 				92AE438978F4913134AC3C83 /* ThermalManagementSystem.swift in Sources */,
 				968953B75FC5C87B4E7BD152 /* TopResultResolver.swift in Sources */,

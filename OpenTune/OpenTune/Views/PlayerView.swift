@@ -483,7 +483,7 @@ struct PlayerView: View, Equatable {
     }
 
     private var headerTitle: String {
-        if SKPlayerEngine.shared.showHeaderSource,
+        if ProductionStyleValues.showHeaderSource,
            let title = player.playbackSource?.title, !title.isEmpty {
             return title
         }
@@ -556,8 +556,8 @@ struct PlayerView: View, Equatable {
     private var coverPane: some View {
         artworkTile
             .playerCollapsingArtwork(
-                pausedScale: SKPlayerEngine.shared.artworkScale(isPlaying: player.isPlaying) * (autoMixActive && !reduceMotion ? 0.93 : 1),
-                corner: SKPlayerEngine.shared.artworkCornerRadius ?? 10,
+                pausedScale: ProductionStyleValues.artworkScale(isPlaying: player.isPlaying) * (autoMixActive && !reduceMotion ? 0.93 : 1),
+                corner: ProductionStyleValues.artworkCornerRadius ?? 10,
                 morphs: !dynamicTypeSize.isAccessibilitySize
             )
             .background {
@@ -662,20 +662,20 @@ struct PlayerView: View, Equatable {
 
     private var artworkTile: some View {
         Color.clear
-            .aspectRatio(SKPlayerEngine.shared.artworkAspectRatio, contentMode: .fit)
+            .aspectRatio(ProductionStyleValues.artworkAspectRatio, contentMode: .fit)
             .overlay {
                 artworkImage
             }
             .overlay {
-                if SKPlayerEngine.shared.artworkBorder.enabled {
-                    RoundedRectangle(cornerRadius: SKPlayerEngine.shared.artworkCornerRadius ?? 10, style: .continuous)
-                        .strokeBorder(SKPlayerEngine.shared.artworkBorder.color, lineWidth: SKPlayerEngine.shared.artworkBorder.width)
+                if ProductionStyleValues.artworkBorder.enabled {
+                    RoundedRectangle(cornerRadius: ProductionStyleValues.artworkCornerRadius ?? 10, style: .continuous)
+                        .strokeBorder(ProductionStyleValues.artworkBorder.color, lineWidth: ProductionStyleValues.artworkBorder.width)
                 }
             }
             .shadow(
-                color: SKPlayerEngine.shared.artworkShadowColor,
-                radius: SKPlayerEngine.shared.artworkShadowRadius,
-                y: SKPlayerEngine.shared.current.artwork.shadow.y
+                color: ProductionStyleValues.artworkShadowColor,
+                radius: ProductionStyleValues.artworkShadowRadius,
+                y: ProductionStyleValues.artworkShadowY
             )
             .overlay {
                 Color.black
@@ -737,7 +737,7 @@ struct PlayerView: View, Equatable {
 
     @ViewBuilder
     private var lyricPreview: some View {
-        if SKPlayerEngine.shared.showsLyricPreview,
+        if ProductionStyleValues.showsLyricPreview,
            case let .synced(lines, _)? = player.lyrics, !lines.isEmpty {
             ProgressReader { progress in
                 let index = lines.activeIndex(Int64(progress.position * 1_000))
@@ -940,7 +940,7 @@ struct PlayerView: View, Equatable {
             pane = pane == .lyrics ? .cover : .lyrics
         } label: {
             Image(systemName: pane == .lyrics ? "quote.bubble.fill" : "quote.bubble")
-                .font(.system(size: 18 * SKPlayerEngine.shared.controlSizeScale, weight: SKPlayerEngine.shared.controlSymbolWeight))
+                .font(.system(size: 18 * ProductionStyleValues.controlSizeScale, weight: ProductionStyleValues.controlSymbolWeight))
                 .foregroundStyle(.white.opacity(pane == .lyrics ? 1 : 0.88))
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: 44, height: 44)
@@ -959,7 +959,7 @@ struct PlayerView: View, Equatable {
             activeSheet = .queue
         } label: {
             Image(systemName: "list.bullet")
-                .font(.system(size: 18 * SKPlayerEngine.shared.controlSizeScale, weight: SKPlayerEngine.shared.controlSymbolWeight))
+                .font(.system(size: 18 * ProductionStyleValues.controlSizeScale, weight: ProductionStyleValues.controlSymbolWeight))
                 .foregroundStyle(.white.opacity(0.88))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
@@ -977,7 +977,7 @@ struct PlayerView: View, Equatable {
         } label: {
             Image(internalSymbol: .dj)
                 .symbolRenderingMode(.multicolor)
-                .font(.system(size: 18 * SKPlayerEngine.shared.controlSizeScale, weight: SKPlayerEngine.shared.controlSymbolWeight))
+                .font(.system(size: 18 * ProductionStyleValues.controlSizeScale, weight: ProductionStyleValues.controlSymbolWeight))
                 .foregroundStyle(.white.opacity(0.88))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())

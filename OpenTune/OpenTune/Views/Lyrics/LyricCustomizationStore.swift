@@ -198,7 +198,7 @@ final class LyricCustomizationStore: ObservableObject {
     }
 
     enum Section: String, CaseIterable, Identifiable {
-        case wordEffects, typography, colors, layout, sync, animation,
+        case wordEffects, typography, textStates, colors, layout, sync, animation,
              background, effects, translation, vocals, interactions, censorship
         var id: String { rawValue }
     }
@@ -224,6 +224,7 @@ final class LyricCustomizationStore: ObservableObject {
                 config.backgroundSize = fresh.backgroundSize
                 config.backgroundBrightness = fresh.backgroundBrightness
             case .typography: config.typography = fresh.typography
+            case .textStates: config.textStates = fresh.textStates
             case .colors: config.colors = fresh.colors
             case .layout: config.layout = fresh.layout
             case .sync: config.sync = fresh.sync

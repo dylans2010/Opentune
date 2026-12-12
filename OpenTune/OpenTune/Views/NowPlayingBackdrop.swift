@@ -98,16 +98,16 @@ struct NowPlayingBackdrop: View {
         return 0.94
     }
 
-    private var skArtwork: SKArtworkStyle { SKArtworkEngine.shared.current }
+    private var skArtwork: SKArtworkStyle { ProductionStyleValues.artwork }
 
     private var dim: Double {
         guard let wash else { return 0 }
-        return min(0.85, wash.dim + (contrast == .increased ? 0.12 : 0) + SKArtworkEngine.shared.extraDimming)
+        return min(0.85, wash.dim + (contrast == .increased ? 0.12 : 0) + ProductionStyleValues.artworkExtraDimming)
     }
 
     var body: some View {
         ZStack {
-            if let custom = SKArtworkEngine.shared.customBackground {
+            if let custom = ProductionStyleValues.customArtworkBackground {
                 LinearGradient(colors: [custom.0, custom.1], startPoint: .top, endPoint: .bottom)
             } else {
                 Color.black
@@ -161,10 +161,12 @@ struct NowPlayingBackdrop: View {
                 SKGrainOverlay(intensity: skArtwork.grain.intensity)
             }
 
-            SKVisualEffectsEngine.shared.render(
-                content: AnyView(Color.clear),
-                quality: SKPerformanceEngine.shared.qualityBudget
-            )
+            if StyleKitRuntimeGate.isEnabled {
+                SKVisualEffectsEngine.shared.render(
+                    content: AnyView(Color.clear),
+                    quality: ProductionStyleValues.visualEffectsQualityBudget
+                )
+            }
         }
         .ignoresSafeArea()
         .task(id: artworkURL) {

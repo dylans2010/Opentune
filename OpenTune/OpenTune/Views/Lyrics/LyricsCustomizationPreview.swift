@@ -15,20 +15,9 @@ enum SolarEclipsePreviewLyrics {
     ]
 
     private static func line(_ start: Int64, _ end: Int64, _ text: String) -> LyricLine {
-        let parts = text.split(separator: " ").map(String.init)
-        guard !parts.isEmpty else {
-            return LyricLine(startMs: start, endMs: end, text: text)
-        }
-        let span = max(1, end - start)
-        let perWord = max(120, span / Int64(parts.count))
-        var words: [LyricWord] = []
-        words.reserveCapacity(parts.count)
-        for (index, part) in parts.enumerated() {
-            let wStart = min(end, start + Int64(index) * perWord)
-            let wEnd = index + 1 < parts.count ? min(end, wStart + perWord) : end
-            words.append(LyricWord(startMs: wStart, endMs: max(wEnd, wStart), text: part))
-        }
-        return LyricLine(startMs: start, endMs: end, text: text, words: words)
+        // No word array is synthesized here. Word-by-word rendering is shown
+        // only when the caller supplies lyrics with genuine word timings.
+        LyricLine(startMs: start, endMs: end, text: text)
     }
 }
 
@@ -125,6 +114,21 @@ struct LyricsCustomizationPreview: View {
             }
         }
         .padding(.horizontal, 4)
+        .background {
+            if cfg.background.kind != .default {
+                LyricBackgroundView(config: cfg.background, tint: tint, reduceMotion: reduceMotion)
+            }
+        }
+        .overlay {
+            if cfg.effects.scanlines > 0.01 {
+                LyricScanlinesOverlay(opacity: cfg.effects.scanlines * 0.22)
+            }
+        }
+        .overlay {
+            if cfg.effects.particles > 0.01 {
+                LyricParticlesOverlay(density: cfg.effects.particles, tint: tint, reduceMotion: reduceMotion)
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Lyrics customization preview")
     }

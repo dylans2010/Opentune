@@ -61,6 +61,7 @@ public struct LyricCustomization: Codable, Hashable, Sendable {
     // MARK: Expanded sections (additive)
 
     public var typography: LyricTypography
+    public var textStates: LyricTextStates
     public var colors: LyricColors
     public var layout: LyricLayout
     public var sync: LyricSync
@@ -78,20 +79,21 @@ public struct LyricCustomization: Codable, Hashable, Sendable {
         textSize: Double = 1.0,
         glow: Double = 0.55,
         letterWave: Double = 0.5,
-        blur: Double = 0.5,
+        blur: Double = 0.22,
         smoothness: Double = 0.5,
         glowSpread: Double = 14,
         fillSoftness: Double = 0.3,
         wordLift: Double = 4,
         unsungBrightness: Double = 0.38,
         otherLineSizes: Double = 0.95,
-        fadeWithDistance: Double = 0.5,
+        fadeWithDistance: Double = 0.4,
         cascade: Double = 0.5,
         lineSpacing: Double = 1.0,
         backgroundSize: Double = 0.8,
         backgroundBrightness: Double = 0.6,
         alignment: LyricTextAlignment = .leading,
         typography: LyricTypography = LyricTypography(),
+        textStates: LyricTextStates = LyricTextStates(),
         colors: LyricColors = LyricColors(),
         layout: LyricLayout = LyricLayout(),
         sync: LyricSync = LyricSync(),
@@ -122,6 +124,7 @@ public struct LyricCustomization: Codable, Hashable, Sendable {
         self.backgroundBrightness = backgroundBrightness
         self.alignment = alignment
         self.typography = typography
+        self.textStates = textStates
         self.colors = colors
         self.layout = layout
         self.sync = sync
@@ -189,6 +192,25 @@ public struct LyricCustomization: Codable, Hashable, Sendable {
         typography.activeScale = typography.activeScale.clamped(0.8, 1.5)
         typography.wordSpacing = typography.wordSpacing.clamped(0, 16)
         typography.translationScale = typography.translationScale.clamped(0.4, 1.2)
+
+        func fixLineState(_ state: inout LyricLineStateVisual) {
+            state.opacity = state.opacity.clamped(0.15, 1)
+            state.scale = state.scale.clamped(0.7, 1.35)
+            state.blur = state.blur.clamped(0, 12)
+            state.offsetY = state.offsetY.clamped(-40, 40)
+        }
+        fixLineState(&textStates.previousLine)
+        fixLineState(&textStates.currentLine)
+        fixLineState(&textStates.nextLine)
+        fixLineState(&textStates.distantUpcomingLine)
+        textStates.currentLine.opacity = max(textStates.currentLine.opacity, 0.45)
+        textStates.currentLine.scale = max(textStates.currentLine.scale, 0.85)
+        textStates.words.completedOpacity = textStates.words.completedOpacity.clamped(0.25, 1)
+        textStates.words.completedScale = textStates.words.completedScale.clamped(0.75, 1.3)
+        textStates.words.activeOpacity = textStates.words.activeOpacity.clamped(0.35, 1)
+        textStates.words.activeScale = textStates.words.activeScale.clamped(0.75, 1.4)
+        textStates.words.upcomingOpacity = textStates.words.upcomingOpacity.clamped(0.25, 1)
+        textStates.words.upcomingScale = textStates.words.upcomingScale.clamped(0.75, 1.3)
 
         layout.horizontalPadding = layout.horizontalPadding.clamped(0, 80)
         layout.topPadding = layout.topPadding.clamped(0, 240)
@@ -258,7 +280,7 @@ public struct LyricCustomization: Codable, Hashable, Sendable {
         case glowSpread, fillSoftness, wordLift, unsungBrightness, otherLineSizes
         case fadeWithDistance, cascade, lineSpacing
         case backgroundSize, backgroundBrightness, alignment
-        case typography, colors, layout, sync, animation, background, effects
+        case typography, textStates, colors, layout, sync, animation, background, effects
         case translation, vocals, interactions, censorship
     }
 
@@ -284,6 +306,7 @@ public struct LyricCustomization: Codable, Hashable, Sendable {
         backgroundBrightness = try c.decodeIfPresent(Double.self, forKey: .backgroundBrightness) ?? base.backgroundBrightness
         alignment = try c.decodeIfPresent(LyricTextAlignment.self, forKey: .alignment) ?? base.alignment
         typography = try c.decodeIfPresent(LyricTypography.self, forKey: .typography) ?? base.typography
+        textStates = try c.decodeIfPresent(LyricTextStates.self, forKey: .textStates) ?? base.textStates
         colors = try c.decodeIfPresent(LyricColors.self, forKey: .colors) ?? base.colors
         layout = try c.decodeIfPresent(LyricLayout.self, forKey: .layout) ?? base.layout
         sync = try c.decodeIfPresent(LyricSync.self, forKey: .sync) ?? base.sync

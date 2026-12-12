@@ -334,6 +334,9 @@ struct KaraokeWordsView: View {
                 let singing = fill > 0 && fill < 1
                 let unsung = max(0.05, min(1, customization.unsungBrightness))
                 let arc = sin(.pi * min(1, Double(fill)))
+                let wordStates = customization.textStates.words
+                let stateScale = fill >= 1 ? wordStates.completedScale : (singing ? wordStates.activeScale : wordStates.upcomingScale)
+                let stateOpacity = fill >= 1 ? wordStates.completedOpacity : (singing ? wordStates.activeOpacity : wordStates.upcomingOpacity)
                 Group {
                     if letterReveal || (singing && customization.letterWave > 0.05) {
                         KaraokeLetterWaveView(
@@ -341,12 +344,18 @@ struct KaraokeWordsView: View {
                             positionMs: positionMs,
                             customization: customization,
                             reduceMotion: reduceMotion,
-                            sungStyle: sungStyle
+                            sungStyle: sungStyle,
+                            tint: tint
                         )
                     } else {
                         ZStack(alignment: .leading) {
                             Text(word.text)
-                                .foregroundStyle(Color.white.opacity(unsung))
+                                .foregroundStyle(LyricColorResolver.fill(
+                                    customization.colors.active,
+                                    artwork: tint,
+                                    fallback: Color.white
+                                ))
+                                .opacity(unsung)
                             Text(word.text)
                                 .foregroundStyle(sungStyle)
                                 .mask(alignment: .leading) {
@@ -365,7 +374,8 @@ struct KaraokeWordsView: View {
                 }
                 .fixedSize()
                 .offset(y: singing && !reduceMotion ? -lift * 0.6 * arc : 0)
-                .scaleEffect(singing && !reduceMotion ? 1 + 0.045 * arc : 1, anchor: .bottom)
+                .scaleEffect((singing && !reduceMotion ? 1 + 0.045 * arc : 1) * stateScale, anchor: .bottom)
+                .opacity(stateOpacity)
                 .shadow(
                     color: LyricColorResolver.baseColor(customization.colors.sungWord, artwork: tint)
                         .opacity(singing ? glowAmount * 0.5 * (0.35 + 0.65 * arc) : 0),
@@ -383,6 +393,7 @@ struct KaraokeLetterWaveView: View {
     let customization: LyricCustomization
     let reduceMotion: Bool
     var sungStyle: AnyShapeStyle = AnyShapeStyle(Color.white)
+    var tint: Color = .white
 
     private var fill: Double {
         guard positionMs >= word.startMs else { return 0 }
@@ -401,23 +412,34 @@ struct KaraokeLetterWaveView: View {
                 let ramp = min(max(phase, 0), 1)
                 let hop = sin(ramp * .pi)
                 let lift = wave * 4 * hop * customization.animation.intensity
+                let reveal = revealAmount(phase: phase)
+                let unsung = max(0.05, min(1, customization.unsungBrightness))
                 Text(String(letter))
-                    .foregroundStyle(sungStyle)
+                    .foregroundStyle(LyricColorResolver.fill(
+                        customization.colors.active,
+                        artwork: tint,
+                        fallback: Color.white
+                    ))
+                    .opacity(unsung * (1 - reveal))
+                    .overlay {
+                        Text(String(letter))
+                            .foregroundStyle(sungStyle)
+                            .opacity(reveal)
+                            .accessibilityHidden(true)
+                    }
                     .offset(y: reduceMotion ? 0 : -lift)
                     .scaleEffect(reduceMotion ? 1 : 1 + 0.08 * wave * hop, anchor: .bottom)
-                    .opacity(letterOpacity(phase: phase))
             }
         }
         .fixedSize()
     }
 
-    private func letterOpacity(phase: Double) -> Double {
-        let unsung = max(0.05, min(1, customization.unsungBrightness))
+    private func revealAmount(phase: Double) -> Double {
         let edge = max(0.05, customization.fillSoftness)
-        if phase <= 0 { return unsung }
+        if phase <= 0 { return 0 }
         if phase >= 1 { return 1 }
         let t = min(1, phase / max(edge * 3, 0.15))
-        return unsung + (1 - unsung) * t * t * (3 - 2 * t)
+        return t * t * (3 - 2 * t)
     }
 }
 
@@ -437,6 +459,14 @@ struct KaraokeLineEffects: ViewModifier {
         LyricMotionResolver.transition(for: customization.animation, reduceMotion: reduceMotion)
     }
 
+    private var stateVisual: LyricLineStateVisual {
+        customization.textStates.lineVisual(
+            isActive: isActive,
+            isPast: isPast,
+            distanceFromActive: distanceFromActive
+        )
+    }
+
     private var dimmed: Double {
         let stateOpacity: Double = isPast
             ? customization.layout.previousVisibility
@@ -454,23 +484,30 @@ struct KaraokeLineEffects: ViewModifier {
                 ? max(pastFloor, (0.2 + 0.14 * (1 - fade)) - step * 0.025 * (0.6 + fade))
                 : max(nextFloor, (0.34 + 0.18 * (1 - fade)) - step * 0.045 * (0.6 + fade))
         }
-        return base * stateOpacity
+        return base * stateOpacity * stateVisual.opacity
     }
 
     private var lineScale: CGFloat {
-        guard !reduceMotion, !isUserScrolling, !isActive else { return 1 }
-        return max(0.8, min(1.15, customization.otherLineSizes))
+        let automaticScale: CGFloat = (!reduceMotion && !isUserScrolling && !isActive)
+            ? max(0.8, min(1.15, customization.otherLineSizes))
+            : 1
+        return automaticScale * stateVisual.scale
     }
 
     private var lineOffsetY: CGFloat {
-        guard !reduceMotion, !isUserScrolling, !isActive, lineScale < 1 else { return 0 }
-        return 8
+        let automaticOffset: CGFloat = (!reduceMotion && !isUserScrolling && !isActive && lineScale < 1) ? 8 : 0
+        return automaticOffset + stateVisual.offsetY
     }
 
     private var blurRadius: CGFloat {
-        guard !reduceMotion, !isUserScrolling, !isActive else { return 0 }
-        let base = min(9, customization.blur * 1.8 * Double(distanceFromActive))
-        return base + customization.effects.softFocus * 6 * CGFloat(min(distanceFromActive, 3))
+        let automaticBlur: CGFloat
+        if reduceMotion || isUserScrolling || isActive {
+            automaticBlur = 0
+        } else {
+            let base = min(9, customization.blur * 1.8 * Double(distanceFromActive))
+            automaticBlur = base + customization.effects.softFocus * 6 * CGFloat(min(distanceFromActive, 3))
+        }
+        return automaticBlur + stateVisual.blur
     }
 
     private var cascadeDelay: Double {
@@ -493,12 +530,13 @@ struct KaraokeLineEffects: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(alignment: .leading) {
-                if isActive, customization.backgroundBrightness > 0.01 {
-                    KaraokeAmbientGlow(tint: tint, customization: customization)
-                        .padding(-30)
-                }
-            }
+            // Ambient brightness is a glyph-following glow, never a filled
+            // backing layer: finite radial/rectangular backgrounds show hard
+            // edges once they reach their view bounds.
+            .shadow(
+                color: tint.opacity(isActive && !isUserScrolling ? 0.22 * customization.backgroundBrightness : 0),
+                radius: isActive ? 26 * max(0.2, customization.backgroundSize) : 0
+            )
             .opacity(dimmed)
             .shadow(
                 color: glowColor.opacity(isActive && !isUserScrolling ? customization.glow * 0.5 : 0),

@@ -277,7 +277,16 @@ struct SettingsDestinationView: View {
         case .general: GeneralSettingsView()
         case .backgroundTasks: BackgroundTasksSettingsView()
         case .appearance: AppearanceCustomizationView().whatsNew(.appIcons)
-        case .coreCustomization: SKCoreCustomizationView()
+        case .coreCustomization:
+            if FeatureFlags.isEnabled(FeatureFlags.stylesConfig) {
+                SKCoreCustomizationView()
+            } else {
+                ContentUnavailableView(
+                    "Core Customization Unavailable",
+                    systemImage: "slider.horizontal.3",
+                    description: Text("This experimental customization system is disabled.")
+                )
+            }
         case .playback: PlaybackSettingsView().whatsNew(.soundQuality)
         case .cleanMusic: CleanMusicSettingsView()
         case .smartShuffle: SmartShuffleSettingsView()

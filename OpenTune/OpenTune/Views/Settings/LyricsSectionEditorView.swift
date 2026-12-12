@@ -6,19 +6,20 @@ import UniformTypeIdentifiers
 // MARK: - Section registry
 
 enum LyricEditorSection: String, Identifiable, CaseIterable {
-    case typography, colors, layout, sync, animation, background, effects
+    case typography, textStates, colors, layout, sync, animation, background, effects
     case translation, vocals, interactions, cleanMusic, adaptive, wordEffects
 
     var id: String { rawValue }
 
     static let all: [LyricEditorSection] = [
-        .typography, .colors, .layout, .sync, .animation, .background,
+        .typography, .textStates, .colors, .layout, .sync, .animation, .background,
         .effects, .translation, .vocals, .interactions, .cleanMusic
     ]
 
     var title: String {
         switch self {
         case .typography: return "Typography"
+        case .textStates: return "Text States"
         case .colors: return "Colors"
         case .layout: return "Layout"
         case .sync: return "Synchronization"
@@ -37,6 +38,7 @@ enum LyricEditorSection: String, Identifiable, CaseIterable {
     var icon: String {
         switch self {
         case .typography: return "textformat"
+        case .textStates: return "rectangle.3.group"
         case .colors: return "paintpalette"
         case .layout: return "rectangle.split.3x1"
         case .sync: return "waveform"
@@ -56,6 +58,7 @@ enum LyricEditorSection: String, Identifiable, CaseIterable {
     var keywords: [String] {
         switch self {
         case .typography: return ["font", "weight", "italic", "size", "spacing", "tracking", "capitalization"]
+        case .textStates: return ["active", "previous", "upcoming", "completed word", "opacity", "scale", "blur", "offset"]
         case .colors: return ["color", "gradient", "opacity", "highlight", "artwork"]
         case .layout: return ["alignment", "padding", "mode", "subtitle", "focus", "reading", "duet", "scroll anchor", "fade"]
         case .sync: return ["word timing", "scroll", "offset", "return", "auto"]
@@ -137,6 +140,7 @@ struct LyricsSectionEditorView: View {
         } else {
             switch LyricEditorSection(rawValue: section) {
             case .typography: LyricTypographyEditor(style: style)
+            case .textStates: LyricTextStatesEditor(style: style)
             case .colors: LyricColorsEditor(style: style)
             case .layout: LyricLayoutEditor(style: style)
             case .sync: LyricSyncEditor(style: style)
@@ -284,6 +288,63 @@ private struct LyricTypographyEditor: View {
                 }
             }
         }
+    }
+}
+
+
+// MARK: - Text states
+
+private struct LyricLineStateEditor: View {
+    let title: String
+    @Binding var state: LyricLineStateVisual
+    var minimumOpacity: Double = 0.15
+    var minimumScale: Double = 0.7
+
+    var body: some View {
+        Section(title) {
+            LyricSlider(title: "Opacity", value: $state.opacity, range: minimumOpacity...1)
+            LyricSlider(title: "Scale", value: $state.scale, range: minimumScale...1.35)
+            LyricSlider(title: "Blur", value: $state.blur, range: 0...12)
+            LyricSlider(title: "Vertical Offset", value: $state.offsetY, range: -40...40, step: 1)
+        }
+    }
+}
+
+private struct LyricTextStatesEditor: View {
+    @Binding var style: LyricCustomization
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Link Inactive Lines", isOn: $style.textStates.linkInactiveLines)
+            } footer: {
+                Text("When linked, previous, next, and distant lines share the previous-line treatment. Word-state controls apply only when real word synchronization exists.")
+            }
+
+            LyricLineStateEditor(title: "Current Line", state: $style.textStates.currentLine, minimumOpacity: 0.45, minimumScale: 0.85)
+            LyricLineStateEditor(title: "Previous Lines", state: $style.textStates.previousLine)
+
+            if !style.textStates.linkInactiveLines {
+                LyricLineStateEditor(title: "Next Line", state: $style.textStates.nextLine)
+                LyricLineStateEditor(title: "Distant Upcoming Lines", state: $style.textStates.distantUpcomingLine)
+            }
+
+            Section("Word States") {
+                LyricSlider(title: "Completed Opacity", value: $style.textStates.words.completedOpacity, range: 0.25...1)
+                LyricSlider(title: "Completed Scale", value: $style.textStates.words.completedScale, range: 0.75...1.3)
+                LyricSlider(title: "Active Opacity", value: $style.textStates.words.activeOpacity, range: 0.35...1)
+                LyricSlider(title: "Active Scale", value: $style.textStates.words.activeScale, range: 0.75...1.4)
+                LyricSlider(title: "Upcoming Opacity", value: $style.textStates.words.upcomingOpacity, range: 0.25...1)
+                LyricSlider(title: "Upcoming Scale", value: $style.textStates.words.upcomingScale, range: 0.75...1.3)
+            }
+
+            Section {
+                Button("Reset Text States", role: .destructive) {
+                    style.textStates = LyricTextStates()
+                }
+            }
+        }
+        .navigationTitle("Text States")
     }
 }
 
@@ -813,6 +874,7 @@ struct LyricDraftSectionEditor: View {
             Group {
                 switch section {
                 case .typography: LyricTypographyEditor(style: $style)
+                case .textStates: LyricTextStatesEditor(style: $style)
                 case .colors: LyricColorsEditor(style: $style)
                 case .layout: LyricLayoutEditor(style: $style)
                 case .sync: LyricSyncEditor(style: $style)

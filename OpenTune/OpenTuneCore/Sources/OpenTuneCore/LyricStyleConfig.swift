@@ -136,6 +136,119 @@ public struct LyricTypography: Codable, Hashable, Sendable {
     }
 }
 
+
+// MARK: Independent lyric-state presentation
+
+/// Visual treatment for one line state. All values are multiplicative or
+/// additive adjustments over the base style; the neutral defaults reproduce
+/// the existing renderer exactly.
+public struct LyricLineStateVisual: Codable, Hashable, Sendable {
+    public var opacity: Double
+    public var scale: Double
+    public var blur: Double
+    public var offsetY: Double
+
+    public init(opacity: Double = 1, scale: Double = 1, blur: Double = 0, offsetY: Double = 0) {
+        self.opacity = opacity
+        self.scale = scale
+        self.blur = blur
+        self.offsetY = offsetY
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let base = LyricLineStateVisual()
+        opacity = try c.decodeIfPresent(Double.self, forKey: .opacity) ?? base.opacity
+        scale = try c.decodeIfPresent(Double.self, forKey: .scale) ?? base.scale
+        blur = try c.decodeIfPresent(Double.self, forKey: .blur) ?? base.blur
+        offsetY = try c.decodeIfPresent(Double.self, forKey: .offsetY) ?? base.offsetY
+    }
+}
+
+/// Word-level state treatment used only when genuine word timing exists.
+public struct LyricWordStateVisual: Codable, Hashable, Sendable {
+    public var completedOpacity: Double
+    public var completedScale: Double
+    public var activeOpacity: Double
+    public var activeScale: Double
+    public var upcomingOpacity: Double
+    public var upcomingScale: Double
+
+    public init(
+        completedOpacity: Double = 1,
+        completedScale: Double = 1,
+        activeOpacity: Double = 1,
+        activeScale: Double = 1,
+        upcomingOpacity: Double = 1,
+        upcomingScale: Double = 1
+    ) {
+        self.completedOpacity = completedOpacity
+        self.completedScale = completedScale
+        self.activeOpacity = activeOpacity
+        self.activeScale = activeScale
+        self.upcomingOpacity = upcomingOpacity
+        self.upcomingScale = upcomingScale
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let base = LyricWordStateVisual()
+        completedOpacity = try c.decodeIfPresent(Double.self, forKey: .completedOpacity) ?? base.completedOpacity
+        completedScale = try c.decodeIfPresent(Double.self, forKey: .completedScale) ?? base.completedScale
+        activeOpacity = try c.decodeIfPresent(Double.self, forKey: .activeOpacity) ?? base.activeOpacity
+        activeScale = try c.decodeIfPresent(Double.self, forKey: .activeScale) ?? base.activeScale
+        upcomingOpacity = try c.decodeIfPresent(Double.self, forKey: .upcomingOpacity) ?? base.upcomingOpacity
+        upcomingScale = try c.decodeIfPresent(Double.self, forKey: .upcomingScale) ?? base.upcomingScale
+    }
+}
+
+/// Independent line/word state configuration consumed by the production
+/// renderer and shared previews.
+public struct LyricTextStates: Codable, Hashable, Sendable {
+    public var previousLine: LyricLineStateVisual
+    public var currentLine: LyricLineStateVisual
+    public var nextLine: LyricLineStateVisual
+    public var distantUpcomingLine: LyricLineStateVisual
+    public var words: LyricWordStateVisual
+    /// When linked, next/distant upcoming lines use the previous-line values,
+    /// matching the simpler inactive-state mental model.
+    public var linkInactiveLines: Bool
+
+    public init(
+        previousLine: LyricLineStateVisual = LyricLineStateVisual(),
+        currentLine: LyricLineStateVisual = LyricLineStateVisual(),
+        nextLine: LyricLineStateVisual = LyricLineStateVisual(),
+        distantUpcomingLine: LyricLineStateVisual = LyricLineStateVisual(),
+        words: LyricWordStateVisual = LyricWordStateVisual(),
+        linkInactiveLines: Bool = false
+    ) {
+        self.previousLine = previousLine
+        self.currentLine = currentLine
+        self.nextLine = nextLine
+        self.distantUpcomingLine = distantUpcomingLine
+        self.words = words
+        self.linkInactiveLines = linkInactiveLines
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let base = LyricTextStates()
+        previousLine = try c.decodeIfPresent(LyricLineStateVisual.self, forKey: .previousLine) ?? base.previousLine
+        currentLine = try c.decodeIfPresent(LyricLineStateVisual.self, forKey: .currentLine) ?? base.currentLine
+        nextLine = try c.decodeIfPresent(LyricLineStateVisual.self, forKey: .nextLine) ?? base.nextLine
+        distantUpcomingLine = try c.decodeIfPresent(LyricLineStateVisual.self, forKey: .distantUpcomingLine) ?? base.distantUpcomingLine
+        words = try c.decodeIfPresent(LyricWordStateVisual.self, forKey: .words) ?? base.words
+        linkInactiveLines = try c.decodeIfPresent(Bool.self, forKey: .linkInactiveLines) ?? base.linkInactiveLines
+    }
+
+    public func lineVisual(isActive: Bool, isPast: Bool, distanceFromActive: Int) -> LyricLineStateVisual {
+        if isActive { return currentLine }
+        if isPast { return previousLine }
+        if linkInactiveLines { return previousLine }
+        return distanceFromActive <= 1 ? nextLine : distantUpcomingLine
+    }
+}
+
 // MARK: Color primitives
 
 public enum LyricColorKind: String, Codable, CaseIterable, Identifiable, Sendable {
