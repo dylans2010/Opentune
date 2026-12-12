@@ -6,7 +6,7 @@ import OpenTuneCore
 struct OpenListenifyScreenIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Open Listenify Screen"
     static let description: IntentDescription? = IntentDescription(
-        "Brings Listenify to the foreground on one of its own screens: Home, Search, a Library section, Now Playing, Lyrics, Rewind, the DJ, Radio, a browse page, a Social page, Transfer, or a Settings page such as Playback, Audio Experience, or Siri & Apple Intelligence. It navigates only; to open a specific song, album, artist or playlist, open that item instead.",
+        "Brings Listenify to the foreground on one of its own screens: Home, Search, a Library section, Now Playing, Lyrics, Rewind, the DJ, Radio, a browse page, a Social page, Transfer, or a Settings page such as Playback, Audio Experience, Clean Music, or Siri & Apple Intelligence. It navigates only; to open a specific song, album, artist or playlist, open that item instead.",
         categoryName: "Navigation",
         searchKeywords: ["open", "show", "go to", "settings", "library", "downloads", "home", "discover", "siri tools"]
     )
@@ -32,13 +32,14 @@ struct OpenListenifyScreenIntent: SiriCataloguedIntent {
             "Open Downloads in Listenify",
             "Open the Listenify library",
             "Open playback settings in Listenify",
+            "Open Clean Music settings in Listenify",
             "Open Audio Experience settings in Listenify",
             "Open the Siri tools directory in Listenify",
             "Open the DJ in Listenify",
         ],
         parameters: [.required("Screen", "Any Listenify screen or settings page.")],
         foreground: true,
-        keywords: ["open", "home", "discover", "library", "search", "downloads", "rewind", "dj", "settings", "playback settings", "siri settings", "blend", "music rooms", "shared playlists"]
+        keywords: ["open", "home", "discover", "library", "search", "downloads", "rewind", "dj", "settings", "playback settings", "clean music settings", "siri settings", "blend", "music rooms", "shared playlists"]
     )
 }
 

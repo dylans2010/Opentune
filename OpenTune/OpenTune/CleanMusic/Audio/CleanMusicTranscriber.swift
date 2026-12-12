@@ -1,0 +1,225 @@
+import AVFoundation
+import Foundation
+import OpenTuneCore
+import Speech
+
+struct CleanMusicTranscriptionResult: Sendable {
+    var text: String
+    var words: [LyricWord]
+    var languageCode: String?
+}
+
+enum CleanMusicTranscriptionError: Error, LocalizedError {
+    case unavailable
+    case notAuthorized
+    case noSpeechRecognized
+    case failed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .unavailable: return String(localized: "On-device speech transcription is not available for this audio or language.")
+        case .notAuthorized: return String(localized: "Speech recognition permission is required for on-device fallback transcription.")
+        case .noSpeechRecognized: return String(localized: "No intelligible vocals were recognized.")
+        case let .failed(message): return message
+        }
+    }
+}
+
+struct CleanMusicTranscriber: Sendable {
+    static let transcriptionVersion = 1
+
+    func transcribe(sourceURL: URL, languageHint: String?) async throws -> CleanMusicTranscriptionResult {
+        let status = await Self.authorizationStatus()
+        guard status == .authorized else { throw CleanMusicTranscriptionError.notAuthorized }
+        let locale = locale(for: languageHint)
+        guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
+            throw CleanMusicTranscriptionError.unavailable
+        }
+        let chunks = try makeChunks(sourceURL: sourceURL)
+        defer {
+            for chunk in chunks.map(\.url) { try? FileManager.default.removeItem(at: chunk) }
+        }
+        var allText: [String] = []
+        var allWords: [LyricWord] = []
+        var recognitionFailures = 0
+        for chunk in chunks {
+            do {
+                try Task.checkCancellation()
+                let result = try await recognize(sourceURL: chunk.url, recognizer: recognizer)
+                allText.append(result.text)
+                allWords.append(contentsOf: result.words.map { word in
+                    LyricWord(
+                        startMs: word.startMs + Int64((chunk.offset * 1000).rounded()),
+                        endMs: word.endMs + Int64((chunk.offset * 1000).rounded()),
+                        text: word.text
+                    )
+                })
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                recognitionFailures += 1
+            }
+        }
+        guard !allWords.isEmpty, !allText.isEmpty else {
+            if recognitionFailures > 0 { throw CleanMusicTranscriptionError.noSpeechRecognized }
+            throw CleanMusicTranscriptionError.noSpeechRecognized
+        }
+        return CleanMusicTranscriptionResult(
+            text: allText.joined(separator: " "),
+            words: allWords.sorted { $0.startMs < $1.startMs },
+            languageCode: recognizer.locale.language.languageCode?.identifier
+        )
+    }
+
+    private func makeChunks(sourceURL: URL) throws -> [(url: URL, offset: Double)] {
+        let source = try AVAudioFile(forReading: sourceURL)
+        guard source.length > 0 else { throw CleanMusicTranscriptionError.unavailable }
+        let format = source.processingFormat
+        let chunkFrames = AVAudioFramePosition(format.sampleRate * 50)
+        let capacity: AVAudioFrameCount = 65_536
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else {
+            throw CleanMusicTranscriptionError.unavailable
+        }
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: format.sampleRate,
+            AVNumberOfChannelsKey: Int(format.channelCount),
+            AVLinearPCMBitDepthKey: 32,
+            AVLinearPCMIsFloatKey: true,
+            AVLinearPCMIsNonInterleaved: !format.isInterleaved,
+            AVLinearPCMIsBigEndianKey: false,
+        ]
+        var chunks: [(url: URL, offset: Double)] = []
+        var position: AVAudioFramePosition = 0
+        var index = 0
+        while position < source.length {
+            try Task.checkCancellation()
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("cleanmusic-transcription-\(UUID().uuidString)-\(index).caf")
+            let output = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: format.isInterleaved)
+            let end = min(source.length, position + chunkFrames)
+            var written: AVAudioFramePosition = 0
+            while position < end {
+                let count = AVAudioFrameCount(min(AVAudioFramePosition(capacity), end - position))
+                source.framePosition = position
+                try source.read(into: buffer, frameCount: count)
+                guard buffer.frameLength > 0 else { break }
+                output.framePosition = written
+                try output.write(from: buffer)
+                written += AVAudioFramePosition(buffer.frameLength)
+                position += AVAudioFramePosition(buffer.frameLength)
+            }
+            if written > 0 {
+                chunks.append((url: url, offset: Double(position - written) / format.sampleRate))
+                if position < source.length {
+                    position = max(position - AVAudioFramePosition(format.sampleRate), 0)
+                }
+            } else {
+                try? FileManager.default.removeItem(at: url)
+                break
+            }
+            index += 1
+        }
+        guard !chunks.isEmpty else { throw CleanMusicTranscriptionError.unavailable }
+        return chunks
+    }
+
+    private func recognize(sourceURL: URL, recognizer: SFSpeechRecognizer) async throws -> CleanMusicTranscriptionResult {
+        final class TaskBox: @unchecked Sendable {
+            private let lock = NSLock()
+            private var task: SFSpeechRecognitionTask?
+            private var resumed = false
+
+            func store(_ task: SFSpeechRecognitionTask) {
+                lock.lock()
+                self.task = task
+                lock.unlock()
+            }
+
+            func cancel() {
+                lock.lock()
+                let task = self.task
+                lock.unlock()
+                task?.cancel()
+            }
+
+            func claim() -> Bool {
+                lock.lock()
+                defer { lock.unlock() }
+                guard !resumed else { return false }
+                resumed = true
+                return true
+            }
+        }
+
+        let box = TaskBox()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let request = SFSpeechURLRecognitionRequest(url: sourceURL)
+                request.requiresOnDeviceRecognition = true
+                request.shouldReportPartialResults = false
+                request.addsPunctuation = true
+                let task = recognizer.recognitionTask(with: request) { result, error in
+                    if let result, result.isFinal {
+                        guard box.claim() else { return }
+                        let transcription = result.bestTranscription
+                        let segments = transcription.segments
+                        let words = segments.compactMap { segment -> LyricWord? in
+                            guard segment.duration > 0 else { return nil }
+                            let text = segment.substring.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !text.isEmpty else { return nil }
+                            return LyricWord(
+                                startMs: max(0, Int64((segment.timestamp * 1000).rounded())),
+                                endMs: max(1, Int64(((segment.timestamp + segment.duration) * 1000).rounded())),
+                                text: text
+                            )
+                        }
+                        let text = transcription.formattedString.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !words.isEmpty, !text.isEmpty else {
+                            continuation.resume(throwing: CleanMusicTranscriptionError.noSpeechRecognized)
+                            return
+                        }
+                        continuation.resume(returning: CleanMusicTranscriptionResult(
+                            text: text,
+                            words: words,
+                            languageCode: recognizer.locale.language.languageCode?.identifier
+                        ))
+                        return
+                    }
+                    if let error {
+                        guard box.claim() else { return }
+                        if (error as NSError).code == 206 || (error as NSError).localizedDescription.localizedCaseInsensitiveContains("cancel") {
+                            continuation.resume(throwing: CancellationError())
+                        } else {
+                            continuation.resume(throwing: CleanMusicTranscriptionError.failed(error.localizedDescription))
+                        }
+                    }
+                }
+                box.store(task)
+            }
+        } onCancel: {
+            box.cancel()
+        }
+    }
+
+    private func locale(for languageHint: String?) -> Locale {
+        if let languageHint, !languageHint.isEmpty {
+            return Locale(identifier: languageHint)
+        }
+        return Locale(identifier: "en_US")
+    }
+
+    static func requestAuthorizationIfNeeded() async -> Bool {
+        await authorizationStatus() == .authorized
+    }
+
+    private static func authorizationStatus() async -> SFSpeechRecognizerAuthorizationStatus {
+        let current = SFSpeechRecognizer.authorizationStatus()
+        guard current == .notDetermined else { return current }
+        return await withCheckedContinuation { continuation in
+            SFSpeechRecognizer.requestAuthorization { status in
+                continuation.resume(returning: status)
+            }
+        }
+    }
+}

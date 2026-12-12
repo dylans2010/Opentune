@@ -1,0 +1,692 @@
+import AVFoundation
+import Combine
+import Foundation
+import OpenTuneCore
+import SwiftUI
+import UIKit
+
+extension Notification.Name {
+    static let cleanMusicConfigurationDidChange = Notification.Name("com.opentune.cleanMusicConfigurationDidChange")
+    static let cleanMusicStateDidChange = Notification.Name("com.opentune.cleanMusicStateDidChange")
+}
+
+@MainActor
+final class CleanMusicEngine: ObservableObject {
+    static let shared = CleanMusicEngine()
+    static let configurationDefaultsKey = "cleanMusic.configuration.v1"
+    static let didChangeConfigurationNotification = Notification.Name.cleanMusicConfigurationDidChange
+    static let didChangeStateNotification = Notification.Name.cleanMusicStateDidChange
+
+    @Published var configuration: CleanMusicConfiguration {
+        didSet {
+            persistConfiguration()
+            let playbackChanged = oldValue.enabled != configuration.enabled || oldValue.playbackFingerprint != configuration.playbackFingerprint
+            let analysisChanged = oldValue.analysisFingerprint != configuration.analysisFingerprint
+            if playbackChanged {
+                decisionGeneration += 1
+                playbackDecisions.removeAll()
+                for task in inFlight.values { task.cancel() }
+                inFlight.removeAll()
+                preprocessingTask?.cancel()
+                preprocessingTask = nil
+            }
+            if analysisChanged {
+                Task { await cache.removeAnalyses(for: configuration) }
+            }
+            if !configuration.enabled { state = .disabled }
+            NotificationCenter.default.post(
+                name: .cleanMusicConfigurationDidChange,
+                object: configuration,
+                userInfo: ["requiresPlaybackReload": playbackChanged]
+            )
+        }
+    }
+    @Published private(set) var state: CleanMusicState = .idle {
+        didSet {
+            guard state != oldValue else { return }
+            NotificationCenter.default.post(name: .cleanMusicStateDidChange, object: state)
+        }
+    }
+    @Published private(set) var statistics = CleanMusicStatistics()
+    @Published private(set) var currentAnalysis: CleanMusicAnalysis?
+
+    let cache = CleanMusicCacheManager.shared
+    private var playbackDecisions: [String: CleanMusicPlaybackPreparation] = [:]
+    private var inFlight: [String: Task<CleanMusicPlaybackPreparation, Never>] = [:]
+    private var preprocessingTask: Task<Void, Never>?
+    private var preprocessingFingerprint = ""
+    private var decisionGeneration = 0
+    private weak var library: Library?
+
+    var isFeatureAvailable: Bool {
+        FeatureFlags.isEnabled(FeatureFlags.musicCleanMode)
+    }
+
+    var isActive: Bool {
+        isFeatureAvailable && configuration.enabled
+    }
+
+    private init() {
+        if let data = UserDefaults.standard.data(forKey: Self.configurationDefaultsKey),
+           var restored = try? JSONDecoder.cleanMusic.decode(CleanMusicConfiguration.self, from: data) {
+            if restored.sensitivity != .custom {
+                restored.customCategories = restored.customCategories.isEmpty ? restored.sensitivity.defaultCategories : restored.customCategories
+            }
+            configuration = restored
+        } else {
+            configuration = CleanMusicConfiguration()
+        }
+        state = configuration.enabled ? .idle : .disabled
+        Task { [weak self] in
+            guard let self else { return }
+            let snapshot = await self.cache.statisticsSnapshot()
+            await MainActor.run { self.statistics = snapshot }
+        }
+    }
+
+    func attach(player: Player, library: Library) {
+        // The player reads the engine directly while loading. This hook exists so startup performs
+        // cache registration once without creating a second playback or cache owner.
+        self.library = library
+        GlobalCacheManager.shared.register(cache)
+        scheduleQueuePreprocessing(current: player.current, upcoming: Array(player.upNext), library: library)
+    }
+
+    func setEnabled(_ enabled: Bool) {
+        configuration.enabled = enabled
+        if enabled {
+            Task { _ = await CleanMusicTranscriber.requestAuthorizationIfNeeded() }
+        }
+    }
+
+    func setSensitivity(_ sensitivity: CleanMusicSensitivity) {
+        configuration.sensitivity = sensitivity
+        if sensitivity != .custom {
+            configuration.customCategories = sensitivity.defaultCategories
+        }
+    }
+
+    func refreshStatistics() async {
+        let snapshot = await cache.statisticsSnapshot()
+        statistics = snapshot
+    }
+
+    func clearCache() async {
+        playbackDecisions.removeAll()
+        await cache.clearCache()
+        await refreshStatistics()
+    }
+
+    func resetStatistics() async {
+        await cache.resetStatistics()
+        await refreshStatistics()
+    }
+
+
+    func allowUnfilteredOnce(for song: Song, offlineURL: URL?) {
+        playbackDecisions[decisionKey(for: song, offlineURL: offlineURL)] = CleanMusicPlaybackPreparation(
+            action: .unfiltered,
+            analysis: playbackDecisions[decisionKey(for: song, offlineURL: offlineURL)]?.analysis,
+            reason: String(localized: "The user explicitly allowed this unfiltered once.")
+        )
+    }
+
+    func maskedLyrics(_ lyrics: Lyrics?) -> Lyrics? {
+        CleanMusicLyricsProcessor(configuration: configuration).process(lyrics)
+    }
+
+    func maskText(_ text: String) -> String {
+        CleanMusicLyricsProcessor(configuration: configuration).masker.mask(text: text)
+    }
+
+    func filterTranslatedText(_ text: String) -> String {
+        CleanMusicLyricsProcessor(configuration: configuration).processTranslatedLine(text)
+    }
+
+    func filterDJAnnouncement(_ text: String) -> String {
+        CleanMusicLyricsProcessor(configuration: configuration).processDJAnnouncement(text)
+    }
+
+    func shouldGatePlayback(for song: Song) -> Bool {
+        guard isActive else { return false }
+        return decision(for: song) == nil
+    }
+
+    func decision(for song: Song, offlineURL: URL? = nil) -> CleanMusicPlaybackPreparation? {
+        playbackDecisions[decisionKey(for: song, offlineURL: offlineURL)]
+    }
+
+    func invalidateDecision(for song: Song, offlineURL: URL? = nil) {
+        playbackDecisions.removeValue(forKey: decisionKey(for: song, offlineURL: offlineURL))
+    }
+
+    func prepareForPlayback(_ song: Song, offlineURL: URL?, interactive: Bool = true) async -> CleanMusicPlaybackPreparation {
+        guard isFeatureAvailable, configuration.enabled else {
+            return CleanMusicPlaybackPreparation(action: .unfiltered, analysis: nil, reason: nil)
+        }
+        let key = decisionKey(for: song, offlineURL: offlineURL)
+        if let cached = playbackDecisions[key] { return cached }
+        if let running = inFlight[key] { return await running.value }
+        let generation = decisionGeneration
+        let priority: TaskPriority = interactive ? .userInitiated : .utility
+        let task = Task(priority: priority) { [weak self] in
+            guard let self else {
+                return CleanMusicPlaybackPreparation(action: .unfiltered, analysis: nil, reason: nil)
+            }
+            return await self.performPreparation(for: song, offlineURL: offlineURL, interactive: interactive)
+        }
+        inFlight[key] = task
+        let decision = await task.value
+        inFlight.removeValue(forKey: key)
+        if generation == decisionGeneration, decision.reason != CleanMusicError.cancelled.description {
+            playbackDecisions[key] = decision
+        }
+        return decision
+    }
+
+    private func performPreparation(for song: Song, offlineURL: URL?, interactive: Bool) async -> CleanMusicPlaybackPreparation {
+        if interactive { state = .analyzing(trackID: song.videoId) }
+        do {
+            try Task.checkCancellation()
+            let originalAnalysis = try await analyze(song: song)
+            var analysis = originalAnalysis
+            currentAnalysis = analysis
+
+            let hasUsableTimedLyrics = analysis.lyricsAvailable && analysis.alignmentMethod != .unavailable
+            if hasUsableTimedLyrics && !analysis.hasCensorship && analysis.transcriptionOnly != true {
+                if interactive { state = .ready(trackID: song.videoId, segments: 0) }
+                return CleanMusicPlaybackPreparation(action: .unfiltered, analysis: analysis, reason: nil)
+            }
+            if song.isExplicit == false && !analysis.hasCensorship {
+                if interactive { state = .ready(trackID: song.videoId, segments: 0) }
+                return CleanMusicPlaybackPreparation(action: .unfiltered, analysis: analysis, reason: nil)
+            }
+
+            if interactive { state = .preparing(trackID: song.videoId) }
+            if configuration.processOnlyWhileCharging,
+               !Self.isCharging,
+               offlineURL == nil,
+               await cache.validCachedStream(for: song) == nil {
+                return await unsupported(song, analysis: analysis, reason: CleanMusicError.processingDeferred.description, interactive: interactive)
+            }
+            guard let sourceURL = try await sourceURL(for: song, offlineURL: offlineURL, interactive: interactive) else {
+                await cache.noteUnsupported()
+                return await unsupported(song, analysis: analysis, reason: CleanMusicError.protectedOrUnavailableStream.description, interactive: interactive)
+            }
+            try Task.checkCancellation()
+            guard try validateAudioVersion(sourceURL: sourceURL, song: song) else {
+                await cache.noteUnsupported()
+                return await unsupported(song, analysis: analysis, reason: String(localized: "The audio version does not match the synchronized lyrics closely enough."), interactive: interactive)
+            }
+
+            let stems = await SingStemCache.shared.stems(for: song.videoId, sourceURL: sourceURL)
+            let shouldTryTranscription = !hasUsableTimedLyrics || analysis.alignmentMethod == .lineTimestamps
+            if shouldTryTranscription,
+               let transcribed = try await transcribedAnalysis(
+                   base: analysis,
+                   song: song,
+                   sourceURL: stems?.vocalsURL ?? sourceURL,
+                   usedVocalIsolation: stems != nil
+               ),
+               transcribed.hasCensorship || !hasUsableTimedLyrics {
+                analysis = transcribed
+                currentAnalysis = transcribed
+                await cache.storeAnalysis(transcribed, configuration: configuration)
+            }
+
+            guard analysis.lyricsAvailable else {
+                await cache.noteUnsupported()
+                return await unsupported(song, analysis: analysis, reason: CleanMusicError.missingLyrics.description, interactive: interactive)
+            }
+            guard analysis.alignmentMethod != .unavailable else {
+                await cache.noteUnsupported()
+                return await unsupported(song, analysis: analysis, reason: CleanMusicError.missingTimestamps.description, interactive: interactive)
+            }
+            guard analysis.hasCensorship else {
+                if analysis.transcriptionOnly == true, song.isExplicit != false {
+                    await cache.noteUnsupported()
+                    return await unsupported(
+                        song,
+                        analysis: analysis,
+                        reason: String(localized: "On-device transcription did not provide enough confidence to verify this song as clean."),
+                        interactive: interactive
+                    )
+                }
+                if interactive { state = .ready(trackID: song.videoId, segments: 0) }
+                return CleanMusicPlaybackPreparation(action: .unfiltered, analysis: analysis, reason: nil)
+            }
+
+            if stems == nil, configuration.preferVocalOnly, configuration.censorshipMethod == .vocalRemoval || configuration.censorshipMethod == .adaptive {
+                // Vocal-only processing is prepared in the background when it is not already available;
+                // the first play uses the safer full-segment fallback rather than exposing the content.
+                Task.detached(priority: .utility) {
+                    await VocalSeparationEngine.shared.prepareTrackInBackground(
+                        sourceURL: sourceURL,
+                        videoId: song.videoId,
+                        priority: interactive ? .upcomingPlayback : .backgroundRefresh
+                    )
+                }
+            }
+            let finalAnalysis = analysis
+            let processor = CleanMusicAudioProcessor(cache: cache)
+            let renderingConfiguration = effectiveRenderingConfiguration(analysis: finalAnalysis, stemsAvailable: stems != nil)
+            let allowRender = !(configuration.processOnlyWhileCharging && !Self.isCharging)
+            let asset = try await BackgroundWorkCoordinator.shared.run(
+                lane: .playback,
+                priority: interactive ? .activePlayback : .upcomingPlayback
+            ) {
+                try await processor.processedAsset(
+                    for: finalAnalysis,
+                    sourceURL: sourceURL,
+                    configuration: renderingConfiguration,
+                    stems: stems,
+                    allowRender: allowRender
+                )
+            }
+            await cache.noteProcessedSong()
+            if interactive { state = .ready(trackID: song.videoId, segments: finalAnalysis.segments.count) }
+            return CleanMusicPlaybackPreparation(action: .useProcessed(asset.url), analysis: finalAnalysis, reason: nil)
+        } catch is CancellationError {
+            if interactive { state = .idle }
+            return CleanMusicPlaybackPreparation(action: .skip(reason: CleanMusicError.cancelled.description), analysis: currentAnalysis, reason: CleanMusicError.cancelled.description)
+        } catch {
+            await cache.noteFailure()
+            if interactive { state = .failed(reason: error.localizedDescription) }
+            OpenTuneLog.playback.error("Clean Music preparation failed: \(OpenTuneLog.redact(error.localizedDescription), privacy: .public)")
+            return await unsupported(song, analysis: currentAnalysis, reason: error.localizedDescription, interactive: interactive)
+        }
+    }
+
+    private func transcribedAnalysis(
+        base: CleanMusicAnalysis,
+        song: Song,
+        sourceURL: URL,
+        usedVocalIsolation: Bool
+    ) async throws -> CleanMusicAnalysis? {
+        do {
+            let result = try await CleanMusicTranscriber().transcribe(sourceURL: sourceURL, languageHint: base.languageCode)
+            try Task.checkCancellation()
+            let words = result.words.sorted { $0.startMs < $1.startMs }
+            guard let first = words.first, let last = words.max(by: { $0.endMs < $1.endMs }) else { return nil }
+            let line = LyricLine(
+                startMs: first.startMs,
+                endMs: max(last.endMs, Int64(song.durationMs)),
+                text: result.text,
+                words: words
+            )
+            let pseudoLyrics = Lyrics.synced([line], source: "on-device transcription")
+            let durationSeconds = max(1, Double(song.durationMs) / 1000)
+            let configurationSnapshot = configuration
+            var aligned = await Task.detached(priority: .utility) {
+                CleanMusicLyricsAligner().segments(
+                    for: pseudoLyrics,
+                    track: song,
+                    configuration: configurationSnapshot,
+                    audioVersionID: base.audioVersionID,
+                    durationSeconds: durationSeconds
+                )
+            }.value
+            guard aligned.method == .wordTimestamps else { return nil }
+            aligned.segments = aligned.segments.map { segment in
+                var segment = segment
+                segment.alignmentConfidence = min(segment.alignmentConfidence, usedVocalIsolation ? 0.68 : 0.62)
+                segment.boundaryPadding += 0.06
+                return segment
+            }
+            return CleanMusicAnalysis(
+                trackID: song.videoId,
+                audioVersionID: base.audioVersionID,
+                lyricsHash: base.lyricsHash,
+                languageCode: result.languageCode ?? aligned.language ?? base.languageCode,
+                segments: aligned.segments,
+                alignmentMethod: usedVocalIsolation ? .vocalIsolatedTranscription : .transcription,
+                configurationFingerprint: configuration.analysisFingerprint,
+                classifierVersion: CleanMusicClassifier.classifierVersion,
+                lexiconVersion: CleanMusicLexicon.version,
+                alignmentVersion: CleanMusicLyricsAligner.alignmentVersion + CleanMusicTranscriber.transcriptionVersion,
+                processingVersion: CleanMusicAudioRenderer.processingVersion,
+                createdAt: Date(),
+                lyricsAvailable: true,
+                wordLevelTiming: true,
+                transcriptionOnly: true
+            )
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            OpenTuneLog.playback.info("Clean Music transcription fallback unavailable: \(OpenTuneLog.redact(error.localizedDescription), privacy: .public)")
+            return nil
+        }
+    }
+
+    private func analyze(song: Song) async throws -> CleanMusicAnalysis {
+        let lyricOffset = library?.lyricOffset(for: song.videoId) ?? 0
+        let configurationSnapshot = configuration
+        let analysisTask = Task.detached(priority: .utility) {
+            try await Self.analyzeOffMain(song: song, configuration: configurationSnapshot, lyricOffset: lyricOffset)
+        }
+        return try await withTaskCancellationHandler {
+            try await analysisTask.value
+        } onCancel: {
+            analysisTask.cancel()
+        }
+    }
+
+    private nonisolated static func analyzeOffMain(
+        song: Song,
+        configuration: CleanMusicConfiguration,
+        lyricOffset: Int64
+    ) async throws -> CleanMusicAnalysis {
+        func audioVersionID(for song: Song, lyricsHash: String) -> String {
+            SingSHA256.hash(Data("\(song.videoId)|\(song.durationMs)|\(lyricsHash)".utf8))
+        }
+
+        let authoritative = await AuthoritativeLyricsStore.shared.lyrics(for: song.videoId)
+        let lyrics: Lyrics?
+        if let authoritative {
+            lyrics = authoritative
+        } else {
+            lyrics = try await LyricsCache.shared.fetch(
+                videoId: song.videoId,
+                title: song.title,
+                artist: song.artist,
+                durationMs: song.durationMs
+            )
+        }
+        try Task.checkCancellation()
+        let timedLyrics = lyricOffset == 0 ? lyrics : lyrics?.applyingOffset(lyricOffset)
+        let lyricsHash = (lyrics?.contentHash ?? "none") + "|offset:\(lyricOffset)"
+        if let cached = await CleanMusicCacheManager.shared.analysis(for: song, lyricsHash: lyricsHash, configuration: configuration) {
+            return cached
+        }
+        guard let timedLyrics else {
+            let analysis = CleanMusicAnalysis(
+                trackID: song.videoId,
+                audioVersionID: audioVersionID(for: song, lyricsHash: lyricsHash),
+                lyricsHash: lyricsHash,
+                languageCode: nil,
+                segments: [],
+                alignmentMethod: .unavailable,
+                configurationFingerprint: configuration.analysisFingerprint,
+                classifierVersion: CleanMusicClassifier.classifierVersion,
+                lexiconVersion: CleanMusicLexicon.version,
+                alignmentVersion: CleanMusicLyricsAligner.alignmentVersion,
+                processingVersion: CleanMusicAudioRenderer.processingVersion,
+                createdAt: Date(),
+                lyricsAvailable: false,
+                wordLevelTiming: false
+            )
+            await CleanMusicCacheManager.shared.storeAnalysis(analysis, configuration: configuration)
+            return analysis
+        }
+
+        let durationSeconds = max(1, Double(song.durationMs) / 1000)
+        let aligned = CleanMusicLyricsAligner().segments(
+            for: timedLyrics,
+            track: song,
+            configuration: configuration,
+            audioVersionID: audioVersionID(for: song, lyricsHash: lyricsHash),
+            durationSeconds: durationSeconds
+        )
+        let analysis = CleanMusicAnalysis(
+            trackID: song.videoId,
+            audioVersionID: audioVersionID(for: song, lyricsHash: lyricsHash),
+            lyricsHash: lyricsHash,
+            languageCode: aligned.language,
+            segments: aligned.segments,
+            alignmentMethod: aligned.method,
+            configurationFingerprint: configuration.analysisFingerprint,
+            classifierVersion: CleanMusicClassifier.classifierVersion,
+            lexiconVersion: CleanMusicLexicon.version,
+            alignmentVersion: CleanMusicLyricsAligner.alignmentVersion,
+            processingVersion: CleanMusicAudioRenderer.processingVersion,
+            createdAt: Date(),
+            lyricsAvailable: true,
+            wordLevelTiming: aligned.wordLevel
+        )
+        await CleanMusicCacheManager.shared.storeAnalysis(analysis, configuration: configuration)
+        return analysis
+    }
+
+    private func sourceURL(for song: Song, offlineURL: URL?, interactive: Bool) async throws -> URL? {
+        if let offlineURL, FileManager.default.fileExists(atPath: offlineURL.path) { return offlineURL }
+        guard !song.isVideo else { return nil }
+        if let cached = await cache.validCachedStream(for: song) { return cached }
+        let stream = try await Innertube.shared.stream(song.videoId, forceRefresh: false)
+        guard !stream.isHLS else { return nil }
+        let target = await cache.streamURL(for: song, stream: stream)
+        let expectedBytes = SongDownloader.resolvedContentLength(for: stream)
+        if await cache.validateCachedStream(target, expectedBytes: expectedBytes) { return target }
+        let conditions = await BackgroundWorkCoordinator.shared.currentConditions()
+        guard !(configuration.processOnlyWhileCharging && !Self.isCharging) else { return nil }
+        guard interactive || (configuration.allowBackgroundPreprocessing && !conditions.isConstrainedNetwork && conditions.isOnline) else { return nil }
+        return try await BackgroundWorkCoordinator.shared.run(lane: .downloads, priority: interactive ? .activePlayback : .upcomingPlayback) {
+            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            _ = try await SongDownloader.fetch(stream, to: target) { _ in } transferProgress: { _ in
+                if Task.isCancelled { }
+            } resolveFreshStream: {
+                try await Innertube.shared.stream(song.videoId, forceRefresh: true)
+            }
+            guard await self.cache.validateCachedStream(target, expectedBytes: expectedBytes) else { return nil }
+            return target
+        }
+    }
+
+    private func validateAudioVersion(sourceURL: URL, song: Song) throws -> Bool {
+        let file = try AVAudioFile(forReading: sourceURL)
+        guard file.length > 0, file.processingFormat.sampleRate > 0 else { throw CleanMusicError.audioDecodeFailed }
+        let expected = Double(song.durationMs) / 1000
+        guard expected > 1 else { return true }
+        let actual = Double(file.length) / file.processingFormat.sampleRate
+        return abs(actual - expected) <= 8
+    }
+
+    private func effectiveRenderingConfiguration(analysis: CleanMusicAnalysis, stemsAvailable: Bool) -> CleanMusicConfiguration {
+        var rendering = configuration
+        if rendering.censorshipMethod == .adaptive {
+            let lowestAlignment = analysis.segments.map(\.alignmentConfidence).min() ?? 0
+            if stemsAvailable && rendering.preferVocalOnly && lowestAlignment >= 0.68 {
+                rendering.censorshipMethod = .vocalRemoval
+            } else if lowestAlignment >= 0.72 {
+                rendering.censorshipMethod = .beep
+            } else {
+                rendering.censorshipMethod = .silence
+            }
+        } else if rendering.censorshipMethod == .vocalRemoval && !stemsAvailable {
+            rendering.censorshipMethod = .silence
+        }
+        return rendering
+    }
+
+    private func unsupported(
+        _ song: Song,
+        analysis: CleanMusicAnalysis? = nil,
+        reason: String,
+        interactive: Bool
+    ) async -> CleanMusicPlaybackPreparation {
+        if interactive { state = .unsupported(trackID: song.videoId, reason: reason) }
+        switch configuration.unsupportedBehavior {
+        case .allowUnfiltered:
+            return CleanMusicPlaybackPreparation(action: .unfiltered, analysis: analysis, reason: reason)
+        case .askUser:
+            return CleanMusicPlaybackPreparation(action: .ask(reason: reason), analysis: analysis, reason: reason)
+        case .skipSong:
+            return CleanMusicPlaybackPreparation(action: .skip(reason: reason), analysis: analysis, reason: reason)
+        case .preferCleanVersion:
+            if configuration.preferVerifiedClean,
+               let replacement = await verifiedCleanAlternative(for: song) {
+                return CleanMusicPlaybackPreparation(action: .substitute(replacement), analysis: analysis, reason: reason)
+            }
+            return CleanMusicPlaybackPreparation(action: .skip(reason: reason), analysis: analysis, reason: reason)
+        }
+    }
+
+    func verifiedCleanAlternative(for song: Song) async -> Song? {
+        guard !song.isLocalTrack else { return nil }
+        let base = TrackNameCleaner.clean(title: song.title, artist: song.artist)
+        let query = "\(base.artist) \(base.title) clean"
+        guard let candidates = try? await MusicCatalogSearch.shared.songs(query) else { return nil }
+        let expectedTitle = normalizedVersionText(base.title)
+        let expectedArtist = normalizedVersionText(base.artist)
+        let matches = candidates.filter { candidate in
+            guard candidate.videoId != song.videoId, !candidate.isLocalTrack, candidate.isExplicit != true else { return false }
+            let cleaned = TrackNameCleaner.clean(title: candidate.title, artist: candidate.artist)
+            let title = normalizedVersionText(cleaned.title)
+            let artist = normalizedVersionText(cleaned.artist)
+            let titleMatches = title == expectedTitle || title.contains(expectedTitle) || expectedTitle.contains(title)
+            let artistMatches = expectedArtist.isEmpty || artist.contains(expectedArtist) || expectedArtist.contains(artist)
+            let durationMatches: Bool = {
+                let expected = song.durationMs
+                let actual = candidate.durationMs
+                guard expected > 0, actual > 0 else { return true }
+                return abs(actual - expected) <= 5_000
+            }()
+            return titleMatches && artistMatches && durationMatches
+        }
+        for candidate in matches.prefix(4) {
+            if candidate.isExplicit == false { return candidate }
+            guard candidate.title.localizedCaseInsensitiveContains("clean") else { continue }
+            guard let analysis = try? await analyze(song: candidate),
+                  analysis.lyricsAvailable,
+                  analysis.alignmentMethod != .unavailable,
+                  analysis.transcriptionOnly != true,
+                  !analysis.hasCensorship else { continue }
+            return candidate
+        }
+        return nil
+    }
+
+    private func normalizedVersionText(_ text: String) -> String {
+        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            .lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .joined()
+    }
+
+    private func audioVersionID(for song: Song, lyricsHash: String) -> String {
+        SingSHA256.hash(Data("\(song.videoId)|\(song.durationMs)|\(lyricsHash)".utf8))
+    }
+
+    private func decisionKey(for song: Song, offlineURL: URL?) -> String {
+        let source = offlineURL?.path ?? (song.isLocalTrack ? "local-missing" : "stream")
+        return SingSHA256.hash(Data("\(song.videoId)|\(song.durationMs)|\(source)|\(configuration.playbackFingerprint)".utf8))
+    }
+
+    private func persistConfiguration() {
+        guard let data = try? JSONEncoder.sortedCleanMusic.encode(configuration) else { return }
+        UserDefaults.standard.set(data, forKey: Self.configurationDefaultsKey)
+    }
+
+    private static var isCharging: Bool {
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        switch UIDevice.current.batteryState {
+        case .charging, .full: return true
+        case .unplugged, .unknown: return false
+        @unknown default: return false
+        }
+    }
+
+    func scheduleQueuePreprocessing(current: Song?, upcoming: [Song], library: Library) {
+        guard isActive, configuration.automaticallyPreprocess, configuration.allowBackgroundPreprocessing else { return }
+        var songs: [Song] = []
+        var seen = Set<String>()
+        func add(_ song: Song?) {
+            guard let song, seen.insert(song.videoId).inserted else { return }
+            songs.append(song)
+        }
+        add(current)
+        for song in upcoming.prefix(5) { add(song) }
+        if configuration.analyzeDownloads {
+            for downloaded in library.downloads.prefix(3) where seen.insert(downloaded.song.videoId).inserted {
+                songs.append(downloaded.song)
+            }
+        }
+        for song in library.recent.prefix(3) { add(song) }
+        let frequent = library.allLibrarySongs
+            .filter { library.playCount(for: $0.videoId) >= 2 }
+            .sorted { library.playCount(for: $0.videoId) > library.playCount(for: $1.videoId) }
+            .prefix(3)
+        for song in frequent { add(song) }
+        for song in library.recommendedSongs.prefix(3) { add(song) }
+        songs = Array(songs.prefix(12))
+        let fingerprint = songs.map(\.videoId).joined(separator: ",") + configuration.playbackFingerprint
+        guard fingerprint != preprocessingFingerprint else { return }
+        preprocessingFingerprint = fingerprint
+        preprocessingTask?.cancel()
+        preprocessingTask = Task(priority: .utility) { [weak self] in
+            guard let self else { return }
+            for (index, song) in songs.enumerated() {
+                if Task.isCancelled { return }
+                let offline = await MainActor.run { library.offline(song.videoId)?.url }
+                _ = await self.prepareForPlayback(song, offlineURL: offline, interactive: false)
+                if Task.isCancelled { return }
+                if index > 0 { try? await Task.sleep(for: .milliseconds(700)) }
+            }
+        }
+    }
+
+    private func partialReason(for analysis: CleanMusicAnalysis) -> String? {
+        switch analysis.alignmentMethod {
+        case .lineTimestamps:
+            return String(localized: "Only line-level lyric timing is available, so filtering may cover whole lines.")
+        case .transcription, .vocalIsolatedTranscription:
+            return String(localized: "On-device transcription is approximate, so filtering may be incomplete.")
+        case .wordTimestamps:
+            let lowest = analysis.segments.map(\.alignmentConfidence).min() ?? 1
+            return lowest < 0.72 ? String(localized: "Some word timings are low confidence.") : nil
+        case .unavailable:
+            return String(localized: "Timing is unavailable.")
+        }
+    }
+
+    func playbackDidStart(song: Song, analysis: CleanMusicAnalysis?, censored: Bool) async {
+        if censored, let analysis {
+            if let reason = partialReason(for: analysis) {
+                state = .partiallySupported(trackID: song.videoId, reason: reason)
+            } else {
+                state = .active(trackID: song.videoId, segments: analysis.segments.count)
+            }
+        } else if isActive, analysis?.hasCensorship == true {
+            state = .unsupported(trackID: song.videoId, reason: String(localized: "This song is playing unfiltered."))
+        } else if isActive {
+            state = .ready(trackID: song.videoId, segments: analysis?.segments.count ?? 0)
+        }
+        await cache.notePlayed(song: song, analysis: analysis, censored: censored)
+        await refreshStatistics()
+    }
+
+    func playbackDidStop() {
+        if case .active = state {
+            state = configuration.enabled ? .idle : .disabled
+        }
+    }
+}
+
+struct CleanMusicRecommendationPostprocessor: MusicRecommendationPostprocessor {
+    func process(_ songs: [Song], context: RecommendationContext) async -> [Song] {
+        let engine = await MainActor.run { CleanMusicEngine.shared }
+        let active = await MainActor.run { engine.isActive && engine.configuration.preferVerifiedClean }
+        guard active else { return songs }
+        let explicitCandidates = songs.filter { $0.isExplicit == true }.prefix(8)
+        var substitutions: [String: Song] = [:]
+        await withTaskGroup(of: (String, Song?).self) { group in
+            for song in explicitCandidates {
+                group.addTask {
+                    let replacement = await engine.verifiedCleanAlternative(for: song)
+                    return (song.videoId, replacement)
+                }
+            }
+            for await (videoId, replacement) in group {
+                if let replacement { substitutions[videoId] = replacement }
+            }
+        }
+        guard !substitutions.isEmpty else { return songs }
+        var result: [Song] = []
+        var seen = Set<String>()
+        for song in songs {
+            let candidate = substitutions[song.videoId] ?? song
+            guard seen.insert(candidate.videoId).inserted else { continue }
+            result.append(candidate)
+        }
+        return result
+    }
+}

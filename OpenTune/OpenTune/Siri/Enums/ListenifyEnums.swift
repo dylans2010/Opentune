@@ -337,6 +337,73 @@ enum ListenifyDownloadControl: String, AppEnum {
     ]
 }
 
+// MARK: Clean Music
+
+@available(iOS 27.0, *)
+enum ListenifyCleanMusicSensitivity: String, AppEnum {
+    case minimal, balanced, strict, maximum, custom
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Clean Music Sensitivity"
+    static let caseDisplayRepresentations: [ListenifyCleanMusicSensitivity: DisplayRepresentation] = [
+        .minimal: "Minimal",
+        .balanced: "Balanced",
+        .strict: "Strict",
+        .maximum: "Maximum",
+        .custom: "Custom",
+    ]
+
+    var value: CleanMusicSensitivity {
+        switch self {
+        case .minimal: .minimal
+        case .balanced: .balanced
+        case .strict: .strict
+        case .maximum: .maximum
+        case .custom: .custom
+        }
+    }
+
+    init(_ value: CleanMusicSensitivity) {
+        switch value {
+        case .minimal: self = .minimal
+        case .balanced: self = .balanced
+        case .strict: self = .strict
+        case .maximum: self = .maximum
+        case .custom: self = .custom
+        }
+    }
+}
+
+@available(iOS 27.0, *)
+enum ListenifyCleanMusicMethod: String, AppEnum {
+    case adaptive, vocalRemoval, silence, beep
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Clean Music Method"
+    static let caseDisplayRepresentations: [ListenifyCleanMusicMethod: DisplayRepresentation] = [
+        .adaptive: DisplayRepresentation(title: "Adaptive", subtitle: "Choose the safest supported rendering"),
+        .vocalRemoval: DisplayRepresentation(title: "Vocal Removal", subtitle: "Use separated vocals when available"),
+        .silence: "Silence",
+        .beep: "Beep",
+    ]
+
+    var value: CleanMusicProcessingMethod {
+        switch self {
+        case .adaptive: .adaptive
+        case .vocalRemoval: .vocalRemoval
+        case .silence: .silence
+        case .beep: .beep
+        }
+    }
+
+    init(_ value: CleanMusicProcessingMethod) {
+        switch value {
+        case .adaptive: self = .adaptive
+        case .vocalRemoval: self = .vocalRemoval
+        case .silence: self = .silence
+        case .beep: self = .beep
+        }
+    }
+}
+
 // MARK: Navigation
 
 @available(iOS 27.0, *)
@@ -348,7 +415,7 @@ enum ListenifyScreen: String, AppEnum {
     case social, sharedPlaylists, collaborativePlaylists, musicRooms, blend, friends
     case settings, playbackSettings, audioExperienceSettings, audioEffectsSettings, autoMixSettings
     case smartShuffleSettings, downloadSettings, lyricsSettings, singSettings, djVoiceSettings
-    case musicMemorySettings, privacySettings, siriSettings, transfer
+    case musicMemorySettings, privacySettings, siriSettings, cleanMusicSettings, transfer
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Listenify Screen"
     static let caseDisplayRepresentations: [ListenifyScreen: DisplayRepresentation] = [
@@ -396,6 +463,7 @@ enum ListenifyScreen: String, AppEnum {
         .musicMemorySettings: "Music Memory Settings",
         .privacySettings: "Privacy Settings",
         .siriSettings: DisplayRepresentation(title: "Siri & Apple Intelligence", synonyms: ["Siri Tools", "Siri Settings"]),
+        .cleanMusicSettings: DisplayRepresentation(title: "Clean Music Settings", synonyms: ["Clean Music", "Clean Mode"]),
         .transfer: DisplayRepresentation(title: "Transfer", subtitle: "Move playlists in from another service"),
     ]
 }

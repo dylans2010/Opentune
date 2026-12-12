@@ -153,6 +153,7 @@ targets:
         NSAppleMusicUsageDescription: "Listenify reads the playlists and songs in your Apple Music library so you can transfer them. Nothing in your Apple Music library is changed."
         NSCalendarsWriteOnlyAccessUsageDescription: "Listenify adds a concert to your calendar when you choose to."
         NSCameraUsageDescription: "Listenify uses the camera when you take a photo for a playlist cover."
+        NSSpeechRecognitionUsageDescription: "Listenify can transcribe songs on this device when synchronized lyrics are unavailable so Clean Music can filter them. Audio and transcription text are not uploaded."
         NSLocationWhenInUseUsageDescription: "Listenify uses your location to show concerts near you on an artist's page. You can also enter a location manually."
         NSLocalNetworkUsageDescription: "Listenify uses the local network to pair with your other Apple devices, sync your library and settings, show what's playing across devices, share music nearby with Music Drop, and list the AirPlay speakers and TVs on your network."
         NSBonjourServices: [_opentune-sync._tcp, _opentune-drop._tcp, _airplay._tcp, _raop._tcp]

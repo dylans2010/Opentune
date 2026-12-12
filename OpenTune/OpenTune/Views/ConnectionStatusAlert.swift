@@ -196,3 +196,74 @@ private struct OfflinePlaybackNoticeModifier: ViewModifier {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: player.offlineBlockedSong?.videoId)
     }
 }
+
+extension View {
+    func cleanMusicUnsupportedAlert(player: Player) -> some View {
+        modifier(CleanMusicUnsupportedNoticeModifier(player: player))
+    }
+}
+
+private struct CleanMusicUnsupportedNoticeModifier: ViewModifier {
+    @ObservedObject var player: Player
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            if let prompt = player.cleanMusicPrompt {
+                ZStack {
+                    Color.black.opacity(0.45)
+                        .ignoresSafeArea()
+                        .onTapGesture { player.dismissCleanMusicPrompt() }
+                    VStack(spacing: AppSpacing.md) {
+                        Image(systemName: "exclamationmark.shield.fill")
+                            .symbolRenderingMode(.multicolor)
+                            .font(.system(size: 44, weight: .semibold))
+                            .foregroundStyle(AppTheme.textAccent)
+                            .accessibilityHidden(true)
+                        VStack(spacing: 6) {
+                            Text("Clean Music Unavailable")
+                                .font(.headline)
+                                .foregroundStyle(AppTheme.primaryText)
+                            Text("“\(prompt.song.title)” can't be filtered reliably. \(prompt.reason)")
+                                .font(.subheadline)
+                                .foregroundStyle(AppTheme.subtle)
+                                .multilineTextAlignment(.center)
+                        }
+                        Button {
+                            Haptics.selection()
+                            player.answerCleanMusicPrompt(playUnfiltered: false)
+                        } label: {
+                            Text("Skip Song")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .frame(minHeight: 30)
+                        }
+                        .liquidGlassButton(prominent: true, tint: AppTheme.accent)
+                        Button {
+                            Haptics.selection()
+                            player.answerCleanMusicPrompt(playUnfiltered: true)
+                        } label: {
+                            Text("Play Unfiltered Once")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .frame(minHeight: 30)
+                        }
+                        .liquidGlassButton(tint: AppTheme.subtle)
+                        Button("Cancel", role: .cancel) {
+                            player.dismissCleanMusicPrompt()
+                        }
+                        .foregroundStyle(AppTheme.subtle)
+                    }
+                    .padding(AppSpacing.lg)
+                    .frame(maxWidth: 330)
+                    .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+                    .padding(AppSpacing.lg)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityAddTraits(.isModal)
+                }
+                .transition(.opacity)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: player.cleanMusicPrompt?.id)
+    }
+}

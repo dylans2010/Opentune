@@ -103,6 +103,13 @@ public struct QueueState: Codable, Hashable, Sendable {
         return changed
     }
 
+    @discardableResult
+    public mutating func replaceCurrentSong(with song: Song) -> Bool {
+        guard entries.indices.contains(index), entries[index].song.videoId != song.videoId else { return false }
+        entries[index].song = song
+        return true
+    }
+
     public mutating func playNext(_ song: Song) {
         guard let playing = currentEntry else {
             replace([song])

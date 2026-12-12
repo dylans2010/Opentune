@@ -1114,6 +1114,7 @@ struct RoutedStack<Content: View>: View {
                 .navigationDestination(for: SocialDestination.self) { SocialDestinationView(destination: $0) }
                 .navigationDestination(for: SearchBrowseDestination.self) { SearchBrowseDestinationView(destination: $0) }
                 .navigationDestination(for: SiriToolsDestination.self) { SiriToolsDestinationView(destination: $0) }
+                .navigationDestination(for: CleanMusicSettingsDestination.self) { CleanMusicSettingsDestinationView(destination: $0) }
                 .navigationDestination(for: LibraryDestination.self) { destination in
                     switch destination {
                     case .collections: LibraryView.CollectionsListView()

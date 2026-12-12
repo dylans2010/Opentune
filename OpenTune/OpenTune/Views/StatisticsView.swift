@@ -141,7 +141,7 @@ struct StatisticsView: View {
         let streak = headline.currentStreak == 1
             ? String(localized: "1 day running")
             : String(localized: "\(headline.currentStreak) days running")
-        let entries = [
+        var entries = [
             Entry(destination: .replay, title: "Replay", systemImage: "sparkles.rectangle.stack", detail: String(localized: "Monthly and yearly summaries")),
             Entry(destination: .fullTimeline, title: "Timeline", systemImage: "clock.arrow.circlepath", detail: String(localized: "\(headline.totals.events.formatted()) recorded listens")),
             Entry(destination: .charts, title: "Personal Charts", systemImage: "list.number", detail: String(localized: "Your top songs, artists and albums")),
@@ -151,6 +151,9 @@ struct StatisticsView: View {
             Entry(destination: .evolution, title: "Music Evolution", systemImage: "chart.line.uptrend.xyaxis", detail: String(localized: "How your taste changes")),
             Entry(destination: .reports, title: "Listening Reports", systemImage: "doc.text", detail: String(localized: "PDF, CSV and JSON")),
         ]
+        if FeatureFlags.isEnabled(FeatureFlags.musicCleanMode) {
+            entries.append(Entry(destination: .cleanMusic, title: "Clean Music", systemImage: "waveform.badge.checkmark", detail: String(localized: "Filtering activity and cache effectiveness")))
+        }
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: AppSpacing.sm)], spacing: AppSpacing.sm) {
             ForEach(entries) { entry in
                 NavigationLink(value: entry.destination) {

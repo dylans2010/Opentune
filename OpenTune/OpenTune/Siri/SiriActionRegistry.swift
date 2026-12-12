@@ -21,7 +21,7 @@ enum SiriActionRegistry {
     static var modernIntents: [any SiriCataloguedIntent.Type] {
         playbackIntents + queueIntents + playlistIntents + libraryIntents + shuffleIntents + djIntents
             + recommendationIntents + audioIntents + downloadIntents + lyricsIntents + rewindIntents
-            + radioIntents + socialIntents + navigationIntents + workflowIntents + routineIntents
+            + radioIntents + socialIntents + navigationIntents + workflowIntents + routineIntents + cleanMusicIntents
     }
 
     static let all: [SiriActionDescriptor] = {

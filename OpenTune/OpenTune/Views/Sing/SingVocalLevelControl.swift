@@ -45,7 +45,7 @@ struct SingVocalLevelControl: View {
                     ) {
                         player.separateVocalsForCurrentSong()
                     }
-                case .noSong, .streamOnly, .localFileUnavailable:
+                case .noSong, .streamOnly, .localFileUnavailable, .unavailableWithCleanMusic:
                     EmptyView()
                 }
             }

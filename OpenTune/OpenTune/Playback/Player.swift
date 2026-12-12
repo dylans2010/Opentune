@@ -159,6 +159,7 @@ final class Player: ObservableObject {
             if queue != songs { queue = songs }
             if index != queueState.index { index = queueState.index }
             if shuffled != queueState.isShuffled { shuffled = queueState.isShuffled }
+            CleanMusicEngine.shared.scheduleQueuePreprocessing(current: current, upcoming: Array(upNext), library: library)
         }
     }
     @Published private(set) var queue: [Song] = []
@@ -197,6 +198,7 @@ final class Player: ObservableObject {
     private var statusCancellables: Set<AnyCancellable> = []
     @Published private(set) var error: String?
     @Published var offlineBlockedSong: Song?
+    @Published var cleanMusicPrompt: CleanMusicUserPrompt?
     @Published private(set) var lyrics: Lyrics?
     @Published private(set) var lyricsLoading = false
     @Published private(set) var diagnostics = AudioDiagnostics()
@@ -259,7 +261,9 @@ final class Player: ObservableObject {
 
     var singEligibility: SingEligibility {
         guard let song = current else { return .noSong }
-        guard let offline = library.offline(song.videoId) else { return .streamOnly }
+        let offline = library.offline(song.videoId)
+        if cleanPlaybackURL(for: song, offlineURL: offline?.url) != nil { return .unavailableWithCleanMusic }
+        guard let offline else { return .streamOnly }
         return FileManager.default.fileExists(atPath: offline.url.path) ? .eligible : .localFileUnavailable
     }
 
@@ -723,6 +727,7 @@ final class Player: ObservableObject {
     private var preloadedStream: PreloadedStream?
     private var memoryPressureObserver: NSObjectProtocol?
     private var singStemsObserver: NSObjectProtocol?
+    private var cleanMusicConfigurationObserver: NSObjectProtocol?
     private var resourceLoader: StreamResourceLoader?
     private var countedPlay = false
     private var artworkFor: String?
@@ -967,10 +972,46 @@ final class Player: ObservableObject {
                 }
             }
         }
+        cleanMusicConfigurationObserver = NotificationCenter.default.addObserver(
+            forName: .cleanMusicConfigurationDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let requiresReload = note.userInfo?["requiresPlaybackReload"] as? Bool ?? true
+            MainActor.assumeIsolated {
+                self?.handleCleanMusicConfigurationChanged(requiresPlaybackReload: requiresReload)
+            }
+        }
     }
 
     private func refreshPlaybackSessionStatus() {
         status.hasActivePlaybackSession = current != nil && !playbackSessionEnded
+    }
+
+    private func handleCleanMusicConfigurationChanged(requiresPlaybackReload: Bool) {
+        if let rawLyrics {
+            lyrics = displayLyrics(rawLyrics.applyingOffset(lyricOffsetMs))
+        }
+        if requiresPlaybackReload {
+            cancelStreamPrefetch()
+            discardPreloadedStream()
+            cancelCrossfade()
+            if isUsingAudioEngine { audioEnginePlayer.cancelQueued() }
+            gaplessEntryId = nil
+            transitionBuildTask?.cancel()
+            transitionBuildTask = nil
+            transitionBuildEntryId = nil
+        }
+        guard requiresPlaybackReload, current != nil else { return }
+        let resume = isPlaying
+        let resumePosition = precisePosition
+        if isUsingAudioEngine {
+            audioEnginePlayer.pause()
+        } else {
+            player.pause()
+        }
+        load(autoplay: resume, seekTo: resumePosition, resetRecovery: false)
+        CleanMusicEngine.shared.scheduleQueuePreprocessing(current: current, upcoming: Array(upNext), library: library)
     }
 
     private func configureAVPlayer(_ target: AVPlayer) {
@@ -2388,7 +2429,11 @@ final class Player: ObservableObject {
             preloadedStream = nil
             preloadStreamEntryId = nil
             preloadStreamTask = nil
-            return (ready.prepared, ready.player)
+            if preparedItemMatchesCleanDecision(ready.prepared, for: song) {
+                return (ready.prepared, ready.player)
+            }
+            ready.player.pause()
+            ready.player.replaceCurrentItem(with: nil)
         }
         if preloadStreamEntryId == entryId, let task = preloadStreamTask,
            let ready = await task.value,
@@ -2397,17 +2442,177 @@ final class Player: ObservableObject {
             preloadedStream = nil
             preloadStreamEntryId = nil
             preloadStreamTask = nil
-            return (ready.prepared, ready.player)
+            if preparedItemMatchesCleanDecision(ready.prepared, for: song) {
+                return (ready.prepared, ready.player)
+            }
+            ready.player.pause()
+            ready.player.replaceCurrentItem(with: nil)
         }
         return (try await prepareItem(for: song), nil)
     }
 
+    private func preparedItemMatchesCleanDecision(_ prepared: PreparedItem, for song: Song) -> Bool {
+        let engine = CleanMusicEngine.shared
+        guard engine.isActive else { return true }
+        let offlineURL = library.offline(song.videoId)?.url
+        guard let decision = engine.decision(for: song, offlineURL: offlineURL) else { return false }
+        if case let .useProcessed(url) = decision.action {
+            return (prepared.item.asset as? AVURLAsset)?.url == url
+        }
+        return true
+    }
+
     private func canStartWithoutNetwork(_ song: Song) -> Bool {
-        if song.isLocalTrack || library.isDownloaded(song) { return true }
+        let offlineURL = library.offline(song.videoId)?.url
+        if song.isLocalTrack || library.isDownloaded(song) || cleanPlaybackURL(for: song, offlineURL: offlineURL) != nil { return true }
         return !ConnectionStatusMonitor.shared.isOffline
     }
 
+
+    func answerCleanMusicPrompt(playUnfiltered: Bool) {
+        guard let prompt = cleanMusicPrompt else { return }
+        cleanMusicPrompt = nil
+        if playUnfiltered {
+            let offlineURL = library.offline(prompt.song.videoId)?.url
+            CleanMusicEngine.shared.allowUnfilteredOnce(for: prompt.song, offlineURL: offlineURL)
+            error = nil
+            load(autoplay: true, seekTo: 0, resetRecovery: false)
+        } else {
+            handleCleanMusicSkippedSong(prompt.reason)
+        }
+    }
+
+    func dismissCleanMusicPrompt() {
+        cleanMusicPrompt = nil
+        isBuffering = false
+        syncNowPlayingState()
+    }
+
+    private func substituteCurrentSong(with replacement: Song) {
+        guard queueState.replaceCurrentSong(with: replacement) else { return }
+        recordPlaybackEvent(.queueTransition, song: replacement, message: "Substituted a verified clean version", detail: replacement.title)
+        saveSession()
+    }
+
+    private func handleCleanMusicSkippedSong(_ reason: String) {
+        recordPlaybackEvent(.streamLoadFailed, song: current, message: "Clean Music skipped unsupported track", detail: reason)
+        guard queueState.nextIndex(repeatMode: repeatMode) != nil else {
+            isPlaying = false
+            isBuffering = false
+            syncNowPlayingState()
+            return
+        }
+        next()
+    }
+
+    private func cleanPlaybackURL(for song: Song, offlineURL: URL?) -> URL? {
+        guard CleanMusicEngine.shared.isActive,
+              let decision = CleanMusicEngine.shared.decision(for: song, offlineURL: offlineURL),
+              case let .useProcessed(url) = decision.action,
+              FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return url
+    }
+
+    private func cleanPlaybackAnalysis(for song: Song, offlineURL: URL?) -> CleanMusicAnalysis? {
+        CleanMusicEngine.shared.decision(for: song, offlineURL: offlineURL)?.analysis
+    }
+
+    private func cleanSafeUpcomingPlaybackURL(for song: Song, offlineURL: URL?, prepareIfMissing: Bool) -> URL? {
+        let engine = CleanMusicEngine.shared
+        guard engine.isActive else { return offlineURL }
+        guard let decision = engine.decision(for: song, offlineURL: offlineURL) else {
+            if prepareIfMissing {
+                Task { [weak self] in
+                    _ = await engine.prepareForPlayback(song, offlineURL: offlineURL, interactive: false)
+                    await MainActor.run { self?.refreshGapless() }
+                }
+            }
+            return nil
+        }
+        switch decision.action {
+        case let .useProcessed(url):
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                engine.invalidateDecision(for: song, offlineURL: offlineURL)
+                if prepareIfMissing {
+                    Task { [weak self] in
+                        _ = await engine.prepareForPlayback(song, offlineURL: offlineURL, interactive: false)
+                        await MainActor.run { self?.refreshGapless() }
+                    }
+                }
+                return nil
+            }
+            return url
+        case .unfiltered:
+            return offlineURL
+        case .substitute, .skip, .ask:
+            return nil
+        }
+    }
+
     private func load(autoplay play: Bool = true, seekTo initialPosition: Double? = nil, resetRecovery: Bool = true) {
+        guard let song = current else {
+            loadPrepared(autoplay: play, seekTo: initialPosition, resetRecovery: resetRecovery)
+            return
+        }
+        let cleanMusic = CleanMusicEngine.shared
+        guard cleanMusic.isActive else {
+            loadPrepared(autoplay: play, seekTo: initialPosition, resetRecovery: resetRecovery)
+            return
+        }
+        let offlineURL = library.offline(song.videoId)?.url
+        if let decision = cleanMusic.decision(for: song, offlineURL: offlineURL),
+           case let .useProcessed(url) = decision.action,
+           !FileManager.default.fileExists(atPath: url.path) {
+            cleanMusic.invalidateDecision(for: song, offlineURL: offlineURL)
+        }
+        if cleanMusic.decision(for: song, offlineURL: offlineURL) == nil {
+            if isPlaying {
+                if isUsingAudioEngine { audioEnginePlayer.pause() } else { player.pause() }
+                isPlaying = false
+                syncNowPlayingState()
+            }
+            isBuffering = true
+            loadTask?.cancel()
+            loadTask = Task { [weak self] in
+                guard let self, self.current?.videoId == song.videoId else { return }
+                let decision = await cleanMusic.prepareForPlayback(song, offlineURL: offlineURL, interactive: true)
+                guard !Task.isCancelled, self.current?.videoId == song.videoId else { return }
+                switch decision.action {
+                case .unfiltered, .useProcessed:
+                    self.loadPrepared(autoplay: play, seekTo: initialPosition, resetRecovery: resetRecovery)
+                case let .substitute(replacement):
+                    self.substituteCurrentSong(with: replacement)
+                    self.load(autoplay: play, seekTo: initialPosition, resetRecovery: resetRecovery)
+                case let .skip(reason):
+                    self.isBuffering = false
+                    self.error = reason
+                    self.handleCleanMusicSkippedSong(reason)
+                case let .ask(reason):
+                    self.isBuffering = false
+                    self.error = reason
+                    self.cleanMusicPrompt = CleanMusicUserPrompt(song: song, reason: reason)
+                    self.syncNowPlayingState()
+                }
+            }
+            return
+        }
+        switch cleanMusic.decision(for: song, offlineURL: offlineURL)?.action {
+        case let .skip(reason):
+            error = reason
+            handleCleanMusicSkippedSong(reason)
+        case let .ask(reason):
+            error = reason
+            cleanMusicPrompt = CleanMusicUserPrompt(song: song, reason: reason)
+            syncNowPlayingState()
+        case let .substitute(replacement):
+            substituteCurrentSong(with: replacement)
+            load(autoplay: play, seekTo: initialPosition, resetRecovery: resetRecovery)
+        case .unfiltered, .useProcessed, nil:
+            loadPrepared(autoplay: play, seekTo: initialPosition, resetRecovery: resetRecovery)
+        }
+    }
+
+    private func loadPrepared(autoplay play: Bool = true, seekTo initialPosition: Double? = nil, resetRecovery: Bool = true) {
         RadioPlaybackManager.shared.stop()
         radioSuspended = false
         pausedPlaybackPosition = nil
@@ -2547,24 +2752,28 @@ final class Player: ObservableObject {
             return
         }
 
-        if let offline = library.offline(song.videoId) {
-            setLoudness(offline.loudnessDb, replayGain: cachedReplayGain(offline.url))
+        let offlineRecord = library.offline(song.videoId)
+        let offlineURL = offlineRecord?.url
+        let cleanURL = cleanPlaybackURL(for: song, offlineURL: offlineURL)
+        if offlineRecord != nil || cleanURL != nil {
+            guard let playbackURL = cleanURL ?? offlineURL else { return }
+            setLoudness(offlineRecord?.loudnessDb, replayGain: cachedReplayGain(playbackURL))
             do {
                 updateTransitionReserve()
                 isUsingAudioEngine = true
                 applyNormalization()
                 do {
-                    try audioEnginePlayer.load(url: offline.url, autoplay: play)
+                    try audioEnginePlayer.load(url: playbackURL, autoplay: play)
                 } catch {
                     isUsingAudioEngine = false
                     throw error
                 }
-                let localFacts = Self.localAudioFacts(url: offline.url)
+                let localFacts = Self.localAudioFacts(url: playbackURL)
                 currentLocalChannelCount = localFacts.channels
-                currentLocalIsLossless = localFacts.isLossless
+                currentLocalIsLossless = localFacts.isLossless && cleanURL == nil
                 refreshEffectsPipeline()
                 syncEffects()
-                readReplayGainIfNeeded(offline.url, for: song.videoId)
+                readReplayGainIfNeeded(playbackURL, for: song.videoId)
                 refreshLoudnessFacts()
                 requestAnalysisForLocalTracks()
                 if audioEnginePlayer.duration > 0 {
@@ -2582,37 +2791,46 @@ final class Player: ObservableObject {
                 Task { await BackgroundWorkCoordinator.shared.setPlaybackState(active: nowPlayingLocal, starting: false) }
                 if nowPlayingLocal {
                     scheduleNextStreamPrefetch(afterDelay: .seconds(2))
+                    Task {
+                        await CleanMusicEngine.shared.playbackDidStart(
+                            song: song,
+                            analysis: cleanPlaybackAnalysis(for: song, offlineURL: offlineURL),
+                            censored: cleanURL != nil
+                        )
+                    }
                 }
                 updateDiagnostics(
-                    codec: Self.inferLocalCodec(from: offline.url),
-                    bitrateKbps: Self.inferLocalBitrateKbps(url: offline.url, duration: duration),
+                    codec: Self.inferLocalCodec(from: playbackURL),
+                    bitrateKbps: Self.inferLocalBitrateKbps(url: playbackURL, duration: duration),
                     isHLS: false,
                     isOffline: true,
-                    loudnessDb: offline.loudnessDb
+                    loudnessDb: offlineRecord?.loudnessDb
                 )
-                recordPlaybackEvent(.trackLoaded, song: song, message: "Local track loaded", detail: offline.url.lastPathComponent)
+                recordPlaybackEvent(.trackLoaded, song: song, message: cleanURL == nil ? "Local track loaded" : "Clean Music track loaded", detail: playbackURL.lastPathComponent)
                 syncNowPlayingState()
-                Task { [weak self] in
-                    guard let self else { return }
-                    await self.activateCachedSingStems(for: song)
-                    self.prepareSingInBackground(for: song)
+                if cleanURL == nil {
+                    Task { [weak self] in
+                        guard let self else { return }
+                        await self.activateCachedSingStems(for: song)
+                        self.prepareSingInBackground(for: song)
+                    }
                 }
                 return
             } catch {
                 isUsingAudioEngine = false
-                let localFacts = Self.localAudioFacts(url: offline.url)
+                let localFacts = Self.localAudioFacts(url: playbackURL)
                 currentLocalChannelCount = localFacts.channels
-                currentLocalIsLossless = localFacts.isLossless
-                let item = AVPlayerItem(url: offline.url)
+                currentLocalIsLossless = localFacts.isLossless && cleanURL == nil
+                let item = AVPlayerItem(url: playbackURL)
                 updateDiagnostics(
-                    codec: Self.inferLocalCodec(from: offline.url),
-                    bitrateKbps: Self.inferLocalBitrateKbps(url: offline.url, duration: duration),
+                    codec: Self.inferLocalCodec(from: playbackURL),
+                    bitrateKbps: Self.inferLocalBitrateKbps(url: playbackURL, duration: duration),
                     isHLS: false,
                     isOffline: true,
-                    loudnessDb: offline.loudnessDb
+                    loudnessDb: offlineRecord?.loudnessDb
                 )
                 applyNormalization()
-                readReplayGainIfNeeded(offline.url, for: song.videoId)
+                readReplayGainIfNeeded(playbackURL, for: song.videoId)
                 refreshLoudnessFacts()
                 start(item, playing: play, seekTo: initialPosition)
                 return
@@ -2728,6 +2946,18 @@ final class Player: ObservableObject {
         refreshEffectsPipeline()
         updateDiagnostics()
         if isSectionLooping { applySectionLoop() }
+        if playing, let song = current {
+            let offlineURL = library.offline(song.videoId)?.url
+            let decision = CleanMusicEngine.shared.decision(for: song, offlineURL: offlineURL)
+            let itemURL = (item.asset as? AVURLAsset)?.url
+            let censored: Bool = {
+                guard case let .useProcessed(url) = decision?.action else { return false }
+                return url == itemURL
+            }()
+            Task {
+                await CleanMusicEngine.shared.playbackDidStart(song: song, analysis: decision?.analysis, censored: censored)
+            }
+        }
     }
 
     private func setLoudness(_ db: Double?, replayGain: ReplayGainInfo? = nil) {
@@ -3000,6 +3230,26 @@ final class Player: ObservableObject {
                     self.rejectCrossfade(incomingEntryId)
                     return
                 }
+                if CleanMusicEngine.shared.isActive {
+                    let incomingOfflineURL = self.library.offline(incomingSong.videoId)?.url
+                    let cleanDecision = await CleanMusicEngine.shared.prepareForPlayback(
+                        incomingSong,
+                        offlineURL: incomingOfflineURL,
+                        interactive: false
+                    )
+                    guard !Task.isCancelled, self.current?.videoId == outgoingSong.videoId else {
+                        self.cancelCrossfade()
+                        return
+                    }
+                    switch cleanDecision.action {
+                    case .unfiltered, .useProcessed:
+                        break
+                    case .substitute, .skip, .ask:
+                        self.rejectCrossfade(incomingEntryId)
+                        return
+                    }
+                }
+
                 let prepared: PreparedItem
                 let preloadedPlayer: AVPlayer?
                 do {
@@ -3248,23 +3498,25 @@ final class Player: ObservableObject {
     }
 
     private func prepareItem(for song: Song, forceRefreshStream: Bool = false) async throws -> PreparedItem {
-        if let offline = library.offline(song.videoId) {
-            let item = AVPlayerItem(url: offline.url)
+        let offline = library.offline(song.videoId)
+        let cleanURL = cleanPlaybackURL(for: song, offlineURL: offline?.url)
+        if let playbackURL = cleanURL ?? offline?.url {
+            let item = AVPlayerItem(url: playbackURL)
             let dur = Double(song.durationMs) / 1000
-            let gain = await replayGain(for: offline.url)
+            let gain = await replayGain(for: playbackURL)
             let tapAttempted = streamProcessingWanted
             let tap = tapAttempted ? await Self.makeTap(for: item) : nil
             return PreparedItem(
                 item: item,
                 loader: nil,
-                loudnessDb: offline.loudnessDb,
+                loudnessDb: cleanURL == nil ? offline?.loudnessDb : nil,
                 durationMs: song.durationMs,
-                codec: Self.inferLocalCodec(from: offline.url),
-                bitrateKbps: Self.inferLocalBitrateKbps(url: offline.url, duration: dur),
+                codec: Self.inferLocalCodec(from: playbackURL),
+                bitrateKbps: Self.inferLocalBitrateKbps(url: playbackURL, duration: dur),
                 isHLS: false,
                 isOffline: true,
                 replayGain: gain,
-                albumGain: albumGainByURL[offline.url],
+                albumGain: albumGainByURL[playbackURL],
                 tap: tap,
                 tapAttempted: tapAttempted
             )
@@ -3365,7 +3617,9 @@ final class Player: ObservableObject {
             sleepAtSongEnd: sleepAtSongEnd,
             currentIsLocal: true,
             nextIsLocal: { [library] i in
-                entries.indices.contains(i) && library.offline(entries[i].song.videoId) != nil
+                guard entries.indices.contains(i) else { return false }
+                let offline = library.offline(entries[i].song.videoId)
+                return cleanSafeUpcomingPlaybackURL(for: entries[i].song, offlineURL: offline?.url, prepareIfMissing: false) != nil
             },
             index: index,
             queueCount: entries.count,
@@ -3392,16 +3646,19 @@ final class Player: ObservableObject {
                 return
             }
         }
-        if let targetEntry, targetEntry.id != gaplessRejectedEntryId,
-           let offline = library.offline(targetEntry.song.videoId) {
-            if profile.crossfades, let outgoing = current, let outgoingURL = library.offline(outgoing.videoId)?.url {
-                queueEngineTransition(profile: profile, outgoing: outgoing, outgoingURL: outgoingURL, entry: targetEntry, incomingURL: offline.url)
-            } else if audioEnginePlayer.queueNext(url: offline.url) {
-                gaplessEntryId = targetEntry.id
-                let url = offline.url
-                Task { [weak self] in _ = await self?.replayGain(for: url) }
-            } else {
-                gaplessRejectedEntryId = targetEntry.id
+        if let targetEntry, targetEntry.id != gaplessRejectedEntryId {
+            let incomingOffline = library.offline(targetEntry.song.videoId)
+            if let incomingURL = cleanSafeUpcomingPlaybackURL(for: targetEntry.song, offlineURL: incomingOffline?.url, prepareIfMissing: true) {
+                let outgoingOffline = current.flatMap { library.offline($0.videoId) }
+                let outgoingURL = current.flatMap { cleanPlaybackURL(for: $0, offlineURL: outgoingOffline?.url) } ?? outgoingOffline?.url
+                if profile.crossfades, let outgoing = current, let outgoingURL {
+                    queueEngineTransition(profile: profile, outgoing: outgoing, outgoingURL: outgoingURL, entry: targetEntry, incomingURL: incomingURL)
+                } else if audioEnginePlayer.queueNext(url: incomingURL) {
+                    gaplessEntryId = targetEntry.id
+                    Task { [weak self] in _ = await self?.replayGain(for: incomingURL) }
+                } else {
+                    gaplessRejectedEntryId = targetEntry.id
+                }
             }
         }
         if wasQueued || gaplessEntryId != nil { updateDiagnostics() }
@@ -4095,7 +4352,7 @@ final class Player: ObservableObject {
         if let song = current {
             library.setLyricOffset(ms, for: song.videoId)
         }
-        lyrics = rawLyrics?.applyingOffset(ms)
+        lyrics = displayLyrics(rawLyrics?.applyingOffset(ms))
     }
 
     func applyLyrics(_ text: String, source: String) {
@@ -4104,7 +4361,7 @@ final class Player: ObservableObject {
         let parsed = LrcParser.parse(trimmed, durationMs: Int64(duration * 1000))
         let chosen: Lyrics = parsed.isEmpty ? .plain(trimmed, source: source) : .synced(parsed, source: source)
         rawLyrics = chosen
-        lyrics = chosen.applyingOffset(lyricOffsetMs)
+        lyrics = displayLyrics(chosen.applyingOffset(lyricOffsetMs))
         lyricsLoading = false
         customLyricsByVideoId[song.videoId] = chosen
         Task { await AuthoritativeLyricsStore.shared.save(chosen, for: song.videoId) }
@@ -4119,7 +4376,7 @@ final class Player: ObservableObject {
             : .synced(parsed, source: "Custom LRC")
 
         rawLyrics = imported
-        lyrics = imported.applyingOffset(lyricOffsetMs)
+        lyrics = displayLyrics(imported.applyingOffset(lyricOffsetMs))
         lyricsLoading = false
         if let song = current {
             customLyricsByVideoId[song.videoId] = imported
@@ -4141,13 +4398,17 @@ final class Player: ObservableObject {
         }
     }
 
+    private func displayLyrics(_ source: Lyrics?) -> Lyrics? {
+        CleanMusicEngine.shared.maskedLyrics(source)
+    }
+
     private func loadLyrics(for song: Song) {
         lyricsTask?.cancel()
         lyricOffsetMs = library.lyricOffset(for: song.videoId)
 
         if let custom = customLyricsByVideoId[song.videoId] {
             rawLyrics = custom
-            lyrics = custom.applyingOffset(lyricOffsetMs)
+            lyrics = displayLyrics(custom.applyingOffset(lyricOffsetMs))
             lyricsLoading = false
             return
         }
@@ -4158,14 +4419,14 @@ final class Player: ObservableObject {
                 guard !Task.isCancelled, let self, self.current?.videoId == song.videoId else { return }
                 self.customLyricsByVideoId[song.videoId] = persistedCustom
                 self.rawLyrics = persistedCustom
-                self.lyrics = persistedCustom.applyingOffset(self.lyricOffsetMs)
+                self.lyrics = self.displayLyrics(persistedCustom.applyingOffset(self.lyricOffsetMs))
                 self.lyricsLoading = false
                 return
             }
             if let cached = await LyricsCache.shared.get(videoId: song.videoId) {
                 guard !Task.isCancelled, let self, self.current?.videoId == song.videoId else { return }
                 self.rawLyrics = cached
-                self.lyrics = cached.applyingOffset(self.lyricOffsetMs)
+                self.lyrics = self.displayLyrics(cached.applyingOffset(self.lyricOffsetMs))
                 self.lyricsLoading = false
                 return
             }
@@ -4184,7 +4445,7 @@ final class Player: ObservableObject {
             )
             guard !Task.isCancelled, self.current?.videoId == song.videoId else { return }
             self.rawLyrics = found
-            self.lyrics = found?.applyingOffset(self.lyricOffsetMs)
+            self.lyrics = self.displayLyrics(found?.applyingOffset(self.lyricOffsetMs))
             self.lyricsLoading = false
         }
     }

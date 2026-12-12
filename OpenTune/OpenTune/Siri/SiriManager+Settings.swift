@@ -78,6 +78,45 @@ extension SiriManager {
         player.resetPlaybackDefaults()
     }
 
+    // MARK: Clean Music
+
+    func setCleanMusicEnabled(_ enabled: Bool) throws -> Bool {
+        try require(FeatureFlags.musicCleanMode, "Clean Music")
+        CleanMusicEngine.shared.setEnabled(enabled)
+        return CleanMusicEngine.shared.configuration.enabled
+    }
+
+    func toggleCleanMusic() throws -> Bool {
+        try require(FeatureFlags.musicCleanMode, "Clean Music")
+        let engine = CleanMusicEngine.shared
+        engine.setEnabled(!engine.configuration.enabled)
+        return engine.configuration.enabled
+    }
+
+    func setCleanMusicSensitivity(_ sensitivity: ListenifyCleanMusicSensitivity) throws -> ListenifyCleanMusicSensitivity {
+        try require(FeatureFlags.musicCleanMode, "Clean Music")
+        CleanMusicEngine.shared.setSensitivity(sensitivity.value)
+        return ListenifyCleanMusicSensitivity(CleanMusicEngine.shared.configuration.sensitivity)
+    }
+
+    func setCleanMusicMethod(_ method: ListenifyCleanMusicMethod) throws -> ListenifyCleanMusicMethod {
+        try require(FeatureFlags.musicCleanMode, "Clean Music")
+        CleanMusicEngine.shared.configuration.censorshipMethod = method.value
+        return ListenifyCleanMusicMethod(CleanMusicEngine.shared.configuration.censorshipMethod)
+    }
+
+    func cleanMusicStatus() async throws -> (enabled: Bool, sensitivity: ListenifyCleanMusicSensitivity, method: ListenifyCleanMusicMethod, state: String) {
+        try require(FeatureFlags.musicCleanMode, "Clean Music")
+        let engine = CleanMusicEngine.shared
+        await engine.refreshStatistics()
+        return (
+            engine.configuration.enabled,
+            ListenifyCleanMusicSensitivity(engine.configuration.sensitivity),
+            ListenifyCleanMusicMethod(engine.configuration.censorshipMethod),
+            engine.state.badgeTitle ?? String(localized: "Ready")
+        )
+    }
+
     /// Describes only what is configured and, separately, what is really processing the current track.
     func audioStatus() -> String {
         var parts: [String] = []
@@ -171,6 +210,7 @@ extension SiriManager {
         case .noSong: throw SiriError.nothingPlaying
         case .streamOnly: throw SiriError.singUnavailable(String(localized: "Download the song first."))
         case .localFileUnavailable: throw SiriError.singUnavailable(String(localized: "The downloaded file is missing."))
+        case .unavailableWithCleanMusic: throw SiriError.singUnavailable(String(localized: "Sing is unavailable while this song is using Clean Music censorship."))
         }
         navigate(to: .singSettings)
     }
@@ -227,6 +267,7 @@ extension SiriManager {
         case .friends: push(.social(.friends), tab: .home)
         case .settings: push(.settings(.hub), tab: .home)
         case .playbackSettings: pushSettings(.playback)
+        case .cleanMusicSettings: pushSettings(.cleanMusic)
         case .audioExperienceSettings: pushSettings(.audioExperience)
         case .audioEffectsSettings: pushSettings(.audioEffects)
         case .autoMixSettings: pushSettings(.transitionStudio)
@@ -259,6 +300,7 @@ extension SiriManager {
         case .smartShuffleSettings: (FeatureFlags.smartShuffle, "Smart Shuffle")
         case .audioExperienceSettings: (FeatureFlags.audioExperienceService, "Audio Experience")
         case .singSettings: (FeatureFlags.sing, "Sing")
+        case .cleanMusicSettings: (FeatureFlags.musicCleanMode, "Clean Music")
         case .djVoiceSettings: (FeatureFlags.djVoice, "DJ Voice")
         case .lyrics, .lyricsSettings: (FeatureFlags.lyrics, "Lyrics")
         case .transfer: (FeatureFlags.openShare, "Transfer")

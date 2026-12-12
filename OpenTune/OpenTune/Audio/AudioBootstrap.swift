@@ -14,6 +14,7 @@ enum AudioBootstrap {
         OnboardingSoundDirector.shared.attach(player: player)
         GlobalCacheManager.shared.register(AudioAnalysisStore.shared)
         GlobalCacheManager.shared.register(SingStemCache.shared)
+        CleanMusicEngine.shared.attach(player: player, library: library)
         AudioAnalysisCoordinator.shared.onResult = { [weak player] analysis in
             player?.audioAnalysisDidFinish(analysis)
         }

@@ -82,7 +82,7 @@ struct LyricsPane: View {
               text.caseInsensitiveCompare(line.original.trimmingCharacters(in: .whitespacesAndNewlines)) != .orderedSame else {
             return nil
         }
-        return line.translated
+        return CleanMusicEngine.shared.filterTranslatedText(line.translated)
     }
 
     private static let translationLanguageCodes = [

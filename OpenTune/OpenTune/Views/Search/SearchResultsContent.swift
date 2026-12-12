@@ -214,7 +214,7 @@ struct SearchResultsContent: View, Equatable {
         return ForEach(visible) { result in
             SearchResultRow(
                 entity: result.entity,
-                lyricSnippet: showsSnippet ? result.candidate.lyricSnippet : nil,
+                lyricSnippet: showsSnippet ? result.candidate.lyricSnippet.map { CleanMusicEngine.shared.maskText($0) } : nil,
                 session: session
             )
             .equatable()

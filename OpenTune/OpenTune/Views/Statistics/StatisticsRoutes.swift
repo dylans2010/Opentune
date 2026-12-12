@@ -11,6 +11,7 @@ enum StatisticsDestination: Hashable {
     case calendar
     case charts
     case reports
+    case cleanMusic
 
     static let fullTimeline = StatisticsDestination.timeline(artistKey: nil, artistName: nil, day: nil)
 }
@@ -30,6 +31,7 @@ struct StatisticsDestinationView: View {
         case .calendar: ListeningCalendarView()
         case .charts: PersonalChartsView()
         case .reports: ListeningReportsView()
+        case .cleanMusic: CleanMusicStatisticsView()
         }
     }
 }

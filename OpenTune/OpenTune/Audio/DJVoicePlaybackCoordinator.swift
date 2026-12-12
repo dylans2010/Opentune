@@ -233,7 +233,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         let profile = effectiveProfile
         guard profile.commentaryFrequency != .off else { return false }
         if isOpening, !profile.sessionGreeting { return false }
-        let cleaned = DJSegmentPlanner.sanitizedSpeech(text)
+        let cleaned = DJSegmentPlanner.sanitizedSpeech(CleanMusicEngine.shared.filterDJAnnouncement(text))
         guard !DJSegmentPlanner.plain(cleaned).isEmpty else { return false }
         let kind: SpeechKind = isOpening ? .greeting : .segmentIntro
         let token = nextGeneration()
@@ -251,7 +251,7 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         guard isSessionActive, Self.isVoiceEnabled, !isMuted else { return }
         let profile = effectiveProfile
         guard profile.commentaryFrequency != .off else { return }
-        let cleaned = DJSegmentPlanner.sanitizedSpeech(text)
+        let cleaned = DJSegmentPlanner.sanitizedSpeech(CleanMusicEngine.shared.filterDJAnnouncement(text))
         guard !DJSegmentPlanner.plain(cleaned).isEmpty else { return }
         let request = DJVoiceRequest(
             text: cleaned,

@@ -112,6 +112,7 @@ public enum SingEligibility: Equatable, Sendable {
     case noSong
     case streamOnly
     case localFileUnavailable
+    case unavailableWithCleanMusic
 }
 
 public enum SingSeparationState: Equatable, Sendable {

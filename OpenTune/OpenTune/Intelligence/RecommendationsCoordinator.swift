@@ -24,6 +24,7 @@ public final class RecommendationsCoordinator: ObservableObject {
         let store = library.intelligenceStore
         Task {
             await MusicRecommendationsSystem.shared.attach(store: store)
+            await MusicRecommendationsSystem.shared.setPostprocessor(CleanMusicRecommendationPostprocessor())
             for engine in RecommendationEngines.default(libraryStore: store) {
                 await MusicRecommendationsSystem.shared.register(engine)
             }

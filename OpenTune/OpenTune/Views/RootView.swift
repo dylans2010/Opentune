@@ -106,6 +106,7 @@ struct RootView: View {
         rootPresentedContent
         .animation(.snappy(duration: 0.28), value: connection.phase)
         .offlinePlaybackAlert(player: player)
+        .cleanMusicUnsupportedAlert(player: player)
             .background(AppTheme.background.ignoresSafeArea())
             .background {
                 HardwareKeyboardBridge(

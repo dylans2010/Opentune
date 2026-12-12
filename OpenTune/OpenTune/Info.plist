@@ -103,6 +103,8 @@
 	<string>Listenify uses your location to show concerts near you on an artist's page. You can also enter a location manually.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Listenify saves the share cards you style after a screenshot to your photo library.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Listenify can transcribe songs on this device when synchronized lyrics are unavailable so Clean Music can filter them. Audio and transcription text are not uploaded.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSUserActivityTypes</key>

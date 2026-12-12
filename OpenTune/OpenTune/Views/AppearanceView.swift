@@ -10,6 +10,7 @@ enum SettingsDestination: Hashable {
     case backgroundTasks
     case appearance
     case playback
+    case cleanMusic
     case smartShuffle
     case downloads
     case library
@@ -120,6 +121,11 @@ struct AppearanceView: View {
             Section("Music") {
                 NavigationLink(value: SettingsDestination.playback) {
                     FeatureTitleLabel("Playback", systemImage: "play.fill", flag: FeatureFlags.playbackEngine)
+                }
+                if FeatureFlags.isEnabled(FeatureFlags.musicCleanMode) {
+                    NavigationLink(value: SettingsDestination.cleanMusic) {
+                        FeatureTitleLabel("Clean Music", systemImage: "waveform.badge.checkmark", flag: FeatureFlags.musicCleanMode)
+                    }
                 }
                 if FeatureFlags.isEnabled(FeatureFlags.smartShuffle) {
                     NavigationLink(value: SettingsDestination.smartShuffle) {
@@ -258,6 +264,7 @@ struct SettingsDestinationView: View {
         case .backgroundTasks: BackgroundTasksSettingsView()
         case .appearance: AppearanceCustomizationView().whatsNew(.appIcons)
         case .playback: PlaybackSettingsView().whatsNew(.soundQuality)
+        case .cleanMusic: CleanMusicSettingsView()
         case .smartShuffle: SmartShuffleSettingsView()
         case .downloads: DownloadsSettingsView()
         case .library: LibrarySettingsView()

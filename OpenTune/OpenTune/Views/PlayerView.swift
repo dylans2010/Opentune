@@ -32,6 +32,7 @@ struct PlayerView: View, Equatable {
     @State private var linkCover: PlayerRouteCoverItem?
     @State private var pendingLinkRoute: Route?
     @ObservedObject private var artistCredits = ArtistCreditsObserver.shared
+    @ObservedObject private var cleanMusic = CleanMusicEngine.shared
     @State private var smartShuffleNotice: SmartShuffleNotice?
     @State private var smartShuffleTrigger = 0
     @State private var lyricsTranslationMessage: String?
@@ -45,6 +46,7 @@ struct PlayerView: View, Equatable {
 
     private enum PlayerSheet: Identifiable {
         case audioSettings
+        case cleanMusic
         case transitionStudio
         case sectionRepeat
         case trackInfo
@@ -65,6 +67,7 @@ struct PlayerView: View, Equatable {
         var id: String {
             switch self {
             case .audioSettings: return "audioSettings"
+            case .cleanMusic: return "cleanMusic"
             case .transitionStudio: return "transitionStudio"
             case .sectionRepeat: return "sectionRepeat"
             case .trackInfo: return "trackInfo"
@@ -259,6 +262,15 @@ struct PlayerView: View, Equatable {
             switch sheet {
             case .audioSettings:
                 AudioSettingsSheet()
+            case .cleanMusic:
+                RoutedStack {
+                    CleanMusicSettingsView()
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Done") { activeSheet = nil }
+                            }
+                        }
+                }
             case .transitionStudio:
                 TransitionStudioSheet().whatsNew(.autoMix)
             case .sectionRepeat:
@@ -324,6 +336,7 @@ struct PlayerView: View, Equatable {
             activeSheet = .route(route)
         }
         .offlinePlaybackAlert(player: player)
+        .cleanMusicUnsupportedAlert(player: player)
         .whatsNew(.nowPlaying)
         .screenshotShareContext(screenshotContext)
         .preferredColorScheme(.dark)
@@ -791,6 +804,17 @@ struct PlayerView: View, Equatable {
 
                 if let incoming = autoMixPending {
                     AutoMixNextLine(song: incoming, reduceMotion: reduceMotion)
+                }
+
+                if FeatureFlags.isEnabled(FeatureFlags.musicCleanMode), cleanMusic.configuration.enabled {
+                    Button {
+                        Haptics.selection()
+                        activeSheet = .cleanMusic
+                    } label: {
+                        CleanMusicBadge()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens Clean Music settings")
                 }
 
                 if djSession.isActive, djSession.isSessionPick(song) {

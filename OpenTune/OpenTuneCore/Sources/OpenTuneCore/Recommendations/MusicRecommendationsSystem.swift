@@ -60,6 +60,7 @@ public actor MusicRecommendationsSystem {
 
     private let cache: RecommendationCache
     private var engines: [any MusicRecommendationEngine] = []
+    private var postprocessor: (any MusicRecommendationPostprocessor)?
     private var libraryStore: LibraryStore?
 
     private var ready: [Song] = []
@@ -95,6 +96,10 @@ public actor MusicRecommendationsSystem {
     public func register(_ engine: any MusicRecommendationEngine) {
         guard !engines.contains(where: { $0.id == engine.id }) else { return }
         engines.append(engine)
+    }
+
+    public func setPostprocessor(_ postprocessor: (any MusicRecommendationPostprocessor)?) {
+        self.postprocessor = postprocessor
     }
 
     public func prefetch(after song: Song, context: RecommendationContext, minimumReady: Int = 10) async {
@@ -234,7 +239,10 @@ public actor MusicRecommendationsSystem {
         }
         guard !merged.isEmpty else { return false }
         let memory = await MusicMemoryStore.shared.snapshot()
-        let ranked = RecommendationEngine.personalize(merged, memory: memory)
+        var ranked = RecommendationEngine.personalize(merged, memory: memory)
+        if let postprocessor {
+            ranked = await postprocessor.process(ranked, context: context)
+        }
         appendEligible(ranked, excluding: context.excludedVideoIds)
         return true
     }
