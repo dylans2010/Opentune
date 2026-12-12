@@ -63,6 +63,7 @@ struct OpenTuneApp: App {
         GlobalCacheManager.shared.playlistSuggestionStore = suggestions
         registerLyricsBackgroundRefresh(library: library)
         AppPlaybackBridge.shared.register(player: player, library: library)
+        LyricsLiveActivityController.shared.attach(player: player)
         let siriManager = SiriManager(player: player, library: library)
         siriManager.social = social
         AppDependencyManager.shared.add(dependency: siriManager)

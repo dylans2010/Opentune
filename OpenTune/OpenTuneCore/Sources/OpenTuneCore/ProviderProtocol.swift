@@ -132,7 +132,7 @@ public protocol LyricsProvider: Sendable {
     var id: String { get }
     var displayName: String { get }
 
-    func lyrics(title: String, artist: String, durationMs: Int64) async throws -> Lyrics?
+    func lyrics(title: String, artist: String, durationMs: Int64, videoId: String?) async throws -> Lyrics?
 }
 
 public actor InnertubeCatalogProvider: MusicCatalogProvider {
@@ -228,7 +228,7 @@ public struct LrclibLyricsProvider: LyricsProvider {
         self.session = session
     }
 
-    public func lyrics(title: String, artist: String, durationMs: Int64) async throws -> Lyrics? {
+    public func lyrics(title: String, artist: String, durationMs: Int64, videoId: String?) async throws -> Lyrics? {
         do {
             return try await Lrclib.lookup(title: title, artist: artist, durationMs: durationMs, session: session)
         } catch {

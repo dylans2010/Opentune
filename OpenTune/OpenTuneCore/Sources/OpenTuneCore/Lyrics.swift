@@ -585,7 +585,7 @@ public actor LyricsCache {
         title: String,
         artist: String,
         durationMs: Int64,
-        provider: any LyricsProvider = LrclibLyricsProvider()
+        provider: any LyricsProvider = LyricsSourceResolver()
     ) async throws -> Lyrics? {
         if let cached = get(videoId: videoId) {
             return cached
@@ -596,7 +596,7 @@ public actor LyricsCache {
 
         let task = Task<Lyrics?, Error> {
             try Task.checkCancellation()
-            let fetched = try await provider.lyrics(title: title, artist: artist, durationMs: durationMs)
+            let fetched = try await provider.lyrics(title: title, artist: artist, durationMs: durationMs, videoId: videoId)
             try Task.checkCancellation()
             return fetched
         }

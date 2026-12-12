@@ -108,6 +108,7 @@ targets:
         product: AudioExperienceKit
       - package: AudioExperienceKit
         product: AudioExperienceUI
+      - target: OpenTuneWidgets
       - target: OpenTuneShare
       - sdk: AppIntents.framework
     settings:
@@ -212,6 +213,36 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+  OpenTuneWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: OpenTuneWidgets
+        excludes:
+          - Info.plist
+          - OpenTuneWidgets.entitlements
+      - path: Shared/LiveActivity
+      - path: Shared/OpenTuneDeepLink.swift
+    dependencies:
+      - package: OpenTuneCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.opentune.ios.widgets
+        PRODUCT_NAME: OpenTuneWidgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+    entitlements:
+      path: OpenTuneWidgets/OpenTuneWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.opentune.ios
+    info:
+      path: OpenTuneWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Listenify Widgets
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   OpenTuneShare:
     type: app-extension
     platform: iOS

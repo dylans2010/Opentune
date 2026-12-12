@@ -50,6 +50,7 @@ struct LyricsPane: View {
 
     @AppStorage("lyrics.fontSize") private var fontSizeRaw: String = LyricsFontSize.medium.rawValue
     @ScaledMetric(relativeTo: .title2) private var dynamicScale: CGFloat = 1.0
+    @ObservedObject private var lyricStyle = LyricCustomizationStore.shared
 
     @State private var isUserScrolling = false
     @State private var isImportingLRC = false
@@ -437,6 +438,30 @@ struct LyricsPane: View {
         }
     }
 
+    private var lyricAlignment: HorizontalAlignment {
+        switch lyricStyle.value.alignment {
+        case .leading: return .leading
+        case .center: return .center
+        case .trailing: return .trailing
+        }
+    }
+
+    private var lyricFrameAlignment: Alignment {
+        switch lyricStyle.value.alignment {
+        case .leading: return .leading
+        case .center: return .center
+        case .trailing: return .trailing
+        }
+    }
+
+    private var lyricTextAlignment: TextAlignment {
+        switch lyricStyle.value.alignment {
+        case .leading: return .leading
+        case .center: return .center
+        case .trailing: return .trailing
+        }
+    }
+
     private func syncedLyricsView(lines: [LyricLine], source: String) -> some View {
         ProgressReader { progress in
             let positionMs = Int64(progress.position * 1000)
@@ -444,7 +469,7 @@ struct LyricsPane: View {
 
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
-                    LazyVStack(alignment: .leading, spacing: 20) {
+                    LazyVStack(alignment: lyricAlignment, spacing: 20 * lyricStyle.value.lineSpacing) {
                         if let first = lines.first, first.startMs > Self.instrumentalGapThresholdMs {
                             InstrumentalBreakView(isActive: positionMs < first.startMs, reduceMotion: reduceMotion)
                                 .id("instrumental-intro")
@@ -479,7 +504,7 @@ struct LyricsPane: View {
                     }
                     .padding(.top, 4)
                     .padding(.bottom, 112)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: lyricFrameAlignment)
                 }
                 .scrollIndicators(.hidden)
                 .mask(
@@ -544,91 +569,66 @@ struct LyricsPane: View {
         distanceFromActive: Int,
         positionMs: Int64
     ) -> some View {
-        let baseSize = fontSize.syncedBaseSize * dynamicScale
+        let baseSize = fontSize.syncedBaseSize * dynamicScale * lyricStyle.value.textSize
         let lineTranslation = translationActive ? translationText(at: index) : nil
         let mainText = translationDisplayMode == .translatedOnly ? (lineTranslation ?? line.text) : line.text
         let showWordSync = isActive && mainText == line.text
-        let dimmed: Double = {
-            if isActive { return 1 }
-            if accessibilityContrast == .increased { return isPast ? 0.6 : 0.78 }
-            if isUserScrolling { return isPast ? 0.5 : 0.72 }
-            let step = Double(min(distanceFromActive - 1, 4))
-            return isPast ? max(0.1, 0.2 - step * 0.025) : max(0.16, 0.34 - step * 0.045)
-        }()
-        let focusState = SyncedLineFocusState(
-            isActive: isActive,
-            isPast: isPast,
-            distanceBucket: min(distanceFromActive, 3)
-        )
 
         Button {
             seekToLine(line)
         } label: {
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: lyricAlignment, spacing: 5) {
                 Group {
                     if showWordSync, let words = line.words, !words.isEmpty {
-                        wordMaskedText(words: words, positionMs: positionMs)
-                            .font(.system(size: baseSize, weight: .bold))
+                        KaraokeWordsView(
+                            words: words,
+                            positionMs: positionMs,
+                            customization: lyricStyle.value,
+                            tint: artworkTint,
+                            reduceMotion: reduceMotion
+                        )
+                        .font(.system(size: baseSize, weight: .bold))
                     } else {
                         Text(mainText)
                             .font(.system(size: baseSize, weight: isActive ? .bold : .semibold))
                             .foregroundStyle(Color.white)
+                            .multilineTextAlignment(lyricTextAlignment)
                             .contentTransition(.opacity)
                     }
                 }
                 .tracking(-0.3)
-                .lineSpacing(4)
+                .lineSpacing(4 * lyricStyle.value.lineSpacing)
                 .fixedSize(horizontal: false, vertical: true)
 
                 if translationDisplayMode == .originalAndTranslated, let lineTranslation {
                     Text(lineTranslation)
                         .font(translationFont(weight: .medium))
                         .foregroundStyle(Color.white.opacity(isActive ? 0.8 : 0.6))
+                        .multilineTextAlignment(lyricTextAlignment)
                         .fixedSize(horizontal: false, vertical: true)
                         .transition(.opacity)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: lyricFrameAlignment)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .opacity(dimmed)
-        .shadow(color: .white.opacity(isActive && !isUserScrolling ? 0.28 : 0), radius: 14)
-        .scaleEffect(reduceMotion || isUserScrolling || isActive ? 1 : 0.95, anchor: .leading)
-        .offset(y: reduceMotion || isUserScrolling || isActive ? 0 : 8)
-        .blur(radius: reduceMotion || isUserScrolling || isActive ? 0 : min(4.5, 0.9 * Double(distanceFromActive)))
-        .adaptiveAnimation(.spring(response: 0.46, dampingFraction: 0.82), value: focusState, reduceMotion: reduceMotion)
-        .adaptiveAnimation(.easeOut(duration: 0.28), value: dimmed, reduceMotion: reduceMotion)
+        .modifier(KaraokeLineEffects(
+            isActive: isActive,
+            isPast: isPast,
+            distanceFromActive: distanceFromActive,
+            customization: lyricStyle.value,
+            reduceMotion: reduceMotion,
+            increasedContrast: accessibilityContrast == .increased,
+            isUserScrolling: isUserScrolling,
+            tint: artworkTint
+        ))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: [mainText, translationDisplayMode == .originalAndTranslated ? lineTranslation : nil].compactMap { $0 }.joined(separator: ". ")))
         .accessibilityHint("Plays the song from this line")
         .accessibilityAddTraits(.isButton)
         .accessibilityAddTraits(isActive ? .isSelected : [])
         .accessibilityAction(named: "Play from here") { seekToLine(line) }
-    }
-
-    private func wordMaskedText(words: [LyricWord], positionMs: Int64) -> some View {
-        LyricWordsLayout(horizontalSpacing: 5, lineSpacing: 5) {
-            ForEach(Array(words.enumerated()), id: \.offset) { _, word in
-                let fill: CGFloat = {
-                    guard positionMs >= word.startMs else { return 0 }
-                    guard positionMs < word.endMs else { return 1 }
-                    let span = max(1, word.endMs - word.startMs)
-                    return CGFloat(min(1, max(0, Double(positionMs - word.startMs) / Double(span))))
-                }()
-                ZStack(alignment: .leading) {
-                    Text(word.text)
-                        .foregroundStyle(Color.white.opacity(0.38))
-                    Text(word.text)
-                        .foregroundStyle(Color.white)
-                        .mask(alignment: .leading) {
-                            Rectangle().scaleEffect(x: fill, anchor: .leading)
-                        }
-                }
-                .fixedSize()
-                .adaptiveAnimation(.linear(duration: 0.24), value: fill, reduceMotion: reduceMotion)
-            }
-        }
     }
 
     private func plainLyricsRows(_ lines: [String], row: @escaping (String, Int) -> some View) -> some View {
@@ -1040,58 +1040,6 @@ private struct InstrumentalBreakView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Instrumental break")
     }
-}
-
-private struct LyricWordsLayout: Layout {
-    var horizontalSpacing: CGFloat
-    var lineSpacing: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let maxWidth = proposal.width ?? .infinity
-        var x: CGFloat = 0
-        var y: CGFloat = 0
-        var rowHeight: CGFloat = 0
-        var usedWidth: CGFloat = 0
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            let gap = x > 0 ? horizontalSpacing : 0
-            if x > 0, x + gap + size.width > maxWidth {
-                y += rowHeight + lineSpacing
-                x = 0
-                rowHeight = 0
-            }
-            if x > 0 { x += horizontalSpacing }
-            x += size.width
-            usedWidth = max(usedWidth, x)
-            rowHeight = max(rowHeight, size.height)
-        }
-        return CGSize(width: maxWidth.isFinite ? maxWidth : usedWidth, height: y + rowHeight)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX
-        var y = bounds.minY
-        var rowHeight: CGFloat = 0
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            let gap = x > bounds.minX ? horizontalSpacing : 0
-            if x > bounds.minX, x + gap + size.width > bounds.maxX {
-                y += rowHeight + lineSpacing
-                x = bounds.minX
-                rowHeight = 0
-            }
-            if x > bounds.minX { x += horizontalSpacing }
-            subview.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(width: size.width, height: size.height))
-            x += size.width
-            rowHeight = max(rowHeight, size.height)
-        }
-    }
-}
-
-private struct SyncedLineFocusState: Equatable {
-    let isActive: Bool
-    let isPast: Bool
-    let distanceBucket: Int
 }
 
 private struct TranslatedLineModifier: ViewModifier {

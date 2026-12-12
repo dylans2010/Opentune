@@ -60,6 +60,9 @@ struct LyricsSettingsView: View {
     var body: some View {
         Form {
             displaySection
+            customizationSection
+            liveActivitySection
+            sourcesSection
             translationSection
             translationCacheSection
             libraryPreparationSection
@@ -102,6 +105,40 @@ struct LyricsSettingsView: View {
             }
 
             Toggle("Lyrics preview", isOn: $lyricsPreview)
+        }
+    }
+
+    @ViewBuilder
+    private var customizationSection: some View {
+        Section {
+            NavigationLink(value: SettingsDestination.lyricsCustomization) {
+                Label("Customization", systemImage: "slider.horizontal.3")
+            }
+        } footer: {
+            Text("Styles, word effects, spacing and background effects for synced lyrics.")
+        }
+    }
+
+    @ViewBuilder
+    private var liveActivitySection: some View {
+        Section {
+            NavigationLink(value: SettingsDestination.lyricsLiveActivity) {
+                Label("Live Activity", systemImage: "rectangle.on.rectangle.badge.play")
+            }
+        } footer: {
+            Text("Show the current lyric on the Lock Screen and in the Dynamic Island.")
+        }
+    }
+
+    @ViewBuilder
+    private var sourcesSection: some View {
+        Section {
+            NavigationLink(value: SettingsDestination.lyricsSources) {
+                Label("Sources", systemImage: "server.rack")
+            }
+        } footer: {
+            let names = LyricsSourceSettings.enabledSources.map(\.displayName).formatted(.list(type: .and))
+            Text("Lyrics come from \(names.isEmpty ? "LRCLIB" : names).")
         }
     }
 

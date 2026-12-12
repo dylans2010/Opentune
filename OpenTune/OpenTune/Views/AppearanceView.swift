@@ -15,6 +15,9 @@ enum SettingsDestination: Hashable {
     case downloads
     case library
     case lyrics
+    case lyricsCustomization
+    case lyricsSources
+    case lyricsLiveActivity
     case sing
     case haptics
     case openShare
@@ -273,6 +276,9 @@ struct SettingsDestinationView: View {
         case .downloads: DownloadsSettingsView()
         case .library: LibrarySettingsView()
         case .lyrics: LyricsSettingsView()
+        case .lyricsCustomization: LyricsCustomizationView()
+        case .lyricsSources: LyricsSourcesView()
+        case .lyricsLiveActivity: LyricsLiveActivitySettingsView()
         case .sing: SingContentView().whatsNew(.sing)
         case .haptics: HapticsSettingsView()
         case .openShare: OpenShareSettingsView()
