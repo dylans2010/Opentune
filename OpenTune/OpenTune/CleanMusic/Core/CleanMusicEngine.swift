@@ -24,8 +24,7 @@ final class CleanMusicEngine: ObservableObject {
     @Published var configuration: CleanMusicConfiguration {
         didSet {
             persistConfiguration()
-            let playbackChanged = oldValue.enabled != configuration.enabled || oldValue.playbackFingerprint != configuration.playbackFingerprint
-            let analysisChanged = oldValue.analysisFingerprint != configuration.analysisFingerprint
+            let playbackChanged = oldValue.playbackFingerprint != configuration.playbackFingerprint
             if playbackChanged {
                 decisionGeneration += 1
                 playbackDecisions.removeAll()
@@ -33,9 +32,9 @@ final class CleanMusicEngine: ObservableObject {
                 inFlight.removeAll()
                 preprocessingTask?.cancel()
                 preprocessingTask = nil
-            }
-            if analysisChanged {
-                Task { await cache.removeAnalyses(for: configuration) }
+                searchPreparationTask?.cancel()
+                searchPreparationTask = nil
+                supplementalPreparations.removeAll()
             }
             if !configuration.enabled {
                 state = .disabled
@@ -62,9 +61,12 @@ final class CleanMusicEngine: ObservableObject {
     let cache = CleanMusicCacheManager.shared
     private var playbackDecisions: [String: CleanMusicPlaybackPreparation] = [:]
     private var inFlight: [String: Task<CleanMusicPlaybackPreparation, Never>] = [:]
+    private var supplementalPreparations: [String: (song: Song, offlineURL: URL?)] = [:]
     private var preprocessingTask: Task<Void, Never>?
     private var libraryPreparationTask: Task<Void, Never>?
+    private var searchPreparationTask: Task<Void, Never>?
     private var preprocessingFingerprint = ""
+    private var searchPreparationFingerprint = ""
     private var decisionGeneration = 0
     private var countedCurrentPlayback = false
     private var oneTimeUnfilteredKeys: Set<String> = []
@@ -118,6 +120,11 @@ final class CleanMusicEngine: ObservableObject {
             prepareEntireLibrary()
             scheduleBackgroundPreparation()
         } else {
+            preprocessingTask?.cancel()
+            preprocessingTask = nil
+            searchPreparationTask?.cancel()
+            searchPreparationTask = nil
+            supplementalPreparations.removeAll()
             libraryPreparationTask?.cancel()
             libraryPreparationTask = nil
             libraryPreparation = CleanMusicLibraryPreparation()
@@ -196,12 +203,28 @@ final class CleanMusicEngine: ObservableObject {
         #endif
     }
 
+    func handleAppBackground() {
+        guard isActive else { return }
+        scheduleBackgroundPreparation()
+        guard libraryPreparation.isRunning || !inFlight.isEmpty else { return }
+        let name = "cleanmusic.prepare.continue"
+        guard !AppPerformanceSystem.shared.background.activeNames.contains(name) else { return }
+        AppPerformanceSystem.shared.background.perform(name, timeout: 20) { [weak self] in
+            guard let self else { return }
+            while !Task.isCancelled, self.isActive, self.libraryPreparation.isRunning || !self.inFlight.isEmpty {
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
+    }
+
     func scheduleBackgroundPreparation() {
         #if canImport(BackgroundTasks)
         guard BackgroundTaskPolicy.isEnabled, isActive, let library = library else { return }
-        let pending = library.allLibrarySongs.contains { song in
+        let libraryPending = library.allLibrarySongs.contains { song in
             !song.isVideo && decision(for: song, offlineURL: library.offline(song.videoId)?.url) == nil
         }
+        let supplementalPending = supplementalPreparations.keys.contains { playbackDecisions[$0] == nil }
+        let pending = libraryPending || supplementalPending
         guard pending else {
             cancelBackgroundPreparation()
             return
@@ -209,7 +232,7 @@ final class CleanMusicEngine: ObservableObject {
         let request = BGProcessingTaskRequest(identifier: Self.backgroundTaskIdentifier)
         request.requiresNetworkConnectivity = true
         request.requiresExternalPower = false
-        request.earliestBeginDate = Date(timeIntervalSinceNow: 60)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 5)
         try? BGTaskScheduler.shared.submit(request)
         #endif
     }
@@ -224,12 +247,16 @@ final class CleanMusicEngine: ObservableObject {
     func runBackgroundPreparation(budget: TimeInterval) async {
         guard isActive, BackgroundTaskPolicy.isEnabled, let library = library else { return }
         let deadline = Date().addingTimeInterval(budget)
-        for song in library.allLibrarySongs where !song.isVideo {
+        var items = supplementalPreparations.values.map { (song: $0.song, offlineURL: $0.offlineURL) }
+        var seen = Set(items.map { $0.song.videoId })
+        for song in library.allLibrarySongs where !song.isVideo && seen.insert(song.videoId).inserted {
+            items.append((song: song, offlineURL: library.offline(song.videoId)?.url))
+        }
+        for item in items {
             if Task.isCancelled || Date() >= deadline { break }
             guard isActive, BackgroundTaskPolicy.isEnabled else { break }
-            let offline = library.offline(song.videoId)?.url
-            if decision(for: song, offlineURL: offline) != nil { continue }
-            _ = await prepareForPlayback(song, offlineURL: offline, interactive: false)
+            if decision(for: item.song, offlineURL: item.offlineURL) != nil { continue }
+            _ = await prepareForPlayback(item.song, offlineURL: item.offlineURL, interactive: false)
         }
         scheduleBackgroundPreparation()
     }
@@ -303,6 +330,7 @@ final class CleanMusicEngine: ObservableObject {
         }
         let key = decisionKey(for: song, offlineURL: offlineURL)
         if let cached = playbackDecisions[key] { return cached }
+        if !song.isVideo { supplementalPreparations[key] = (song, offlineURL) }
         if let running = inFlight[key] { return await running.value }
         let generation = decisionGeneration
         let priority: TaskPriority = interactive ? .userInitiated : .utility
@@ -317,6 +345,7 @@ final class CleanMusicEngine: ObservableObject {
         inFlight.removeValue(forKey: key)
         if generation == decisionGeneration, decision.reason != CleanMusicError.cancelled.description {
             playbackDecisions[key] = decision
+            supplementalPreparations.removeValue(forKey: key)
         }
         return decision
     }
@@ -363,10 +392,7 @@ final class CleanMusicEngine: ObservableObject {
                 hasUsableTimedLyrics = analysis.lyricsAvailable && analysis.alignmentMethod != .unavailable
             }
 
-            // Separated vocals only sharpen the word timing used for muting; nothing is played from them.
-            let stems = configuration.preferVocalOnly
-                ? await SingStemCache.shared.stems(for: song.videoId, sourceURL: sourceURL)
-                : nil
+            let stems = try await vocalStems(for: song, sourceURL: sourceURL, interactive: interactive)
             let shouldTryTranscription = !hasUsableTimedLyrics || analysis.alignmentMethod == .lineTimestamps
             if shouldTryTranscription,
                let transcribed = try await transcribedAnalysis(
@@ -424,7 +450,8 @@ final class CleanMusicEngine: ObservableObject {
                     for: finalAnalysis,
                     sourceURL: sourceURL,
                     configuration: configuration,
-                    allowRender: allowRender
+                    allowRender: allowRender,
+                    vocalReferenceURL: stems?.vocalsURL
                 )
             }
             if interactive { state = .ready(trackID: song.videoId, segments: finalAnalysis.segments.count) }
@@ -437,6 +464,50 @@ final class CleanMusicEngine: ObservableObject {
             if interactive { state = .failed(reason: error.localizedDescription) }
             OpenTuneLog.playback.error("Clean Music preparation failed: \(OpenTuneLog.redact(error.localizedDescription), privacy: .public)")
             return await unsupported(song, analysis: preparationAnalysis, reason: error.localizedDescription, interactive: interactive)
+        }
+    }
+
+    private func vocalStems(for song: Song, sourceURL: URL, interactive: Bool) async throws -> SingSeparatedStems? {
+        guard configuration.preferVocalOnly, VocalSeparationEngine.shared.isSupportedOnThisPlatform else { return nil }
+        if let cached = await SingStemCache.shared.stems(for: song.videoId, sourceURL: sourceURL) {
+            return cached
+        }
+        guard Player.singUserEnabled else { return nil }
+        guard interactive || configuration.allowBackgroundPreprocessing else { return nil }
+
+        let modelManager = SingModelManager.shared
+        var model = modelManager.preferredReadyModel()
+        if model == nil {
+            let conditions = await BackgroundWorkCoordinator.shared.currentConditions()
+            guard conditions.isOnline,
+                  !conditions.isConstrainedNetwork,
+                  interactive || !conditions.shouldThrottleBackgroundWork,
+                  let downloadable = modelManager.preferredDownloadableModel() else { return nil }
+            do {
+                try await modelManager.download(downloadable)
+                model = modelManager.preferredReadyModel()
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                return nil
+            }
+        }
+        guard let model else { return nil }
+        if !interactive,
+           !(await BackgroundWorkCoordinator.shared.shouldAllowHeavyBackgroundAI()) {
+            return nil
+        }
+        do {
+            return try await VocalSeparationEngine.shared.separate(
+                sourceURL: sourceURL,
+                videoId: song.videoId,
+                model: model
+            )
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            OpenTuneLog.playback.info("Clean Music vocal separation unavailable: \(OpenTuneLog.redact(error.localizedDescription), privacy: .public)")
+            return nil
         }
     }
 
@@ -715,6 +786,27 @@ final class CleanMusicEngine: ObservableObject {
         case .charging, .full: return true
         case .unplugged, .unknown: return false
         @unknown default: return false
+        }
+    }
+
+    func prepareSearchedSongs(_ songs: [Song]) {
+        guard isActive, configuration.automaticallyPreprocess else { return }
+        var seen = Set<String>()
+        let candidates = songs.filter { !$0.isVideo && seen.insert($0.videoId).inserted }.prefix(6)
+        let selected = Array(candidates)
+        guard !selected.isEmpty else { return }
+        let fingerprint = selected.map(\.videoId).joined(separator: ",") + configuration.playbackFingerprint
+        guard fingerprint != searchPreparationFingerprint else { return }
+        searchPreparationFingerprint = fingerprint
+        searchPreparationTask?.cancel()
+        searchPreparationTask = Task(priority: .utility) { [weak self] in
+            guard let self else { return }
+            for (index, song) in selected.enumerated() {
+                if Task.isCancelled || !self.isActive { return }
+                let offline = self.library?.offline(song.videoId)?.url
+                _ = await self.prepareForPlayback(song, offlineURL: offline, interactive: false)
+                if index > 0 { try? await Task.sleep(for: .milliseconds(400)) }
+            }
         }
     }
 

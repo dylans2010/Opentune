@@ -127,6 +127,9 @@ struct SearchView: View {
         .onChange(of: query) { _, text in
             session.updateText(text)
         }
+        .onChange(of: session.snapshot) { _, snapshot in
+            CleanMusicEngine.shared.prepareSearchedSongs(cleanMusicSongs(from: snapshot))
+        }
         .onChange(of: hasQuery) { _, _ in
             if isScrolledAway { isScrolledAway = false }
         }
@@ -191,5 +194,20 @@ struct SearchView: View {
     private func deactivateSession() {
         if session.isSearching { resumesInterruptedSearch = true }
         session.deactivate()
+    }
+
+    private func cleanMusicSongs(from snapshot: SearchResultsSnapshot) -> [Song] {
+        var songs: [Song] = []
+        if let song = snapshot.topResult?.entity.song {
+            songs.append(song)
+        }
+        for section in snapshot.sections where section.kind == .songs || section.kind == .lyrics {
+            for result in section.results.prefix(6) {
+                if let song = result.entity.song {
+                    songs.append(song)
+                }
+            }
+        }
+        return songs
     }
 }

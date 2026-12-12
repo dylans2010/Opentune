@@ -191,7 +191,13 @@ def normalize_key(text):
         if not cm_isword(cp):
             continue
         folded = cm_fold(cp)
-        if folded == 0 or folded == "?":
+        if folded == 0:
+            continue
+        if folded == "?":
+            if cp >= 0x80:
+                out.append(chr(cp))
+                previous = None
+                repeats = 0
             continue
         if folded == previous:
             repeats += 1
@@ -250,6 +256,39 @@ def _valid_variant(v, min_len=2):
     if len(v) >= 5 and max_run > 4:
         return False
     return True
+
+
+def light_inflection_variants(w):
+    out = set()
+    if len(w) < 2 or not w.isascii() or not w.isalpha():
+        return out
+    for suffix in ("s", "es", "e", "en", "a"):
+        out.add(w + suffix)
+    if w.endswith("s") and len(w) > 2:
+        out.add(w[:-1])
+    if w.endswith("es") and len(w) > 3:
+        out.add(w[:-2])
+    return out
+
+
+def obfuscation_variants(w):
+    """Nonword-shaped obfuscations for non-English seeds.
+
+    Transpositions and consonant swaps collide too often with ordinary Romance- and
+    Germanic-language words, so only repeat-collapse obfuscation is generated here.
+    """
+    out = set()
+    if len(w) < 2 or not w.isascii() or not w.isalpha():
+        return out
+    seen = set()
+    doubled = 0
+    for i, c in enumerate(w):
+        if c in seen or doubled >= 4:
+            continue
+        seen.add(c)
+        out.add(w[:i] + c + w[i:])
+        doubled += 1
+    return {v for v in out if _valid_variant(v) and v != w}
 
 
 def word_variants(w, full=True):
@@ -434,9 +473,36 @@ SUBSTR_RULES = [
 ]
 
 
-def classify(phrase_norm):
+LANGUAGE_EXACT_CLASSIFICATION = {
+    "es": {
+        "pedo": ("generalProfanity", 0.84), "pedos": ("generalProfanity", 0.84),
+        "droga": ("drugReferences", 0.75), "drogas": ("drugReferences", 0.75),
+        "violar": ("graphicViolentLanguage", 0.85), "violador": ("graphicViolentLanguage", 0.85),
+        "ramera": ("degradingExpressions", 0.85), "patan": ("personalInsults", 0.7),
+        "tarado": ("personalInsults", 0.7),
+    },
+    "pt": {
+        "cocaina": ("drugReferences", 0.75), "besta": ("personalInsults", 0.7),
+        "burra": ("personalInsults", 0.7), "otario": ("personalInsults", 0.7),
+        "vagabundo": ("personalInsults", 0.7), "vagabunda": ("personalInsults", 0.7),
+    },
+    "it": {
+        "scemo": ("personalInsults", 0.7), "scema": ("personalInsults", 0.7),
+        "scemi": ("personalInsults", 0.7), "cadavere": ("graphicViolentLanguage", 0.8),
+        "secchione": ("personalInsults", 0.7), "ciccione": ("personalInsults", 0.7),
+        "moccioso": ("personalInsults", 0.7), "infame": ("personalInsults", 0.7),
+        "cornuto": ("personalInsults", 0.7),
+    },
+}
+
+
+def classify(phrase_norm, lang="en"):
     """(category_index, severity*1000) for an imported word from substring evidence."""
     flat = phrase_norm.replace("\x01", " ")
+    exact = LANGUAGE_EXACT_CLASSIFICATION.get(lang, {}).get(flat)
+    if exact is not None:
+        cat, sev = exact
+        return CAT_INDEX[cat], int(round(sev * 1000))
     padded = " " + flat + " "
     for needles, cat, sev in SUBSTR_RULES:
         for n in needles:
@@ -463,6 +529,65 @@ def load_common_en():
 
 
 COMMON_EN = load_common_en()
+
+PRECISION_EXCLUSIONS_RAW = {
+    "es": """
+        anda andá asesinato asno bizcocho bollo boniato brocha cachar callate cállate chancla chaqueta
+        cocos coger cola come comer compañero compañeros concha conejo conejos copa correa cuchara cuchillo
+        curtir estaca exprimir forro gomas huevo huevos idiota ignorante impermeable infierno leche lerdo
+        martillo melon melones melón mico mojar montar paja pajara pájara pajaro pájaro palo papaya pargo
+        pata pato pepa pico pistola plomo polvo raja rifle seno senos tirar transar travesti trio trío volar yegua zorra
+        vete caliente calientes bola bolas pelota pelotas cosa mama mamá papa papá caso pasar alla allá tenga
+        negro negra negros pudo aca acá ocho cliente acabado pido pesar trago pedi pedí playa gana marca ponga
+        pollo jerry techo corta balas oso ruta amar rata punta naci nací tirado guitarra casó rita celos willie
+        otro roto cogido ganan hueco manchas acabada gustarle popa pisar traga cono colgados pito orina racista sádico
+        calamidad cantimplora puchero maciza brisco kms guinea labia naboo
+    """.split(),
+    "fr": """
+        baiser bourré bourrée chatte déconne déconner folle gerbe gueule jouir meuf péter pipi tanche
+        tard mettre gros retard envoyer gosse sauter poche douche exploser porc pot boule taper poil panier
+        chérie cherie facile cher ordre classe sacré sacre chasse viré vire sucre baisse chant
+        glisser dégager plume flûte pourrir grouille matos graine melon décharger crosse démonter piment shampoing
+        mouillé faciale enfiler moule choper défoncer engueuler fourrer gland minou diarrhée
+    """.split(),
+    "it": """
+        bagnarsi balle battere biga bordello cagna fava finocchio imbecille monta montare palle patacca pesce
+        pomiciare pompa porco quaglia regina sbattere sbattersi sega topa vacca vangare fallo tirare pipi
+        anno mente segni piscina menti scopre cancro cadavere mona marrone marroni falli culla penne spagnola spade
+    """.split(),
+    "pt": """
+        aborto amador aranha bissexual bumbum burro cerveja comer frango assado heterosexual homosexual inferno
+        lésbica mama pau peidar pênis pinto torneira transar veado rapariga saco gozar cassete
+        vida cabra rabo vio sapato besta desgraça desgraçado desgraçada broche consolo pica
+    """.split(),
+    "de": """bimbo bonze nackt penis hell kraut moose knacker""".split(),
+    "nl": """
+        aardappels asbak bekken beurt gat graftak hol muts paal palen poot pot schatje standje toeter
+        hoe hun slag trap douche nicht watje zeker ballen maatje troon spook mick hoera anita griet engerd balen naakt
+    """.split(),
+    "pl": """debil jajco jajko suka góry górę łez leż paki""".split(),
+    "sv": """pippa pitt sås slut slag löser prat sådan sikta ivan mick prick slant spik spade knäcker skänk""".split(),
+    "cs": """debil flundra žrát""".split(),
+    "fi": """haahka lahtari muna palli pallit reikä tavara viiksi""".split(),
+    "hu": """barom barmok barmokat barmot marha marhák marhákat marhát pele pelék pofa pofákat pofát""".split(),
+    "tr": """çingene Çingenede Çingeneden Çingeneler Çingenelerde Çingenelerden Çingenelere Çingeneleri Çingenelerin Çingenenin Çingeneye Çingeneyi göre sık sıkı""".split(),
+}
+PRECISION_EXCLUSIONS = {
+    lang: {key_of(word) for word in words}
+    for lang, words in PRECISION_EXCLUSIONS_RAW.items()
+}
+
+FOREIGN_COMMON_PRECISION_EXCLUSIONS = "mick fritz paddy cracker".split()
+for _lang in ("ar", "cs", "da", "de", "eo", "es", "fa", "fi", "fil", "fr", "hi", "hu",
+              "it", "ja", "kab", "ko", "nl", "no", "pl", "pt", "pt-pt", "ru", "sv", "th",
+              "tl", "tlh", "tr", "zh"):
+    PRECISION_EXCLUSIONS.setdefault(_lang, set()).update(
+        key_of(word) for word in FOREIGN_COMMON_PRECISION_EXCLUSIONS
+    )
+
+
+def precision_excluded(key, lang):
+    return key in PRECISION_EXCLUSIONS.get(lang, set())
 
 
 def load_seeds():
@@ -512,19 +637,22 @@ def load_seeds():
                 seeds[k] = (cat, sev, "en", "profane_words")
                 loaded["profane_words"] += 1
 
-    # 3. words/cuss (MIT): per-language files "phrase<TAB>sureness"; keep sureness >= 1.
+    # 3. words/cuss (MIT): per-language files "phrase<TAB>sureness".
     cuss_dir = os.path.join(SRC, "cuss")
     if os.path.isdir(cuss_dir):
         for fname in sorted(os.listdir(cuss_dir)):
             lang = fname.rsplit(".", 1)[0]
             for line in open(os.path.join(cuss_dir, fname), encoding="utf-8", errors="replace"):
                 parts = line.rstrip("\n").split("\t")
-                if len(parts) != 2 or not parts[0] or int(parts[1]) < 1:
+                if len(parts) != 2 or not parts[0]:
+                    continue
+                minimum_sureness = 1 if lang == "en" else 2
+                if int(parts[1]) < minimum_sureness:
                     continue
                 key = key_of(parts[0])
-                if not key or ("\x01" not in key and key in COMMON_EN):
+                if not key or ("\x01" not in key and key in COMMON_EN) or precision_excluded(key, lang):
                     continue
-                cat, sev = classify(key)
+                cat, sev = classify(key, lang)
                 sev = min(sev + int(parts[1]) * 40, 1000)
                 k = (key, lang)
                 if k not in seeds:
@@ -543,9 +671,9 @@ def load_seeds():
                 if not phrase or phrase.startswith("#"):
                     continue
                 key = key_of(phrase)
-                if not key or ("\x01" not in key and key in COMMON_EN):
+                if not key or ("\x01" not in key and key in COMMON_EN) or precision_excluded(key, lang):
                     continue
-                cat, sev = classify(key)
+                cat, sev = classify(key, lang)
                 k = (key, lang)
                 if k not in seeds:
                     seeds[k] = (cat, sev, lang, "ldnoobw")
@@ -566,12 +694,15 @@ def expand(seeds):
             full = lang in ("en", "fr", "es", "de", "it", "pt", "nl", "pl", "sv",
                             "da", "no", "fi")
             variants = word_variants(w, full=full and is_curated or lang == "en")
-            # Non-English seeds get light inflection only unless English.
+            # Outside English, broad mutation creates a large number of ordinary words
+            # ("polla" -> "pollo", "mamar" -> "mama"). Keep only repeat-collapse
+            # obfuscations there; curated roots also receive inflections.
             if lang != "en":
-                variants = set(v for v in variants if len(v) >= len(w) - 2)
-                variants |= {w + s for s in ("s", "es", "e", "en", "a")}
+                variants = obfuscation_variants(w)
+                if is_curated:
+                    variants |= light_inflection_variants(w)
             for v in variants:
-                if v == w or v in COMMON_EN:
+                if v == w or v in COMMON_EN or precision_excluded(v, lang):
                     continue
                 k = (v, lang)
                 new_sev = max(450, int(sev * 0.97))
@@ -624,17 +755,30 @@ def build_binary(entries):
     longest = 1
     seen_keys = set()
     unique = 0
-    for (key, lang), (cat, sev, _l, _src) in sorted(entries.items()):
-        kb = key.encode("ascii")
+    for (key, lang), (cat, sev, _l, source) in sorted(entries.items()):
+        kb = key.encode("utf-8")
         # dedupe identical normalized key+lang (already unique by dict key)
         off = len(arena)
         arena += kb
         tok_count = key.count("\x01") + 1
         longest = max(longest, tok_count)
-        records.append((off, len(kb), tok_count, cat, lang_idx[lang], 0,
+        flags = (1 if source == "variant" else 0) | (2 if source == "curated" else 0)
+        records.append((off, len(kb), tok_count, cat, lang_idx[lang], flags,
                         max(0, min(1000, int(sev)))))
         unique += 1
         seen_keys.add((key, lang))
+
+    suppression_count = 0
+    for lang, keys in sorted(PRECISION_EXCLUSIONS.items()):
+        for key in sorted(keys):
+            if not key or (key, lang) in seen_keys:
+                continue
+            kb = key.encode("utf-8")
+            off = len(arena)
+            arena += kb
+            records.append((off, len(kb), 1, 0, lang_idx[lang], 4, 0))
+            suppression_count += 1
+            seen_keys.add((key, lang))
 
     # open-addressed slot table, same scheme as FlatIndex::build
     n = len(records)
@@ -672,14 +816,14 @@ def build_binary(entries):
         0x31434D43, 1, n, slot_count, len(arena), len(langs),
         longest, 0, h, 0, 0, 0, 0, 0, 0)
     blob = header + payload
-    return blob, langs, unique
+    return blob, langs, unique, suppression_count
 
 
 def main():
     t0 = time.time()
     seeds, loaded = load_seeds()
     entries, generated = expand(seeds)
-    blob, langs, unique = build_binary(entries)
+    blob, langs, unique, suppression_count = build_binary(entries)
 
     os.makedirs(OUT_DIR, exist_ok=True)
     bin_path = os.path.join(OUT_DIR, "cmcatalog.cmcat")
@@ -697,6 +841,7 @@ def main():
         "formatVersion": 1,
         "totalEntries": unique,
         "uniqueNormalizedKeys": unique,
+        "precisionSuppressedKeys": suppression_count,
         "seedEntries": len(seeds),
         "generatedVariants": generated,
         "seedsBySource": loaded,

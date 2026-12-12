@@ -159,7 +159,6 @@ mongoloid	derogatoryComments	0.9	en
 window licker	derogatoryComments	0.9	en
 nigger	racialSlurs	1.0	en
 nigga	racialSlurs	1.0	en
-negro	racialSlurs	0.72	en
 coon	racialSlurs	0.98	en
 spick	ethnicSlurs	1.0	en
 spic	ethnicSlurs	1.0	en

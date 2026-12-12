@@ -18,7 +18,7 @@ struct CleanMusicLexiconEntry: Hashable, Sendable {
 }
 
 enum CleanMusicLexicon {
-    static let version = 2
+    static let version = 3
 
     /// The curated core lexicon. The compiled catalog (CleanMusic/Resources/cmcatalog.cmcat,
     /// built by tools/cm_catalog) already contains every entry here plus licensed multilingual
@@ -170,7 +170,7 @@ enum CleanMusicLexicon {
 
 final class CleanMusicClassifier: @unchecked Sendable {
     static let shared = CleanMusicClassifier()
-    static let classifierVersion = 5
+    static let classifierVersion = 6
 
     /// Dominant-language hint for a block of lyrics. Language is a song-level property, so this
     /// is called once per document (first dozen lines), never per line — per-line recognition

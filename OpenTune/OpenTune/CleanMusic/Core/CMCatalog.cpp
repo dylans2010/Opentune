@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <cctype>
 #include <cstring>
 #include <fcntl.h>
 #include <string>
@@ -238,6 +240,24 @@ bool isApostrophe(char16_t unit) {
     return unit == '\'' || unit == 0x2019 || unit == 0x2018 || unit == 0x02BC || unit == 0xFF07;
 }
 
+void appendUTF8(std::string &out, uint32_t codepoint) {
+    if (codepoint < 0x80) {
+        out.push_back(static_cast<char>(codepoint));
+    } else if (codepoint < 0x800) {
+        out.push_back(static_cast<char>(0xC0 | (codepoint >> 6)));
+        out.push_back(static_cast<char>(0x80 | (codepoint & 0x3F)));
+    } else if (codepoint < 0x10000) {
+        out.push_back(static_cast<char>(0xE0 | (codepoint >> 12)));
+        out.push_back(static_cast<char>(0x80 | ((codepoint >> 6) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | (codepoint & 0x3F)));
+    } else {
+        out.push_back(static_cast<char>(0xF0 | (codepoint >> 18)));
+        out.push_back(static_cast<char>(0x80 | ((codepoint >> 12) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | ((codepoint >> 6) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | (codepoint & 0x3F)));
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Tokenization and normalization (shared by lyrics and catalog keys)
 // ---------------------------------------------------------------------------
@@ -259,9 +279,30 @@ uint32_t appendNormalized(std::string &out, const uint16_t *text, size_t start, 
     char previous = 0;
     int repeats = 0;
     for (size_t index = start; index < start + length; ++index) {
-        char folded = foldUnit(text[index]);
+        const char16_t unit = text[index];
+        // Apostrophes and ignorable units ('.', '-', '_', zero-width, combining marks)
+        // are dropped exactly as normalizePhrase() drops them, so dotted abbreviations
+        // ("c.i.a." -> "cia") never become '?' wildcard probes while interposed
+        // punctuation in obfuscations ("f.u.c.k" -> "fuck") still matches. '!' is the
+        // exception: it folds to 'i' intra-word ("b!tch" -> "bitch").
+        if ((isApostrophe(unit) || isIgnorableUnit(unit)) && unit != u'!') continue;
+        char folded = foldUnit(unit);
         if (folded == 0) continue;
-        if (text[index] == 0x00DF) { // ß expands to "ss"
+        if (folded == '?' && unit >= 0x80) {
+            uint32_t codepoint = unit;
+            if (unit >= 0xD800 && unit <= 0xDBFF && index + 1 < start + length) {
+                const char16_t low = text[index + 1];
+                if (low >= 0xDC00 && low <= 0xDFFF) {
+                    codepoint = 0x10000 + ((static_cast<uint32_t>(unit) - 0xD800) << 10) + (static_cast<uint32_t>(low) - 0xDC00);
+                    ++index;
+                }
+            }
+            appendUTF8(out, codepoint);
+            previous = 0;
+            repeats = 0;
+            continue;
+        }
+        if (unit == 0x00DF) { // ß expands to "ss"
             folded = 's';
         }
         if (folded == previous) {
@@ -282,7 +323,7 @@ std::string normalizePhrase(const char *phrase) {
     // UTF-8 decode to codepoints, then fold. Multi-byte sequences must be decoded;
     // folding raw bytes (the old approach) produced keys that could never match.
     const unsigned char *bytes = reinterpret_cast<const unsigned char *>(phrase);
-    std::vector<char16_t> units;
+    std::vector<uint32_t> units;
     units.reserve(std::strlen(phrase));
     size_t index = 0;
     const size_t length = std::strlen(phrase);
@@ -303,14 +344,19 @@ std::string normalizePhrase(const char *phrase) {
             ++index; continue; // invalid byte
         }
         index += consumed;
-        if (cp <= 0xFFFF) units.push_back(static_cast<char16_t>(cp));
-        // Supplementary planes have no foldable units; they fold to '?' per unit and
-        // are only reachable via surrogate pairs which we treat as unknown.
+        units.push_back(cp);
     }
     char previous = 0;
     int repeats = 0;
     for (size_t i = 0; i < units.size(); ++i) {
-        const char16_t unit = units[i];
+        const uint32_t codepoint = units[i];
+        if (codepoint > 0xFFFF) {
+            appendUTF8(out, codepoint);
+            previous = 0;
+            repeats = 0;
+            continue;
+        }
+        const char16_t unit = static_cast<char16_t>(codepoint);
         if (unit == ' ' || unit == '\t' || unit == 0x00A0 || unit == 0x3000) {
             if (!out.empty() && out.back() != ' ') out.push_back(' ');
             previous = 0; repeats = 0;
@@ -325,7 +371,13 @@ std::string normalizePhrase(const char *phrase) {
         }
         if (!isWordUnit(effective)) continue;
         const char folded = foldUnit(effective);
-        if (folded == 0 || folded == '?') continue;
+        if (folded == 0) continue;
+        if (folded == '?') {
+            if (effective >= 0x80) appendUTF8(out, effective);
+            previous = 0;
+            repeats = 0;
+            continue;
+        }
         if (folded == previous) {
             ++repeats;
         } else {
@@ -353,6 +405,35 @@ std::vector<std::string> splitNormalized(const std::string &phrase) {
     }
     if (!current.empty()) parts.push_back(current);
     return parts;
+}
+
+std::string languageBase(const std::string &tag) {
+    const size_t end = tag.find_first_of("-_");
+    std::string base = end == std::string::npos ? tag : tag.substr(0, end);
+    std::transform(base.begin(), base.end(), base.begin(), [](unsigned char character) {
+        return static_cast<char>(std::tolower(character));
+    });
+    return base;
+}
+
+bool languageMatches(const std::string &entryTag, const std::string &lyricLanguage) {
+    if (lyricLanguage.empty()) return true;
+    return languageBase(entryTag) == languageBase(lyricLanguage);
+}
+
+bool keyEquals(const char *key, size_t length, const char *expected) {
+    const size_t expectedLength = std::strlen(expected);
+    return length == expectedLength && std::memcmp(key, expected, expectedLength) == 0;
+}
+
+bool suppressesUniversalEntryInLanguage(const char *key, size_t length, const std::string &lyricLanguage) {
+    if (lyricLanguage.empty()) return false;
+    const std::string base = languageBase(lyricLanguage);
+    if (base == "es" && keyEquals(key, length, "negro")) return true;
+    if (base == "de" && keyEquals(key, length, "hell")) return true;
+    if (base == "sv" && keyEquals(key, length, "slut")) return true;
+    if (base == "nl" && keyEquals(key, length, "hoe")) return true;
+    return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -435,6 +516,10 @@ struct FlatIndex {
                     && std::memcmp(arena.data() + entry.keyOffset, key, length) == 0) {
                     double score;
                     if (entry.languageIndex <= 0) {
+                        if (suppressesUniversalEntryInLanguage(key, length, language)) {
+                            slot = (slot + 1) & mask;
+                            continue;
+                        }
                         score = 500'000;
                     } else {
                         const std::string tag = languageTag(entry.languageIndex);
@@ -444,11 +529,13 @@ struct FlatIndex {
                             slot = (slot + 1) & mask;
                             continue;
                         } else {
-                            score = tag == language ? 1'000'000 : 100'000;
+                            score = languageMatches(tag, language) ? 1'000'000 : -1;
                         }
                     }
-                    score += entry.severity;
-                    if (score > bestScore) { bestScore = score; best = &entry; }
+                    if (score >= 0) {
+                        score += entry.severity;
+                        if (score > bestScore) { bestScore = score; best = &entry; }
+                    }
                 }
             }
             slot = (slot + 1) & mask;
@@ -593,14 +680,25 @@ struct CompiledSection {
         size_t slot = hash & slotMask;
         const CMFileEntry *best = nullptr;
         int bestScore = -1;
+        bool precisionSuppressed = false;
         while (slots[slot].hash != 0) {
             if (slots[slot].hash == hash) {
                 const CMFileEntry &entry = records[slots[slot].entry];
                 if (entry.keyLength == length
                     && std::memcmp(strings + entry.keyOffset, key, length) == 0) {
+                    if ((entry.flags & 4) != 0) {
+                        if (!language.empty() && languageMatches(languageTag(entry.language), language)) {
+                            precisionSuppressed = true;
+                        }
+                        slot = (slot + 1) & slotMask;
+                        continue;
+                    }
                     int score;
                     if (entry.language == 0) {
-                        score = 500'000; // universal/English: always admissible
+                        const bool foreignLyric = !language.empty() && languageBase(language) != "en";
+                        const bool impreciseForForeignLyric = (entry.flags & 1) != 0 || (entry.flags & 2) == 0 || entry.severity < 700;
+                        score = foreignLyric && impreciseForForeignLyric ? -1 : 500'000;
+                        if (score < 0) { slot = (slot + 1) & slotMask; continue; }
                     } else {
                         const std::string tag = languageTag(entry.language);
                         if (tag.empty() || tag == "en") {
@@ -608,7 +706,7 @@ struct CompiledSection {
                         } else if (!multilingual) {
                             score = -1;
                         } else {
-                            score = tag == language ? 1'000'000 : 100'000;
+                            score = languageMatches(tag, language) ? 1'000'000 : -1;
                         }
                         if (score < 0) { slot = (slot + 1) & slotMask; continue; }
                     }
@@ -617,6 +715,10 @@ struct CompiledSection {
                 }
             }
             slot = (slot + 1) & slotMask;
+        }
+        if (precisionSuppressed) {
+            if (scoreOut != nullptr) *scoreOut = -1;
+            return nullptr;
         }
         if (scoreOut != nullptr) *scoreOut = bestScore;
         return best;
@@ -1308,4 +1410,92 @@ size_t CM_RUN_CATALOG_SPANS(
         std::copy(spans.begin(), spans.begin() + static_cast<std::ptrdiff_t>(written), out);
     }
     return total;
+}
+
+size_t silenceForbiddenWord(CMForbiddenWordSilenceRequest *request) {
+    if (request == nullptr || request->left == nullptr || request->frameCount == 0
+        || request->channelCount == 0 || request->sampleRate <= 0
+        || request->channelStride == 0 || request->endTime <= request->startTime
+        || (request->vocalLeft != nullptr && request->vocalStride == 0)) {
+        return 0;
+    }
+    request->usedVocalReference = 0;
+
+    const int64_t chunkStart = static_cast<int64_t>(request->firstFrame);
+    const int64_t chunkEnd = chunkStart + static_cast<int64_t>(request->frameCount);
+    const int64_t wordStart = static_cast<int64_t>(std::llround(request->startTime * request->sampleRate));
+    const int64_t wordEnd = std::max(wordStart + 1, static_cast<int64_t>(std::llround(request->endTime * request->sampleRate)));
+    const int64_t localStart64 = std::max<int64_t>(0, wordStart - chunkStart);
+    const int64_t localEnd64 = std::min<int64_t>(static_cast<int64_t>(request->frameCount), wordEnd - chunkStart);
+    if (wordEnd <= chunkStart || wordStart >= chunkEnd || localEnd64 <= localStart64) return 0;
+
+    const size_t localStart = static_cast<size_t>(localStart64);
+    const size_t localEnd = static_cast<size_t>(localEnd64);
+    const size_t spanFrames = static_cast<size_t>(wordEnd - wordStart);
+    const size_t rampFrames = std::max<size_t>(
+        4,
+        std::min<size_t>(
+            static_cast<size_t>(std::llround(request->sampleRate * 0.008)),
+            std::max<size_t>(1, spanFrames / 4)
+        )
+    );
+    const bool stereo = request->channelCount > 1 && request->right != nullptr;
+    const bool useVocalReference = request->vocalLeft != nullptr;
+    if (useVocalReference) request->usedVocalReference = 1;
+
+    const double cutoff = 135.0;
+    const double alpha = 1.0 - std::exp(-2.0 * 3.14159265358979323846 * cutoff / request->sampleRate);
+    double lowpassedCenter = 0.0;
+    bool lowpassInitialized = false;
+    size_t touched = 0;
+
+    const size_t firstFrame = useVocalReference ? localStart : 0;
+    for (size_t frame = firstFrame; frame < localEnd; ++frame) {
+        float *leftSample = request->left + frame * request->channelStride;
+        float *rightSample = stereo ? request->right + frame * request->channelStride : nullptr;
+        const double left = static_cast<double>(*leftSample);
+        const double right = stereo ? static_cast<double>(*rightSample) : left;
+        const double center = stereo ? (left + right) * 0.5 : left;
+
+        if (!useVocalReference) {
+            if (!lowpassInitialized) {
+                lowpassedCenter = center;
+                lowpassInitialized = true;
+            } else {
+                lowpassedCenter += alpha * (center - lowpassedCenter);
+            }
+            if (frame < localStart) continue;
+        }
+
+        const size_t position = static_cast<size_t>(chunkStart + static_cast<int64_t>(frame) - wordStart);
+        double amount = 1.0;
+        if (position < rampFrames) {
+            amount = static_cast<double>(position + 1) / static_cast<double>(rampFrames);
+        } else if (position >= spanFrames - rampFrames) {
+            amount = static_cast<double>(spanFrames - position) / static_cast<double>(rampFrames);
+        }
+        amount = std::max(0.0, std::min(1.0, amount));
+        if (amount <= 0.0) continue;
+
+        double cleanedLeft = left;
+        double cleanedRight = right;
+        if (useVocalReference) {
+            const double vocalLeft = static_cast<double>(request->vocalLeft[frame * request->vocalStride]);
+            const float *rightReference = request->vocalRight != nullptr ? request->vocalRight : request->vocalLeft;
+            const double vocalRight = static_cast<double>(rightReference[frame * request->vocalStride]);
+            cleanedLeft = left - vocalLeft * amount;
+            cleanedRight = right - vocalRight * amount;
+        } else {
+            const double vocalEstimate = (center - lowpassedCenter) * amount;
+            cleanedLeft = left - vocalEstimate;
+            if (stereo) cleanedRight = right - vocalEstimate;
+        }
+
+        cleanedLeft = std::max(-1.0, std::min(1.0, cleanedLeft));
+        cleanedRight = std::max(-1.0, std::min(1.0, cleanedRight));
+        *leftSample = static_cast<float>(cleanedLeft);
+        if (stereo) *rightSample = static_cast<float>(cleanedRight);
+        ++touched;
+    }
+    return touched;
 }

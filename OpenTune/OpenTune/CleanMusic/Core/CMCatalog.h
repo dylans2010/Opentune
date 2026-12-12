@@ -37,6 +37,22 @@ typedef struct {
     double padding;
 } CMSpan;
 
+typedef struct {
+    float *left;
+    float *right;
+    size_t channelStride;
+    const float *vocalLeft;
+    const float *vocalRight;
+    size_t vocalStride;
+    size_t frameCount;
+    uint32_t channelCount;
+    double sampleRate;
+    uint64_t firstFrame;
+    double startTime;
+    double endTime;
+    int32_t usedVocalReference;
+} CMForbiddenWordSilenceRequest;
+
 /// Measured facts about a loaded catalog. Everything is computed on demand; nothing here
 /// is estimated.
 typedef struct {
@@ -99,6 +115,8 @@ size_t CM_RUN_CATALOG_SPANS(
     double lineStart, double lineEnd,
     const int32_t *detectionLocations, const int32_t *detectionLengths, size_t detectionCount,
     CMSpan *out, size_t capacity);
+
+size_t silenceForbiddenWord(CMForbiddenWordSilenceRequest *request);
 
 #ifdef __cplusplus
 }

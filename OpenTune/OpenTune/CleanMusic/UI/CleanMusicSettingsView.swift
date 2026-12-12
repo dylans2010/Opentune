@@ -65,7 +65,7 @@ struct CleanMusicSettingsView: View {
                 Section("Processing") {
                     Toggle("Automatically preprocess upcoming songs", isOn: $engine.configuration.automaticallyPreprocess)
                     Toggle("Analyze downloaded music", isOn: $engine.configuration.analyzeDownloads)
-                    Toggle("Use separated vocals for word timing", isOn: $engine.configuration.preferVocalOnly)
+                    Toggle("Use Sing vocal separation when available", isOn: $engine.configuration.preferVocalOnly)
                     Toggle("Prefer verified clean releases", isOn: $engine.configuration.preferVerifiedClean)
                     Toggle("Enable multilingual filtering", isOn: $engine.configuration.multilingualFiltering)
                     Toggle("Filter translated lyrics", isOn: $engine.configuration.filterTranslatedLyrics)
@@ -89,7 +89,7 @@ struct CleanMusicSettingsView: View {
                 } header: {
                     Text("Storage")
                 } footer: {
-                    Text("Cached analyses, temporary stream copies and censored derivatives are disposable. Original downloads and imported files are never modified.")
+                    Text("Cached analyses, temporary stream copies and censored derivatives are kept until you clear them here. Original downloads and imported files are never modified.")
                 }
             }
         }

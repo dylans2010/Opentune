@@ -211,6 +211,7 @@ struct OpenTuneApp: App {
                             NotificationCenter.default.post(name: .openTuneShowNowPlaying, object: nil)
                         }
                     case .background:
+                        CleanMusicEngine.shared.handleAppBackground()
                         player.saveSession()
                         player.flushListeningSessionIfIdle()
                         library.flushPersistence()

@@ -80,7 +80,6 @@ actor CleanMusicCacheManager: FeatureCacheParticipant {
               analysis.lexiconVersion == CleanMusicLexicon.version,
               [CleanMusicLyricsAligner.alignmentVersion, CleanMusicLyricsAligner.alignmentVersion + CleanMusicTranscriber.transcriptionVersion].contains(analysis.alignmentVersion),
               analysis.processingVersion == CleanMusicAudioRenderer.processingVersion else {
-            try? FileManager.default.removeItem(at: url)
             statistics.cacheMisses += 1
             scheduleStatisticsSave()
             return nil
@@ -100,31 +99,17 @@ actor CleanMusicCacheManager: FeatureCacheParticipant {
         scheduleStatisticsSave()
     }
 
-    func removeAnalyses(for configuration: CleanMusicConfiguration? = nil) {
-        guard let files = try? FileManager.default.contentsOfDirectory(atPath: analysisDirectory.path) else { return }
-        for file in files where file.hasSuffix(".json") {
-            let url = analysisDirectory.appendingPathComponent(file)
-            guard let configuration else {
-                try? FileManager.default.removeItem(at: url)
-                continue
-            }
-            guard let data = try? Data(contentsOf: url),
-                  let analysis = try? JSONDecoder.cleanMusic.decode(CleanMusicAnalysis.self, from: data),
-                  analysis.configurationFingerprint != configuration.analysisFingerprint else { continue }
-            try? FileManager.default.removeItem(at: url)
-        }
-    }
-
-    func outputURL(for analysis: CleanMusicAnalysis, configuration: CleanMusicConfiguration) -> URL {
-        processedDirectory.appendingPathComponent(processedKey(for: analysis, configuration: configuration) + ".wav")
+    func outputURL(for analysis: CleanMusicAnalysis, configuration: CleanMusicConfiguration, vocalReferenceURL: URL? = nil) -> URL {
+        processedDirectory.appendingPathComponent(processedKey(for: analysis, configuration: configuration, vocalReferenceURL: vocalReferenceURL) + ".wav")
     }
 
     func processedAsset(
         for analysis: CleanMusicAnalysis,
         sourceURL: URL,
-        configuration: CleanMusicConfiguration
+        configuration: CleanMusicConfiguration,
+        vocalReferenceURL: URL? = nil
     ) -> CleanMusicRenderedAsset? {
-        let key = processedKey(for: analysis, configuration: configuration)
+        let key = processedKey(for: analysis, configuration: configuration, vocalReferenceURL: vocalReferenceURL)
         guard var entry = processedEntries[key] else { return nil }
         guard entry.configurationFingerprint == configuration.processingFingerprint else { return nil }
         guard let fingerprint = sourceFingerprint(for: sourceURL), fingerprint == entry.sourceFingerprint else { return nil }
@@ -133,9 +118,6 @@ actor CleanMusicCacheManager: FeatureCacheParticipant {
               let audioFile = try? AVAudioFile(forReading: url),
               audioFile.length > 0,
               abs(audioFile.length - AVAudioFramePosition(entry.frameCount)) <= 2 else {
-            try? FileManager.default.removeItem(at: url)
-            processedEntries.removeValue(forKey: key)
-            saveManifest()
             return nil
         }
         entry.lastAccessedAt = Date()
@@ -155,10 +137,11 @@ actor CleanMusicCacheManager: FeatureCacheParticipant {
         _ asset: CleanMusicRenderedAsset,
         analysis: CleanMusicAnalysis,
         sourceURL: URL,
-        configuration: CleanMusicConfiguration
+        configuration: CleanMusicConfiguration,
+        vocalReferenceURL: URL? = nil
     ) {
         guard let fingerprint = sourceFingerprint(for: sourceURL) else { return }
-        let key = processedKey(for: analysis, configuration: configuration)
+        let key = processedKey(for: analysis, configuration: configuration, vocalReferenceURL: vocalReferenceURL)
         let bytes = (try? FileManager.default.attributesOfItem(atPath: asset.url.path)[.size] as? NSNumber)?.int64Value ?? 0
         processedEntries[key] = CleanMusicProcessedEntry(
             key: key,
@@ -287,7 +270,7 @@ actor CleanMusicCacheManager: FeatureCacheParticipant {
         return SingSHA256.hash(Data(seed.utf8))
     }
 
-    private func processedKey(for analysis: CleanMusicAnalysis, configuration: CleanMusicConfiguration) -> String {
+    private func processedKey(for analysis: CleanMusicAnalysis, configuration: CleanMusicConfiguration, vocalReferenceURL: URL?) -> String {
         let seed = [
             analysis.trackID,
             analysis.audioVersionID,
@@ -296,8 +279,14 @@ actor CleanMusicCacheManager: FeatureCacheParticipant {
             configuration.processingFingerprint,
             configuration.censorshipMethod.rawValue,
             String(CleanMusicAudioRenderer.processingVersion),
+            vocalReferenceFingerprint(for: vocalReferenceURL),
         ].joined(separator: "|")
         return SingSHA256.hash(Data(seed.utf8))
+    }
+
+    private func vocalReferenceFingerprint(for url: URL?) -> String {
+        guard let url else { return "none" }
+        return sourceFingerprint(for: url) ?? "missing"
     }
 
     private func analysisFingerprint(_ analysis: CleanMusicAnalysis) -> String {
@@ -322,42 +311,7 @@ actor CleanMusicCacheManager: FeatureCacheParticipant {
         }
     }
 
-    private func pruneIfNeeded() {
-        FeatureCacheDirectory.prune(streamDirectory, maxBytes: Self.maxStreamBytes, maxAge: Self.streamMaxAge)
-        let registeredFileNames = Set(processedEntries.values.map(\.fileName))
-        if let files = try? FileManager.default.contentsOfDirectory(atPath: processedDirectory.path) {
-            let staleTemporaryCutoff = Date().addingTimeInterval(-3_600)
-            for file in files where file.hasSuffix(".caf") || file.hasSuffix(".m4a") || file.hasSuffix(".wav") {
-                let url = processedDirectory.appendingPathComponent(file)
-                if file.hasPrefix(".rendering-") {
-                    let modified = (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? .distantPast
-                    if modified < staleTemporaryCutoff { try? FileManager.default.removeItem(at: url) }
-                } else if !file.hasPrefix(".") && !registeredFileNames.contains(file) {
-                    try? FileManager.default.removeItem(at: url)
-                }
-            }
-        }
-        let now = Date()
-        var entries = processedEntries.values.sorted { $0.lastAccessedAt < $1.lastAccessedAt }
-        var total = entries.reduce(Int64(0)) { $0 + $1.bytes }
-        for entry in entries {
-            let expired = now.timeIntervalSince(entry.lastAccessedAt) > Self.processedMaxAge
-            guard expired || total > Self.maxProcessedBytes else { break }
-            try? FileManager.default.removeItem(at: processedDirectory.appendingPathComponent(entry.fileName))
-            processedEntries.removeValue(forKey: entry.key)
-            total -= entry.bytes
-        }
-        saveManifest()
-        // Analysis files are small but should never outlive their processed audio indefinitely.
-        if let files = try? FileManager.default.contentsOfDirectory(at: analysisDirectory, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]) {
-            let cutoff = now.addingTimeInterval(-Self.processedMaxAge * 2)
-            for file in files {
-                let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? now
-                if modified < cutoff { try? FileManager.default.removeItem(at: file) }
-            }
-        }
-        entries = []
-    }
+    private func pruneIfNeeded() {}
 }
 
 private enum SongDownloaderCacheSafety {

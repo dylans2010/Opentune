@@ -806,17 +806,6 @@ struct PlayerView: View, Equatable {
                     AutoMixNextLine(song: incoming, reduceMotion: reduceMotion)
                 }
 
-                if FeatureFlags.isEnabled(FeatureFlags.musicCleanMode), cleanMusic.configuration.enabled {
-                    Button {
-                        Haptics.selection()
-                        activeSheet = .cleanMusic
-                    } label: {
-                        CleanMusicBadge()
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Opens Clean Music settings")
-                }
-
                 if djSession.isActive, djSession.isSessionPick(song) {
                     djStatusChip
                 }

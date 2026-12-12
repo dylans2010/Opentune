@@ -1,4 +1,3 @@
-import Accelerate
 import AVFoundation
 import Foundation
 import OpenTuneCore
@@ -10,21 +9,17 @@ struct CleanMusicRenderedAsset: Sendable, Equatable {
     var methodsUsed: [CleanMusicProcessingMethod]
 }
 
-/// Renders the censored copy of a track. The only method is silence: each filtered word is
-/// muted for exactly its own span, and every other sample stays untouched.
-///
-/// The mute is applied with Accelerate (a bulk clear plus two very short ramps per word) and the
-/// copy is written as 16-bit PCM, so nothing is re-encoded and a whole library settles quickly.
+/// Renders the censored copy of a track. Each filtered word is silenced for exactly its
+/// own span. When separated vocals are available only that vocal reference is subtracted;
+/// the music underneath is never part of the subtraction.
 enum CleanMusicAudioRenderer {
-    static let processingVersion = 6
-    /// A very short ramp keeps the edge of a muted word free of clicks. It fades only the
-    /// edge of that word, never a neighbouring one.
-    private static let rampSeconds = 0.008
+    static let processingVersion = 7
 
     static func render(
         sourceURL: URL,
         outputURL: URL,
-        segments: [CleanMusicSegment]
+        segments: [CleanMusicSegment],
+        vocalReferenceURL: URL? = nil
     ) throws -> CleanMusicRenderedAsset {
         guard !segments.isEmpty else { throw CleanMusicError.audioRenderFailed }
         let source = try AVAudioFile(forReading: sourceURL)
@@ -50,7 +45,11 @@ enum CleanMusicAudioRenderer {
         }
 
         let sampleRate = format.sampleRate
-        let mutePlan = MutePlan(segments: segments, sampleRate: sampleRate)
+        let channelCount = Int(format.channelCount)
+        let silencePlan = SilencePlan(segments: segments, sampleRate: sampleRate)
+        let vocalReference = vocalReferenceURL.flatMap {
+            VocalReferenceReader(url: $0, outputSampleRate: sampleRate)
+        }
         var absoluteFrame: AVAudioFramePosition = 0
         var wroteFrames: AVAudioFramePosition = 0
 
@@ -62,7 +61,18 @@ enum CleanMusicAudioRenderer {
             try source.read(into: sourceBuffer, frameCount: framesToRead)
             guard sourceBuffer.frameLength > 0 else { break }
 
-            mutePlan.apply(to: sourceBuffer, startFrame: absoluteFrame)
+            let frameCount = Int(sourceBuffer.frameLength)
+            let vocalChannels = vocalReference?.channels(
+                startFrame: absoluteFrame,
+                frameCount: frameCount,
+                channelCount: channelCount
+            )
+            silencePlan.apply(
+                to: sourceBuffer,
+                startFrame: absoluteFrame,
+                sampleRate: sampleRate,
+                vocalChannels: vocalChannels
+            )
             try output.write(from: sourceBuffer)
             wroteFrames += AVAudioFramePosition(sourceBuffer.frameLength)
             absoluteFrame += AVAudioFramePosition(sourceBuffer.frameLength)
@@ -77,169 +87,192 @@ enum CleanMusicAudioRenderer {
         )
     }
 
-    /// The mute windows of one track, in samples. Every window is a clear plus a short fade at
-    /// each edge, so a filtered word never touches its neighbours.
-    private struct MutePlan {
+    private final class VocalReferenceReader {
+        private let file: AVAudioFile
+        private let sampleRateRatio: Double
+
+        init?(url: URL, outputSampleRate: Double) {
+            guard let file = try? AVAudioFile(forReading: url),
+                  file.length > 0,
+                  file.processingFormat.commonFormat == .pcmFormatFloat32,
+                  file.processingFormat.sampleRate > 0,
+                  outputSampleRate > 0 else { return nil }
+            self.file = file
+            sampleRateRatio = file.processingFormat.sampleRate / outputSampleRate
+        }
+
+        func channels(startFrame: AVAudioFramePosition, frameCount: Int, channelCount: Int) -> [[Float]]? {
+            guard frameCount > 0, channelCount > 0 else { return nil }
+            let inputChannels = Int(file.processingFormat.channelCount)
+            guard inputChannels > 0, file.length > 0 else { return nil }
+
+            let outputEnd = Double(startFrame) + Double(frameCount)
+            let inputStartExact = Double(startFrame) * sampleRateRatio
+            let inputEndExact = outputEnd * sampleRateRatio
+            let readStart = max(0, Int(floor(inputStartExact)) - 1)
+            let readEnd = min(Int(file.length), Int(ceil(inputEndExact)) + 2)
+            guard readEnd > readStart else { return nil }
+
+            let readCapacity = AVAudioFrameCount(readEnd - readStart)
+            guard let inputBuffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: readCapacity) else { return nil }
+            file.framePosition = AVAudioFramePosition(readStart)
+            do {
+                try file.read(into: inputBuffer, frameCount: readCapacity)
+            } catch {
+                return nil
+            }
+            let inputFrames = Int(inputBuffer.frameLength)
+            guard inputFrames > 0 else { return nil }
+
+            func inputSample(channel: Int, frame: Int) -> Float {
+                guard frame >= 0, frame < inputFrames else { return 0 }
+                let sourceChannel = min(max(0, channel), inputChannels - 1)
+                if inputBuffer.format.isInterleaved {
+                    guard let base = inputBuffer.audioBufferList.pointee.mBuffers.mData?.assumingMemoryBound(to: Float.self) else { return 0 }
+                    return base[frame * inputChannels + sourceChannel]
+                }
+                guard let channelData = inputBuffer.floatChannelData else { return 0 }
+                return channelData[sourceChannel][frame]
+            }
+
+            func interpolatedSample(channel: Int, position: Double) -> Float {
+                let lower = max(0, min(inputFrames - 1, Int(floor(position))))
+                let upper = max(0, min(inputFrames - 1, lower + 1))
+                let fraction = Float(max(0, min(1, position - Double(lower))))
+                let first = inputSample(channel: channel, frame: lower)
+                let second = inputSample(channel: channel, frame: upper)
+                return first + (second - first) * fraction
+            }
+
+            var output = [[Float]](repeating: [Float](repeating: 0, count: frameCount), count: channelCount)
+            for frame in 0..<frameCount {
+                let inputPosition = (Double(startFrame) + Double(frame)) * sampleRateRatio - Double(readStart)
+                for channel in 0..<channelCount {
+                    let value: Float
+                    if channelCount == 1, inputChannels > 1 {
+                        let left = interpolatedSample(channel: 0, position: inputPosition)
+                        let right = interpolatedSample(channel: 1, position: inputPosition)
+                        value = (left + right) * 0.5
+                    } else {
+                        value = interpolatedSample(channel: channel, position: inputPosition)
+                    }
+                    output[channel][frame] = value
+                }
+            }
+            return output
+        }
+    }
+
+    private struct SilencePlan {
         struct Window {
-            var silenceStart: Int
-            var silenceEnd: Int
-            var fadeOutStart: Int
-            var fadeInEnd: Int
+            var startFrame: Int
+            var endFrame: Int
         }
 
         private let windows: [Window]
-        private let rampFrames: Int
-        private let downRamp: [Float]
-        private let upRamp: [Float]
 
         init(segments: [CleanMusicSegment], sampleRate: Double) {
-            let ramp = max(4, Int((sampleRate * rampSeconds).rounded()))
-            rampFrames = ramp
             var merged: [Window] = []
             for segment in segments.sorted(by: { $0.paddedStart < $1.paddedStart }) {
-                let start = segment.paddedStart
-                let end = max(segment.paddedStart + 0.01, segment.paddedEnd)
-                let silentStart = Int((start * sampleRate).rounded())
-                let silentEnd = max(silentStart + 1, Int((end * sampleRate).rounded()))
-                let window = Window(
-                    silenceStart: silentStart,
-                    silenceEnd: silentEnd,
-                    fadeOutStart: max(0, silentStart - ramp),
-                    fadeInEnd: silentEnd + ramp
-                )
-                // Overlapping windows become one mute: two words back to back get a single
-                // fade pair, so a shared ramp is never applied twice to the same samples.
-                if var last = merged.last, window.fadeOutStart <= last.fadeInEnd {
-                    last.silenceStart = min(last.silenceStart, window.silenceStart)
-                    last.silenceEnd = max(last.silenceEnd, window.silenceEnd)
-                    last.fadeOutStart = min(last.fadeOutStart, window.fadeOutStart)
-                    last.fadeInEnd = max(last.fadeInEnd, window.fadeInEnd)
+                let endTime = max(segment.paddedStart + 0.01, segment.paddedEnd)
+                let startFrame = max(0, Int((segment.paddedStart * sampleRate).rounded()))
+                let endFrame = max(startFrame + 1, Int((endTime * sampleRate).rounded()))
+                if var last = merged.last, startFrame <= last.endFrame {
+                    last.endFrame = max(last.endFrame, endFrame)
                     merged[merged.count - 1] = last
                 } else {
-                    merged.append(window)
+                    merged.append(Window(startFrame: startFrame, endFrame: endFrame))
                 }
             }
             windows = merged
-            var down = [Float](repeating: 0, count: ramp)
-            var up = [Float](repeating: 0, count: ramp)
-            for index in 0..<ramp {
-                let progress = Float(index) / Float(ramp)
-                down[index] = 1 - progress
-                up[index] = progress
-            }
-            downRamp = down
-            upRamp = up
         }
 
-        func apply(to buffer: AVAudioPCMBuffer, startFrame: AVAudioFramePosition) {
+        func apply(
+            to buffer: AVAudioPCMBuffer,
+            startFrame: AVAudioFramePosition,
+            sampleRate: Double,
+            vocalChannels: [[Float]]?
+        ) {
             let frames = Int(buffer.frameLength)
             let channels = Int(buffer.format.channelCount)
-            guard frames > 0, channels > 0, !windows.isEmpty else { return }
+            guard frames > 0, channels > 0, !windows.isEmpty, startFrame >= 0 else { return }
             let bufferStart = Int(startFrame)
             let bufferEnd = bufferStart + frames
-            let firstIndex = firstWindowIndex(atOrBefore: bufferStart)
-            guard firstIndex < windows.count else { return }
 
+            let left: UnsafeMutablePointer<Float>
+            let right: UnsafeMutablePointer<Float>?
+            let stride: Int
             if buffer.format.isInterleaved {
                 guard let base = buffer.audioBufferList.pointee.mBuffers.mData?.assumingMemoryBound(to: Float.self) else { return }
-                for index in firstIndex..<windows.count {
-                    let window = windows[index]
-                    guard window.fadeOutStart < bufferEnd else { break }
-                    guard window.fadeInEnd > bufferStart else { continue }
-                    let silentFirst = max(0, window.silenceStart - bufferStart)
-                    let silentLast = min(frames, window.silenceEnd - bufferStart)
-                    if silentLast > silentFirst {
-                        vDSP_vclr(base + silentFirst * channels, 1, vDSP_Length((silentLast - silentFirst) * channels))
-                    }
-                    let downFirst = max(0, window.fadeOutStart - bufferStart)
-                    let downLast = min(frames, window.silenceStart - bufferStart)
-                    if downLast > downFirst {
-                        let count = downLast - downFirst
-                        let rampIndex = downFirst + bufferStart - window.fadeOutStart
-                        if rampIndex >= 0, rampIndex + count <= rampFrames {
-                            downRamp.withUnsafeBufferPointer { ramp in
-                                let pointer = ramp.baseAddress! + rampIndex
-                                for channel in 0..<channels {
-                                    let target = base + downFirst * channels + channel
-                                    vDSP_vmul(target, channels, pointer, 1, target, channels, vDSP_Length(count))
-                                }
-                            }
+                left = base
+                right = channels > 1 ? base + 1 : nil
+                stride = channels
+            } else {
+                guard let channelData = buffer.floatChannelData else { return }
+                left = channelData[0]
+                right = channels > 1 ? channelData[1] : nil
+                stride = 1
+            }
+
+            for window in windows {
+                guard window.startFrame < bufferEnd else { break }
+                guard window.endFrame > bufferStart else { continue }
+                applyWindow(
+                    window,
+                    left: left,
+                    right: right,
+                    stride: stride,
+                    channelCount: min(channels, 2),
+                    frameCount: frames,
+                    firstFrame: startFrame,
+                    sampleRate: sampleRate,
+                    vocalChannels: vocalChannels
+                )
+            }
+        }
+
+        private func applyWindow(
+            _ window: Window,
+            left: UnsafeMutablePointer<Float>,
+            right: UnsafeMutablePointer<Float>?,
+            stride: Int,
+            channelCount: Int,
+            frameCount: Int,
+            firstFrame: AVAudioFramePosition,
+            sampleRate: Double,
+            vocalChannels: [[Float]]?
+        ) {
+            func callSilence(vocalLeft: UnsafePointer<Float>?, vocalRight: UnsafePointer<Float>?) {
+                var request = CMForbiddenWordSilenceRequest()
+                request.left = left
+                request.right = right
+                request.channelStride = stride
+                request.vocalLeft = vocalLeft
+                request.vocalRight = vocalRight
+                request.vocalStride = 1
+                request.frameCount = frameCount
+                request.channelCount = UInt32(channelCount)
+                request.sampleRate = sampleRate
+                request.firstFrame = UInt64(firstFrame)
+                request.startTime = Double(window.startFrame) / sampleRate
+                request.endTime = Double(window.endFrame) / sampleRate
+                request.usedVocalReference = 0
+                _ = silenceForbiddenWord(&request)
+            }
+
+            if let vocalChannels, let first = vocalChannels.first {
+                first.withUnsafeBufferPointer { leftReference in
+                    if right != nil, vocalChannels.count > 1 {
+                        vocalChannels[1].withUnsafeBufferPointer { rightReference in
+                            callSilence(vocalLeft: leftReference.baseAddress, vocalRight: rightReference.baseAddress)
                         }
-                    }
-                    let upFirst = max(0, window.silenceEnd - bufferStart)
-                    let upLast = min(frames, window.fadeInEnd - bufferStart)
-                    if upLast > upFirst {
-                        let count = upLast - upFirst
-                        let rampIndex = upFirst + bufferStart - window.silenceEnd
-                        if rampIndex >= 0, rampIndex + count <= rampFrames {
-                            upRamp.withUnsafeBufferPointer { ramp in
-                                let pointer = ramp.baseAddress! + rampIndex
-                                for channel in 0..<channels {
-                                    let target = base + upFirst * channels + channel
-                                    vDSP_vmul(target, channels, pointer, 1, target, channels, vDSP_Length(count))
-                                }
-                            }
-                        }
+                    } else {
+                        callSilence(vocalLeft: leftReference.baseAddress, vocalRight: nil)
                     }
                 }
             } else {
-                guard let data = buffer.floatChannelData else { return }
-                for index in firstIndex..<windows.count {
-                    let window = windows[index]
-                    guard window.fadeOutStart < bufferEnd else { break }
-                    guard window.fadeInEnd > bufferStart else { continue }
-                    let silentFirst = max(0, window.silenceStart - bufferStart)
-                    let silentLast = min(frames, window.silenceEnd - bufferStart)
-                    if silentLast > silentFirst {
-                        for channel in 0..<channels {
-                            vDSP_vclr(data[channel] + silentFirst, 1, vDSP_Length(silentLast - silentFirst))
-                        }
-                    }
-                    let downFirst = max(0, window.fadeOutStart - bufferStart)
-                    let downLast = min(frames, window.silenceStart - bufferStart)
-                    if downLast > downFirst {
-                        let count = downLast - downFirst
-                        let rampIndex = downFirst + bufferStart - window.fadeOutStart
-                        if rampIndex >= 0, rampIndex + count <= rampFrames {
-                            for channel in 0..<channels {
-                                let pointer = data[channel] + downFirst
-                                downRamp.withUnsafeBufferPointer { ramp in
-                                    vDSP_vmul(pointer, 1, ramp.baseAddress! + rampIndex, 1, pointer, 1, vDSP_Length(count))
-                                }
-                            }
-                        }
-                    }
-                    let upFirst = max(0, window.silenceEnd - bufferStart)
-                    let upLast = min(frames, window.fadeInEnd - bufferStart)
-                    if upLast > upFirst {
-                        let count = upLast - upFirst
-                        let rampIndex = upFirst + bufferStart - window.silenceEnd
-                        if rampIndex >= 0, rampIndex + count <= rampFrames {
-                            for channel in 0..<channels {
-                                let pointer = data[channel] + upFirst
-                                upRamp.withUnsafeBufferPointer { ramp in
-                                    vDSP_vmul(pointer, 1, ramp.baseAddress! + rampIndex, 1, pointer, 1, vDSP_Length(count))
-                                }
-                            }
-                        }
-                    }
-                }
+                callSilence(vocalLeft: nil, vocalRight: nil)
             }
-        }
-
-        /// Index of the first window whose fade can still reach this buffer.
-        private func firstWindowIndex(atOrBefore frame: Int) -> Int {
-            var low = 0
-            var high = windows.count
-            while low < high {
-                let middle = (low + high) / 2
-                if windows[middle].fadeInEnd <= frame {
-                    low = middle + 1
-                } else {
-                    high = middle
-                }
-            }
-            return low
         }
     }
 }
@@ -255,20 +288,22 @@ struct CleanMusicAudioProcessor: Sendable {
         for analysis: CleanMusicAnalysis,
         sourceURL: URL,
         configuration: CleanMusicConfiguration,
-        allowRender: Bool = true
+        allowRender: Bool = true,
+        vocalReferenceURL: URL? = nil
     ) async throws -> CleanMusicRenderedAsset {
-        if let cached = await cache.processedAsset(for: analysis, sourceURL: sourceURL, configuration: configuration) {
+        if let cached = await cache.processedAsset(for: analysis, sourceURL: sourceURL, configuration: configuration, vocalReferenceURL: vocalReferenceURL) {
             return cached
         }
         guard allowRender else { throw CleanMusicError.processingDeferred }
-        let outputURL = await cache.outputURL(for: analysis, configuration: configuration)
+        let outputURL = await cache.outputURL(for: analysis, configuration: configuration, vocalReferenceURL: vocalReferenceURL)
         let temporaryURL = outputURL.deletingLastPathComponent().appendingPathComponent(".rendering-\(UUID().uuidString).wav")
         defer { try? FileManager.default.removeItem(at: temporaryURL) }
         let temporaryRender = try await Task.detached(priority: .userInitiated) {
             try CleanMusicAudioRenderer.render(
                 sourceURL: sourceURL,
                 outputURL: temporaryURL,
-                segments: analysis.segments
+                segments: analysis.segments,
+                vocalReferenceURL: vocalReferenceURL
             )
         }.value
         try? FileManager.default.removeItem(at: outputURL)
@@ -279,7 +314,7 @@ struct CleanMusicAudioProcessor: Sendable {
             frameCount: temporaryRender.frameCount,
             methodsUsed: temporaryRender.methodsUsed
         )
-        await cache.registerProcessedAsset(rendered, analysis: analysis, sourceURL: sourceURL, configuration: configuration)
+        await cache.registerProcessedAsset(rendered, analysis: analysis, sourceURL: sourceURL, configuration: configuration, vocalReferenceURL: vocalReferenceURL)
         return rendered
     }
 }

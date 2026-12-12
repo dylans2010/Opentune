@@ -256,7 +256,6 @@ camel jockey	ethnicSlurs	0.97	en
 camel jock	ethnicSlurs	0.95	en
 dune coon	ethnicSlurs	0.98	en
 bomber	ethnicSlurs	0.6	en
-osama	ethnicSlurs	0.7	en
 terrorist	ethnicSlurs	0.5	en
 paki	ethnicSlurs	0.9	en
 pakki	ethnicSlurs	0.92	en
@@ -329,7 +328,6 @@ oven dodger	ethnicSlurs	0.99	en
 kraut	ethnicSlurs	0.9	en
 krauts	ethnicSlurs	0.9	en
 huns	ethnicSlurs	0.85	en
-jerry	ethnicSlurs	0.75	en
 fritz	ethnicSlurs	0.7	en
 squarehead	ethnicSlurs	0.88	en
 yank	ethnicSlurs	0.55	en
@@ -568,9 +566,9 @@ neck yourself	threateningLanguage	0.98	en
 end yourself	threateningLanguage	0.97	en
 end it all	threateningLanguage	0.85	en
 rope yourself	threateningLanguage	0.95	en
-lynch	racialSlurs	0.9	en
-lynching	racialSlurs	0.9	en
-lynch mob	racialSlurs	0.9	en
+lynch	graphicViolentLanguage	0.85	en
+lynching	graphicViolentLanguage	0.85	en
+lynch mob	graphicViolentLanguage	0.85	en
 rapist	graphicViolentLanguage	0.9	en
 rape	graphicViolentLanguage	0.92	en
 raped	graphicViolentLanguage	0.92	en
