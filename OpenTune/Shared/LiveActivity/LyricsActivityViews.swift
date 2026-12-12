@@ -90,6 +90,9 @@ struct LyricsActivityLineText: View {
     let text: String
     let presentation: LyricsActivityPresentation
     var secondary = false
+    /// When false the line renders without transitions — the app is
+    /// suspended so nothing is animating anyway.
+    var animated = true
 
     var body: some View {
         Text(text)
@@ -100,7 +103,7 @@ struct LyricsActivityLineText: View {
             .lineLimit(2)
             .frame(maxWidth: .infinity, alignment: presentation.frameAlignment)
             .id(text + (secondary ? "-next" : "-current"))
-            .modifier(LyricsActivityLineTransition(transition: presentation.settings.transition))
+            .modifier(LyricsActivityLineTransition(transition: animated ? presentation.settings.transition : .none))
     }
 }
 
@@ -130,7 +133,7 @@ struct LyricsActivityProgressBar: View {
     }
 
     var body: some View {
-        if state.isPlaying, let interval = progressInterval {
+        if state.isPlaying, !state.appSuspended, let interval = progressInterval {
             ProgressView(timerInterval: interval, countsDown: false)
                 .tint(accent)
                 .labelsHidden()
@@ -177,14 +180,14 @@ struct LyricsActivityCard: View {
 
             if p.settings.showLyrics {
                 if let line = state.currentLine, !line.isEmpty {
-                    LyricsActivityLineText(text: line, presentation: p)
+                    LyricsActivityLineText(text: line, presentation: p, animated: !state.appSuspended)
                 } else if !p.settings.showTitle && !p.settings.showArtist {
                     Text(state.title ?? "")
                         .font(.system(size: p.lyricFontSize, weight: .bold))
                         .frame(maxWidth: .infinity, alignment: p.frameAlignment)
                 }
                 if let next = state.nextLine, !next.isEmpty {
-                    LyricsActivityLineText(text: next, presentation: p, secondary: true)
+                    LyricsActivityLineText(text: next, presentation: p, secondary: true, animated: !state.appSuspended)
                 }
             }
 

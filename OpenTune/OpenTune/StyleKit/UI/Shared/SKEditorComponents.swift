@@ -189,8 +189,45 @@ struct SKLyricsPreviewCard: View {
     let style: SKLyricsStyle
     var artworkColor: Color? = nil
 
+    @EnvironmentObject private var player: Player
+    @EnvironmentObject private var progress: PlaybackProgress
+
+    /// Live lyrics for the song that's actually playing; falls back to the
+    /// generic sample when nothing is playing or the track has no lyrics.
+    private var lines: [SKPreviewLine] {
+        liveLines() ?? SKPreviewEngine.shared.lyricsPreview(style: style)
+    }
+
+    private func liveLines() -> [SKPreviewLine]? {
+        switch player.lyrics {
+        case let .synced(all, _):
+            guard !all.isEmpty else { return nil }
+            let active = all.activeIndex(Int64(progress.position * 1000))
+            let first = max(0, min(active - 1, all.count - 1))
+            let last = min(all.count - 1, first + 3)
+            return (first...last).map { index in
+                let state: SKLyricLineState = index < active ? .previous : (index == active ? .active : .upcoming)
+                return SKPreviewLine(
+                    index: index,
+                    text: style.typography.primary.apply(to: all[index].text),
+                    state: state
+                )
+            }
+        case let .plain(text, _):
+            let sample = text.components(separatedBy: .newlines)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            guard !sample.isEmpty else { return nil }
+            return sample.prefix(4).enumerated().map { index, line in
+                let state: SKLyricLineState = index == 0 ? .previous : (index == 1 ? .active : .upcoming)
+                return SKPreviewLine(index: index, text: style.typography.primary.apply(to: line), state: state)
+            }
+        case nil:
+            return nil
+        }
+    }
+
     var body: some View {
-        let lines = SKPreviewEngine.shared.lyricsPreview(style: style)
         ZStack {
             LinearGradient(
                 colors: [Color(white: 0.12), Color(white: 0.05)],

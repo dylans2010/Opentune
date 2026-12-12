@@ -117,28 +117,41 @@ struct LyricsLiveActivitySettingsView: View {
 struct LyricsLiveActivityPreview: View {
     let settings: LyricsLiveActivitySettings
 
-    @State private var lineIndex = 0
-    private let timer = Timer.publish(every: 2.4, on: .main, in: .common).autoconnect()
+    @EnvironmentObject private var player: Player
+    @EnvironmentObject private var progress: PlaybackProgress
 
-    private static let previewLines = [
-        "Big wooden wheel, where should I go?",
-        "Johnny Manziel with hits that I throw",
-        "College Station nights you used to know",
-    ]
-
+    /// The real song that's playing and its actual lyric lines — the
+    /// preview tracks playback just like the Live Activity does.
     private var state: LyricsActivityAttributes.ContentState {
-        LyricsActivityAttributes.ContentState(
-            title: "Solar Eclipse",
-            artist: "Drake & Don Toliver",
-            videoId: "preview",
-            isPlaying: true,
-            positionSeconds: 44,
-            durationSeconds: 216,
+        let song = player.current
+        var currentLine: String?
+        var nextLine: String?
+        if case let .synced(lines, _) = player.lyrics {
+            let index = lines.activeIndex(Int64(progress.position * 1000))
+            if index >= 0, index < lines.count {
+                currentLine = lines[index].text.components(separatedBy: .newlines).first
+            }
+            if index + 1 < lines.count {
+                nextLine = lines[index + 1].text.components(separatedBy: .newlines).first
+            }
+        } else if case let .plain(text, _) = player.lyrics {
+            currentLine = text.components(separatedBy: .newlines)
+                .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        }
+        let fileName = song.map { LiveActivityArtworkCache.fileName(for: $0.videoId) }
+        return LyricsActivityAttributes.ContentState(
+            title: song?.title ?? "Listenify",
+            artist: song?.artist,
+            videoId: song?.videoId,
+            isPlaying: player.isPlaying,
+            positionSeconds: progress.position,
+            durationSeconds: progress.duration,
             positionUpdatedAt: Date(),
-            currentLine: Self.previewLines[lineIndex],
-            nextLine: Self.previewLines[(lineIndex + 1) % Self.previewLines.count],
-            artworkFile: nil,
-            artworkRGB: LiveActivityRGB(red: 1.0, green: 0.62, blue: 0.24),
+            currentLine: currentLine,
+            nextLine: nextLine,
+            artworkFile: fileName.flatMap { LiveActivityAppGroup.fileURL(named: $0) != nil ? $0 : nil },
+            artworkRGB: nil,
+            appSuspended: false,
             settings: settings
         )
     }
@@ -149,12 +162,12 @@ struct LyricsLiveActivityPreview: View {
             LyricsActivityCard(state: state)
                 .padding(14)
                 .background(Color.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .animation(.easeInOut(duration: 0.35), value: lineIndex)
+                .animation(.easeInOut(duration: 0.35), value: state.currentLine)
 
             // Dynamic Island
             HStack(spacing: 10) {
                 if settings.showArtwork {
-                    LiveActivityArtworkView(fileName: nil, size: 22, cornerRadius: 5, accent: previewAccent)
+                    LiveActivityArtworkView(fileName: state.artworkFile, size: 22, cornerRadius: 5, accent: previewAccent)
                 }
                 Spacer()
                 if settings.showLyrics {
@@ -175,9 +188,6 @@ struct LyricsLiveActivityPreview: View {
             .frame(width: 230)
         }
         .frame(maxWidth: .infinity)
-        .onReceive(timer) { _ in
-            lineIndex = (lineIndex + 1) % Self.previewLines.count
-        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Live Activity preview")
     }

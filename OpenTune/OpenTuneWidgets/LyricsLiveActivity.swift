@@ -54,7 +54,7 @@ struct LyricsLiveActivityWidget: Widget {
                                     .multilineTextAlignment(presentation.textAlignment)
                                     .lineLimit(1)
                                     .id(line)
-                                    .transition(.opacity)
+                                    .transition(state.appSuspended ? .identity : .opacity)
                             }
                             if let next = state.nextLine, !next.isEmpty {
                                 Text(next)
@@ -107,7 +107,7 @@ private struct LyricsActivityClock: View {
     }
 
     var body: some View {
-        if state.isPlaying, let interval {
+        if state.isPlaying, !state.appSuspended, let interval {
             Text(timerInterval: interval, countsDown: false, showsHours: false)
         } else {
             Text(verbatim: Self.format(state.positionSeconds))

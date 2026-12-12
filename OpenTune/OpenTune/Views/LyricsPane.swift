@@ -229,6 +229,26 @@ struct LyricsPane: View {
         return engine.current.colors.translation.resolved(artwork: engine.artworkColor)
     }
 
+    /// How word-timing lyrics render for the active line, driven live by the
+    /// user's animation-style pick in Core Customization.
+    private enum LyricWordMode {
+        case karaoke, characters, line
+    }
+
+    private var lyricWordMode: LyricWordMode {
+        switch skLyrics.current.animation.style {
+        case .characterReveal, .typewriter: return .characters
+        case .fade, .blurTransition: return .line
+        default: return .karaoke
+        }
+    }
+
+    /// The sung fill colour — StyleKit's word-highlight spec, white by
+    /// default so the stock look is unchanged.
+    private var skSungColor: Color {
+        skLyrics.current.colors.wordHighlight.resolved(artwork: skLyrics.artworkColor)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if chromeVisible, player.current != nil {
@@ -605,7 +625,17 @@ struct LyricsPane: View {
         let baseSize = fontSize.syncedBaseSize * dynamicScale * lyricStyle.value.textSize
         let lineTranslation = translationActive ? translationText(at: index) : nil
         let mainText = translationDisplayMode == .translatedOnly ? (lineTranslation ?? line.text) : line.text
-        let showWordSync = isActive && mainText == line.text
+        let wordMode = lyricWordMode
+        let showWordSync = isActive && mainText == line.text && wordMode != .line
+        // Line-level reveal for progressive styles when the source provides
+        // only line timing — mirrors SKLyricsAnimationEngine.revealFraction.
+        let lineReveal: CGFloat = {
+            guard isActive, !showWordSync else { return 1 }
+            return SKLyricsAnimationEngine.shared.revealFraction(
+                style: skLyrics.current.animation,
+                lineStartMs: line.startMs, lineEndMs: line.endMs, positionMs: positionMs
+            )
+        }()
 
         Button {
             seekToLine(line)
@@ -618,7 +648,9 @@ struct LyricsPane: View {
                             positionMs: positionMs,
                             customization: lyricStyle.value,
                             tint: artworkTint,
-                            reduceMotion: reduceMotion
+                            reduceMotion: reduceMotion,
+                            sungColor: skSungColor,
+                            letterReveal: wordMode == .characters
                         )
                         .font(.system(size: baseSize, weight: .bold))
                     } else {
@@ -633,6 +665,13 @@ struct LyricsPane: View {
                             )
                             .multilineTextAlignment(lyricTextAlignment)
                             .contentTransition(.opacity)
+                            .mask(alignment: .leading) {
+                                if lineReveal < 1 {
+                                    GeometryReader { geo in
+                                        Rectangle().frame(width: geo.size.width * lineReveal)
+                                    }
+                                }
+                            }
                             .background {
                                 if isActive, skLyrics.current.effects.highlightCapsule.enabled {
                                     Capsule()

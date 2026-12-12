@@ -76,10 +76,20 @@ public enum LyricsSource: String, Codable, CaseIterable, Identifiable, Sendable 
     }
 }
 
+public extension Notification.Name {
+    /// Posted when the enabled sources, their order, base URLs or API keys
+    /// change — listeners refetch lyrics through the new configuration.
+    static let lyricsSourcesDidChange = Notification.Name("com.opentune.lyricsSourcesDidChange")
+}
+
 public enum LyricsSourceSettings {
     public static let enabledKey = "lyrics.sources.enabled"
 
     private static var defaults: UserDefaults { .standard }
+
+    private static func postChange() {
+        NotificationCenter.default.post(name: .lyricsSourcesDidChange, object: nil)
+    }
 
     public static var enabledSources: [LyricsSource] {
         guard let data = defaults.data(forKey: enabledKey),
@@ -113,6 +123,7 @@ public enum LyricsSourceSettings {
         }
         if let data = try? JSONEncoder().encode(order.map(\.rawValue)) {
             defaults.set(data, forKey: enabledKey)
+            postChange()
         }
     }
 
@@ -129,6 +140,7 @@ public enum LyricsSourceSettings {
         order.insert(contentsOf: moved, at: min(max(destination, 0), order.count))
         if let data = try? JSONEncoder().encode(order.map(\.rawValue)) {
             defaults.set(data, forKey: enabledKey)
+            postChange()
         }
     }
 
@@ -149,6 +161,7 @@ public enum LyricsSourceSettings {
         } else {
             defaults.set(trimmed, forKey: baseURLKey(for: source))
         }
+        postChange()
     }
 }
 
@@ -192,6 +205,7 @@ public enum LyricsSourceKeychain {
         ]
         guard let key, !key.isEmpty else {
             SecItemDelete(base as CFDictionary)
+            NotificationCenter.default.post(name: .lyricsSourcesDidChange, object: nil)
             return true
         }
         guard let data = key.data(using: .utf8) else { return false }
@@ -200,11 +214,16 @@ public enum LyricsSourceKeychain {
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
         ]
         if SecItemUpdate(base as CFDictionary, attributes as CFDictionary) == errSecSuccess {
+            NotificationCenter.default.post(name: .lyricsSourcesDidChange, object: nil)
             return true
         }
         var add = base
         for (k, v) in attributes { add[k] = v }
-        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+        let added = SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+        if added {
+            NotificationCenter.default.post(name: .lyricsSourcesDidChange, object: nil)
+        }
+        return added
         #else
         return false
         #endif

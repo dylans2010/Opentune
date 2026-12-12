@@ -16,6 +16,10 @@ final class LyricsLiveActivityController {
     private var lastSentPosition: Double = -1
     private var activityStorage: Any?
     private var defaultsObserver: NSObjectProtocol?
+    private var appStateObservers: [NSObjectProtocol] = []
+    /// True while the app is backgrounded — the Live Activity freezes with
+    /// the app and resumes on foregrounding.
+    private var appSuspended = false
     private var serialTask: Task<Void, Never>?
     private var artworkColors: [String: LiveActivityRGB] = [:]
     private var artworkInFlight: Set<String> = []
@@ -53,7 +57,80 @@ final class LyricsLiveActivityController {
             .debounce(for: .milliseconds(250), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.sync() }
             .store(in: &cancellables)
+        // Position ticks live on `player.progress`, not on `Player` itself —
+        // this is what lets the lyric line advance while the app is open.
+        player.progress.$position
+            .throttle(for: .milliseconds(500), scheduler: RunLoop.main, latest: true)
+            .sink { [weak self] _ in self?.sync() }
+            .store(in: &cancellables)
+        player.$lyrics
+            .sink { [weak self] _ in self?.sync() }
+            .store(in: &cancellables)
+        if appStateObservers.isEmpty {
+            appStateObservers.append(NotificationCenter.default.addObserver(
+                forName: UIApplication.didEnterBackgroundNotification,
+                object: nil, queue: .main
+            ) { [weak self] _ in MainActor.assumeIsolated { self?.suspend() } })
+            appStateObservers.append(NotificationCenter.default.addObserver(
+                forName: UIApplication.willEnterForegroundNotification,
+                object: nil, queue: .main
+            ) { [weak self] _ in MainActor.assumeIsolated { self?.resume() } })
+        }
         sync()
+    }
+
+    private func suspend() {
+        guard !appSuspended else { return }
+        appSuspended = true
+        pushSuspendedState()
+    }
+
+    private func resume() {
+        guard appSuspended else { return }
+        appSuspended = false
+        lastSignature = nil
+        lastSentPosition = -1
+        sync()
+    }
+
+    /// Sends one last update telling the widget to freeze — after this the
+    /// app stops pushing until `resume()`.
+    private func pushSuspendedState() {
+        #if canImport(ActivityKit)
+        guard #available(iOS 16.1, *), let player, let activity,
+              let song = player.current else { return }
+        let settings = LyricsLiveActivitySettings.load()
+        var currentLine: String?
+        var nextLine: String?
+        if case let .synced(lines, _) = player.lyrics {
+            let index = lines.activeIndex(Int64(player.position * 1000))
+            if index >= 0, index < lines.count {
+                currentLine = lines[index].text.components(separatedBy: .newlines).first
+            }
+            if index + 1 < lines.count {
+                nextLine = lines[index + 1].text.components(separatedBy: .newlines).first
+            }
+        }
+        let fileName = LiveActivityArtworkCache.fileName(for: song.videoId)
+        let state = LyricsActivityAttributes.ContentState(
+            title: song.title,
+            artist: song.artist,
+            videoId: song.videoId,
+            isPlaying: player.isPlaying,
+            positionSeconds: player.position,
+            durationSeconds: player.duration,
+            positionUpdatedAt: Date(),
+            currentLine: currentLine,
+            nextLine: nextLine,
+            artworkFile: LiveActivityAppGroup.fileURL(named: fileName) != nil ? fileName : nil,
+            artworkRGB: artworkColors[song.videoId],
+            appSuspended: true,
+            settings: settings
+        )
+        let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(30))
+        let id = activity.id
+        enqueueActivityOperation { await Self.updateActivity(id: id, content: content) }
+        #endif
     }
 
     #if canImport(ActivityKit)
@@ -66,7 +143,7 @@ final class LyricsLiveActivityController {
 
     private func sync() {
         #if canImport(ActivityKit)
-        guard #available(iOS 16.1, *), let player else { return }
+        guard #available(iOS 16.1, *), let player, !appSuspended else { return }
         let settings = LyricsLiveActivitySettings.load()
         guard settings.enabled, let song = player.current, !song.isVideo else {
             end()
@@ -115,6 +192,7 @@ final class LyricsLiveActivityController {
             nextLine: nextLine,
             artworkFile: artworkFile,
             artworkRGB: artworkColors[song.videoId],
+            appSuspended: false,
             settings: settings
         )
         lastSignature = signature

@@ -728,6 +728,7 @@ final class Player: ObservableObject {
     private var memoryPressureObserver: NSObjectProtocol?
     private var singStemsObserver: NSObjectProtocol?
     private var cleanMusicConfigurationObserver: NSObjectProtocol?
+    private var lyricsSourcesObserver: NSObjectProtocol?
     private var resourceLoader: StreamResourceLoader?
     private var countedPlay = false
     private var artworkFor: String?
@@ -982,10 +983,32 @@ final class Player: ObservableObject {
                 self?.handleCleanMusicConfigurationChanged(requiresPlaybackReload: requiresReload)
             }
         }
+        lyricsSourcesObserver = NotificationCenter.default.addObserver(
+            forName: .lyricsSourcesDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.handleLyricsSourcesChanged()
+            }
+        }
     }
 
     private func refreshPlaybackSessionStatus() {
         status.hasActivePlaybackSession = current != nil && !playbackSessionEnded
+    }
+
+    /// Re-resolve the current song's lyrics through the updated source
+    /// order/providers. User-authored custom lyrics always win over sources.
+    private func handleLyricsSourcesChanged() {
+        guard let song = current,
+              !song.isLocalTrack,
+              customLyricsByVideoId[song.videoId] == nil else { return }
+        Task { @MainActor [weak self] in
+            await LyricsCache.shared.remove(videoId: song.videoId)
+            guard let self, self.current?.videoId == song.videoId else { return }
+            self.loadLyrics(for: song)
+        }
     }
 
     private func handleCleanMusicConfigurationChanged(requiresPlaybackReload: Bool) {

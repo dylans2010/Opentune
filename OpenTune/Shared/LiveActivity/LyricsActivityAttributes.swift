@@ -16,6 +16,9 @@ struct LyricsActivityAttributes: ActivityAttributes {
         var nextLine: String?
         var artworkFile: String?
         var artworkRGB: LiveActivityRGB?
+        /// True while the app itself is suspended/backgrounded — the widget
+        /// renders statically (no timers or transitions) until it resumes.
+        var appSuspended: Bool
         var settings: LyricsLiveActivitySettings
     }
 }

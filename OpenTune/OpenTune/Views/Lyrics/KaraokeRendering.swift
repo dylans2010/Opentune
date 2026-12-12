@@ -122,9 +122,20 @@ struct KaraokeWordsView: View {
     let customization: LyricCustomization
     let tint: Color
     let reduceMotion: Bool
+    /// Colour the sung portion fills with — StyleKit's word-highlight colour.
+    var sungColor: Color = .white
+    /// When true every word reveals letter-by-letter (character-reveal
+    /// styles) instead of using the gradient sweep on the whole word.
+    var letterReveal = false
 
     private var fillDuration: Double {
         0.2 + customization.smoothness * 0.55
+    }
+
+    /// Width of the soft leading edge of the sung sweep, as a fraction of
+    /// the word — the modern "bloom" head instead of a hard clip.
+    private var edge: Double {
+        0.06 + customization.fillSoftness * 0.3
     }
 
     private func fill(for word: LyricWord) -> CGFloat {
@@ -140,33 +151,45 @@ struct KaraokeWordsView: View {
                 let fill = fill(for: word)
                 let singing = fill > 0 && fill < 1
                 let unsung = max(0.05, min(1, customization.unsungBrightness))
+                // Peaks mid-word, eases to 0 at both ends — drives the lift,
+                // the scale pop and the bloom so a word rises with the
+                // singer and settles as it finishes.
+                let arc = sin(.pi * min(1, Double(fill)))
                 Group {
-                    if singing && customization.letterWave > 0.05 {
+                    if letterReveal || (singing && customization.letterWave > 0.05) {
                         KaraokeLetterWaveView(
                             word: word,
                             positionMs: positionMs,
                             customization: customization,
-                            reduceMotion: reduceMotion
+                            reduceMotion: reduceMotion,
+                            sungColor: sungColor
                         )
                     } else {
                         ZStack(alignment: .leading) {
                             Text(word.text)
                                 .foregroundStyle(Color.white.opacity(unsung))
                             Text(word.text)
-                                .foregroundStyle(Color.white)
+                                .foregroundStyle(sungColor)
                                 .mask(alignment: .leading) {
-                                    Rectangle()
-                                        .scaleEffect(x: fill, anchor: .leading)
-                                        .blur(radius: customization.fillSoftness * 6)
+                                    LinearGradient(
+                                        stops: [
+                                            .init(color: .black, location: 0),
+                                            .init(color: .black, location: max(0, min(1, Double(fill) - edge))),
+                                            .init(color: .clear, location: min(1, Double(fill)))
+                                        ],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
                                 }
                         }
                     }
                 }
                 .fixedSize()
-                .offset(y: singing && !reduceMotion ? -customization.wordLift * sin(.pi * Double(fill)) : 0)
+                .offset(y: singing && !reduceMotion ? -customization.wordLift * 0.6 * arc : 0)
+                .scaleEffect(singing && !reduceMotion ? 1 + 0.045 * arc : 1, anchor: .bottom)
                 .shadow(
-                    color: .white.opacity(singing ? customization.glow * 0.55 : 0),
-                    radius: singing ? customization.glowSpread * (0.4 + 0.6 * customization.glow) : 0
+                    color: sungColor.opacity(singing ? customization.glow * 0.5 * (0.35 + 0.65 * arc) : 0),
+                    radius: singing ? customization.glowSpread * (0.3 + 0.7 * arc) : 0
                 )
                 .adaptiveAnimation(.linear(duration: fillDuration), value: fill, reduceMotion: reduceMotion)
             }
@@ -179,6 +202,7 @@ struct KaraokeLetterWaveView: View {
     let positionMs: Int64
     let customization: LyricCustomization
     let reduceMotion: Bool
+    var sungColor: Color = .white
 
     private var fill: Double {
         guard positionMs >= word.startMs else { return 0 }
@@ -194,10 +218,15 @@ struct KaraokeLetterWaveView: View {
         HStack(spacing: 0) {
             ForEach(Array(letters.enumerated()), id: \.offset) { index, letter in
                 let phase = (fill * Double(count) - Double(index))
-                let lift = wave * 5 * max(0, sin(min(max(phase, 0), 1) * .pi))
+                // Eased 0→1 ramp per letter; the sin arc gives a soft
+                // overshoot-free hop and the scale pop sells the reveal.
+                let ramp = min(max(phase, 0), 1)
+                let hop = sin(ramp * .pi)
+                let lift = wave * 4 * hop
                 Text(String(letter))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(sungColor)
                     .offset(y: reduceMotion ? 0 : -lift)
+                    .scaleEffect(reduceMotion ? 1 : 1 + 0.08 * wave * hop, anchor: .bottom)
                     .opacity(letterOpacity(phase: phase))
             }
         }
@@ -209,7 +238,8 @@ struct KaraokeLetterWaveView: View {
         let edge = max(0.05, customization.fillSoftness)
         if phase <= 0 { return unsung }
         if phase >= 1 { return 1 }
-        return unsung + (1 - unsung) * min(1, phase / max(edge * 3, 0.15))
+        let t = min(1, phase / max(edge * 3, 0.15))
+        return unsung + (1 - unsung) * t * t * (3 - 2 * t)
     }
 }
 

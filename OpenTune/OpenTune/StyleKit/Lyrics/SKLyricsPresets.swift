@@ -49,7 +49,18 @@ enum SKLyricsPresets {
 
     // MARK: Presets
 
-    static let `default` = SKLyricPreset(id: "default", displayName: String(localized: "Default"), style: style("default"))
+    static let `default` = SKLyricPreset(
+        id: "default", displayName: String(localized: "Default"),
+        style: style("default", inactiveOpacity: 0.42, animation: .wordHighlight) { s in
+            // Modern karaoke baseline: soft-edge word sweep, gentle rise,
+            // restrained bloom — timed against the vocal, not the line.
+            s.animation.duration = 0.38
+            s.animation.easing = .smooth
+            s.animation.intensity = 0.55
+            s.animation.movementDistance = 5
+            s.effects.bloom = SKEffectParams(enabled: true, intensity: 0.18)
+        }
+    )
 
     static let poster = SKLyricPreset(
         id: "poster", displayName: String(localized: "Poster"),
