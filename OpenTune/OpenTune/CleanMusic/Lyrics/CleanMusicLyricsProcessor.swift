@@ -62,10 +62,12 @@ struct CleanMusicLyricsProcessor: Sendable {
             return .plain(masker.mask(text: text), source: source)
         case let .synced(lines, source):
             let processed = lines.map { line in
-                let maskedLine = masker.mask(text: line.text)
-                let words = line.words?.map { word in
-                    LyricWord(startMs: word.startMs, endMs: word.endMs, text: masker.mask(text: word.text))
-                }
+                let detections = masker.classifier.classify(text: line.text, configuration: configuration)
+                let maskedLine = masker.mask(text: line.text, detections: detections, style: configuration.maskingStyle)
+                // Provider word boundaries do not always match classifier token boundaries, especially for
+                // multi-word expressions. Drop karaoke words on detected lines rather than exposing part of
+                // a filtered phrase verbatim; the masked line remains synchronized as a whole.
+                let words = detections.isEmpty ? line.words : nil
                 return LyricLine(startMs: line.startMs, endMs: line.endMs, text: maskedLine, words: words)
             }
             return .synced(processed, source: source)
@@ -85,7 +87,7 @@ struct CleanMusicLyricsProcessor: Sendable {
 }
 
 struct CleanMusicLyricsAligner: Sendable {
-    static let alignmentVersion = 2
+    static let alignmentVersion = 3
 
     func segments(
         for lyrics: Lyrics,
@@ -100,7 +102,8 @@ struct CleanMusicLyricsAligner: Sendable {
         let language = CleanMusicClassifier.shared.language(for: lines.prefix(12).map(\.text).joined(separator: "\n"))
         var segments: [CleanMusicSegment] = []
         var usedWordTiming = false
-        let durationLimit = max(durationSeconds, (lines.last?.endMs ?? 0).millisecondsToSeconds)
+        let durationLimit = durationSeconds
+        var hasOutOfBoundsDetection = false
 
         for line in lines {
             let detections = CleanMusicClassifier.shared.classify(text: line.text, configuration: configuration, languageHint: language)
@@ -112,10 +115,54 @@ struct CleanMusicLyricsAligner: Sendable {
                 let tokenToWord = mapLineTokensToWords(line.text, words: words)
                 for detection in detections {
                     let tokenIndexes = detection.tokenRange
-                    guard tokenIndexes.lowerBound >= 0, tokenIndexes.upperBound <= tokenToWord.count else { continue }
-                    let wordIndexes = Array(Set(tokenIndexes.compactMap { tokenToWord[$0] })).sorted()
+                    guard tokenIndexes.lowerBound >= 0, tokenIndexes.upperBound <= tokenToWord.count else {
+                        segments.append(CleanMusicSegment(
+                            trackID: track.videoId,
+                            audioVersionID: audioVersionID,
+                            startTime: lineStart,
+                            endTime: lineEnd,
+                            detectedText: "",
+                            category: detection.category,
+                            classificationConfidence: detection.confidence,
+                            alignmentConfidence: 0.46,
+                            processingMethod: configuration.censorshipMethod,
+                            boundaryPadding: 0.12
+                        ))
+                        continue
+                    }
+                    let mappedWordIndexes = tokenIndexes.map { tokenToWord[$0] }
+                    guard mappedWordIndexes.allSatisfy({ $0 != nil }) else {
+                        segments.append(CleanMusicSegment(
+                            trackID: track.videoId,
+                            audioVersionID: audioVersionID,
+                            startTime: lineStart,
+                            endTime: lineEnd,
+                            detectedText: "",
+                            category: detection.category,
+                            classificationConfidence: detection.confidence,
+                            alignmentConfidence: 0.46,
+                            processingMethod: configuration.censorshipMethod,
+                            boundaryPadding: 0.12
+                        ))
+                        continue
+                    }
+                    let wordIndexes = Array(Set(mappedWordIndexes.compactMap { $0 })).sorted()
                     guard let firstIndex = wordIndexes.first, let lastIndex = wordIndexes.last,
-                          words.indices.contains(firstIndex), words.indices.contains(lastIndex) else { continue }
+                          words.indices.contains(firstIndex), words.indices.contains(lastIndex) else {
+                        segments.append(CleanMusicSegment(
+                            trackID: track.videoId,
+                            audioVersionID: audioVersionID,
+                            startTime: lineStart,
+                            endTime: lineEnd,
+                            detectedText: "",
+                            category: detection.category,
+                            classificationConfidence: detection.confidence,
+                            alignmentConfidence: 0.46,
+                            processingMethod: configuration.censorshipMethod,
+                            boundaryPadding: 0.12
+                        ))
+                        continue
+                    }
                     let first = words[firstIndex]
                     let last = words[lastIndex]
                     let start = Double(first.startMs) / 1000
@@ -152,7 +199,13 @@ struct CleanMusicLyricsAligner: Sendable {
             }
         }
 
+        for segment in segments where segment.startTime >= durationLimit || segment.endTime <= 0 {
+            hasOutOfBoundsDetection = true
+        }
         let valid = mergeAndValidate(segments, durationLimit: durationLimit)
+        if hasOutOfBoundsDetection {
+            return ([], .unavailable, language, usedWordTiming)
+        }
         if valid.isEmpty {
             return ([], lines.contains { $0.words?.isEmpty == false } ? .wordTimestamps : .lineTimestamps, language, usedWordTiming)
         }

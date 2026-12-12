@@ -154,6 +154,33 @@ extension SiriManager {
         player.shuffleMode == .intelligent && FeatureFlags.isEnabled(FeatureFlags.smartShuffle) ? .smart : .standard
     }
 
+    /// Starts a collection only after Clean Music has reached a real playback decision for its first track.
+    /// This keeps Siri from confirming playback merely because a queue was installed while censorship is still preparing.
+    func playCollectionWithCleanMusic(_ collection: ListenifyLibraryCollection, shuffle: ListenifyShuffleSetting?) async throws -> Int {
+        let songs = songs(in: collection)
+        guard !songs.isEmpty else {
+            switch collection {
+            case .favorites: throw SiriError.emptyFavorites
+            case .downloads: throw SiriError.noDownloads
+            default: throw SiriError.emptyCollection(collection.title)
+            }
+        }
+        guard let first = songs.first else { throw SiriError.emptyCollection(collection.title) }
+        let offlineURL = library.offline(first.videoId)?.url
+        let decision = await CleanMusicEngine.shared.prepareForPlayback(first, offlineURL: offlineURL, interactive: true)
+        switch decision.action {
+        case .unfiltered, .useProcessed, .substitute:
+            break
+        case let .skip(reason), let .ask(reason):
+            throw SiriError.appMessage(reason)
+        }
+        let source: PlaybackSource = collection == .favorites
+            ? .library(title: collection.title, icon: collection.icon, destination: .likedSongs)
+            : .named(collection.title, icon: collection.icon)
+        try start(songs, source: source, shuffle: shuffle)
+        return songs.count
+    }
+
     func playCollection(_ collection: ListenifyLibraryCollection, shuffle: ListenifyShuffleSetting?) throws -> Int {
         let songs = songs(in: collection)
         guard !songs.isEmpty else {

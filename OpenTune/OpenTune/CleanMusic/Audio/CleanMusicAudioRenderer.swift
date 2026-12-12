@@ -10,7 +10,7 @@ struct CleanMusicRenderedAsset: Sendable, Equatable {
 }
 
 enum CleanMusicAudioRenderer {
-    static let processingVersion = 2
+    static let processingVersion = 3
     private static let rampSeconds = 0.018
     private static let beepFrequency = 1000.0
     private static let beepLevel: Float = 0.16
@@ -52,15 +52,15 @@ enum CleanMusicAudioRenderer {
 
         try? FileManager.default.removeItem(at: outputURL)
         try FileManager.default.createDirectory(at: outputURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let settings: [String: Any] = [
-            AVFormatIDKey: kAudioFormatLinearPCM,
+        let sourceFormatID = (source.fileFormat.settings[AVFormatIDKey] as? NSNumber)?.uint32Value
+        let losslessSource = sourceFormatID == kAudioFormatLinearPCM || sourceFormatID == kAudioFormatAppleLossless
+        let useAAC = !losslessSource && format.channelCount <= 2 && format.sampleRate <= 48_000
+        var settings: [String: Any] = [
+            AVFormatIDKey: useAAC ? kAudioFormatMPEG4AAC : kAudioFormatAppleLossless,
             AVSampleRateKey: format.sampleRate,
             AVNumberOfChannelsKey: Int(format.channelCount),
-            AVLinearPCMBitDepthKey: 32,
-            AVLinearPCMIsFloatKey: true,
-            AVLinearPCMIsNonInterleaved: !format.isInterleaved,
-            AVLinearPCMIsBigEndianKey: false,
         ]
+        if useAAC { settings[AVEncoderBitRateKey] = 256_000 }
         let output = try AVAudioFile(forWriting: outputURL, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: format.isInterleaved)
         let frameCapacity: AVAudioFrameCount = 65_536
         guard let sourceBuffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCapacity),
@@ -73,6 +73,8 @@ enum CleanMusicAudioRenderer {
         let sorted = segments.sorted { $0.startTime < $1.startTime }
         var absoluteFrame: AVAudioFramePosition = 0
         var wroteFrames: AVAudioFramePosition = 0
+        var usedVocalChunks = false
+        var usedFallbackChunks = false
 
         while absoluteFrame < source.length {
             try Task.checkCancellation()
@@ -89,6 +91,7 @@ enum CleanMusicAudioRenderer {
                 try? vocalsFile.read(into: vocalBuffer, frameCount: framesToRead)
                 try? instrumentalFile.read(into: instrumentalBuffer, frameCount: framesToRead)
                 haveStems = vocalBuffer.frameLength == sourceBuffer.frameLength && instrumentalBuffer.frameLength == sourceBuffer.frameLength
+                if haveStems { usedVocalChunks = true } else { usedFallbackChunks = true }
             }
 
             if format.isInterleaved {
@@ -124,7 +127,13 @@ enum CleanMusicAudioRenderer {
         guard wroteFrames > 0 else { throw CleanMusicError.audioRenderFailed }
         let methods: [CleanMusicProcessingMethod]
         if useVocalSuppression {
-            methods = [.vocalRemoval]
+            if usedVocalChunks, usedFallbackChunks {
+                methods = [.vocalRemoval, .silence]
+            } else if usedVocalChunks {
+                methods = [.vocalRemoval]
+            } else {
+                methods = [.silence]
+            }
         } else if preferredMethod == .beep {
             methods = [.beep]
         } else {
@@ -153,10 +162,11 @@ enum CleanMusicAudioRenderer {
         let instrumentalChannels = instrumentalBuffer?.floatChannelData
         let channelCount = Int(source.format.channelCount)
         let frames = Int(source.frameLength)
+        let envelopes = censorshipEnvelopes(frameCount: frames, startFrame: startFrame, sampleRate: sampleRate, segments: segments)
         for frame in 0..<frames {
             let absolute = startFrame + AVAudioFramePosition(frame)
             let time = Double(absolute) / sampleRate
-            let envelope = censorshipEnvelope(at: time, segments: segments)
+            let envelope = envelopes[frame]
             let tone = beepValue(at: time, sampleRate: sampleRate, envelope: envelope, preferredMethod: preferredMethod)
             for channel in 0..<channelCount {
                 let index = frame
@@ -190,10 +200,11 @@ enum CleanMusicAudioRenderer {
               let sourcePointer = source.audioBufferList.pointee.mBuffers.mData?.assumingMemoryBound(to: Float.self) else { return }
         let vocalPointer = vocalBuffer?.audioBufferList.pointee.mBuffers.mData?.assumingMemoryBound(to: Float.self)
         let instrumentalPointer = instrumentalBuffer?.audioBufferList.pointee.mBuffers.mData?.assumingMemoryBound(to: Float.self)
+        let envelopes = censorshipEnvelopes(frameCount: frames, startFrame: startFrame, sampleRate: sampleRate, segments: segments)
         for frame in 0..<frames {
             let absolute = startFrame + AVAudioFramePosition(frame)
             let time = Double(absolute) / sampleRate
-            let envelope = censorshipEnvelope(at: time, segments: segments)
+            let envelope = envelopes[frame]
             let tone = beepValue(at: time, sampleRate: sampleRate, envelope: envelope, preferredMethod: preferredMethod)
             for channel in 0..<channelCount {
                 let index = frame * channelCount + channel
@@ -209,25 +220,38 @@ enum CleanMusicAudioRenderer {
         }
     }
 
-    private static func censorshipEnvelope(at time: Double, segments: [CleanMusicSegment]) -> Float {
-        var gain: Double = 1
+    private static func censorshipEnvelopes(
+        frameCount: Int,
+        startFrame: AVAudioFramePosition,
+        sampleRate: Double,
+        segments: [CleanMusicSegment]
+    ) -> [Float] {
+        var envelopes = [Float](repeating: 1, count: frameCount)
+        let bufferStart = Double(startFrame) / sampleRate
+        let bufferEnd = Double(startFrame + AVAudioFramePosition(frameCount)) / sampleRate
         for segment in segments {
             let start = segment.paddedStart
             let end = max(segment.paddedStart + 0.01, segment.paddedEnd)
             let fadeOutStart = max(0, start - rampSeconds)
             let fadeInEnd = end + rampSeconds
-            if time < fadeOutStart || time > fadeInEnd { continue }
-            let segmentGain: Double
-            if time < start {
-                segmentGain = 1 - min(1, (time - fadeOutStart) / max(0.0001, start - fadeOutStart))
-            } else if time <= end {
-                segmentGain = 0
-            } else {
-                segmentGain = min(1, (time - end) / rampSeconds)
+            guard fadeInEnd >= bufferStart, fadeOutStart <= bufferEnd else { continue }
+            let firstFrame = max(0, Int(((fadeOutStart - bufferStart) * sampleRate).rounded(.down)))
+            let lastFrame = min(frameCount - 1, Int(((fadeInEnd - bufferStart) * sampleRate).rounded(.up)))
+            guard firstFrame <= lastFrame else { continue }
+            for frame in firstFrame...lastFrame {
+                let time = Double(startFrame + AVAudioFramePosition(frame)) / sampleRate
+                let segmentGain: Double
+                if time < start {
+                    segmentGain = 1 - min(1, (time - fadeOutStart) / max(0.0001, start - fadeOutStart))
+                } else if time <= end {
+                    segmentGain = 0
+                } else {
+                    segmentGain = min(1, (time - end) / rampSeconds)
+                }
+                envelopes[frame] = min(envelopes[frame], Float(max(0, min(1, segmentGain))))
             }
-            gain = min(gain, segmentGain)
         }
-        return Float(max(0, min(1, gain)))
+        return envelopes
     }
 
     private static func beepValue(
@@ -262,15 +286,25 @@ struct CleanMusicAudioProcessor: Sendable {
         }
         guard allowRender else { throw CleanMusicError.processingDeferred }
         let outputURL = await cache.outputURL(for: analysis, configuration: configuration)
-        let rendered = try await Task.detached(priority: .userInitiated) {
+        let temporaryURL = outputURL.deletingLastPathComponent().appendingPathComponent(".rendering-\(UUID().uuidString).m4a")
+        defer { try? FileManager.default.removeItem(at: temporaryURL) }
+        let temporaryRender = try await Task.detached(priority: .userInitiated) {
             try CleanMusicAudioRenderer.render(
                 sourceURL: sourceURL,
-                outputURL: outputURL,
+                outputURL: temporaryURL,
                 segments: analysis.segments,
                 preferredMethod: configuration.censorshipMethod,
                 stems: stems
             )
         }.value
+        try? FileManager.default.removeItem(at: outputURL)
+        try FileManager.default.moveItem(at: temporaryURL, to: outputURL)
+        let rendered = CleanMusicRenderedAsset(
+            url: outputURL,
+            duration: temporaryRender.duration,
+            frameCount: temporaryRender.frameCount,
+            methodsUsed: temporaryRender.methodsUsed
+        )
         await cache.registerProcessedAsset(rendered, analysis: analysis, sourceURL: sourceURL, configuration: configuration)
         return rendered
     }

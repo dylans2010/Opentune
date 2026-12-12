@@ -33,7 +33,11 @@ final class CleanMusicEngine: ObservableObject {
             if analysisChanged {
                 Task { await cache.removeAnalyses(for: configuration) }
             }
-            if !configuration.enabled { state = .disabled }
+            if !configuration.enabled {
+                state = .disabled
+            } else if state == .disabled {
+                state = .idle
+            }
             NotificationCenter.default.post(
                 name: .cleanMusicConfigurationDidChange,
                 object: configuration,
@@ -57,6 +61,7 @@ final class CleanMusicEngine: ObservableObject {
     private var preprocessingFingerprint = ""
     private var decisionGeneration = 0
     private var countedCurrentPlayback = false
+    private var oneTimeUnfilteredKeys: Set<String> = []
     private weak var library: Library?
 
     var isFeatureAvailable: Bool {
@@ -90,7 +95,6 @@ final class CleanMusicEngine: ObservableObject {
         // cache registration once without creating a second playback or cache owner.
         self.library = library
         GlobalCacheManager.shared.register(cache)
-        scheduleQueuePreprocessing(current: player.current, upcoming: Array(player.upNext), library: library)
     }
 
     func setEnabled(_ enabled: Bool) {
@@ -125,9 +129,11 @@ final class CleanMusicEngine: ObservableObject {
 
 
     func allowUnfilteredOnce(for song: Song, offlineURL: URL?) {
-        playbackDecisions[decisionKey(for: song, offlineURL: offlineURL)] = CleanMusicPlaybackPreparation(
+        let key = decisionKey(for: song, offlineURL: offlineURL)
+        oneTimeUnfilteredKeys.insert(key)
+        playbackDecisions[key] = CleanMusicPlaybackPreparation(
             action: .unfiltered,
-            analysis: playbackDecisions[decisionKey(for: song, offlineURL: offlineURL)]?.analysis,
+            analysis: playbackDecisions[key]?.analysis,
             reason: String(localized: "The user explicitly allowed this unfiltered once.")
         )
     }
@@ -187,10 +193,12 @@ final class CleanMusicEngine: ObservableObject {
 
     private func performPreparation(for song: Song, offlineURL: URL?, interactive: Bool) async -> CleanMusicPlaybackPreparation {
         if interactive { state = .analyzing(trackID: song.videoId) }
+        var preparationAnalysis: CleanMusicAnalysis?
         do {
             try Task.checkCancellation()
             let originalAnalysis = try await analyze(song: song)
             var analysis = originalAnalysis
+            preparationAnalysis = analysis
             currentAnalysis = analysis
 
             let hasUsableTimedLyrics = analysis.lyricsAvailable && analysis.alignmentMethod != .unavailable
@@ -198,11 +206,6 @@ final class CleanMusicEngine: ObservableObject {
                 if interactive { state = .ready(trackID: song.videoId, segments: 0) }
                 return CleanMusicPlaybackPreparation(action: .unfiltered, analysis: analysis, reason: nil)
             }
-            if song.isExplicit == false && !analysis.hasCensorship {
-                if interactive { state = .ready(trackID: song.videoId, segments: 0) }
-                return CleanMusicPlaybackPreparation(action: .unfiltered, analysis: analysis, reason: nil)
-            }
-
             if interactive { state = .preparing(trackID: song.videoId) }
             if configuration.processOnlyWhileCharging,
                !Self.isCharging,
@@ -231,6 +234,7 @@ final class CleanMusicEngine: ObservableObject {
                ),
                transcribed.hasCensorship || !hasUsableTimedLyrics {
                 analysis = transcribed
+                preparationAnalysis = transcribed
                 currentAnalysis = transcribed
                 await cache.storeAnalysis(transcribed, configuration: configuration)
             }
@@ -257,7 +261,9 @@ final class CleanMusicEngine: ObservableObject {
                 return CleanMusicPlaybackPreparation(action: .unfiltered, analysis: analysis, reason: nil)
             }
 
-            if stems == nil, configuration.preferVocalOnly, configuration.censorshipMethod == .vocalRemoval || configuration.censorshipMethod == .adaptive {
+            if stems == nil,
+               configuration.preferVocalOnly,
+               configuration.censorshipMethod == .vocalRemoval || configuration.censorshipMethod == .adaptive {
                 // Vocal-only processing is prepared in the background when it is not already available;
                 // the first play uses the safer full-segment fallback rather than exposing the content.
                 Task.detached(priority: .utility) {
@@ -284,17 +290,16 @@ final class CleanMusicEngine: ObservableObject {
                     allowRender: allowRender
                 )
             }
-            await cache.noteProcessedSong()
             if interactive { state = .ready(trackID: song.videoId, segments: finalAnalysis.segments.count) }
             return CleanMusicPlaybackPreparation(action: .useProcessed(asset.url), analysis: finalAnalysis, reason: nil)
         } catch is CancellationError {
             if interactive { state = .idle }
-            return CleanMusicPlaybackPreparation(action: .skip(reason: CleanMusicError.cancelled.description), analysis: currentAnalysis, reason: CleanMusicError.cancelled.description)
+            return CleanMusicPlaybackPreparation(action: .skip(reason: CleanMusicError.cancelled.description), analysis: preparationAnalysis, reason: CleanMusicError.cancelled.description)
         } catch {
             await cache.noteFailure()
             if interactive { state = .failed(reason: error.localizedDescription) }
             OpenTuneLog.playback.error("Clean Music preparation failed: \(OpenTuneLog.redact(error.localizedDescription), privacy: .public)")
-            return await unsupported(song, analysis: currentAnalysis, reason: error.localizedDescription, interactive: interactive)
+            return await unsupported(song, analysis: preparationAnalysis, reason: error.localizedDescription, interactive: interactive)
         }
     }
 
@@ -544,8 +549,6 @@ final class CleanMusicEngine: ObservableObject {
             return titleMatches && artistMatches && durationMatches
         }
         for candidate in matches.prefix(4) {
-            if candidate.isExplicit == false { return candidate }
-            guard candidate.title.localizedCaseInsensitiveContains("clean") else { continue }
             guard let analysis = try? await analyze(song: candidate),
                   analysis.lyricsAvailable,
                   analysis.alignmentMethod != .unavailable,
@@ -639,9 +642,13 @@ final class CleanMusicEngine: ObservableObject {
         }
     }
 
-    func playbackDidStart(song: Song, analysis: CleanMusicAnalysis?, censored: Bool) async {
+    func playbackDidStart(song: Song, offlineURL: URL?, analysis: CleanMusicAnalysis?, censored: Bool) async {
         countedCurrentPlayback = false
         guard isActive else { return }
+        let key = decisionKey(for: song, offlineURL: offlineURL)
+        if oneTimeUnfilteredKeys.remove(key) != nil {
+            playbackDecisions.removeValue(forKey: key)
+        }
         if censored, let analysis {
             state = .ready(trackID: song.videoId, segments: analysis.segments.count)
         } else if analysis?.hasCensorship == true || !isVerifiedClean(song: song, analysis: analysis) {
@@ -670,8 +677,8 @@ final class CleanMusicEngine: ObservableObject {
         await refreshStatistics()
     }
 
-    private func isVerifiedClean(song: Song, analysis: CleanMusicAnalysis?) -> Bool {
-        song.isExplicit == false || (analysis?.lyricsAvailable == true && analysis?.alignmentMethod != .unavailable)
+    private func isVerifiedClean(song _: Song, analysis: CleanMusicAnalysis?) -> Bool {
+        analysis?.lyricsAvailable == true && analysis?.alignmentMethod != .unavailable
     }
 
     func playbackDidStop() {

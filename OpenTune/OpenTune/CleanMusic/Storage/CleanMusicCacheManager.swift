@@ -116,7 +116,7 @@ actor CleanMusicCacheManager: FeatureCacheParticipant {
     }
 
     func outputURL(for analysis: CleanMusicAnalysis, configuration: CleanMusicConfiguration) -> URL {
-        processedDirectory.appendingPathComponent(processedKey(for: analysis, configuration: configuration) + ".caf")
+        processedDirectory.appendingPathComponent(processedKey(for: analysis, configuration: configuration) + ".m4a")
     }
 
     func processedAsset(
@@ -174,6 +174,7 @@ actor CleanMusicCacheManager: FeatureCacheParticipant {
             lastAccessedAt: Date()
         )
         saveManifest()
+        statistics.songsProcessed += 1
         statistics.censoredSegments += analysis.segments.count
         statistics.filteredSeconds += analysis.segments.reduce(0) { $0 + max(0, $1.endTime - $1.startTime) }
         for segment in analysis.segments {
@@ -221,14 +222,12 @@ actor CleanMusicCacheManager: FeatureCacheParticipant {
 
     func notePlayed(song: Song, analysis: CleanMusicAnalysis?, censored: Bool) {
         statistics.songsPlayedEnabled += 1
-        if !censored {
-            let timedLyricsVerified = analysis?.lyricsAvailable == true
-                && analysis?.alignmentMethod != .unavailable
-                && analysis?.alignmentMethod != nil
-                && analysis?.transcriptionOnly != true
-            if song.isExplicit == false || timedLyricsVerified {
-                statistics.verifiedCleanPlayed += 1
-            }
+        if !censored,
+           let analysis,
+           analysis.lyricsAvailable,
+           analysis.alignmentMethod != .unavailable,
+           !analysis.hasCensorship {
+            statistics.verifiedCleanPlayed += 1
         }
         statistics.lastUpdated = Date()
         scheduleStatisticsSave()
@@ -325,6 +324,19 @@ actor CleanMusicCacheManager: FeatureCacheParticipant {
 
     private func pruneIfNeeded() {
         FeatureCacheDirectory.prune(streamDirectory, maxBytes: Self.maxStreamBytes, maxAge: Self.streamMaxAge)
+        let registeredFileNames = Set(processedEntries.values.map(\.fileName))
+        if let files = try? FileManager.default.contentsOfDirectory(atPath: processedDirectory.path) {
+            let staleTemporaryCutoff = Date().addingTimeInterval(-3_600)
+            for file in files where file.hasSuffix(".caf") || file.hasSuffix(".m4a") {
+                let url = processedDirectory.appendingPathComponent(file)
+                if file.hasPrefix(".rendering-") {
+                    let modified = (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? .distantPast
+                    if modified < staleTemporaryCutoff { try? FileManager.default.removeItem(at: url) }
+                } else if !file.hasPrefix(".") && !registeredFileNames.contains(file) {
+                    try? FileManager.default.removeItem(at: url)
+                }
+            }
+        }
         let now = Date()
         var entries = processedEntries.values.sorted { $0.lastAccessedAt < $1.lastAccessedAt }
         var total = entries.reduce(Int64(0)) { $0 + $1.bytes }

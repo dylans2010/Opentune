@@ -2,6 +2,7 @@ import OpenTuneCore
 import SwiftUI
 
 struct SearchResultsContent: View, Equatable {
+    @ObservedObject private var cleanMusic = CleanMusicEngine.shared
     let snapshot: SearchResultsSnapshot
     let suggestions: [SearchSuggestion]
     let isLoadingMore: Bool
@@ -214,7 +215,7 @@ struct SearchResultsContent: View, Equatable {
         return ForEach(visible) { result in
             SearchResultRow(
                 entity: result.entity,
-                lyricSnippet: showsSnippet ? result.candidate.lyricSnippet.map { CleanMusicEngine.shared.maskText($0) } : nil,
+                lyricSnippet: showsSnippet ? result.candidate.lyricSnippet.map { cleanMusic.maskText($0) } : nil,
                 session: session
             )
             .equatable()

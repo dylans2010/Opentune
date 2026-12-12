@@ -29,7 +29,7 @@ enum CleanMusicTextNormalizer {
         var previous: Character?
         var repeats = 0
         for scalar in folded.unicodeScalars {
-            guard scalar.properties.isAlphabetic || CharacterSet.decimalDigits.contains(scalar) else { continue }
+            guard scalar.properties.isAlphabetic || CharacterSet.decimalDigits.contains(scalar) || scalar == "!" || scalar == "@" || scalar == "$" else { continue }
             var char = Character(scalar)
             switch char {
             case "0": char = "o"
@@ -158,12 +158,12 @@ struct CleanMusicToken: Sendable {
 
 final class CleanMusicClassifier: @unchecked Sendable {
     static let shared = CleanMusicClassifier()
-    static let classifierVersion = 1
+    static let classifierVersion = 3
 
     private static let tokenRegex: NSRegularExpression = {
         // Letters and numbers with intra-word apostrophes. Regex word boundaries deliberately are not used:
         // they are unreliable for the Unicode and mixed-language lyrics this feature handles.
-        try! NSRegularExpression(pattern: #"[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)?"#)
+        try! NSRegularExpression(pattern: #"[\p{L}\p{N}]+(?:[!@$][\p{L}\p{N}]+)*(?:['’][\p{L}\p{N}]+)?"#)
     }()
 
     func language(for text: String) -> String? {
@@ -226,7 +226,7 @@ final class CleanMusicClassifier: @unchecked Sendable {
             }
         }
 
-        detections.append(contentsOf: contextualDetections(text: text, tokens: tokens, configuration: configuration, categories: categories, coveredTokens: coveredTokens))
+        detections.append(contentsOf: contextualDetections(text: text, tokens: tokens, configuration: configuration, categories: categories, coveredTokens: coveredTokens.union(allowedTokens)))
         return merge(detections).sorted { $0.range.location < $1.range.location }
     }
 
@@ -254,7 +254,24 @@ final class CleanMusicClassifier: @unchecked Sendable {
             let rawTokens = rule.text.split(whereSeparator: { $0.isWhitespace }).map(String.init)
             let normalized = rawTokens.map(CleanMusicTextNormalizer.normalize).filter { !$0.isEmpty }
             guard !normalized.isEmpty else { continue }
-            if normalized.count == 1, !rule.phraseMatching {
+            if !rule.phraseMatching, normalized.count > 1 {
+                // "Single words" treats every whitespace-separated part of the rule independently.
+                // Phrase mode, by contrast, requires the parts to appear as one ordered token sequence.
+                for (ruleIndex, ruleToken) in normalized.enumerated() {
+                    guard ruleIndex < rawTokens.count else { continue }
+                    for token in tokens {
+                        let matches = rule.exactWords
+                            ? token.normalized == ruleToken
+                            : token.normalized.contains(ruleToken)
+                        let caseMatches = rule.caseSensitive ? token.text == rawTokens[ruleIndex] : true
+                        if matches && caseMatches {
+                            detections.append(detection(tokens: [token], category: .userDefined, confidence: 1, source: blocked ? "blocked" : "allowed"))
+                        }
+                    }
+                }
+                continue
+            }
+            if normalized.count == 1 {
                 for token in tokens {
                     let matches = rule.exactWords
                         ? token.normalized == normalized[0]
@@ -270,7 +287,10 @@ final class CleanMusicClassifier: @unchecked Sendable {
             for start in 0...(tokens.count - normalized.count) {
                 let range = start..<(start + normalized.count)
                 let candidate = range.map { tokens[$0].normalized }
-                guard candidate == normalized else { continue }
+                let candidateMatches = zip(candidate, normalized).allSatisfy { token, ruleToken in
+                    rule.exactWords ? token == ruleToken : token.contains(ruleToken)
+                }
+                guard candidateMatches else { continue }
                 if rule.caseSensitive {
                     let nsRange = span(for: Array(tokens[range]))
                     let source = (text as NSString).substring(with: nsRange)

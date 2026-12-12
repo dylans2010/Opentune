@@ -178,7 +178,11 @@ public actor MusicRecommendationsSystem {
         if loadedCacheKey != cacheKey,
            let cached = await cache.loadRecommendations(seedVideoId: seedVideoId, contextHash: contextHash) {
             loadedCacheKey = cacheKey
-            appendEligible(cached, excluding: context.excludedVideoIds)
+            var cachedSongs = cached
+            if let postprocessor {
+                cachedSongs = await postprocessor.process(cachedSongs, context: context)
+            }
+            appendEligible(cachedSongs, excluding: context.excludedVideoIds)
         }
         guard ready.count < minimum else { return }
         guard allowNetwork else { return }

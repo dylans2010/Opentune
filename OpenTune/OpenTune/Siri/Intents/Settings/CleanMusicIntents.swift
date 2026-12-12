@@ -179,7 +179,7 @@ struct PlayListenifyMusicWithCleanMusicIntent: SiriCataloguedIntent {
     func perform() async throws -> some ReturnsValue<Int> & ProvidesDialog {
         let count = try await siri.run(Self.catalog.id) { manager in
             _ = try manager.setCleanMusicEnabled(true)
-            return try manager.playCollection(.favorites, shuffle: nil)
+            return try await manager.playCollectionWithCleanMusic(.favorites, shuffle: nil)
         }
         return .result(value: count, dialog: "Playing \(count) liked songs with Clean Music on.")
     }

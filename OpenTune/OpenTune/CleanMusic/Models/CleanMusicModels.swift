@@ -182,6 +182,29 @@ struct CleanMusicCustomRule: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+private struct CleanMusicRuleFingerprintPayload: Codable {
+    var text: String
+    var caseSensitive: Bool
+    var exactWords: Bool
+    var phraseMatching: Bool
+
+    init(_ rule: CleanMusicCustomRule) {
+        text = rule.text
+        caseSensitive = rule.caseSensitive
+        exactWords = rule.exactWords
+        phraseMatching = rule.phraseMatching
+    }
+}
+
+private struct CleanMusicAnalysisFingerprintPayload: Codable {
+    var sensitivity: String
+    var categories: [String]
+    var blockedRules: [CleanMusicRuleFingerprintPayload]
+    var allowedRules: [CleanMusicRuleFingerprintPayload]
+    var multilingualFiltering: Bool
+    var filterNegativeExpressions: Bool
+}
+
 struct CleanMusicConfiguration: Codable, Equatable, Sendable {
     var enabled = false
     var sensitivity: CleanMusicSensitivity = .balanced
@@ -237,11 +260,25 @@ struct CleanMusicConfiguration: Codable, Equatable, Sendable {
     static let currentFormatVersion = 1
 
     var analysisFingerprint: String {
-        let categories = effectiveCategories.map(\.rawValue).sorted().joined(separator: ",")
-        let blocked = blockedRules.map { [$0.text, String($0.caseSensitive), String($0.exactWords), String($0.phraseMatching)].joined(separator: ":") }.sorted().joined(separator: "|")
-        let allowed = allowedRules.map { [$0.text, String($0.caseSensitive), String($0.exactWords), String($0.phraseMatching)].joined(separator: ":") }.sorted().joined(separator: "|")
-        let seed = [sensitivity.rawValue, categories, blocked, allowed, String(multilingualFiltering), String(filterNegativeExpressions)].joined(separator: "#")
-        return SingSHA256.hash(Data(seed.utf8))
+        func sortedRules(_ rules: [CleanMusicCustomRule]) -> [CleanMusicRuleFingerprintPayload] {
+            rules.sorted { lhs, rhs in
+                if lhs.text != rhs.text { return lhs.text < rhs.text }
+                if lhs.caseSensitive != rhs.caseSensitive { return !lhs.caseSensitive }
+                if lhs.exactWords != rhs.exactWords { return !lhs.exactWords }
+                if lhs.phraseMatching != rhs.phraseMatching { return !lhs.phraseMatching }
+                return false
+            }.map(CleanMusicRuleFingerprintPayload.init)
+        }
+        let payload = CleanMusicAnalysisFingerprintPayload(
+            sensitivity: sensitivity.rawValue,
+            categories: effectiveCategories.map(\.rawValue).sorted(),
+            blockedRules: sortedRules(blockedRules),
+            allowedRules: sortedRules(allowedRules),
+            multilingualFiltering: multilingualFiltering,
+            filterNegativeExpressions: filterNegativeExpressions
+        )
+        guard let data = try? JSONEncoder.sortedCleanMusic.encode(payload) else { return "" }
+        return SingSHA256.hash(data)
     }
 
     var processingFingerprint: String {

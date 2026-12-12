@@ -26,7 +26,7 @@ enum CleanMusicTranscriptionError: Error, LocalizedError {
 }
 
 struct CleanMusicTranscriber: Sendable {
-    static let transcriptionVersion = 1
+    static let transcriptionVersion = 3
 
     func transcribe(sourceURL: URL, languageHint: String?) async throws -> CleanMusicTranscriptionResult {
         let status = await Self.authorizationStatus()
@@ -39,34 +39,32 @@ struct CleanMusicTranscriber: Sendable {
         defer {
             for chunk in chunks.map(\.url) { try? FileManager.default.removeItem(at: chunk) }
         }
-        var allText: [String] = []
         var allWords: [LyricWord] = []
-        var recognitionFailures = 0
         for chunk in chunks {
-            do {
-                try Task.checkCancellation()
-                let result = try await recognize(sourceURL: chunk.url, recognizer: recognizer)
-                allText.append(result.text)
-                allWords.append(contentsOf: result.words.map { word in
-                    LyricWord(
-                        startMs: word.startMs + Int64((chunk.offset * 1000).rounded()),
-                        endMs: word.endMs + Int64((chunk.offset * 1000).rounded()),
-                        text: word.text
-                    )
-                })
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                recognitionFailures += 1
+            try Task.checkCancellation()
+            let result = try await recognize(sourceURL: chunk.url, recognizer: recognizer)
+            for word in result.words {
+                let adjusted = LyricWord(
+                    startMs: word.startMs + Int64((chunk.offset * 1000).rounded()),
+                    endMs: word.endMs + Int64((chunk.offset * 1000).rounded()),
+                    text: word.text
+                )
+                // Chunks overlap by one second so speech at boundaries is not clipped. Drop the repeated
+                // half of that overlap instead of classifying and aligning the same sung word twice.
+                let duplicate = allWords.suffix(24).contains {
+                    $0.text.caseInsensitiveCompare(adjusted.text) == .orderedSame
+                        && abs($0.startMs - adjusted.startMs) <= 900
+                }
+                if !duplicate { allWords.append(adjusted) }
             }
         }
-        guard !allWords.isEmpty, !allText.isEmpty else {
-            if recognitionFailures > 0 { throw CleanMusicTranscriptionError.noSpeechRecognized }
+        allWords.sort { $0.startMs < $1.startMs }
+        guard !allWords.isEmpty else {
             throw CleanMusicTranscriptionError.noSpeechRecognized
         }
         return CleanMusicTranscriptionResult(
-            text: allText.joined(separator: " "),
-            words: allWords.sorted { $0.startMs < $1.startMs },
+            text: allWords.map(\.text).joined(separator: " "),
+            words: allWords,
             languageCode: recognizer.locale.language.languageCode?.identifier
         )
     }
@@ -90,12 +88,20 @@ struct CleanMusicTranscriber: Sendable {
             AVLinearPCMIsBigEndianKey: false,
         ]
         var chunks: [(url: URL, offset: Double)] = []
+        var createdURLs: [URL] = []
+        var completed = false
+        defer {
+            if !completed {
+                for url in createdURLs { try? FileManager.default.removeItem(at: url) }
+            }
+        }
         var position: AVAudioFramePosition = 0
         var index = 0
         while position < source.length {
             try Task.checkCancellation()
             let url = FileManager.default.temporaryDirectory
                 .appendingPathComponent("cleanmusic-transcription-\(UUID().uuidString)-\(index).caf")
+            createdURLs.append(url)
             let output = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: format.isInterleaved)
             let end = min(source.length, position + chunkFrames)
             var written: AVAudioFramePosition = 0
@@ -121,6 +127,7 @@ struct CleanMusicTranscriber: Sendable {
             index += 1
         }
         guard !chunks.isEmpty else { throw CleanMusicTranscriptionError.unavailable }
+        completed = true
         return chunks
     }
 
@@ -176,7 +183,7 @@ struct CleanMusicTranscriber: Sendable {
                         }
                         let text = transcription.formattedString.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !words.isEmpty, !text.isEmpty else {
-                            continuation.resume(throwing: CleanMusicTranscriptionError.noSpeechRecognized)
+                            continuation.resume(returning: CleanMusicTranscriptionResult(text: "", words: [], languageCode: recognizer.locale.language.languageCode?.identifier))
                             return
                         }
                         continuation.resume(returning: CleanMusicTranscriptionResult(

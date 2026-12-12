@@ -473,12 +473,19 @@ final class DJVoicePlaybackCoordinator: ObservableObject {
         generation: Int,
         kind: SpeechKind
     ) async -> ReadySpeech? {
+        let spokenText: String
+        if kind == .preview {
+            spokenText = text
+        } else {
+            spokenText = DJSegmentPlanner.sanitizedSpeech(CleanMusicEngine.shared.filterDJAnnouncement(text))
+            guard !DJSegmentPlanner.plain(spokenText).isEmpty else { return nil }
+        }
         let profile = effectiveProfile
         let requestedKind = Self.requestedEngineKind(for: profile)
         if requestedKind == .kokoroCoreML, !Self.voiceModelOptedIn, !DJVoiceSettings.automaticFallback { return nil }
         if voiceState == .preparing { voiceState = .generating }
         let request = DJVoiceRequest(
-            text: text,
+            text: spokenText,
             voiceId: profile.voiceId,
             language: profile.language,
             speechRate: profile.speechRate,

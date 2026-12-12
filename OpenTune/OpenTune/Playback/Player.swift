@@ -2471,6 +2471,10 @@ final class Player: ObservableObject {
 
     func answerCleanMusicPrompt(playUnfiltered: Bool) {
         guard let prompt = cleanMusicPrompt else { return }
+        guard current?.videoId == prompt.song.videoId else {
+            cleanMusicPrompt = nil
+            return
+        }
         cleanMusicPrompt = nil
         if playUnfiltered {
             let offlineURL = library.offline(prompt.song.videoId)?.url
@@ -2794,6 +2798,7 @@ final class Player: ObservableObject {
                     Task {
                         await CleanMusicEngine.shared.playbackDidStart(
                             song: song,
+                            offlineURL: offlineURL,
                             analysis: cleanPlaybackAnalysis(for: song, offlineURL: offlineURL),
                             censored: cleanURL != nil
                         )
@@ -2955,7 +2960,7 @@ final class Player: ObservableObject {
                 return url == itemURL
             }()
             Task {
-                await CleanMusicEngine.shared.playbackDidStart(song: song, analysis: decision?.analysis, censored: censored)
+                await CleanMusicEngine.shared.playbackDidStart(song: song, offlineURL: offlineURL, analysis: decision?.analysis, censored: censored)
             }
         }
     }
