@@ -76,6 +76,14 @@
   `cd OpenTune/Shared/Performance && swift test --scratch-path /tmp/appperf-build`
 - Comment/test cleanup script: `./cleanup_tests_and_comments.sh` (`--dry-run`, `--tests-only`, `--comments-only`).
 
+## Delivery — MANDATORY after EVERY task
+
+Every single time a task finishes, in this order, no exceptions:
+1. Build the app for the paired device "Dylan's iPhone" (iPhone 17, UDID `00008150-001A39AE2293401C`):
+   `cd OpenTune && xcodebuild -project OpenTune.xcodeproj -scheme OpenTune -destination 'id=00008150-001A39AE2293401C' -allowProvisioningUpdates build`
+2. Install it on the iPhone: `xcrun devicectl device install app --device 00008150-001A39AE2293401C <path-to-OpenTune.app>`
+3. Commit all changes and push to `origin/main` (never commit `tools/cm_catalog/__pycache__/`).
+
 ## Rules
 
 - No fabricated content: widget previews use redacted placeholders; mixes, stats and

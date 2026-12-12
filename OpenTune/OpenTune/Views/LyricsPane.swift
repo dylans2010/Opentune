@@ -41,6 +41,7 @@ struct LyricsPane: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorSchemeContrast) private var accessibilityContrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
 
     var onDismissLyrics: (() -> Void)? = nil
@@ -53,6 +54,8 @@ struct LyricsPane: View {
     @ObservedObject private var lyricStyle = LyricCustomizationStore.shared
 
     @State private var isUserScrolling = false
+    @State private var scrollReturnTask: Task<Void, Never>?
+    @State private var lastScrollActivity = Date.distantPast
     @State private var isImportingLRC = false
     @State private var importErrorMessage: String?
     @State private var showReportDialog = false
@@ -180,74 +183,74 @@ struct LyricsPane: View {
         LyricsFontSize(rawValue: fontSizeRaw) ?? .medium
     }
 
-    private func syncedFont(weight: Font.Weight) -> Font {
-        .system(size: fontSize.syncedBaseSize * dynamicScale, weight: weight, design: .default)
-    }
-
-    private func translationFont(weight: Font.Weight = .medium) -> Font {
-        .system(size: max(14, (fontSize.syncedBaseSize - 9) * dynamicScale), weight: weight, design: .default)
-    }
-
     private var plainFont: Font {
-        .system(size: fontSize.plainBaseSize * dynamicScale, weight: .semibold, design: .default)
+        .system(size: fontSize.plainBaseSize * dynamicScale * cfg.textSize, weight: typo.inactiveWeight.swiftUI, design: typo.design.swiftUI)
     }
 
     private var plainTranslationFont: Font {
-        .system(size: max(13, (fontSize.plainBaseSize - 3) * dynamicScale), weight: .regular, design: .default)
+        .system(size: max(13, (fontSize.plainBaseSize - 3) * dynamicScale), weight: typo.translationWeight.swiftUI, design: typo.design.swiftUI)
     }
 
-    // MARK: StyleKit (Core Customization — Lyrics)
-
-    private var skLyrics: SKLyricsEngine { .shared }
-    private var skTypography: SKLyricsTypography { skLyrics.current.typography }
-    private var skTextShadow: SKShadowSpec {
-        skLyrics.hasCustomColoring ? skLyrics.current.colors.textShadow : SKShadowSpec()
+    /// Unsynced text uses the "upcoming" spec so a custom color scheme still
+    /// reaches plain lyrics; `automatic` keeps the stock theme color.
+    private var plainTextFill: AnyShapeStyle {
+        LyricColorResolver.fill(cfg.colors.active, artwork: artworkTint, fallback: AnyShapeStyle(AppTheme.primaryText))
     }
 
-    private func skLineFont(size: CGFloat, isActive: Bool) -> Font {
-        guard skLyrics.hasCustomTypography else {
-            return .system(size: size, weight: isActive ? .bold : .semibold)
-        }
-        return skTypography.primary.font(size: size)
+    private var plainTranslationFill: AnyShapeStyle {
+        LyricColorResolver.fill(cfg.colors.translation, artwork: artworkTint, fallback: AnyShapeStyle(AppTheme.primaryText))
     }
 
-    private func skLineFill(isActive: Bool, isPast: Bool) -> AnyShapeStyle {
-        let engine = skLyrics
-        guard engine.hasCustomColoring else { return AnyShapeStyle(Color.white) }
-        let spec = engine.current.colorSpec(for: isActive ? .active : (isPast ? .previous : .upcoming))
-        switch spec.kind {
-        case .gradient:
-            return AnyShapeStyle(LinearGradient(colors: spec.gradientColors, startPoint: .leading, endPoint: .trailing))
-        case .solid, .artworkAdaptive:
-            return AnyShapeStyle(spec.resolved(artwork: engine.artworkColor))
-        }
+    // MARK: Lyric style (lightweight customization)
+
+    private var cfg: LyricCustomization { lyricStyle.value }
+    private var typo: LyricTypography { cfg.typography }
+    private var renderStyle: LyricRenderStyle {
+        LyricRenderStyle(cfg: cfg, tint: artworkTint)
+    }
+    private var motion: LyricLineMotion {
+        LyricMotionResolver.transition(for: cfg.animation, reduceMotion: reduceMotion)
     }
 
-    private func skTranslationColor(isActive: Bool) -> Color {
-        let engine = skLyrics
-        guard engine.hasCustomColoring else { return .white.opacity(isActive ? 0.8 : 0.6) }
-        return engine.current.colors.translation.resolved(artwork: engine.artworkColor)
+    private func lyricFont(size: CGFloat, isActive: Bool, vocal: Bool = false) -> Font {
+        renderStyle.font(size: size, isActive: isActive, vocal: vocal)
     }
 
-    /// How word-timing lyrics render for the active line, driven live by the
-    /// user's animation-style pick in Core Customization.
+    private func lineFill(isActive: Bool, isPast: Bool, vocal: Bool = false) -> AnyShapeStyle {
+        renderStyle.fill(isActive: isActive, isPast: isPast, vocal: vocal)
+    }
+
+    private var sungFill: AnyShapeStyle { renderStyle.sungFill }
+
+    private func translationFill(isActive: Bool) -> AnyShapeStyle {
+        renderStyle.translationFill(isActive: isActive)
+    }
+
+    /// The mask glyph applied to lyric text (capitalization etc.).
+    private func decorated(_ text: String) -> String {
+        renderStyle.decorated(text)
+    }
+
+    /// How word-timing lyrics render for the active line.
     private enum LyricWordMode {
         case karaoke, characters, line
     }
 
     private var lyricWordMode: LyricWordMode {
-        switch skLyrics.current.animation.style {
-        case .characterReveal, .typewriter: return .characters
-        case .fade, .blurTransition: return .line
+        guard cfg.sync.wordTiming else { return .line }
+        switch cfg.animation.style {
+        case .typewriter, .sequentialReveal: return .characters
+        case .fade, .blurTransition, .none: return .line
         default: return .karaoke
         }
     }
 
-    /// The sung fill colour — StyleKit's word-highlight spec, white by
-    /// default so the stock look is unchanged.
-    private var skSungColor: Color {
-        skLyrics.current.colors.wordHighlight.resolved(artwork: skLyrics.artworkColor)
+    /// Parenthesised lines are background vocals by lyric convention.
+    private func isVocalLine(_ line: LyricLine) -> Bool {
+        renderStyle.isVocal(line)
     }
+
+    // MARK: - Lyrics content
 
     var body: some View {
         VStack(spacing: 0) {
@@ -290,6 +293,22 @@ struct LyricsPane: View {
                 }
         }
         .fontDesign(.default)
+        .background {
+            if cfg.background.kind != .default {
+                LyricBackgroundView(config: cfg.background, tint: artworkTint, reduceMotion: reduceMotion)
+                    .transition(.opacity)
+            }
+        }
+        .overlay {
+            if cfg.effects.scanlines > 0.01 {
+                LyricScanlinesOverlay(opacity: cfg.effects.scanlines * 0.22)
+            }
+        }
+        .overlay {
+            if cfg.effects.particles > 0.01 {
+                LyricParticlesOverlay(density: cfg.effects.particles, tint: artworkTint, reduceMotion: reduceMotion)
+            }
+        }
         .overlay(alignment: .top) {
             if showReportConfirmation {
                 reportConfirmationBanner
@@ -347,7 +366,10 @@ struct LyricsPane: View {
             candidateError = nil
             appliedCandidate = nil
             refreshTranslation()
+            resolveAdaptiveStyle()
         }
+        .onChange(of: colorScheme) { _, _ in resolveAdaptiveStyle() }
+        .task { resolveAdaptiveStyle() }
         .onChange(of: player.lyrics) {
             translated = nil
             translationStatus = .idle
@@ -462,12 +484,27 @@ struct LyricsPane: View {
         .accessibilityIdentifier("lyrics-translate")
     }
 
+    private func resolveAdaptiveStyle() {
+        lyricStyle.resolveAdaptive(
+            songId: player.current?.videoId,
+            artist: player.current?.artist,
+            album: player.current?.albumName,
+            playlist: player.playbackSource?.title,
+            genre: player.current?.genre,
+            dark: colorScheme == .dark
+        )
+    }
+
     private func seekToLine(_ line: LyricLine) {
         guard chromeVisible else {
             onInteraction?()
             return
         }
-        Haptics.selection()
+        guard cfg.interactions.tapToSeek else {
+            onInteraction?()
+            return
+        }
+        if cfg.interactions.haptics { Haptics.selection() }
         isUserScrolling = false
         player.seek(to: Double(line.startMs) / 1000)
         if !player.isPlaying {
@@ -478,58 +515,126 @@ struct LyricsPane: View {
     @ViewBuilder
     private var lyricsContent: some View {
         switch player.lyrics {
-        case let .synced(lines, source)?:
-            syncedLyricsView(lines: lines, source: source)
-        case let .plain(text, source)?:
+        case let .synced(lines, source)? where !lines.isEmpty:
+            syncedContainer(lines: lines, source: source)
+        case let .plain(text, source)? where !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty:
             plainLyricsView(text: text, source: source)
-        case nil:
-            if player.lyricsLoading {
-                loadingView
-            } else {
-                emptyView
-            }
+        case nil where player.lyricsLoading:
+            loadingView
+        default:
+            emptyView
+        }
+    }
+
+    @ViewBuilder
+    private func syncedContainer(lines: [LyricLine], source: String) -> some View {
+        switch cfg.layout.mode {
+        case .focus:
+            focusLyricsView(lines: lines)
+        case .reading:
+            readingLyricsView(lines: lines)
+        default:
+            syncedLyricsView(lines: lines, source: source)
         }
     }
 
     private var lyricAlignment: HorizontalAlignment {
-        switch lyricStyle.value.alignment {
-        case .leading: return .leading
-        case .center: return .center
-        case .trailing: return .trailing
+        switch cfg.layout.mode {
+        case .centered, .subtitle, .focus, .reading:
+            return .center
+        default:
+            switch lyricStyle.value.alignment {
+            case .leading: return .leading
+            case .center: return .center
+            case .trailing: return .trailing
+            }
         }
     }
 
-    private var lyricFrameAlignment: Alignment {
-        switch lyricStyle.value.alignment {
-        case .leading: return .leading
+    /// Per-row alignment — duet / alternating-vocal layouts put background
+    /// vocals on the opposite edge.
+    private func rowAlignment(_ line: LyricLine) -> HorizontalAlignment {
+        let base = lyricAlignment
+        guard cfg.layout.alternateVocalAlignment || cfg.layout.mode == .duet else { return base }
+        return isVocalLine(line) ? .trailing : .leading
+    }
+
+    private func frameAlignment(for horizontal: HorizontalAlignment) -> Alignment {
+        switch horizontal {
         case .center: return .center
         case .trailing: return .trailing
+        default: return .leading
         }
     }
 
-    private var lyricTextAlignment: TextAlignment {
-        switch lyricStyle.value.alignment {
-        case .leading: return .leading
+    private func textAlignment(for horizontal: HorizontalAlignment) -> TextAlignment {
+        switch horizontal {
         case .center: return .center
         case .trailing: return .trailing
+        default: return .leading
+        }
+    }
+
+    private var lyricScrollAnchor: UnitPoint {
+        let y: Double = switch cfg.layout.mode {
+        case .subtitle: 0.72
+        default: cfg.layout.scrollAnchor
+        }
+        return UnitPoint(x: 0.5, y: min(0.9, max(0.1, y)))
+    }
+
+    /// Top/bottom content fade — always a full gradient so the mask can
+    /// never clip everything (the blank-lyrics bug class).
+    private var edgeFadeMask: LinearGradient {
+        let fade = max(0, min(1.5, cfg.layout.edgeFade))
+        if fade <= 0.05 {
+            return LinearGradient(colors: [.black], startPoint: .top, endPoint: .bottom)
+        }
+        return LinearGradient(
+            stops: [
+                .init(color: .clear, location: 0),
+                .init(color: .black, location: min(0.45, 0.07 * fade)),
+                .init(color: .black, location: max(0.55, 1 - 0.17 * fade)),
+                .init(color: .clear, location: 1)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    private var lineSpacingMultiplier: Double {
+        switch cfg.layout.mode {
+        case .compact: return 0.62
+        case .subtitle: return 0.8
+        default: return 1.0
         }
     }
 
     private func syncedLyricsView(lines: [LyricLine], source: String) -> some View {
         ProgressReader { progress in
-            let positionMs = Int64(progress.position * 1000)
+            // displayOffset shifts presentation only — playback and the
+            // Clean Music timeline are untouched.
+            let positionMs = Int64(progress.position * 1000) + Int64(cfg.sync.displayOffsetMs)
             let active = lines.activeIndex(positionMs)
+            // Background-vocal lines are filtered before indexing so the
+            // original indices (and scroll anchors) stay intact.
+            let rendered: [(index: Int, line: LyricLine)] = lines.enumerated().compactMap { i, line in
+                (!cfg.vocals.showBackgroundVocals && isVocalLine(line)) ? nil : (i, line)
+            }
 
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
-                    LazyVStack(alignment: lyricAlignment, spacing: 20 * lyricStyle.value.lineSpacing) {
-                        if let first = lines.first, first.startMs > Self.instrumentalGapThresholdMs {
+                    LazyVStack(alignment: lyricAlignment, spacing: 20 * lyricStyle.value.lineSpacing * lineSpacingMultiplier) {
+                        if cfg.layout.showInstrumentalBreaks,
+                           let first = lines.first, first.startMs > Self.instrumentalGapThresholdMs {
                             InstrumentalBreakView(isActive: positionMs < first.startMs, reduceMotion: reduceMotion)
                                 .id("instrumental-intro")
                         }
 
-                        ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                            if index > 0 {
+                        ForEach(rendered, id: \.index) { item in
+                            let index = item.index
+                            let line = item.line
+                            if cfg.layout.showInstrumentalBreaks, index > 0 {
                                 let prevLine = lines[index - 1]
                                 let prevEnd = prevLine.words?.last?.endMs ?? prevLine.endMs
                                 if line.startMs - prevEnd > Self.instrumentalGapThresholdMs {
@@ -547,45 +652,42 @@ struct LyricsPane: View {
                                 isActive: index == active,
                                 isPast: index < active,
                                 distanceFromActive: abs(index - active),
-                                positionMs: positionMs
+                                positionMs: positionMs,
+                                alignment: rowAlignment(line)
                             )
                             .id(index)
                         }
 
-                        attributionFooter()
-                            .padding(.top, AppSpacing.md)
+                        if cfg.interactions.showAttribution {
+                            attributionFooter()
+                                .padding(.top, AppSpacing.md)
+                        }
                     }
-                    .padding(.top, 4)
-                    .padding(.bottom, 112)
-                    .frame(maxWidth: .infinity, alignment: lyricFrameAlignment)
+                    .padding(.top, cfg.layout.topPadding)
+                    .padding(.bottom, cfg.layout.bottomPadding)
+                    .padding(.horizontal, cfg.layout.horizontalPadding)
+                    .frame(maxWidth: .infinity, alignment: frameAlignment(for: lyricAlignment))
                 }
                 .scrollIndicators(.hidden)
-                .mask(
-                    LinearGradient(
-                        stops: [
-                            .init(color: .clear, location: 0),
-                            .init(color: .black, location: 0.06),
-                            .init(color: .black, location: 0.84),
-                            .init(color: .clear, location: 1)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
+                .mask(edgeFadeMask)
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 8)
                         .onChanged { _ in
+                            lastScrollActivity = Date()
                             if !isUserScrolling { isUserScrolling = true }
                             if !chromeVisible { onInteraction?() }
                         }
                 )
                 .onChange(of: active) { _, newActive in
-                    guard !isUserScrolling else { return }
+                    guard !isUserScrolling, cfg.sync.autoScroll else { return }
                     scrollToLine(max(newActive, 0), with: proxy)
+                }
+                .onChange(of: isUserScrolling) { _, scrolling in
+                    scheduleScrollReturn(scrolling: scrolling, active: active, proxy: proxy)
                 }
                 .onAppear {
                     if active >= 0 {
-                        proxy.scrollTo(active, anchor: .center)
+                        proxy.scrollTo(active, anchor: lyricScrollAnchor)
                     }
                 }
                 .overlay(alignment: .bottom) {
@@ -613,6 +715,26 @@ struct LyricsPane: View {
         }
     }
 
+    /// After a manual scroll, optionally auto-return to the active line once
+    /// the user has been idle for `sync.returnAfterSeconds` (0 = off).
+    private func scheduleScrollReturn(scrolling: Bool, active: Int, proxy: ScrollViewProxy) {
+        scrollReturnTask?.cancel()
+        scrollReturnTask = nil
+        let timeout = cfg.sync.returnAfterSeconds
+        guard scrolling, timeout > 0 else { return }
+        scrollReturnTask = Task { @MainActor in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                guard !Task.isCancelled else { return }
+                if isUserScrolling, Date().timeIntervalSince(lastScrollActivity) >= timeout {
+                    isUserScrolling = false
+                    if cfg.sync.autoScroll { scrollToLine(max(active, 0), with: proxy) }
+                    return
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     private func syncedLineRow(
         line: LyricLine,
@@ -620,19 +742,21 @@ struct LyricsPane: View {
         isActive: Bool,
         isPast: Bool,
         distanceFromActive: Int,
-        positionMs: Int64
+        positionMs: Int64,
+        alignment: HorizontalAlignment
     ) -> some View {
+        let vocal = isVocalLine(line)
         let baseSize = fontSize.syncedBaseSize * dynamicScale * lyricStyle.value.textSize
         let lineTranslation = translationActive ? translationText(at: index) : nil
         let mainText = translationDisplayMode == .translatedOnly ? (lineTranslation ?? line.text) : line.text
         let wordMode = lyricWordMode
-        let showWordSync = isActive && mainText == line.text && wordMode != .line
+        let showWordSync = isActive && mainText == line.text && wordMode != .line && !vocal
         // Line-level reveal for progressive styles when the source provides
-        // only line timing — mirrors SKLyricsAnimationEngine.revealFraction.
+        // only line timing — never fabricates word timing.
         let lineReveal: CGFloat = {
             guard isActive, !showWordSync else { return 1 }
-            return SKLyricsAnimationEngine.shared.revealFraction(
-                style: skLyrics.current.animation,
+            return LyricReveal.fraction(
+                style: cfg.animation.style,
                 lineStartMs: line.startMs, lineEndMs: line.endMs, positionMs: positionMs
             )
         }()
@@ -640,7 +764,12 @@ struct LyricsPane: View {
         Button {
             seekToLine(line)
         } label: {
-            VStack(alignment: lyricAlignment, spacing: 5) {
+            VStack(alignment: alignment, spacing: 5 * cfg.translation.spacing) {
+                if translationDisplayMode == .originalAndTranslated, let lineTranslation,
+                   cfg.translation.placement == .above {
+                    translationLine(lineTranslation, isActive: isActive, baseSize: baseSize, alignment: alignment)
+                }
+
                 Group {
                     if showWordSync, let words = line.words, !words.isEmpty {
                         KaraokeWordsView(
@@ -649,53 +778,32 @@ struct LyricsPane: View {
                             customization: lyricStyle.value,
                             tint: artworkTint,
                             reduceMotion: reduceMotion,
-                            sungColor: skSungColor,
+                            sungStyle: sungFill,
                             letterReveal: wordMode == .characters
                         )
-                        .font(.system(size: baseSize, weight: .bold))
+                        .font(lyricFont(size: baseSize, isActive: true, vocal: vocal))
                     } else {
-                        Text(mainText)
-                            .font(skLineFont(size: baseSize, isActive: isActive))
-                            .tracking(skTypography.primary.tracking - 0.3)
-                            .foregroundStyle(skLineFill(isActive: isActive, isPast: isPast))
-                            .shadow(
-                                color: skTextShadow.color,
-                                radius: skTextShadow.enabled ? skTextShadow.radius : 0,
-                                x: skTextShadow.x, y: skTextShadow.y
-                            )
-                            .multilineTextAlignment(lyricTextAlignment)
-                            .contentTransition(.opacity)
-                            .mask(alignment: .leading) {
-                                if lineReveal < 1 {
-                                    GeometryReader { geo in
-                                        Rectangle().frame(width: geo.size.width * lineReveal)
-                                    }
-                                }
-                            }
-                            .background {
-                                if isActive, skLyrics.current.effects.highlightCapsule.enabled {
-                                    Capsule()
-                                        .fill(skLyrics.current.colors.highlightBackground.resolved(artwork: skLyrics.artworkColor))
-                                        .padding(.horizontal, -10)
-                                        .padding(.vertical, -6)
-                                }
-                            }
+                        lyricMainText(
+                            decorated(mainText),
+                            vocal: vocal,
+                            isActive: isActive,
+                            isPast: isPast,
+                            baseSize: baseSize,
+                            lineReveal: lineReveal,
+                            alignment: alignment
+                        )
                     }
                 }
-                .tracking(-0.3)
+                .tracking(typo.tracking)
                 .lineSpacing(4 * lyricStyle.value.lineSpacing)
                 .fixedSize(horizontal: false, vertical: true)
 
-                if translationDisplayMode == .originalAndTranslated, let lineTranslation {
-                    Text(lineTranslation)
-                        .font(translationFont(weight: .medium))
-                        .foregroundStyle(skTranslationColor(isActive: isActive))
-                        .multilineTextAlignment(lyricTextAlignment)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .transition(.opacity)
+                if translationDisplayMode == .originalAndTranslated, let lineTranslation,
+                   cfg.translation.placement == .below {
+                    translationLine(lineTranslation, isActive: isActive, baseSize: baseSize, alignment: alignment)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: lyricFrameAlignment)
+            .frame(maxWidth: .infinity, alignment: frameAlignment(for: alignment))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -711,10 +819,181 @@ struct LyricsPane: View {
         ))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: [mainText, translationDisplayMode == .originalAndTranslated ? lineTranslation : nil].compactMap { $0 }.joined(separator: ". ")))
-        .accessibilityHint("Plays the song from this line")
+        .accessibilityHint(cfg.interactions.tapToSeek ? "Plays the song from this line" : "")
         .accessibilityAddTraits(.isButton)
         .accessibilityAddTraits(isActive ? .isSelected : [])
         .accessibilityAction(named: "Play from here") { seekToLine(line) }
+    }
+
+    /// The main lyric line for non-word-synced rows: fill colour, text
+    /// shadow, outline, chromatic ghosts, highlight capsule and the
+    /// progressive-reveal mask (which must always produce a full rectangle —
+    /// an empty mask is what made lyrics invisible).
+    @ViewBuilder
+    private func lyricMainText(
+        _ text: String,
+        vocal: Bool,
+        isActive: Bool,
+        isPast: Bool,
+        baseSize: CGFloat,
+        lineReveal: CGFloat,
+        alignment: HorizontalAlignment
+    ) -> some View {
+        let font = lyricFont(size: baseSize, isActive: isActive, vocal: vocal)
+        Text(text)
+            .font(font)
+            .foregroundStyle(lineFill(isActive: isActive, isPast: isPast, vocal: vocal))
+            .multilineTextAlignment(textAlignment(for: alignment))
+            .contentTransition(.opacity)
+            .background {
+                if isActive, cfg.effects.chromatic > 0.02 {
+                    ZStack {
+                        Text(text)
+                            .font(font)
+                            .foregroundStyle(Color.red.opacity(0.42 * cfg.effects.chromatic))
+                            .offset(x: -1.6 * cfg.effects.chromatic, y: -0.6 * cfg.effects.chromatic)
+                        Text(text)
+                            .font(font)
+                            .foregroundStyle(Color.cyan.opacity(0.42 * cfg.effects.chromatic))
+                            .offset(x: 1.6 * cfg.effects.chromatic, y: 0.6 * cfg.effects.chromatic)
+                    }
+                    .blendMode(.plusLighter)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
+            .modifier(LyricTextEffects(effects: cfg.effects, colors: cfg.colors, tint: artworkTint, isActive: isActive))
+            .mask(alignment: .leading) {
+                GeometryReader { geo in
+                    Rectangle()
+                        .frame(width: geo.size.width * max(0, min(1, lineReveal)))
+                }
+            }
+            .background {
+                if isActive, cfg.effects.highlightCapsule {
+                    Capsule()
+                        .fill(LyricColorResolver.fill(
+                            cfg.colors.capsule,
+                            artwork: artworkTint,
+                            fallback: Color.white.opacity(0.16)
+                        ))
+                        .padding(.horizontal, -12)
+                        .padding(.vertical, -7)
+                }
+            }
+    }
+
+    private func translationLine(_ text: String, isActive: Bool, baseSize: CGFloat, alignment: HorizontalAlignment) -> some View {
+        Text(decorated(text))
+            .font(translationFont(size: max(12, baseSize * typo.translationScale)))
+            .foregroundStyle(translationFill(isActive: isActive))
+            .multilineTextAlignment(textAlignment(for: alignment))
+            .fixedSize(horizontal: false, vertical: true)
+            .transition(.opacity)
+    }
+
+    private func translationFont(size: CGFloat) -> Font {
+        var font = Font.system(size: size, weight: typo.translationWeight.swiftUI, design: typo.design.swiftUI)
+        if typo.translationItalic { font = font.italic() }
+        return font
+    }
+
+    // MARK: Focus mode — only the active line, centred
+
+    private func focusLyricsView(lines: [LyricLine]) -> some View {
+        ProgressReader { progress in
+            let positionMs = Int64(progress.position * 1000) + Int64(cfg.sync.displayOffsetMs)
+            let active = lines.activeIndex(positionMs)
+
+            VStack(spacing: 10) {
+                Spacer(minLength: 0)
+                if active >= 0 {
+                    let line = lines[active]
+                    let vocal = isVocalLine(line)
+                    let baseSize = fontSize.syncedBaseSize * dynamicScale * lyricStyle.value.textSize * 1.12
+                    Group {
+                        if lyricWordMode != .line, !vocal,
+                           let words = line.words, !words.isEmpty {
+                            KaraokeWordsView(
+                                words: words,
+                                positionMs: positionMs,
+                                customization: lyricStyle.value,
+                                tint: artworkTint,
+                                reduceMotion: reduceMotion,
+                                sungStyle: sungFill,
+                                letterReveal: lyricWordMode == .characters
+                            )
+                            .font(lyricFont(size: baseSize, isActive: true, vocal: vocal))
+                        } else {
+                            Text(decorated(line.text))
+                                .font(lyricFont(size: baseSize, isActive: true, vocal: vocal))
+                                .foregroundStyle(lineFill(isActive: true, isPast: false, vocal: vocal))
+                        }
+                    }
+                    .tracking(typo.tracking)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .id(active)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 10)))
+
+                    if translationDisplayMode == .originalAndTranslated,
+                       let t = translationText(at: active) {
+                        Text(decorated(t))
+                            .font(translationFont(size: max(13, baseSize * typo.translationScale)))
+                            .foregroundStyle(translationFill(isActive: true))
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
+                    InstrumentalBreakView(isActive: true, reduceMotion: reduceMotion)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 22 + cfg.layout.horizontalPadding)
+            .adaptiveAnimation(motion.animation, value: active, reduceMotion: reduceMotion)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if active >= 0, cfg.interactions.tapToSeek {
+                    seekToLine(lines[active])
+                } else {
+                    onInteraction?()
+                }
+            }
+        }
+    }
+
+    // MARK: Reading mode — every line uniformly readable, free scrolling
+
+    private func readingLyricsView(lines: [LyricLine]) -> some View {
+        let baseSize = fontSize.syncedBaseSize * dynamicScale * lyricStyle.value.textSize * 0.78
+        return ScrollView(showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: 12 * lyricStyle.value.lineSpacing) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                    let vocal = isVocalLine(line)
+                    if cfg.vocals.showBackgroundVocals || !vocal {
+                        Button {
+                            seekToLine(line)
+                        } label: {
+                            Text(decorated(line.text))
+                                .font(lyricFont(size: baseSize, isActive: false, vocal: vocal))
+                                .tracking(typo.tracking)
+                                .foregroundStyle(lineFill(isActive: false, isPast: false, vocal: vocal))
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(cfg.interactions.tapToSeek ? "Plays the song from this line" : "")
+                    }
+                }
+                if cfg.interactions.showAttribution {
+                    attributionFooter()
+                        .padding(.top, AppSpacing.md)
+                }
+            }
+            .padding(.horizontal, AppSpacing.md + cfg.layout.horizontalPadding)
+            .padding(.vertical, AppSpacing.md)
+        }
     }
 
     private func plainLyricsRows(_ lines: [String], row: @escaping (String, Int) -> some View) -> some View {
@@ -734,11 +1013,11 @@ struct LyricsPane: View {
                     plainLyricsRows(lines) { line, index in
                         let lineTranslation = translationText(at: index)
                         let delay = reduceMotion ? 0 : min(Double(index), 10) * 0.02
-                        return Text(lineTranslation ?? line)
+                        return Text(decorated(lineTranslation ?? line))
                             .font(plainFont)
-                            .tracking(-0.2)
-                            .lineSpacing(5)
-                            .foregroundStyle(AppTheme.primaryText)
+                            .tracking(typo.tracking)
+                            .lineSpacing(5 * lyricStyle.value.lineSpacing)
+                            .foregroundStyle(lineTranslation != nil ? plainTranslationFill : plainTextFill)
                             .contentTransition(.opacity)
                             .adaptiveAnimation(
                                 .easeOut(duration: 0.32).delay(delay),
@@ -750,11 +1029,11 @@ struct LyricsPane: View {
                 } else if translationActive {
                     plainLyricsRows(lines) { line, index in
                         let delay = reduceMotion ? 0 : min(Double(index), 10) * 0.02
-                        return Text(line)
+                        return Text(decorated(line))
                             .font(plainFont)
-                            .tracking(-0.2)
-                            .lineSpacing(5)
-                            .foregroundStyle(AppTheme.primaryText)
+                            .tracking(typo.tracking)
+                            .lineSpacing(5 * lyricStyle.value.lineSpacing)
+                            .foregroundStyle(plainTextFill)
                             .modifier(TranslatedLineModifier(
                                 translation: translationText(at: index),
                                 font: plainTranslationFont,
@@ -764,16 +1043,18 @@ struct LyricsPane: View {
                     }
                     .textSelection(.enabled)
                 } else {
-                    Text(text)
+                    Text(decorated(text))
                         .font(plainFont)
-                        .foregroundStyle(AppTheme.primaryText)
-                        .tracking(-0.2)
-                        .lineSpacing(5)
+                        .foregroundStyle(plainTextFill)
+                        .tracking(typo.tracking)
+                        .lineSpacing(5 * lyricStyle.value.lineSpacing)
                         .textSelection(.enabled)
                 }
 
-                attributionFooter()
-                    .padding(.top, AppSpacing.md)
+                if cfg.interactions.showAttribution {
+                    attributionFooter()
+                        .padding(.top, AppSpacing.md)
+                }
             }
             .padding(.horizontal, AppSpacing.md)
             .padding(.vertical, AppSpacing.md)
@@ -1060,10 +1341,10 @@ struct LyricsPane: View {
 
     private func scrollToLine(_ target: Int, with proxy: ScrollViewProxy) {
         if reduceMotion {
-            proxy.scrollTo(target, anchor: .center)
+            proxy.scrollTo(target, anchor: lyricScrollAnchor)
         } else {
-            withAnimation(.spring(response: 0.55, dampingFraction: 0.92)) {
-                proxy.scrollTo(target, anchor: .center)
+            withAnimation(.easeInOut(duration: max(0.15, cfg.sync.scrollDuration))) {
+                proxy.scrollTo(target, anchor: lyricScrollAnchor)
             }
         }
     }

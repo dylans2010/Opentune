@@ -16,16 +16,26 @@ struct CleanMusicLyricsMasker: Sendable {
         return mask(text: text, detections: detections)
     }
 
-    /// The marker glyph — configurable by StyleKit's censorship appearance;
-    /// defaults to the bullet dot the app has always used.
+    /// The marker glyph — configured in Lyrics → Customization → Clean Music
+    /// (the lightweight store writes these keys); legacy StyleKit keys are a
+    /// fallback. Defaults to the bullet dot the app has always used.
     private var marker: String {
-        let appearance = UserDefaults.standard.string(forKey: SKLyricsEngine.censorshipAppearanceKey)
+        let defaults = UserDefaults.standard
+        if let raw = defaults.string(forKey: LyricCustomizationStore.censorAppearanceKey),
+           let appearance = LyricCensorAppearance(rawValue: raw) {
+            if appearance == .custom {
+                let custom = defaults.string(forKey: LyricCustomizationStore.censorMarkerKey)
+                if let custom, !custom.isEmpty { return String(custom.prefix(4)) }
+            }
+            return appearance.marker
+        }
+        let legacy = defaults.string(forKey: SKLyricsEngine.censorshipAppearanceKey)
             .flatMap(SKCensorshipAppearance.init(rawValue:)) ?? .bullets
-        if appearance == .custom {
-            let custom = UserDefaults.standard.string(forKey: SKLyricsEngine.censorshipMarkerKey)
+        if legacy == .custom {
+            let custom = defaults.string(forKey: SKLyricsEngine.censorshipMarkerKey)
             if let custom, !custom.isEmpty { return custom }
         }
-        return appearance.marker
+        return legacy.marker
     }
 
     /// A filtered word always becomes one marker per character; nothing else in the line changes.

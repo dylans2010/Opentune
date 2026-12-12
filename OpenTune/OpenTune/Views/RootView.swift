@@ -182,6 +182,8 @@ struct RootView: View {
             tabContent
         }
         .openTuneScrollEdgeEffects()
+        .styleKitEnvironment()
+        .skThemedRoot()
         .motionArtworkCovered(showsOnboarding || activeSheet != nil || playerCover != nil)
         .sheet(item: rootSheetPresentation) { sheet in rootSheet(sheet) }
         .whatsNewHost()

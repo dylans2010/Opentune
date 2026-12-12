@@ -928,8 +928,10 @@ struct ShelfSection<Content: View>: View {
     var seeAll: (() -> Void)? = nil
     @ViewBuilder var content: () -> Content
 
+    @Environment(\.skCompiled) private var skTokens
+
     var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+        VStack(alignment: .leading, spacing: AppSpacing.sm * CGFloat(skTokens.spacing.densityScale)) {
             HStack(alignment: .center, spacing: AppSpacing.sm) {
                 SectionTitle(title: title, strapline: strapline)
                 if let seeAll {
