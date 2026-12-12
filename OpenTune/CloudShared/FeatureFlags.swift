@@ -186,7 +186,7 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
     static let shared = FeatureFlagsRuntime()
 
     @ObservationIgnored private let lock: OSAllocatedUnfairLock<FeatureFlagsRuntimeState>
-    @ObservationIgnored private let remoteURL = URL(string: "https://raw.githubusercontent.com/dylans2010/Opentune/main/OpenTune/CloudShared/FeatureFlagsList.plist")!
+    @ObservationIgnored private let remoteURL = FeatureFlagsRuntime.configuredRemoteURL()
     @ObservationIgnored private let refreshIntervalNanoseconds: UInt64 = 5_000_000_000
 
     private(set) var revision = 0
@@ -264,6 +264,16 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
             state.remoteETag = response.value(forHTTPHeaderField: "ETag") ?? state.remoteETag
             state.remoteLastModified = response.value(forHTTPHeaderField: "Last-Modified") ?? state.remoteLastModified
         }
+    }
+
+    private static func configuredRemoteURL() -> URL {
+        #if DEBUG
+        if let override = UserDefaults.standard.string(forKey: "FeatureFlagsRemoteURL"),
+           let url = URL(string: override) {
+            return url
+        }
+        #endif
+        return URL(string: "https://raw.githubusercontent.com/dylans2010/Opentune/main/OpenTune/CloudShared/FeatureFlagsList.plist")!
     }
 
     private static func loadBundledRegistry() -> [String: FeatureFlag] {
