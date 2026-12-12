@@ -152,6 +152,7 @@ struct OpenTuneApp: App {
                 .environmentObject(authManager)
                 .environmentObject(cloudServices)
                 .modifier(AppAccentTint())
+                .styleKitEnvironment()
                 .onOpenURL { url in
                     if socialCenter.handle(url: url) {
                         return

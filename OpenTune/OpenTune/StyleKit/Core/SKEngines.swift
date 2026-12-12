@@ -261,12 +261,24 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Injects the current resolved style + motion config.
+    /// Injects the current resolved style + motion config. Applied at the
+    /// root only — and only while the StylesConfig flag is enabled; with the
+    /// flag off nothing is injected and `SKStyleManager` is never created.
     func styleKitEnvironment() -> some View {
-        let manager = SKStyleManager.shared
-        return self
-            .environment(\.skStyle, manager.resolved)
-            .environment(\.skMotion, manager.resolved.motion)
-            .environment(\.skComponents, manager.resolved.components)
+        modifier(SKStyleEnvironmentModifier())
+    }
+}
+
+private struct SKStyleEnvironmentModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if FeatureFlags.isEnabled(FeatureFlags.stylesConfig) {
+            let manager = SKStyleManager.shared
+            content
+                .environment(\.skStyle, manager.resolved)
+                .environment(\.skMotion, manager.resolved.motion)
+                .environment(\.skComponents, manager.resolved.components)
+        } else {
+            content
+        }
     }
 }
