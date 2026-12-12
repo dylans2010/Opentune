@@ -69,6 +69,12 @@ final class BackgroundTaskManager: ObservableObject {
             cadence: "About every 6 hours."
         ),
         ScheduledTaskInfo(
+            id: CleanMusicEngine.backgroundTaskIdentifier,
+            title: "Clean Music Preparation",
+            detail: "Prepares the censored copy of the rest of your library, so songs play filtered straight away. Only the filtered words are muted, and your original files are never changed.",
+            cadence: "While Clean Music is on and some songs are not prepared yet; needs a connection."
+        ),
+        ScheduledTaskInfo(
             id: maintenanceTaskIdentifier,
             title: "Maintenance Pass",
             detail: "The consolidated run: replayed-song lyrics, recommendations for Home, Search, after-playlist and the DJ, the search index, Offline Mixes, artwork and cache cleanup.",
@@ -140,6 +146,7 @@ final class BackgroundTaskManager: ObservableObject {
     /// themselves and gate on the same switch).
     func handleAppBackground() {
         scheduleMaintenance()
+        CleanMusicEngine.shared.scheduleBackgroundPreparation()
     }
 
     private func registerMaintenanceTask() {

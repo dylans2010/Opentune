@@ -10,6 +10,7 @@
 		<string>com.opentune.openshare.sync</string>
 		<string>com.opentune.intelligence.refresh</string>
 		<string>com.opentune.maintenance.refresh</string>
+		<string>com.opentune.cleanmusic.prepare</string>
 	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>

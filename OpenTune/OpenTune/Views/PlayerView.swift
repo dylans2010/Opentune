@@ -830,11 +830,21 @@ struct PlayerView: View, Equatable {
         }
     }
 
+    private var isPreparingCleanMusic: Bool {
+        guard cleanMusic.configuration.enabled, let song = player.current else { return false }
+        return cleanMusic.state.isPreparing(trackID: song.videoId)
+    }
+
     private func playerDock(tight: Bool) -> some View {
         VStack(spacing: 0) {
             if player.isBuffering && !player.isPlaying {
-                PlayerSeekLoadingBar(tint: activeTint)
-                    .transition(.opacity)
+                if isPreparingCleanMusic {
+                    CleanMusicPreparingLabel(tint: activeTint)
+                        .transition(.opacity)
+                } else {
+                    PlayerSeekLoadingBar(tint: activeTint)
+                        .transition(.opacity)
+                }
             } else {
                 PlayerSeekBar(
                     scrub: $scrub,
@@ -1382,7 +1392,11 @@ struct PlayerView: View, Equatable {
         } label: {
             Group {
                 if player.isBuffering && !player.isPlaying {
-                    ProgressView().tint(.white)
+                    if isPreparingCleanMusic {
+                        CleanMusicPreparingSpinner(tint: .white, size: iconSize * 0.82)
+                    } else {
+                        ProgressView().tint(.white)
+                    }
                 } else {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: iconSize, weight: .bold))
@@ -1395,7 +1409,9 @@ struct PlayerView: View, Equatable {
         }
         .buttonStyle(PlayerPressButtonStyle())
         .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-        .accessibilityValue(player.isBuffering && !player.isPlaying ? Text("Loading") : Text(""))
+        .accessibilityValue(player.isBuffering && !player.isPlaying
+            ? Text(isPreparingCleanMusic ? "Preparing Clean Music" : "Loading")
+            : Text(""))
         .accessibilityIdentifier("now-playing-play-pause")
     }
 

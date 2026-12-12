@@ -1,0 +1,743 @@
+# Curated additions: phrase <TAB> category <TAB> severity <TAB> languages
+# English vulgar/profane compounds and phrases
+son of a bitch	vulgarLanguage	0.96	en
+piece of shit	generalProfanity	0.94	en
+what the fuck	severeProfanity	0.95	en
+shut the fuck up	severeProfanity	0.97	en
+shut your mouth	abusiveStatements	0.72	en
+fuck you	severeProfanity	1.0	en
+fuck off	severeProfanity	0.98	en
+fucked up	severeProfanity	0.9	en
+fuck wit	severeProfanity	0.9	en
+fuckboi	degradingExpressions	0.86	en
+fuckboy	degradingExpressions	0.88	en
+fucktard	severeProfanity	0.98	en
+fuckwad	severeProfanity	0.92	en
+fuckstick	severeProfanity	0.9	en
+clusterfuck	severeProfanity	0.9	en
+dumbfuck	severeProfanity	0.96	en
+mindfuck	severeProfanity	0.85	en
+ratfuck	severeProfanity	0.85	en
+shitfuck	generalProfanity	0.94	en
+shitfaced	generalProfanity	0.88	en
+shithead	generalProfanity	0.96	en
+shitbag	generalProfanity	0.94	en
+shithole	generalProfanity	0.9	en
+shithouse	generalProfanity	0.88	en
+shitload	generalProfanity	0.8	en
+shitstorm	generalProfanity	0.82	en
+shitlist	generalProfanity	0.8	en
+shitshow	generalProfanity	0.82	en
+shitbrain	personalInsults	0.9	en
+shitforbrains	personalInsults	0.92	en
+shithead	personalInsults	0.94	en
+dipshit	personalInsults	0.94	en
+chickenshit	vulgarLanguage	0.88	en
+bullshitter	generalProfanity	0.92	en
+horseshit	generalProfanity	0.92	en
+batshit	generalProfanity	0.88	en
+ass	generalProfanity	0.6	en
+dumbass	personalInsults	0.86	en
+fatass	personalInsults	0.88	en
+smartass	personalInsults	0.78	en
+lazyass	personalInsults	0.82	en
+badass	generalProfanity	0.5	en
+hardass	personalInsults	0.7	en
+kissass	personalInsults	0.78	en
+asswipe	vulgarLanguage	0.94	en
+assclown	personalInsults	0.9	en
+assbag	personalInsults	0.9	en
+assface	personalInsults	0.9	en
+assmunch	personalInsults	0.9	en
+assjockey	personalInsults	0.88	en
+asskisser	personalInsults	0.86	en
+asshat	personalInsults	0.92	en
+asswipe	personalInsults	0.92	en
+bitchass	vulgarLanguage	0.94	en
+bitch slap	vulgarLanguage	0.9	en
+basic bitch	personalInsults	0.88	en
+bitchy	vulgarLanguage	0.86	en
+bitching	vulgarLanguage	0.9	en
+bitchface	personalInsults	0.9	en
+bitchfest	vulgarLanguage	0.86	en
+sonofabitch	vulgarLanguage	0.96	en
+son of a whore	degradingExpressions	0.96	en
+hoe	vulgarLanguage	0.78	en
+hoes	vulgarLanguage	0.8	en
+slutty	degradingExpressions	0.9	en
+slutbag	degradingExpressions	0.94	en
+skank	degradingExpressions	0.9	en
+skanky	degradingExpressions	0.88	en
+tramp	degradingExpressions	0.82	en
+harlot	degradingExpressions	0.78	en
+trollop	degradingExpressions	0.8	en
+hussy	degradingExpressions	0.78	en
+thot	degradingExpressions	0.9	en
+thotty	degradingExpressions	0.88	en
+slag	degradingExpressions	0.88	en
+scrub	personalInsults	0.6	en
+douchebag	personalInsults	0.9	en
+douche	personalInsults	0.82	en
+douchey	personalInsults	0.8	en
+scumbag	personalInsults	0.92	en
+scum	personalInsults	0.8	en
+scumbucket	personalInsults	0.9	en
+lowlife	personalInsults	0.8	en
+scumbag	personalInsults	0.92	en
+dirtbag	personalInsults	0.84	en
+sleazebag	personalInsults	0.88	en
+sleazeball	personalInsults	0.88	en
+slimeball	personalInsults	0.86	en
+pig	personalInsults	0.68	en
+swine	personalInsults	0.66	en
+cow	personalInsults	0.6	en
+ugly	personalInsults	0.4	en
+fat pig	personalInsults	0.88	en
+fat cow	personalInsults	0.86	en
+fat bitch	personalInsults	0.94	en
+fat ass	personalInsults	0.88	en
+skinny bitch	personalInsults	0.9	en
+stupid bitch	personalInsults	0.94	en
+dumb bitch	personalInsults	0.94	en
+crazy bitch	personalInsults	0.9	en
+dumb cunt	severeProfanity	0.99	en
+stupid cunt	severeProfanity	0.99	en
+fucking bitch	severeProfanity	0.99	en
+fucking asshole	severeProfanity	0.98	en
+fucking idiot	personalInsults	0.96	en
+fucking moron	personalInsults	0.96	en
+fucking loser	personalInsults	0.95	en
+fucking retard	derogatoryComments	0.99	en
+fucking faggot	homophobicLanguage	1.0	en
+dumb cunt	personalInsults	0.98	en
+whore bag	degradingExpressions	0.94	en
+whorehouse	sexuallyExplicitLanguage	0.78	en
+man whore	degradingExpressions	0.88	en
+cumbucket	sexuallyExplicitLanguage	0.96	en
+cumslut	sexuallyExplicitLanguage	0.97	en
+cumdumpster	sexuallyExplicitLanguage	0.97	en
+cumshot	sexuallyExplicitLanguage	0.95	en
+cumface	sexuallyExplicitLanguage	0.95	en
+cumguzzler	sexuallyExplicitLanguage	0.96	en
+jizzface	sexuallyExplicitLanguage	0.94	en
+jizzbucket	sexuallyExplicitLanguage	0.94	en
+twatface	personalInsults	0.94	en
+cuntface	personalInsults	0.98	en
+cuntbag	personalInsults	0.98	en
+dickface	personalInsults	0.95	en
+dickwad	personalInsults	0.92	en
+dickweed	personalInsults	0.92	en
+dickbag	personalInsults	0.92	en
+dickless	personalInsults	0.9	en
+dickbrain	personalInsults	0.9	en
+dicknose	personalInsults	0.88	en
+dick sucker	personalInsults	0.95	en
+cocksucker	severeProfanity	0.98	en
+cocksucking	severeProfanity	0.98	en
+cockface	personalInsults	0.96	en
+cockhead	personalInsults	0.94	en
+cockmaster	personalInsults	0.9	en
+cockmonger	personalInsults	0.9	en
+cocksmoker	personalInsults	0.95	en
+cockwaffle	personalInsults	0.9	en
+pussy ass	vulgarLanguage	0.88	en
+pussyfoot	vulgarLanguage	0.6	en
+pussywhipped	vulgarLanguage	0.8	en
+clit	sexuallyExplicitLanguage	0.88	en
+clitoris	sexuallyExplicitLanguage	0.85	en
+labia	sexuallyExplicitLanguage	0.8	en
+twat	vulgarLanguage	0.9	en
+gash	sexuallyExplicitLanguage	0.85	en
+snatch	sexuallyExplicitLanguage	0.8	en
+beaver	sexuallyExplicitLanguage	0.6	en
+balls	vulgarLanguage	0.6	en
+ballsack	vulgarLanguage	0.88	en
+ballbag	vulgarLanguage	0.88	en
+nutsack	vulgarLanguage	0.86	en
+nut sack	vulgarLanguage	0.86	en
+scrotum	vulgarLanguage	0.8	en
+testicles	vulgarLanguage	0.7	en
+bollocks	vulgarLanguage	0.92	en
+gonads	vulgarLanguage	0.6	en
+wanker	vulgarLanguage	0.92	en
+wanking	vulgarLanguage	0.9	en
+circle jerk	sexuallyExplicitLanguage	0.85	en
+circlejerk	sexuallyExplicitLanguage	0.85	en
+jack off	sexuallyExplicitLanguage	0.9	en
+jackoff	sexuallyExplicitLanguage	0.9	en
+jerk off	sexuallyExplicitLanguage	0.9	en
+jerkoff	sexuallyExplicitLanguage	0.9	en
+rimjob	sexuallyExplicitLanguage	0.94	en
+rimming	sexuallyExplicitLanguage	0.94	en
+blow job	sexuallyExplicitLanguage	0.94	en
+blowjob	sexuallyExplicitLanguage	0.94	en
+handjob	sexuallyExplicitLanguage	0.94	en
+hand job	sexuallyExplicitLanguage	0.94	en
+footjob	sexuallyExplicitLanguage	0.92	en
+boobjob	sexuallyExplicitLanguage	0.9	en
+tittyfuck	sexuallyExplicitLanguage	0.95	en
+titfuck	sexuallyExplicitLanguage	0.95	en
+assfuck	sexuallyExplicitLanguage	0.95	en
+buttfuck	sexuallyExplicitLanguage	0.95	en
+butt fuck	sexuallyExplicitLanguage	0.95	en
+buttfucker	sexuallyExplicitLanguage	0.96	en
+assfucker	sexuallyExplicitLanguage	0.96	en
+motherfucking	severeProfanity	1.0	en
+motherfucker	severeProfanity	1.0	en
+muthafucka	severeProfanity	1.0	en
+muthafucker	severeProfanity	1.0	en
+mofo	severeProfanity	0.9	en
+mofos	severeProfanity	0.9	en
+mo-fo	severeProfanity	0.9	en
+f word	severeProfanity	0.6	en
+f bomb	severeProfanity	0.6	en
+effing	severeProfanity	0.85	en
+effin	severeProfanity	0.85	en
+freaking	generalProfanity	0.5	en
+freakin	generalProfanity	0.5	en
+frickin	generalProfanity	0.55	en
+fricking	generalProfanity	0.55	en
+friggin	generalProfanity	0.6	en
+frigging	generalProfanity	0.6	en
+freakin hell	generalProfanity	0.6	en
+flipping	generalProfanity	0.55	en
+bloody	generalProfanity	0.5	en
+bloody hell	generalProfanity	0.7	en
+sodding	generalProfanity	0.65	en
+sod off	generalProfanity	0.75	en
+sod	vulgarLanguage	0.7	en
+bugger off	generalProfanity	0.8	en
+bugger all	generalProfanity	0.75	en
+tosser	personalInsults	0.9	en
+tosspot	personalInsults	0.85	en
+pillock	personalInsults	0.8	en
+prat	personalInsults	0.78	en
+numpty	personalInsults	0.7	en
+muppet	personalInsults	0.6	en
+bellend	vulgarLanguage	0.9	en
+knob	vulgarLanguage	0.85	en
+knobhead	personalInsults	0.92	en
+knobjockey	personalInsults	0.9	en
+knobend	personalInsults	0.9	en
+divvy	personalInsults	0.7	en
+minge	vulgarLanguage	0.9	en
+minger	personalInsults	0.85	en
+minging	vulgarLanguage	0.8	en
+chav	personalInsults	0.7	en
+pikey	ethnicSlurs	0.9	en
+pikeys	ethnicSlurs	0.9	en
+gypsy	ethnicSlurs	0.55	en
+gypo	ethnicSlurs	0.85	en
+tinker	ethnicSlurs	0.6	en
+knacker	ethnicSlurs	0.85	en
+jap	ethnicSlurs	0.92	en
+japs	ethnicSlurs	0.92	en
+nip	ethnicSlurs	0.9	en
+chinaman	ethnicSlurs	0.9	en
+chinki	ethnicSlurs	0.95	en
+chinky	ethnicSlurs	0.95	en
+chinkie	ethnicSlurs	0.95	en
+slant eye	ethnicSlurs	0.95	en
+slanteyes	ethnicSlurs	0.95	en
+zipperhead	ethnicSlurs	0.97	en
+gook	ethnicSlurs	1.0	en
+gooks	ethnicSlurs	1.0	en
+gooky	ethnicSlurs	0.98	en
+slant	ethnicSlurs	0.88	en
+ching chong	ethnicSlurs	0.97	en
+ling ling	ethnicSlurs	0.8	en
+coolie	ethnicSlurs	0.9	en
+coolies	ethnicSlurs	0.9	en
+curry muncher	ethnicSlurs	0.95	en
+towel head	ethnicSlurs	1.0	en
+rag head	ethnicSlurs	1.0	en
+sand nigger	ethnicSlurs	1.0	en
+camel jockey	ethnicSlurs	0.97	en
+camel jock	ethnicSlurs	0.95	en
+dune coon	ethnicSlurs	0.98	en
+bomber	ethnicSlurs	0.6	en
+osama	ethnicSlurs	0.7	en
+terrorist	ethnicSlurs	0.5	en
+paki	ethnicSlurs	0.9	en
+pakki	ethnicSlurs	0.92	en
+wog	ethnicSlurs	0.94	en
+wogs	ethnicSlurs	0.94	en
+golliwog	ethnicSlurs	0.92	en
+wogball	ethnicSlurs	0.9	en
+abo	ethnicSlurs	0.95	en
+abos	ethnicSlurs	0.95	en
+boong	ethnicSlurs	0.97	en
+coon	racialSlurs	0.98	en
+coons	racialSlurs	0.98	en
+spade	racialSlurs	0.85	en
+jigaboo	racialSlurs	0.98	en
+jigga	racialSlurs	0.92	en
+jiggaboo	racialSlurs	0.98	en
+jigg	racialSlurs	0.9	en
+jiggs	racialSlurs	0.9	en
+darky	racialSlurs	0.96	en
+darkie	racialSlurs	0.96	en
+darkies	racialSlurs	0.96	en
+spook	racialSlurs	0.9	en
+spooks	racialSlurs	0.9	en
+sambo	racialSlurs	0.9	en
+sambos	racialSlurs	0.9	en
+golliwogg	racialSlurs	0.92	en
+mammy	racialSlurs	0.85	en
+pickaninny	racialSlurs	0.98	en
+porchmonkey	racialSlurs	0.98	en
+porch monkey	racialSlurs	0.98	en
+junglebunny	racialSlurs	0.98	en
+jungle bunny	racialSlurs	0.98	en
+mooncricket	racialSlurs	0.98	en
+moon cricket	racialSlurs	0.98	en
+spearchucker	racialSlurs	0.98	en
+spear chucker	racialSlurs	0.98	en
+tarbaby	racialSlurs	0.96	en
+tar baby	racialSlurs	0.96	en
+welfare queen	racialSlurs	0.85	en
+cholo	ethnicSlurs	0.75	en
+beaner	ethnicSlurs	1.0	en
+beaners	ethnicSlurs	1.0	en
+wetback	ethnicSlurs	1.0	en
+wetbacks	ethnicSlurs	1.0	en
+greaser	ethnicSlurs	0.88	en
+spic	ethnicSlurs	1.0	en
+spick	ethnicSlurs	1.0	en
+spics	ethnicSlurs	1.0	en
+spik	ethnicSlurs	0.98	en
+border hopper	ethnicSlurs	0.95	en
+gringo	ethnicSlurs	0.52	en
+gringa	ethnicSlurs	0.52	en
+gabacho	ethnicSlurs	0.7	en
+mayate	ethnicSlurs	0.95	en
+kike	ethnicSlurs	1.0	en
+kikes	ethnicSlurs	1.0	en
+kyke	ethnicSlurs	0.98	en
+hymie	ethnicSlurs	0.95	en
+heeb	ethnicSlurs	0.95	en
+sheeny	ethnicSlurs	0.95	en
+yid	ethnicSlurs	0.95	en
+yids	ethnicSlurs	0.95	en
+christ killer	religiousDiscrimination	0.96	en
+zionist	religiousDiscrimination	0.55	en
+kikeess	ethnicSlurs	0.95	en
+shylock	ethnicSlurs	0.85	en
+jewbag	ethnicSlurs	0.97	en
+jewboy	ethnicSlurs	0.95	en
+oven dodger	ethnicSlurs	0.99	en
+kraut	ethnicSlurs	0.9	en
+krauts	ethnicSlurs	0.9	en
+huns	ethnicSlurs	0.85	en
+jerry	ethnicSlurs	0.75	en
+fritz	ethnicSlurs	0.7	en
+squarehead	ethnicSlurs	0.88	en
+yank	ethnicSlurs	0.55	en
+yankee	ethnicSlurs	0.5	en
+seppo	ethnicSlurs	0.6	en
+septics	ethnicSlurs	0.6	en
+pom	ethnicSlurs	0.55	en
+pommie	ethnicSlurs	0.55	en
+limey	ethnicSlurs	0.6	en
+limeys	ethnicSlurs	0.6	en
+frenchie	ethnicSlurs	0.5	en
+froggy	ethnicSlurs	0.72	en
+frog	ethnicSlurs	0.7	en
+frogs	ethnicSlurs	0.7	en
+cheese eating surrender monkey	ethnicSlurs	0.9	en
+wop	ethnicSlurs	0.84	en
+wops	ethnicSlurs	0.84	en
+dago	ethnicSlurs	0.84	en
+dagos	ethnicSlurs	0.84	en
+guinea	ethnicSlurs	0.88	en
+ginzo	ethnicSlurs	0.9	en
+greaseball	ethnicSlurs	0.9	en
+polack	ethnicSlurs	0.84	en
+polacks	ethnicSlurs	0.84	en
+pollock	ethnicSlurs	0.82	en
+polak	ethnicSlurs	0.85	en
+bohunk	ethnicSlurs	0.85	en
+hunky	ethnicSlurs	0.8	en
+bohunks	ethnicSlurs	0.85	en
+mick	ethnicSlurs	0.85	en
+micks	ethnicSlurs	0.85	en
+paddy	ethnicSlurs	0.78	en
+taig	ethnicSlurs	0.9	en
+fenian	ethnicSlurs	0.82	en
+prod	ethnicSlurs	0.6	en
+hun	ethnicSlurs	0.85	en
+taffy	ethnicSlurs	0.65	en
+jock	ethnicSlurs	0.5	en
+haggis	ethnicSlurs	0.4	en
+sassenach	ethnicSlurs	0.6	en
+ruski	ethnicSlurs	0.8	en
+russki	ethnicSlurs	0.8	en
+ivan	ethnicSlurs	0.5	en
+orc	ethnicSlurs	0.55	en
+churka	ethnicSlurs	0.9	en
+khokhol	ethnicSlurs	0.9	en
+moskal	ethnicSlurs	0.92	en
+ukrop	ethnicSlurs	0.88	en
+redneck	personalInsults	0.6	en
+hillbilly	personalInsults	0.62	en
+white trash	ethnicSlurs	0.85	en
+cracker	ethnicSlurs	0.7	en
+cracka	ethnicSlurs	0.72	en
+honky	ethnicSlurs	0.9	en
+honkey	ethnicSlurs	0.9	en
+honkie	ethnicSlurs	0.9	en
+gringo	ethnicSlurs	0.52	en
+wasp	ethnicSlurs	0.6	en
+yokel	personalInsults	0.55	en
+hick	personalInsults	0.55	en
+trailer trash	personalInsults	0.82	en
+fag	homophobicLanguage	0.98	en
+fags	homophobicLanguage	0.98	en
+faggot	homophobicLanguage	1.0	en
+faggots	homophobicLanguage	1.0	en
+faggy	homophobicLanguage	0.95	en
+faggit	homophobicLanguage	0.98	en
+fagot	homophobicLanguage	1.0	en
+fagtard	homophobicLanguage	0.99	en
+fudgepacker	homophobicLanguage	0.97	en
+fudge packer	homophobicLanguage	0.97	en
+poof	homophobicLanguage	0.95	en
+poofter	homophobicLanguage	0.95	en
+poofta	homophobicLanguage	0.95	en
+pansy	homophobicLanguage	0.85	en
+queer	homophobicLanguage	0.7	en
+queers	homophobicLanguage	0.72	en
+homo	homophobicLanguage	0.9	en
+homos	homophobicLanguage	0.9	en
+shirtlifter	homophobicLanguage	0.95	en
+shirt lifter	homophobicLanguage	0.95	en
+uphill gardener	homophobicLanguage	0.9	en
+backdoor bandit	homophobicLanguage	0.92	en
+butt pirate	homophobicLanguage	0.92	en
+ass pirate	homophobicLanguage	0.92	en
+brownie king	homophobicLanguage	0.9	en
+bone smoker	homophobicLanguage	0.92	en
+pillow biter	homophobicLanguage	0.92	en
+rump ranger	homophobicLanguage	0.92	en
+chi chi man	homophobicLanguage	0.9	en
+batty boy	homophobicLanguage	0.92	en
+battyman	homophobicLanguage	0.92	en
+batty bwoy	homophobicLanguage	0.92	en
+sodomite	homophobicLanguage	0.9	en
+sodomites	homophobicLanguage	0.9	en
+dyke	homophobicLanguage	0.94	en
+dykes	homophobicLanguage	0.94	en
+lezbo	homophobicLanguage	0.9	en
+lesbo	homophobicLanguage	0.9	en
+lez	homophobicLanguage	0.85	en
+lezzie	homophobicLanguage	0.88	en
+lezzy	homophobicLanguage	0.88	en
+tranny	genderDiscrimination	0.98	en
+trannies	genderDiscrimination	0.98	en
+trannie	genderDiscrimination	0.97	en
+shemale	genderDiscrimination	0.96	en
+shemales	genderDiscrimination	0.96	en
+ladyboy	genderDiscrimination	0.9	en
+ladyboys	genderDiscrimination	0.9	en
+heshe	genderDiscrimination	0.92	en
+he-she	genderDiscrimination	0.92	en
+shemale	genderDiscrimination	0.96	en
+chick with a dick	genderDiscrimination	0.92	en
+troon	genderDiscrimination	0.9	en
+troons	genderDiscrimination	0.9	en
+trap	genderDiscrimination	0.75	en
+sissy	genderDiscrimination	0.6	en
+sissies	genderDiscrimination	0.62	en
+effeminate	genderDiscrimination	0.5	en
+retard	derogatoryComments	0.96	en
+retards	derogatoryComments	0.96	en
+retarded	derogatoryComments	0.96	en
+tard	derogatoryComments	0.9	en
+tards	derogatoryComments	0.9	en
+fucktard	severeProfanity	0.98	en
+libtard	personalInsults	0.85	en
+trumptard	personalInsults	0.85	en
+spaz	derogatoryComments	0.85	en
+spazz	derogatoryComments	0.85	en
+spastic	derogatoryComments	0.86	en
+spastics	derogatoryComments	0.86	en
+spakka	derogatoryComments	0.85	en
+mong	derogatoryComments	0.9	en
+mongo	derogatoryComments	0.9	en
+mongoloid	derogatoryComments	0.9	en
+mongoloids	derogatoryComments	0.9	en
+window licker	derogatoryComments	0.9	en
+windowlicker	derogatoryComments	0.9	en
+cripple	derogatoryComments	0.82	en
+crippled	derogatoryComments	0.8	en
+cripples	derogatoryComments	0.82	en
+gimp	derogatoryComments	0.78	en
+gimpy	derogatoryComments	0.75	en
+vegetable	derogatoryComments	0.75	en
+veggie	derogatoryComments	0.5	en
+special needs	derogatoryComments	0.55	en
+short bus	derogatoryComments	0.78	en
+sped	derogatoryComments	0.82	en
+sperg	derogatoryComments	0.85	en
+spergy	derogatoryComments	0.82	en
+autist	derogatoryComments	0.8	en
+sperglord	derogatoryComments	0.85	en
+downie	derogatoryComments	0.88	en
+downy	derogatoryComments	0.85	en
+feeble minded	derogatoryComments	0.75	en
+halfwit	personalInsults	0.78	en
+dimwit	personalInsults	0.75	en
+nitwit	personalInsults	0.75	en
+birdbrain	personalInsults	0.7	en
+peabrain	personalInsults	0.75	en
+knuckle dragger	personalInsults	0.8	en
+knuckledragger	personalInsults	0.8	en
+mouth breather	personalInsults	0.75	en
+mouthbreather	personalInsults	0.75	en
+cretin	personalInsults	0.82	en
+cretins	personalInsults	0.82	en
+moron	personalInsults	0.78	en
+morons	personalInsults	0.78	en
+moronic	personalInsults	0.75	en
+idiot	personalInsults	0.72	en
+idiots	personalInsults	0.72	en
+idiotic	personalInsults	0.7	en
+imbecile	personalInsults	0.78	en
+imbeciles	personalInsults	0.78	en
+dumbass	personalInsults	0.86	en
+dumb ass	personalInsults	0.86	en
+dumbfuck	personalInsults	0.96	en
+dumbshit	personalInsults	0.9	en
+dumbass	personalInsults	0.86	en
+dumbo	personalInsults	0.6	en
+dumdum	personalInsults	0.62	en
+dunce	personalInsults	0.65	en
+dork	personalInsults	0.55	en
+dorky	personalInsults	0.5	en
+doofus	personalInsults	0.6	en
+dolt	personalInsults	0.7	en
+dipshit	personalInsults	0.94	en
+dipshits	personalInsults	0.94	en
+dipstick	personalInsults	0.7	en
+loser	personalInsults	0.72	en
+losers	personalInsults	0.72	en
+failure	personalInsults	0.6	en
+pathetic	personalInsults	0.58	en
+worthless	degradingExpressions	0.72	en
+useless	personalInsults	0.6	en
+stupid	personalInsults	0.62	en
+stupidity	negativeComments	0.5	en
+stfu	severeProfanity	0.92	en
+gtfo	severeProfanity	0.92	en
+gtfoh	severeProfanity	0.9	en
+kys	threateningLanguage	0.98	en
+kms	threateningLanguage	0.85	en
+killyourself	threateningLanguage	1.0	en
+kill yourself	threateningLanguage	1.0	en
+kill urself	threateningLanguage	1.0	en
+kill ya self	threateningLanguage	1.0	en
+go kill yourself	threateningLanguage	1.0	en
+go die	threateningLanguage	0.98	en
+drink bleach	threateningLanguage	0.97	en
+die bitch	threateningLanguage	0.99	en
+die slow	threateningLanguage	0.92	en
+hope you die	threateningLanguage	0.96	en
+hope u die	threateningLanguage	0.96	en
+i will kill you	threateningLanguage	1.0	en
+ill kill you	threateningLanguage	1.0	en
+i will murder you	threateningLanguage	1.0	en
+kill you	threateningLanguage	0.98	en
+murder you	threateningLanguage	0.98	en
+i will find you	threateningLanguage	0.85	en
+watch your back	threateningLanguage	0.8	en
+you are dead	threateningLanguage	0.9	en
+youre dead	threateningLanguage	0.9	en
+dead meat	threateningLanguage	0.88	en
+shoot you	threateningLanguage	0.94	en
+stab you	threateningLanguage	0.94	en
+beat you up	threateningLanguage	0.9	en
+beat your ass	threateningLanguage	0.92	en
+kick your ass	threateningLanguage	0.88	en
+smash your face	threateningLanguage	0.92	en
+break your legs	threateningLanguage	0.92	en
+slit your throat	threateningLanguage	0.98	en
+cut your throat	threateningLanguage	0.98	en
+hang yourself	threateningLanguage	0.98	en
+go hang	threateningLanguage	0.85	en
+neck yourself	threateningLanguage	0.98	en
+end yourself	threateningLanguage	0.97	en
+end it all	threateningLanguage	0.85	en
+rope yourself	threateningLanguage	0.95	en
+lynch	racialSlurs	0.9	en
+lynching	racialSlurs	0.9	en
+lynch mob	racialSlurs	0.9	en
+rapist	graphicViolentLanguage	0.9	en
+rape	graphicViolentLanguage	0.92	en
+raped	graphicViolentLanguage	0.92	en
+raping	graphicViolentLanguage	0.92	en
+molest	graphicViolentLanguage	0.92	en
+molester	graphicViolentLanguage	0.94	en
+molested	graphicViolentLanguage	0.92	en
+molesting	graphicViolentLanguage	0.92	en
+pedophile	graphicViolentLanguage	0.95	en
+pedo	graphicViolentLanguage	0.95	en
+pedos	graphicViolentLanguage	0.95	en
+paedophile	graphicViolentLanguage	0.95	en
+paedo	graphicViolentLanguage	0.95	en
+child molester	graphicViolentLanguage	0.97	en
+necrophilia	graphicViolentLanguage	0.95	en
+necro	graphicViolentLanguage	0.85	en
+bestiality	graphicViolentLanguage	0.95	en
+zoophilia	graphicViolentLanguage	0.95	en
+incest	graphicViolentLanguage	0.9	en
+gore	graphicViolentLanguage	0.76	en
+gory	graphicViolentLanguage	0.72	en
+behead	graphicViolentLanguage	0.9	en
+beheading	graphicViolentLanguage	0.92	en
+beheaded	graphicViolentLanguage	0.9	en
+decapitate	graphicViolentLanguage	0.9	en
+decapitated	graphicViolentLanguage	0.9	en
+decapitation	graphicViolentLanguage	0.9	en
+dismember	graphicViolentLanguage	0.9	en
+dismembered	graphicViolentLanguage	0.92	en
+dismemberment	graphicViolentLanguage	0.9	en
+mutilate	graphicViolentLanguage	0.9	en
+mutilated	graphicViolentLanguage	0.9	en
+mutilation	graphicViolentLanguage	0.9	en
+eviscerate	graphicViolentLanguage	0.9	en
+disembowel	graphicViolentLanguage	0.9	en
+massacre	graphicViolentLanguage	0.72	en
+massacred	graphicViolentLanguage	0.72	en
+slaughter	graphicViolentLanguage	0.7	en
+genocide	graphicViolentLanguage	0.8	en
+holocaust	graphicViolentLanguage	0.55	en
+gas the jews	hatefulExpressions	1.0	en
+heil hitler	hatefulExpressions	1.0	en
+sieg heil	hatefulExpressions	1.0	en
+white power	hatefulExpressions	0.98	en
+white supremacy	hatefulExpressions	0.9	en
+nazi	hatefulExpressions	0.7	en
+nazis	hatefulExpressions	0.7	en
+hitler	hatefulExpressions	0.6	en
+kkk	hatefulExpressions	0.92	en
+ku klux klan	hatefulExpressions	0.95	en
+klan	hatefulExpressions	0.9	en
+ethnic cleansing	hatefulExpressions	0.9	en
+race traitor	hatefulExpressions	0.9	en
+mudshark	hatefulExpressions	0.9	en
+coal burner	hatefulExpressions	0.95	en
+nigger lover	hatefulExpressions	1.0	en
+race mixing	hatefulExpressions	0.85	en
+go back to africa	hatefulExpressions	0.95	en
+go back to your country	hatefulExpressions	0.92	en
+speak english	hatefulExpressions	0.55	en
+cocaine	drugReferences	0.78	en
+coke	drugReferences	0.65	en
+crack	drugReferences	0.72	en
+crack cocaine	drugReferences	0.88	en
+crackhead	drugReferences	0.88	en
+crackheads	drugReferences	0.88	en
+crackwhore	drugReferences	0.92	en
+heroin	drugReferences	0.82	en
+smack	drugReferences	0.78	en
+junkie	drugReferences	0.85	en
+junkies	drugReferences	0.85	en
+meth	drugReferences	0.76	en
+methamphetamine	drugReferences	0.84	en
+methhead	drugReferences	0.9	en
+tweaker	drugReferences	0.85	en
+tweakers	drugReferences	0.85	en
+speed	drugReferences	0.6	en
+amphetamine	drugReferences	0.7	en
+amphetamines	drugReferences	0.7	en
+mdma	drugReferences	0.8	en
+ecstasy	drugReferences	0.6	en
+molly	drugReferences	0.62	en
+xanax	drugReferences	0.58	en
+xans	drugReferences	0.6	en
+xanny	drugReferences	0.62	en
+bars	drugReferences	0.55	en
+percocet	drugReferences	0.64	en
+perc	drugReferences	0.62	en
+percs	drugReferences	0.62	en
+percy	drugReferences	0.6	en
+oxycontin	drugReferences	0.7	en
+oxy	drugReferences	0.68	en
+oxycodone	drugReferences	0.7	en
+fentanyl	drugReferences	0.85	en
+fenty	drugReferences	0.8	en
+codeine	drugReferences	0.7	en
+lean	drugReferences	0.48	en
+sizzurp	drugReferences	0.75	en
+purple drank	drugReferences	0.75	en
+dxm	drugReferences	0.65	en
+ketamine	drugReferences	0.75	en
+special k	drugReferences	0.7	en
+pcp	drugReferences	0.78	en
+angel dust	drugReferences	0.8	en
+lsd	drugReferences	0.7	en
+acid	drugReferences	0.55	en
+shrooms	drugReferences	0.7	en
+magic mushrooms	drugReferences	0.7	en
+dmt	drugReferences	0.7	en
+salvia	drugReferences	0.65	en
+weed	drugReferences	0.5	en
+marijuana	drugReferences	0.55	en
+cannabis	drugReferences	0.5	en
+pot	drugReferences	0.5	en
+ganja	drugReferences	0.6	en
+kush	drugReferences	0.6	en
+blunt	drugReferences	0.6	en
+blunts	drugReferences	0.6	en
+doobie	drugReferences	0.6	en
+joint	drugReferences	0.45	en
+spliff	drugReferences	0.6	en
+reefer	drugReferences	0.6	en
+stoned	drugReferences	0.5	en
+stoner	drugReferences	0.6	en
+pothead	drugReferences	0.7	en
+crack pipe	drugReferences	0.85	en
+meth pipe	drugReferences	0.88	en
+needle	drugReferences	0.45	en
+syringe	drugReferences	0.5	en
+shoot up	drugReferences	0.75	en
+shooting heroin	drugReferences	0.94	en
+shoot heroin	drugReferences	0.94	en
+snort cocaine	drugReferences	0.92	en
+snorting	drugReferences	0.7	en
+snort	drugReferences	0.68	en
+freebase	drugReferences	0.8	en
+dope	drugReferences	0.55	en
+dopehead	drugReferences	0.8	en
+dopefiend	drugReferences	0.82	en
+fiend	drugReferences	0.7	en
+plug	drugReferences	0.5	en
+drug dealer	drugReferences	0.75	en
+drug dealing	drugReferences	0.78	en
+dealer	drugReferences	0.55	en
+trap house	drugReferences	0.75	en
+traphouse	drugReferences	0.75	en
+opiate	drugReferences	0.7	en
+opioid	drugReferences	0.68	en
+opiates	drugReferences	0.7	en
+benzos	drugReferences	0.7	en
+benzo	drugReferences	0.68	en
+valium	drugReferences	0.65	en
+adderall	drugReferences	0.6	en
+addy	drugReferences	0.58	en
+ritalin	drugReferences	0.62	en
+vicodin	drugReferences	0.65	en
+leaning	drugReferences	0.55	en
+whippets	drugReferences	0.7	en
+nitrous	drugReferences	0.6	en
+huffing	drugReferences	0.75	en
+huff	drugReferences	0.65	en
+bath salts	drugReferences	0.8	en
+flakka	drugReferences	0.8	en
+krokodil	drugReferences	0.85	en
+# Contextual phrases (formerly token-window rules in the Swift classifier)
+you are a bitch	personalInsults	0.95	en
+youre a bitch	personalInsults	0.95	en
+you make me sick	negativeComments	0.8	en
+nobody loves you	abusiveStatements	0.9	en
+you deserve to die	threateningLanguage	0.98	en

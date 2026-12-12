@@ -15,51 +15,15 @@ struct CleanMusicLexiconEntry: Hashable, Sendable {
     var category: CleanMusicCategory
     var severity: Double
     var languages: Set<String>
-
-    var normalizedTokens: [String] {
-        phrase.split(separator: " ").map { CleanMusicTextNormalizer.normalize(String($0)) }.filter { !$0.isEmpty }
-    }
-}
-
-enum CleanMusicTextNormalizer {
-    static func normalize(_ input: String) -> String {
-        let folded = input.folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-        var out = ""
-        out.reserveCapacity(folded.count)
-        var previous: Character?
-        var repeats = 0
-        for scalar in folded.unicodeScalars {
-            guard scalar.properties.isAlphabetic || CharacterSet.decimalDigits.contains(scalar) || scalar == "!" || scalar == "@" || scalar == "$" else { continue }
-            var char = Character(scalar)
-            switch char {
-            case "0": char = "o"
-            case "1", "!": char = "i"
-            case "3": char = "e"
-            case "4", "@": char = "a"
-            case "5", "$": char = "s"
-            case "7": char = "t"
-            case "8": char = "b"
-            default: break
-            }
-            if char == previous {
-                repeats += 1
-            } else {
-                repeats = 0
-                previous = char
-            }
-            if repeats < 2 { out.append(char) }
-        }
-        return out
-    }
-
-    static func compact(_ input: String) -> String {
-        normalize(input).filter { $0.isLetter || $0.isNumber }
-    }
 }
 
 enum CleanMusicLexicon {
-    static let version = 1
+    static let version = 2
 
+    /// The curated core lexicon. The compiled catalog (CleanMusic/Resources/cmcatalog.cmcat,
+    /// built by tools/cm_catalog) already contains every entry here plus licensed multilingual
+    /// sources and generated variants — this list is the fallback when the compiled resource
+    /// is missing, and the seed source the catalog is generated from.
     static let entries: [CleanMusicLexiconEntry] = {
         func e(_ phrase: String, _ category: CleanMusicCategory, _ severity: Double = 0.9, languages: Set<String> = ["en"]) -> CleanMusicLexiconEntry {
             CleanMusicLexiconEntry(phrase: phrase, category: category, severity: severity, languages: languages)
@@ -79,6 +43,62 @@ enum CleanMusicLexicon {
             e("orgasm", .sexuallyExplicitLanguage, 0.82), e("sex", .sexuallyExplicitLanguage, 0.58), e("fellatio", .sexuallyExplicitLanguage, 0.92),
             e("blowjob", .sexuallyExplicitLanguage, 0.94), e("handjob", .sexuallyExplicitLanguage, 0.94), e("porn", .sexuallyExplicitLanguage, 0.84),
             e("titties", .sexuallyExplicitLanguage, 0.86), e("boobs", .sexuallyExplicitLanguage, 0.7), e("nude", .sexuallyExplicitLanguage, 0.54),
+
+            // Broader English profanity, its inflections and its common misspellings. A word hidden
+            // with a star loses the star in normalization, so the short form is listed too.
+            e("fucks", .severeProfanity, 0.98), e("fuckin", .severeProfanity, 0.98), e("fuk", .severeProfanity, 0.96),
+            e("fukin", .severeProfanity, 0.96), e("fuking", .severeProfanity, 0.96), e("fkn", .severeProfanity, 0.94),
+            e("fck", .severeProfanity, 0.94), e("fckin", .severeProfanity, 0.94), e("fcking", .severeProfanity, 0.94),
+            e("fckr", .severeProfanity, 0.92), e("phuck", .severeProfanity, 0.94), e("phuking", .severeProfanity, 0.92),
+            e("motherfuckers", .severeProfanity, 1.0), e("motherfuckin", .severeProfanity, 1.0),
+            e("motherfucker", .severeProfanity, 1.0), e("mothafucka", .severeProfanity, 1.0),
+            e("mfers", .severeProfanity, 0.9), e("mfer", .severeProfanity, 0.88),
+            e("shits", .generalProfanity, 0.92), e("shitting", .generalProfanity, 0.94),
+            e("shithead", .generalProfanity, 0.96), e("shitheads", .generalProfanity, 0.96),
+            e("shyt", .generalProfanity, 0.92), e("shite", .generalProfanity, 0.88), e("sht", .generalProfanity, 0.86),
+            e("apeshit", .generalProfanity, 0.9), e("horseshit", .generalProfanity, 0.92),
+            e("dipshit", .generalProfanity, 0.94), e("dipshits", .generalProfanity, 0.94),
+            e("cunts", .severeProfanity, 0.98), e("twat", .severeProfanity, 0.94), e("twats", .severeProfanity, 0.94),
+            e("prick", .vulgarLanguage, 0.82), e("pricks", .vulgarLanguage, 0.82),
+            e("wanker", .vulgarLanguage, 0.92), e("wankers", .vulgarLanguage, 0.92), e("wank", .vulgarLanguage, 0.86),
+            e("tosser", .vulgarLanguage, 0.9), e("bollocks", .vulgarLanguage, 0.92), e("bugger", .vulgarLanguage, 0.82),
+            e("dickhead", .vulgarLanguage, 0.96), e("dickheads", .vulgarLanguage, 0.96),
+            e("dicks", .vulgarLanguage, 0.86), e("asshat", .vulgarLanguage, 0.92), e("asshats", .vulgarLanguage, 0.92),
+            e("jackass", .vulgarLanguage, 0.88), e("asswipe", .vulgarLanguage, 0.94), e("arsehole", .vulgarLanguage, 0.94),
+            e("arse", .vulgarLanguage, 0.7), e("asses", .vulgarLanguage, 0.66), e("bitchy", .vulgarLanguage, 0.86),
+            e("bitching", .vulgarLanguage, 0.9), e("btch", .vulgarLanguage, 0.9), e("bich", .vulgarLanguage, 0.9),
+            e("biatch", .vulgarLanguage, 0.92), e("sonofabitch", .vulgarLanguage, 0.96),
+            e("bastards", .generalProfanity, 0.84), e("goddamnit", .generalProfanity, 0.88),
+            e("goddammit", .generalProfanity, 0.88), e("dammit", .generalProfanity, 0.8),
+            e("pissing", .vulgarLanguage, 0.74), e("pissoff", .vulgarLanguage, 0.8),
+            e("cocks", .vulgarLanguage, 0.88), e("cocksucker", .severeProfanity, 0.98),
+            e("dildo", .vulgarLanguage, 0.88), e("penis", .vulgarLanguage, 0.72), e("vagina", .vulgarLanguage, 0.72),
+            e("horny", .sexuallyExplicitLanguage, 0.7), e("masturbate", .sexuallyExplicitLanguage, 0.9),
+            e("masturbating", .sexuallyExplicitLanguage, 0.9), e("masturbation", .sexuallyExplicitLanguage, 0.9),
+            e("sperm", .sexuallyExplicitLanguage, 0.82), e("semen", .sexuallyExplicitLanguage, 0.82),
+            e("nipples", .sexuallyExplicitLanguage, 0.7), e("erotic", .sexuallyExplicitLanguage, 0.62),
+            e("onlyfans", .sexuallyExplicitLanguage, 0.8), e("nudes", .sexuallyExplicitLanguage, 0.7),
+            e("strip club", .sexuallyExplicitLanguage, 0.76),
+
+            // Wider slur coverage, including the short forms left when a letter is starred out.
+            e("niggas", .racialSlurs, 1.0), e("niggers", .racialSlurs, 1.0), e("niga", .racialSlurs, 0.9),
+            e("ngga", .racialSlurs, 0.92), e("nigglet", .racialSlurs, 0.98), e("niglet", .racialSlurs, 0.98),
+            e("coons", .racialSlurs, 0.98), e("darkie", .racialSlurs, 0.96), e("sambo", .racialSlurs, 0.9),
+            e("pickaninny", .racialSlurs, 0.98), e("porch monkey", .racialSlurs, 0.98),
+            e("jungle bunny", .racialSlurs, 0.98), e("moon cricket", .racialSlurs, 0.98),
+            e("gooks", .ethnicSlurs, 1.0), e("kikes", .ethnicSlurs, 1.0), e("chinks", .ethnicSlurs, 1.0),
+            e("spics", .ethnicSlurs, 1.0), e("wetbacks", .ethnicSlurs, 1.0), e("beaners", .ethnicSlurs, 1.0),
+            e("ragheads", .ethnicSlurs, 1.0), e("towelheads", .ethnicSlurs, 1.0),
+            e("sandnigger", .ethnicSlurs, 1.0), e("sandniggers", .ethnicSlurs, 1.0),
+            e("paki", .ethnicSlurs, 0.9), e("pakis", .ethnicSlurs, 0.9), e("wop", .ethnicSlurs, 0.84),
+            e("dago", .ethnicSlurs, 0.84), e("polack", .ethnicSlurs, 0.84), e("redskin", .ethnicSlurs, 0.9),
+            e("injun", .ethnicSlurs, 0.86), e("half breed", .ethnicSlurs, 0.8),
+            e("faggots", .homophobicLanguage, 1.0), e("fags", .homophobicLanguage, 0.98),
+            e("fagot", .homophobicLanguage, 1.0), e("fagg", .homophobicLanguage, 0.94),
+            e("dykes", .homophobicLanguage, 0.94), e("trannies", .genderDiscrimination, 0.98),
+            e("shemale", .genderDiscrimination, 0.96), e("retards", .derogatoryComments, 0.96),
+            e("spastic", .derogatoryComments, 0.86), e("mongoloid", .derogatoryComments, 0.9),
+            e("window licker", .derogatoryComments, 0.9),
 
             // Discriminatory slurs and hateful expression terms.
             e("nigger", .racialSlurs, 1.0), e("nigga", .racialSlurs, 1.0), e("negro", .racialSlurs, 0.72),
@@ -104,6 +124,11 @@ enum CleanMusicLexicon {
             e("worthless", .degradingExpressions, 0.72), e("pathetic", .derogatoryComments, 0.58),
             e("ugly bitch", .personalInsults, 0.94), e("fat bitch", .personalInsults, 0.94),
             e("bully", .bullying, 0.46), e("harass", .harassment, 0.52), e("harassing", .harassment, 0.56),
+
+            // Contextual expressions that only read as abusive as a phrase.
+            e("you are a bitch", .personalInsults, 0.95), e("youre a bitch", .personalInsults, 0.95),
+            e("you make me sick", .negativeComments, 0.8), e("nobody loves you", .abusiveStatements, 0.9),
+            e("you deserve to die", .threateningLanguage, 0.98),
 
             // Graphic violence and explicit drug references.
             e("behead", .graphicViolentLanguage, 0.9), e("decapitate", .graphicViolentLanguage, 0.9),
@@ -141,223 +166,36 @@ enum CleanMusicLexicon {
             e("kutte", .personalInsults, 0.62, languages: ["hi"]), e("harami", .personalInsults, 0.78, languages: ["hi"]),
         ]
     }()
-
-    static let entriesByTokenCount: [Int: [CleanMusicLexiconEntry]] = {
-        Dictionary(grouping: entries.compactMap { entry in
-            entry.normalizedTokens.isEmpty ? nil : entry
-        }) { $0.normalizedTokens.count }
-    }()
-}
-
-struct CleanMusicToken: Sendable {
-    var text: String
-    var normalized: String
-    var range: NSRange
-    var index: Int
 }
 
 final class CleanMusicClassifier: @unchecked Sendable {
     static let shared = CleanMusicClassifier()
-    static let classifierVersion = 3
+    static let classifierVersion = 5
 
-    private static let tokenRegex: NSRegularExpression = {
-        // Letters and numbers with intra-word apostrophes. Regex word boundaries deliberately are not used:
-        // they are unreliable for the Unicode and mixed-language lyrics this feature handles.
-        try! NSRegularExpression(pattern: #"[\p{L}\p{N}]+(?:[!@$][\p{L}\p{N}]+)*(?:['’][\p{L}\p{N}]+)?"#)
-    }()
-
+    /// Dominant-language hint for a block of lyrics. Language is a song-level property, so this
+    /// is called once per document (first dozen lines), never per line — per-line recognition
+    /// was the single largest cost in the old pipeline.
     func language(for text: String) -> String? {
         let recognizer = NLLanguageRecognizer()
         recognizer.processString(text)
         return recognizer.dominantLanguage?.rawValue
     }
 
+    /// Every filtered expression in one line. All detection runs inside CM_RUN_CATALOG
+    /// (tokenization, Unicode folding, catalog and contextual phrases, custom rules) in a
+    /// single call; Swift keeps only the policy: enabled categories and sensitivity thresholds.
     func classify(text: String, configuration: CleanMusicConfiguration, languageHint: String? = nil) -> [CleanMusicDetection] {
-        let ns = text as NSString
-        guard ns.length > 0 else { return [] }
-        let tokens = tokenize(text)
-        guard !tokens.isEmpty else { return [] }
-        let language = languageHint ?? self.language(for: text) ?? "en"
+        guard !text.isEmpty else { return [] }
         let categories = configuration.effectiveCategories
-        var detections: [CleanMusicDetection] = []
-        var coveredTokens = Set<Int>()
-
-        detections.append(contentsOf: customDetections(tokens: tokens, text: text, configuration: configuration, blocked: true))
-        for detection in detections {
-            for index in detection.tokenRange { coveredTokens.insert(index) }
+        let detections = CMCatalogEngine.shared.detections(
+            in: text,
+            language: languageHint ?? "",
+            configuration: configuration
+        ).filter { detection in
+            guard categories.contains(detection.category) else { return false }
+            return detection.confidence >= threshold(for: detection.category, sensitivity: configuration.sensitivity)
         }
-
-        let allowedCustom = customDetections(tokens: tokens, text: text, configuration: configuration, blocked: false)
-        var allowedTokens = Set<Int>()
-        for detection in allowedCustom {
-            for index in detection.tokenRange { allowedTokens.insert(index) }
-        }
-
-        let maxPhraseLength = CleanMusicLexicon.entriesByTokenCount.keys.max() ?? 1
-        for index in tokens.indices {
-            for length in stride(from: maxPhraseLength, through: 1, by: -1) {
-                let end = index + length
-                guard end <= tokens.count else { continue }
-                let tokenRange = index..<end
-                if tokenRange.contains(where: { coveredTokens.contains($0) || allowedTokens.contains($0) }) { continue }
-                guard let entries = CleanMusicLexicon.entriesByTokenCount[length] else { continue }
-                let normalized = tokenRange.map { tokens[$0].normalized }
-                guard normalized.allSatisfy({ !$0.isEmpty }) else { continue }
-                for entry in entries where entry.normalizedTokens == normalized {
-                    guard categories.contains(entry.category) else { continue }
-                    if !configuration.multilingualFiltering,
-                       !entry.languages.contains(language),
-                       !entry.languages.contains("en") { continue }
-                    let confidence = confidence(for: entry, tokens: Array(tokens[tokenRange]), language: language)
-                    guard confidence >= threshold(for: entry.category, sensitivity: configuration.sensitivity) else { continue }
-                    let start = tokens[index].range.location
-                    let finish = NSMaxRange(tokens[end - 1].range)
-                    detections.append(CleanMusicDetection(
-                        range: NSRange(location: start, length: finish - start),
-                        tokenRange: tokenRange,
-                        text: ns.substring(with: NSRange(location: start, length: finish - start)),
-                        category: entry.category,
-                        confidence: confidence,
-                        source: "lexicon"
-                    ))
-                    for covered in tokenRange { coveredTokens.insert(covered) }
-                    break
-                }
-            }
-        }
-
-        detections.append(contentsOf: contextualDetections(text: text, tokens: tokens, configuration: configuration, categories: categories, coveredTokens: coveredTokens.union(allowedTokens)))
         return merge(detections).sorted { $0.range.location < $1.range.location }
-    }
-
-    func tokens(in text: String) -> [CleanMusicToken] { tokenize(text) }
-
-    private func tokenize(_ text: String) -> [CleanMusicToken] {
-        let ns = text as NSString
-        let matches = Self.tokenRegex.matches(in: text, range: NSRange(location: 0, length: ns.length))
-        return matches.enumerated().map { index, match in
-            let token = ns.substring(with: match.range)
-            return CleanMusicToken(text: token, normalized: CleanMusicTextNormalizer.normalize(token), range: match.range, index: index)
-        }
-    }
-
-    private func customDetections(
-        tokens: [CleanMusicToken],
-        text: String,
-        configuration: CleanMusicConfiguration,
-        blocked: Bool
-    ) -> [CleanMusicDetection] {
-        let rules = blocked ? configuration.blockedRules : configuration.allowedRules
-        guard !rules.isEmpty else { return [] }
-        var detections: [CleanMusicDetection] = []
-        for rule in rules {
-            let rawTokens = rule.text.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-            let normalized = rawTokens.map(CleanMusicTextNormalizer.normalize).filter { !$0.isEmpty }
-            guard !normalized.isEmpty else { continue }
-            if !rule.phraseMatching, normalized.count > 1 {
-                // "Single words" treats every whitespace-separated part of the rule independently.
-                // Phrase mode, by contrast, requires the parts to appear as one ordered token sequence.
-                for (ruleIndex, ruleToken) in normalized.enumerated() {
-                    guard ruleIndex < rawTokens.count else { continue }
-                    for token in tokens {
-                        let matches = rule.exactWords
-                            ? token.normalized == ruleToken
-                            : token.normalized.contains(ruleToken)
-                        let caseMatches = rule.caseSensitive ? token.text == rawTokens[ruleIndex] : true
-                        if matches && caseMatches {
-                            detections.append(detection(tokens: [token], category: .userDefined, confidence: 1, source: blocked ? "blocked" : "allowed"))
-                        }
-                    }
-                }
-                continue
-            }
-            if normalized.count == 1 {
-                for token in tokens {
-                    let matches = rule.exactWords
-                        ? token.normalized == normalized[0]
-                        : token.normalized.contains(normalized[0])
-                    let caseMatches = rule.caseSensitive ? token.text == rule.text : true
-                    if matches && caseMatches {
-                        detections.append(detection(tokens: [token], category: .userDefined, confidence: 1, source: blocked ? "blocked" : "allowed"))
-                    }
-                }
-                continue
-            }
-            guard normalized.count <= tokens.count else { continue }
-            for start in 0...(tokens.count - normalized.count) {
-                let range = start..<(start + normalized.count)
-                let candidate = range.map { tokens[$0].normalized }
-                let candidateMatches = zip(candidate, normalized).allSatisfy { token, ruleToken in
-                    rule.exactWords ? token == ruleToken : token.contains(ruleToken)
-                }
-                guard candidateMatches else { continue }
-                if rule.caseSensitive {
-                    let nsRange = span(for: Array(tokens[range]))
-                    let source = (text as NSString).substring(with: nsRange)
-                    guard source == rule.text else { continue }
-                }
-                detections.append(detection(tokens: Array(tokens[range]), category: .userDefined, confidence: 1, source: blocked ? "blocked" : "allowed"))
-            }
-        }
-        return detections
-    }
-
-    private func contextualDetections(
-        text: String,
-        tokens: [CleanMusicToken],
-        configuration: CleanMusicConfiguration,
-        categories: Set<CleanMusicCategory>,
-        coveredTokens: Set<Int>
-    ) -> [CleanMusicDetection] {
-        var detections: [CleanMusicDetection] = []
-        let normalized = tokens.map(\.normalized)
-
-        func tokenWindowContains(_ sequence: [String], category: CleanMusicCategory, confidence: Double) {
-            guard categories.contains(category), !sequence.isEmpty, sequence.count <= tokens.count else { return }
-            for start in 0...(tokens.count - sequence.count) {
-                let range = start..<(start + sequence.count)
-                if range.contains(where: { coveredTokens.contains($0) }) { continue }
-                if Array(normalized[range]) == sequence {
-                    detections.append(detection(tokens: Array(tokens[range]), category: category, confidence: confidence, source: "context"))
-                }
-            }
-        }
-
-        tokenWindowContains(["you", "are", "a", "bitch"], category: .personalInsults, confidence: 0.95)
-        tokenWindowContains(["youre", "a", "bitch"], category: .personalInsults, confidence: 0.95)
-        tokenWindowContains(["you", "make", "me", "sick"], category: .negativeComments, confidence: 0.8)
-        tokenWindowContains(["nobody", "loves", "you"], category: .abusiveStatements, confidence: 0.9)
-        tokenWindowContains(["you", "deserve", "to", "die"], category: .threateningLanguage, confidence: 0.98)
-
-        // Avoid classifying ordinary grief and heartbreak as abuse. These only lower confidence by omission;
-        // they do not suppress explicit profanity already found by the lexicon.
-        return detections
-    }
-
-    private func detection(tokens: [CleanMusicToken], category: CleanMusicCategory, confidence: Double, source: String) -> CleanMusicDetection {
-        let nsRange = span(for: tokens)
-        return CleanMusicDetection(
-            range: nsRange,
-            tokenRange: (tokens.first?.index ?? 0)..<((tokens.last?.index ?? 0) + 1),
-            text: tokens.map(\.text).joined(separator: " "),
-            category: category,
-            confidence: confidence,
-            source: source
-        )
-    }
-
-    private func span(for tokens: [CleanMusicToken]) -> NSRange {
-        guard let first = tokens.first, let last = tokens.last else { return NSRange(location: 0, length: 0) }
-        let end = NSMaxRange(last.range)
-        return NSRange(location: first.range.location, length: end - first.range.location)
-    }
-
-    private func confidence(for entry: CleanMusicLexiconEntry, tokens: [CleanMusicToken], language: String) -> Double {
-        var confidence = entry.severity
-        if entry.languages.contains(language) || entry.languages.contains("en") { confidence += 0.02 }
-        if tokens.contains(where: { $0.text != $0.text.lowercased() }) { confidence += 0.01 }
-        if tokens.contains(where: { token in token.text.count >= 4 && Set(token.text.lowercased()).count <= 2 }) { confidence += 0.02 }
-        return min(1, confidence)
     }
 
     private func threshold(for category: CleanMusicCategory, sensitivity: CleanMusicSensitivity) -> Double {

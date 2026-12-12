@@ -13,10 +13,11 @@ struct CleanMusicLyricsMasker: Sendable {
     func mask(text: String, languageHint: String? = nil) -> String {
         guard configuration.enabled else { return text }
         let detections = classifier.classify(text: text, configuration: configuration, languageHint: languageHint)
-        return mask(text: text, detections: detections, style: configuration.maskingStyle)
+        return mask(text: text, detections: detections)
     }
 
-    func mask(text: String, detections: [CleanMusicDetection], style: CleanMusicMaskingStyle) -> String {
+    /// A filtered word always becomes one dot per character; nothing else in the line changes.
+    func mask(text: String, detections: [CleanMusicDetection]) -> String {
         guard !detections.isEmpty else { return text }
         var result = text as NSString
         for detection in detections.sorted(by: { $0.range.location > $1.range.location }) {
@@ -24,23 +25,8 @@ struct CleanMusicLyricsMasker: Sendable {
                   detection.range.location >= 0,
                   NSMaxRange(detection.range) <= result.length else { continue }
             let original = result.substring(with: detection.range)
-            let replacement: String
-            switch style {
-            case .asterisks:
-                replacement = String(repeating: "*", count: max(1, original.count))
-            case .dots:
-                replacement = String(repeating: "•", count: max(1, original.count))
-            case .marker:
-                replacement = String(localized: "[Censored]")
-            case .hidden:
-                replacement = ""
-            }
+            let replacement = String(repeating: "•", count: max(1, original.count))
             result = result.replacingCharacters(in: detection.range, with: replacement) as NSString
-        }
-        if style == .hidden {
-            return result.replacingOccurrences(of: "  ", with: " ")
-                .replacingOccurrences(of: " \n", with: "\n")
-                .trimmingCharacters(in: .whitespaces)
         }
         return result as String
     }
@@ -61,9 +47,12 @@ struct CleanMusicLyricsProcessor: Sendable {
         case let .plain(text, source):
             return .plain(masker.mask(text: text), source: source)
         case let .synced(lines, source):
+            // Language is a song-level property: recognize it once for the document instead
+            // of paying an NLLanguageRecognizer pass per line.
+            let language = masker.classifier.language(for: lines.prefix(12).map(\.text).joined(separator: "\n"))
             let processed = lines.map { line in
-                let detections = masker.classifier.classify(text: line.text, configuration: configuration)
-                let maskedLine = masker.mask(text: line.text, detections: detections, style: configuration.maskingStyle)
+                let detections = masker.classifier.classify(text: line.text, configuration: configuration, languageHint: language)
+                let maskedLine = masker.mask(text: line.text, detections: detections)
                 // Provider word boundaries do not always match classifier token boundaries, especially for
                 // multi-word expressions. Drop karaoke words on detected lines rather than exposing part of
                 // a filtered phrase verbatim; the masked line remains synchronized as a whole.
@@ -82,12 +71,12 @@ struct CleanMusicLyricsProcessor: Sendable {
     func processDJAnnouncement(_ text: String) -> String {
         guard configuration.enabled, configuration.filterDJAnnouncements else { return text }
         let detections = masker.classifier.classify(text: text, configuration: configuration)
-        return masker.mask(text: text, detections: detections, style: .hidden)
+        return masker.mask(text: text, detections: detections)
     }
 }
 
 struct CleanMusicLyricsAligner: Sendable {
-    static let alignmentVersion = 3
+    static let alignmentVersion = 4
 
     func segments(
         for lyrics: Lyrics,
@@ -102,108 +91,59 @@ struct CleanMusicLyricsAligner: Sendable {
         let language = CleanMusicClassifier.shared.language(for: lines.prefix(12).map(\.text).joined(separator: "\n"))
         var segments: [CleanMusicSegment] = []
         var usedWordTiming = false
+        var detectionCount = 0
+        var outOfBoundsCount = 0
         let durationLimit = durationSeconds
-        var hasOutOfBoundsDetection = false
 
         for line in lines {
             let detections = CleanMusicClassifier.shared.classify(text: line.text, configuration: configuration, languageHint: language)
             guard !detections.isEmpty else { continue }
             let lineStart = Double(line.startMs) / 1000
             let lineEnd = max(lineStart + 0.05, Double(line.endMs) / 1000)
-            if let words = line.words, !words.isEmpty {
-                usedWordTiming = true
-                let tokenToWord = mapLineTokensToWords(line.text, words: words)
-                for detection in detections {
-                    let tokenIndexes = detection.tokenRange
-                    guard tokenIndexes.lowerBound >= 0, tokenIndexes.upperBound <= tokenToWord.count else {
-                        segments.append(CleanMusicSegment(
-                            trackID: track.videoId,
-                            audioVersionID: audioVersionID,
-                            startTime: lineStart,
-                            endTime: lineEnd,
-                            detectedText: "",
-                            category: detection.category,
-                            classificationConfidence: detection.confidence,
-                            alignmentConfidence: 0.46,
-                            processingMethod: configuration.censorshipMethod,
-                            boundaryPadding: 0.12
-                        ))
-                        continue
-                    }
-                    let mappedWordIndexes = tokenIndexes.map { tokenToWord[$0] }
-                    guard mappedWordIndexes.allSatisfy({ $0 != nil }) else {
-                        segments.append(CleanMusicSegment(
-                            trackID: track.videoId,
-                            audioVersionID: audioVersionID,
-                            startTime: lineStart,
-                            endTime: lineEnd,
-                            detectedText: "",
-                            category: detection.category,
-                            classificationConfidence: detection.confidence,
-                            alignmentConfidence: 0.46,
-                            processingMethod: configuration.censorshipMethod,
-                            boundaryPadding: 0.12
-                        ))
-                        continue
-                    }
-                    let wordIndexes = Array(Set(mappedWordIndexes.compactMap { $0 })).sorted()
-                    guard let firstIndex = wordIndexes.first, let lastIndex = wordIndexes.last,
-                          words.indices.contains(firstIndex), words.indices.contains(lastIndex) else {
-                        segments.append(CleanMusicSegment(
-                            trackID: track.videoId,
-                            audioVersionID: audioVersionID,
-                            startTime: lineStart,
-                            endTime: lineEnd,
-                            detectedText: "",
-                            category: detection.category,
-                            classificationConfidence: detection.confidence,
-                            alignmentConfidence: 0.46,
-                            processingMethod: configuration.censorshipMethod,
-                            boundaryPadding: 0.12
-                        ))
-                        continue
-                    }
-                    let first = words[firstIndex]
-                    let last = words[lastIndex]
-                    let start = Double(first.startMs) / 1000
-                    let end = max(start + 0.05, Double(last.endMs) / 1000)
-                    guard end > start else { continue }
-                    segments.append(CleanMusicSegment(
-                        trackID: track.videoId,
-                        audioVersionID: audioVersionID,
-                        startTime: start,
-                        endTime: end,
-                        detectedText: "",
-                        category: detection.category,
-                        classificationConfidence: detection.confidence,
-                        alignmentConfidence: wordIndexes.count == (lastIndex - firstIndex + 1) ? 0.9 : 0.72,
-                        processingMethod: configuration.censorshipMethod,
-                        boundaryPadding: 0.06
-                    ))
-                }
-            } else {
-                for detection in detections {
-                    segments.append(CleanMusicSegment(
-                        trackID: track.videoId,
-                        audioVersionID: audioVersionID,
-                        startTime: lineStart,
-                        endTime: lineEnd,
-                        detectedText: "",
-                        category: detection.category,
-                        classificationConfidence: detection.confidence,
-                        alignmentConfidence: 0.46,
-                        processingMethod: configuration.censorshipMethod,
-                        boundaryPadding: 0.12
-                    ))
-                }
+            let words = line.words ?? []
+            if !words.isEmpty { usedWordTiming = true }
+
+            // The C++ core places every detection on the real word. Exact word timings win; without
+            // them the line is split between its words by syllable count.
+            let spans = CMCatalogEngine.shared.spans(
+                lineText: line.text,
+                words: words,
+                lineStart: lineStart,
+                lineEnd: lineEnd,
+                detections: detections
+            )
+            for (index, detection) in detections.enumerated() {
+                guard index < spans.count else { continue }
+                let span = spans[index]
+                let isEstimated = span.confidence < 0.9
+                let spanDuration = max(0.06, span.end - span.start)
+                // An estimate can be early or late by a fraction of a word. A small leading band
+                // keeps the whole word muted instead of starting after it.
+                let start = isEstimated ? max(0, span.start - min(0.18, spanDuration * 0.45)) : span.start
+                let end = isEstimated ? span.end + 0.05 : max(start + 0.05, span.end)
+                guard end > start else { continue }
+                detectionCount += 1
+                if start >= durationLimit || end <= 0 { outOfBoundsCount += 1 }
+                segments.append(CleanMusicSegment(
+                    trackID: track.videoId,
+                    audioVersionID: audioVersionID,
+                    startTime: start,
+                    endTime: end,
+                    detectedText: "",
+                    category: detection.category,
+                    classificationConfidence: detection.confidence,
+                    alignmentConfidence: span.confidence,
+                    processingMethod: configuration.censorshipMethod,
+                    boundaryPadding: span.padding
+                ))
             }
         }
 
-        for segment in segments where segment.startTime >= durationLimit || segment.endTime <= 0 {
-            hasOutOfBoundsDetection = true
-        }
         let valid = mergeAndValidate(segments, durationLimit: durationLimit)
-        if hasOutOfBoundsDetection {
+        // A single stray timestamp slightly past the duration must not void the track; but
+        // when a third or more of the detections land outside the audio, the lyric timings
+        // almost certainly describe a different recording and fall back is the safe answer.
+        if detectionCount >= 3 && outOfBoundsCount * 3 >= detectionCount {
             return ([], .unavailable, language, usedWordTiming)
         }
         if valid.isEmpty {
@@ -212,38 +152,20 @@ struct CleanMusicLyricsAligner: Sendable {
         return (valid, usedWordTiming ? .wordTimestamps : .lineTimestamps, language, usedWordTiming)
     }
 
-
-    private func mapLineTokensToWords(_ text: String, words: [LyricWord]) -> [Int?] {
-        guard let regex = try? NSRegularExpression(pattern: #"[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)?"#) else { return [] }
-        func tokens(in string: String) -> [(range: NSRange, value: String)] {
-            let ns = string as NSString
-            return regex.matches(in: string, range: NSRange(location: 0, length: ns.length)).map {
-                (range: $0.range, value: normalizedToken(ns.substring(with: $0.range)))
+    /// Combines exact word timings with any detection the provider text found but transcription missed.
+    /// A provider segment is kept only when no exact segment already covers that moment.
+    func combinedSegments(primary: [CleanMusicSegment], secondary: [CleanMusicSegment], tolerance: Double = 0.35) -> [CleanMusicSegment] {
+        guard !secondary.isEmpty else { return primary }
+        var result = primary
+        for segment in secondary {
+            let start = segment.paddedStart
+            let end = segment.paddedEnd
+            let covered = primary.contains { existing in
+                existing.paddedStart - tolerance <= end && start <= existing.paddedEnd + tolerance
             }
+            if !covered { result.append(segment) }
         }
-        func normalizedToken(_ string: String) -> String {
-            string.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX")).lowercased()
-        }
-
-        let lineTokens = tokens(in: text)
-        var result = Array<Int?>(repeating: nil, count: lineTokens.count)
-        var cursor = 0
-        for (wordIndex, word) in words.enumerated() {
-            for token in tokens(in: word.text) {
-                guard cursor < lineTokens.count else { return result }
-                var match: Int?
-                let searchLimit = min(lineTokens.count, cursor + 8)
-                for index in cursor..<searchLimit where lineTokens[index].value == token.value {
-                    match = index
-                    break
-                }
-                if let match {
-                    result[match] = wordIndex
-                    cursor = match + 1
-                }
-            }
-        }
-        return result
+        return result.sorted { $0.startTime < $1.startTime }
     }
 
     private func mergeAndValidate(_ input: [CleanMusicSegment], durationLimit: Double) -> [CleanMusicSegment] {
@@ -255,7 +177,7 @@ struct CleanMusicLyricsAligner: Sendable {
             var segment = segment
             segment.endTime = min(segment.endTime, durationLimit)
             if var last = merged.last,
-               segment.paddedStart <= last.paddedEnd + 0.08,
+               segment.paddedStart <= last.paddedEnd + 0.02,
                last.category == segment.category,
                last.processingMethod == segment.processingMethod {
                 last.endTime = max(last.endTime, segment.endTime)
@@ -269,8 +191,4 @@ struct CleanMusicLyricsAligner: Sendable {
         }
         return merged
     }
-}
-
-private extension Int64 {
-    var millisecondsToSeconds: Double { Double(self) / 1000 }
 }

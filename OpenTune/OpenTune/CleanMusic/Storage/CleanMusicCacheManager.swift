@@ -116,7 +116,7 @@ actor CleanMusicCacheManager: FeatureCacheParticipant {
     }
 
     func outputURL(for analysis: CleanMusicAnalysis, configuration: CleanMusicConfiguration) -> URL {
-        processedDirectory.appendingPathComponent(processedKey(for: analysis, configuration: configuration) + ".m4a")
+        processedDirectory.appendingPathComponent(processedKey(for: analysis, configuration: configuration) + ".wav")
     }
 
     func processedAsset(
@@ -327,7 +327,7 @@ actor CleanMusicCacheManager: FeatureCacheParticipant {
         let registeredFileNames = Set(processedEntries.values.map(\.fileName))
         if let files = try? FileManager.default.contentsOfDirectory(atPath: processedDirectory.path) {
             let staleTemporaryCutoff = Date().addingTimeInterval(-3_600)
-            for file in files where file.hasSuffix(".caf") || file.hasSuffix(".m4a") {
+            for file in files where file.hasSuffix(".caf") || file.hasSuffix(".m4a") || file.hasSuffix(".wav") {
                 let url = processedDirectory.appendingPathComponent(file)
                 if file.hasPrefix(".rendering-") {
                     let modified = (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? .distantPast

@@ -24,20 +24,6 @@ struct CleanMusicSettingsView: View {
             if engine.configuration.enabled {
                 Section("Filtering") {
                     Picker(selection: Binding(
-                        get: { engine.configuration.censorshipMethod },
-                        set: { engine.configuration.censorshipMethod = $0 }
-                    )) {
-                        ForEach(CleanMusicProcessingMethod.allCases, id: \.self) { method in
-                            Text(method.title).tag(method)
-                        }
-                    } label: {
-                        Label("Censorship Method", systemImage: "waveform")
-                    }
-                    Text(engine.configuration.censorshipMethod.detail)
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.subtle)
-
-                    Picker(selection: Binding(
                         get: { engine.configuration.sensitivity },
                         set: { engine.setSensitivity($0) }
                     )) {
@@ -51,12 +37,6 @@ struct CleanMusicSettingsView: View {
                         .font(.caption)
                         .foregroundStyle(AppTheme.subtle)
 
-                    Picker("Lyrics Masking Style", selection: $engine.configuration.maskingStyle) {
-                        ForEach(CleanMusicMaskingStyle.allCases, id: \.self) { style in
-                            Text(style.title).tag(style)
-                        }
-                    }
-
                     Picker(selection: $engine.configuration.unsupportedBehavior) {
                         ForEach(CleanMusicUnsupportedBehavior.allCases, id: \.self) { behavior in
                             Text(behavior.title).tag(behavior)
@@ -64,6 +44,8 @@ struct CleanMusicSettingsView: View {
                     } label: {
                         Label("Unsupported Song Behavior", systemImage: "exclamationmark.shield")
                     }
+                } footer: {
+                    Text("Clean Music always works the same way: it mutes only the filtered word, so every other word and the music stay untouched. Lyrics show each filtered word as dots.")
                 }
 
                 Section {
@@ -83,7 +65,7 @@ struct CleanMusicSettingsView: View {
                 Section("Processing") {
                     Toggle("Automatically preprocess upcoming songs", isOn: $engine.configuration.automaticallyPreprocess)
                     Toggle("Analyze downloaded music", isOn: $engine.configuration.analyzeDownloads)
-                    Toggle("Prefer vocal-only censorship", isOn: $engine.configuration.preferVocalOnly)
+                    Toggle("Use separated vocals for word timing", isOn: $engine.configuration.preferVocalOnly)
                     Toggle("Prefer verified clean releases", isOn: $engine.configuration.preferVerifiedClean)
                     Toggle("Enable multilingual filtering", isOn: $engine.configuration.multilingualFiltering)
                     Toggle("Filter translated lyrics", isOn: $engine.configuration.filterTranslatedLyrics)
@@ -383,9 +365,20 @@ struct CleanMusicWordRuleEditor: View {
 
 struct CleanMusicStatisticsView: View {
     @ObservedObject private var engine = CleanMusicEngine.shared
+    @State private var catalog = CMCatalogEngine.shared.catalogSummary
 
     var body: some View {
         Form {
+            Section("Catalog") {
+                LabeledContent("Validated entries", value: catalog.totalEntries.formatted())
+                if catalog.compiledLoaded {
+                    LabeledContent("Compiled entries", value: catalog.compiledEntries.formatted())
+                    LabeledContent("User & runtime entries", value: catalog.runtimeEntries.formatted())
+                }
+                LabeledContent("Languages", value: "\(catalog.languageCount)")
+                LabeledContent("Index footprint", value: ByteCountFormatter.string(fromByteCount: Int64(catalog.indexBytes), countStyle: .memory))
+                LabeledContent("Index load time", value: String(format: "%.0f ms", catalog.loadMilliseconds))
+            }
             Section("Usage") {
                 LabeledContent("Songs processed", value: "\(engine.statistics.songsProcessed)")
                 LabeledContent("Songs played with Clean Music", value: "\(engine.statistics.songsPlayedEnabled)")
@@ -422,7 +415,14 @@ struct CleanMusicStatisticsView: View {
         }
         .navigationTitle("Clean Music Statistics")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await engine.refreshStatistics() }
+        .task {
+            await engine.refreshStatistics()
+            let configuration = engine.configuration
+            await Task.detached(priority: .utility) {
+                _ = CMCatalogEngine.shared.prepare(configuration: configuration)
+            }.value
+            catalog = CMCatalogEngine.shared.catalogSummary
+        }
     }
 
     private func formatDuration(_ seconds: Double) -> String {
@@ -438,8 +438,13 @@ struct CleanMusicStatusView: View {
 
     var body: some View {
         LabeledContent {
-            Text(statusText)
-                .foregroundStyle(color)
+            HStack(spacing: 6) {
+                if isPreparing {
+                    CleanMusicPreparingSpinner(tint: color, size: 13)
+                }
+                Text(statusText)
+                    .foregroundStyle(color)
+            }
         } label: {
             Label("Status", systemImage: symbol)
         }
@@ -447,27 +452,73 @@ struct CleanMusicStatusView: View {
         .accessibilityValue(statusText)
     }
 
+    private var isPreparing: Bool {
+        engine.libraryPreparation.isRunning || engine.state.isPreparing
+    }
+
     private var statusText: String {
-        engine.state.badgeTitle ?? (engine.configuration.enabled ? String(localized: "Ready") : String(localized: "Off"))
+        if engine.libraryPreparation.isRunning {
+            return String(localized: "Preparing Clean Music… \(engine.libraryPreparation.completed) of \(engine.libraryPreparation.total)")
+        }
+        return engine.state.badgeTitle ?? (engine.configuration.enabled ? String(localized: "Ready") : String(localized: "Off"))
     }
 
     private var symbol: String {
+        if engine.libraryPreparation.isRunning { return "waveform.badge.magnifyingglass" }
         switch engine.state {
         case .active, .ready: return "checkmark.shield.fill"
         case .analyzing, .aligning, .preparing: return "waveform.badge.magnifyingglass"
-        case .partiallySupported, .unsupported: return "exclamationmark.shield"
+        case .unsupported: return "exclamationmark.shield"
         case .failed: return "xmark.shield"
         case .disabled, .idle: return "shield"
         }
     }
 
     private var color: Color {
+        if engine.libraryPreparation.isRunning { return .orange }
         switch engine.state {
         case .active, .ready: return .green
         case .analyzing, .aligning, .preparing: return .orange
-        case .partiallySupported, .unsupported, .failed: return .red
+        case .unsupported, .failed: return .red
         case .disabled, .idle: return AppTheme.subtle
         }
+    }
+}
+
+/// The small moving waveform that shows work is going on. It stops for Reduce Motion and when
+/// the performance policy stops decorative animation.
+struct CleanMusicPreparingSpinner: View {
+    var tint: Color
+    var size: CGFloat = 12
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.renderingPolicy) private var renderingPolicy
+
+    private var animates: Bool { !reduceMotion && renderingPolicy.animatesDecorations }
+
+    var body: some View {
+        Image(systemName: "waveform")
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(tint)
+            .symbolEffect(.variableColor.iterative, options: .repeating, isActive: animates)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The state shown in place of a loading spinner while Clean Music finishes a song.
+struct CleanMusicPreparingLabel: View {
+    var tint: Color
+
+    var body: some View {
+        HStack(spacing: 6) {
+            CleanMusicPreparingSpinner(tint: tint, size: 11)
+            Text("Preparing Clean Music…")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(tint)
+        }
+        .frame(maxWidth: .infinity, minHeight: 18)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Preparing Clean Music")
     }
 }
 
@@ -494,6 +545,7 @@ struct CleanMusicBadge: View {
         default: return "exclamationmark.shield"
         }
     }
+
 
     private var foreground: Color {
         switch engine.state {

@@ -99,12 +99,6 @@ extension SiriManager {
         return ListenifyCleanMusicSensitivity(CleanMusicEngine.shared.configuration.sensitivity)
     }
 
-    func setCleanMusicMethod(_ method: ListenifyCleanMusicMethod) throws -> ListenifyCleanMusicMethod {
-        try require(FeatureFlags.musicCleanMode, "Clean Music")
-        CleanMusicEngine.shared.configuration.censorshipMethod = method.value
-        return ListenifyCleanMusicMethod(CleanMusicEngine.shared.configuration.censorshipMethod)
-    }
-
     func cleanMusicStatus() async throws -> (enabled: Bool, sensitivity: ListenifyCleanMusicSensitivity, method: ListenifyCleanMusicMethod, state: String) {
         try require(FeatureFlags.musicCleanMode, "Clean Music")
         let engine = CleanMusicEngine.shared

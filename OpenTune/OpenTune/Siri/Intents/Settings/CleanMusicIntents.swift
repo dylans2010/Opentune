@@ -98,39 +98,6 @@ struct SetListenifyCleanMusicSensitivityIntent: SiriCataloguedIntent {
 }
 
 @available(iOS 27.0, *)
-struct SetListenifyCleanMusicMethodIntent: SiriCataloguedIntent {
-    static let title: LocalizedStringResource = "Set Clean Music Method"
-    static let description: IntentDescription? = IntentDescription(
-        "Sets how Listenify censors supported audible segments: adaptive, vocal removal, silence, or beep. Adaptive chooses the safest supported method for each prepared song.",
-        categoryName: "Settings",
-        searchKeywords: ["vocal removal", "silence explicit words", "beep"]
-    )
-    static let supportedModes: IntentModes = .background
-
-    @Parameter(title: "Method")
-    var method: ListenifyCleanMusicMethod
-
-    static var parameterSummary: some ParameterSummary {
-        Summary("Set Clean Music method to \(\.$method)")
-    }
-
-    @Dependency private var siri: SiriManager
-
-    func perform() async throws -> some ReturnsValue<ListenifyCleanMusicMethod> & ProvidesDialog {
-        let value = try await siri.run(Self.catalog.id) { try $0.setCleanMusicMethod(method) }
-        return .result(value: value, dialog: "Clean Music method is \(value.rawValue).")
-    }
-
-    static let catalog = SiriActionDescriptor(
-        SetListenifyCleanMusicMethodIntent.self, .settings, "waveform",
-        examples: ["Use vocal removal for Clean Music", "Set Clean Music method to silence in Listenify"],
-        parameters: [.required("Method", "Adaptive, Vocal Removal, Silence or Beep.")],
-        features: [.init(flag: FeatureFlags.musicCleanMode, name: "Clean Music")],
-        keywords: ["clean music", "method", "vocal removal", "silence", "beep"]
-    )
-}
-
-@available(iOS 27.0, *)
 struct GetListenifyCleanMusicStatusIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Get Clean Music Status"
     static let description: IntentDescription? = IntentDescription(
@@ -197,7 +164,7 @@ struct PlayListenifyMusicWithCleanMusicIntent: SiriCataloguedIntent {
 extension SiriActionRegistry {
     static let cleanMusicIntents: [any SiriCataloguedIntent.Type] = [
         SetListenifyCleanMusicEnabledIntent.self, ToggleListenifyCleanMusicIntent.self,
-        SetListenifyCleanMusicSensitivityIntent.self, SetListenifyCleanMusicMethodIntent.self,
+        SetListenifyCleanMusicSensitivityIntent.self,
         GetListenifyCleanMusicStatusIntent.self, PlayListenifyMusicWithCleanMusicIntent.self,
     ]
 }

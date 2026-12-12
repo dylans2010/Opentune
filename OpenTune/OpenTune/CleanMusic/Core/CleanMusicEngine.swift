@@ -4,6 +4,9 @@ import Foundation
 import OpenTuneCore
 import SwiftUI
 import UIKit
+#if canImport(BackgroundTasks)
+import BackgroundTasks
+#endif
 
 extension Notification.Name {
     static let cleanMusicConfigurationDidChange = Notification.Name("com.opentune.cleanMusicConfigurationDidChange")
@@ -14,6 +17,7 @@ extension Notification.Name {
 final class CleanMusicEngine: ObservableObject {
     static let shared = CleanMusicEngine()
     static let configurationDefaultsKey = "cleanMusic.configuration.v1"
+    nonisolated static let backgroundTaskIdentifier = "com.opentune.cleanmusic.prepare"
     static let didChangeConfigurationNotification = Notification.Name.cleanMusicConfigurationDidChange
     static let didChangeStateNotification = Notification.Name.cleanMusicStateDidChange
 
@@ -53,11 +57,13 @@ final class CleanMusicEngine: ObservableObject {
     }
     @Published private(set) var statistics = CleanMusicStatistics()
     @Published private(set) var currentAnalysis: CleanMusicAnalysis?
+    @Published private(set) var libraryPreparation = CleanMusicLibraryPreparation()
 
     let cache = CleanMusicCacheManager.shared
     private var playbackDecisions: [String: CleanMusicPlaybackPreparation] = [:]
     private var inFlight: [String: Task<CleanMusicPlaybackPreparation, Never>] = [:]
     private var preprocessingTask: Task<Void, Never>?
+    private var libraryPreparationTask: Task<Void, Never>?
     private var preprocessingFingerprint = ""
     private var decisionGeneration = 0
     private var countedCurrentPlayback = false
@@ -78,11 +84,14 @@ final class CleanMusicEngine: ObservableObject {
             if restored.sensitivity != .custom {
                 restored.customCategories = restored.customCategories.isEmpty ? restored.sensitivity.defaultCategories : restored.customCategories
             }
+            restored.censorshipMethod = .fixed
+            restored.maskingStyle = .fixed
             configuration = restored
         } else {
             configuration = CleanMusicConfiguration()
         }
         state = configuration.enabled ? .idle : .disabled
+        Self.registerBackgroundPreparation()
         Task { [weak self] in
             guard let self else { return }
             let snapshot = await self.cache.statisticsSnapshot()
@@ -95,13 +104,134 @@ final class CleanMusicEngine: ObservableObject {
         // cache registration once without creating a second playback or cache owner.
         self.library = library
         GlobalCacheManager.shared.register(cache)
+        if configuration.enabled {
+            prepareEntireLibrary()
+            scheduleBackgroundPreparation()
+        }
     }
 
     func setEnabled(_ enabled: Bool) {
         configuration.enabled = enabled
         if enabled {
             Task { _ = await CleanMusicTranscriber.requestAuthorizationIfNeeded() }
+            // Turning the switch on settles the whole library, so no song waits in a loading state later.
+            prepareEntireLibrary()
+            scheduleBackgroundPreparation()
+        } else {
+            libraryPreparationTask?.cancel()
+            libraryPreparationTask = nil
+            libraryPreparation = CleanMusicLibraryPreparation()
+            cancelBackgroundPreparation()
         }
+    }
+
+    /// Prepares every song in the library in the foreground, several at a time, so a whole library
+    /// settles quickly. Each song reaches exactly the state a played song reaches, so Clean Music is
+    /// never partial, and `BackgroundWorkCoordinator` still caps the download and render lanes.
+    func prepareEntireLibrary() {
+        guard isActive, libraryPreparationTask == nil, let library = library else { return }
+        guard UIApplication.shared.applicationState != .background else { return }
+        let songs = library.allLibrarySongs.filter { !$0.isVideo }
+        guard !songs.isEmpty else { return }
+        libraryPreparation = CleanMusicLibraryPreparation(isRunning: true, completed: 0, total: songs.count)
+        libraryPreparationTask = Task(priority: .utility) { [weak self] in
+            guard let self else { return }
+            await self.runLibraryPreparation(songs)
+            self.libraryPreparation.isRunning = false
+            self.libraryPreparationTask = nil
+        }
+    }
+
+    private func runLibraryPreparation(_ songs: [Song]) async {
+        let concurrency = 6
+        var next = 0
+        var completed = 0
+        await withTaskGroup(of: Bool.self) { group in
+            func addNext() {
+                guard next < songs.count else { return }
+                let song = songs[next]
+                next += 1
+                group.addTask { [weak self] in
+                    guard let self else { return false }
+                    return await self.prepareForLibrary(song)
+                }
+            }
+            for _ in 0..<min(concurrency, songs.count) { addNext() }
+            while let done = await group.next() {
+                if done {
+                    completed += 1
+                    libraryPreparation.completed = completed
+                }
+                if !Task.isCancelled, isActive { addNext() }
+            }
+        }
+    }
+
+    private func prepareForLibrary(_ song: Song) async -> Bool {
+        guard isActive, !Task.isCancelled else { return false }
+        let offline = library?.offline(song.videoId)?.url
+        _ = await prepareForPlayback(song, offlineURL: offline, interactive: false)
+        return !Task.isCancelled
+    }
+
+    // MARK: Background preparation
+
+    private static func registerBackgroundPreparation() {
+        #if canImport(BackgroundTasks)
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: backgroundTaskIdentifier, using: nil) { @Sendable task in
+            let box = CleanMusicBackgroundTaskBox(task)
+            let work = Task { @MainActor in
+                guard BackgroundTaskPolicy.isEnabled, CleanMusicEngine.shared.isActive else {
+                    box.complete(true)
+                    return
+                }
+                await CleanMusicEngine.shared.runBackgroundPreparation(budget: 240)
+                box.complete(!Task.isCancelled)
+            }
+            task.expirationHandler = { @Sendable in
+                work.cancel()
+                box.complete(false)
+            }
+        }
+        #endif
+    }
+
+    func scheduleBackgroundPreparation() {
+        #if canImport(BackgroundTasks)
+        guard BackgroundTaskPolicy.isEnabled, isActive, let library = library else { return }
+        let pending = library.allLibrarySongs.contains { song in
+            !song.isVideo && decision(for: song, offlineURL: library.offline(song.videoId)?.url) == nil
+        }
+        guard pending else {
+            cancelBackgroundPreparation()
+            return
+        }
+        let request = BGProcessingTaskRequest(identifier: Self.backgroundTaskIdentifier)
+        request.requiresNetworkConnectivity = true
+        request.requiresExternalPower = false
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 60)
+        try? BGTaskScheduler.shared.submit(request)
+        #endif
+    }
+
+    private func cancelBackgroundPreparation() {
+        #if canImport(BackgroundTasks)
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.backgroundTaskIdentifier)
+        #endif
+    }
+
+    /// Continues the library pass while the system allows it, then schedules the rest.
+    func runBackgroundPreparation(budget: TimeInterval) async {
+        guard isActive, BackgroundTaskPolicy.isEnabled, let library = library else { return }
+        let deadline = Date().addingTimeInterval(budget)
+        for song in library.allLibrarySongs where !song.isVideo {
+            if Task.isCancelled || Date() >= deadline { break }
+            guard isActive, BackgroundTaskPolicy.isEnabled else { break }
+            let offline = library.offline(song.videoId)?.url
+            if decision(for: song, offlineURL: offline) != nil { continue }
+            _ = await prepareForPlayback(song, offlineURL: offline, interactive: false)
+        }
+        scheduleBackgroundPreparation()
     }
 
     func setSensitivity(_ sensitivity: CleanMusicSensitivity) {
@@ -233,7 +363,10 @@ final class CleanMusicEngine: ObservableObject {
                 hasUsableTimedLyrics = analysis.lyricsAvailable && analysis.alignmentMethod != .unavailable
             }
 
-            let stems = await SingStemCache.shared.stems(for: song.videoId, sourceURL: sourceURL)
+            // Separated vocals only sharpen the word timing used for muting; nothing is played from them.
+            let stems = configuration.preferVocalOnly
+                ? await SingStemCache.shared.stems(for: song.videoId, sourceURL: sourceURL)
+                : nil
             let shouldTryTranscription = !hasUsableTimedLyrics || analysis.alignmentMethod == .lineTimestamps
             if shouldTryTranscription,
                let transcribed = try await transcribedAnalysis(
@@ -243,10 +376,19 @@ final class CleanMusicEngine: ObservableObject {
                    usedVocalIsolation: stems != nil
                ),
                transcribed.hasCensorship || !hasUsableTimedLyrics {
-                analysis = transcribed
-                preparationAnalysis = transcribed
-                currentAnalysis = transcribed
-                await cache.storeAnalysis(transcribed, configuration: configuration)
+                // Transcription hears some words wrong, so a word the provider lyrics found is kept
+                // even when the transcript missed it. Exact word timings win where both agree.
+                var combined = transcribed
+                if transcribed.hasCensorship, analysis.hasCensorship {
+                    combined.segments = CleanMusicLyricsAligner().combinedSegments(
+                        primary: transcribed.segments,
+                        secondary: analysis.segments
+                    )
+                }
+                analysis = combined
+                preparationAnalysis = combined
+                currentAnalysis = combined
+                await cache.storeAnalysis(combined, configuration: configuration)
             }
 
             guard analysis.lyricsAvailable else {
@@ -271,22 +413,8 @@ final class CleanMusicEngine: ObservableObject {
                 return CleanMusicPlaybackPreparation(action: .unfiltered, analysis: analysis, reason: nil)
             }
 
-            if stems == nil,
-               configuration.preferVocalOnly,
-               configuration.censorshipMethod == .vocalRemoval || configuration.censorshipMethod == .adaptive {
-                // Vocal-only processing is prepared in the background when it is not already available;
-                // the first play uses the safer full-segment fallback rather than exposing the content.
-                Task.detached(priority: .utility) {
-                    await VocalSeparationEngine.shared.prepareTrackInBackground(
-                        sourceURL: sourceURL,
-                        videoId: song.videoId,
-                        priority: interactive ? .upcomingPlayback : .backgroundRefresh
-                    )
-                }
-            }
             let finalAnalysis = analysis
             let processor = CleanMusicAudioProcessor(cache: cache)
-            let renderingConfiguration = effectiveRenderingConfiguration(analysis: finalAnalysis, stemsAvailable: stems != nil)
             let allowRender = !(configuration.processOnlyWhileCharging && !Self.isCharging)
             let asset = try await BackgroundWorkCoordinator.shared.run(
                 lane: .playback,
@@ -295,8 +423,7 @@ final class CleanMusicEngine: ObservableObject {
                 try await processor.processedAsset(
                     for: finalAnalysis,
                     sourceURL: sourceURL,
-                    configuration: renderingConfiguration,
-                    stems: stems,
+                    configuration: configuration,
                     allowRender: allowRender
                 )
             }
@@ -505,23 +632,6 @@ final class CleanMusicEngine: ObservableObject {
         return abs(actual - expected) <= 8 ? actual : nil
     }
 
-    private func effectiveRenderingConfiguration(analysis: CleanMusicAnalysis, stemsAvailable: Bool) -> CleanMusicConfiguration {
-        var rendering = configuration
-        if rendering.censorshipMethod == .adaptive {
-            let lowestAlignment = analysis.segments.map(\.alignmentConfidence).min() ?? 0
-            if stemsAvailable && rendering.preferVocalOnly && lowestAlignment >= 0.68 {
-                rendering.censorshipMethod = .vocalRemoval
-            } else if lowestAlignment >= 0.72 {
-                rendering.censorshipMethod = .beep
-            } else {
-                rendering.censorshipMethod = .silence
-            }
-        } else if rendering.censorshipMethod == .vocalRemoval && !stemsAvailable {
-            rendering.censorshipMethod = .silence
-        }
-        return rendering
-    }
-
     private func unsupported(
         _ song: Song,
         analysis: CleanMusicAnalysis? = nil,
@@ -647,20 +757,6 @@ final class CleanMusicEngine: ObservableObject {
         }
     }
 
-    private func partialReason(for analysis: CleanMusicAnalysis) -> String? {
-        switch analysis.alignmentMethod {
-        case .lineTimestamps:
-            return String(localized: "Only line-level lyric timing is available, so filtering may cover whole lines.")
-        case .transcription, .vocalIsolatedTranscription:
-            return String(localized: "On-device transcription is approximate, so filtering may be incomplete.")
-        case .wordTimestamps:
-            let lowest = analysis.segments.map(\.alignmentConfidence).min() ?? 1
-            return lowest < 0.72 ? String(localized: "Some word timings are low confidence.") : nil
-        case .unavailable:
-            return String(localized: "Timing is unavailable.")
-        }
-    }
-
     func playbackDidStart(song: Song, offlineURL: URL?, analysis: CleanMusicAnalysis?, censored: Bool) async {
         countedCurrentPlayback = false
         guard isActive else { return }
@@ -679,12 +775,10 @@ final class CleanMusicEngine: ObservableObject {
 
     func playbackDidProgress(song: Song, analysis: CleanMusicAnalysis?, censored: Bool) async {
         guard isActive else { return }
+        // Clean Music is on or off: a song that plays with the feature on is fully filtered or
+        // not played at all, so this state is never "partly filtered".
         if censored, let analysis {
-            if let reason = partialReason(for: analysis) {
-                state = .partiallySupported(trackID: song.videoId, reason: reason)
-            } else {
-                state = .active(trackID: song.videoId, segments: analysis.segments.count)
-            }
+            state = .active(trackID: song.videoId, segments: analysis.segments.count)
         } else if analysis?.hasCensorship == true || !isVerifiedClean(song: song, analysis: analysis) {
             state = .unsupported(trackID: song.videoId, reason: String(localized: "This song is playing unfiltered."))
         } else {
@@ -703,7 +797,7 @@ final class CleanMusicEngine: ObservableObject {
     func playbackDidStop() {
         countedCurrentPlayback = false
         switch state {
-        case .active, .partiallySupported, .ready:
+        case .active, .ready:
             state = configuration.enabled ? .idle : .disabled
         case .disabled, .idle, .analyzing, .aligning, .preparing, .unsupported, .failed:
             break
@@ -740,3 +834,17 @@ struct CleanMusicRecommendationPostprocessor: MusicRecommendationPostprocessor {
         return result
     }
 }
+
+#if canImport(BackgroundTasks)
+private final class CleanMusicBackgroundTaskBox: @unchecked Sendable {
+    private let task: BGTask
+
+    init(_ task: BGTask) {
+        self.task = task
+    }
+
+    func complete(_ success: Bool) {
+        task.setTaskCompleted(success: success)
+    }
+}
+#endif

@@ -580,6 +580,7 @@ struct MiniPlayer: View {
 
     @EnvironmentObject private var player: Player
     @EnvironmentObject private var library: Library
+    @ObservedObject private var cleanMusic = CleanMusicEngine.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let open: () -> Void
     var role: Role = .live
@@ -756,6 +757,11 @@ struct MiniPlayer: View {
         .accessibilityIdentifier("mini-player-like")
     }
 
+    private var isPreparingCleanMusic: Bool {
+        guard cleanMusic.configuration.enabled, let song = player.current else { return false }
+        return cleanMusic.state.isPreparing(trackID: song.videoId)
+    }
+
     private var playPauseButton: some View {
         Button {
             Haptics.impact(.light)
@@ -763,8 +769,12 @@ struct MiniPlayer: View {
         } label: {
             Group {
                 if player.isBuffering && !player.isPlaying {
-                    ProgressView()
-                        .scaleEffect(0.7)
+                    if isPreparingCleanMusic {
+                        CleanMusicPreparingSpinner(tint: AppTheme.primaryText, size: 15)
+                    } else {
+                        ProgressView()
+                            .scaleEffect(0.7)
+                    }
                 } else {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 18, weight: .bold))

@@ -106,6 +106,10 @@ enum CleanMusicProcessingMethod: String, Codable, CaseIterable, Hashable, Sendab
     case silence
     case beep
 
+    /// Clean Music always mutes only the filtered word. The other cases stay decodable for
+    /// configurations saved by earlier versions, and nothing can set them any more.
+    static let fixed: CleanMusicProcessingMethod = .silence
+
     var title: String {
         switch self {
         case .adaptive: return String(localized: "Adaptive")
@@ -119,7 +123,7 @@ enum CleanMusicProcessingMethod: String, Codable, CaseIterable, Hashable, Sendab
         switch self {
         case .adaptive: return String(localized: "Choose the safest supported method for each song")
         case .vocalRemoval: return String(localized: "Suppress vocals and keep the instrumental when separation is available")
-        case .silence: return String(localized: "Mute only the detected segment")
+        case .silence: return String(localized: "Mute the filtered word and keep every other word untouched")
         case .beep: return String(localized: "Cover the detected segment with a censorship tone")
         }
     }
@@ -130,6 +134,9 @@ enum CleanMusicMaskingStyle: String, Codable, CaseIterable, Hashable, Sendable {
     case dots
     case marker
     case hidden
+
+    /// Lyrics always show a filtered word as one dot per character.
+    static let fixed: CleanMusicMaskingStyle = .dots
 
     var title: String {
         switch self {
@@ -208,8 +215,8 @@ private struct CleanMusicAnalysisFingerprintPayload: Codable {
 struct CleanMusicConfiguration: Codable, Equatable, Sendable {
     var enabled = false
     var sensitivity: CleanMusicSensitivity = .balanced
-    var censorshipMethod: CleanMusicProcessingMethod = .adaptive
-    var maskingStyle: CleanMusicMaskingStyle = .asterisks
+    var censorshipMethod: CleanMusicProcessingMethod = .fixed
+    var maskingStyle: CleanMusicMaskingStyle = .fixed
     var customCategories: Set<CleanMusicCategory> = CleanMusicSensitivity.balanced.defaultCategories
     var blockedRules: [CleanMusicCustomRule] = []
     var allowedRules: [CleanMusicCustomRule] = []
@@ -232,8 +239,9 @@ struct CleanMusicConfiguration: Codable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? enabled
         sensitivity = try container.decodeIfPresent(CleanMusicSensitivity.self, forKey: .sensitivity) ?? sensitivity
-        censorshipMethod = try container.decodeIfPresent(CleanMusicProcessingMethod.self, forKey: .censorshipMethod) ?? censorshipMethod
-        maskingStyle = try container.decodeIfPresent(CleanMusicMaskingStyle.self, forKey: .maskingStyle) ?? maskingStyle
+        // Silence and dots are the only allowed presentation. A saved method or mask is never restored.
+        censorshipMethod = .fixed
+        maskingStyle = .fixed
         customCategories = try container.decodeIfPresent(Set<CleanMusicCategory>.self, forKey: .customCategories) ?? customCategories
         blockedRules = try container.decodeIfPresent([CleanMusicCustomRule].self, forKey: .blockedRules) ?? blockedRules
         allowedRules = try container.decodeIfPresent([CleanMusicCustomRule].self, forKey: .allowedRules) ?? allowedRules
@@ -318,13 +326,26 @@ enum CleanMusicState: Equatable, Sendable {
     case preparing(trackID: String)
     case ready(trackID: String, segments: Int)
     case active(trackID: String, segments: Int)
-    case partiallySupported(trackID: String, reason: String)
     case unsupported(trackID: String, reason: String)
     case failed(reason: String)
 
     var isActiveFiltering: Bool {
         if case .active = self { return true }
         return false
+    }
+
+    var isPreparing: Bool {
+        switch self {
+        case .analyzing, .aligning, .preparing: return true
+        default: return false
+        }
+    }
+
+    func isPreparing(trackID: String) -> Bool {
+        switch self {
+        case let .analyzing(id), let .aligning(id), let .preparing(id): return id == trackID
+        default: return false
+        }
     }
 
     var badgeTitle: String? {
@@ -334,15 +355,19 @@ enum CleanMusicState: Equatable, Sendable {
         case let .ready(_, segments):
             return segments > 0 ? String(localized: "Clean Music Ready") : String(localized: "Verified Clean Version")
         case .preparing, .analyzing, .aligning:
-            return String(localized: "Preparing Clean Playback")
-        case .partiallySupported:
-            return String(localized: "Partial Filtering")
+            return String(localized: "Preparing Clean Music…")
         case .unsupported, .failed:
             return String(localized: "Filtering Unavailable")
         case .disabled, .idle:
             return nil
         }
     }
+}
+
+struct CleanMusicLibraryPreparation: Sendable, Equatable {
+    var isRunning = false
+    var completed = 0
+    var total = 0
 }
 
 struct CleanMusicSegment: Codable, Hashable, Sendable {

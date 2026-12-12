@@ -1,0 +1,62 @@
+{
+  "builtAt": "2026-12-12T05:16:02Z",
+  "fileBytes": 13527184,
+  "format": "CMC1",
+  "formatVersion": 1,
+  "generatedVariants": 245295,
+  "languageCount": 25,
+  "languages": {
+    "ar": 7168,
+    "cs": 1080,
+    "da": 569,
+    "de": 2033,
+    "en": 127862,
+    "eo": 1217,
+    "es": 20993,
+    "fi": 4435,
+    "fil": 301,
+    "fr": 18735,
+    "hi": 2842,
+    "hu": 3024,
+    "it": 34881,
+    "ja": 17,
+    "kab": 633,
+    "nl": 6097,
+    "no": 1139,
+    "pl": 1465,
+    "pt": 7120,
+    "pt-pt": 1254,
+    "ru": 3913,
+    "sv": 1088,
+    "tl": 33,
+    "tlh": 91,
+    "tr": 4572
+  },
+  "seedEntries": 7267,
+  "seedsBySource": {
+    "curated": 1013,
+    "cuss": 2881,
+    "ldnoobw": 1318,
+    "profane_words": 2232
+  },
+  "sha256": "a8ba7a8f7bb9b53e04a13b53b41cc35dc5e362bd4615e1c4add4421fe8e9efa2",
+  "sources": [
+    {
+      "license": "CC-BY-4.0",
+      "name": "LDNOOBW (Shutterstock bad-words list)",
+      "url": "https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words"
+    },
+    {
+      "license": "WTFPL-2.0",
+      "name": "profane-words (zautumnz)",
+      "url": "https://github.com/zautumnz/profane-words"
+    },
+    {
+      "license": "internal",
+      "name": "Listenify curated lexicon"
+    }
+  ],
+  "totalEntries": 252562,
+  "uniqueNormalizedKeys": 252562,
+  "variantPolicy": "documented derivations: inflections, vowel substitutions (leet folds), vowel drops, letter doubling, truncations, consonant substitutions, content-word phrase variants"
+}

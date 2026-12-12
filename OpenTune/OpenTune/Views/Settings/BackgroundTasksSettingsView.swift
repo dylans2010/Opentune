@@ -23,9 +23,12 @@ struct BackgroundTasksSettingsView: View {
                         Text(info.detail)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                        (Text("When: ") + Text(info.cadence))
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
+                        HStack(spacing: 0) {
+                            Text("When: ")
+                            Text(info.cadence)
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
                     }
                     .padding(.vertical, 2)
                 }
@@ -39,9 +42,12 @@ struct BackgroundTasksSettingsView: View {
                         Text(info.detail)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                        (Text("When: ") + Text(info.cadence))
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
+                        HStack(spacing: 0) {
+                            Text("When: ")
+                            Text(info.cadence)
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
                     }
                     .padding(.vertical, 2)
                 }

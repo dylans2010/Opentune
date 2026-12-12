@@ -1,0 +1,273 @@
+fuck	severeProfanity	1.0	en
+fucking	severeProfanity	1.0	en
+fucked	severeProfanity	0.98	en
+fucker	severeProfanity	1.0	en
+motherfucker	severeProfanity	1.0	en
+motherfucking	severeProfanity	1.0	en
+mf	severeProfanity	0.76	en
+wtf	severeProfanity	0.9	en
+stfu	severeProfanity	0.92	en
+shit	generalProfanity	0.94	en
+shitty	generalProfanity	0.9	en
+bullshit	generalProfanity	0.95	en
+bitch	vulgarLanguage	0.92	en
+bitches	vulgarLanguage	0.92	en
+asshole	vulgarLanguage	0.94	en
+dick	vulgarLanguage	0.84	en
+pussy	vulgarLanguage	0.88	en
+cunt	severeProfanity	0.98	en
+whore	degradingExpressions	0.9	en
+slut	degradingExpressions	0.9	en
+hoe	vulgarLanguage	0.78	en
+damn	generalProfanity	0.72	en
+goddamn	generalProfanity	0.88	en
+hell	generalProfanity	0.54	en
+crap	generalProfanity	0.68	en
+bastard	generalProfanity	0.82	en
+piss	vulgarLanguage	0.72	en
+pissed	vulgarLanguage	0.68	en
+cum	sexuallyExplicitLanguage	0.9	en
+jizz	sexuallyExplicitLanguage	0.9	en
+orgasm	sexuallyExplicitLanguage	0.82	en
+sex	sexuallyExplicitLanguage	0.58	en
+fellatio	sexuallyExplicitLanguage	0.92	en
+blowjob	sexuallyExplicitLanguage	0.94	en
+handjob	sexuallyExplicitLanguage	0.94	en
+porn	sexuallyExplicitLanguage	0.84	en
+titties	sexuallyExplicitLanguage	0.86	en
+boobs	sexuallyExplicitLanguage	0.7	en
+nude	sexuallyExplicitLanguage	0.54	en
+fucks	severeProfanity	0.98	en
+fuckin	severeProfanity	0.98	en
+fuk	severeProfanity	0.96	en
+fukin	severeProfanity	0.96	en
+fuking	severeProfanity	0.96	en
+fkn	severeProfanity	0.94	en
+fck	severeProfanity	0.94	en
+fckin	severeProfanity	0.94	en
+fcking	severeProfanity	0.94	en
+fckr	severeProfanity	0.92	en
+phuck	severeProfanity	0.94	en
+phuking	severeProfanity	0.92	en
+motherfuckers	severeProfanity	1.0	en
+motherfuckin	severeProfanity	1.0	en
+motherfucker	severeProfanity	1.0	en
+mothafucka	severeProfanity	1.0	en
+mfers	severeProfanity	0.9	en
+mfer	severeProfanity	0.88	en
+shits	generalProfanity	0.92	en
+shitting	generalProfanity	0.94	en
+shithead	generalProfanity	0.96	en
+shitheads	generalProfanity	0.96	en
+shyt	generalProfanity	0.92	en
+shite	generalProfanity	0.88	en
+sht	generalProfanity	0.86	en
+apeshit	generalProfanity	0.9	en
+horseshit	generalProfanity	0.92	en
+dipshit	generalProfanity	0.94	en
+dipshits	generalProfanity	0.94	en
+cunts	severeProfanity	0.98	en
+twat	severeProfanity	0.94	en
+twats	severeProfanity	0.94	en
+prick	vulgarLanguage	0.82	en
+pricks	vulgarLanguage	0.82	en
+wanker	vulgarLanguage	0.92	en
+wankers	vulgarLanguage	0.92	en
+wank	vulgarLanguage	0.86	en
+tosser	vulgarLanguage	0.9	en
+bollocks	vulgarLanguage	0.92	en
+bugger	vulgarLanguage	0.82	en
+dickhead	vulgarLanguage	0.96	en
+dickheads	vulgarLanguage	0.96	en
+dicks	vulgarLanguage	0.86	en
+asshat	vulgarLanguage	0.92	en
+asshats	vulgarLanguage	0.92	en
+jackass	vulgarLanguage	0.88	en
+asswipe	vulgarLanguage	0.94	en
+arsehole	vulgarLanguage	0.94	en
+arse	vulgarLanguage	0.7	en
+asses	vulgarLanguage	0.66	en
+bitchy	vulgarLanguage	0.86	en
+bitching	vulgarLanguage	0.9	en
+btch	vulgarLanguage	0.9	en
+bich	vulgarLanguage	0.9	en
+biatch	vulgarLanguage	0.92	en
+sonofabitch	vulgarLanguage	0.96	en
+bastards	generalProfanity	0.84	en
+goddamnit	generalProfanity	0.88	en
+goddammit	generalProfanity	0.88	en
+dammit	generalProfanity	0.8	en
+pissing	vulgarLanguage	0.74	en
+pissoff	vulgarLanguage	0.8	en
+cocks	vulgarLanguage	0.88	en
+cocksucker	severeProfanity	0.98	en
+dildo	vulgarLanguage	0.88	en
+penis	vulgarLanguage	0.72	en
+vagina	vulgarLanguage	0.72	en
+horny	sexuallyExplicitLanguage	0.7	en
+masturbate	sexuallyExplicitLanguage	0.9	en
+masturbating	sexuallyExplicitLanguage	0.9	en
+masturbation	sexuallyExplicitLanguage	0.9	en
+sperm	sexuallyExplicitLanguage	0.82	en
+semen	sexuallyExplicitLanguage	0.82	en
+nipples	sexuallyExplicitLanguage	0.7	en
+erotic	sexuallyExplicitLanguage	0.62	en
+onlyfans	sexuallyExplicitLanguage	0.8	en
+nudes	sexuallyExplicitLanguage	0.7	en
+strip club	sexuallyExplicitLanguage	0.76	en
+niggas	racialSlurs	1.0	en
+niggers	racialSlurs	1.0	en
+niga	racialSlurs	0.9	en
+ngga	racialSlurs	0.92	en
+nigglet	racialSlurs	0.98	en
+niglet	racialSlurs	0.98	en
+coons	racialSlurs	0.98	en
+darkie	racialSlurs	0.96	en
+sambo	racialSlurs	0.9	en
+pickaninny	racialSlurs	0.98	en
+porch monkey	racialSlurs	0.98	en
+jungle bunny	racialSlurs	0.98	en
+moon cricket	racialSlurs	0.98	en
+gooks	ethnicSlurs	1.0	en
+kikes	ethnicSlurs	1.0	en
+chinks	ethnicSlurs	1.0	en
+spics	ethnicSlurs	1.0	en
+wetbacks	ethnicSlurs	1.0	en
+beaners	ethnicSlurs	1.0	en
+ragheads	ethnicSlurs	1.0	en
+towelheads	ethnicSlurs	1.0	en
+sandnigger	ethnicSlurs	1.0	en
+sandniggers	ethnicSlurs	1.0	en
+paki	ethnicSlurs	0.9	en
+pakis	ethnicSlurs	0.9	en
+wop	ethnicSlurs	0.84	en
+dago	ethnicSlurs	0.84	en
+polack	ethnicSlurs	0.84	en
+redskin	ethnicSlurs	0.9	en
+injun	ethnicSlurs	0.86	en
+half breed	ethnicSlurs	0.8	en
+faggots	homophobicLanguage	1.0	en
+fags	homophobicLanguage	0.98	en
+fagot	homophobicLanguage	1.0	en
+fagg	homophobicLanguage	0.94	en
+dykes	homophobicLanguage	0.94	en
+trannies	genderDiscrimination	0.98	en
+shemale	genderDiscrimination	0.96	en
+retards	derogatoryComments	0.96	en
+spastic	derogatoryComments	0.86	en
+mongoloid	derogatoryComments	0.9	en
+window licker	derogatoryComments	0.9	en
+nigger	racialSlurs	1.0	en
+nigga	racialSlurs	1.0	en
+negro	racialSlurs	0.72	en
+coon	racialSlurs	0.98	en
+spick	ethnicSlurs	1.0	en
+spic	ethnicSlurs	1.0	en
+wetback	ethnicSlurs	1.0	en
+beaner	ethnicSlurs	1.0	en
+chink	ethnicSlurs	1.0	en
+gook	ethnicSlurs	1.0	en
+kike	ethnicSlurs	1.0	en
+raghead	ethnicSlurs	1.0	en
+towelhead	ethnicSlurs	1.0	en
+cracker	ethnicSlurs	0.7	en
+gringo	ethnicSlurs	0.52	en
+faggot	homophobicLanguage	1.0	en
+fag	homophobicLanguage	0.98	en
+dyke	homophobicLanguage	0.94	en
+tranny	genderDiscrimination	0.98	en
+retard	derogatoryComments	0.96	en
+retarded	derogatoryComments	0.96	en
+cripple	derogatoryComments	0.82	en
+kafir	religiousDiscrimination	0.82	en
+infidel	religiousDiscrimination	0.56	en
+kill yourself	threateningLanguage	1.0	en
+kys	threateningLanguage	0.98	en
+go die	threateningLanguage	0.98	en
+i will kill you	threateningLanguage	1.0	en
+i'll kill you	threateningLanguage	1.0	en
+i am going to kill you	threateningLanguage	1.0	en
+shoot you	threateningLanguage	0.94	en
+stab you	threateningLanguage	0.94	en
+beat your ass	threateningLanguage	0.92	en
+you are worthless	abusiveStatements	0.94	en
+you're worthless	abusiveStatements	0.94	en
+you are useless	abusiveStatements	0.9	en
+you're useless	abusiveStatements	0.9	en
+shut up	abusiveStatements	0.74	en
+i hate you	negativeComments	0.84	en
+hate you	negativeComments	0.78	en
+loser	personalInsults	0.72	en
+stupid	personalInsults	0.62	en
+idiot	personalInsults	0.72	en
+dumbass	personalInsults	0.86	en
+moron	personalInsults	0.78	en
+imbecile	personalInsults	0.78	en
+worthless	degradingExpressions	0.72	en
+pathetic	derogatoryComments	0.58	en
+ugly bitch	personalInsults	0.94	en
+fat bitch	personalInsults	0.94	en
+bully	bullying	0.46	en
+harass	harassment	0.52	en
+harassing	harassment	0.56	en
+behead	graphicViolentLanguage	0.9	en
+decapitate	graphicViolentLanguage	0.9	en
+dismember	graphicViolentLanguage	0.9	en
+gore	graphicViolentLanguage	0.76	en
+massacre	graphicViolentLanguage	0.72	en
+execute you	threateningLanguage	0.96	en
+snort cocaine	drugReferences	0.92	en
+shoot heroin	drugReferences	0.94	en
+crack cocaine	drugReferences	0.88	en
+methamphetamine	drugReferences	0.84	en
+meth	drugReferences	0.76	en
+heroin	drugReferences	0.82	en
+cocaine	drugReferences	0.78	en
+molly	drugReferences	0.62	en
+ecstasy	drugReferences	0.6	en
+xanax	drugReferences	0.58	en
+lean	drugReferences	0.48	en
+percocet	drugReferences	0.64	en
+oxycontin	drugReferences	0.7	en
+putain	generalProfanity	0.94	fr
+merde	generalProfanity	0.9	fr
+salope	degradingExpressions	0.92	fr
+connard	personalInsults	0.9	fr
+enculer	severeProfanity	0.96	fr
+pute	degradingExpressions	0.92	fr
+mierda	generalProfanity	0.92	es
+joder	severeProfanity	0.94	es
+puta	degradingExpressions	0.94	es
+puto	vulgarLanguage	0.9	es
+cabron	vulgarLanguage	0.88	es
+pendejo	personalInsults	0.9	es
+chingar	severeProfanity	0.94	es
+verga	vulgarLanguage	0.9	es
+porra	generalProfanity	0.86	pt
+caralho	severeProfanity	0.92	pt
+puta	degradingExpressions	0.94	pt
+merda	generalProfanity	0.9	pt
+cazzo	severeProfanity	0.92	it
+stronzo	personalInsults	0.9	it
+puttana	degradingExpressions	0.94	it
+merda	generalProfanity	0.9	it
+scheisse	generalProfanity	0.9	de
+fick	severeProfanity	0.92	de
+ficken	severeProfanity	0.94	de
+hure	degradingExpressions	0.92	de
+arschloch	vulgarLanguage	0.94	de
+kut	vulgarLanguage	0.88	nl
+hoer	degradingExpressions	0.92	nl
+kanker	severeProfanity	0.88	nl
+kurwa	severeProfanity	0.94	pl
+chuj	vulgarLanguage	0.92	pl
+cyka	generalProfanity	0.86	ru
+blyat	severeProfanity	0.94	ru
+putang ina	severeProfanity	0.96	tl
+gago	personalInsults	0.9	tl
+bhenchod	severeProfanity	0.98	hi
+madarchod	severeProfanity	0.98	hi
+chutiya	personalInsults	0.92	hi
+randi	degradingExpressions	0.96	hi
+kutte	personalInsults	0.62	hi
+harami	personalInsults	0.78	hi
