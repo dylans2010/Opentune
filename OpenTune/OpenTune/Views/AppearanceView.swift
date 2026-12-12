@@ -694,7 +694,7 @@ private struct ThemeModePreviewCard: View {
             VStack(spacing: AppSpacing.xs) {
                 preview
                     .frame(maxWidth: .infinity)
-                    .frame(height: 176)
+                    .aspectRatio(1206.0 / 2622.0, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -730,9 +730,7 @@ private struct ThemeModePreviewCard: View {
     private func previewImage(_ name: String) -> some View {
         Image(name)
             .resizable()
-            .scaledToFill()
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .clipped()
+            .scaledToFit()
     }
 }
 
