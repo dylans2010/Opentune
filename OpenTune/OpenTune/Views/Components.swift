@@ -1107,6 +1107,9 @@ struct RoutedStack<Content: View>: View {
                 .navigationDestination(for: SettingsDestination.self) { destination in
                     SettingsDestinationView(destination: destination)
                 }
+                .navigationDestination(for: SKDestination.self) { destination in
+                    SKDestinationView(destination: destination)
+                }
                 .navigationDestination(for: IntelligenceDestination.self) { IntelligenceDestinationView(destination: $0) }
                 .navigationDestination(for: AudioDestination.self) { AudioDestinationView(destination: $0) }
                 .navigationDestination(for: StatisticsDestination.self) { StatisticsDestinationView(destination: $0) }

@@ -98,20 +98,29 @@ struct NowPlayingBackdrop: View {
         return 0.94
     }
 
+    private var skArtwork: SKArtworkStyle { SKArtworkEngine.shared.current }
+
     private var dim: Double {
         guard let wash else { return 0 }
-        return min(0.7, wash.dim + (contrast == .increased ? 0.12 : 0))
+        return min(0.85, wash.dim + (contrast == .increased ? 0.12 : 0) + SKArtworkEngine.shared.extraDimming)
     }
 
     var body: some View {
         ZStack {
-            Color.black
+            if let custom = SKArtworkEngine.shared.customBackground {
+                LinearGradient(colors: [custom.0, custom.1], startPoint: .top, endPoint: .bottom)
+            } else {
+                Color.black
+            }
 
             if let wash {
                 Image(uiImage: wash.image)
                     .resizable()
                     .interpolation(.high)
                     .scaledToFill()
+                    .saturation(skArtwork.saturation)
+                    .brightness(skArtwork.brightness)
+                    .contrast(skArtwork.contrast)
                     .scaleEffect(1.25)
                     .opacity(washOpacity)
                     .clipped()
@@ -119,6 +128,17 @@ struct NowPlayingBackdrop: View {
 
                 Color.black.opacity(dim)
                     .allowsHitTesting(false)
+            }
+
+            if skArtwork.gradientOverlay {
+                LinearGradient(
+                    colors: [
+                        SKColorParser.color(from: skArtwork.gradientTopHex).opacity(0.5),
+                        SKColorParser.color(from: skArtwork.gradientBottomHex).opacity(0.5)
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+                .allowsHitTesting(false)
             }
 
             LinearGradient(
@@ -133,6 +153,18 @@ struct NowPlayingBackdrop: View {
                 endPoint: .bottom
             )
             .allowsHitTesting(false)
+
+            if skArtwork.vignette.enabled {
+                SKVignetteOverlay(intensity: skArtwork.vignette.intensity)
+            }
+            if skArtwork.grain.enabled {
+                SKGrainOverlay(intensity: skArtwork.grain.intensity)
+            }
+
+            SKVisualEffectsEngine.shared.render(
+                content: AnyView(Color.clear),
+                quality: SKPerformanceEngine.shared.qualityBudget
+            )
         }
         .ignoresSafeArea()
         .task(id: artworkURL) {

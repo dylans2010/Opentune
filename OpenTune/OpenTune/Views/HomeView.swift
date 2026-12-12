@@ -132,6 +132,96 @@ struct HomeView: View {
             .compactMap { latestSong[$0.key] }
     }
 
+    /// One StyleKit home section. Order + visibility come from
+    /// `SKLayoutEngine.orderedHomeSections` (Layouts in Core Customization).
+    @ViewBuilder
+    private func homeSection(_ section: SKHomeSection) -> some View {
+        switch section {
+        case .quickPicks:
+            if !predictions.isEmpty {
+                PredictiveCarouselSection(
+                    suggestions: predictions,
+                    prominentId: $prominentSuggestionId,
+                    actions: cardActions,
+                    onSelect: openCard
+                )
+            }
+            if !frequentItems.isEmpty {
+                FrequentAccessGrid(items: frequentItems, actions: cardActions, onSelect: openCard)
+            }
+        case .recentlyPlayed:
+            if !recentlyPlayedEntries.isEmpty {
+                recentlyPlayedShelf
+            }
+        case .topTracks:
+            if !heavyRotationSongs.isEmpty {
+                ShelfItemSection(title: "Top Tracks", items: topTrackItems, seeAll: {
+                    selectedShelf = ShelfSelection(title: "Top Tracks", items: topTrackItems, songs: heavyRotationSongs)
+                }) { item in
+                    open(item, in: topTrackItems, songs: heavyRotationSongs, sourceTitle: String(localized: "Top Tracks"))
+                }
+            }
+        case .recommended:
+            if !recommendedItems.isEmpty {
+                ShelfItemSection(
+                    title: "Recommended For You",
+                    items: recommendedItems,
+                    seeAll: {
+                        selectedShelf = ShelfSelection(title: "Recommended For You", items: recommendedItems, songs: homeRecommendations)
+                    },
+                    onAppear: { item in
+                        if let song = homeRecommendations.first(where: { $0.videoId == item.videoId }) {
+                            noteRecommendationShown(song)
+                        }
+                    }
+                ) { item in
+                    open(item, in: recommendedItems, songs: homeRecommendations, sourceTitle: String(localized: "Recommended For You"))
+                }
+            }
+            if personalizationEnabled {
+                ForEach(feedShelves) { shelf in
+                    ShelfItemSection(
+                        title: shelf.title,
+                        strapline: shelf.strapline,
+                        items: shelf.items,
+                        seeAll: {
+                            selectedShelf = ShelfSelection(
+                                title: shelf.title,
+                                items: shelf.items,
+                                songs: shelf.items.compactMap(\.song)
+                            )
+                        },
+                        onAppear: { item in
+                            if let song = item.song { noteRecommendationShown(song) }
+                        }
+                    ) { item in
+                        openFeed(item, in: shelf)
+                    }
+                }
+            }
+        case .shelves:
+            ForEach(shelves) { s in
+                ShelfItemSection(title: s.title, strapline: s.strapline, items: s.items, seeAll: {
+                    selectedShelf = ShelfSelection(title: s.title, items: s.items, songs: nil)
+                }) { item in
+                    open(item, in: s.items, songs: nil, sourceTitle: s.title)
+                }
+            }
+        case .mixes:
+            if personalizationEnabled {
+                ForEach(userChoices.sections) { section in
+                    UserMusicChoicesShelfView(
+                        section: section,
+                        onSeeAllCollection: { selectedMixDetail = $0 },
+                        onSeeAllBrowse: { title, items in
+                            selectedShelf = ShelfSelection(title: title, items: items, songs: nil)
+                        }
+                    )
+                }
+            }
+        }
+    }
+
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: AppSpacing.lg) {
@@ -147,88 +237,8 @@ struct HomeView: View {
                     .padding(.horizontal)
                 }
 
-                if !predictions.isEmpty {
-                    PredictiveCarouselSection(
-                        suggestions: predictions,
-                        prominentId: $prominentSuggestionId,
-                        actions: cardActions,
-                        onSelect: openCard
-                    )
-                }
-
-                if !frequentItems.isEmpty {
-                    FrequentAccessGrid(items: frequentItems, actions: cardActions, onSelect: openCard)
-                }
-
-                if !recentlyPlayedEntries.isEmpty {
-                    recentlyPlayedShelf
-                }
-
-                if !heavyRotationSongs.isEmpty {
-                    ShelfItemSection(title: "Top Tracks", items: topTrackItems, seeAll: {
-                        selectedShelf = ShelfSelection(title: "Top Tracks", items: topTrackItems, songs: heavyRotationSongs)
-                    }) { item in
-                        open(item, in: topTrackItems, songs: heavyRotationSongs, sourceTitle: String(localized: "Top Tracks"))
-                    }
-                }
-
-                if !recommendedItems.isEmpty {
-                    ShelfItemSection(
-                        title: "Recommended For You",
-                        items: recommendedItems,
-                        seeAll: {
-                            selectedShelf = ShelfSelection(title: "Recommended For You", items: recommendedItems, songs: homeRecommendations)
-                        },
-                        onAppear: { item in
-                            if let song = homeRecommendations.first(where: { $0.videoId == item.videoId }) {
-                                noteRecommendationShown(song)
-                            }
-                        }
-                    ) { item in
-                        open(item, in: recommendedItems, songs: homeRecommendations, sourceTitle: String(localized: "Recommended For You"))
-                    }
-                }
-
-                if personalizationEnabled {
-                    ForEach(feedShelves) { shelf in
-                        ShelfItemSection(
-                            title: shelf.title,
-                            strapline: shelf.strapline,
-                            items: shelf.items,
-                            seeAll: {
-                                selectedShelf = ShelfSelection(
-                                    title: shelf.title,
-                                    items: shelf.items,
-                                    songs: shelf.items.compactMap(\.song)
-                                )
-                            },
-                            onAppear: { item in
-                                if let song = item.song { noteRecommendationShown(song) }
-                            }
-                        ) { item in
-                            openFeed(item, in: shelf)
-                        }
-                    }
-                }
-
-                ForEach(shelves) { s in
-                    ShelfItemSection(title: s.title, strapline: s.strapline, items: s.items, seeAll: {
-                        selectedShelf = ShelfSelection(title: s.title, items: s.items, songs: nil)
-                    }) { item in
-                        open(item, in: s.items, songs: nil, sourceTitle: s.title)
-                    }
-                }
-
-                if personalizationEnabled {
-                    ForEach(userChoices.sections) { section in
-                        UserMusicChoicesShelfView(
-                            section: section,
-                            onSeeAllCollection: { selectedMixDetail = $0 },
-                            onSeeAllBrowse: { title, items in
-                                selectedShelf = ShelfSelection(title: title, items: items, songs: nil)
-                            }
-                        )
-                    }
+                ForEach(SKLayoutEngine.shared.orderedHomeSections) { section in
+                    homeSection(section)
                 }
 
                 if loading && shelves.isEmpty {

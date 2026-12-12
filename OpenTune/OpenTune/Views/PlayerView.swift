@@ -483,7 +483,8 @@ struct PlayerView: View, Equatable {
     }
 
     private var headerTitle: String {
-        if let title = player.playbackSource?.title, !title.isEmpty {
+        if SKPlayerEngine.shared.showHeaderSource,
+           let title = player.playbackSource?.title, !title.isEmpty {
             return title
         }
         return String(localized: "Now Playing")
@@ -555,8 +556,8 @@ struct PlayerView: View, Equatable {
     private var coverPane: some View {
         artworkTile
             .playerCollapsingArtwork(
-                pausedScale: (player.isPlaying ? 1 : 0.9) * (autoMixActive && !reduceMotion ? 0.93 : 1),
-                corner: 10,
+                pausedScale: SKPlayerEngine.shared.artworkScale(isPlaying: player.isPlaying) * (autoMixActive && !reduceMotion ? 0.93 : 1),
+                corner: SKPlayerEngine.shared.artworkCornerRadius ?? 10,
                 morphs: !dynamicTypeSize.isAccessibilitySize
             )
             .background {
@@ -661,10 +662,21 @@ struct PlayerView: View, Equatable {
 
     private var artworkTile: some View {
         Color.clear
-            .aspectRatio(1, contentMode: .fit)
+            .aspectRatio(SKPlayerEngine.shared.artworkAspectRatio, contentMode: .fit)
             .overlay {
                 artworkImage
             }
+            .overlay {
+                if SKPlayerEngine.shared.artworkBorder.enabled {
+                    RoundedRectangle(cornerRadius: SKPlayerEngine.shared.artworkCornerRadius ?? 10, style: .continuous)
+                        .strokeBorder(SKPlayerEngine.shared.artworkBorder.color, lineWidth: SKPlayerEngine.shared.artworkBorder.width)
+                }
+            }
+            .shadow(
+                color: SKPlayerEngine.shared.artworkShadowColor,
+                radius: SKPlayerEngine.shared.artworkShadowRadius,
+                y: SKPlayerEngine.shared.current.artwork.shadow.y
+            )
             .overlay {
                 Color.black
                     .opacity(autoMixActive ? 0.22 : 0)
@@ -725,7 +737,8 @@ struct PlayerView: View, Equatable {
 
     @ViewBuilder
     private var lyricPreview: some View {
-        if case let .synced(lines, _)? = player.lyrics, !lines.isEmpty {
+        if SKPlayerEngine.shared.showsLyricPreview,
+           case let .synced(lines, _)? = player.lyrics, !lines.isEmpty {
             ProgressReader { progress in
                 let index = lines.activeIndex(Int64(progress.position * 1_000))
                 if lines.indices.contains(index) {

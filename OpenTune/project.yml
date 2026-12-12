@@ -183,6 +183,11 @@ targets:
             LSHandlerRank: Owner
             LSItemContentTypes:
               - org.openshare.playlist
+          - CFBundleTypeName: Listenify Style
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSItemContentTypes:
+              - com.listenify.style
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: org.openshare.playlist
             UTTypeDescription: Open Share Playlist
@@ -190,6 +195,12 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension: [openshare]
               public.mime-type: [application/vnd.openshare+json]
+          - UTTypeIdentifier: com.listenify.style
+            UTTypeDescription: Listenify Style
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [listenifystyle]
+              public.mime-type: [application/vnd.listenify.style+json]
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: com.opentune.pls-playlist
             UTTypeDescription: PLS Playlist

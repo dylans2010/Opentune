@@ -914,11 +914,6 @@ enum AppType {
 @MainActor
 enum Haptics {
     static let enabledKey = "appearance.hapticsEnabled"
-    private static let lightImpact = UIImpactFeedbackGenerator(style: .light)
-    private static let mediumImpact = UIImpactFeedbackGenerator(style: .medium)
-    private static let heavyImpact = UIImpactFeedbackGenerator(style: .heavy)
-    private static let selectionGen = UISelectionFeedbackGenerator()
-    private static let notificationGen = UINotificationFeedbackGenerator()
 
     static var isEnabled: Bool {
         if UserDefaults.standard.object(forKey: enabledKey) == nil { return true }
@@ -927,26 +922,17 @@ enum Haptics {
 
     static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
         guard isEnabled else { return }
-        switch style {
-        case .light, .soft, .rigid:
-            lightImpact.impactOccurred()
-        case .medium:
-            mediumImpact.impactOccurred()
-        case .heavy:
-            heavyImpact.impactOccurred()
-        @unknown default:
-            lightImpact.impactOccurred()
-        }
+        SKHapticsEngine.shared.impact(style)
     }
 
     static func selection() {
         guard isEnabled else { return }
-        selectionGen.selectionChanged()
+        SKHapticsEngine.shared.selection()
     }
 
     static func notification(_ type: UINotificationFeedbackGenerator.FeedbackType) {
         guard isEnabled else { return }
-        notificationGen.notificationOccurred(type)
+        SKHapticsEngine.shared.notification(type)
     }
 }
 

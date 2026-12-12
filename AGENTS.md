@@ -417,6 +417,44 @@
   (browse rows, album headers). Never reintroduce dominant-colour/MeshGradient backgrounds, use the accent as the
   background, or draw the cover itself at readable size behind the interface.
 
+## StyleKit (core customization)
+
+- StyleKit (`OpenTune/OpenTune/StyleKit/`, `SK` prefix) is the unified customization framework: every user-facing
+  style surface (lyrics, player, theme, artwork, layout, typography, motion, effects, haptics, components, audio
+  experience) is an `SKStyleCategory` on an `SKStyleProfile`, and profiles are composable — per-category overrides
+  (`SKCategoryOverrides`) mix categories from different profiles, and per-content bindings (`SKStyleBindings`)
+  attach a profile to a song/artist/album/playlist.
+- `SKStyleManager.shared` (`@MainActor @Observable`) owns `document` (the persisted `SKStoreDocument`), `resolved`
+  (`SKResolvedStyle` = active profile + overrides + adaptive + accessibility floor) and `context`. All edits go
+  through `editCategory`/`editProfile`/`mutate` so the resolver, undo (`SKUndoRedoManager`), validation and the
+  appliers re-run. Never write `LyricCustomizationStore`, `AccentStore`, `AppearanceStore` or a `stylekit.*`
+  UserDefaults key directly from UI — go through the category engine.
+- `SKStyleKitHost.shared.start(player:)` runs in `RootView`'s `.task` next to `SongColorAccent`: it seeds/migrates
+  the document, feeds live context (playback, artwork colour via `ArtworkColorExtractor`, battery/thermal/screen,
+  accessibility flags), and installs `SKApplyHooks` that push the audio category onto `player.audioEffects`,
+  `player.loudness`, `player.transitionProfile` and `player.effectsBypassed`. Engines *bridge into* the existing
+  stores — `SKLyricsEngine` → `LyricCustomizationStore` (+ censorship glyph keys the CleanMusic masker reads),
+  `SKThemeEngine` → `AccentStore`/`AppearanceStore`, `SKLayoutEngine` → tab labels/mini player/density/home
+  section order, `SKHapticsEngine` → the `Haptics` facade, `SKArtworkEngine` → `NowPlayingBackdrop`,
+  `SKPlayerEngine` → `PlayerView` presentation, `SKAudioExperience` embeds the existing
+  `AudioExperienceSettingsView` — they never duplicate the underlying state.
+- Persistence: `SKConfigurationStore` writes `Application Support/OpenTune/StyleKit/stylekit.json` with a rotating
+  backup plus `last-known-good.json`; `SKRecoveryManager` rolls back if the app dies mid-apply. All models decode
+  additively (`decodeIfPresent`). Backup/export includes the document via `BackupSettingsSnapshot.styleKit`.
+- UI: Settings → "Core Customization" (`SettingsDestination.coreCustomization` → `SKCoreCustomizationView`) is the
+  hub; deeper editors route on `SKDestination`, registered once in `RoutedStack` like every other destination.
+  Built-in profiles (`SKStyleRegistry`, ids `builtin.*`) restore to shipped values on launch — user edits always
+  land on user-owned copies (see `SKMigrationManager`, which seeds a "My Listenify" profile from pre-StyleKit
+  settings on first run).
+- Import/export: `.listenifystyle` files (UTI `com.listenify.style`, exported in `project.yml`) are JSON envelopes
+  with optional base64 font assets; `OpenTuneApp.onOpenURL` routes them to `SKImportExportEngine.importStyle`.
+  Imported fonts are copied into StyleKit storage and registered with CoreText by `SKTypographyEngine`.
+- Automation: `SKAdaptiveEngine` + `SKAutomationEngine` (30 s tick) re-resolve on context changes; adaptive picks a
+  profile/rule per `SKAdaptiveCondition`, automation runs scheduled rules. `pinManualOverride(until:)` freezes a
+  category against them temporarily.
+- `SKVisualEffectsEngine` renders with SwiftUI overlay layers only (no Metal); layers flagged non-renderable are
+  reported through `unsupportedLayerIDs` so the UI can grey them out.
+
 ## Listenify Transfer
 
 - Retired 2026-11-30: the old transfer stack was deleted — `OpenTuneCore/Sources/OpenTuneCore/Transfer/`

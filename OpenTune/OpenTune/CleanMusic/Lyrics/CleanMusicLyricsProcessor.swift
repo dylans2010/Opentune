@@ -16,7 +16,19 @@ struct CleanMusicLyricsMasker: Sendable {
         return mask(text: text, detections: detections)
     }
 
-    /// A filtered word always becomes one dot per character; nothing else in the line changes.
+    /// The marker glyph — configurable by StyleKit's censorship appearance;
+    /// defaults to the bullet dot the app has always used.
+    private var marker: String {
+        let appearance = UserDefaults.standard.string(forKey: SKLyricsEngine.censorshipAppearanceKey)
+            .flatMap(SKCensorshipAppearance.init(rawValue:)) ?? .bullets
+        if appearance == .custom {
+            let custom = UserDefaults.standard.string(forKey: SKLyricsEngine.censorshipMarkerKey)
+            if let custom, !custom.isEmpty { return custom }
+        }
+        return appearance.marker
+    }
+
+    /// A filtered word always becomes one marker per character; nothing else in the line changes.
     func mask(text: String, detections: [CleanMusicDetection]) -> String {
         guard !detections.isEmpty else { return text }
         var result = text as NSString
@@ -25,7 +37,7 @@ struct CleanMusicLyricsMasker: Sendable {
                   detection.range.location >= 0,
                   NSMaxRange(detection.range) <= result.length else { continue }
             let original = result.substring(with: detection.range)
-            let replacement = String(repeating: "•", count: max(1, original.count))
+            let replacement = String(repeating: marker, count: max(1, original.count))
             result = result.replacingCharacters(in: detection.range, with: replacement) as NSString
         }
         return result as String

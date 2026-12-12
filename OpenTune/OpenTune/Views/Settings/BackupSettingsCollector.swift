@@ -23,6 +23,8 @@ public struct BackupSettingsSnapshot: Codable, Sendable, Equatable {
     public var audioProfiles: [AudioEffectsProfile]?
     public var transitions: TransitionLibrary?
     public var sectionRepeat: [String: SavedRepeatSections]?
+    /// Serialized SKSyncPayload — StyleKit styles ride the settings snapshot.
+    public var styleKit: String?
 
     public init(
         schemaVersion: Int = Self.currentSchemaVersion,
@@ -41,7 +43,8 @@ public struct BackupSettingsSnapshot: Codable, Sendable, Equatable {
         openShareBackgroundSyncEnabled: Bool? = nil,
         audioProfiles: [AudioEffectsProfile]? = nil,
         transitions: TransitionLibrary? = nil,
-        sectionRepeat: [String: SavedRepeatSections]? = nil
+        sectionRepeat: [String: SavedRepeatSections]? = nil,
+        styleKit: String? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.general = general
@@ -60,6 +63,7 @@ public struct BackupSettingsSnapshot: Codable, Sendable, Equatable {
         self.audioProfiles = audioProfiles
         self.transitions = transitions
         self.sectionRepeat = sectionRepeat
+        self.styleKit = styleKit
     }
 
     public struct General: Codable, Sendable, Equatable {
@@ -244,6 +248,7 @@ public struct BackupSettingsSnapshot: Codable, Sendable, Equatable {
         case schemaVersion, general, appearance, playback, lyrics, library, downloads
         case haptics, privacy, dj, sing, intelligentDownloads, musicMemoryEnabled
         case openShareBackgroundSyncEnabled, audioProfiles, transitions, sectionRepeat
+        case styleKit
     }
 
     public init(from decoder: Decoder) throws {
@@ -265,6 +270,7 @@ public struct BackupSettingsSnapshot: Codable, Sendable, Equatable {
         audioProfiles = try c.decodeIfPresent([AudioEffectsProfile].self, forKey: .audioProfiles)
         transitions = try c.decodeIfPresent(TransitionLibrary.self, forKey: .transitions)
         sectionRepeat = try c.decodeIfPresent([String: SavedRepeatSections].self, forKey: .sectionRepeat)
+        styleKit = try c.decodeIfPresent(String.self, forKey: .styleKit)
     }
 }
 
@@ -394,6 +400,11 @@ public enum BackupSettingsCollector {
         }
         snapshot.transitions = await AudioDocumentFile.read(TransitionLibrary.self, from: AudioDocumentFile.url(folder: "Transitions", file: "transitions.json"))
         snapshot.sectionRepeat = await AudioDocumentFile.read([String: SavedRepeatSections].self, from: AudioDocumentFile.url(folder: "SectionRepeat", file: "sections.json"))
+
+        // StyleKit styles sync only when the user left style sync on.
+        if SKStyleManager.shared.settings.synchronizeStyles {
+            snapshot.styleKit = SKSynchronizationEngine.shared.capture()
+        }
 
         return (snapshot, BackupSettingsCollectReport(skipped: skipped))
     }
@@ -630,6 +641,10 @@ public enum BackupSettingsCollector {
                 await SectionRepeatStore.shared.set(saved, for: videoId)
             }
             applied += sections.count
+        }
+        if let styleKit = snapshot.styleKit {
+            SKSynchronizationEngine.shared.apply(payloadString: styleKit)
+            applied += 1
         }
 
         return BackupSettingsApplyReport(appliedCount: applied, skipped: skipped, restartNotes: restartNotes)

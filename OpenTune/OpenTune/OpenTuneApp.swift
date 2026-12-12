@@ -159,7 +159,20 @@ struct OpenTuneApp: App {
                     if url.scheme?.lowercased() == OpenTuneDeepLink.scheme {
                         AppPlaybackBridge.shared.handle(url: url)
                     } else if url.isFileURL {
-                        if openShare.open(file: url) { removeIfInInbox(url) }
+                        if url.pathExtension.lowercased() == "listenifystyle" {
+                            Task { @MainActor in
+                                do {
+                                    _ = try SKImportExportEngine.shared.importStyle(from: url)
+                                    SKHapticsEngine.shared.notification(.success)
+                                } catch {
+                                    SKHapticsEngine.shared.notification(.error)
+                                    OpenTuneLog.ui.error("StyleKit import failed: \(error.localizedDescription)")
+                                }
+                                removeIfInInbox(url)
+                            }
+                        } else if openShare.open(file: url) {
+                            removeIfInInbox(url)
+                        }
                     } else if url.scheme?.lowercased() == "https" || url.scheme?.lowercased() == "http" {
                         openShare.present(.link(url.absoluteString))
                     }

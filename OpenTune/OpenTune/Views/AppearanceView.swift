@@ -9,6 +9,7 @@ enum SettingsDestination: Hashable {
     case general
     case backgroundTasks
     case appearance
+    case coreCustomization
     case playback
     case cleanMusic
     case smartShuffle
@@ -118,6 +119,9 @@ struct AppearanceView: View {
                 }
                 NavigationLink(value: SettingsDestination.appearance) {
                     Label("Appearance", internalSymbol: .appearance)
+                }
+                NavigationLink(value: SettingsDestination.coreCustomization) {
+                    Label("Core Customization", systemImage: "slider.horizontal.3")
                 }
             }
 
@@ -270,6 +274,7 @@ struct SettingsDestinationView: View {
         case .general: GeneralSettingsView()
         case .backgroundTasks: BackgroundTasksSettingsView()
         case .appearance: AppearanceCustomizationView().whatsNew(.appIcons)
+        case .coreCustomization: SKCoreCustomizationView()
         case .playback: PlaybackSettingsView().whatsNew(.soundQuality)
         case .cleanMusic: CleanMusicSettingsView()
         case .smartShuffle: SmartShuffleSettingsView()

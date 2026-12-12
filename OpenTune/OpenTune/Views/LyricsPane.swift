@@ -196,6 +196,39 @@ struct LyricsPane: View {
         .system(size: max(13, (fontSize.plainBaseSize - 3) * dynamicScale), weight: .regular, design: .default)
     }
 
+    // MARK: StyleKit (Core Customization — Lyrics)
+
+    private var skLyrics: SKLyricsEngine { .shared }
+    private var skTypography: SKLyricsTypography { skLyrics.current.typography }
+    private var skTextShadow: SKShadowSpec {
+        skLyrics.hasCustomColoring ? skLyrics.current.colors.textShadow : SKShadowSpec()
+    }
+
+    private func skLineFont(size: CGFloat, isActive: Bool) -> Font {
+        guard skLyrics.hasCustomTypography else {
+            return .system(size: size, weight: isActive ? .bold : .semibold)
+        }
+        return skTypography.primary.font(size: size)
+    }
+
+    private func skLineFill(isActive: Bool, isPast: Bool) -> AnyShapeStyle {
+        let engine = skLyrics
+        guard engine.hasCustomColoring else { return AnyShapeStyle(Color.white) }
+        let spec = engine.current.colorSpec(for: isActive ? .active : (isPast ? .previous : .upcoming))
+        switch spec.kind {
+        case .gradient:
+            return AnyShapeStyle(LinearGradient(colors: spec.gradientColors, startPoint: .leading, endPoint: .trailing))
+        case .solid, .artworkAdaptive:
+            return AnyShapeStyle(spec.resolved(artwork: engine.artworkColor))
+        }
+    }
+
+    private func skTranslationColor(isActive: Bool) -> Color {
+        let engine = skLyrics
+        guard engine.hasCustomColoring else { return .white.opacity(isActive ? 0.8 : 0.6) }
+        return engine.current.colors.translation.resolved(artwork: engine.artworkColor)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if chromeVisible, player.current != nil {
@@ -590,10 +623,24 @@ struct LyricsPane: View {
                         .font(.system(size: baseSize, weight: .bold))
                     } else {
                         Text(mainText)
-                            .font(.system(size: baseSize, weight: isActive ? .bold : .semibold))
-                            .foregroundStyle(Color.white)
+                            .font(skLineFont(size: baseSize, isActive: isActive))
+                            .tracking(skTypography.primary.tracking - 0.3)
+                            .foregroundStyle(skLineFill(isActive: isActive, isPast: isPast))
+                            .shadow(
+                                color: skTextShadow.color,
+                                radius: skTextShadow.enabled ? skTextShadow.radius : 0,
+                                x: skTextShadow.x, y: skTextShadow.y
+                            )
                             .multilineTextAlignment(lyricTextAlignment)
                             .contentTransition(.opacity)
+                            .background {
+                                if isActive, skLyrics.current.effects.highlightCapsule.enabled {
+                                    Capsule()
+                                        .fill(skLyrics.current.colors.highlightBackground.resolved(artwork: skLyrics.artworkColor))
+                                        .padding(.horizontal, -10)
+                                        .padding(.vertical, -6)
+                                }
+                            }
                     }
                 }
                 .tracking(-0.3)
@@ -603,7 +650,7 @@ struct LyricsPane: View {
                 if translationDisplayMode == .originalAndTranslated, let lineTranslation {
                     Text(lineTranslation)
                         .font(translationFont(weight: .medium))
-                        .foregroundStyle(Color.white.opacity(isActive ? 0.8 : 0.6))
+                        .foregroundStyle(skTranslationColor(isActive: isActive))
                         .multilineTextAlignment(lyricTextAlignment)
                         .fixedSize(horizontal: false, vertical: true)
                         .transition(.opacity)

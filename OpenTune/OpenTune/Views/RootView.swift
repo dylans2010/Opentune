@@ -162,6 +162,7 @@ struct RootView: View {
             .task {
                 connection.start()
                 SongColorAccent.shared.start(with: player)
+                SKStyleKitHost.shared.start(player: player)
                 await performInitialSetup()
             }
     }
