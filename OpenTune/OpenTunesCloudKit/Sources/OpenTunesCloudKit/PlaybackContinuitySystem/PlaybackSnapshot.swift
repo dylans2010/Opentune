@@ -99,7 +99,7 @@ public struct PlaybackSnapshot: Codable, Hashable, Sendable, Identifiable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         deviceID = try c.decode(DeviceID.self, forKey: .deviceID)
-        deviceName = try c.decodeIfPresent(String.self, forKey: .deviceName) ?? "OpenTunes Device"
+        deviceName = try c.decodeIfPresent(String.self, forKey: .deviceName) ?? "Listenify Device"
         platform = try c.decodeIfPresent(DeviceMetadata.Platform.self, forKey: .platform) ?? .unknown
         sessionID = try c.decode(SessionID.self, forKey: .sessionID)
         track = try c.decodeIfPresent(PlaybackTrack.self, forKey: .track)

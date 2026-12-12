@@ -47,11 +47,36 @@ struct MacBlurredArtworkBackdrop: View {
                     )
                 }
 
+                Circle()
+                    .fill(MacTheme.accent.opacity(colorScheme == .dark ? 0.20 : 0.13))
+                    .frame(width: max(proxy.size.width, proxy.size.height) * 0.54, height: max(proxy.size.width, proxy.size.height) * 0.54)
+                    .blur(radius: 72)
+                    .offset(x: proxy.size.width * 0.30, y: -proxy.size.height * 0.30)
+
+                Circle()
+                    .fill(Color.white.opacity(colorScheme == .dark ? 0.055 : 0.16))
+                    .frame(width: max(proxy.size.width, proxy.size.height) * 0.44, height: max(proxy.size.width, proxy.size.height) * 0.44)
+                    .blur(radius: 88)
+                    .offset(x: -proxy.size.width * 0.34, y: proxy.size.height * 0.30)
+
                 Rectangle()
                     .fill(
                         colorScheme == .dark
-                            ? Color.black.opacity(0.38)
-                            : Color.white.opacity(0.28)
+                            ? Color.black.opacity(0.32)
+                            : Color.white.opacity(0.20)
+                    )
+
+                Rectangle()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.black.opacity(colorScheme == .dark ? 0.20 : 0.02),
+                                .clear,
+                                Color.black.opacity(colorScheme == .dark ? 0.28 : 0.05),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
                     )
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
@@ -230,13 +255,13 @@ struct MacPlayerView: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.98)))
             }
         } else {
-            HStack(spacing: MacSpacing.lg) {
+            HStack(spacing: MacSpacing.xl) {
                 playerControlsColumn(song: song)
-                    .frame(maxWidth: showSidePanel ? 460 : 560, maxHeight: .infinity)
+                    .frame(maxWidth: showSidePanel ? 500 : 620, maxHeight: .infinity)
 
                 if showSidePanel {
                     sidePanelColumn
-                        .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }
@@ -297,62 +322,131 @@ struct MacPlayerView: View {
             controlsWidth = contentSize.width - 2 * MacSpacing.lg
         } else {
             controlsWidth = showSidePanel
-                ? min(460, contentSize.width * 0.52)
-                : min(560, contentSize.width * 0.72)
+                ? min(500, contentSize.width * 0.52)
+                : min(620, contentSize.width * 0.72)
         }
-        let reserved: CGFloat = 240
-        let fit = min(controlsWidth - 32, contentSize.height - reserved)
-        return min(max(fit, 110), 340)
+        let reserved: CGFloat = isCompactLayout ? 321 : 356
+        let horizontalPadding: CGFloat = isCompactLayout ? 36 : 64
+        let fit = min(controlsWidth - horizontalPadding, contentSize.height - reserved)
+        let minimumArtwork: CGFloat = isCompactLayout ? 84 : 116
+        return min(max(fit, minimumArtwork), 360)
     }
 
     private var controlsColumnWidth: CGFloat {
-        min(max(artworkEdge + 40, 300), max(280, contentSize.width - 2 * MacSpacing.lg))
+        min(max(artworkEdge + 48, 320), max(292, contentSize.width - 2 * MacSpacing.lg))
     }
 
     private func playerControlsColumn(song: Song) -> some View {
         VStack(spacing: MacSpacing.md) {
             Spacer(minLength: 0)
 
-            MacArtworkImage(
-                url: song.thumbnailUrl,
-                size: artworkEdge,
-                cornerRadius: MacRadius.lg,
-                pixelSize: Art.header
-            )
-            .shadow(color: Color.black.opacity(0.35), radius: 30, y: 16)
-
             VStack(spacing: MacSpacing.md) {
-                titleRow(song: song)
-                scrubberSection
-                transportSection
-                ViewThatFits(in: .horizontal) {
-                    utilityRow
-                    compactUtilityRow
+                artworkHero(song: song)
+
+                VStack(spacing: MacSpacing.sm) {
+                    if !isCompactLayout {
+                        playbackStatusPill
+                    }
+                    titleRow(song: song)
+                    scrubberSection
+                    transportSection
+                    ViewThatFits(in: .horizontal) {
+                        utilityRow
+                        compactUtilityRow
+                    }
                 }
             }
+            .padding(.horizontal, isCompactLayout ? MacSpacing.md : MacSpacing.lg)
+            .padding(.vertical, MacSpacing.md)
             .frame(maxWidth: controlsColumnWidth)
+            .macGlassCard(cornerRadius: 28, tint: MacTheme.accent.opacity(0.035))
+            .shadow(color: Color.black.opacity(0.20), radius: 34, y: 18)
 
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity)
     }
 
-    private func titleRow(song: Song) -> some View {
-        HStack(alignment: .center, spacing: MacSpacing.md) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(song.title)
-                    .font(.title2.weight(.bold))
-                    .foregroundStyle(MacTheme.primaryText)
-                    .lineLimit(2)
+    private func artworkHero(song: Song) -> some View {
+        let shape = RoundedRectangle(cornerRadius: MacRadius.xl, style: .continuous)
 
+        return MacArtworkImage(
+            url: song.thumbnailUrl,
+            size: artworkEdge,
+            cornerRadius: MacRadius.xl,
+            pixelSize: Art.header
+        )
+        .overlay {
+            shape.stroke(
+                LinearGradient(
+                    colors: [
+                        Color.white.opacity(0.34),
+                        Color.white.opacity(0.08),
+                        Color.black.opacity(0.16),
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 1
+            )
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if player.isPlaying {
+                MacLiveEqualizerView(isAnimating: true, color: .white, barWidth: 2.5, maxHeight: 12)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(Color.black.opacity(0.48), in: Capsule())
+                    .padding(10)
+            }
+        }
+        .shadow(color: MacTheme.accent.opacity(0.20), radius: 28, y: 10)
+        .shadow(color: Color.black.opacity(0.34), radius: 24, y: 14)
+    }
+
+    private var playbackStatusPill: some View {
+        HStack(spacing: 6) {
+            MacLiveEqualizerView(isAnimating: player.isPlaying, color: MacTheme.accent, barWidth: 2.5, maxHeight: 11)
+            Text(player.isLoading ? "Loading" : (player.isPlaying ? "Now Playing" : "Paused"))
+                .font(.caption2.weight(.bold))
+                .tracking(0.7)
+                .textCase(.uppercase)
+        }
+        .foregroundStyle(player.isPlaying ? MacTheme.textAccent : MacTheme.subtle)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(MacTheme.accent.opacity(player.isPlaying ? 0.13 : 0.07), in: Capsule())
+        .overlay(
+            Capsule().stroke(MacTheme.accent.opacity(player.isPlaying ? 0.24 : 0.10), lineWidth: 0.8)
+        )
+    }
+
+    private func titleRow(song: Song) -> some View {
+        VStack(spacing: 4) {
+            Text(song.title)
+                .font(.title2.weight(.bold))
+                .foregroundStyle(MacTheme.primaryText)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+
+            HStack(spacing: 6) {
                 Text(song.artist)
                     .font(.title3)
                     .foregroundStyle(MacTheme.subtle)
                     .lineLimit(1)
+
+                if song.isExplicit == true {
+                    Text("E")
+                        .font(.system(size: 9, weight: .heavy))
+                        .foregroundStyle(MacTheme.subtle)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(MacTheme.elevatedSurface.opacity(0.8), in: RoundedRectangle(cornerRadius: 3))
+                }
             }
-
-            Spacer()
-
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 42)
+        .overlay(alignment: .trailing) {
             Button {
                 library.toggleLike(song)
             } label: {
@@ -360,8 +454,8 @@ struct MacPlayerView: View {
                 Image(systemName: liked ? "heart.fill" : "heart")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(liked ? MacTheme.accent : MacTheme.subtle)
-                    .frame(width: 34, height: 34)
-                    .macGlassCapsule(interactive: true)
+                    .frame(width: 36, height: 36)
+                    .macGlassCapsule(tint: liked ? MacTheme.accent.opacity(0.16) : nil, interactive: true)
             }
             .buttonStyle(.plain)
             .help(library.isLiked(song) ? "Unlike" : "Like")
@@ -370,12 +464,13 @@ struct MacPlayerView: View {
 
     private var scrubberSection: some View {
         VStack(spacing: 4) {
-            Slider(
+            MacPlayerProgressBar(
                 value: Binding(
                     get: { displayedTime },
                     set: { scrubValue = $0 }
                 ),
-                in: 0...max(duration, 1),
+                duration: max(duration, 1),
+                tint: MacTheme.accent,
                 onEditingChanged: { editing in
                     isScrubbing = editing
                     if !editing {
@@ -383,7 +478,6 @@ struct MacPlayerView: View {
                     }
                 }
             )
-            .tint(MacTheme.accent)
 
             HStack {
                 Text(formatTime(displayedTime))
@@ -400,35 +494,44 @@ struct MacPlayerView: View {
     }
 
     private var transportSection: some View {
-        HStack(spacing: MacSpacing.xl) {
-            Button {
+        HStack(spacing: isCompactLayout ? MacSpacing.lg : MacSpacing.xl) {
+            transportButton(
+                "shuffle",
+                diameter: 38,
+                active: player.isShuffled,
+                help: "Shuffle"
+            ) {
                 MacShuffleModePresenter.shared.activate(for: player)
-            } label: {
-                Image(systemName: "shuffle")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(player.isShuffled ? MacTheme.accent : MacTheme.subtle)
             }
-            .buttonStyle(.plain)
-            .help("Shuffle")
 
-            Button {
+            transportButton(
+                "backward.fill",
+                diameter: 46,
+                help: "Previous"
+            ) {
                 player.previous()
-            } label: {
-                Image(systemName: "backward.fill")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(MacTheme.primaryText)
             }
-            .buttonStyle(.plain)
-            .help("Previous")
 
             Button {
                 player.toggle()
             } label: {
                 ZStack {
                     Circle()
-                        .fill(MacTheme.accent)
-                        .frame(width: 62, height: 62)
-                        .shadow(color: MacTheme.accent.opacity(0.45), radius: 16, y: 7)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    MacTheme.accent.opacity(0.95),
+                                    MacTheme.accent.opacity(0.72),
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 70, height: 70)
+                        .overlay(
+                            Circle().stroke(Color.white.opacity(0.24), lineWidth: 1)
+                        )
+                        .shadow(color: MacTheme.accent.opacity(0.45), radius: 18, y: 8)
 
                     if player.isLoading {
                         ProgressView()
@@ -436,7 +539,7 @@ struct MacPlayerView: View {
                             .tint(.white)
                     } else {
                         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 24, weight: .bold))
+                            .font(.system(size: 26, weight: .bold))
                             .foregroundStyle(.white)
                             .offset(x: player.isPlaying ? 0 : 2)
                     }
@@ -445,26 +548,41 @@ struct MacPlayerView: View {
             .buttonStyle(.plain)
             .help(player.isPlaying ? "Pause" : "Play")
 
-            Button {
+            transportButton(
+                "forward.fill",
+                diameter: 46,
+                help: "Next"
+            ) {
                 player.next()
-            } label: {
-                Image(systemName: "forward.fill")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(MacTheme.primaryText)
             }
-            .buttonStyle(.plain)
-            .help("Next")
 
-            Button {
+            transportButton(
+                repeatIcon,
+                diameter: 38,
+                active: player.repeatMode != .off,
+                help: "Repeat"
+            ) {
                 player.cycleRepeat()
-            } label: {
-                Image(systemName: repeatIcon)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(player.repeatMode == .off ? MacTheme.subtle : MacTheme.accent)
             }
-            .buttonStyle(.plain)
-            .help("Repeat")
         }
+    }
+
+    private func transportButton(
+        _ systemName: String,
+        diameter: CGFloat,
+        active: Bool = false,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: diameter * 0.40, weight: .semibold))
+                .foregroundStyle(active ? MacTheme.accent : MacTheme.primaryText)
+                .frame(width: diameter, height: diameter)
+                .macGlassCapsule(tint: active ? MacTheme.accent.opacity(0.18) : nil, interactive: true)
+        }
+        .buttonStyle(.plain)
+        .help(help)
     }
 
     private var repeatIcon: String {
@@ -520,7 +638,6 @@ struct MacPlayerView: View {
                 .foregroundStyle(abs(Double(player.playbackRate) - 1.0) > 0.01 ? MacTheme.accent : MacTheme.subtle)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
-                .macGlassCapsule(interactive: true)
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
@@ -558,7 +675,6 @@ struct MacPlayerView: View {
             .foregroundStyle(hasActiveSleepTimer ? MacTheme.accent : MacTheme.subtle)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .macGlassCapsule(interactive: true)
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
@@ -621,7 +737,6 @@ struct MacPlayerView: View {
                     .foregroundStyle(socialCenter.hasActiveSharedSession ? MacTheme.accent : MacTheme.subtle)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .macGlassCapsule(interactive: true)
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
@@ -636,6 +751,9 @@ struct MacPlayerView: View {
             sleepTimerMenu
             socialMenu
         }
+        .padding(.horizontal, MacSpacing.sm)
+        .padding(.vertical, 7)
+        .macGlassCapsule()
     }
 
     private var compactUtilityRow: some View {
@@ -655,6 +773,9 @@ struct MacPlayerView: View {
             sleepTimerMenu
             socialMenu
         }
+        .padding(.horizontal, MacSpacing.sm)
+        .padding(.vertical, 7)
+        .macGlassCapsule()
     }
 
     private var sidePanelColumn: some View {
@@ -666,7 +787,7 @@ struct MacPlayerView: View {
                 MacQueueView()
             }
         }
-        .macGlassCard(cornerRadius: MacRadius.lg)
+        .macGlassCard(cornerRadius: MacRadius.xl)
     }
 
     private var volumeIcon: String {
@@ -707,6 +828,94 @@ struct MacPlayerView: View {
         guard seconds.isFinite && seconds >= 0 else { return "0:00" }
         let total = Int(seconds)
         return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+private struct MacPlayerProgressBar: View {
+    @Binding var value: Double
+    var duration: Double
+    var tint: Color
+    var onEditingChanged: (Bool) -> Void
+
+    @State private var isDragging = false
+
+    private var upperBound: Double {
+        max(duration, 1)
+    }
+
+    private var progress: Double {
+        min(max(value / upperBound, 0), 1)
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = max(proxy.size.width, 1)
+            let knobDiameter: CGFloat = isDragging ? 15 : 11
+            let knobTravel = max(width - knobDiameter, 1)
+
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.primary.opacity(0.12))
+
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [tint.opacity(0.78), tint],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .frame(width: max(7, width * progress))
+            }
+            .frame(height: isDragging ? 8 : 6)
+            .overlay(alignment: .leading) {
+                Circle()
+                    .fill(.white)
+                    .frame(width: knobDiameter, height: knobDiameter)
+                    .shadow(color: Color.black.opacity(0.22), radius: 3, y: 1)
+                    .offset(x: knobTravel * progress)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        let began = !isDragging
+                        isDragging = true
+                        updateValue(at: drag.location.x, width: width)
+                        if began {
+                            onEditingChanged(true)
+                        }
+                    }
+                    .onEnded { drag in
+                        updateValue(at: drag.location.x, width: width)
+                        isDragging = false
+                        onEditingChanged(false)
+                    }
+            )
+        }
+        .frame(height: 24)
+        .accessibilityElement()
+        .accessibilityLabel("Playback position")
+        .accessibilityHint("Adjusts where playback resumes")
+        .accessibilityAdjustableAction { direction in
+            let delta = max(5, upperBound * 0.05)
+            switch direction {
+            case .increment:
+                value = min(upperBound, value + delta)
+                onEditingChanged(false)
+            case .decrement:
+                value = max(0, value - delta)
+                onEditingChanged(false)
+            @unknown default:
+                break
+            }
+        }
+    }
+
+    private func updateValue(at location: CGFloat, width: CGFloat) {
+        let ratio = min(max(location / max(width, 1), 0), 1)
+        value = ratio * upperBound
     }
 }
 

@@ -13567,217 +13567,217 @@
         }
       }
     },
-    "%@ OpenTunes legacy app icon" : {
+    "%@ Listenify legacy app icon" : {
       "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ رمز التطبيق القديم OpenTunes"
+            "value" : "%1$@ رمز التطبيق القديم Listenify"
           }
         },
         "cs" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ Ikona starší aplikace OpenTunes"
+            "value" : "%1$@ Ikona starší aplikace Listenify"
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ OpenTunes ældre app-ikon"
+            "value" : "%1$@ Listenify ældre app-ikon"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ OpenTunes Legacy-App-Symbol"
+            "value" : "%1$@ Listenify Legacy-App-Symbol"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ OpenTunes εικονίδιο παλαιού τύπου εφαρμογής"
+            "value" : "%1$@ Listenify εικονίδιο παλαιού τύπου εφαρμογής"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ Icono de aplicación heredada de OpenTune"
+            "value" : "%1$@ Icono de aplicación heredada de Listenify"
           }
         },
         "es-419" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ Icono de aplicación heredada de OpenTune"
+            "value" : "%1$@ Icono de aplicación heredada de Listenify"
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ OpenTune:n vanha sovelluskuvake"
+            "value" : "%1$@ Listenify:n vanha sovelluskuvake"
           }
         },
         "fil" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ OpenTunes legacy na icon ng app"
+            "value" : "%1$@ Listenify legacy na icon ng app"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ Icône de l'ancienne application OpenTune"
+            "value" : "%1$@ Icône de l'ancienne application Listenify"
           }
         },
         "fr-CA" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ Icône de l'ancienne application OpenTune"
+            "value" : "%1$@ Icône de l'ancienne application Listenify"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "סמל האפליקציה מדור קודם של %1$@ OpenTune"
+            "value" : "סמל האפליקציה מדור קודם של %1$@ Listenify"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ OpenTunes लीगेसी ऐप आइकन"
+            "value" : "%1$@ Listenify लीगेसी ऐप आइकन"
           }
         },
         "hr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ OpenTunes naslijeđena ikona aplikacije"
+            "value" : "%1$@ Listenify naslijeđena ikona aplikacije"
           }
         },
         "hu" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ OpenTunes régi alkalmazásikon"
+            "value" : "%1$@ Listenify régi alkalmazásikon"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ OpenTune ikon aplikasi lama"
+            "value" : "%1$@ Listenify ikon aplikasi lama"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Icona dell'app legacy %1$@ OpenTune"
+            "value" : "Icona dell'app legacy %1$@ Listenify"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ OpenTunes の従来のアプリのアイコン"
+            "value" : "%1$@ Listenify の従来のアプリのアイコン"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ OpenTune의 기존 앱 아이콘"
+            "value" : "%1$@ Listenify의 기존 앱 아이콘"
           }
         },
         "ms" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ ikon aplikasi legasi OpenTunes"
+            "value" : "%1$@ ikon aplikasi legasi Listenify"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ OpenTunes eldre appikon"
+            "value" : "%1$@ Listenify eldre appikon"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ OpenTunes verouderd app-pictogram"
+            "value" : "%1$@ Listenify verouderd app-pictogram"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ Ikona starszej aplikacji OpenTune"
+            "value" : "%1$@ Ikona starszej aplikacji Listenify"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ Ícone do aplicativo legado OpenTunes"
+            "value" : "%1$@ Ícone do aplicativo legado Listenify"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ Ícone da aplicação legacy OpenTunes"
+            "value" : "%1$@ Ícone da aplicação legacy Listenify"
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pictograma aplicației moștenite %1$@ OpenTune"
+            "value" : "Pictograma aplicației moștenite %1$@ Listenify"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ Значок устаревшего приложения OpenTunes"
+            "value" : "%1$@ Значок устаревшего приложения Listenify"
           }
         },
         "sk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ Ikona staršej aplikácie OpenTunes"
+            "value" : "%1$@ Ikona staršej aplikácie Listenify"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ OpenTunes äldre appikon"
+            "value" : "%1$@ Listenify äldre appikon"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ ไอคอนแอปรุ่นเก่าของ OpenTune"
+            "value" : "%1$@ ไอคอนแอปรุ่นเก่าของ Listenify"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ OpenTune'nun eski uygulama simgesi"
+            "value" : "%1$@ Listenify'nun eski uygulama simgesi"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Значок застарілої програми %1$@ OpenTunes"
+            "value" : "Значок застарілої програми %1$@ Listenify"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ Biểu tượng ứng dụng cũ của OpenTune"
+            "value" : "%1$@ Biểu tượng ứng dụng cũ của Listenify"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ OpenTunes 旧版应用程序图标"
+            "value" : "%1$@ Listenify 旧版应用程序图标"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ OpenTunes 舊版應用程式圖標"
+            "value" : "%1$@ Listenify 舊版應用程式圖標"
           }
         }
       }
@@ -278549,216 +278549,216 @@
         }
       }
     },
-    "Explore original OpenTunes app icons." : {
+    "Explore original Listenify app icons." : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "استكشف أيقونات تطبيقات OpenTunes الأصلية."
+            "value" : "استكشف أيقونات تطبيقات Listenify الأصلية."
           }
         },
         "cs" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Prozkoumejte originální ikony aplikací OpenTunes."
+            "value" : "Prozkoumejte originální ikony aplikací Listenify."
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Udforsk originale OpenTunes app-ikoner."
+            "value" : "Udforsk originale Listenify app-ikoner."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Entdecken Sie die originalen OpenTunes-App-Symbole."
+            "value" : "Entdecken Sie die originalen Listenify-App-Symbole."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Εξερευνήστε τα πρωτότυπα εικονίδια εφαρμογών OpenTunes."
+            "value" : "Εξερευνήστε τα πρωτότυπα εικονίδια εφαρμογών Listenify."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Explore los íconos de aplicaciones originales de OpenTune."
+            "value" : "Explore los íconos de aplicaciones originales de Listenify."
           }
         },
         "es-419" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Explore los íconos de aplicaciones originales de OpenTune."
+            "value" : "Explore los íconos de aplicaciones originales de Listenify."
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tutustu alkuperäisiin OpenTunes-sovelluskuvakkeisiin."
+            "value" : "Tutustu alkuperäisiin Listenify-sovelluskuvakkeisiin."
           }
         },
         "fil" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "I-explore ang orihinal na OpenTunes na mga icon ng app."
+            "value" : "I-explore ang orihinal na Listenify na mga icon ng app."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Explorez les icônes originales de l'application OpenTunes."
+            "value" : "Explorez les icônes originales de l'application Listenify."
           }
         },
         "fr-CA" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Explorez les icônes originales de l'application OpenTunes."
+            "value" : "Explorez les icônes originales de l'application Listenify."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "חקור את סמלי האפליקציה המקוריים של OpenTunes."
+            "value" : "חקור את סמלי האפליקציה המקוריים של Listenify."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "मूल OpenTunes ऐप आइकन देखें।"
+            "value" : "मूल Listenify ऐप आइकन देखें।"
           }
         },
         "hr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Istražite originalne ikone aplikacija OpenTunes."
+            "value" : "Istražite originalne ikone aplikacija Listenify."
           }
         },
         "hu" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Fedezze fel az eredeti OpenTunes alkalmazásikonokat."
+            "value" : "Fedezze fel az eredeti Listenify alkalmazásikonokat."
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Jelajahi ikon aplikasi OpenTunes asli."
+            "value" : "Jelajahi ikon aplikasi Listenify asli."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Esplora le icone delle app originali dello OpenTune."
+            "value" : "Esplora le icone delle app originali dello Listenify."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "オリジナルの OpenTunes アプリ アイコンをご覧ください。"
+            "value" : "オリジナルの Listenify アプリ アイコンをご覧ください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "원본 OpenTunes 앱 아이콘을 살펴보세요."
+            "value" : "원본 Listenify 앱 아이콘을 살펴보세요."
           }
         },
         "ms" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Terokai ikon apl OpenTunes asal."
+            "value" : "Terokai ikon apl Listenify asal."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Utforsk originale OpenTunes appikoner."
+            "value" : "Utforsk originale Listenify appikoner."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ontdek de originele OpenTunes app-pictogrammen."
+            "value" : "Ontdek de originele Listenify app-pictogrammen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Poznaj oryginalne ikony aplikacji OpenTune."
+            "value" : "Poznaj oryginalne ikony aplikacji Listenify."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Explore os ícones originais do aplicativo OpenTunes."
+            "value" : "Explore os ícones originais do aplicativo Listenify."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Explore os ícones originais da aplicação OpenTunes."
+            "value" : "Explore os ícones originais da aplicação Listenify."
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Explorați pictogramele originale ale aplicației OpenTunes."
+            "value" : "Explorați pictogramele originale ale aplicației Listenify."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Изучите оригинальные значки приложений OpenTunes."
+            "value" : "Изучите оригинальные значки приложений Listenify."
           }
         },
         "sk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Preskúmajte originálne ikony aplikácií OpenTunes."
+            "value" : "Preskúmajte originálne ikony aplikácií Listenify."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Utforska original OpenTunes appikoner."
+            "value" : "Utforska original Listenify appikoner."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "สำรวจไอคอนแอป OpenTunes ดั้งเดิม"
+            "value" : "สำรวจไอคอนแอป Listenify ดั้งเดิม"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Orijinal OpenTune uygulama simgelerini keşfedin."
+            "value" : "Orijinal Listenify uygulama simgelerini keşfedin."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Перегляньте оригінальні піктограми додатків OpenTunes."
+            "value" : "Перегляньте оригінальні піктограми додатків Listenify."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Khám phá các biểu tượng ứng dụng OpenTune gốc."
+            "value" : "Khám phá các biểu tượng ứng dụng Listenify gốc."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "探索原始的 OpenTunes 应用程序图标。"
+            "value" : "探索原始的 Listenify 应用程序图标。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "探索原始的 OpenTunes 應用程式圖示。"
+            "value" : "探索原始的 Listenify 應用程式圖示。"
           }
         }
       }
@@ -384945,221 +384945,6 @@
         }
       }
     },
-    "Listenify for iOS — built with Swift, SwiftUI, AVFoundation, and OpenTuneCore." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify لنظام التشغيل iOS - مصمم باستخدام Swift وSwiftUI وAVFoundation وOpenTuneCore."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify pro iOS – vytvořený pomocí Swift, SwiftUI, AVFoundation a OpenTuneCore."
-          }
-        },
-        "da" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify til iOS — bygget med Swift, SwiftUI, AVFoundation og OpenTuneCore."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify für iOS – erstellt mit Swift, SwiftUI, AVFoundation und OpenTuneCore."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify για iOS — κατασκευασμένο με Swift, SwiftUI, AVFoundation και OpenTuneCore."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify para iOS: creado con Swift, SwiftUI, AVFoundation y OpenTuneCore."
-          }
-        },
-        "es-419" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify para iOS: creado con Swift, SwiftUI, AVFoundation y OpenTuneCore."
-          }
-        },
-        "fi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify iOS:lle – rakennettu Swiftillä, SwiftUI:lla, AVFoundationilla ja OpenTuneCorella."
-          }
-        },
-        "fil" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify para sa iOS — binuo gamit ang Swift, SwiftUI, AVFoundation, at OpenTuneCore."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify pour iOS — construit avec Swift, SwiftUI, AVFoundation et OpenTuneCore."
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify pour iOS — construit avec Swift, SwiftUI, AVFoundation et OpenTuneCore."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify עבור iOS - נבנה עם Swift, SwiftUI, AVFoundation ו-OpenTuneCore."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "iOS के लिए Listenify - स्विफ्ट, स्विफ्टयूआई, एवीफाउंडेशन और OpenTuneCore के साथ बनाया गया है।"
-          }
-        },
-        "hr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify za iOS — izgrađen sa Swiftom, SwiftUI, AVFoundationom i OpenTuneCoreom."
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify iOS-hez – Swift, SwiftUI, AVFoundation és OpenTuneCore segítségével."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify untuk iOS — dibuat dengan Swift, SwiftUI, AVFoundation, dan OpenTuneCore."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify per iOS: realizzato con Swift, SwiftUI, AVFoundation e OpenTuneCore."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "iOS 用 Listenify — Swift、SwiftUI、AVFoundation、および OpenTuneCore で構築されています。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "iOS용 Listenify — Swift, SwiftUI, AVFoundation 및 OpenTuneCore로 구축되었습니다."
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify untuk iOS — dibina dengan Swift, SwiftUI, AVFoundation dan OpenTuneCore."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify for iOS – bygget med Swift, SwiftUI, AVFoundation og OpenTuneCore."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify voor iOS — gebouwd met Swift, SwiftUI, AVFoundation en OpenTuneCore."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify dla iOS — zbudowany z Swift, SwiftUI, AVFoundation i OpenTuneCore."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify para iOS – desenvolvido com Swift, SwiftUI, AVFoundation e OpenTuneCore."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify para iOS – desenvolvido com Swift, SwiftUI, AVFoundation e OpenTuneCore."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify pentru iOS — construit cu Swift, SwiftUI, AVFoundation și OpenTuneCore."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify для iOS — создан с использованием Swift, SwiftUI, AVFoundation и OpenTuneCore."
-          }
-        },
-        "sk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify pre iOS – vytvorený pomocou Swift, SwiftUI, AVFoundation a OpenTuneCore."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify för iOS — byggd med Swift, SwiftUI, AVFoundation och OpenTuneCore."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify สำหรับ iOS — สร้างด้วย Swift, SwiftUI, AVFoundation และ OpenTuneCore"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "iOS için Listenify — Swift, SwiftUI, AVFoundation ve OpenTuneCore ile oluşturuldu."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify для iOS — створено за допомогою Swift, SwiftUI, AVFoundation і OpenTuneCore."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify dành cho iOS — được xây dựng bằng Swift, SwiftUI, AVFoundation và OpenTuneCore."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "适用于 iOS 的 Listenify — 使用 Swift、SwiftUI、AVFoundation 和 OpenTuneCore 构建。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "適用於 iOS 的 Listenify — 使用 Swift、SwiftUI、AVFoundation 和 OpenTuneCore 建置。"
-          }
-        }
-      }
-    },
     "Listenify found nothing matching %@." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -392031,221 +391816,6 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "Listenify 在目錄和您的音樂庫中搜尋適合的真實歌曲，並在您收聽時保持電台繼續播放。"
-          }
-        }
-      }
-    },
-    "Listenify ships no third-party Swift packages. OpenTuneCore is written from scratch for this project. Vocal-separation models are downloaded separately and listed below." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "لا تقوم Listenify بشحن أي حزم Swift تابعة لجهات خارجية. تمت كتابة OpenTuneCore من الصفر لهذا المشروع. يتم تنزيل نماذج الفصل الصوتي بشكل منفصل وهي مدرجة أدناه."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify nedodává žádné balíčky Swift třetích stran. OpenTuneCore je pro tento projekt napsáno od začátku. Modely vokální separace se stahují samostatně a jsou uvedeny níže."
-          }
-        },
-        "da" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify sender ingen tredjeparts Swift-pakker. OpenTuneCore er skrevet fra bunden til dette projekt. Vocal-separation-modeller downloades separat og er anført nedenfor."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify liefert keine Swift-Pakete von Drittanbietern. OpenTuneCore wurde für dieses Projekt von Grund auf neu geschrieben. Stimmtrennungsmodelle werden separat heruntergeladen und unten aufgeführt."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Το Listenify δεν αποστέλλει πακέτα Swift τρίτων. Το OpenTuneCore έχει γραφτεί από την αρχή για αυτό το έργο. Τα μοντέλα φωνητικού διαχωρισμού λαμβάνονται ξεχωριστά και παρατίθενται παρακάτω."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify no envía paquetes Swift de terceros. OpenTuneCore está escrito desde cero para este proyecto. Los modelos de separación vocal se descargan por separado y se enumeran a continuación."
-          }
-        },
-        "es-419" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify no envía paquetes Swift de terceros. OpenTuneCore está escrito desde cero para este proyecto. Los modelos de separación vocal se descargan por separado y se enumeran a continuación."
-          }
-        },
-        "fi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify ei toimita kolmannen osapuolen Swift-paketteja. OpenTuneCore on kirjoitettu tyhjästä tätä projektia varten. Äänenerotusmallit ladataan erikseen ja luetellaan alla."
-          }
-        },
-        "fil" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Ang Listenify ay hindi nagpapadala ng mga third-party na Swift package. Ang OpenTuneCore ay isinulat mula sa simula para sa proyektong ito. Ang mga modelo ng vocal-separation ay hiwalay na dina-download at nakalista sa ibaba."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify ne fournit aucun package Swift tiers. OpenTuneCore est écrit à partir de zéro pour ce projet. Les modèles de séparation vocale sont téléchargés séparément et répertoriés ci-dessous."
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify ne fournit aucun paquet Swift tiers. OpenTuneCore est écrit à partir de zéro pour ce projet. Les modèles de séparation vocale sont téléchargés séparément et énumérés ci-dessous."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify לא שולחת חבילות Swift של צד שלישי. OpenTuneCore נכתב מאפס עבור הפרויקט הזה. מודלים להפרדה קולית מורידים בנפרד ומפורטים להלן."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify कोई तृतीय-पक्ष स्विफ्ट पैकेज शिप नहीं करता है। OpenTuneCore इस प्रोजेक्ट के लिए स्क्रैच से लिखा गया है। स्वर-पृथक्करण मॉडल अलग से डाउनलोड किए गए हैं और नीचे सूचीबद्ध हैं।"
-          }
-        },
-        "hr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify ne isporučuje Swift pakete trećih strana. OpenTuneCore je napisan od nule za ovaj projekt. Modeli razdvajanja vokala preuzimaju se zasebno i navedeni su u nastavku."
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "A Listenify nem szállít harmadik féltől származó Swift-csomagokat. A OpenTuneCore a semmiből készült ehhez a projekthez. Az énekelválasztó modellek külön letölthetők, és az alábbiakban felsoroljuk."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify tidak mengirimkan paket Swift pihak ketiga. OpenTuneCore ditulis dari awal untuk proyek ini. Model pemisahan vokal diunduh secara terpisah dan tercantum di bawah."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify non spedisce pacchetti Swift di terze parti. OpenTuneCore è stato scritto da zero per questo progetto. I modelli di separazione vocale vengono scaricati separatamente ed elencati di seguito."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify にはサードパーティの Swift パッケージは同梱されていません。 OpenTuneCore は、このプロジェクトのために最初から作成されました。音声分離モデルは個別にダウンロードされ、以下にリストされます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify는 타사 Swift 패키지를 제공하지 않습니다. OpenTuneCore는 이 프로젝트를 위해 처음부터 작성되었습니다. 음성 분리 모델은 별도로 다운로드되어 아래에 나열되어 있습니다."
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify tidak menghantar pakej Swift pihak ketiga. OpenTuneCore ditulis dari awal untuk projek ini. Model pemisahan vokal dimuat turun secara berasingan dan disenaraikan di bawah."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify sender ingen tredjeparts Swift-pakker. OpenTuneCore er skrevet fra bunnen av for dette prosjektet. Stemmeseparasjonsmodeller lastes ned separat og er oppført nedenfor."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify verzendt geen Swift-pakketten van derden. OpenTuneCore is voor dit project helemaal opnieuw geschreven. Modellen voor stemscheiding worden afzonderlijk gedownload en hieronder vermeld."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify nie dostarcza pakietów Swift innych firm. OpenTuneCore został napisany od podstaw na potrzeby tego projektu. Modele separacji wokali można pobrać osobno i wymienić poniżej."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify não envia pacotes Swift de terceiros. OpenTuneCore foi escrito do zero para este projeto. Os modelos de separação vocal são baixados separadamente e listados abaixo."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "O Listenify não envia pacotes Swift de terceiros. O OpenTuneCore foi escrito de raiz para este projeto. Os modelos de separação vocal são descarregados separadamente e listados abaixo."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify nu livrează pachete Swift de la terți. OpenTuneCore este scris de la zero pentru acest proiect. Modelele de separare vocală sunt descărcate separat și sunt enumerate mai jos."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify не поставляет сторонние пакеты Swift. OpenTuneCore написан с нуля для этого проекта. Модели разделения вокала загружаются отдельно и перечислены ниже."
-          }
-        },
-        "sk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify nedodáva žiadne balíčky Swift tretích strán. OpenTuneCore je pre tento projekt napísaný od začiatku. Modely vokálnej separácie sa sťahujú samostatne a sú uvedené nižšie."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify skickar inga Swift-paket från tredje part. OpenTuneCore är skriven från grunden för detta projekt. Modeller för röstseparation laddas ner separat och listas nedan."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify ไม่มีการจัดส่งแพ็คเกจ Swift ของบุคคลที่สาม OpenTuneCore ถูกเขียนตั้งแต่เริ่มต้นสำหรับโปรเจ็กต์นี้ โมเดลการแยกเสียงร้องจะดาวน์โหลดแยกต่างหากตามรายการด้านล่างนี้"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify hiçbir üçüncü taraf Swift paketi göndermez. OpenTuneCore bu proje için sıfırdan yazılmıştır. Vokal ayırma modelleri ayrı olarak indirilir ve aşağıda listelenir."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify не постачає сторонніх пакетів Swift. OpenTuneCore написаний з нуля для цього проекту. Моделі розділення вокалу завантажуються окремо та перераховані нижче."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify không cung cấp gói Swift của bên thứ ba. OpenTuneCore được viết từ đầu cho dự án này. Các mô hình tách giọng được tải xuống riêng và được liệt kê bên dưới."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify 不附带第三方 Swift 软件包。 OpenTuneCore 是为此项目从头开始编写的。声乐分离模型可单独下载并在下面列出。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Listenify 不附第三方 Swift 軟體套件。 OpenTuneCore 是為此專案從頭開始編寫的。聲樂分離模型可單獨下載並在下面列出。"
           }
         }
       }
@@ -529778,216 +529348,216 @@
         }
       }
     },
-    "OPENTUNE" : {
+    "LISTENIFY" : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "مفتوح"
+            "value" : "LISTENIFY"
           }
         },
         "cs" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OPENTUNE"
+            "value" : "LISTENIFY"
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OPENTUNE"
+            "value" : "LISTENIFY"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OPENTUNE"
+            "value" : "LISTENIFY"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OPENTUNE"
+            "value" : "LISTENIFY"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OPENTUNO"
+            "value" : "LISTENIFY"
           }
         },
         "es-419" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OPENTUNO"
+            "value" : "LISTENIFY"
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "AVOIN"
+            "value" : "LISTENIFY"
           }
         },
         "fil" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OPENTUNE"
+            "value" : "LISTENIFY"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OPENTUNE"
+            "value" : "LISTENIFY"
           }
         },
         "fr-CA" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OPENTUNE"
+            "value" : "LISTENIFY"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OPENTUNE"
+            "value" : "LISTENIFY"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "खुलापन"
+            "value" : "LISTENIFY"
           }
         },
         "hr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OTVORENO"
+            "value" : "LISTENIFY"
           }
         },
         "hu" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "NYÍLT"
+            "value" : "LISTENIFY"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TERBUKA"
+            "value" : "LISTENIFY"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OPENTUNE"
+            "value" : "LISTENIFY"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "オープンチューン"
+            "value" : "LISTENIFY"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "오픈튠"
+            "value" : "LISTENIFY"
           }
         },
         "ms" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OPENTUNE"
+            "value" : "LISTENIFY"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OPENTUNE"
+            "value" : "LISTENIFY"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OPENTUNI"
+            "value" : "LISTENIFY"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OTWARTE"
+            "value" : "LISTENIFY"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OPENTUNE"
+            "value" : "LISTENIFY"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OPENTUNE"
+            "value" : "LISTENIFY"
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OPENTUNE"
+            "value" : "LISTENIFY"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ОТКРЫТИЕ"
+            "value" : "LISTENIFY"
           }
         },
         "sk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OTVORENÝ"
+            "value" : "LISTENIFY"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OPENTUNE"
+            "value" : "LISTENIFY"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "เปิดใจ"
+            "value" : "LISTENIFY"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "AÇIK"
+            "value" : "LISTENIFY"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "OPENTUNE"
+            "value" : "LISTENIFY"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "MỞ RỘNG"
+            "value" : "LISTENIFY"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "开放调谐"
+            "value" : "LISTENIFY"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "開放調諧"
+            "value" : "LISTENIFY"
           }
         }
       }
@@ -547606,217 +547176,217 @@
         }
       }
     },
-    "Pick from the Listenify collection, or open Legacy for the original OpenTunes icons." : {
+    "Pick from the Listenify collection, or open Legacy for the original app icons." : {
       "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اختر من مجموعة Listenify، أو افتح Legacy لأيقونات OpenTunes الأصلية."
+            "value" : "اختر من مجموعة Listenify، أو افتح Legacy لأيقونات Listenify الأصلية."
           }
         },
         "cs" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Vyberte si z kolekce Listenify nebo otevřete Legacy pro originální ikony OpenTunes."
+            "value" : "Vyberte si z kolekce Listenify nebo otevřete Legacy pro originální ikony Listenify."
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Vælg fra Listenify-samlingen, eller åbn Legacy for de originale OpenTunes-ikoner."
+            "value" : "Vælg fra Listenify-samlingen, eller åbn Legacy for de originale Listenify-ikoner."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wählen Sie aus der Listenify-Sammlung oder öffnen Sie Legacy für die ursprünglichen OpenTunes-Symbole."
+            "value" : "Wählen Sie aus der Listenify-Sammlung oder öffnen Sie Legacy für die ursprünglichen Listenify-Symbole."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Επιλέξτε από τη συλλογή Listenify ή ανοίξτε το Legacy για τα αρχικά εικονίδια του OpenTune."
+            "value" : "Επιλέξτε από τη συλλογή Listenify ή ανοίξτε το Legacy για τα αρχικά εικονίδια του Listenify."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Elija de la colección Listenify o abra Legacy para ver los íconos originales de OpenTune."
+            "value" : "Elija de la colección Listenify o abra Legacy para ver los íconos originales de Listenify."
           }
         },
         "es-419" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Elija de la colección Listenify o abra Legacy para ver los íconos originales de OpenTune."
+            "value" : "Elija de la colección Listenify o abra Legacy para ver los íconos originales de Listenify."
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Valitse Listenify-kokoelmasta tai avaa Legacy nähdäksesi alkuperäiset OpenTunes-kuvakkeet."
+            "value" : "Valitse Listenify-kokoelmasta tai avaa Legacy nähdäksesi alkuperäiset Listenify-kuvakkeet."
           }
         },
         "fil" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pumili mula sa koleksyon ng Listenify, o buksan ang Legacy para sa orihinal na mga icon ng OpenTunes."
+            "value" : "Pumili mula sa koleksyon ng Listenify, o buksan ang Legacy para sa orihinal na mga icon ng Listenify."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Choisissez parmi la collection Listenify ou ouvrez Legacy pour les icônes OpenTune originales."
+            "value" : "Choisissez parmi la collection Listenify ou ouvrez Legacy pour les icônes Listenify originales."
           }
         },
         "fr-CA" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Choisissez parmi la collection Listenify ou ouvrez Legacy pour les icônes OpenTune originales."
+            "value" : "Choisissez parmi la collection Listenify ou ouvrez Legacy pour les icônes Listenify originales."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "בחר מתוך אוסף Listenify, או פתח את Legacy עבור הסמלים המקוריים של OpenTunes."
+            "value" : "בחר מתוך אוסף Listenify, או פתח את Legacy עבור הסמלים המקוריים של Listenify."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Listenify संग्रह से चुनें, या मूल OpenTunes आइकन के लिए लिगेसी खोलें।"
+            "value" : "Listenify संग्रह से चुनें, या मूल Listenify आइकन के लिए लिगेसी खोलें।"
           }
         },
         "hr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Odaberite iz kolekcije Listenify ili otvorite Legacy za originalne ikone OpenTunes."
+            "value" : "Odaberite iz kolekcije Listenify ili otvorite Legacy za originalne ikone Listenify."
           }
         },
         "hu" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Válasszon a Listenify kollekcióból, vagy nyissa meg a Legacy alkalmazást az eredeti OpenTunes ikonokért."
+            "value" : "Válasszon a Listenify kollekcióból, vagy nyissa meg a Legacy alkalmazást az eredeti Listenify ikonokért."
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pilih dari koleksi Listenify, atau buka Legacy untuk ikon OpenTunes asli."
+            "value" : "Pilih dari koleksi Listenify, atau buka Legacy untuk ikon Listenify asli."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Scegli dalla collezione Listenify o apri Legacy per le icone originali OpenTune."
+            "value" : "Scegli dalla collezione Listenify o apri Legacy per le icone originali Listenify."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Listenify コレクションから選択するか、レガシーを開いてオリジナルの OpenTune アイコンを入手します。"
+            "value" : "Listenify コレクションから選択するか、レガシーを開いてオリジナルの Listenify アイコンを入手します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Listenify 컬렉션에서 선택하거나 원본 OpenTune 아이콘에 대한 레거시를 엽니다."
+            "value" : "Listenify 컬렉션에서 선택하거나 원본 Listenify 아이콘에 대한 레거시를 엽니다."
           }
         },
         "ms" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pilih daripada koleksi Listenify, atau buka Legacy untuk ikon OpenTunes asal."
+            "value" : "Pilih daripada koleksi Listenify, atau buka Legacy untuk ikon Listenify asal."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Velg fra Listenify-samlingen, eller åpne Legacy for de originale OpenTunes-ikonene."
+            "value" : "Velg fra Listenify-samlingen, eller åpne Legacy for de originale Listenify-ikonene."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Kies uit de Listenify-collectie of open Legacy voor de originele OpenTunes-pictogrammen."
+            "value" : "Kies uit de Listenify-collectie of open Legacy voor de originele Listenify-pictogrammen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wybierz z kolekcji Listenify lub otwórz Legacy, aby zobaczyć oryginalne ikony OpenTune."
+            "value" : "Wybierz z kolekcji Listenify lub otwórz Legacy, aby zobaczyć oryginalne ikony Listenify."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Escolha na coleção Listenify ou abra Legacy para os ícones OpenTunes originais."
+            "value" : "Escolha na coleção Listenify ou abra Legacy para os ícones Listenify originais."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Escolha na coleção Listenify ou abra o Legacy para obter os ícones OpenTunes originais."
+            "value" : "Escolha na coleção Listenify ou abra o Legacy para obter os ícones Listenify originais."
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Alegeți din colecția Listenify sau deschideți Legacy pentru pictogramele originale OpenTune."
+            "value" : "Alegeți din colecția Listenify sau deschideți Legacy pentru pictogramele originale Listenify."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Выберите из коллекции Listenify или откройте Legacy для получения оригинальных значков OpenTunes."
+            "value" : "Выберите из коллекции Listenify или откройте Legacy для получения оригинальных значков Listenify."
           }
         },
         "sk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Vyberte si z kolekcie Listenify alebo otvorte Legacy pre pôvodné ikony OpenTune."
+            "value" : "Vyberte si z kolekcie Listenify alebo otvorte Legacy pre pôvodné ikony Listenify."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Välj från Listenify-samlingen, eller öppna Legacy för de ursprungliga OpenTunes-ikonerna."
+            "value" : "Välj från Listenify-samlingen, eller öppna Legacy för de ursprungliga Listenify-ikonerna."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "เลือกจากคอลเลกชัน Listenify หรือเปิด Legacy สำหรับไอคอน OpenTunes ดั้งเดิม"
+            "value" : "เลือกจากคอลเลกชัน Listenify หรือเปิด Legacy สำหรับไอคอน Listenify ดั้งเดิม"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Listenify koleksiyonundan seçim yapın veya orijinal OpenTune simgeleri için Eski'yi açın."
+            "value" : "Listenify koleksiyonundan seçim yapın veya orijinal Listenify simgeleri için Eski'yi açın."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Виберіть із колекції Listenify або відкрийте Legacy, щоб отримати оригінальні значки OpenTunes."
+            "value" : "Виберіть із колекції Listenify або відкрийте Legacy, щоб отримати оригінальні значки Listenify."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Chọn từ bộ sưu tập Listenify hoặc mở Legacy cho các biểu tượng OpenTune gốc."
+            "value" : "Chọn từ bộ sưu tập Listenify hoặc mở Legacy cho các biểu tượng Listenify gốc."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "从 Listenify 系列中进行选择，或打开 Legacy 查看原始 OpenTune 图标。"
+            "value" : "从 Listenify 系列中进行选择，或打开 Legacy 查看原始 Listenify 图标。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "從 Listenify 系列中進行選擇，或開啟 Legacy 查看原始 OpenTune 圖示。"
+            "value" : "從 Listenify 系列中進行選擇，或開啟 Legacy 查看原始 Listenify 圖示。"
           }
         }
       }
@@ -756536,217 +756106,217 @@
         }
       }
     },
-    "Shows the original OpenTunes app icons" : {
+    "Shows the original Listenify app icons" : {
       "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "يعرض أيقونات تطبيق OpenTunes الأصلية"
+            "value" : "يعرض أيقونات تطبيق Listenify الأصلية"
           }
         },
         "cs" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zobrazuje původní ikony aplikace OpenTunes"
+            "value" : "Zobrazuje původní ikony aplikace Listenify"
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Viser de originale OpenTunes app-ikoner"
+            "value" : "Viser de originale Listenify app-ikoner"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zeigt die ursprünglichen OpenTunes-App-Symbole an"
+            "value" : "Zeigt die ursprünglichen Listenify-App-Symbole an"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Εμφανίζει τα αρχικά εικονίδια της εφαρμογής OpenTunes"
+            "value" : "Εμφανίζει τα αρχικά εικονίδια της εφαρμογής Listenify"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Muestra los íconos originales de la aplicación OpenTunes."
+            "value" : "Muestra los íconos originales de la aplicación Listenify."
           }
         },
         "es-419" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Muestra los íconos originales de la aplicación OpenTunes."
+            "value" : "Muestra los íconos originales de la aplicación Listenify."
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Näyttää alkuperäiset OpenTunes-sovelluskuvakkeet"
+            "value" : "Näyttää alkuperäiset Listenify-sovelluskuvakkeet"
           }
         },
         "fil" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ipinapakita ang orihinal na OpenTunes na mga icon ng app"
+            "value" : "Ipinapakita ang orihinal na Listenify na mga icon ng app"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Affiche les icônes de l'application OpenTunes d'origine"
+            "value" : "Affiche les icônes de l'application Listenify d'origine"
           }
         },
         "fr-CA" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Affiche les icônes de l'application OpenTunes d'origine"
+            "value" : "Affiche les icônes de l'application Listenify d'origine"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "מציג את סמלי האפליקציה המקוריים של OpenTunes"
+            "value" : "מציג את סמלי האפליקציה המקוריים של Listenify"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "मूल OpenTunes ऐप आइकन दिखाता है"
+            "value" : "मूल Listenify ऐप आइकन दिखाता है"
           }
         },
         "hr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Prikazuje izvorne ikone aplikacije OpenTunes"
+            "value" : "Prikazuje izvorne ikone aplikacije Listenify"
           }
         },
         "hu" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Megjeleníti az eredeti OpenTunes alkalmazásikonokat"
+            "value" : "Megjeleníti az eredeti Listenify alkalmazásikonokat"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Menampilkan ikon aplikasi OpenTunes asli"
+            "value" : "Menampilkan ikon aplikasi Listenify asli"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Mostra le icone dell'app OpenTune originali"
+            "value" : "Mostra le icone dell'app Listenify originali"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "オリジナルのOpenTunesアプリアイコンを表示します"
+            "value" : "オリジナルのListenifyアプリアイコンを表示します"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "원래 OpenTunes 앱 아이콘을 표시합니다."
+            "value" : "원래 Listenify 앱 아이콘을 표시합니다."
           }
         },
         "ms" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Menunjukkan ikon aplikasi OpenTunes asal"
+            "value" : "Menunjukkan ikon aplikasi Listenify asal"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Viser de originale OpenTunes appikonene"
+            "value" : "Viser de originale Listenify appikonene"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Toont de originele OpenTunes-apppictogrammen"
+            "value" : "Toont de originele Listenify-apppictogrammen"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pokazuje oryginalne ikony aplikacji OpenTune"
+            "value" : "Pokazuje oryginalne ikony aplikacji Listenify"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Mostra os ícones originais do aplicativo OpenTunes"
+            "value" : "Mostra os ícones originais do aplicativo Listenify"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Mostra os ícones originais da aplicação OpenTunes"
+            "value" : "Mostra os ícones originais da aplicação Listenify"
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Afișează pictogramele originale ale aplicației OpenTunes"
+            "value" : "Afișează pictogramele originale ale aplicației Listenify"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Показывает оригинальные значки приложений OpenTunes."
+            "value" : "Показывает оригинальные значки приложений Listenify."
           }
         },
         "sk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zobrazuje pôvodné ikony aplikácie OpenTunes"
+            "value" : "Zobrazuje pôvodné ikony aplikácie Listenify"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Visar de ursprungliga OpenTunes appikoner"
+            "value" : "Visar de ursprungliga Listenify appikoner"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "แสดงไอคอนแอป OpenTunes ดั้งเดิม"
+            "value" : "แสดงไอคอนแอป Listenify ดั้งเดิม"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Orijinal OpenTunes uygulama simgelerini gösterir"
+            "value" : "Orijinal Listenify uygulama simgelerini gösterir"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Показує оригінальні значки програми OpenTunes"
+            "value" : "Показує оригінальні значки програми Listenify"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Hiển thị các biểu tượng ứng dụng OpenTunes gốc"
+            "value" : "Hiển thị các biểu tượng ứng dụng Listenify gốc"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "显示原始 OpenTunes 应用程序图标"
+            "value" : "显示原始 Listenify 应用程序图标"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "顯示原始 OpenTunes 應用程式圖標"
+            "value" : "顯示原始 Listenify 應用程式圖標"
           }
         }
       }
@@ -873430,219 +873000,8 @@
         }
       }
     },
-    "These icons come from OpenTunes, the app Listenify grew from. They stay fully available as alternate icons." : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "تأتي هذه الرموز من OpenTunes، وهو التطبيق الذي نشأ منه Listenify. تظل متاحة بالكامل كأيقونات بديلة."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Tyto ikony pocházejí z OpenTune, z nichž vyrostla aplikace Listenify. Zůstávají plně dostupné jako alternativní ikony."
-          }
-        },
-        "da" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Disse ikoner kommer fra OpenTunes, appen Listenify voksede fra. De forbliver fuldt tilgængelige som alternative ikoner."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Diese Symbole stammen von OpenTunes, der App, aus der Listenify hervorgegangen ist. Sie bleiben als alternative Symbole weiterhin vollständig verfügbar."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Αυτά τα εικονίδια προέρχονται από τα OpenTune, από την οποία αναπτύχθηκε η εφαρμογή Listenify. Παραμένουν πλήρως διαθέσιμα ως εναλλακτικά εικονίδια."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Estos íconos provienen de OpenTune, la aplicación de la que surgió Listenify. Permanecen completamente disponibles como íconos alternativos."
-          }
-        },
-        "es-419" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Estos íconos provienen de OpenTune, la aplicación de la que surgió Listenify. Permanecen completamente disponibles como íconos alternativos."
-          }
-        },
-        "fi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Nämä kuvakkeet ovat peräisin OpenTune:sta, josta sovellus Listenify kasvoi. Ne pysyvät täysin saatavilla vaihtoehtoisina kuvakkeina."
-          }
-        },
-        "fil" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Ang mga icon na ito ay nagmula sa OpenTunes, ang app na Listenify ay nagmula sa. Nananatili silang ganap na magagamit bilang mga kahaliling icon."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Ces icônes proviennent des OpenTune, l'application à partir de laquelle Listenify est issue. Ils restent entièrement disponibles sous forme d’icônes alternatives."
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Ces icônes proviennent des OpenTune, l'application à partir de laquelle Listenify est issue. Ils demeurent entièrement disponibles sous forme d'icônes alternatives."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "סמלים אלה מגיעים מ-OpenTunes, האפליקציה Listenify צמחה ממנה. הם נשארים זמינים במלואם כסמלים חלופיים."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ये आइकन OpenTunes से आते हैं, ऐप Listenify से विकसित हुआ है। वे वैकल्पिक आइकन के रूप में पूरी तरह से उपलब्ध रहते हैं।"
-          }
-        },
-        "hr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Ove ikone dolaze iz OpenTunes, aplikacije iz koje je Listenify izrastao. One ostaju u potpunosti dostupne kao alternativne ikone."
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Ezek az ikonok a OpenTune-ból származnak, a Listenify alkalmazásból. Teljesen elérhetők maradnak alternatív ikonként."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Ikon-ikon ini berasal dari OpenTunes, tempat asal aplikasi Listenify. Mereka tetap tersedia sepenuhnya sebagai ikon alternatif."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Queste icone provengono da OpenTune, da cui è nata l'app Listenify. Rimangono completamente disponibili come icone alternative."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "これらのアイコンは、Listenify の元となったアプリ OpenTunes から来ています。 これらは代替アイコンとして引き続き利用可能です。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "이 아이콘은 Listenify 앱이 성장한 OpenTunes에서 나왔습니다. 대체 아이콘으로 완전히 사용할 수 있습니다."
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Ikon ini datang daripada OpenTunes, apl Listenify berkembang daripadanya. Mereka kekal tersedia sepenuhnya sebagai ikon ganti."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Disse ikonene kommer fra OpenTunes, appen Listenify vokste fra. De forblir fullt tilgjengelige som alternative ikoner."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Deze iconen komen van OpenTunes, de app waaruit Listenify is gegroeid. Ze blijven volledig beschikbaar als alternatieve pictogrammen."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Te ikony pochodzą z OpenTune, z którego wyrosła aplikacja Listenify. Pozostają w pełni dostępne jako alternatywne ikony."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Esses ícones vêm de OpenTunes, o aplicativo do qual Listenify cresceu. Eles permanecem totalmente disponíveis como ícones alternativos."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Estes ícones vêm de OpenTunes, a aplicação a partir da qual Listenify cresceu. Permanecem totalmente disponíveis como ícones alternativos."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Aceste pictograme provin de la OpenTune, din care a apărut aplicația Listenify. Acestea rămân complet disponibile ca pictograme alternative."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Эти значки взяты из OpenTunes, из которого выросло приложение Listenify. Они остаются полностью доступными в виде альтернативных значков."
-          }
-        },
-        "sk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Tieto ikony pochádzajú z aplikácie OpenTune, z ktorej vyrástla aplikácia Listenify. Zostávajú plne dostupné ako alternatívne ikony."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Dessa ikoner kommer från OpenTunes, appen Listenify växte från. De förblir fullt tillgängliga som alternativa ikoner."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ไอคอนเหล่านี้มาจาก OpenTune ซึ่งเป็นแอปที่เติบโตมาจาก Listenify พวกเขายังคงพร้อมใช้งานเต็มรูปแบบเป็นไอคอนสำรอง"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Bu simgeler, Listenify'nun büyüdüğü uygulama olan OpenTune'lardan geliyor. Alternatif simgeler olarak tamamen kullanılabilir durumda kalırlar."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Ці піктограми походять від OpenTunes, програми Listenify. Вони залишаються повністю доступними як альтернативні значки."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Các biểu tượng này đến từ OpenTune, ứng dụng Listenify được phát triển từ đó. Chúng vẫn có sẵn đầy đủ dưới dạng các biểu tượng thay thế."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "这些图标来自 OpenTunes，即 Listenify 的应用程序。 它们仍然可以作为备用图标完全可用。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "這些圖示來自 OpenTunes，即 Listenify 的應用程式。 它們仍然可以作為備用圖標完全可用。"
-          }
-        }
-      }
+    "These icons come from Listenify's original identity. They stay fully available as alternate icons." : {
+
     },
     "These lyrics are already in your language, or this language can't be translated on this device." : {
       "extractionState" : "stale",

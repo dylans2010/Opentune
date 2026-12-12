@@ -399,7 +399,7 @@ struct MacSocialSettingsView: View {
             let data = try await profileService.exportPersonalDataJSON(privacyService: privacyService)
             let panel = NSSavePanel()
             panel.allowedContentTypes = [.json]
-            panel.nameFieldStringValue = "opentune-social-data.json"
+            panel.nameFieldStringValue = "listenify-social-data.json"
             if panel.runModal() == .OK, let url = panel.url {
                 try data.write(to: url, options: .atomic)
                 localStatusMessage = "Exported personal data to \(url.lastPathComponent)."

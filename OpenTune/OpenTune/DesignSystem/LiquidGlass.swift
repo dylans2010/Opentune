@@ -384,7 +384,7 @@ final class AppearanceStore: @unchecked Sendable {
         var accessibilityDescription: String {
             switch collection {
             case .listenify: return isDefault ? String(localized: "Listenify Original, the default app icon") : String(localized: "\(displayName) Listenify app icon")
-            case .legacy: return String(localized: "\(displayName) OpenTunes legacy app icon")
+            case .legacy: return String(localized: "\(displayName) Listenify legacy app icon")
             }
         }
 

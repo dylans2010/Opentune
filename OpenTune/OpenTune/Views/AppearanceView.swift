@@ -940,7 +940,7 @@ private struct LegacyAppIconsRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Legacy")
                         .foregroundStyle(AppTheme.primaryText)
-                    Text("Explore original OpenTunes app icons.")
+                    Text("Explore original Listenify app icons.")
                         .font(.caption)
                         .foregroundStyle(AppTheme.subtle)
                 }
@@ -957,7 +957,7 @@ private struct LegacyAppIconsRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Shows the original OpenTunes app icons")
+        .accessibilityHint("Shows the original Listenify app icons")
         .sheet(isPresented: $showsLegacy) {
             LegacyAppIconsSheet()
                 .presentationDetents([.large])
@@ -972,7 +972,7 @@ private struct LegacyAppIconsSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: AppSpacing.md) {
-                    Text("These icons come from OpenTunes, the app Listenify grew from. They stay fully available as alternate icons.")
+                    Text("These icons come from Listenify's original identity. They stay fully available as alternate icons.")
                         .font(.footnote)
                         .foregroundStyle(AppTheme.subtle)
                     AppIconSelectorGrid(collection: .legacy)

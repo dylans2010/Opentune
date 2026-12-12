@@ -3,13 +3,123 @@ import OpenAuthKit
 import OpenTuneCore
 import SwiftUI
 
+private let macMainWindowIdentifier = "listenify-main-window"
+
+@MainActor
+final class MacQuitConfirmationController: ObservableObject {
+    static let shared = MacQuitConfirmationController()
+
+    @Published var isPresented = false
+
+    private var awaitingTerminationReply = false
+    private var quitApproved = false
+    private var fallbackAlertPresented = false
+
+    func requestConfirmation() {
+        guard !quitApproved else { return }
+        guard presentSwiftUIConfirmationIfPossible() else {
+            presentFallbackAlert()
+            return
+        }
+    }
+
+    func handleApplicationShouldTerminate() -> NSApplication.TerminateReply {
+        if quitApproved { return .terminateNow }
+        awaitingTerminationReply = true
+        requestConfirmation()
+        return .terminateLater
+    }
+
+    func confirmQuit() {
+        quitApproved = true
+        isPresented = false
+        if awaitingTerminationReply {
+            awaitingTerminationReply = false
+            NSApplication.shared.reply(toApplicationShouldTerminate: true)
+        } else {
+            NSApplication.shared.terminate(nil)
+        }
+    }
+
+    func cancelQuit() {
+        guard !quitApproved else { return }
+        isPresented = false
+        if awaitingTerminationReply {
+            awaitingTerminationReply = false
+            NSApplication.shared.reply(toApplicationShouldTerminate: false)
+        }
+    }
+
+    @discardableResult
+    private func presentSwiftUIConfirmationIfPossible() -> Bool {
+        guard let window = NSApplication.shared.windows.first(where: {
+            $0.identifier?.rawValue == macMainWindowIdentifier && $0.isVisible
+        }) else {
+            return false
+        }
+
+        if window.isMiniaturized {
+            window.deminiaturize(nil)
+        }
+        window.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate()
+        isPresented = true
+        return true
+    }
+
+    private func presentFallbackAlert() {
+        guard !fallbackAlertPresented else { return }
+        fallbackAlertPresented = true
+        NSApplication.shared.activate()
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let alert = NSAlert()
+            alert.messageText = "Quit Listenify?"
+            alert.informativeText = "Your music will stop playing, and any active Listenify Connect or sharing sessions will end."
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: "Quit Listenify")
+            alert.addButton(withTitle: "Cancel")
+
+            let response = alert.runModal()
+            self.fallbackAlertPresented = false
+            if response == .alertFirstButtonReturn {
+                self.confirmQuit()
+            } else {
+                self.cancelQuit()
+            }
+        }
+    }
+}
+
 final class MacAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        MacQuitConfirmationController.shared.handleApplicationShouldTerminate()
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         true
+    }
+}
+
+private struct MacMainWindowConfigurator: NSViewRepresentable {
+    final class TrackerView: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.identifier = NSUserInterfaceItemIdentifier(macMainWindowIdentifier)
+        }
+    }
+
+    func makeNSView(context: Context) -> TrackerView {
+        TrackerView()
+    }
+
+    func updateNSView(_ nsView: TrackerView, context: Context) {
+        nsView.window?.identifier = NSUserInterfaceItemIdentifier(macMainWindowIdentifier)
     }
 }
 
@@ -24,6 +134,7 @@ struct OpenTuneMacApp: App {
     @StateObject private var syncManager: MacLocalSyncManager
     @StateObject private var socialCenter: MacSocialCenter
     @StateObject private var cloudServices: CloudAccountServices
+    @StateObject private var quitConfirmation = MacQuitConfirmationController.shared
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openURL) private var openURL
     @AppStorage(MacHelpTopic.storageKey) private var helpTopic = MacHelpTopic.gettingStarted.rawValue
@@ -94,11 +205,31 @@ struct OpenTuneMacApp: App {
                 .onOpenURL { url in
                     socialCenter.handleOpenURL(url)
                 }
+                .background {
+                    MacMainWindowConfigurator()
+                }
+                .alert("Quit Listenify?", isPresented: $quitConfirmation.isPresented) {
+                    Button("Quit Listenify") {
+                        quitConfirmation.confirmQuit()
+                    }
+                    Button("Cancel", role: .cancel) {
+                        quitConfirmation.cancelQuit()
+                    }
+                } message: {
+                    Text("Your music will stop playing, and any active Listenify Connect or sharing sessions will end.")
+                }
         }
         .windowStyle(.hiddenTitleBar)
         .windowToolbarStyle(.unified)
         .defaultSize(width: 1140, height: 740)
         .commands {
+            CommandGroup(replacing: .appTermination) {
+                Button("Quit Listenify") {
+                    quitConfirmation.requestConfirmation()
+                }
+                .keyboardShortcut("q", modifiers: .command)
+            }
+
             CommandGroup(after: .textEditing) {
                 Button("Search") {
                     NotificationCenter.default.post(name: .openTuneMacFocusSearch, object: nil)
@@ -179,7 +310,7 @@ struct OpenTuneMacApp: App {
         .windowStyle(.hiddenTitleBar)
         .windowToolbarStyle(.unified)
         .defaultPosition(.center)
-        .defaultSize(width: 900, height: 640)
+        .defaultSize(width: 980, height: 680)
         .defaultLaunchBehavior(.suppressed)
 
         Window("Listenify Help", id: "help") {

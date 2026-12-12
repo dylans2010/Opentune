@@ -118,7 +118,7 @@ extension WhatsNewAnnouncement {
             Feature(
                 systemImage: "app.gift.fill",
                 title: String(localized: "More Listenify icons"),
-                detail: String(localized: "Pick from the Listenify collection, or open Legacy for the original OpenTunes icons.")
+                detail: String(localized: "Pick from the Listenify collection, or open Legacy for the original app icons.")
             ),
             Feature(
                 systemImage: "circle.lefthalf.filled",

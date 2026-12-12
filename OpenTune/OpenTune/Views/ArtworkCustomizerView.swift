@@ -70,7 +70,7 @@ struct ArtworkCustomizerView: View {
         case none = "None"
         case cleanBorder = "Clean Border"
         case vinylSleeve = "Vinyl Sleeve"
-        case parentalAdvisory = "OPENTUNE Badge"
+        case parentalAdvisory = "Listenify Badge"
         case polaroid = "Polaroid"
         case neonGlow = "Neon Glow"
         case filmStrip = "Film Strip"
@@ -1323,7 +1323,7 @@ struct ArtworkCustomizerView: View {
                         .strokeBorder(frameColor.opacity(0.65), lineWidth: frameWidth * 0.5)
                 }
                 VStack(spacing: 1) {
-                    Text("OPENTUNE")
+                    Text("LISTENIFY")
                         .font(.system(size: 8.5, weight: .black, design: .default).width(.condensed))
                         .tracking(1.1)
                         .foregroundStyle(.white)
