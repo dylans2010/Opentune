@@ -603,11 +603,18 @@ final class AppearanceStore: @unchecked Sendable {
     private(set) var highContrastLyrics: Bool
     private(set) var compactMiniPlayer: Bool
 
+    static func migrateLegacyThemeMode(in defaults: UserDefaults = .standard) {
+        guard defaults.string(forKey: themeModeKey) == "amoled" || defaults.string(forKey: colorSchemeKey) == "amoled" else {
+            return
+        }
+        defaults.set(ThemeMode.dark.rawValue, forKey: themeModeKey)
+        defaults.set(ThemeMode.dark.colorSchemeValue, forKey: colorSchemeKey)
+    }
+
     private init() {
         let d = UserDefaults.standard
-        if d.string(forKey: Self.themeModeKey) == "amoled" || d.string(forKey: Self.colorSchemeKey) == "amoled" {
-            themeMode = .dark
-        } else if let rawTheme = d.string(forKey: Self.themeModeKey), let parsed = ThemeMode(rawValue: rawTheme) {
+        Self.migrateLegacyThemeMode(in: d)
+        if let rawTheme = d.string(forKey: Self.themeModeKey), let parsed = ThemeMode(rawValue: rawTheme) {
             themeMode = parsed
         } else if let rawScheme = d.string(forKey: Self.colorSchemeKey), let parsed = ThemeMode(rawValue: rawScheme) {
             themeMode = parsed

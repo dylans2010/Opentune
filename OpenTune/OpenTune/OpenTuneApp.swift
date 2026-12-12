@@ -41,6 +41,7 @@ struct OpenTuneApp: App {
             "appearance.font": "system",
             "appearance.weight": "regular",
         ])
+        AppearanceStore.migrateLegacyThemeMode()
         let library = Library()
         let player = Player(library: library)
         let suggestions = PlaylistSuggestionStore(library: library)

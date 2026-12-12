@@ -176,6 +176,7 @@ extension Notification.Name {
 
 private struct FeatureFlagsRuntimeState: Sendable {
     var registryStorage: [String: FeatureFlag]
+    var bundledRegistryStorage: [String: FeatureFlag]
     var refreshTask: Task<Void, Never>?
     var remoteETag: String?
     var remoteLastModified: String?
@@ -192,7 +193,11 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
     private(set) var revision = 0
 
     private init() {
-        lock = OSAllocatedUnfairLock(initialState: FeatureFlagsRuntimeState(registryStorage: Self.loadBundledRegistry()))
+        let bundledRegistry = Self.loadBundledRegistry()
+        lock = OSAllocatedUnfairLock(initialState: FeatureFlagsRuntimeState(
+            registryStorage: bundledRegistry,
+            bundledRegistryStorage: bundledRegistry
+        ))
     }
 
     var registry: [String: FeatureFlag] {
@@ -236,11 +241,14 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
             return
         }
 
-        let remoteRegistry = Self.decodeRegistry(data: data)
-        guard !remoteRegistry.isEmpty, remoteRegistry != registry else {
-            if remoteRegistry == registry {
-                storeValidators(from: httpResponse)
-            }
+        guard let remoteRegistry = Self.decodeRegistry(data: data),
+              !remoteRegistry.isEmpty,
+              remoteRegistryCoversBundledFlags(remoteRegistry) else {
+            storeValidators(from: httpResponse)
+            return
+        }
+        guard remoteRegistry != registry else {
+            storeValidators(from: httpResponse)
             return
         }
 
@@ -276,18 +284,24 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
         return URL(string: "https://raw.githubusercontent.com/dylans2010/Opentune/main/OpenTune/CloudShared/FeatureFlagsList.plist")!
     }
 
+    private func remoteRegistryCoversBundledFlags(_ remoteRegistry: [String: FeatureFlag]) -> Bool {
+        lock.withLock { state in
+            state.bundledRegistryStorage.keys.allSatisfy { remoteRegistry[$0] != nil }
+        }
+    }
+
     private static func loadBundledRegistry() -> [String: FeatureFlag] {
         guard let url = Bundle.main.url(forResource: FeatureFlags.plistName, withExtension: "plist"),
               let data = try? Data(contentsOf: url) else {
             return [:]
         }
-        return decodeRegistry(data: data)
+        return decodeRegistry(data: data) ?? [:]
     }
 
-    private static func decodeRegistry(data: Data) -> [String: FeatureFlag] {
+    private static func decodeRegistry(data: Data) -> [String: FeatureFlag]? {
         guard let propertyList = try? PropertyListSerialization.propertyList(from: data, format: nil),
               let entries = propertyList as? [String: Any] else {
-            return [:]
+            return nil
         }
 
         var flags: [String: FeatureFlag] = [:]
@@ -297,19 +311,22 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
             let phase: FeatureDevelopmentPhase
             let platform: FeatureSupportedPlatform
             if let dictionary = value as? [String: Any] {
-                enabled = (dictionary["IsEnabled"] as? NSNumber)?.boolValue ?? false
-                phase = (dictionary["DevelopmentPhase"] as? String)
-                    .flatMap(FeatureDevelopmentPhase.init(rawValue:)) ?? .internalPhase
-                platform = (dictionary["SupportedPlatform"] as? String)
-                    .flatMap(FeatureSupportedPlatform.init(rawValue:)) ?? .both
+                guard let enabledNumber = dictionary["IsEnabled"] as? NSNumber,
+                      let phaseRawValue = dictionary["DevelopmentPhase"] as? String,
+                      let parsedPhase = FeatureDevelopmentPhase(rawValue: phaseRawValue),
+                      let platformRawValue = dictionary["SupportedPlatform"] as? String,
+                      let parsedPlatform = FeatureSupportedPlatform(rawValue: platformRawValue) else {
+                    return nil
+                }
+                enabled = enabledNumber.boolValue
+                phase = parsedPhase
+                platform = parsedPlatform
             } else if let number = value as? NSNumber {
                 enabled = number.boolValue
                 phase = .production
                 platform = .both
             } else {
-                enabled = false
-                phase = .internalPhase
-                platform = .both
+                return nil
             }
             flags[identifier] = FeatureFlag(
                 identifier: identifier,

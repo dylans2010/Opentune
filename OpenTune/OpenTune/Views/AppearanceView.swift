@@ -442,8 +442,8 @@ struct AppearanceCustomizationView: View {
                     }
                 }
             }
-            .listRowInsets(EdgeInsets(top: AppSpacing.sm, leading: AppSpacing.md, bottom: AppSpacing.sm, trailing: AppSpacing.md))
-            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: AppSpacing.md, leading: AppSpacing.md, bottom: AppSpacing.sm, trailing: AppSpacing.md))
+            .listRowBackground(AppTheme.secondaryBackground)
         } header: {
             Text("Theme")
         } footer: {
@@ -694,25 +694,18 @@ private struct ThemeModePreviewCard: View {
             VStack(spacing: AppSpacing.xs) {
                 preview
                     .frame(maxWidth: .infinity)
-                    .frame(height: 112)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .frame(height: 176)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(isSelected ? AppTheme.accent : AppTheme.separator.opacity(0.35), lineWidth: isSelected ? 2.5 : 0.8)
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(isSelected ? AppTheme.accent : AppTheme.separator.opacity(0.45), lineWidth: isSelected ? 3 : 1)
                     }
-                    .shadow(color: .black.opacity(isSelected ? 0.18 : 0.08), radius: isSelected ? 8 : 4, y: 2)
+                    .shadow(color: isSelected ? AppTheme.accent.opacity(0.45) : .black.opacity(0.14), radius: isSelected ? 10 : 5, y: 2)
 
-                HStack(spacing: 4) {
-                    Text(mode.displayName)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(isSelected ? AppTheme.textAccent : AppTheme.primaryText)
-                    if isSelected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.caption2)
-                            .foregroundStyle(AppTheme.accent)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .center)
+                Text(mode.displayName)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(isSelected ? AppTheme.textAccent : AppTheme.subtle)
+                    .frame(maxWidth: .infinity, alignment: .center)
             }
         }
         .buttonStyle(.plain)
@@ -731,15 +724,6 @@ private struct ThemeModePreviewCard: View {
             previewImage("ThemePreviewDark")
         case .system:
             previewImage("ThemePreviewSystem")
-            .overlay(alignment: .bottom) {
-                Image(systemName: "circle.lefthalf.filled")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .padding(5)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .padding(6)
-                    .accessibilityHidden(true)
-            }
         }
     }
 
