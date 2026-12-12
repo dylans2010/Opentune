@@ -159,7 +159,8 @@ struct OpenTuneApp: App {
                     if url.scheme?.lowercased() == OpenTuneDeepLink.scheme {
                         AppPlaybackBridge.shared.handle(url: url)
                     } else if url.isFileURL {
-                        if url.pathExtension.lowercased() == "listenifystyle" {
+                        if url.pathExtension.lowercased() == "listenifystyle",
+                           FeatureFlags.isEnabled(FeatureFlags.stylesConfig) {
                             Task { @MainActor in
                                 do {
                                     _ = try SKImportExportEngine.shared.importStyle(from: url)

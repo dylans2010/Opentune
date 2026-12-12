@@ -722,6 +722,15 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
+	<key>com.Listenify.StylesConfig.isEnabled</key>
+	<dict>
+		<key>DevelopmentPhase</key>
+		<string>Internal</string>
+		<key>IsEnabled</key>
+		<false/>
+		<key>SupportedPlatform</key>
+		<string>iOS</string>
+	</dict>
 	<key>com.Listenify.Transitions.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>

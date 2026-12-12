@@ -2,8 +2,9 @@ import Foundation
 
 // MARK: - Style resolver
 //
-// Deterministically merges: category overrides (mix-and-match) → per-content
-// bindings → automation rules → accessibility floor. Pure — no side effects.
+// Deterministically merges: inheritance → category overrides (mix-and-match) →
+// per-content bindings → automation rules → accessibility floor. Pure — no
+// side effects.
 
 enum SKStyleResolver {
     /// Resolves the effective style for a context.
@@ -16,7 +17,11 @@ enum SKStyleResolver {
         context: SKStyleContext,
         manualOverride: Bool = false
     ) -> SKResolvedStyle {
-        let profiles = Dictionary(uniqueKeysWithValues: document.profiles.map { ($0.id, $0) })
+        let inheritance = SKStyleInheritanceEngine.resolve(
+            profiles: document.profiles,
+            inheritances: document.inheritances
+        )
+        let profiles = inheritance.profiles
         guard let activeID = document.activeProfileID,
               let base = profiles[activeID] else {
             var fallback = SKResolvedStyle()
@@ -94,6 +99,131 @@ enum SKStyleResolver {
         return resolved
     }
 
+    // MARK: Trace
+
+    /// Names each contributor for every category. Uses the same profile set and
+    /// the same rule selection as `resolve`, so the explanation matches the
+    /// applied values.
+    static func trace(
+        document: SKStoreDocument,
+        context: SKStyleContext,
+        manualOverride: Bool = false
+    ) -> SKResolutionTrace {
+        var trace = SKResolutionTrace()
+        let inheritance = SKStyleInheritanceEngine.resolve(
+            profiles: document.profiles,
+            inheritances: document.inheritances
+        )
+        let profiles = inheritance.profiles
+        guard let activeID = document.activeProfileID,
+              let base = profiles[activeID] else {
+            trace.activeProfileName = String(localized: "Default")
+            trace.notes.append(String(localized: "No active style; defaults are in use."))
+            return trace
+        }
+        trace.activeProfileName = base.name
+
+        if let inheritanceRecord = document.inheritances[activeID] {
+            let categories = inheritanceRecord.inheritedCategories.map(\.displayName).joined(separator: ", ")
+            trace.notes.append(String(localized: "Inherits \(categories) from \(profiles[inheritanceRecord.baseProfileID]?.name ?? inheritanceRecord.baseProfileID)."))
+        }
+        if inheritance.cycles.contains(activeID) {
+            trace.notes.append(String(localized: "This style's inheritance loops; its own values are used."))
+        }
+
+        let matching = document.automationRules
+            .filter { $0.targetProfileID != nil && $0.matches(context) }
+            .sorted { $0.priority > $1.priority }
+        let winningRule = (manualOverride || !document.settings.automationEnabled) ? nil : matching.first
+        trace.winningRuleName = winningRule?.name
+        if manualOverride {
+            trace.notes.append(String(localized: "A manual override is active; automation is paused."))
+        } else if !document.settings.automationEnabled {
+            trace.notes.append(String(localized: "Automation is off in settings."))
+        }
+
+        let boundStyleName = document.settings.adaptiveEnabled
+            ? boundProfileName(document: document, context: context, profiles: profiles)
+            : nil
+
+        for category in SKStyleCategory.allCases {
+            var steps: [String] = []
+            var sourceName = base.name
+            steps.append(String(localized: "Base style: \(base.name)"))
+
+            if inheritance.chains[activeID]?.isEmpty == false {
+                steps.append(String(localized: "Inheritance chain: \(inheritance.chains[activeID]!.joined(separator: " → "))"))
+            }
+
+            if let overrideID = document.categoryOverrides.sources[category],
+               let override = profiles[overrideID] {
+                sourceName = override.name
+                steps.append(String(localized: "Category source: \(override.name)"))
+            }
+
+            if let boundStyleName, category == .lyrics {
+                sourceName = boundStyleName
+                steps.append(String(localized: "Per-content style: \(boundStyleName)"))
+            }
+
+            if let winningRule,
+               let targetID = winningRule.targetProfileID,
+               let target = profiles[targetID],
+               winningRule.categories.isEmpty || winningRule.categories.contains(category) {
+                sourceName = target.name
+                steps.append(String(localized: "Automation rule: \(winningRule.name) (priority \(winningRule.priority))"))
+            }
+
+            switch category {
+            case .motion, .artwork, .effects:
+                if context.reduceMotion {
+                    steps.append(String(localized: "Accessibility floor: Reduce Motion"))
+                }
+                if context.lowPowerMode {
+                    steps.append(String(localized: "Accessibility floor: Low Power Mode"))
+                }
+            case .theme:
+                if context.increaseContrast {
+                    steps.append(String(localized: "Accessibility floor: Increase Contrast"))
+                }
+            default:
+                break
+            }
+
+            trace.sourceProfileNames[category] = sourceName
+            trace.steps[category] = steps
+        }
+
+        if context.reduceTransparency {
+            trace.notes.append(String(localized: "Reduce Transparency is on, so translucent surfaces are opaque."))
+        }
+        return trace
+    }
+
+    private static func boundProfileName(
+        document: SKStoreDocument,
+        context: SKStyleContext,
+        profiles: [String: SKStyleProfile]
+    ) -> String? {
+        if let songID = context.songID,
+           let bound = boundProfile(document: document, scope: .song, category: .lyrics, contentID: songID, profiles: profiles) {
+            return bound.name
+        }
+        if let artist = context.artist,
+           let bound = boundProfile(document: document, scope: .artist, category: .lyrics, contentID: artist, profiles: profiles) {
+            return bound.name
+        }
+        if let album = context.album,
+           let bound = boundProfile(document: document, scope: .album, category: .lyrics, contentID: album, profiles: profiles) {
+            return bound.name
+        }
+        if let playlist = context.playlistID,
+           let bound = boundProfile(document: document, scope: .playlist, category: .lyrics, contentID: playlist, profiles: profiles) {
+            return bound.name
+        }
+        return nil
+    }
+
     private static func boundProfile(
         document: SKStoreDocument,
         scope: SKBindingScope,
@@ -147,4 +277,12 @@ enum SKStyleResolver {
             resolved.artwork.motionEffects.enabled = false
         }
     }
+}
+
+struct SKResolutionTrace: Sendable {
+    var activeProfileName: String = ""
+    var winningRuleName: String?
+    var sourceProfileNames: [SKStyleCategory: String] = [:]
+    var steps: [SKStyleCategory: [String]] = [:]
+    var notes: [String] = []
 }

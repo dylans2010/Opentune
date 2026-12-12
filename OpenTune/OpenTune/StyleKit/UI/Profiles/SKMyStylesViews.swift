@@ -315,6 +315,57 @@ struct SKStyleEditorView: View {
                 }
             }
 
+            Section {
+                if let record = manager.document.inheritances[profile.id] {
+                    LabeledContent("Base style", value: manager.profile(id: record.baseProfileID)?.name ?? record.baseProfileID)
+                    ForEach(SKStyleCategory.allCases) { category in
+                        Toggle(category.displayName, isOn: Binding(
+                            get: { record.inheritedCategories.contains(category) },
+                            set: { on in
+                                if !on, let flattened = manager.flattenedProfile(id: profile.id) {
+                                    manager.editProfile(id: profile.id) { p in
+                                        p.setCategory(category, from: flattened)
+                                    }
+                                }
+                                var categories = record.inheritedCategories
+                                if on {
+                                    if !categories.contains(category) { categories.append(category) }
+                                } else {
+                                    categories.removeAll { $0 == category }
+                                }
+                                manager.setInheritance(
+                                    profileID: profile.id,
+                                    baseProfileID: record.baseProfileID,
+                                    categories: categories
+                                )
+                            }
+                        ))
+                        .tint(AppTheme.accent)
+                    }
+                    Button("Stop Inheriting") {
+                        manager.clearInheritance(profileID: profile.id)
+                    }
+                } else {
+                    Menu {
+                        ForEach(manager.profiles.filter { $0.id != profile.id && !$0.isArchived }) { other in
+                            Button(other.name) {
+                                manager.setInheritance(
+                                    profileID: profile.id,
+                                    baseProfileID: other.id,
+                                    categories: SKStyleCategory.allCases
+                                )
+                            }
+                        }
+                    } label: {
+                        Label("Inherit From a Style\u{2026}", systemImage: "square.stack.3d.down.right")
+                    }
+                }
+            } header: {
+                Text("Inheritance")
+            } footer: {
+                Text("Inherited categories use the base style's values. Turn one off to keep this style's own value.")
+            }
+
             Section("Per-Category Restore") {
                 Menu {
                     ForEach(SKStyleCategory.allCases) { category in

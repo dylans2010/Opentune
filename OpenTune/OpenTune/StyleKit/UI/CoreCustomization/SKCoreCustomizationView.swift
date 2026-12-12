@@ -233,6 +233,9 @@ struct SKCoreCustomizationView: View {
 
     private var toolsSection: some View {
         Section {
+            NavigationLink(value: SKDestination.styleDiagnostics) {
+                Label("Style Diagnostics", systemImage: "stethoscope")
+            }
             NavigationLink(value: SKDestination.myStyles) {
                 Label("Create a New Style", systemImage: "plus.square.on.square")
             }

@@ -940,7 +940,7 @@ struct PlayerView: View, Equatable {
             pane = pane == .lyrics ? .cover : .lyrics
         } label: {
             Image(systemName: pane == .lyrics ? "quote.bubble.fill" : "quote.bubble")
-                .font(.system(size: 18, weight: .medium))
+                .font(.system(size: 18 * SKPlayerEngine.shared.controlSizeScale, weight: SKPlayerEngine.shared.controlSymbolWeight))
                 .foregroundStyle(.white.opacity(pane == .lyrics ? 1 : 0.88))
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: 44, height: 44)
@@ -959,7 +959,7 @@ struct PlayerView: View, Equatable {
             activeSheet = .queue
         } label: {
             Image(systemName: "list.bullet")
-                .font(.system(size: 18, weight: .medium))
+                .font(.system(size: 18 * SKPlayerEngine.shared.controlSizeScale, weight: SKPlayerEngine.shared.controlSymbolWeight))
                 .foregroundStyle(.white.opacity(0.88))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
@@ -977,7 +977,7 @@ struct PlayerView: View, Equatable {
         } label: {
             Image(internalSymbol: .dj)
                 .symbolRenderingMode(.multicolor)
-                .font(.system(size: 18, weight: .medium))
+                .font(.system(size: 18 * SKPlayerEngine.shared.controlSizeScale, weight: SKPlayerEngine.shared.controlSymbolWeight))
                 .foregroundStyle(.white.opacity(0.88))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())

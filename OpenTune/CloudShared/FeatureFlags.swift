@@ -126,6 +126,7 @@ enum FeatureFlags {
     static let libraryTools = "com.Listenify.LibraryTools.isEnabled"
     static let intelligentKeyboardSuggestions = "com.Listenify.IntelligentKeyboardSuggestions.isEnabled"
     static let musicCleanMode = "com.Listenify.MusicCleanMode.isEnabled"
+    static let stylesConfig = "com.Listenify.StylesConfig.isEnabled"
 
 
     static let identifierSuffix = "isEnabled"

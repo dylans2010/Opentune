@@ -26,6 +26,8 @@ enum SKDestination: Hashable {
     case styleAutomation
     case importExport
     case accessibilityCustomization
+    case styleDiagnostics
+    case styleInspector(category: String)
 }
 
 struct SKDestinationView: View {
@@ -75,6 +77,10 @@ struct SKDestinationView: View {
             SKImportExportView()
         case .accessibilityCustomization:
             SKAccessibilityCustomizationView()
+        case .styleDiagnostics:
+            SKStyleDiagnosticsView()
+        case let .styleInspector(category):
+            SKStyleInspectorView(category: SKStyleCategory(rawValue: category) ?? .lyrics)
         }
     }
 }

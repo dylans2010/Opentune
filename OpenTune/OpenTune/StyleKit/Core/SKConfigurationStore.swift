@@ -19,6 +19,8 @@ struct SKStoreDocument: Codable, Hashable, Sendable {
     var automationRules: [SKAutomationRule] = []
     var editorDraft: SKStyleProfile?
     var settings = SKGlobalSettings()
+    /// Profile id → base style and the categories that style supplies.
+    var inheritances: [String: SKProfileInheritance] = [:]
 
     init() {}
 
@@ -33,6 +35,7 @@ struct SKStoreDocument: Codable, Hashable, Sendable {
         automationRules = try c.decodeIfPresent([SKAutomationRule].self, forKey: .automationRules) ?? []
         editorDraft = try c.decodeIfPresent(SKStyleProfile.self, forKey: .editorDraft)
         settings = try c.decodeIfPresent(SKGlobalSettings.self, forKey: .settings) ?? SKGlobalSettings()
+        inheritances = try c.decodeIfPresent([String: SKProfileInheritance].self, forKey: .inheritances) ?? [:]
     }
 }
 
@@ -123,6 +126,12 @@ final class SKConfigurationStore: @unchecked Sendable {
             return doc
         }
         return nil
+    }
+
+    /// The last document that was applied without a problem.
+    func loadLastKnownGood() -> SKStoreDocument? {
+        ensureDirectories()
+        return decode(at: Self.lastKnownGoodURL)
     }
 
     private func decode(at url: URL) -> SKStoreDocument? {

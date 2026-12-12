@@ -22,6 +22,9 @@ final class SKStyleKitHost {
     private init() {}
 
     func start(player: Player) {
+        // Feature flag off: no engines start, nothing is applied, and no
+        // document is created — StyleKit is completely inert.
+        guard FeatureFlags.isEnabled(FeatureFlags.stylesConfig) else { return }
         guard !started else { return }
         started = true
         self.player = player

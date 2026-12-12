@@ -120,8 +120,10 @@ struct AppearanceView: View {
                 NavigationLink(value: SettingsDestination.appearance) {
                     Label("Appearance", internalSymbol: .appearance)
                 }
-                NavigationLink(value: SettingsDestination.coreCustomization) {
-                    Label("Core Customization", systemImage: "slider.horizontal.3")
+                if FeatureFlags.isEnabled(FeatureFlags.stylesConfig) {
+                    NavigationLink(value: SettingsDestination.coreCustomization) {
+                        FeatureTitleLabel("Core Customization", systemImage: "slider.horizontal.3", flag: FeatureFlags.stylesConfig)
+                    }
                 }
             }
 

@@ -66,7 +66,6 @@ final class SKStyleManager {
     private(set) var artworkColor: Color?
 
     private var saveTask: Task<Void, Never>?
-    private var lastAppliedAudio: SKAudioExperienceStyle?
 
     private init() {}
 
@@ -86,7 +85,7 @@ final class SKStyleManager {
         }
         SKMigrationManager.shared.migrateIfNeeded(into: self)
         resolve()
-        applyResolved()
+        applyResolved(reason: .launch)
     }
 
     private func mergeBuiltIns(into doc: inout SKStoreDocument) {
@@ -127,7 +126,7 @@ final class SKStyleManager {
         guard next != context else { return }
         context = next
         resolve()
-        applyResolved()
+        applyResolved(reason: .context)
     }
 
     func refreshArtworkColor() {
@@ -135,8 +134,9 @@ final class SKStyleManager {
             let color = await hooks.artworkColor()
             guard color != artworkColor else { return }
             artworkColor = color
-            // Artwork-adaptive specs resolve against this color — reapply.
-            SKLyricsEngine.shared.apply(resolved.lyrics, artworkColor: color)
+            // Artwork-adaptive specs resolve against this color — reapply the
+            // lyrics category so the real renderer picks the new color up.
+            applyResolved(reason: .artwork)
         }
     }
 
@@ -147,27 +147,30 @@ final class SKStyleManager {
         resolved = SKStyleResolver.resolve(document: document, context: context, manualOverride: manual)
     }
 
-    /// Pushes the resolved configuration into every live consumer. Called on
-    /// main actor; each applier is cheap or already debounced downstream.
-    private func applyResolved() {
+    /// Hands the resolved style to the runtime engine, which pushes only the
+    /// categories that changed (plus their dependants) to their consumers.
+    private func applyResolved(reason: SKInvalidationReason = .category) {
         let style = resolved
-
-        SKLyricsEngine.shared.apply(style.lyrics, artworkColor: artworkColor)
-        SKThemeEngine.shared.apply(style.theme)
-        SKArtworkEngine.shared.apply(style.artwork)
-        SKLayoutEngine.shared.apply(style.layout)
-        SKTypographyEngine.shared.apply(style.typography)
-        SKMotionEngine.shared.apply(style.motion)
-        SKHapticsEngine.shared.apply(style.haptics)
-        SKComponentEngine.shared.apply(style.components)
-        SKVisualEffectsEngine.shared.apply(style.effects)
-
-        // Audio profile goes through the host's bridge to the live Player.
-        if style.audioExperience != lastAppliedAudio {
-            lastAppliedAudio = style.audioExperience
-            hooks.applyAudioProfile(style.audioExperience)
-        }
+        let manual = (manualOverrideUntil ?? .distantPast) > Date()
+        let configuration = SKRuntimeConfiguration(
+            activeProfileID: document.activeProfileID,
+            profileName: resolved.sourceProfileName,
+            adaptiveEnabled: document.settings.adaptiveEnabled,
+            automationEnabled: document.settings.automationEnabled,
+            manualOverrideUntil: manualOverrideUntil,
+            documentHash: SKStyleCompiler.hash(document.profiles.map(\.id).joined(separator: ","))
+        )
+        let hooks = self.hooks
+        SKRuntimeEngine.shared.apply(
+            style: style,
+            context: context,
+            configuration: configuration,
+            reason: reason,
+            artworkColor: artworkColor,
+            audio: { audioStyle in hooks.applyAudioProfile(audioStyle) }
+        )
         hooks.registerFonts(style.typography.customFonts)
+        SKAdaptiveEngine.shared.evaluate(context: context, rules: automationRules, manualOverride: manual)
     }
 
     // MARK: Mutations
@@ -313,6 +316,10 @@ final class SKStyleManager {
             if doc.activeProfileID == id {
                 doc.activeProfileID = SKStyleRegistry.defaultProfile.id
             }
+            doc.inheritances[id] = nil
+            for (key, record) in doc.inheritances where record.baseProfileID == id {
+                doc.inheritances[key] = nil
+            }
         }
     }
 
@@ -390,7 +397,7 @@ final class SKStyleManager {
     func pinManualOverride(until date: Date?) {
         manualOverrideUntil = date
         resolve()
-        applyResolved()
+        applyResolved(reason: .manual)
     }
 
     // MARK: Undo / redo
@@ -402,7 +409,7 @@ final class SKStyleManager {
         guard let previous = undoManager.undo(current: document) else { return }
         document = previous
         resolve()
-        applyResolved()
+        applyResolved(reason: .undo)
         persist()
     }
 
@@ -410,8 +417,78 @@ final class SKStyleManager {
         guard let next = undoManager.redo(current: document) else { return }
         document = next
         resolve()
-        applyResolved()
+        applyResolved(reason: .undo)
         persist()
+    }
+
+    // MARK: Recovery
+
+    /// Restores the document that last applied cleanly. Returns false when no
+    /// last-known-good copy exists, so the caller can say so.
+    @discardableResult
+    func restoreLastKnownGood() -> Bool {
+        guard var restored = store.loadLastKnownGood() else { return false }
+        mergeBuiltIns(into: &restored)
+        document = restored
+        resolve()
+        applyResolved(reason: .recovery)
+        persist()
+        return true
+    }
+
+    // MARK: Inheritance
+
+    func setInheritance(profileID: String, baseProfileID: String, categories: [SKStyleCategory]) {
+        guard profileID != baseProfileID else { return }
+        mutate { doc in
+            doc.inheritances[profileID] = SKProfileInheritance(
+                baseProfileID: baseProfileID,
+                inheritedCategories: categories
+            )
+        }
+    }
+
+    func clearInheritance(profileID: String) {
+        mutate { doc in
+            doc.inheritances[profileID] = nil
+        }
+    }
+
+    /// Copies the base value back for one category and keeps it inherited.
+    @discardableResult
+    func resetCategoryToInherited(_ category: SKStyleCategory) -> Bool {
+        guard let activeID = document.activeProfileID,
+              let record = document.inheritances[activeID] else { return false }
+        let resolution = SKStyleInheritanceEngine.resolve(
+            profiles: document.profiles,
+            inheritances: document.inheritances
+        )
+        guard let base = resolution.profiles[record.baseProfileID] else { return false }
+        mutate { doc in
+            guard let index = doc.profiles.firstIndex(where: { $0.id == activeID }) else { return }
+            doc.profiles[index].setCategory(category, from: base)
+            doc.profiles[index].modifiedAt = Date()
+            var updated = doc.inheritances[activeID] ?? record
+            if !updated.inheritedCategories.contains(category) {
+                updated.inheritedCategories.append(category)
+            }
+            doc.inheritances[activeID] = updated
+        }
+        return true
+    }
+
+    var activeInheritance: SKProfileInheritance? {
+        guard let activeID = document.activeProfileID else { return nil }
+        return document.inheritances[activeID]
+    }
+
+    /// A profile with every inherited category merged in, for export and
+    /// dependency inspection.
+    func flattenedProfile(id: String) -> SKStyleProfile? {
+        SKStyleInheritanceEngine.resolve(
+            profiles: document.profiles,
+            inheritances: document.inheritances
+        ).profiles[id]
     }
 
     // MARK: Import
