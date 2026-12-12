@@ -10,7 +10,7 @@ struct CleanMusicRenderedAsset: Sendable, Equatable {
 }
 
 enum CleanMusicAudioRenderer {
-    static let processingVersion = 3
+    static let processingVersion = 4
     private static let rampSeconds = 0.018
     private static let beepFrequency = 1000.0
     private static let beepLevel: Float = 0.16
@@ -118,7 +118,8 @@ enum CleanMusicAudioRenderer {
                 )
             }
 
-            output.framePosition = wroteFrames
+            // Compressed audio files are append-only; assigning framePosition on an AAC/ALAC
+            // output throws a native AVAudioFile exception. Writing already advances sequentially.
             try output.write(from: sourceBuffer)
             wroteFrames += AVAudioFramePosition(sourceBuffer.frameLength)
             absoluteFrame += AVAudioFramePosition(sourceBuffer.frameLength)

@@ -201,7 +201,7 @@ final class CleanMusicEngine: ObservableObject {
             preparationAnalysis = analysis
             currentAnalysis = analysis
 
-            let hasUsableTimedLyrics = analysis.lyricsAvailable && analysis.alignmentMethod != .unavailable
+            var hasUsableTimedLyrics = analysis.lyricsAvailable && analysis.alignmentMethod != .unavailable
             if hasUsableTimedLyrics && !analysis.hasCensorship && analysis.transcriptionOnly != true {
                 if interactive { state = .ready(trackID: song.videoId, segments: 0) }
                 return CleanMusicPlaybackPreparation(action: .unfiltered, analysis: analysis, reason: nil)
@@ -218,9 +218,19 @@ final class CleanMusicEngine: ObservableObject {
                 return await unsupported(song, analysis: analysis, reason: CleanMusicError.protectedOrUnavailableStream.description, interactive: interactive)
             }
             try Task.checkCancellation()
-            guard try validateAudioVersion(sourceURL: sourceURL, song: song) else {
+            guard let actualAudioDuration = try validateAudioVersion(sourceURL: sourceURL, song: song) else {
                 await cache.noteUnsupported()
                 return await unsupported(song, analysis: analysis, reason: String(localized: "The audio version does not match the synchronized lyrics closely enough."), interactive: interactive)
+            }
+            let metadataDuration = Double(song.durationMs) / 1000
+            if song.durationMs <= 0 || abs(actualAudioDuration - metadataDuration) > 0.5 {
+                analysis = try await analyze(
+                    song: song,
+                    durationMsOverride: Int64((actualAudioDuration * 1000).rounded())
+                )
+                preparationAnalysis = analysis
+                currentAnalysis = analysis
+                hasUsableTimedLyrics = analysis.lyricsAvailable && analysis.alignmentMethod != .unavailable
             }
 
             let stems = await SingStemCache.shared.stems(for: song.videoId, sourceURL: sourceURL)
@@ -321,7 +331,9 @@ final class CleanMusicEngine: ObservableObject {
                 words: words
             )
             let pseudoLyrics = Lyrics.synced([line], source: "on-device transcription")
-            let durationSeconds = max(1, Double(song.durationMs) / 1000)
+            let audioFile = try? AVAudioFile(forReading: sourceURL)
+            let decodedDuration = audioFile.map { Double($0.length) / max(1, $0.processingFormat.sampleRate) } ?? 0
+            let durationSeconds = max(1, decodedDuration)
             let configurationSnapshot = configuration
             var aligned = await Task.detached(priority: .utility) {
                 CleanMusicLyricsAligner().segments(
@@ -364,11 +376,11 @@ final class CleanMusicEngine: ObservableObject {
         }
     }
 
-    private func analyze(song: Song) async throws -> CleanMusicAnalysis {
+    private func analyze(song: Song, durationMsOverride: Int64? = nil) async throws -> CleanMusicAnalysis {
         let lyricOffset = library?.lyricOffset(for: song.videoId) ?? 0
         let configurationSnapshot = configuration
         let analysisTask = Task.detached(priority: .utility) {
-            try await Self.analyzeOffMain(song: song, configuration: configurationSnapshot, lyricOffset: lyricOffset)
+            try await Self.analyzeOffMain(song: song, configuration: configurationSnapshot, lyricOffset: lyricOffset, durationMsOverride: durationMsOverride)
         }
         return try await withTaskCancellationHandler {
             try await analysisTask.value
@@ -380,10 +392,12 @@ final class CleanMusicEngine: ObservableObject {
     private nonisolated static func analyzeOffMain(
         song: Song,
         configuration: CleanMusicConfiguration,
-        lyricOffset: Int64
+        lyricOffset: Int64,
+        durationMsOverride: Int64? = nil
     ) async throws -> CleanMusicAnalysis {
+        let effectiveDurationMs = durationMsOverride ?? song.durationMs
         func audioVersionID(for song: Song, lyricsHash: String) -> String {
-            SingSHA256.hash(Data("\(song.videoId)|\(song.durationMs)|\(lyricsHash)".utf8))
+            SingSHA256.hash(Data("\(song.videoId)|\(effectiveDurationMs)|\(lyricsHash)".utf8))
         }
 
         let authoritative = await AuthoritativeLyricsStore.shared.lyrics(for: song.videoId)
@@ -401,7 +415,8 @@ final class CleanMusicEngine: ObservableObject {
         try Task.checkCancellation()
         let timedLyrics = lyricOffset == 0 ? lyrics : lyrics?.applyingOffset(lyricOffset)
         let lyricsHash = (lyrics?.contentHash ?? "none") + "|offset:\(lyricOffset)"
-        if let cached = await CleanMusicCacheManager.shared.analysis(for: song, lyricsHash: lyricsHash, configuration: configuration) {
+        if effectiveDurationMs > 0,
+           let cached = await CleanMusicCacheManager.shared.analysis(for: song, lyricsHash: lyricsHash, audioVersionID: audioVersionID(for: song, lyricsHash: lyricsHash), configuration: configuration) {
             return cached
         }
         guard let timedLyrics else {
@@ -421,11 +436,13 @@ final class CleanMusicEngine: ObservableObject {
                 lyricsAvailable: false,
                 wordLevelTiming: false
             )
-            await CleanMusicCacheManager.shared.storeAnalysis(analysis, configuration: configuration)
+            if effectiveDurationMs > 0 {
+                await CleanMusicCacheManager.shared.storeAnalysis(analysis, configuration: configuration)
+            }
             return analysis
         }
 
-        let durationSeconds = max(1, Double(song.durationMs) / 1000)
+        let durationSeconds = max(1, Double(effectiveDurationMs) / 1000)
         let aligned = CleanMusicLyricsAligner().segments(
             for: timedLyrics,
             track: song,
@@ -449,7 +466,9 @@ final class CleanMusicEngine: ObservableObject {
             lyricsAvailable: true,
             wordLevelTiming: aligned.wordLevel
         )
-        await CleanMusicCacheManager.shared.storeAnalysis(analysis, configuration: configuration)
+        if effectiveDurationMs > 0 {
+            await CleanMusicCacheManager.shared.storeAnalysis(analysis, configuration: configuration)
+        }
         return analysis
     }
 
@@ -477,13 +496,13 @@ final class CleanMusicEngine: ObservableObject {
         }
     }
 
-    private func validateAudioVersion(sourceURL: URL, song: Song) throws -> Bool {
+    private func validateAudioVersion(sourceURL: URL, song: Song) throws -> Double? {
         let file = try AVAudioFile(forReading: sourceURL)
         guard file.length > 0, file.processingFormat.sampleRate > 0 else { throw CleanMusicError.audioDecodeFailed }
-        let expected = Double(song.durationMs) / 1000
-        guard expected > 1 else { return true }
         let actual = Double(file.length) / file.processingFormat.sampleRate
-        return abs(actual - expected) <= 8
+        let expected = Double(song.durationMs) / 1000
+        guard expected > 1 else { return actual }
+        return abs(actual - expected) <= 8 ? actual : nil
     }
 
     private func effectiveRenderingConfiguration(analysis: CleanMusicAnalysis, stemsAvailable: Bool) -> CleanMusicConfiguration {

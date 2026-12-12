@@ -65,8 +65,8 @@ actor CleanMusicCacheManager: FeatureCacheParticipant {
         }
     }
 
-    func analysis(for track: Song, lyricsHash: String, configuration: CleanMusicConfiguration) -> CleanMusicAnalysis? {
-        let key = analysisKey(trackID: track.videoId, lyricsHash: lyricsHash, configuration: configuration)
+    func analysis(for track: Song, lyricsHash: String, audioVersionID: String, configuration: CleanMusicConfiguration) -> CleanMusicAnalysis? {
+        let key = analysisKey(trackID: track.videoId, lyricsHash: lyricsHash, audioVersionID: audioVersionID, configuration: configuration)
         let url = analysisDirectory.appendingPathComponent(key + ".json")
         guard let data = try? Data(contentsOf: url),
               let analysis = try? JSONDecoder.cleanMusic.decode(CleanMusicAnalysis.self, from: data) else {
@@ -91,7 +91,7 @@ actor CleanMusicCacheManager: FeatureCacheParticipant {
     }
 
     func storeAnalysis(_ analysis: CleanMusicAnalysis, configuration: CleanMusicConfiguration) {
-        let key = analysisKey(trackID: analysis.trackID, lyricsHash: analysis.lyricsHash, configuration: configuration)
+        let key = analysisKey(trackID: analysis.trackID, lyricsHash: analysis.lyricsHash, audioVersionID: analysis.audioVersionID, configuration: configuration)
         let url = analysisDirectory.appendingPathComponent(key + ".json")
         guard let data = try? JSONEncoder.sortedCleanMusic.encode(analysis) else { return }
         try? data.write(to: url, options: .atomic)
@@ -282,8 +282,8 @@ actor CleanMusicCacheManager: FeatureCacheParticipant {
         return fingerprint
     }
 
-    private func analysisKey(trackID: String, lyricsHash: String, configuration: CleanMusicConfiguration) -> String {
-        let seed = [trackID, lyricsHash, configuration.analysisFingerprint, String(CleanMusicClassifier.classifierVersion), String(CleanMusicLexicon.version)].joined(separator: "|")
+    private func analysisKey(trackID: String, lyricsHash: String, audioVersionID: String, configuration: CleanMusicConfiguration) -> String {
+        let seed = [trackID, lyricsHash, audioVersionID, configuration.analysisFingerprint, String(CleanMusicClassifier.classifierVersion), String(CleanMusicLexicon.version)].joined(separator: "|")
         return SingSHA256.hash(Data(seed.utf8))
     }
 
