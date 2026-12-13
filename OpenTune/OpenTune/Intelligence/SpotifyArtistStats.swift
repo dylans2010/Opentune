@@ -37,6 +37,8 @@ struct SpotifyArtistStats: Codable, Hashable, Sendable {
     var monthlyListeners: Int64?
     var followers: Int64?
     var worldRank: Int?
+    /// Hi-res press photo from the artist page's avatar payload.
+    var imageURL: String?
     var topTracks: [SpotifyTrackPlay]
 }
 
@@ -81,9 +83,20 @@ actor SpotifyArtistStatsProvider {
         stats.monthlyListeners = Self.firstInt(in: html, pattern: #""monthlyListeners"\s*:\s*([0-9]+)"#)
         stats.followers = Self.firstInt(in: html, pattern: #""followers"\s*:\s*([0-9]+)"#)
         stats.worldRank = Self.firstInt(in: html, pattern: #""worldRank"\s*:\s*([0-9]+)"#).map(Int.init)
+        stats.imageURL = Self.firstString(in: html, pattern: #"<meta property="og:image" content="([^"]+)""#)
+            ?? Self.firstString(in: html, pattern: #"<meta content="([^"]+)" property="og:image""#)
+            ?? Self.firstString(in: html, pattern: #""avatarImage"[^[]*\[\s*\{[^}]*"url"\s*:\s*"([^"]+)""#)
         stats.topTracks = Self.trackPlays(in: html)
         guard stats.monthlyListeners != nil || !stats.topTracks.isEmpty else { return nil }
         return stats
+    }
+
+    private static func firstString(in text: String, pattern: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)),
+              match.numberOfRanges > 1 else { return nil }
+        let value = (text as NSString).substring(with: match.range(at: 1))
+        return value.isEmpty ? nil : value.replacingOccurrences(of: "\\/", with: "/")
     }
 
     /// Pairs each `"playcount"` literal with the nearest preceding `"name"`
@@ -157,6 +170,8 @@ actor SpotifyArtistStatsProvider {
         stats.monthlyListeners = Self.int64(statsNode?["monthlyListeners"])
         stats.followers = Self.int64(statsNode?["followers"])
         stats.worldRank = Self.int64(statsNode?["worldRank"]).map(Int.init)
+        // Largest avatar source — Spotify lists sources biggest-first.
+        stats.imageURL = union.o("visuals").o("avatarImage").a("sources")?.first?.s("url")
 
         // Top tracks: every node exposing both a name and a playcount.
         var seen = Set<String>()

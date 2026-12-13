@@ -364,6 +364,11 @@ struct ArtistView: View {
     @State private var page: ArtistPage?
     @State private var metadata: ArtistMetadata?
     @State private var hasArtistStats = false
+    @State private var insights: ArtistInsights?
+    /// RecommendationKit suggestions seeded by the artist's top track.
+    @State private var relatedSongs: [Song] = []
+    /// RecommendationKit `.relatedArtists` results grouped to distinct artists.
+    @State private var similarArtists: [SimilarArtistEntry] = []
 
     private var artistSource: PlaybackSource {
         .route(title: page?.name ?? "", icon: "music.mic", route: .artist(browseId: browseId))
@@ -391,6 +396,25 @@ struct ArtistView: View {
             if song.artistId == browseId { return true }
             return song.creditedArtists.contains { FuzzyMatcher.normalize($0.name) == normalized }
         }
+    }
+
+    /// Normalized-name matcher shared by every "by this artist" library
+    /// computation — browseId first, credited-artist equality second.
+    private func isArtistSong(_ song: Song) -> Bool {
+        guard let name = page?.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return false }
+        if song.artistId == browseId { return true }
+        let normalized = FuzzyMatcher.normalize(name)
+        return song.creditedArtists.contains { FuzzyMatcher.normalize($0.name) == normalized }
+    }
+
+    /// Downloaded tracks credited to this artist (real library state).
+    private var downloadedArtistSongs: [DownloadedSong] {
+        library.downloads.filter { isArtistSong($0.song) }
+    }
+
+    /// User playlists containing at least one track by this artist.
+    private var playlistsWithArtist: [LocalPlaylist] {
+        library.playlists.filter { $0.songs.contains(where: isArtistSong) }
     }
 
     private var shareURL: URL {
@@ -459,6 +483,7 @@ struct ArtistView: View {
         .task(id: page?.name) {
             await loadMetadata()
             await loadArtistStatsFlag()
+            await loadRecommendations()
         }
         .bottomScrollClearance()
     }
@@ -552,13 +577,25 @@ struct ArtistView: View {
 
         likedSongsCard(page)
 
+        artistListeningCard(page)
+
         if !page.songs.isEmpty {
             topSongsSection(page)
         }
 
+        yourTopSongsSection(page)
+
         ForEach(page.shelves) { shelf in
             artistShelfSection(shelf)
         }
+
+        relatedTracksSection(page)
+
+        similarArtistsSection(page)
+
+        artistGenresSection()
+
+        libraryFootprintCard(page)
 
         artistStatsLink(page)
 
@@ -579,7 +616,7 @@ struct ArtistView: View {
         let spotifyOn = FeatureFlags.isEnabled(FeatureFlags.spotifyArtistStats)
         let rows: [(label: String, value: String, source: String?)] = [
             (spotifyOn ? metadata?.spotifyMonthlyListeners : nil).map {
-                ("Monthly listeners", ArtistMetadata.formattedAudience($0), "Spotify")
+                ("Monthly Listeners", ArtistMetadata.formattedAudience($0), "Spotify")
             },
             (spotifyOn ? metadata?.spotifyFollowers : nil).map {
                 ("Followers", ArtistMetadata.formattedAudience($0), "Spotify")
@@ -587,8 +624,16 @@ struct ArtistView: View {
             (spotifyOn ? metadata?.spotifyWorldRank : nil).map {
                 ("World rank", "#\($0)", "Spotify")
             },
+            metadata?.artistType.map { ("Artist type", $0, "MusicBrainz") },
+            metadata?.origin.map { ("Origin", $0, "MusicBrainz") },
+            metadata?.activeYears.map {
+                (metadata?.artistType == "Person" ? "Born" : "Active", $0, "MusicBrainz")
+            },
+            metadata?.gender.map { ("Gender", $0, "MusicBrainz") },
             metadata?.canonicalName.map { ("Canonical name", $0, "MusicBrainz") },
-            metadata?.disambiguation.map { ("Also known as", $0, "MusicBrainz") }
+            metadata?.disambiguation.map { ("Also known as", $0, "MusicBrainz") },
+            (metadata?.aliases.isEmpty == false ? metadata?.aliases.joined(separator: ", ") : nil)
+                .map { ("Aliases", $0, "MusicBrainz") }
         ].compactMap { $0 }
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: AppSpacing.sm) {
@@ -675,6 +720,283 @@ struct ArtistView: View {
         }
     }
 
+    /// Personal listening snapshot from Rewind data — plays, share of the
+    /// user's library listening, first discovery and the recent trend.
+    /// Renders only when real recorded plays exist.
+    @ViewBuilder
+    private func artistListeningCard(_ page: ArtistPage) -> some View {
+        if let insights {
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                SectionTitle(title: "Your listening")
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        listeningStat(value: "\(insights.artist.plays)", label: "Plays")
+                        listeningStat(value: insights.shareOfPlays.formatted(.percent.precision(.fractionLength(1))), label: "Of your plays")
+                        listeningStat(
+                            value: formatListeningTime(insights.artist.listenedMs),
+                            label: "Listened"
+                        )
+                        if insights.firstSong != nil {
+                            listeningStat(value: insights.artist.firstAt.formatted(.dateTime.month(.abbreviated).year()), label: "Since")
+                        }
+                    }
+                    .padding(.vertical, AppSpacing.md)
+
+                    if insights.monthly.count >= 2 {
+                        ArtistListeningSparkline(buckets: insights.monthly.suffix(12))
+                            .padding(.horizontal, AppSpacing.md)
+                            .padding(.bottom, AppSpacing.sm)
+                    }
+
+                    if insights.recent.plays > 0 {
+                        Divider().padding(.leading, AppSpacing.md)
+                        HStack(spacing: AppSpacing.sm) {
+                            Image(systemName: insights.recent.plays >= insights.previousRecent.plays ? "arrow.up.right" : "arrow.down.right")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(insights.recent.plays >= insights.previousRecent.plays ? AppTheme.textAccent : AppTheme.subtle)
+                            Text("\(insights.recent.plays) plays recently")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(AppTheme.subtle)
+                            Spacer(minLength: 0)
+                            if let first = insights.firstSong {
+                                Text("First heard: \(first.title)")
+                                    .font(.caption)
+                                    .foregroundStyle(AppTheme.tertiaryText)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .padding(.horizontal, AppSpacing.md)
+                        .padding(.vertical, AppSpacing.sm)
+                    }
+                }
+                .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, AppSpacing.sm)
+        }
+    }
+
+    private func listeningStat(value: String, label: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.headline.weight(.bold))
+                .foregroundStyle(AppTheme.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(AppTheme.tertiaryText)
+                .textCase(.uppercase)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func formatListeningTime(_ ms: Int64) -> String {
+        let minutes = ms / 60_000
+        if minutes >= 120 { return "\(minutes / 60)h \(minutes % 60)m" }
+        if minutes > 0 { return "\(minutes)m" }
+        return "<1m"
+    }
+
+    /// The user's own most-played tracks by this artist — Rewind's ranked
+    /// favourites, playable when they resolve to a library/catalog song.
+    @ViewBuilder
+    private func yourTopSongsSection(_ page: ArtistPage) -> some View {
+        if let insights, !insights.favourites.isEmpty {
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                SectionTitle(title: "Your top songs")
+                LazyVStack(spacing: 10) {
+                    ForEach(Array(insights.favourites.prefix(5).enumerated()), id: \.element.id) { index, entry in
+                        if let song = resolveFavourite(entry) {
+                            SongRow(song: song, number: index + 1, subtitle: "\(entry.plays) plays") {
+                                player.play([song], source: artistSource)
+                            }
+                        } else {
+                            favouriteRow(entry, rank: index + 1)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .padding(.top, AppSpacing.sm)
+        }
+    }
+
+    /// Match a ranked favourite back to a real song for playback —
+    /// library first (key order), then the artist page's own track list.
+    private func resolveFavourite(_ entry: StatisticsRankedEntry) -> Song? {
+        if let hit = library.allLibrarySongs.first(where: { $0.videoId == entry.key }) { return hit }
+        if let hit = page?.songs.first(where: { $0.videoId == entry.key }) { return hit }
+        return page?.songs.first { FuzzyMatcher.normalize($0.title) == FuzzyMatcher.normalize(entry.name) }
+    }
+
+    private func favouriteRow(_ entry: StatisticsRankedEntry, rank: Int) -> some View {
+        HStack(spacing: AppSpacing.md) {
+            Text("\(rank)")
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundStyle(AppTheme.tertiaryText)
+                .frame(width: 22, alignment: .trailing)
+            Artwork(url: entry.artwork, size: Art.row, corner: 8)
+                .frame(width: 44, height: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.name)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(AppTheme.primaryText)
+                    .lineLimit(1)
+                Text("\(entry.plays) plays")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.subtle)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    /// RecommendationKit `.relatedTracks` — songs similar to the artist's top
+    /// track across the whole catalogue, excluding the artist's own.
+    @ViewBuilder
+    private func relatedTracksSection(_ page: ArtistPage) -> some View {
+        if !relatedSongs.isEmpty {
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                SectionTitle(title: "You may also like", strapline: "Because you listen to \(page.name ?? "this artist")")
+                LazyVStack(spacing: 10) {
+                    ForEach(relatedSongs.indexed) { entry in
+                        SongRow(song: entry.song, subtitle: entry.song.artist) {
+                            player.play(relatedSongs, from: entry.index, source: artistSource)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .padding(.top, AppSpacing.lg)
+        }
+    }
+
+    /// RecommendationKit `.relatedArtists` — distinct artists the engine
+    /// associates with this one; circles open the artist page.
+    @ViewBuilder
+    private func similarArtistsSection(_ page: ArtistPage) -> some View {
+        if !similarArtists.isEmpty {
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                SectionTitle(title: "Similar artists", strapline: "Powered by Listenify intelligence")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 14) {
+                        ForEach(similarArtists) { artist in
+                            Button {
+                                Haptics.selection()
+                                openRoute?(.artist(browseId: artist.browseId))
+                            } label: {
+                                VStack(spacing: 6) {
+                                    Artwork(url: artist.imageURL, size: Art.row, corner: 0, circle: true)
+                                        .frame(width: shelfCardWidth, height: shelfCardWidth)
+                                    Text(artist.name)
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(AppTheme.primaryText)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.center)
+                                }
+                                .frame(width: shelfCardWidth)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Open \(artist.name)")
+                        }
+                    }
+                }
+                .contentMargins(.horizontal, 16, for: .scrollContent)
+            }
+            .padding(.top, AppSpacing.lg)
+        }
+    }
+
+    /// MusicBrainz genre tags as chips — omitted when the provider has none.
+    @ViewBuilder
+    private func artistGenresSection() -> some View {
+        if let genres = metadata?.genres, !genres.isEmpty {
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                SectionTitle(title: "Genres")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(genres, id: \.self) { genre in
+                            Text(genre)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(AppTheme.primaryText)
+                                .textCase(.lowercase)
+                                .padding(.horizontal, 12)
+                                .frame(height: 34)
+                                .liquidGlass(in: Capsule())
+                        }
+                    }
+                }
+                .contentMargins(.horizontal, 16, for: .scrollContent)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, AppSpacing.lg)
+        }
+    }
+
+    /// Real library footprint — downloads and playlist appearances for this
+    /// artist. Only renders when the user actually owns content.
+    @ViewBuilder
+    private func libraryFootprintCard(_ page: ArtistPage) -> some View {
+        let downloaded = downloadedArtistSongs
+        let playlists = playlistsWithArtist
+        if !downloaded.isEmpty || !playlists.isEmpty {
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                SectionTitle(title: "In your library")
+                VStack(spacing: 0) {
+                    if !downloaded.isEmpty {
+                        footprintRow(
+                            icon: "arrow.down.circle.fill",
+                            title: "\(downloaded.count) downloaded \(downloaded.count == 1 ? "song" : "songs")",
+                            detail: ByteCountFormatter.string(fromByteCount: downloaded.reduce(0) { $0 + $1.bytes }, countStyle: .file)
+                        )
+                    }
+                    if !downloaded.isEmpty && !playlists.isEmpty {
+                        Divider().padding(.leading, AppSpacing.md + 32)
+                    }
+                    if !playlists.isEmpty {
+                        footprintRow(
+                            icon: "music.note.list",
+                            title: "In \(playlists.count) \(playlists.count == 1 ? "playlist" : "playlists")",
+                            detail: playlists.prefix(3).map(\.name).joined(separator: ", ")
+                        )
+                    }
+                }
+                .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, AppSpacing.lg)
+        }
+    }
+
+    private func footprintRow(icon: String, title: String, detail: String) -> some View {
+        HStack(spacing: AppSpacing.md) {
+            Image(systemName: icon)
+                .font(.body)
+                .foregroundStyle(AppTheme.textAccent)
+                .frame(width: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(AppTheme.primaryText)
+                if !detail.isEmpty {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .frame(minHeight: 52)
+    }
+
     /// Personal listening statistics through the existing Rewind data — only
     /// rendered when this artist actually has recorded plays.
     @ViewBuilder
@@ -749,7 +1071,27 @@ struct ArtistView: View {
         guard let name = page?.name else { return }
         let key = StatisticsKeys.artist(name)
         await ListeningStatisticsManager.shared.prepareForDisplay()
-        hasArtistStats = (try? await ListeningStatisticsManager.shared.store.artistInsights(key: key)) != nil
+        insights = try? await ListeningStatisticsManager.shared.store.artistInsights(key: key)
+        hasArtistStats = insights != nil
+    }
+
+    /// RecommendationKit-powered content: related tracks seeded by the
+    /// artist's top song (excluding the artist's own tracks) and distinct
+    /// similar artists from the `.relatedArtists` consumer.
+    private func loadRecommendations() async {
+        guard let page, let seed = page.songs.first else { return }
+        let owned = Set(page.songs.map(\.videoId))
+        let manager = UserMusicRecommendationManager.shared
+        async let tracks = manager.recommendations(for: .relatedTracks, seed: seed, limit: 12, excluding: owned)
+        async let artistSeed = manager.recommendations(for: .relatedArtists, seed: seed, limit: 30, excluding: owned)
+        let resolvedTracks = await tracks
+        relatedSongs = resolvedTracks.filter { !owned.contains($0.videoId) }.prefix(6).map { $0 }
+        var seen = Set<String>()
+        similarArtists = await artistSeed.compactMap { song -> SimilarArtistEntry? in
+            guard let id = song.artistId, !id.isEmpty, id != browseId, seen.insert(id).inserted else { return nil }
+            let credited = song.creditedArtists.first { $0.browseId == id }
+            return SimilarArtistEntry(browseId: id, name: credited?.name ?? song.artist, imageURL: song.thumbnailUrl)
+        }
     }
 
     private func openMusicBrainzArtist(_ page: ArtistPage, discography: Bool) {
@@ -997,7 +1339,7 @@ private struct ArtistHeaderView: View {
         if let listeners, !listeners.isEmpty { return listeners }
         if FeatureFlags.isEnabled(FeatureFlags.spotifyArtistStats),
            let monthly = metadata?.spotifyMonthlyListeners {
-            return "\(ArtistMetadata.formattedAudience(monthly)) monthly listeners"
+            return "\(ArtistMetadata.formattedAudience(monthly)) Monthly Listeners"
         }
         let subscribers = page.subscriberCountText?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let subscribers, !subscribers.isEmpty { return subscribers }
@@ -1091,6 +1433,36 @@ private struct ArtistHeaderView: View {
             .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, newValue in
                 scrollOffset = newValue
             }
+    }
+}
+
+/// A distinct artist surfaced by RecommendationKit's `.relatedArtists`
+/// consumer — only entries with a resolvable browseId are kept.
+private struct SimilarArtistEntry: Identifiable, Sendable {
+    var browseId: String
+    var name: String
+    var imageURL: String?
+    var id: String { browseId }
+}
+
+/// Mini bar chart of monthly plays — pure Canvas over Rewind buckets,
+/// no chart framework.
+private struct ArtistListeningSparkline: View {
+    let buckets: ArraySlice<StatisticsBucket>
+
+    var body: some View {
+        let maxPlays = max(1, buckets.map(\.plays).max() ?? 1)
+        HStack(alignment: .bottom, spacing: 4) {
+            ForEach(Array(buckets.enumerated()), id: \.element.id) { _, bucket in
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(AppTheme.textAccent.opacity(bucket.plays == maxPlays ? 1.0 : 0.55))
+                    .frame(height: max(3, 44 * CGFloat(bucket.plays) / CGFloat(maxPlays)))
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: 44)
+        .accessibilityLabel("Monthly listening trend")
     }
 }
 
@@ -1307,14 +1679,18 @@ struct CollectionShelfView: View {
                                 openRoute?(.of(browseId: id, title: item.title))
                             }
                         } label: {
-                            MediaCard(
-                                title: item.title,
-                                subtitle: item.subtitle,
-                                thumbnailUrl: item.thumbnailUrl,
-                                explicit: item.explicit,
-                                isCircle: BrowseType.of(item.browseId ?? "") == .artist,
-                                width: nil
-                            )
+                            if item.type == .album {
+                                albumShelfCard(item)
+                            } else {
+                                MediaCard(
+                                    title: item.title,
+                                    subtitle: item.subtitle,
+                                    thumbnailUrl: item.thumbnailUrl,
+                                    explicit: item.explicit,
+                                    isCircle: BrowseType.of(item.browseId ?? "") == .artist,
+                                    width: nil
+                                )
+                            }
                         }
                         .buttonStyle(.plain)
                     }
@@ -1325,9 +1701,75 @@ struct CollectionShelfView: View {
         .navigationTitle(initialTitle ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .bottomScrollClearance()
+        .background {
+            // Player-style animated backdrop: the first album's motion
+            // rendition washes the grid, same treatment as CollectionView.
+            if let backdropAlbum = items.first(where: { $0.type == .album }),
+               let request = backdropMotionRequest(for: backdropAlbum) {
+                ZStack {
+                    MotionArtworkFullscreenSurface(request: request) { _ in }
+                        .id(backdropAlbum.id)
+                    LinearGradient(
+                        colors: [AppTheme.background.opacity(0.55), AppTheme.background.opacity(0.82), AppTheme.background],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .allowsHitTesting(false)
+                }
+                .ignoresSafeArea()
+            }
+        }
         .task {
             if items.isEmpty { await load() }
         }
+    }
+
+    /// Motion-artwork keys for an album shelf item — browseId album key plus
+    /// the artist|title name key parsed from the shelf subtitle.
+    private func albumMotionKeys(for item: ShelfItem) -> [String] {
+        let artist = InnertubeParser.artistFromSubtitle(item.subtitle)
+        let synthetic = Song(videoId: item.videoId ?? "", title: item.title, artist: artist, albumId: item.browseId, albumName: item.title)
+        return MotionArtworkPolicy.albumKeys(browseId: item.browseId, title: item.title, songs: [synthetic])
+    }
+
+    private func backdropMotionRequest(for item: ShelfItem) -> MotionArtworkRequest? {
+        let keys = albumMotionKeys(for: item)
+        guard !keys.isEmpty else { return nil }
+        return MotionArtworkRequest(
+            albumKeys: keys,
+            title: item.title,
+            artist: InnertubeParser.artistFromSubtitle(item.subtitle),
+            prefersTall: true
+        )
+    }
+
+    /// Album card — always the release's own cover, never an artist image;
+    /// the motion-artwork rendition plays when the release has one.
+    private func albumShelfCard(_ item: ShelfItem) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            MotionArtworkView(
+                albumKeys: albumMotionKeys(for: item),
+                albumTitle: item.title,
+                artist: InnertubeParser.artistFromSubtitle(item.subtitle),
+                staticURL: item.thumbnailUrl,
+                size: Art.card,
+                corner: 10
+            )
+            .aspectRatio(1, contentMode: .fit)
+
+            Text(item.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(AppTheme.primaryText)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            if !item.subtitle.isEmpty || item.explicit {
+                SubtitleLine(text: item.subtitle, explicit: item.explicit, font: .caption)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel([item.title, item.explicit ? "Explicit" : nil, item.subtitle.isEmpty ? nil : item.subtitle].compactMap { $0 }.joined(separator: ", "))
     }
 
     private func load() async {

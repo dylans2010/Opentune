@@ -49,6 +49,18 @@ struct ArtistMetadata: Codable, Hashable, Sendable {
     var topTrackPlaycounts: [SpotifyTrackPlay]
     /// e.g. MusicBrainz disambiguation for identically named artists.
     var disambiguation: String?
+    /// MusicBrainz artist classification — "Person", "Group", "Orchestra"…
+    var artistType: String?
+    /// Where the artist is from — begin area preferred, then area/country.
+    var origin: String?
+    /// Life-span display — "2008–present" for groups, "Born 1990" for people.
+    var activeYears: String?
+    /// MusicBrainz gender when the artist is a person.
+    var gender: String?
+    /// Known aliases (max six, primary first).
+    var aliases: [String]
+    /// MusicBrainz genre tags ordered by community vote count.
+    var genres: [String]
     var externalLinks: [ArtistExternalLink]
     var resolvedAt: Date
 
@@ -57,12 +69,15 @@ struct ArtistMetadata: Codable, Hashable, Sendable {
         case spotifyArtistID, spotifyArtistURL, spotifyMonthlyListeners
         case spotifyFollowers, spotifyWorldRank, topTrackPlaycounts
         case disambiguation, externalLinks, resolvedAt
+        case artistType, origin, activeYears, gender, aliases, genres
     }
 
     init(browseId: String, name: String?, canonicalName: String? = nil, imageURL: String?,
          musicBrainzID: String? = nil, spotifyArtistID: String? = nil, spotifyArtistURL: String? = nil,
          spotifyMonthlyListeners: Int64? = nil, spotifyFollowers: Int64? = nil, spotifyWorldRank: Int? = nil,
          topTrackPlaycounts: [SpotifyTrackPlay] = [], disambiguation: String? = nil,
+         artistType: String? = nil, origin: String? = nil, activeYears: String? = nil,
+         gender: String? = nil, aliases: [String] = [], genres: [String] = [],
          externalLinks: [ArtistExternalLink], resolvedAt: Date) {
         self.browseId = browseId
         self.name = name
@@ -76,6 +91,12 @@ struct ArtistMetadata: Codable, Hashable, Sendable {
         self.spotifyWorldRank = spotifyWorldRank
         self.topTrackPlaycounts = topTrackPlaycounts
         self.disambiguation = disambiguation
+        self.artistType = artistType
+        self.origin = origin
+        self.activeYears = activeYears
+        self.gender = gender
+        self.aliases = aliases
+        self.genres = genres
         self.externalLinks = externalLinks
         self.resolvedAt = resolvedAt
     }
@@ -96,6 +117,12 @@ struct ArtistMetadata: Codable, Hashable, Sendable {
         spotifyWorldRank = try c.decodeIfPresent(Int.self, forKey: .spotifyWorldRank)
         topTrackPlaycounts = try c.decodeIfPresent([SpotifyTrackPlay].self, forKey: .topTrackPlaycounts) ?? []
         disambiguation = try c.decodeIfPresent(String.self, forKey: .disambiguation)
+        artistType = try c.decodeIfPresent(String.self, forKey: .artistType)
+        origin = try c.decodeIfPresent(String.self, forKey: .origin)
+        activeYears = try c.decodeIfPresent(String.self, forKey: .activeYears)
+        gender = try c.decodeIfPresent(String.self, forKey: .gender)
+        aliases = try c.decodeIfPresent([String].self, forKey: .aliases) ?? []
+        genres = try c.decodeIfPresent([String].self, forKey: .genres) ?? []
         externalLinks = try c.decodeIfPresent([ArtistExternalLink].self, forKey: .externalLinks) ?? []
         resolvedAt = try c.decodeIfPresent(Date.self, forKey: .resolvedAt) ?? .distantPast
     }
@@ -220,6 +247,15 @@ actor ArtistMetadataManager {
             enriched = true
             if let full = try? await engine.client.lookupArtist(resolution.artist.id, priority: .visibleContent) {
                 metadata.externalLinks = Self.externalLinks(from: full)
+                metadata.artistType = full.type
+                metadata.origin = full.beginArea?.name ?? full.area?.name ?? full.country
+                metadata.activeYears = Self.activeYears(from: full)
+                metadata.gender = full.gender
+                metadata.aliases = Array((full.aliases ?? []).compactMap { $0.name?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.prefix(6))
+                metadata.genres = Array((full.tags ?? [])
+                    .sorted { ($0.count ?? 0) > ($1.count ?? 0) }
+                    .map(\.name)
+                    .prefix(8))
                 if let spotify = Self.spotifyArtistURL(from: full) {
                     metadata.spotifyArtistURL = spotify
                     metadata.spotifyArtistID = Self.spotifyArtistID(from: spotify)
@@ -236,6 +272,11 @@ actor ArtistMetadataManager {
             metadata.spotifyFollowers = stats.followers
             metadata.spotifyWorldRank = stats.worldRank
             metadata.topTrackPlaycounts = stats.topTracks
+            // The artist page's avatar payload is the real press photo —
+            // prefer it over the catalog thumbnail and the oEmbed preview.
+            if let image = stats.imageURL, !image.isEmpty {
+                metadata.imageURL = image
+            }
             enriched = true
         }
 
@@ -287,6 +328,22 @@ actor ArtistMetadataManager {
             links.append(ArtistExternalLink(title: title, url: resource, systemImage: icon))
         }
         return links
+    }
+
+    /// "2008–present" for groups, "Born 1990" for people — from the
+    /// MusicBrainz life-span. Nothing is invented; missing ends read as
+    /// "present" for groups only.
+    private static func activeYears(from artist: MusicBrainzArtist) -> String? {
+        let begin = artist.lifeSpan?.begin?.rawValue
+        let end = artist.lifeSpan?.ended == true ? artist.lifeSpan?.end?.rawValue : nil
+        guard let begin, !begin.isEmpty else { return nil }
+        let beginYear = String(begin.prefix(4))
+        if artist.type == "Person" {
+            guard let end, !end.isEmpty else { return "Born \(beginYear)" }
+            return "\(beginYear)–\(String(end.prefix(4)))"
+        }
+        guard let end, !end.isEmpty else { return "\(beginYear)–present" }
+        return "\(beginYear)–\(String(end.prefix(4)))"
     }
 
     /// Human-facing label + SF Symbol for a relation URL, by provider domain.
