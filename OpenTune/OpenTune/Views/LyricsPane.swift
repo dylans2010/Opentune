@@ -303,6 +303,8 @@ struct LyricsPane: View {
             if cfg.background.kind != .default {
                 LyricBackgroundView(config: cfg.background, tint: artworkTint, reduceMotion: reduceDecorativeMotion)
                     .transition(.opacity)
+            } else {
+                lyricSurfaceScrim
             }
         }
         .overlay {
@@ -418,6 +420,25 @@ struct LyricsPane: View {
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
         }
+    }
+
+    /// Neutral dark lyric surface. Every song renders lyrics on the same
+    /// near-black backdrop, so dimmed white text never takes on the artwork
+    /// tint (a red cover used to turn every line muddy red). A user-picked
+    /// lyric background replaces this scrim.
+    private var lyricSurfaceScrim: some View {
+        LinearGradient(
+            stops: [
+                .init(color: .black.opacity(0.74), location: 0),
+                .init(color: .black.opacity(0.46), location: 0.42),
+                .init(color: .black.opacity(0.78), location: 1)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private var compactHeader: some View {

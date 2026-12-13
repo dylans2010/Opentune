@@ -1069,7 +1069,7 @@ public struct CustomLyricStyle: Codable, Hashable, Sendable, Identifiable {
 
 /// Everything the lightweight lyrics-customization system persists.
 public struct LyricStyleDocument: Codable, Sendable {
-    public static let currentVersion = 4
+    public static let currentVersion = 5
 
     /// Built-in style shipped as the factory default. The "Default" style is
     /// the flagship look — documents still holding an untouched pre-v4
@@ -1114,13 +1114,16 @@ public struct LyricStyleDocument: Codable, Sendable {
         let decodedVersion = try c.decodeIfPresent(Int.self, forKey: .version) ?? base.version
         version = decodedVersion
         customization = try c.decodeIfPresent(LyricCustomization.self, forKey: .customization) ?? base.customization
-        // Documents that never left the factory `.standard` look move onto
-        // the current Default style; `applyStyle` keeps the user's alignment
-        // preference. Hand-tuned configurations are untouched — the check
-        // matches every visual field of the legacy default, so any edit keeps
-        // the user's own configuration.
+        // v4 shipped the current Default look. v5 also moves every document
+        // that still names a built-in style onto that style's current
+        // definition, so one shipped look renders on every song instead of a
+        // stale snapshot of an older Default. Custom styles, favorites,
+        // recents, adaptive rules and the alignment preference are kept.
         if decodedVersion < Self.currentVersion {
-            if customization == .standard || customization.isUntouchedLegacyDefault {
+            let styleId = customization.activeStyleId
+            if !styleId.hasPrefix("custom-") {
+                customization.applyStyle(id: styleId)
+            } else if customization == .standard || customization.isUntouchedLegacyDefault {
                 customization.applyStyle(id: "default")
             }
             version = Self.currentVersion
