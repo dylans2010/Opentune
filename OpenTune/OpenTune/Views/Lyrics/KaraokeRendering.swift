@@ -178,8 +178,9 @@ enum LyricMotionResolver {
         case .fade:
             return LyricLineMotion(duration: base, animation: .easeOut(duration: base), offset: 0, blur: 0, scale: 1, drifts: false)
         case .smoothReveal:
-            // Apple Music-like: the line settles without a visible overshoot.
-            return LyricLineMotion(duration: base, animation: .spring(response: base * 1.7, dampingFraction: max(config.damping, 0.92)), offset: distance, blur: 0, scale: 1, drifts: false)
+            // Spotify-like: the line settles without a visible overshoot and
+            // fast enough that the transition reads as instantaneous.
+            return LyricLineMotion(duration: base, animation: .spring(response: base * 1.2, dampingFraction: max(config.damping, 0.92)), offset: distance, blur: 0, scale: 1, drifts: false)
         case .scale:
             return LyricLineMotion(duration: base, animation: .spring(response: base * 1.5, dampingFraction: config.damping), offset: 0, blur: 0, scale: 0.9 + 0.06 * (1 - config.intensity), drifts: false)
         case .spring:
@@ -670,11 +671,11 @@ struct KaraokeLineEffects: ViewModifier {
         else {
             let fade = max(0, min(1.5, customization.fadeWithDistance))
             let step = Double(min(distanceFromActive - 1, 4))
-            let pastFloor = max(0.05, 0.2 - fade * 0.1)
-            let nextFloor = max(0.1, 0.34 - fade * 0.2)
+            let pastFloor = max(0.05, 0.24 - fade * 0.08)
+            let nextFloor = max(0.1, 0.38 - fade * 0.16)
             base = isPast
-                ? max(pastFloor, (0.2 + 0.14 * (1 - fade)) - step * 0.025 * (0.6 + fade))
-                : max(nextFloor, (0.34 + 0.18 * (1 - fade)) - step * 0.045 * (0.6 + fade))
+                ? max(pastFloor, (0.3 + 0.16 * (1 - fade)) - step * 0.03 * (0.6 + fade))
+                : max(nextFloor, (0.4 + 0.16 * (1 - fade)) - step * 0.05 * (0.6 + fade))
         }
         return base * stateOpacity * stateVisual.opacity
     }

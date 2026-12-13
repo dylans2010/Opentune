@@ -96,14 +96,14 @@ public struct LyricTypography: Codable, Hashable, Sendable {
     public init(
         design: LyricFontDesign = .default,
         activeWeight: LyricFontWeight = .bold,
-        inactiveWeight: LyricFontWeight = .semibold,
+        inactiveWeight: LyricFontWeight = .bold,
         italic: Bool = false,
-        tracking: Double = -0.3,
+        tracking: Double = -0.5,
         activeScale: Double = 1.0,
         capitalization: LyricCapitalization = .none,
-        wordSpacing: Double = 5,
-        translationScale: Double = 0.68,
-        translationWeight: LyricFontWeight = .medium,
+        wordSpacing: Double = 4,
+        translationScale: Double = 0.55,
+        translationWeight: LyricFontWeight = .regular,
         translationItalic: Bool = false
     ) {
         self.design = design
@@ -361,7 +361,7 @@ public struct LyricColors: Codable, Hashable, Sendable {
         previous: LyricColorSpec = LyricColorSpec(),
         upcoming: LyricColorSpec = LyricColorSpec(),
         sungWord: LyricColorSpec = LyricColorSpec(),
-        translation: LyricColorSpec = LyricColorSpec(opacity: 0.78),
+        translation: LyricColorSpec = LyricColorSpec(opacity: 0.72),
         vocal: LyricColorSpec = LyricColorSpec(opacity: 0.72),
         capsule: LyricColorSpec = LyricColorSpec(kind: .solid, hex: "#FFFFFF", opacity: 0.16),
         outline: LyricColorSpec = LyricColorSpec(kind: .solid, hex: "#000000", opacity: 0.85),
@@ -439,7 +439,7 @@ public struct LyricLayout: Codable, Hashable, Sendable {
         horizontalPadding: Double = 0,
         topPadding: Double = 4,
         bottomPadding: Double = 112,
-        scrollAnchor: Double = 0.5,
+        scrollAnchor: Double = 0.42,
         edgeFade: Double = 1.0,
         previousVisibility: Double = 1.0,
         upcomingVisibility: Double = 1.0,
@@ -493,7 +493,7 @@ public struct LyricSync: Codable, Hashable, Sendable {
         displayOffsetMs: Double = 0,
         wordTiming: Bool = true,
         autoScroll: Bool = true,
-        scrollDuration: Double = 0.55,
+        scrollDuration: Double = 0.45,
         returnAfterSeconds: Double = 0
     ) {
         self.displayOffsetMs = displayOffsetMs
@@ -615,7 +615,7 @@ public struct LyricAnimation: Codable, Hashable, Sendable {
     public init(
         style: LyricAnimationStyle = .smoothReveal,
         speed: Double = 0.8,
-        intensity: Double = 0.6,
+        intensity: Double = 0.45,
         delay: Double = 0.0,
         damping: Double = 0.95
     ) {
@@ -797,7 +797,7 @@ public struct LyricTranslationStyle: Codable, Hashable, Sendable {
     /// Vertical gap between original and translation (multiplier).
     public var spacing: Double
 
-    public init(placement: LyricAuxPlacement = .below, spacing: Double = 1.0) {
+    public init(placement: LyricAuxPlacement = .below, spacing: Double = 2.4) {
         self.placement = placement
         self.spacing = spacing
     }
@@ -979,6 +979,60 @@ public struct LyricAdaptiveRules: Codable, Hashable, Sendable {
     }
 }
 
+// MARK: - Legacy default detection (v3 era)
+
+extension LyricCustomization {
+    /// True when a persisted configuration still holds the pre-v4 Default
+    /// values in every field that defines the look. `animation.speed` and
+    /// `animation.damping` each shipped with two different factory values
+    /// across releases, so both variants are treated as "untouched".
+    public var isUntouchedLegacyDefault: Bool {
+        activeStyleId == "default"
+            && preset == .default
+            && textSize == 1.0
+            && glow == 0.55
+            && letterWave == 0.5
+            && blur == 0.22
+            && smoothness == 0.5
+            && glowSpread == 14
+            && fillSoftness == 0.3
+            && wordLift == 4
+            && unsungBrightness == 0.38
+            && otherLineSizes == 0.95
+            && fadeWithDistance == 0.4
+            && cascade == 0.5
+            && lineSpacing == 1.0
+            && backgroundSize == 0.8
+            && backgroundBrightness == 0.6
+            && typography.design == .default
+            && typography.activeWeight == .bold
+            && typography.inactiveWeight == .semibold
+            && typography.tracking == -0.3
+            && typography.activeScale == 1.0
+            && typography.capitalization == .none
+            && typography.wordSpacing == 5
+            && typography.translationScale == 0.68
+            && typography.translationWeight == .medium
+            && !typography.italic
+            && !typography.translationItalic
+            && textStates == LyricTextStates()
+            && colors == LyricColors(translation: LyricColorSpec(opacity: 0.78))
+            && layout == LyricLayout(scrollAnchor: 0.5)
+            && sync == LyricSync(scrollDuration: 0.55)
+            && animation.style == .smoothReveal
+            && (animation.speed == 0.8 || animation.speed == 1.0)
+            && animation.intensity == 0.6
+            && animation.delay == 0
+            && (animation.damping == 0.82 || animation.damping == 0.95)
+            && background == LyricBackground()
+            && effects == LyricEffects()
+            && translation == LyricTranslationStyle(placement: .below, spacing: 1.0)
+            && vocals == LyricVocalStyle()
+            && interactions == LyricInteractions()
+            && censorship == LyricCensorship()
+    }
+}
+
 // MARK: Custom styles + document
 
 public struct CustomLyricStyle: Codable, Hashable, Sendable, Identifiable {
@@ -1015,12 +1069,12 @@ public struct CustomLyricStyle: Codable, Hashable, Sendable, Identifiable {
 
 /// Everything the lightweight lyrics-customization system persists.
 public struct LyricStyleDocument: Codable, Sendable {
-    public static let currentVersion = 3
+    public static let currentVersion = 4
 
-    /// Built-in style shipped as the factory default — a modern animated
-    /// layout. Documents still holding the untouched pre-v3 `.standard`
-    /// configuration are migrated onto it on load.
-    public static let factoryStyleId = "liquid"
+    /// Built-in style shipped as the factory default. The "Default" style is
+    /// the flagship look — documents still holding an untouched pre-v4
+    /// `.standard` configuration are migrated onto it on load.
+    public static let factoryStyleId = "default"
 
     /// The customization a fresh install starts with.
     public static var factoryCustomization: LyricCustomization {
@@ -1060,11 +1114,15 @@ public struct LyricStyleDocument: Codable, Sendable {
         let decodedVersion = try c.decodeIfPresent(Int.self, forKey: .version) ?? base.version
         version = decodedVersion
         customization = try c.decodeIfPresent(LyricCustomization.self, forKey: .customization) ?? base.customization
-        // Pre-v3 documents that never left the factory `.standard` look move
-        // onto the modern factory style; `applyStyle` keeps the user's
-        // alignment preference. Hand-tuned configurations are untouched.
-        if decodedVersion < 3 && customization == .standard {
-            customization.applyStyle(id: Self.factoryStyleId)
+        // Documents that never left the factory `.standard` look move onto
+        // the current Default style; `applyStyle` keeps the user's alignment
+        // preference. Hand-tuned configurations are untouched — the check
+        // matches every visual field of the legacy default, so any edit keeps
+        // the user's own configuration.
+        if decodedVersion < Self.currentVersion {
+            if customization == .standard || customization.isUntouchedLegacyDefault {
+                customization.applyStyle(id: "default")
+            }
             version = Self.currentVersion
         }
         customStyles = try c.decodeIfPresent([CustomLyricStyle].self, forKey: .customStyles) ?? base.customStyles

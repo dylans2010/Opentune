@@ -1150,12 +1150,16 @@ struct TopOverscrollClamp: UIViewRepresentable {
             guard let scrollView = node as? UIScrollView else { return }
             self.scrollView = scrollView
             observation = scrollView.observe(\.contentOffset, options: [.new]) { [weak self] view, _ in
-                guard let self, !applying else { return }
-                let floor = -view.adjustedContentInset.top
-                guard view.contentOffset.y < floor else { return }
-                applying = true
-                view.contentOffset.y = floor
-                applying = false
+                // KVO posts on the scrolling thread (always main here), but
+                // the closure is Sendable — bridge to the actor formally.
+                MainActor.assumeIsolated {
+                    guard let self, !self.applying else { return }
+                    let floor = -view.adjustedContentInset.top
+                    guard view.contentOffset.y < floor else { return }
+                    self.applying = true
+                    view.contentOffset.y = floor
+                    self.applying = false
+                }
             }
         }
 

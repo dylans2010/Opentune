@@ -75,9 +75,14 @@ final class LyricCustomizationStore: ObservableObject {
            let document = try? JSONDecoder().decode(LyricStyleDocument.self, from: data) {
             return document
         }
-        // v1 migration: the flat LyricCustomization payload.
+        // v1 migration: the flat LyricCustomization payload. Apply the same
+        // untouched-legacy-default migration the v4 document decoder runs —
+        // the memberwise init bypasses it.
         if let data = defaults.data(forKey: storageKey),
-           let legacy = try? JSONDecoder().decode(LyricCustomization.self, from: data) {
+           var legacy = try? JSONDecoder().decode(LyricCustomization.self, from: data) {
+            if legacy.isUntouchedLegacyDefault || legacy == .standard {
+                legacy.applyStyle(id: LyricStyleDocument.factoryStyleId)
+            }
             return LyricStyleDocument(customization: legacy)
         }
         return LyricStyleDocument()

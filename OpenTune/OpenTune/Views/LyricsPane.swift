@@ -674,37 +674,23 @@ struct LyricsPane: View {
                             }
                         }
 
-                        Group {
-                            if index == active {
-                                // Only the active row follows the audio clock at
-                                // display cadence. The TimelineView must NOT be
-                                // conditionally wrapped: swapping the branch on
-                                // activation recreated the row, so the isActive
-                                // transition snapped instead of animating. The
-                                // schedule pauses while playback is paused —
-                                // seeks still use the exact media position.
-                                TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !player.isPlaying)) { _ in
-                                    syncedLineRow(
-                                        line: line,
-                                        index: index,
-                                        isActive: true,
-                                        isPast: false,
-                                        distanceFromActive: 0,
-                                        positionMs: Int64(player.precisePosition * 1000),
-                                        alignment: rowAlignment(line)
-                                    )
-                                }
-                            } else {
-                                syncedLineRow(
-                                    line: line,
-                                    index: index,
-                                    isActive: false,
-                                    isPast: index < active,
-                                    distanceFromActive: abs(index - active),
-                                    positionMs: Int64(player.precisePosition * 1000),
-                                    alignment: rowAlignment(line)
-                                )
-                            }
+                        // Every row keeps ONE view identity: the TimelineView is
+                        // always present, and only the active row ticks. When a
+                        // row becomes active the schedule unparks — the view
+                        // itself is never recreated, so the isActive transition
+                        // animates instead of snapping. The schedule also pauses
+                        // while playback is paused; seeks still use the exact
+                        // media position.
+                        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: index != active || !player.isPlaying)) { _ in
+                            syncedLineRow(
+                                line: line,
+                                index: index,
+                                isActive: index == active,
+                                isPast: index < active,
+                                distanceFromActive: abs(index - active),
+                                positionMs: Int64(player.precisePosition * 1000),
+                                alignment: rowAlignment(line)
+                            )
                         }
                         .id(index)
                     }
@@ -1421,7 +1407,9 @@ struct LyricsPane: View {
         if reduceDecorativeMotion {
             proxy.scrollTo(target, anchor: lyricScrollAnchor)
         } else {
-            withAnimation(.easeInOut(duration: max(0.15, cfg.sync.scrollDuration))) {
+            // Fast-out / smooth-settle curve: the column glides into place
+            // without a perceptible bounce or a slow drift.
+            withAnimation(.timingCurve(0.2, 0.65, 0.25, 1.0, duration: max(0.15, cfg.sync.scrollDuration))) {
                 proxy.scrollTo(target, anchor: lyricScrollAnchor)
             }
         }
