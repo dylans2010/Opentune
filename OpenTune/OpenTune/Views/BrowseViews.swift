@@ -575,6 +575,8 @@ struct ArtistView: View {
 
         artistActionBar(page)
 
+        artistSpotlightSection(page)
+
         likedSongsCard(page)
 
         artistListeningCard(page)
@@ -582,6 +584,8 @@ struct ArtistView: View {
         if !page.songs.isEmpty {
             topSongsSection(page)
         }
+
+        spotifyChartSection(page)
 
         yourTopSongsSection(page)
 
@@ -592,6 +596,8 @@ struct ArtistView: View {
         relatedTracksSection(page)
 
         similarArtistsSection(page)
+
+        featuredArtistsSection(page)
 
         artistGenresSection()
 
@@ -605,6 +611,207 @@ struct ArtistView: View {
 
         if let description = page.description, !description.isEmpty {
             aboutSection(description)
+        }
+    }
+
+    // MARK: - Provider statistics surfaced as cards
+
+    /// Real provider numbers at the top of the page — Monthly Listeners,
+    /// followers, chart rank, top-track streams, release count and the number
+    /// of songs this page lists. A cell is only drawn when its provider value
+    /// exists, so nothing is estimated.
+    @ViewBuilder
+    private func artistSpotlightSection(_ page: ArtistPage) -> some View {
+        let cells = spotlightCells(page)
+        if cells.count >= 2 {
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                SectionTitle(title: "Numbers")
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 96), spacing: AppSpacing.sm)],
+                    alignment: .leading,
+                    spacing: AppSpacing.sm
+                ) {
+                    ForEach(Array(cells.enumerated()), id: \.offset) { _, cell in
+                        VStack(spacing: 3) {
+                            Text(cell.value)
+                                .font(.headline.weight(.bold))
+                                .foregroundStyle(AppTheme.primaryText)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.55)
+                            Text(cell.label)
+                                .font(.caption2)
+                                .foregroundStyle(AppTheme.tertiaryText)
+                                .textCase(.uppercase)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, AppSpacing.sm)
+                        .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, AppSpacing.sm)
+        }
+    }
+
+    /// The spotlight cells that have a real provider value behind them.
+    private func spotlightCells(_ page: ArtistPage) -> [(value: String, label: String)] {
+        let spotifyOn = FeatureFlags.isEnabled(FeatureFlags.spotifyArtistStats)
+        var cells: [(value: String, label: String)] = []
+        if spotifyOn, let monthly = metadata?.spotifyMonthlyListeners {
+            cells.append((ArtistMetadata.formattedAudience(monthly), "Monthly Listeners"))
+        }
+        if spotifyOn, let followers = metadata?.spotifyFollowers {
+            cells.append((ArtistMetadata.formattedAudience(followers), "Followers"))
+        }
+        if spotifyOn, let rank = metadata?.spotifyWorldRank {
+            cells.append(("#\(rank)", "World rank"))
+        }
+        if spotifyOn, let top = topSpotifyStreams {
+            cells.append((ArtistMetadata.formattedPlaycount(top), "Top track streams"))
+        }
+        let releases = catalogReleases.count
+        if releases > 0 {
+            cells.append(("\(releases)", releases == 1 ? "Release" : "Releases"))
+        }
+        if !page.songs.isEmpty {
+            cells.append(("\(page.songs.count)", "Songs here"))
+        }
+        return cells
+    }
+
+    /// Highest stream count across the artist's Spotify top tracks.
+    private var topSpotifyStreams: Int64? {
+        metadata?.topTrackPlaycounts.map(\.playcount).max()
+    }
+
+    /// Albums and singles the artist page lists, from its own shelves.
+    private var catalogReleases: [ShelfItem] {
+        guard let page else { return [] }
+        var seen = Set<String>()
+        var releases: [ShelfItem] = []
+        for shelf in page.shelves {
+            for item in shelf.items where item.type == .album {
+                guard let id = item.browseId ?? item.videoId, seen.insert(id).inserted else { continue }
+                releases.append(item)
+            }
+        }
+        return releases
+    }
+
+    /// Spotify's own per-track stream counts, ranked 1...n. Each row plays the
+    /// matching catalog song when the artist page lists it.
+    @ViewBuilder
+    private func spotifyChartSection(_ page: ArtistPage) -> some View {
+        let tracks = (metadata?.topTrackPlaycounts ?? []).prefix(5)
+        if FeatureFlags.isEnabled(FeatureFlags.spotifyArtistStats), !tracks.isEmpty {
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                SectionTitle(title: "Spotify streams", strapline: "Provider counts for the top tracks")
+                VStack(spacing: 0) {
+                    ForEach(Array(tracks.enumerated()), id: \.offset) { index, track in
+                        HStack(spacing: AppSpacing.md) {
+                            Text("\(index + 1)")
+                                .font(.subheadline.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(AppTheme.tertiaryText)
+                                .frame(width: 22, alignment: .trailing)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(track.title)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(AppTheme.primaryText)
+                                    .lineLimit(1)
+                                Text("\(ArtistMetadata.formattedPlaycount(track.playcount)) streams")
+                                    .font(.caption)
+                                    .foregroundStyle(AppTheme.subtle)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                            if songForSpotifyTrack(track, in: page) != nil {
+                                Image(systemName: "play.fill")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(AppTheme.textAccent)
+                            }
+                        }
+                        .padding(.horizontal, AppSpacing.md)
+                        .frame(minHeight: 48)
+                        .contentShape(Rectangle())
+                        .onTapGesture { playSpotifyTrack(track, in: page) }
+                        if index < tracks.count - 1 {
+                            Divider().padding(.leading, AppSpacing.md + 34)
+                        }
+                    }
+                }
+                .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, AppSpacing.lg)
+        }
+    }
+
+    /// Catalog song that matches a Spotify top track by normalized title.
+    private func songForSpotifyTrack(_ track: SpotifyTrackPlay, in page: ArtistPage) -> Song? {
+        page.songs.first {
+            MotionArtworkPolicy.normalize(TrackNameCleaner.clean(title: $0.title, artist: $0.artist).title) == track.normalizedTitle
+        }
+    }
+
+    private func playSpotifyTrack(_ track: SpotifyTrackPlay, in page: ArtistPage) {
+        guard let song = songForSpotifyTrack(track, in: page) else { return }
+        Haptics.selection()
+        player.play([song], source: artistSource)
+    }
+
+    /// Guests credited on the page's tracks, de-duplicated, excluding the
+    /// artist itself.
+    private func featuredGuests(_ page: ArtistPage) -> [(name: String, browseId: String?)] {
+        let own = FuzzyMatcher.normalize(page.name ?? "")
+        var seen = Set<String>()
+        var guests: [(name: String, browseId: String?)] = []
+        for song in page.songs {
+            for credit in song.creditedArtists {
+                let key = FuzzyMatcher.normalize(credit.name)
+                guard !key.isEmpty, key != own, seen.insert(key).inserted else { continue }
+                guests.append((credit.name, credit.browseId))
+            }
+        }
+        return guests
+    }
+
+    /// Guests credited on this artist's tracks — real credit data, only
+    /// resolved to an artist page when the credit carries a browseId.
+    @ViewBuilder
+    private func featuredArtistsSection(_ page: ArtistPage) -> some View {
+        let guests = featuredGuests(page)
+        if !guests.isEmpty {
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                SectionTitle(title: "Featured on this artist's songs")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(guests.prefix(12).enumerated()), id: \.offset) { _, guest in
+                            Button {
+                                Haptics.selection()
+                                if let id = guest.browseId, !id.isEmpty {
+                                    openRoute?(.artist(browseId: id))
+                                }
+                            } label: {
+                                Label(guest.name, systemImage: "music.mic")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(AppTheme.primaryText)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 34)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(guest.browseId?.isEmpty ?? true)
+                            .liquidGlass(in: Capsule())
+                            .accessibilityLabel("Open \(guest.name)")
+                        }
+                    }
+                }
+                .contentMargins(.horizontal, 16, for: .scrollContent)
+            }
+            .padding(.top, AppSpacing.lg)
         }
     }
 
