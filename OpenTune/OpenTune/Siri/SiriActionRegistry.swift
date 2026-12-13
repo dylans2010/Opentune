@@ -19,9 +19,13 @@ enum SiriActionRegistry {
 
     @available(iOS 27.0, *)
     static var modernIntents: [any SiriCataloguedIntent.Type] {
-        playbackIntents + queueIntents + playlistIntents + libraryIntents + shuffleIntents + djIntents
+        var intents = playbackIntents + queueIntents + playlistIntents + libraryIntents + shuffleIntents + djIntents
             + recommendationIntents + audioIntents + downloadIntents + lyricsIntents + rewindIntents
             + radioIntents + socialIntents + navigationIntents + workflowIntents + routineIntents + cleanMusicIntents
+        if #available(iOS 27.3, *) {
+            intents += musicBrainzIntents
+        }
+        return intents
     }
 
     static let all: [SiriActionDescriptor] = {

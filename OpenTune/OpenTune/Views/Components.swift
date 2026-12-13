@@ -1055,6 +1055,10 @@ private struct OpenSocialKey: EnvironmentKey {
     static var defaultValue: ((SocialDestination) -> Void)? { nil }
 }
 
+private struct OpenMusicBrainzKey: EnvironmentKey {
+    static var defaultValue: ((MusicBrainzDestination) -> Void)? { nil }
+}
+
 extension EnvironmentValues {
     var openRoute: ((Route) -> Void)? {
         get { self[OpenRouteKey.self] }
@@ -1074,6 +1078,11 @@ extension EnvironmentValues {
     var openSocial: ((SocialDestination) -> Void)? {
         get { self[OpenSocialKey.self] }
         set { self[OpenSocialKey.self] = newValue }
+    }
+
+    var openMusicBrainz: ((MusicBrainzDestination) -> Void)? {
+        get { self[OpenMusicBrainzKey.self] }
+        set { self[OpenMusicBrainzKey.self] = newValue }
     }
 }
 
@@ -1116,6 +1125,7 @@ struct RoutedStack<Content: View>: View {
                 .navigationDestination(for: OfflineDestination.self) { OfflineDestinationView(destination: $0) }
                 .navigationDestination(for: SocialDestination.self) { SocialDestinationView(destination: $0) }
                 .navigationDestination(for: SearchBrowseDestination.self) { SearchBrowseDestinationView(destination: $0) }
+                .musicBrainzNavigationRegistration()
                 .navigationDestination(for: SiriToolsDestination.self) { SiriToolsDestinationView(destination: $0) }
                 .navigationDestination(for: CleanMusicSettingsDestination.self) { CleanMusicSettingsDestinationView(destination: $0) }
                 .navigationDestination(for: LibraryDestination.self) { destination in
@@ -1135,6 +1145,7 @@ struct RoutedStack<Content: View>: View {
         .environment(\.openSettings) { path.append(SettingsDestination.hub) }
         .environment(\.openLibraryDestination) { path.append($0) }
         .environment(\.openSocial) { path.append($0) }
+        .environment(\.openMusicBrainz) { path.append($0) }
         .onChange(of: SiriNavigator.shared.pending?.id, initial: true) { _, _ in
             guard let tab else { return }
             SiriNavigator.shared.consume(for: tab, into: &path)

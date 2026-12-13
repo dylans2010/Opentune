@@ -457,9 +457,53 @@ final class UserMusicRecommendationManager: ObservableObject {
         for result in bundle.results {
             served[result.item.id] = (result.recommendationID, bundle.objective)
         }
-        return bundle.results.compactMap { result in
+        let base = bundle.results.compactMap { result -> Recommendation? in
             guard let song = catalog.song(forID: result.item.id) else { return nil }
             return Recommendation(song: song, objective: bundle.objective, result: result)
+        }
+        return await supplementedWithMusicBrainz(base, seed: seed)
+    }
+
+    private func supplementedWithMusicBrainz(_ recommendations: [Recommendation], seed: Song?) async -> [Recommendation] {
+        guard FeatureFlags.isEnabled(FeatureFlags.musicExtraIntents),
+              let engine = MusicBrainzRuntime.shared.engine,
+              !recommendations.isEmpty else { return recommendations }
+        let savedArtists = Set(await engine.store.allSavedReleases().map { MusicBrainzNormalization.normalized($0.artistName) })
+        let enrichments = await engine.store.allEnrichments()
+        var fieldsBySong: [String: [String: String]] = [:]
+        for record in enrichments where record.id.hasPrefix("song:") {
+            fieldsBySong[String(record.id.dropFirst(5))] = record.fields
+        }
+        let seedTags = seed.flatMap { fieldsBySong[$0.videoId]?["musicbrainz.tags"] }?
+            .components(separatedBy: ", ")
+            .map { MusicBrainzNormalization.normalized($0) } ?? []
+        return recommendations.map { recommendation in
+            var recommendation = recommendation
+            var supplemental = 0.0
+            if savedArtists.contains(MusicBrainzNormalization.normalized(recommendation.song.artist)) {
+                supplemental += 0.025
+            }
+            if let tags = fieldsBySong[recommendation.song.videoId]?["musicbrainz.tags"]?
+                .components(separatedBy: ", ")
+                .map({ MusicBrainzNormalization.normalized($0) }),
+               !seedTags.isEmpty,
+               !Set(tags).isDisjoint(with: Set(seedTags)) {
+                supplemental += 0.03
+            }
+            guard supplemental > 0 else { return recommendation }
+            recommendation.result = RecommendationKit.RecommendationResult(
+                item: recommendation.result.item,
+                score: min(1, recommendation.result.score * (1 - supplemental) + supplemental),
+                confidence: recommendation.result.confidence,
+                explanation: recommendation.result.explanation,
+                recommendationID: recommendation.result.recommendationID,
+                modelVersion: recommendation.result.modelVersion,
+                isExploration: recommendation.result.isExploration
+            )
+            return recommendation
+        }.sorted { lhs, rhs in
+            if lhs.result.score != rhs.result.score { return lhs.result.score > rhs.result.score }
+            return lhs.song.title.localizedCaseInsensitiveCompare(rhs.song.title) == .orderedAscending
         }
     }
 

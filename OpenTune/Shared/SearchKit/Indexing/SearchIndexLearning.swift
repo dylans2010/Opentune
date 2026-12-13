@@ -36,7 +36,7 @@ enum SearchLearning {
         switch entity.kind {
         case .artist: return SearchText.normalizedKey(entity.title)
         case .song, .album: return SearchText.artistComponents(entity.artistName).last ?? ""
-        case .playlist, .radioStation: return ""
+        case .playlist, .radioStation, .musicMetadata: return ""
         }
     }
 

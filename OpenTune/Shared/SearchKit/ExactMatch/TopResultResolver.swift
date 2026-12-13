@@ -28,7 +28,7 @@ extension ExactMatchEngine {
         if isSemanticOnly { ceiling = min(ceiling, .exactName) }
 
         func isEligible(_ result: SearchRankedResult) -> Bool {
-            guard result.tier <= ceiling else { return false }
+            guard result.entity.kind != .musicMetadata, result.tier <= ceiling else { return false }
             if let listKind = intent.listKind {
                 return result.entity.kind == listKind ? result.tier == .verifiedEntity : result.tier <= .exactName
             }

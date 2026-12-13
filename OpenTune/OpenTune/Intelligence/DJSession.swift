@@ -484,7 +484,13 @@ final class DJSession: ObservableObject {
                 _ = await MusicRepository.prefetchStream(for: first.song)
             }
             self?.axState.transition(to: .preparingNarration)
-            let segments = await AXNarrationPlanner.segments(for: outcome.picks, context: planContext)
+            var narrationPlanContext = planContext
+            if FeatureFlags.isEnabled(FeatureFlags.musicExtraIntents),
+               let musicBrainz = MusicBrainzRuntime.shared.engine {
+                let metadataFacts = await musicBrainz.djContext.facts(for: outcome.picks.map(\.song))
+                narrationPlanContext.facts.append(contentsOf: metadataFacts)
+            }
+            let segments = await AXNarrationPlanner.segments(for: outcome.picks, context: narrationPlanContext)
             guard let self, token == self.generation, !Task.isCancelled else { return }
             self.isGenerating = false
             self.task = nil

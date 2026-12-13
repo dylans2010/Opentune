@@ -114,6 +114,12 @@ final class BackgroundTaskManager: ObservableObject {
             cadence: "Each pass, while online and unconstrained."
         ),
         ScheduledTaskInfo(
+            id: "musicbrainz",
+            title: "Music Metadata",
+            detail: "Verifies saved upcoming releases, refreshes high-value MusicBrainz metadata and prefetches edition artwork when the feature is enabled.",
+            cadence: "Each pass, while online and unconstrained."
+        ),
+        ScheduledTaskInfo(
             id: "caches",
             title: "Cache Cleanup",
             detail: "Prunes disposable caches — recommendations, intelligence, artwork — so they stay inside their budgets.",
@@ -265,6 +271,58 @@ final class BackgroundTaskManager: ObservableObject {
                 revision: library.revision
             )
         }
+        // Supplementary MusicBrainz metadata: small, bounded verification and enrichment.
+        // The feature flag is checked before the engine is even materialized, and the
+        // centralized API scheduler still applies inside every engine request.
+        let musicBrainzEnrichmentSeeds = Array(library.recent.prefix(3))
+        if FeatureFlags.isEnabled(FeatureFlags.musicExtraIntents),
+           await coordinator.shouldAllowAutomaticPrefetch(),
+           let musicBrainz = MusicBrainzRuntime.shared.engine {
+            await coordinator.run(lane: .catalog, priority: .maintenance) {
+                guard BackgroundTaskPolicy.isEnabled else { return }
+                let saved = await musicBrainz.releases.savedReleases()
+                for release in saved.prefix(8) {
+                    guard !Task.isCancelled, BackgroundTaskPolicy.isEnabled else { return }
+                    if let group = try? await musicBrainz.catalog.releaseGroup(id: release.releaseGroupID, priority: .background) {
+                        var updated = release
+                        updated.releaseDate = group.firstReleaseDate ?? release.releaseDate
+                        updated.primaryType = group.primaryType
+                        updated.secondaryTypes = group.secondaryTypes ?? []
+                        updated.lastVerifiedAt = Date()
+                        await musicBrainz.releases.updateSavedRelease(updated)
+                        if updated.reminderEnabled, updated.releaseDate != release.releaseDate {
+                            await MusicBrainzNotificationService.shared.cancelReminder(id: release.reminderNotificationID)
+                            if let identifier = await MusicBrainzNotificationService.shared.scheduleReminder(for: updated) {
+                                updated.reminderNotificationID = identifier
+                                await musicBrainz.releases.updateSavedRelease(updated)
+                            }
+                        }
+                        if updated.playableSongID == nil, musicBrainz.releases.releasePeriodEnded(updated.releaseDate) {
+                            let query = "\(updated.title) \(updated.artistName)"
+                            if let candidates = try? await MusicCatalogSearch.shared.songs(query),
+                               let playable = candidates.first(where: { song in
+                                   MusicBrainzNormalization.tokenOverlap(song.albumName ?? updated.title, updated.title) > 0.55
+                                       && MusicBrainzNormalization.tokenOverlap(song.artist, updated.artistName) > 0.45
+                               }) {
+                                updated.playableSongID = playable.videoId
+                                await musicBrainz.releases.updateSavedRelease(updated)
+                            }
+                        }
+                        if let editions = try? await musicBrainz.catalog.editions(releaseGroupID: group.id, priority: .background),
+                           let first = editions.first,
+                           let artwork = await musicBrainz.artwork.preferredFrontURL(releaseID: first.id, priority: .background) {
+                            await ArtworkCache.shared.prefetch(urlStrings: [artwork.absoluteString], pixelSize: Art.card)
+                        }
+                    }
+                }
+                for song in musicBrainzEnrichmentSeeds {
+                    guard !Task.isCancelled, BackgroundTaskPolicy.isEnabled else { return }
+                    _ = await musicBrainz.enrichment.enrich(song: song, priority: .background)
+                }
+                await musicBrainz.cache.pruneCache()
+            }
+        }
+
         guard BackgroundTaskPolicy.isEnabled, !Task.isCancelled else { return }
         await ArtworkCache.shared.pruneDiskIfNeeded()
     }

@@ -15,9 +15,14 @@ extension SearchCategory {
 }
 
 extension SearchSectionKind {
-    var title: String { category.title }
+    var title: String {
+        switch self {
+        case .metadata: return String(localized: "Music Metadata")
+        default: return category?.title ?? String(localized: "Music Metadata")
+        }
+    }
 
-    var category: SearchCategory {
+    var category: SearchCategory? {
         switch self {
         case .songs: return .songs
         case .artists: return .artists
@@ -25,6 +30,7 @@ extension SearchSectionKind {
         case .playlists: return .playlists
         case .radio: return .radio
         case .lyrics: return .lyrics
+        case .metadata: return nil
         }
     }
 }

@@ -142,7 +142,7 @@ struct SearchPersonalizationContext: Sendable {
                 signals.isInLibrary = true
                 signals.isLiked = true
             }
-        case .radioStation:
+        case .radioStation, .musicMetadata:
             break
         }
         return signals

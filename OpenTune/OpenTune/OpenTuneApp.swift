@@ -33,6 +33,7 @@ struct OpenTuneApp: App {
     init() {
         ListenifyLocalizationManager.shared.applyStoredPreference()
         FeatureFlags.startRemoteUpdates()
+        MusicBrainzRuntime.shared.start()
         AppPerformanceIntegration.bootstrap()
         DownloadManager.registerBackgroundTasks()
         MetricKitSubscriber.shared.start()

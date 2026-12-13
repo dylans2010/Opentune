@@ -30,6 +30,7 @@ enum SearchSectionKind: String, Hashable, Sendable, CaseIterable, Identifiable {
     case playlists
     case radio
     case lyrics
+    case metadata
 
     var id: String { rawValue }
 
@@ -40,6 +41,7 @@ enum SearchSectionKind: String, Hashable, Sendable, CaseIterable, Identifiable {
         case .album: return .albums
         case .playlist: return .playlists
         case .radioStation: return .radio
+        case .musicMetadata: return .metadata
         }
     }
 }

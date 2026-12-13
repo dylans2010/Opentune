@@ -51,11 +51,12 @@ extension SearchEntityKind {
         case .album: return 2
         case .playlist: return 3
         case .radioStation: return 4
+        case .musicMetadata: return 5
         }
     }
 
     static func indexMask(_ kinds: Set<SearchEntityKind>?) -> Int64 {
-        guard let kinds else { return 31 }
+        guard let kinds else { return 63 }
         return kinds.reduce(into: Int64(0)) { $0 |= 1 << $1.indexCode }
     }
 }
@@ -128,7 +129,7 @@ struct SearchIndexDraft: Sendable {
             hasher.combine(song.isVideo ? 1 : 0)
         case let .localPlaylist(reference):
             hasher.combine(Int64(reference.songCount))
-        case .browse, .radio:
+        case .browse, .radio, .musicBrainz:
             break
         }
         hasher.combine(flags.intersection(.libraryMask).rawValue)

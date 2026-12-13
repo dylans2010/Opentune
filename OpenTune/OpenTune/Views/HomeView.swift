@@ -178,6 +178,7 @@ struct HomeView: View {
                     open(item, in: recommendedItems, songs: homeRecommendations, sourceTitle: String(localized: "Recommended For You"))
                 }
             }
+            HomeMusicBrainzReleasesSection()
             if personalizationEnabled {
                 ForEach(feedShelves) { shelf in
                     ShelfItemSection(

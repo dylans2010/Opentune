@@ -13,6 +13,7 @@ struct SearchProviderCapabilities: OptionSet, Hashable, Sendable {
     static let suggestions = SearchProviderCapabilities(rawValue: 1 << 6)
     static let pagination = SearchProviderCapabilities(rawValue: 1 << 7)
     static let offline = SearchProviderCapabilities(rawValue: 1 << 8)
+    static let metadata = SearchProviderCapabilities(rawValue: 1 << 9)
 
     static let music: SearchProviderCapabilities = [.songs, .artists, .albums, .playlists]
 
@@ -23,6 +24,7 @@ struct SearchProviderCapabilities: OptionSet, Hashable, Sendable {
         case .album: return .albums
         case .playlist: return .playlists
         case .radioStation: return .radio
+        case .musicMetadata: return .metadata
         }
     }
 }
@@ -63,7 +65,7 @@ extension SearchProviderRequest {
         case .songs, .artists, .albums, .playlists, .radio:
             return category.entityKind.map(SearchProviderCapabilities.capability(for:)) ?? .music
         case .all:
-            var required = SearchProviderCapabilities.music
+            var required = SearchProviderCapabilities.music.union(.metadata)
             if wantsRadio { required.insert(.radio) }
             if wantsLyrics { required.insert(.lyrics) }
             return required

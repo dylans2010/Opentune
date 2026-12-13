@@ -8,6 +8,7 @@ struct SearchResultsContent: View, Equatable {
     let isLoadingMore: Bool
     let loadMoreFailed: Bool
     let previewLimit: Int
+    let query: String
     let session: SearchSession
     let isScrolledAway: Binding<Bool>
     let runSearch: (String) -> Void
@@ -18,6 +19,7 @@ struct SearchResultsContent: View, Equatable {
             && lhs.isLoadingMore == rhs.isLoadingMore
             && lhs.loadMoreFailed == rhs.loadMoreFailed
             && lhs.previewLimit == rhs.previewLimit
+            && lhs.query == rhs.query
     }
 
     private var isSearching: Bool {
@@ -185,9 +187,9 @@ struct SearchResultsContent: View, Equatable {
                 } header: {
                     SearchSectionHeader(
                         title: section.kind.title,
-                        seeAll: session.categories.contains(section.kind.category)
-                            ? { session.select(section.kind.category) }
-                            : nil
+                        seeAll: section.kind.category.flatMap { category in
+                            session.categories.contains(category) ? { session.select(category) } : nil
+                        }
                     )
                 }
             }

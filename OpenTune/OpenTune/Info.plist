@@ -107,7 +107,7 @@
 		<string>_raop._tcp</string>
 	</array>
 	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
-	<string>Listenify adds a concert to your calendar when you choose to.</string>
+	<string>Listenify adds a concert or release to your calendar when you choose to.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Listenify uses the camera when you take a photo for a playlist cover.</string>
 	<key>NSLocalNetworkUsageDescription</key>

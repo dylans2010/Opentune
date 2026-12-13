@@ -35,7 +35,7 @@ actor MusicBrainzConcertProvider: ConcertProviding {
     private let session: URLSession
     private var cache: [String: ConcertListing] = [:]
     private var order: [String] = []
-    private var placeCache: [String: MusicBrainzPlace] = [:]
+    private var placeCache: [String: ConcertMusicBrainzPlace] = [:]
     private let cacheLifetime: TimeInterval = 30 * 60
     private let cacheCapacity = 32
     private let placeCacheCapacity = 256
@@ -48,6 +48,7 @@ actor MusicBrainzConcertProvider: ConcertProviding {
     }
 
     func upcomingConcerts(for artistName: String) async throws -> [Concert] {
+        guard FeatureFlags.isEnabled(FeatureFlags.musicExtraIntents) else { throw ConcertError.requestFailed }
         let artist = artistName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !artist.isEmpty else { throw ConcertError.artistUnavailable }
         let key = artist.lowercased()
@@ -89,9 +90,9 @@ actor MusicBrainzConcertProvider: ConcertProviding {
 
         let data = try await fetchWithRetry(url: url)
 
-        let payload: MusicBrainzEventSearchResponse
+        let payload: ConcertMusicBrainzEventSearchResponse
         do {
-            payload = try JSONDecoder().decode(MusicBrainzEventSearchResponse.self, from: data)
+            payload = try JSONDecoder().decode(ConcertMusicBrainzEventSearchResponse.self, from: data)
         } catch {
             throw ConcertError.malformedResponse
         }
@@ -130,46 +131,42 @@ actor MusicBrainzConcertProvider: ConcertProviding {
     }
 
     private func fetchWithRetry(url: URL) async throws -> Data {
-        for attempt in 0..<2 {
-            var request = URLRequest(url: url, timeoutInterval: 18)
-            request.setValue("application/json", forHTTPHeaderField: "Accept")
-            request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-
-            let data: Data
-            let response: URLResponse
-            do {
-                (data, response) = try await session.data(for: request)
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch let error as URLError where error.code == .notConnectedToInternet || error.code == .networkConnectionLost {
-                throw ConcertError.offline
-            } catch {
-                throw ConcertError.requestFailed
-            }
-
-            guard let http = response as? HTTPURLResponse else { throw ConcertError.malformedResponse }
-            if http.statusCode == 503, attempt == 0 {
-                try await Task.sleep(nanoseconds: 1_100_000_000)
-                continue
-            }
-            if http.statusCode == 404 { throw ConcertError.artistUnavailable }
-            guard (200..<300).contains(http.statusCode) else { throw ConcertError.requestFailed }
-            return data
+        var request = URLRequest(url: url, timeoutInterval: 18)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        do {
+            return try await MusicBrainzRequestScheduler.shared.data(
+                for: request,
+                key: "concert:" + url.absoluteString,
+                priority: .visibleContent,
+                session: session
+            ).data
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as MusicBrainzAPIError {
+            if case .offline = error { throw ConcertError.offline }
+            if case let .httpStatus(status) = error, status == 404 { throw ConcertError.artistUnavailable }
+            throw ConcertError.requestFailed
+        } catch {
+            throw ConcertError.requestFailed
         }
-        throw ConcertError.requestFailed
     }
 
-    private func fetchPlace(id: String) async -> MusicBrainzPlace? {
-        guard let url = URL(string: "https://musicbrainz.org/ws/2/place/\(id)?fmt=json") else { return nil }
+    private func fetchPlace(id: String) async -> ConcertMusicBrainzPlace? {
+        guard FeatureFlags.isEnabled(FeatureFlags.musicExtraIntents),
+              let url = URL(string: "https://musicbrainz.org/ws/2/place/\(id)?fmt=json") else { return nil }
         var request = URLRequest(url: url, timeoutInterval: 10)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        guard let (data, response) = try? await session.data(for: request),
-              let http = response as? HTTPURLResponse,
-              (200..<300).contains(http.statusCode) else {
+        guard let response = try? await MusicBrainzRequestScheduler.shared.data(
+            for: request,
+            key: "concert-place:" + url.absoluteString,
+            priority: .visibleContent,
+            session: session
+        ) else {
             return nil
         }
-        return try? JSONDecoder().decode(MusicBrainzPlace.self, from: data)
+        return try? JSONDecoder().decode(ConcertMusicBrainzPlace.self, from: response.data)
     }
 
     private func store(_ listing: ConcertListing, for key: String) {
@@ -189,11 +186,11 @@ actor MusicBrainzConcertProvider: ConcertProviding {
     }
 }
 
-private struct MusicBrainzEventSearchResponse: Decodable {
-    var events: [MusicBrainzEvent]
+private struct ConcertMusicBrainzEventSearchResponse: Decodable {
+    var events: [ConcertMusicBrainzEvent]
 }
 
-private struct MusicBrainzEvent: Decodable {
+private struct ConcertMusicBrainzEvent: Decodable {
     struct LifeSpan: Decodable {
         var begin: String?
     }
@@ -278,7 +275,7 @@ private struct MusicBrainzEvent: Decodable {
     }
 }
 
-private struct MusicBrainzPlace: Decodable {
+private struct ConcertMusicBrainzPlace: Decodable {
     struct Coordinates: Decodable {
         var latitude: Double?
         var longitude: Double?

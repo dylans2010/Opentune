@@ -156,7 +156,7 @@ targets:
           - CFBundleURLName: com.opentune.ios
             CFBundleURLSchemes: [opentune, com.opentune.ios, listenify]
         NSAppleMusicUsageDescription: "Listenify reads the playlists and songs in your Apple Music library so you can transfer them. Nothing in your Apple Music library is changed."
-        NSCalendarsWriteOnlyAccessUsageDescription: "Listenify adds a concert to your calendar when you choose to."
+        NSCalendarsWriteOnlyAccessUsageDescription: "Listenify adds a concert or release to your calendar when you choose to."
         NSCameraUsageDescription: "Listenify uses the camera when you take a photo for a playlist cover."
         NSSpeechRecognitionUsageDescription: "Listenify can transcribe songs on this device when synchronized lyrics are unavailable so Clean Music can filter them. Audio and transcription text are not uploaded."
         NSLocationWhenInUseUsageDescription: "Listenify uses your location to show concerts near you on an artist's page. You can also enter a location manually."

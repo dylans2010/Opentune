@@ -21,6 +21,7 @@ enum SearchRankingOrder {
         case .album: return 2
         case .playlist: return 3
         case .radioStation: return 4
+        case .musicMetadata: return 5
         }
     }
 

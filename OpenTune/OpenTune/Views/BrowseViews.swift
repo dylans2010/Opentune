@@ -4,6 +4,8 @@ import SwiftUI
 struct CollectionView: View {
     @PlayerHandle private var player
     @EnvironmentObject private var library: Library
+    @ObservedObject private var musicBrainzRuntime = MusicBrainzRuntime.shared
+    @Environment(\.openMusicBrainz) private var openMusicBrainz
     @AppStorage("appearance.artworkColors") private var artworkColors = true
 
     let browseId: String
@@ -204,6 +206,18 @@ struct CollectionView: View {
                     } label: {
                         Label("Add to queue", systemImage: "text.append")
                     }
+                    if musicBrainzRuntime.isEnabled, BrowseType.of(browseId) == .album {
+                        Button {
+                            openMusicBrainzAlbumDetails(page)
+                        } label: {
+                            Label("MusicBrainz Release", systemImage: "info.circle")
+                        }
+                        Button {
+                            openMusicBrainzAlbumEditions(page)
+                        } label: {
+                            Label("Compare MusicBrainz Editions", systemImage: "square.stack")
+                        }
+                    }
                     ShareLink(item: shareURL) {
                         Label("Share", systemImage: "square.and.arrow.up")
                     }
@@ -212,6 +226,32 @@ struct CollectionView: View {
                         .accessibilityLabel("More options")
                 }
             }
+        }
+    }
+
+
+    private func openMusicBrainzAlbumEditions(_ page: CollectionPage) {
+        Task(priority: .userInitiated) {
+            guard let engine = MusicBrainzRuntime.shared.engine else { return }
+            let title = page.title.isEmpty ? (initialTitle ?? "") : page.title
+            let artist = page.songs.first?.artist ?? ""
+            guard let resolution = try? await engine.resolver.resolveReleaseGroup(title: title, artist: artist, localID: browseId, priority: .userInitiated),
+                  let destination = await MusicBrainzUIIntentRouter.destination(
+                      for: .showAlbumEditions,
+                      context: MusicBrainzUIContext(releaseGroupID: resolution.releaseGroup.id, releaseGroupTitle: resolution.releaseGroup.title),
+                      engine: engine
+                  ) else { return }
+            openMusicBrainz?(destination)
+        }
+    }
+
+    private func openMusicBrainzAlbumDetails(_ page: CollectionPage) {
+        Task(priority: .userInitiated) {
+            guard let engine = MusicBrainzRuntime.shared.engine else { return }
+            let title = page.title.isEmpty ? (initialTitle ?? "") : page.title
+            let artist = page.songs.first?.artist ?? ""
+            guard let resolution = try? await engine.resolver.resolveReleaseGroup(title: title, artist: artist, localID: browseId, priority: .userInitiated) else { return }
+            openMusicBrainz?(.releaseGroup(id: resolution.releaseGroup.id, title: resolution.releaseGroup.title))
         }
     }
 
@@ -279,7 +319,9 @@ struct ArtistView: View {
     @PlayerHandle private var player
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var status: NowPlayingStatus
+    @ObservedObject private var musicBrainzRuntime = MusicBrainzRuntime.shared
     @Environment(\.openRoute) private var openRoute
+    @Environment(\.openMusicBrainz) private var openMusicBrainz
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage("appearance.artworkColors") private var artworkColors = true
@@ -410,6 +452,18 @@ struct ArtistView: View {
             } label: {
                 Label("Concerts", systemImage: "calendar")
             }
+            if musicBrainzRuntime.isEnabled {
+                Button {
+                    openMusicBrainzArtist(page, discography: false)
+                } label: {
+                    Label("MusicBrainz Information", systemImage: "info.circle")
+                }
+                Button {
+                    openMusicBrainzArtist(page, discography: true)
+                } label: {
+                    Label("MusicBrainz Discography", systemImage: "music.note.list")
+                }
+            }
             Button {
                 Task { await load(forceRefresh: true) }
             } label: {
@@ -448,6 +502,17 @@ struct ArtistView: View {
 
         if let description = page.description, !description.isEmpty {
             aboutSection(description)
+        }
+    }
+
+    private func openMusicBrainzArtist(_ page: ArtistPage, discography: Bool) {
+        Task(priority: .userInitiated) {
+            guard let engine = MusicBrainzRuntime.shared.engine,
+                  let name = page.name,
+                  let resolution = try? await engine.resolver.resolveArtist(name: name, localID: browseId, priority: .userInitiated) else { return }
+            openMusicBrainz?(discography
+                ? .artistDiscography(artistID: resolution.artist.id, name: resolution.artist.name)
+                : .artistInformation(artistID: resolution.artist.id, name: resolution.artist.name))
         }
     }
 

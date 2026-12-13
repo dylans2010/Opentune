@@ -61,7 +61,7 @@ struct SearchCorroboration: Sendable {
         switch candidate.entity.kind {
         case .artist: return worksByArtistID[identifier] ?? 0
         case .album: return tracksByAlbumID[identifier] ?? 0
-        case .song, .playlist, .radioStation: return 0
+        case .song, .playlist, .radioStation, .musicMetadata: return 0
         }
     }
 
@@ -89,7 +89,7 @@ struct SearchCorroboration: Sendable {
             return Double(max(worksByIdentifier(for: candidate), byName)) + artistSupport(fields)
         case .song:
             return artistSupport(fields)
-        case .playlist, .radioStation:
+        case .playlist, .radioStation, .musicMetadata:
             return 0
         }
     }
@@ -118,7 +118,7 @@ struct SearchCorroboration: Sendable {
         guard !entity.providerIdentifier.isEmpty else { return false }
         switch (entity.kind, entity.payload) {
         case (.song, .song), (.artist, .browse), (.album, .browse), (.playlist, .browse), (.playlist, .localPlaylist),
-             (.radioStation, .radio):
+             (.radioStation, .radio), (.musicMetadata, .musicBrainz):
             return true
         default:
             return false

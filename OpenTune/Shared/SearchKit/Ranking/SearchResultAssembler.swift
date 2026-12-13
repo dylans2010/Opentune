@@ -1,7 +1,7 @@
 import Foundation
 
 extension SearchRankingEngine {
-    static let sectionOrder: [SearchSectionKind] = [.songs, .artists, .albums, .playlists, .radio, .lyrics]
+    static let sectionOrder: [SearchSectionKind] = [.songs, .artists, .albums, .playlists, .radio, .metadata, .lyrics]
 
     func assemble(
         _ ranked: [SearchRankedResult], query: SearchAnalyzedQuery, intent: SearchIntent, category: SearchCategory,

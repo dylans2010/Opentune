@@ -7,6 +7,7 @@ enum SearchEntityKind: String, Codable, Hashable, Sendable, CaseIterable {
     case album
     case playlist
     case radioStation
+    case musicMetadata
 }
 
 struct SearchLocalPlaylistReference: Codable, Hashable, Sendable {
@@ -19,6 +20,7 @@ enum SearchEntityPayload: Codable, Hashable, Sendable {
     case browse(BrowseItem)
     case localPlaylist(SearchLocalPlaylistReference)
     case radio(RadioStation)
+    case musicBrainz(MusicBrainzEntityMatch)
 }
 
 struct SearchEntity: Codable, Hashable, Identifiable, Sendable {
@@ -57,11 +59,16 @@ struct SearchEntity: Codable, Hashable, Identifiable, Sendable {
         return nil
     }
 
+    var musicBrainzMatch: MusicBrainzEntityMatch? {
+        if case let .musicBrainz(match) = payload { return match }
+        return nil
+    }
+
     var isLocalOnly: Bool {
         switch payload {
         case let .song(song): return song.isLocalTrack
         case .localPlaylist: return true
-        case .browse, .radio: return false
+        case .browse, .radio, .musicBrainz: return false
         }
     }
 }

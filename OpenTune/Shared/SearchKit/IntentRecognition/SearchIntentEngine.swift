@@ -20,6 +20,7 @@ struct SearchIntentEngine: Sendable {
         case .album: return .album
         case .playlist: return .playlist
         case .radioStation: return .radio
+        case .musicMetadata: return .general
         }
     }
 

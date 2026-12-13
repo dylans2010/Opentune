@@ -17,7 +17,7 @@ struct CatalogSearchProvider: SearchProvider {
         case .album: return albumsParams
         case .artist: return artistsParams
         case .playlist: return playlistsParams
-        case .radioStation: return nil
+        case .radioStation, .musicMetadata: return nil
         }
     }
 

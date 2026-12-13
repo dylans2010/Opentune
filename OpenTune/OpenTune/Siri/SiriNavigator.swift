@@ -17,6 +17,7 @@ final class SiriNavigator {
         case intelligence(IntelligenceDestination)
         case social(SocialDestination)
         case browse(SearchBrowseDestination)
+        case musicBrainz(MusicBrainzDestination)
 
         func append(to path: inout NavigationPath) {
             switch self {
@@ -27,6 +28,7 @@ final class SiriNavigator {
             case let .intelligence(value): path.append(value)
             case let .social(value): path.append(value)
             case let .browse(value): path.append(value)
+            case let .musicBrainz(value): path.append(value)
             }
         }
     }

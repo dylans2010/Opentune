@@ -64,7 +64,8 @@ actor SearchCoordinator {
         let catalog = CatalogSearchProvider()
         var registered: [any SearchProvider] = [
             LibrarySearchProvider(offline: OfflineSearchEngine(index: index), library: libraryStore),
-            catalog
+            catalog,
+            MusicBrainzSearchProvider()
         ]
         if configuration.enabledCategories.contains(.lyrics) {
             registered.append(LyricsSearchProvider(engine: lyrics))

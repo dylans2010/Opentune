@@ -12,6 +12,7 @@ struct PlayerView: View, Equatable {
     @EnvironmentObject private var haptics: MusicHapticsManager
     @EnvironmentObject private var socialCenter: SocialCenter
     @ObservedObject private var djSession = DJSession.shared
+    @ObservedObject private var musicBrainzRuntime = MusicBrainzRuntime.shared
     @ObservedObject private var voiceCoordinator = DJVoicePlaybackCoordinator.shared
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1085,6 +1086,34 @@ struct PlayerView: View, Equatable {
 
     private var sleepIsOn: Bool { player.sleepAt != nil || player.sleepAtSongEnd }
 
+
+    private func openMusicBrainzRecording(_ song: Song) {
+        PlayerTransitionCoordinator.shared.close()
+        Task(priority: .userInitiated) {
+            guard let engine = MusicBrainzRuntime.shared.engine,
+                  let resolution = try? await engine.resolver.resolveSong(song, priority: .userInitiated) else { return }
+            SiriNavigator.shared.open(tab: .search, [.musicBrainz(.recording(id: resolution.recording.id, title: resolution.recording.title))])
+        }
+    }
+
+    private func openMusicBrainzRecordingCredits(_ song: Song) {
+        PlayerTransitionCoordinator.shared.close()
+        Task(priority: .userInitiated) {
+            guard let engine = MusicBrainzRuntime.shared.engine,
+                  let resolution = try? await engine.resolver.resolveSong(song, priority: .userInitiated) else { return }
+            SiriNavigator.shared.open(tab: .search, [.musicBrainz(.recordingCredits(id: resolution.recording.id, title: resolution.recording.title))])
+        }
+    }
+
+    private func openMusicBrainzArtistDiscography(_ artist: String) {
+        PlayerTransitionCoordinator.shared.close()
+        Task(priority: .userInitiated) {
+            guard let engine = MusicBrainzRuntime.shared.engine,
+                  let resolution = try? await engine.resolver.resolveArtist(name: artist, priority: .userInitiated) else { return }
+            SiriNavigator.shared.open(tab: .search, [.musicBrainz(.artistDiscography(artistID: resolution.artist.id, name: resolution.artist.name))])
+        }
+    }
+
     private var optionsMenu: some View {
         Menu {
             Section("Player View") {
@@ -1135,6 +1164,23 @@ struct PlayerView: View, Equatable {
                             activeSheet = .credits(song)
                         } label: {
                             Label("View Credits", systemImage: "text.quote")
+                        }
+                        if musicBrainzRuntime.isEnabled {
+                            Button {
+                                openMusicBrainzRecording(song)
+                            } label: {
+                                Label("MusicBrainz Recording", systemImage: "info.circle")
+                            }
+                            Button {
+                                openMusicBrainzRecordingCredits(song)
+                            } label: {
+                                Label("MusicBrainz Credits", systemImage: "person.2")
+                            }
+                            Button {
+                                openMusicBrainzArtistDiscography(song.artist)
+                            } label: {
+                                Label("MusicBrainz Discography", systemImage: "music.note.list")
+                            }
                         }
                         if let shareURL = shareURL(for: song) {
                             ShareLink(item: shareURL, subject: Text(song.title), message: Text(verbatim: "\(song.title) — \(song.artist)")) {

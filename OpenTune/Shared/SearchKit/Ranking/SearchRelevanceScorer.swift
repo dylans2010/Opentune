@@ -187,6 +187,8 @@ struct SearchRelevanceScorer: Sendable {
             return Double(present.filter { $0 }.count) / 3
         case .artist:
             return hasArtwork ? 1 : 0.5
+        case .musicMetadata:
+            return entity.subtitle.isEmpty ? 0.3 : 0.55
         case .playlist, .radioStation:
             return (hasArtwork ? 0.6 : 0) + (entity.subtitle.isEmpty ? 0 : 0.4)
         }
@@ -203,6 +205,7 @@ struct SearchRelevanceScorer: Sendable {
             case .radio: weight = 0.6
             case .lyrics: weight = clamp(candidate.lyricMatchQuality ?? 0.5)
             case .semantic: weight = clamp(candidate.semanticScore ?? 0.5)
+            case .musicBrainz: weight = 0.45
             }
             best = max(best, weight)
         }

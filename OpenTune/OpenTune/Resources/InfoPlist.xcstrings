@@ -700,7 +700,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Listenify adds a concert to your calendar when you choose to."
+            "value" : "Listenify adds a concert or release to your calendar when you choose to."
           }
         },
         "es" : {
@@ -1769,15 +1769,9 @@
         }
       }
     },
-    "Open Share Playlist" : {
-
-    },
-    "PLS Playlist" : {
-
-    },
-    "XSPF Playlist" : {
-
-    }
+    "Open Share Playlist" : {},
+    "PLS Playlist" : {},
+    "XSPF Playlist" : {}
   },
   "version" : "1.3"
 }

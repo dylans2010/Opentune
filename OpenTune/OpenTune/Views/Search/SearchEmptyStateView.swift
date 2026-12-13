@@ -90,11 +90,26 @@ private struct SearchBrowseSection: View {
     @EnvironmentObject private var library: Library
     @AppStorage("discovery.personalizationEnabled") private var personalizationEnabled = true
     @ObservedObject private var rediscover = RediscoverStore.shared
+    @ObservedObject private var musicBrainz = MusicBrainzRuntime.shared
 
     var body: some View {
         Section {
             NavigationLink(value: SearchBrowseDestination.moodStations) {
                 SearchBrowseLabel(title: "Mood Stations", systemImage: "dial.medium")
+            }
+            if musicBrainz.isEnabled {
+                NavigationLink(value: MusicBrainzDestination.explorer) {
+                    SearchBrowseLabel(title: "Music Explorer", systemImage: "music.note.list")
+                }
+                NavigationLink(value: MusicBrainzDestination.upcomingReleases) {
+                    SearchBrowseLabel(title: "Upcoming Releases", systemImage: "calendar")
+                }
+                NavigationLink(value: MusicBrainzDestination.releaseCalendar) {
+                    SearchBrowseLabel(title: "Release Calendar", systemImage: "calendar.badge.clock")
+                }
+                NavigationLink(value: MusicBrainzDestination.savedReleases) {
+                    SearchBrowseLabel(title: "Saved Releases", systemImage: "bookmark")
+                }
             }
             if personalizationEnabled {
                 if !library.intelligentMixes.isEmpty {

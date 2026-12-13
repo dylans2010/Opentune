@@ -10,6 +10,8 @@ struct SongCreditsView: View {
 
     @State private var published: SongCredits.PublishedCredits?
     @State private var isLoadingPublished = false
+    @State private var musicBrainzFields: [String: String] = [:]
+    @State private var musicBrainzRecordingID: String?
 
     private var artists: [String] { creditsValue.allArtists }
 
@@ -113,6 +115,32 @@ struct SongCreditsView: View {
                     }
                 }
 
+                if FeatureFlags.isEnabled(FeatureFlags.musicExtraIntents), !musicBrainzFields.isEmpty {
+                    Section {
+                        ForEach(Array(musicBrainzFields.keys.sorted()), id: \.self) { key in
+                            LabeledContent(musicBrainzFieldTitle(key), value: musicBrainzFields[key] ?? "")
+                        }
+                        if let musicBrainzRecordingID {
+                            Button {
+                                SiriNavigator.shared.open(tab: .search, [.musicBrainz(.recording(id: musicBrainzRecordingID, title: song.title))])
+                                dismiss()
+                            } label: {
+                                Label("Open MusicBrainz Recording", systemImage: "info.circle")
+                            }
+                            Button {
+                                SiriNavigator.shared.open(tab: .search, [.musicBrainz(.recordingCredits(id: musicBrainzRecordingID, title: song.title))])
+                                dismiss()
+                            } label: {
+                                Label("Open MusicBrainz Relationships", systemImage: "person.2")
+                            }
+                        }
+                    } header: {
+                        Text("MusicBrainz Metadata")
+                    } footer: {
+                        Text("Supplementary metadata is matched by confidence and does not replace the playback source.")
+                    }
+                }
+
                 if !creditsValue.producers.isEmpty || !creditsValue.writers.isEmpty {
                     Section("Contributors") {
                         if !creditsValue.producers.isEmpty {
@@ -159,11 +187,32 @@ struct SongCreditsView: View {
         }
     }
 
+    private func musicBrainzFieldTitle(_ key: String) -> String {
+        switch key {
+        case "musicbrainz.recording.id": "MusicBrainz ID"
+        case "musicbrainz.recording.title": "Cataloged Title"
+        case "musicbrainz.firstReleaseDate": "First Release"
+        case "musicbrainz.isrc": "ISRC"
+        case "musicbrainz.tags": "Tags"
+        case "musicbrainz.credits": "Verified Relationships"
+        default: key.replacingOccurrences(of: "musicbrainz.", with: "").capitalized
+        }
+    }
+
     private func loadPublishedCredits() async {
         guard !song.isLocalTrack else { return }
         isLoadingPublished = true
         defer { isLoadingPublished = false }
         published = await SongCreditsResolver.shared.publishedCredits(videoId: song.videoId)
+        guard FeatureFlags.isEnabled(FeatureFlags.musicExtraIntents),
+              let engine = MusicBrainzRuntime.shared.engine else { return }
+        if let enrichment = await engine.enrichment.enrich(song: song, priority: .userInitiated) {
+            musicBrainzFields = enrichment.fields
+            musicBrainzRecordingID = enrichment.fields["musicbrainz.recording.id"]
+        } else if let stored = await engine.store.enrichment(id: "song:\(song.videoId)") {
+            musicBrainzFields = stored.fields
+            musicBrainzRecordingID = stored.fields["musicbrainz.recording.id"]
+        }
     }
 }
 

@@ -66,6 +66,7 @@ struct SemanticQueryExpander: Sendable {
         case .artist: return "artists"
         case .playlist: return "playlists"
         case .song, .radioStation, .none: return "songs"
+        case .musicMetadata: return "music"
         }
     }
 }

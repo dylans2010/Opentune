@@ -46,7 +46,7 @@ struct SearchDeduplicationEngine: Sendable {
                         albums[index].map { $0.isLibraryCopy != identity.isLibraryCopy } ?? false
                     }
                 }
-            case .artist, .playlist, .radioStation:
+            case .artist, .playlist, .radioStation, .musicMetadata:
                 if target == nil, let providerKey { target = indexByProvider[providerKey] }
             }
 
@@ -86,6 +86,7 @@ struct SearchDeduplicationEngine: Sendable {
         case .localPlaylist: origin = "local"
         case .radio: origin = "radio"
         case .browse, .song: origin = "catalog"
+        case .musicBrainz: origin = "musicbrainz"
         }
         return [entity.kind.rawValue, origin, entity.providerIdentifier].joined(separator: "\u{1F}")
     }

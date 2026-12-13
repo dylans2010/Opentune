@@ -51,6 +51,7 @@ struct SearchView: View {
                     isLoadingMore: session.isLoadingMore,
                     loadMoreFailed: session.loadMoreFailed,
                     previewLimit: SearchKit.shared.configuration.sectionPreviewLimit,
+                    query: query,
                     session: session,
                     isScrolledAway: $isScrolledAway,
                     runSearch: { runSearch($0) }

@@ -9,6 +9,7 @@ enum SearchSourceID: String, Codable, Hashable, Sendable, CaseIterable {
     case radio
     case lyrics
     case semantic
+    case musicBrainz
 }
 
 struct SearchPersonalSignals: Codable, Hashable, Sendable {

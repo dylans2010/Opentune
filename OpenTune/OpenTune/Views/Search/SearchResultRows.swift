@@ -14,13 +14,15 @@ extension SearchEntity {
             return String(localized: "Playlist")
         case .radioStation:
             return String(localized: "Radio Station")
+        case .musicMetadata:
+            return musicBrainzMatch.map { String(localized: "Music Metadata • \($0.entityType.title)") } ?? String(localized: "Music Metadata")
         }
     }
 
     var startsPlayback: Bool {
         switch payload {
         case .song, .radio: return true
-        case .browse, .localPlaylist: return false
+        case .browse, .localPlaylist, .musicBrainz: return false
         }
     }
 
@@ -53,6 +55,10 @@ enum SearchEntityOpener {
             player.prepareForRadio()
             RadioPlaybackManager.shared.play(station)
             openRoute?(.radioStation(station))
+        case let .musicBrainz(match):
+            if let destination = match.destination {
+                SiriNavigator.shared.open(tab: .search, [.musicBrainz(destination)])
+            }
         }
     }
 }
