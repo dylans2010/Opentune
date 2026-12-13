@@ -1200,6 +1200,8 @@ struct PlayerSongLinksSheet: View {
     @ObservedObject private var artistCredits = ArtistCreditsObserver.shared
     @State private var resolvingArtist: String?
     @State private var unresolvedArtists: Set<String> = []
+    @State private var resolvingRelease = false
+    @State private var releaseUnavailable = false
     let song: Song
     let open: (Route) -> Void
 
@@ -1219,6 +1221,28 @@ struct PlayerSongLinksSheet: View {
                 open(.artist(browseId: browseId))
             } else {
                 unresolvedArtists.insert(credit.id)
+            }
+        }
+    }
+
+    /// Opens the release the track belongs to (album, single or EP). The
+    /// catalog identifier is used directly when present; otherwise the
+    /// track's watch-next byline resolves the real release — never a text
+    /// search, so remasters/compilations are not confused with the original.
+    private func openRelease() {
+        if let albumId = song.albumId {
+            open(.collection(browseId: albumId, title: song.albumName))
+            return
+        }
+        guard !resolvingRelease else { return }
+        resolvingRelease = true
+        Task {
+            let release = await Innertube.shared.releaseBrowse(for: song.videoId)
+            resolvingRelease = false
+            if let release {
+                open(.collection(browseId: release.browseId, title: release.title ?? song.albumName))
+            } else {
+                releaseUnavailable = true
             }
         }
     }
@@ -1245,15 +1269,19 @@ struct PlayerSongLinksSheet: View {
             .padding(.bottom, AppSpacing.xs)
             .accessibilityElement(children: .combine)
 
-            if let albumId = song.albumId {
+            if FeatureFlags.isEnabled(FeatureFlags.playerSongNavigation) {
                 row(
-                    title: isSingle ? String(localized: "Go to Single") : String(localized: "Go to Album"),
-                    detail: song.albumName,
+                    title: String(localized: "Song"),
+                    detail: releaseUnavailable
+                        ? String(localized: "No release found")
+                        : (song.albumName ?? String(localized: "Open the track's release")),
                     systemImage: isSingle ? "opticaldisc" : "square.stack",
-                    identifier: "song-links-album"
+                    identifier: "song-links-release",
+                    isBusy: resolvingRelease
                 ) {
-                    open(.collection(browseId: albumId, title: song.albumName))
+                    openRelease()
                 }
+                .disabled(releaseUnavailable)
             }
             ForEach(artists) { credit in
                 let missing = unresolvedArtists.contains(credit.id)
@@ -1274,7 +1302,7 @@ struct PlayerSongLinksSheet: View {
         .padding(AppSpacing.lg)
         .frame(maxWidth: 520, alignment: .leading)
         .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(min(520, 126 + 64 * CGFloat(artists.count + (song.albumId == nil ? 0 : 1))))])
+        .presentationDetents([.height(min(520, 126 + 64 * CGFloat(artists.count + (FeatureFlags.isEnabled(FeatureFlags.playerSongNavigation) ? 1 : 0))))])
         .presentationDragIndicator(.visible)
         .onAppear { ArtistCreditsObserver.request(song, prioritized: true) }
     }

@@ -12,6 +12,7 @@ struct AboutSettingsView: View {
     @State private var appearance = AppearanceStore.shared
     @State private var releasesState: ReleasesState = .loading
     @State private var showOlderReleases = false
+    @State private var showFeatureFlags = false
 
     private let versionInfo = AppVersionInfo.current
 
@@ -61,12 +62,33 @@ struct AboutSettingsView: View {
         .task {
             await loadReleases(forceRefresh: false)
         }
+        .sheet(isPresented: $showFeatureFlags) {
+            NavigationStack {
+                FFViewController()
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Done") { showFeatureFlags = false }
+                        }
+                    }
+            }
+        }
     }
 
     private var headerSection: some View {
         Section {
             HStack(spacing: 16) {
-                SelectedAppIconView(selectedAppIcon: appearance.selectedAppIcon)
+                Group {
+                    if FeatureFlags.isEnabled(FeatureFlags.featureFlagInspector) {
+                        Button {
+                            showFeatureFlags = true
+                        } label: {
+                            SelectedAppIconView(selectedAppIcon: appearance.selectedAppIcon)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        SelectedAppIconView(selectedAppIcon: appearance.selectedAppIcon)
+                    }
+                }
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(Branding.appName)

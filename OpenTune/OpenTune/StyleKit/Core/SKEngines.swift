@@ -59,6 +59,11 @@ final class SKAccessibilityEngine {
         }
     }
 
+    func stop() {
+        observerTask?.cancel()
+        observerTask = nil
+    }
+
     func refresh() {
         reduceMotion = UIAccessibility.isReduceMotionEnabled
         reduceTransparency = UIAccessibility.isReduceTransparencyEnabled

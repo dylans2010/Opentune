@@ -2152,6 +2152,47 @@ final class Player: ObservableObject {
         }
     }
 
+    /// Counts a meaningful early skip of an auto-generated entry against the
+    /// anchored search session. Near-complete plays are not negative feedback.
+    /// Past the de-anchor threshold the session is abandoned: upcoming autoplay
+    /// entries are dropped (manual ones preserved) and the queue continues with
+    /// personalized recommendations.
+    private func noteSearchSessionRejectionIfMeaningful(outgoingEntry: QueueState.Entry?) {
+        guard FeatureFlags.isEnabled(FeatureFlags.adaptiveSearchSessions),
+              playbackOriginSnapshot?.isAnchoredSearchSession == true,
+              let entry = outgoingEntry, !entry.isManual else { return }
+        let meaningful = duration > 0 ? position < duration * 0.55 : position < 30
+        guard meaningful else { return }
+        let sessionID = playbackOriginSnapshot?.sessionID
+        Task { [weak self] in
+            let rejections = await UserMusicRecommendationManager.shared
+                .noteSearchSessionRecommendationSkip(sessionID: sessionID)
+            guard let self, rejections >= UserMusicRecommendationManager.searchSessionDeAnchorThreshold else { return }
+            self.deAnchorSearchSession(expectedSessionID: sessionID)
+        }
+    }
+
+    private func deAnchorSearchSession(expectedSessionID: UUID?) {
+        guard var origin = playbackOriginSnapshot,
+              origin.isAnchoredSearchSession,
+              expectedSessionID == nil || origin.sessionID == expectedSessionID else { return }
+        origin.queueOwnershipPolicy = .playlistContinuation
+        origin.recommendationPolicy = nil
+        playbackOriginSnapshot = origin
+        recommendationAnchorSong = nil
+        queueState.removeUpcomingAutoplay()
+        queueChanged()
+        recordPlaybackEvent(
+            .queueTransition,
+            song: current,
+            message: "Recommendations adapted to your taste",
+            detail: "Repeated early skips ended the search-anchored session"
+        )
+        Task { await UserMusicRecommendationManager.shared.clearSearchPlaybackSession(expectedSessionID: origin.sessionID) }
+        extendWithRadio()
+        saveSession()
+    }
+
     func toggle() {
         if isPlaying {
             pause()
@@ -2272,7 +2313,9 @@ final class Player: ObservableObject {
         cancelCrossfade()
         clearPendingRadioAdvance()
         recordSkipIfEarly()
+        let outgoingEntry = queueState.currentEntry
         let outgoing = current
+        noteSearchSessionRejectionIfMeaningful(outgoingEntry: outgoingEntry)
         if queueState.nextIndex(repeatMode: repeatMode) != nil {
             finishListening(.skippedNext)
             _ = queueState.advance(repeatMode: repeatMode)

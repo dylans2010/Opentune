@@ -40,6 +40,22 @@ struct FeatureFlag: Sendable, Equatable {
     let supportedPlatform: FeatureSupportedPlatform
 }
 
+/// Read-only snapshot of one flag's layered configuration for inspection UIs:
+/// bundled default, server value and the local override that produce the
+/// effective runtime value.
+struct FeatureFlagInspection: Sendable, Equatable {
+    let identifier: String
+    let effectiveIsEnabled: Bool
+    let serverIsEnabled: Bool?
+    let bundledIsEnabled: Bool?
+    let isLocallyOverridden: Bool
+    let developmentPhase: FeatureDevelopmentPhase
+    let supportedPlatform: FeatureSupportedPlatform
+    /// Whether the owning subsystem reacts to `.featureFlagsDidChange` — flags
+    /// not in this set take effect on the next launch.
+    let appliesAtRuntime: Bool
+}
+
 enum FeatureFlags {
     static let app = "com.Listenify.App.isEnabled"
     static let onboarding = "com.Listenify.Onboarding.isEnabled"
@@ -128,6 +144,10 @@ enum FeatureFlags {
     static let musicCleanMode = "com.Listenify.MusicCleanMode.isEnabled"
     static let musicExtraIntents = "com.Listenify.musicExtraIntents.isEnabled"
     static let stylesConfig = "com.Listenify.StylesConfig.isEnabled"
+    static let artistMetadata = "com.Listenify.ArtistMetadata.isEnabled"
+    static let adaptiveSearchSessions = "com.Listenify.AdaptiveSearchSessions.isEnabled"
+    static let featureFlagInspector = "com.Listenify.FeatureFlagInspector.isEnabled"
+    static let playerSongNavigation = "com.Listenify.PlayerSongNavigation.isEnabled"
 
 
     static let identifierSuffix = "isEnabled"
@@ -164,6 +184,59 @@ enum FeatureFlags {
         await FeatureFlagsRuntime.shared.refreshRemoteFlags()
     }
 
+    // MARK: Inspection + local overrides (FFViewController)
+
+    /// Layered snapshot of every known flag, sorted by identifier.
+    static var inspections: [FeatureFlagInspection] {
+        if Thread.isMainThread {
+            _ = FeatureFlagsRuntime.shared.revision
+        }
+        return FeatureFlagsRuntime.shared.inspections
+    }
+
+    /// Currently active local overrides (identifier → enabled).
+    static var localOverrides: [String: Bool] {
+        if Thread.isMainThread {
+            _ = FeatureFlagsRuntime.shared.revision
+        }
+        return FeatureFlagsRuntime.shared.localOverrides
+    }
+
+    /// Date of the last successful remote configuration download, if any.
+    static var lastSuccessfulSync: Date? {
+        if Thread.isMainThread {
+            _ = FeatureFlagsRuntime.shared.revision
+        }
+        return FeatureFlagsRuntime.shared.lastSuccessfulSync
+    }
+
+    /// Set or clear (`nil`) a local override for a flag's enabled state.
+    /// Propagates immediately to subsystems observing `.featureFlagsDidChange`.
+    static func setLocalOverride(_ value: Bool?, for identifier: String) {
+        FeatureFlagsRuntime.shared.setLocalOverride(value, for: identifier)
+    }
+
+    /// Fetches, validates and installs the latest remote configuration, then
+    /// clears all local overrides. Returns false (and changes nothing) when the
+    /// download or the downloaded plist is invalid.
+    @discardableResult
+    static func resetToServer() async -> Bool {
+        await FeatureFlagsRuntime.shared.resetToServer()
+    }
+
+    /// Raw bundled plist — the shipped default configuration.
+    static var bundledPlistData: Data? {
+        FeatureFlagsRuntime.shared.bundledPlistData
+    }
+
+    /// Raw plist of the last successfully downloaded server configuration.
+    static var serverPlistData: Data? {
+        if Thread.isMainThread {
+            _ = FeatureFlagsRuntime.shared.revision
+        }
+        return FeatureFlagsRuntime.shared.serverPlistData
+    }
+
     private static var currentRegistry: [String: FeatureFlag] {
         if Thread.isMainThread {
             _ = FeatureFlagsRuntime.shared.revision
@@ -177,8 +250,14 @@ extension Notification.Name {
 }
 
 private struct FeatureFlagsRuntimeState: Sendable {
+    /// Effective registry = base (server ?? bundled) with local overrides applied.
     var registryStorage: [String: FeatureFlag]
     var bundledRegistryStorage: [String: FeatureFlag]
+    /// Last validated remote registry; nil until a fetch succeeds.
+    var serverRegistryStorage: [String: FeatureFlag]?
+    var localOverrides: [String: Bool]
+    var serverRawPlist: Data?
+    var lastSuccessfulSync: Date?
     var refreshTask: Task<Void, Never>?
     var remoteETag: String?
     var remoteLastModified: String?
@@ -196,14 +275,123 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
 
     private init() {
         let bundledRegistry = Self.loadBundledRegistry()
+        let serverRegistry = Self.loadPersistedServerRegistry()
+        let overrides = Self.loadLocalOverrides()
+        // Bundled is the floor: a stale persisted server file can never leave a
+        // bundled flag without a value.
+        let base = bundledRegistry.merging(serverRegistry ?? [:]) { _, server in server }
         lock = OSAllocatedUnfairLock(initialState: FeatureFlagsRuntimeState(
-            registryStorage: bundledRegistry,
-            bundledRegistryStorage: bundledRegistry
+            registryStorage: Self.merged(base: base, overrides: overrides),
+            bundledRegistryStorage: bundledRegistry,
+            serverRegistryStorage: serverRegistry,
+            localOverrides: overrides,
+            serverRawPlist: Self.loadPersistedServerPlist(),
+            lastSuccessfulSync: UserDefaults.standard.object(forKey: Self.lastSyncDefaultsKey) as? Date
         ))
     }
 
     var registry: [String: FeatureFlag] {
         lock.withLock { $0.registryStorage }
+    }
+
+    // MARK: Overrides + inspection
+
+    /// Flags whose owning subsystems react to `.featureFlagsDidChange`; every
+    /// other flag takes effect on the next launch.
+    private static let runtimeReactiveFlags: Set<String> = [
+        FeatureFlags.musicExtraIntents,
+        FeatureFlags.stylesConfig,
+        FeatureFlags.artistMetadata,
+        FeatureFlags.adaptiveSearchSessions,
+        FeatureFlags.featureFlagInspector,
+        FeatureFlags.playerSongNavigation
+    ]
+
+    var inspections: [FeatureFlagInspection] {
+        lock.withLock { state in
+            let effective = state.registryStorage
+            let server = state.serverRegistryStorage
+            let bundled = state.bundledRegistryStorage
+            let overrides = state.localOverrides
+            let identifiers = Set(effective.keys).union(server?.keys ?? [:].keys).union(bundled.keys).union(overrides.keys)
+            return identifiers.sorted().map { identifier in
+                FeatureFlagInspection(
+                    identifier: identifier,
+                    effectiveIsEnabled: effective[identifier]?.isEnabled ?? false,
+                    serverIsEnabled: server?[identifier]?.isEnabled,
+                    bundledIsEnabled: bundled[identifier]?.isEnabled,
+                    isLocallyOverridden: overrides[identifier] != nil,
+                    developmentPhase: effective[identifier]?.developmentPhase
+                        ?? server?[identifier]?.developmentPhase
+                        ?? bundled[identifier]?.developmentPhase
+                        ?? .internalPhase,
+                    supportedPlatform: effective[identifier]?.supportedPlatform
+                        ?? server?[identifier]?.supportedPlatform
+                        ?? bundled[identifier]?.supportedPlatform
+                        ?? .both,
+                    appliesAtRuntime: Self.runtimeReactiveFlags.contains(identifier)
+                )
+            }
+        }
+    }
+
+    var localOverrides: [String: Bool] {
+        lock.withLock { $0.localOverrides }
+    }
+
+    var lastSuccessfulSync: Date? {
+        lock.withLock { $0.lastSuccessfulSync }
+    }
+
+    var bundledPlistData: Data? {
+        guard let url = Bundle.main.url(forResource: FeatureFlags.plistName, withExtension: "plist") else { return nil }
+        return try? Data(contentsOf: url)
+    }
+
+    var serverPlistData: Data? {
+        lock.withLock { $0.serverRawPlist }
+    }
+
+    func setLocalOverride(_ value: Bool?, for identifier: String) {
+        lock.withLock { state in
+            guard state.registryStorage[identifier] != nil else { return }
+            state.localOverrides[identifier] = value
+            state.registryStorage = Self.merged(base: Self.baseRegistry(state), overrides: state.localOverrides)
+        }
+        persistLocalOverrides()
+        notifyChange()
+    }
+
+    /// "Reset to Server": download the remote plist unconditionally (no cache,
+    /// no conditional headers), validate it, then atomically replace the server
+    /// layer and clear local overrides. Nothing changes on failure.
+    func resetToServer() async -> Bool {
+        var request = URLRequest(url: remoteURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let httpResponse = response as? HTTPURLResponse,
+              (200..<300).contains(httpResponse.statusCode),
+              !data.isEmpty else {
+            return false
+        }
+        guard let remoteRegistry = Self.decodeRegistry(data: data),
+              !remoteRegistry.isEmpty,
+              remoteRegistryCoversBundledFlags(remoteRegistry) else {
+            return false
+        }
+        lock.withLock { state in
+            state.serverRegistryStorage = remoteRegistry
+            state.serverRawPlist = data
+            state.lastSuccessfulSync = Date()
+            state.localOverrides.removeAll()
+            state.registryStorage = Self.merged(base: Self.baseRegistry(state), overrides: state.localOverrides)
+        }
+        storeValidators(from: httpResponse)
+        persistServerPlist(data)
+        persistLastSync()
+        persistLocalOverrides()
+        notifyChange()
+        return true
     }
 
     func startRemoteUpdates() {
@@ -249,24 +437,129 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
             storeValidators(from: httpResponse)
             return
         }
-        guard remoteRegistry != registry else {
-            storeValidators(from: httpResponse)
-            return
-        }
 
-        lock.withLock { state in
-            state.registryStorage = remoteRegistry
+        let changed = lock.withLock { state -> Bool in
+            let serverChanged = remoteRegistry != state.serverRegistryStorage
+            state.serverRegistryStorage = remoteRegistry
+            state.serverRawPlist = data
+            state.lastSuccessfulSync = Date()
+            let merged = Self.merged(base: Self.baseRegistry(state), overrides: state.localOverrides)
+            defer { state.registryStorage = merged }
+            return serverChanged || merged != state.registryStorage
         }
         storeValidators(from: httpResponse)
+        persistServerPlist(data)
+        persistLastSync()
 
-        await MainActor.run {
-            revision += 1
-            NotificationCenter.default.post(name: .featureFlagsDidChange, object: nil)
+        if changed {
+            notifyChange()
         }
     }
 
     private func validators() -> (String?, String?) {
         lock.withLock { ($0.remoteETag, $0.remoteLastModified) }
+    }
+
+    // MARK: Effective registry
+
+    /// The layer server values come from: remote registry once a fetch has
+    /// succeeded (merged over the bundled floor), bundled otherwise.
+    private static func baseRegistry(_ state: FeatureFlagsRuntimeState) -> [String: FeatureFlag] {
+        guard let server = state.serverRegistryStorage else { return state.bundledRegistryStorage }
+        return state.bundledRegistryStorage.merging(server) { _, server in server }
+    }
+
+    private static func merged(base: [String: FeatureFlag], overrides: [String: Bool]) -> [String: FeatureFlag] {
+        guard !overrides.isEmpty else { return base }
+        var result = base
+        for (identifier, enabled) in overrides {
+            guard let flag = result[identifier] else { continue }
+            result[identifier] = FeatureFlag(
+                identifier: flag.identifier,
+                isEnabled: enabled,
+                developmentPhase: flag.developmentPhase,
+                supportedPlatform: flag.supportedPlatform
+            )
+        }
+        return result
+    }
+
+    private func notifyChange() {
+        Task { @MainActor in
+            revision += 1
+            NotificationCenter.default.post(name: .featureFlagsDidChange, object: nil)
+        }
+    }
+
+    // MARK: Override + server-config persistence
+
+    private static let lastSyncDefaultsKey = "com.Listenify.FeatureFlags.lastSuccessfulSync"
+
+    private static func storageDirectory() -> URL? {
+        guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        let directory = support.appendingPathComponent("OpenTune", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
+
+    private static var overridesURL: URL? {
+        storageDirectory()?.appendingPathComponent("FeatureFlagsOverrides.plist")
+    }
+
+    private static var serverPlistURL: URL? {
+        storageDirectory()?.appendingPathComponent("FeatureFlagsServer.plist")
+    }
+
+    private func persistLocalOverrides() {
+        let overrides = lock.withLock { $0.localOverrides }
+        guard let url = Self.overridesURL else { return }
+        if overrides.isEmpty {
+            try? FileManager.default.removeItem(at: url)
+        } else if let data = try? PropertyListSerialization.data(fromPropertyList: overrides, format: .xml, options: 0) {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    private static func loadLocalOverrides() -> [String: Bool] {
+        guard let url = overridesURL,
+              let data = try? Data(contentsOf: url),
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil),
+              let raw = plist as? [String: Any] else {
+            return [:]
+        }
+        var overrides: [String: Bool] = [:]
+        for (identifier, value) in raw {
+            guard identifier.hasSuffix(FeatureFlags.identifierSuffix),
+                  let number = value as? NSNumber else { continue }
+            overrides[identifier] = number.boolValue
+        }
+        return overrides
+    }
+
+    private func persistServerPlist(_ data: Data) {
+        guard let url = Self.serverPlistURL else { return }
+        try? data.write(to: url, options: .atomic)
+    }
+
+    private static func loadPersistedServerPlist() -> Data? {
+        guard let url = serverPlistURL else { return nil }
+        return try? Data(contentsOf: url)
+    }
+
+    private static func loadPersistedServerRegistry() -> [String: FeatureFlag]? {
+        guard let data = loadPersistedServerPlist(),
+              let registry = decodeRegistry(data: data),
+              !registry.isEmpty else {
+            return nil
+        }
+        return registry
+    }
+
+    private func persistLastSync() {
+        let date = lock.withLock { $0.lastSuccessfulSync }
+        UserDefaults.standard.set(date, forKey: Self.lastSyncDefaultsKey)
     }
 
     private func storeValidators(from response: HTTPURLResponse) {

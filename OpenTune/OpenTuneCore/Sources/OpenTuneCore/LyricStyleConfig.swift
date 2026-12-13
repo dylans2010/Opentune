@@ -601,10 +601,10 @@ public struct LyricAnimation: Codable, Hashable, Sendable {
 
     public init(
         style: LyricAnimationStyle = .smoothReveal,
-        speed: Double = 1.0,
+        speed: Double = 0.8,
         intensity: Double = 0.6,
         delay: Double = 0.0,
-        damping: Double = 0.82
+        damping: Double = 0.95
     ) {
         self.style = style
         self.speed = speed

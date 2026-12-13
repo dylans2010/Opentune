@@ -61,6 +61,19 @@ public actor SearchSessionIntelligenceEngine {
         return current
     }
 
+    /// Records a meaningful rejection of a session-generated recommendation.
+    /// Returns the session's total rejection count (0 when the session is not
+    /// current or unknown).
+    @discardableResult
+    public func noteRecommendationRejection(sessionID: UUID) -> Int {
+        restoreIfNeeded()
+        guard var anchor = current, anchor.sessionID == sessionID else { return 0 }
+        anchor.rejectionCount += 1
+        current = anchor
+        persist(anchor)
+        return anchor.rejectionCount
+    }
+
     public func isCurrent(sessionID: UUID?, generation: UInt64?) -> Bool {
         restoreIfNeeded()
         guard let current else { return false }

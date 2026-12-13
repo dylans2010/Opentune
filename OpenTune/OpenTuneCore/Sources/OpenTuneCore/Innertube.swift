@@ -245,6 +245,14 @@ public actor Innertube {
         try await postMusic("next", ["videoId": videoId, "playlistId": "RDAMVM\(videoId)", "isAudioOnly": true])
     }
 
+    /// Resolves the release (album / single / EP) containing `videoId` from its
+    /// watch-next response, so the player can navigate to the correct release
+    /// without a text search. Nil when the catalog doesn't publish one.
+    public func releaseBrowse(for videoId: String) async -> (browseId: String, title: String?)? {
+        guard let response = try? await next(videoId) else { return nil }
+        return InnertubeParser.releaseCredit(inNextResponse: response, for: videoId)
+    }
+
     /// label, copyright and contributor lines YouTube publishes on art tracks.
     public func videoDescription(_ videoId: String) async -> String? {
         if let cached = descriptionCache[videoId] { return cached.isEmpty ? nil : cached }

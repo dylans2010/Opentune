@@ -185,6 +185,15 @@ public struct QueueState: Codable, Hashable, Sendable {
         removeEntries { ids.contains($0.id) }
     }
 
+    /// Drops upcoming auto-generated entries only — user-queued songs and
+    /// explicitly selected playlist content are preserved.
+    public mutating func removeUpcomingAutoplay() {
+        guard index + 1 < entries.count else { return }
+        let ids = Set(entries[(index + 1)...].filter { !$0.isManual }.map(\.id))
+        guard !ids.isEmpty else { return }
+        removeEntries { ids.contains($0.id) }
+    }
+
     @discardableResult
     public mutating func advance(repeatMode: RepeatMode) -> Bool {
         guard let next = nextIndex(repeatMode: repeatMode) else { return false }

@@ -624,7 +624,7 @@ final class UserMusicRecommendationManager: ObservableObject {
             playbackOrigin: originMetadata,
             searchAnchor: sessionAnchor
         )
-        return await unfilteredRecommendationResults(
+        let strict = await unfilteredRecommendationResults(
             for: .automaticQueue,
             seed: seed ?? anchorSong,
             context: context,
@@ -632,6 +632,40 @@ final class UserMusicRecommendationManager: ObservableObject {
             excluding: excluding,
             policyOverride: strictPolicy
         ).filter { !$0.song.isLocalTrack }
+
+        // Adaptive blend: meaningful early skips of session recommendations
+        // reduce the anchor's influence — personalized candidates replace part
+        // of the strict tail until the session de-anchors entirely.
+        let rejections = sessionAnchor.rejectionCount
+        guard rejections > 0, !strict.isEmpty else { return strict }
+        let personalizedSlots = min(limit, rejections * 3)
+        let strictSlots = max(0, limit - personalizedSlots)
+        guard personalizedSlots > 0 else { return strict }
+
+        var personalizedContext = RecommendationKit.RecommendationContextSnapshot(source: .recommendation)
+        personalizedContext.sessionID = playbackOrigin.sessionID
+        personalizedContext.playbackOrigin = originMetadata
+        var personalizedExclusions = excluding
+        personalizedExclusions.formUnion(strict.map { $0.song.videoId })
+        let personalized = await recommendationResults(
+            for: .automaticQueue,
+            seed: seed,
+            context: personalizedContext,
+            limit: personalizedSlots,
+            excluding: personalizedExclusions
+        )
+        return Array(strict.prefix(strictSlots)) + personalized.prefix(personalizedSlots)
+    }
+
+    /// Rejections at or above which the anchored search session is abandoned.
+    static let searchSessionDeAnchorThreshold = RecommendationKit.SearchSessionAnchor.deAnchorThreshold
+
+    /// Records a meaningful early skip of a session-generated recommendation.
+    /// Returns the session's rejection total (0 when unknown or not current).
+    @discardableResult
+    func noteSearchSessionRecommendationSkip(sessionID: UUID?) async -> Int {
+        guard let system, let sessionID else { return 0 }
+        return await system.noteSearchSessionRejection(sessionID: sessionID)
     }
 
     func clearSearchPlaybackSession(expectedSessionID: UUID? = nil) async {

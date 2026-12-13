@@ -224,7 +224,12 @@ struct OpenTuneApp: App {
                         Task { await socialCenter.handleForeground() }
                         Task { await cloudServices.handleForeground() }
                         LyricsTranslationManager.shared.resumePendingPreparationIfNeeded()
-                        if player.hasPublishedNowPlayingSession {
+                        // The "Launch Player when Launched" setting is the
+                        // single source of truth for automatic presentation —
+                        // playback restore never reopens the player on its own.
+                        if UserDefaults.standard.object(forKey: "general.launchPlayerOnLaunch") as? Bool ?? true,
+                           player.hasPublishedNowPlayingSession,
+                           !PlayerTransitionCoordinator.shared.isPresented {
                             NotificationCenter.default.post(name: .openTuneShowNowPlaying, object: nil)
                         }
                     case .background:

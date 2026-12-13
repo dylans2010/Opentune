@@ -304,6 +304,19 @@ public enum InnertubeParser {
         var albumName: String?
     }
 
+    /// The release (album/single/EP) a track belongs to, resolved from the
+    /// track's own byline in a `next` response — never a guess by title.
+    public static func releaseCredit(inNextResponse root: JSON, for videoId: String) -> (browseId: String, title: String?)? {
+        for renderer in root.collect("playlistPanelVideoRenderer") {
+            guard renderer.s("videoId") == videoId else { continue }
+            let runs = renderer.o("longBylineText").a("runs") ?? []
+            let credits = creditsOf(runs)
+            guard let albumId = credits.albumId else { return nil }
+            return (albumId, credits.albumName)
+        }
+        return nil
+    }
+
     static func rowVideoId(_ r: JSON) -> String? {
         r.o("playlistItemData").s("videoId")
             ?? r.o("overlay").o("musicItemThumbnailOverlayRenderer").o("content").o("musicPlayButtonRenderer")

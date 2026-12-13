@@ -321,6 +321,7 @@ struct ArtistView: View {
     @EnvironmentObject private var status: NowPlayingStatus
     @ObservedObject private var musicBrainzRuntime = MusicBrainzRuntime.shared
     @Environment(\.openRoute) private var openRoute
+    @Environment(\.openLibraryDestination) private var openLibraryDestination
     @Environment(\.openMusicBrainz) private var openMusicBrainz
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -330,6 +331,8 @@ struct ArtistView: View {
     var suppressesCustomBackButton = false
 
     @State private var page: ArtistPage?
+    @State private var metadata: ArtistMetadata?
+    @State private var hasArtistStats = false
 
     private var artistSource: PlaybackSource {
         .route(title: page?.name ?? "", icon: "music.mic", route: .artist(browseId: browseId))
@@ -341,6 +344,23 @@ struct ArtistView: View {
     @State private var headerCollapsed = false
     @State private var aboutExpanded = false
     @ScaledMetric(relativeTo: .subheadline) private var shelfCardWidth: CGFloat = 148
+
+    /// Hi-res provider photography (Spotify oEmbed via MusicBrainz identity)
+    /// preferred over the catalog thumbnail — never fabricated.
+    private var heroImageURL: String? {
+        metadata?.imageURL ?? page?.thumbnailUrl
+    }
+
+    /// Liked songs genuinely credited to this artist — matched by browseId
+    /// first, then normalized artist-name equality on credits.
+    private var likedArtistSongs: [Song] {
+        guard let name = page?.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return [] }
+        let normalized = FuzzyMatcher.normalize(name)
+        return library.liked.filter { song in
+            if song.artistId == browseId { return true }
+            return song.creditedArtists.contains { FuzzyMatcher.normalize($0.name) == normalized }
+        }
+    }
 
     private var shareURL: URL {
         URL(string: "https://music.youtube.com/channel/\(browseId)")!
@@ -401,8 +421,12 @@ struct ArtistView: View {
                 await load()
             }
         }
-        .task(id: page?.thumbnailUrl) {
-            await extractHeaderPalette(from: page?.thumbnailUrl)
+        .task(id: heroImageURL) {
+            await extractHeaderPalette(from: heroImageURL)
+        }
+        .task(id: page?.name) {
+            await loadMetadata()
+            await loadArtistStatsFlag()
         }
         .bottomScrollClearance()
     }
@@ -487,10 +511,13 @@ struct ArtistView: View {
             browseId: browseId,
             headerHeight: headerHeight,
             artworkColors: artworkColors,
-            headerTint: headerTint
+            headerTint: headerTint,
+            imageURLOverride: metadata?.imageURL
         )
 
         artistActionBar(page)
+
+        likedSongsCard(page)
 
         if !page.songs.isEmpty {
             topSongsSection(page)
@@ -500,9 +527,139 @@ struct ArtistView: View {
             artistShelfSection(shelf)
         }
 
+        artistStatsLink(page)
+
+        artistExternalLinks()
+
         if let description = page.description, !description.isEmpty {
             aboutSection(description)
         }
+    }
+
+    /// "You liked" card — real library data, only while the user has liked
+    /// songs credited to this artist; opens the filtered liked collection.
+    @ViewBuilder
+    private func likedSongsCard(_ page: ArtistPage) -> some View {
+        let liked = likedArtistSongs
+        if !liked.isEmpty {
+            Button {
+                Haptics.selection()
+                openLibraryDestination?(.localCollection(
+                    title: "You liked",
+                    subtitle: page.name ?? "",
+                    songs: liked
+                ))
+            } label: {
+                HStack(spacing: AppSpacing.md) {
+                    ZStack(alignment: .bottomTrailing) {
+                        Artwork(url: page.thumbnailUrl, size: Art.row, corner: 0, circle: true)
+                            .frame(width: 44, height: 44)
+                        Image(systemName: "heart.circle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(AppTheme.accent)
+                            .background(Circle().fill(AppTheme.background).padding(1.5))
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("You liked")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(AppTheme.primaryText)
+                        Text("\(liked.count) \(liked.count == 1 ? "song" : "songs") by \(page.name ?? "this artist")")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.subtle)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.forward")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(AppTheme.subtle)
+                }
+                .padding(.horizontal, AppSpacing.md)
+                .frame(minHeight: 64)
+                .contentShape(Rectangle())
+                .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous), interactive: true)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 16)
+            .padding(.bottom, AppSpacing.sm)
+            .accessibilityLabel("Liked songs by \(page.name ?? "this artist"), \(liked.count) songs")
+        }
+    }
+
+    /// Personal listening statistics through the existing Rewind data — only
+    /// rendered when this artist actually has recorded plays.
+    @ViewBuilder
+    private func artistStatsLink(_ page: ArtistPage) -> some View {
+        if hasArtistStats, let name = page.name {
+            NavigationLink(value: StatisticsDestination.artistInsights(key: StatisticsKeys.artist(name))) {
+                HStack(spacing: AppSpacing.md) {
+                    Image(systemName: "chart.bar.fill")
+                        .font(.body)
+                        .foregroundStyle(AppTheme.textAccent)
+                        .frame(width: 32)
+                    Text("Your listening stats")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(AppTheme.primaryText)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.forward")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(AppTheme.subtle)
+                }
+                .padding(.horizontal, AppSpacing.md)
+                .frame(minHeight: 52)
+                .contentShape(Rectangle())
+                .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous), interactive: true)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 16)
+            .padding(.top, AppSpacing.lg)
+        }
+    }
+
+    /// External links verified through MusicBrainz URL relations (streaming,
+    /// social, homepage) — omitted entirely when unresolved.
+    @ViewBuilder
+    private func artistExternalLinks() -> some View {
+        if let links = metadata?.externalLinks, !links.isEmpty {
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                SectionTitle(title: "Links")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(links, id: \.url) { link in
+                            Link(destination: URL(string: link.url)!) {
+                                Label(link.title, systemImage: link.systemImage)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(AppTheme.primaryText)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 36)
+                            }
+                            .liquidGlass(in: Capsule(), interactive: true)
+                        }
+                    }
+                }
+                .contentMargins(.horizontal, 16, for: .scrollContent)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, AppSpacing.lg)
+        }
+    }
+
+    /// SWR metadata: cached record first (instant), then provider resolution.
+    private func loadMetadata() async {
+        guard let name = page?.name else { return }
+        if metadata == nil {
+            metadata = await ArtistMetadataManager.shared.cached(for: browseId)
+        }
+        if let resolved = await ArtistMetadataManager.shared.metadata(for: browseId, name: name, thumbnailUrl: page?.thumbnailUrl) {
+            metadata = resolved
+        }
+    }
+
+    /// Rewind has real per-artist stats — the link only renders when they exist.
+    private func loadArtistStatsFlag() async {
+        guard let name = page?.name else { return }
+        let key = StatisticsKeys.artist(name)
+        await ListeningStatisticsManager.shared.prepareForDisplay()
+        hasArtistStats = (try? await ListeningStatisticsManager.shared.store.artistInsights(key: key)) != nil
     }
 
     private func openMusicBrainzArtist(_ page: ArtistPage, discography: Bool) {
@@ -519,7 +676,7 @@ struct ArtistView: View {
     private func topSongsSection(_ page: ArtistPage) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.xs) {
             HStack(alignment: .center, spacing: AppSpacing.sm) {
-                SectionTitle(title: "Top Songs")
+                SectionTitle(title: "Popular")
                 if let more = page.moreSongsBrowseId {
                     Button("See All") {
                         Haptics.selection()
@@ -615,11 +772,24 @@ struct ArtistView: View {
     private func artistActionBar(_ page: ArtistPage) -> some View {
         let tint = artworkColors ? AppTheme.adaptiveTint(from: headerTint) : AppTheme.accent
         return HStack(spacing: AppSpacing.lg) {
-            IconActionButton(title: "Shuffle", systemImage: "shuffle", compact: true) {
+            // Circular shuffle — starts a shuffled artist session via the
+            // existing shuffle presenter.
+            Button {
+                Haptics.impact(.light)
                 ShuffleModePresenter.shared.activate(for: player, songs: page.songs, source: artistSource)
+            } label: {
+                Image(systemName: "shuffle")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(AppTheme.primaryText)
+                    .frame(width: 48, height: 48)
+                    .contentShape(Circle())
             }
+            .buttonStyle(.plain)
+            .liquidGlass(in: Circle(), interactive: true)
             .disabled(page.songs.isEmpty)
+            .accessibilityLabel("Shuffle play")
 
+            // Large centered capsule play — accent tinted.
             Button {
                 Haptics.impact(.light)
                 if isArtistCurrent {
@@ -631,23 +801,27 @@ struct ArtistView: View {
                 Label(isArtistPlaying ? "Pause" : "Play", systemImage: isArtistPlaying ? "pause.fill" : "play.fill")
                     .font(.headline)
                     .foregroundStyle(Color.white)
-                    .frame(minWidth: 132)
-                    .frame(height: 44)
+                    .frame(minWidth: 148)
+                    .frame(height: 52)
             }
             .buttonStyle(.plain)
             .liquidGlassButton(prominent: true, tint: tint)
             .disabled(page.songs.isEmpty)
             .accessibilityLabel(isArtistPlaying ? "Pause" : "Play")
 
-            Button(role: isFollowed ? .destructive : nil) {
+            // Circular follow — persistent local follow state.
+            Button {
                 toggleFollow(page: page)
             } label: {
-                Label(isFollowed ? "Remove from Library" : "Add to Library", systemImage: "music.pages")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(minWidth: 80, minHeight: 44)
+                Image(systemName: isFollowed ? "checkmark" : "plus")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(isFollowed ? AppTheme.accent : AppTheme.primaryText)
+                    .frame(width: 48, height: 48)
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .tint(isFollowed ? AppTheme.destructive : AppTheme.accent)
+            .liquidGlass(in: Circle(), interactive: true)
+            .accessibilityLabel(isFollowed ? "Following — remove from library" : "Follow artist")
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 16)
@@ -709,6 +883,8 @@ private struct ArtistHeaderView: View {
     let headerHeight: CGFloat
     let artworkColors: Bool
     let headerTint: Color?
+    /// Hi-res provider photography when ArtistMetadataManager resolved one.
+    var imageURLOverride: String? = nil
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -735,12 +911,14 @@ private struct ArtistHeaderView: View {
                 GeometryReader { geo in
                     MotionArtworkView(
                         artistKeys: MotionArtworkPolicy.artistKeys(browseId: browseId, name: page.name),
-                        staticURL: page.thumbnailUrl,
+                        staticURL: imageURLOverride ?? page.thumbnailUrl,
                         size: Art.player,
                         corner: 0
                     )
                     .aspectRatio(contentMode: .fill)
-                    .frame(width: geo.size.width, height: headerHeight + overscroll, alignment: .center)
+                    // Faces sit in the top third of press photography — anchor
+                    // the fill there so aspect-fill never crops them away.
+                    .frame(width: geo.size.width, height: headerHeight + overscroll, alignment: .top)
                     .clipped()
                     .offset(y: reduceMotion ? 0 : (scrollOffset < 0 ? -overscroll : scrolled * 0.25))
                     .opacity(1 - fade * 0.35)

@@ -178,11 +178,12 @@ enum LyricMotionResolver {
         case .fade:
             return LyricLineMotion(duration: base, animation: .easeOut(duration: base), offset: 0, blur: 0, scale: 1, drifts: false)
         case .smoothReveal:
-            return LyricLineMotion(duration: base, animation: .spring(response: base * 1.6, dampingFraction: config.damping), offset: distance, blur: 0, scale: 1, drifts: false)
+            // Apple Music-like: the line settles without a visible overshoot.
+            return LyricLineMotion(duration: base, animation: .spring(response: base * 1.7, dampingFraction: max(config.damping, 0.92)), offset: distance, blur: 0, scale: 1, drifts: false)
         case .scale:
             return LyricLineMotion(duration: base, animation: .spring(response: base * 1.5, dampingFraction: config.damping), offset: 0, blur: 0, scale: 0.9 + 0.06 * (1 - config.intensity), drifts: false)
         case .spring:
-            return LyricLineMotion(duration: base, animation: .spring(response: base * 1.4, dampingFraction: max(0.45, config.damping - 0.15)), offset: distance, blur: 0, scale: 0.96, drifts: false)
+            return LyricLineMotion(duration: base, animation: .spring(response: base * 1.45, dampingFraction: max(0.6, config.damping - 0.05)), offset: distance, blur: 0, scale: 0.96, drifts: false)
         case .bounce:
             return LyricLineMotion(duration: base, animation: .spring(response: base * 1.3, dampingFraction: 0.55), offset: distance * 1.3, blur: 0, scale: 0.95, drifts: false)
         case .elastic:

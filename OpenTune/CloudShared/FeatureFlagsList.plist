@@ -11,6 +11,15 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
+	<key>com.Listenify.AdaptiveSearchSessions.isEnabled</key>
+	<dict>
+		<key>DevelopmentPhase</key>
+		<string>Beta</string>
+		<key>IsEnabled</key>
+		<true/>
+		<key>SupportedPlatform</key>
+		<string>Both</string>
+	</dict>
 	<key>com.Listenify.App.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
@@ -28,6 +37,15 @@
 		<true/>
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
+	</dict>
+	<key>com.Listenify.ArtistMetadata.isEnabled</key>
+	<dict>
+		<key>DevelopmentPhase</key>
+		<string>Beta</string>
+		<key>IsEnabled</key>
+		<true/>
+		<key>SupportedPlatform</key>
+		<string>Both</string>
 	</dict>
 	<key>com.Listenify.AudioEffects.isEnabled</key>
 	<dict>
@@ -181,6 +199,15 @@
 		<true/>
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
+	</dict>
+	<key>com.Listenify.FeatureFlagInspector.isEnabled</key>
+	<dict>
+		<key>DevelopmentPhase</key>
+		<string>Beta</string>
+		<key>IsEnabled</key>
+		<true/>
+		<key>SupportedPlatform</key>
+		<string>Both</string>
 	</dict>
 	<key>com.Listenify.Feedback.isEnabled</key>
 	<dict>
@@ -362,15 +389,6 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
-	<key>com.Listenify.musicExtraIntents.isEnabled</key>
-	<dict>
-		<key>DevelopmentPhase</key>
-		<string>Beta</string>
-		<key>IsEnabled</key>
-		<true/>
-		<key>SupportedPlatform</key>
-		<string>Both</string>
-	</dict>
 	<key>com.Listenify.OfflineMix.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
@@ -465,6 +483,15 @@
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
+		<key>IsEnabled</key>
+		<true/>
+		<key>SupportedPlatform</key>
+		<string>Both</string>
+	</dict>
+	<key>com.Listenify.PlayerSongNavigation.isEnabled</key>
+	<dict>
+		<key>DevelopmentPhase</key>
+		<string>Beta</string>
 		<key>IsEnabled</key>
 		<true/>
 		<key>SupportedPlatform</key>
@@ -784,6 +811,15 @@
 		<true/>
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
+	</dict>
+	<key>com.Listenify.musicExtraIntents.isEnabled</key>
+	<dict>
+		<key>DevelopmentPhase</key>
+		<string>Beta</string>
+		<key>IsEnabled</key>
+		<true/>
+		<key>SupportedPlatform</key>
+		<string>Both</string>
 	</dict>
 </dict>
 </plist>

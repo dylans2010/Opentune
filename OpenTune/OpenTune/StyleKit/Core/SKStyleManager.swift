@@ -65,6 +65,11 @@ final class SKStyleManager {
     /// Artwork-derived color available to adaptive color specs.
     private(set) var artworkColor: Color?
 
+    /// While suspended, `applyResolved` hands the runtime engine the default
+    /// style — StyleKit stops injecting itself (feature flag enforcement)
+    /// without touching the stored document.
+    private(set) var isSuspended = false
+
     private var saveTask: Task<Void, Never>?
 
     private init() {}
@@ -147,14 +152,22 @@ final class SKStyleManager {
         resolved = SKStyleResolver.resolve(document: document, context: context, manualOverride: manual)
     }
 
+    /// Suspends or resumes style injection. Suspending re-applies the default
+    /// resolved style so every consumer falls back to the system look.
+    func setSuspended(_ suspended: Bool) {
+        guard isSuspended != suspended else { return }
+        isSuspended = suspended
+        applyResolved(reason: .category)
+    }
+
     /// Hands the resolved style to the runtime engine, which pushes only the
     /// categories that changed (plus their dependants) to their consumers.
     private func applyResolved(reason: SKInvalidationReason = .category) {
-        let style = resolved
+        let style = isSuspended ? SKResolvedStyle() : resolved
         let manual = (manualOverrideUntil ?? .distantPast) > Date()
         let configuration = SKRuntimeConfiguration(
             activeProfileID: document.activeProfileID,
-            profileName: resolved.sourceProfileName,
+            profileName: style.sourceProfileName,
             adaptiveEnabled: document.settings.adaptiveEnabled,
             automationEnabled: document.settings.automationEnabled,
             manualOverrideUntil: manualOverrideUntil,

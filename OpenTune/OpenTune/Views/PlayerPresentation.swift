@@ -315,13 +315,17 @@ private struct PlayerCollapseSurface<Expanded: View, Compact: View>: View, Anima
 
 struct PlayerPresentationHost: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @EnvironmentObject private var player: Player
+    // Resolved once per presentation: walking the scene window hierarchy on
+    // every animation frame was measurable overhead during the collapse.
+    @State private var resolvedInsets: EdgeInsets?
 
     var body: some View {
         let coordinator = PlayerTransitionCoordinator.shared
         GeometryReader { safe in
           GeometryReader { proxy in
             if let cover = coordinator.cover {
-                let insets = Self.insets(reported: safe.safeAreaInsets)
+                let insets = resolvedInsets ?? Self.insets(reported: safe.safeAreaInsets)
                 PlayerCollapseSurface(
                     progress: coordinator.progress,
                     container: proxy.size,
@@ -341,6 +345,10 @@ struct PlayerPresentationHost: View {
                 )
                 .allowsHitTesting(coordinator.progress < 0.5)
                 .accessibilityAddTraits(.isModal)
+                .onAppear {
+                    if resolvedInsets == nil { resolvedInsets = insets }
+                    prefetchExpandedArtwork()
+                }
                 .onChange(of: travel(in: proxy.size, safeAreaBottom: insets.bottom), initial: true) { _, next in
                     coordinator.travel = next
                 }
@@ -351,6 +359,19 @@ struct PlayerPresentationHost: View {
         .ignoresSafeArea(.keyboard)
         .onChange(of: reduceMotion, initial: true) { _, next in
             coordinator.reduceMotion = next
+        }
+        .onChange(of: PlayerTransitionCoordinator.shared.isPresented) { _, presented in
+            if !presented { resolvedInsets = nil }
+        }
+    }
+
+    /// Warm the large artwork bucket before the expand animation reaches the
+    /// first frames — the mini player only ever caches the row-size variant,
+    /// so the first expanded frame used to decode synchronously.
+    private func prefetchExpandedArtwork() {
+        guard let url = player.current?.thumbnailUrl.artworkAt(Art.player) else { return }
+        Task.detached(priority: .userInitiated) {
+            _ = await ArtworkCache.shared.image(for: url, maxPixelSize: Art.player)
         }
     }
 

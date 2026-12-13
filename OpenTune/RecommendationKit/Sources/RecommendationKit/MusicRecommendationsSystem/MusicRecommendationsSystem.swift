@@ -130,6 +130,16 @@ public actor MusicRecommendationsSystem {
         await searchSessions.currentAnchor()
     }
 
+    /// Counts a meaningful early skip of a session recommendation against the
+    /// current search session. Returns the session's rejection total.
+    @discardableResult
+    public func noteSearchSessionRejection(sessionID: UUID) async -> Int {
+        updatedAt = Date()
+        let count = await searchSessions.noteRecommendationRejection(sessionID: sessionID)
+        await predictions.invalidate(consumer: .automaticQueue)
+        return count
+    }
+
     public func clearSearchSession(sessionID: UUID? = nil) async {
         updatedAt = Date()
         if let sessionID {

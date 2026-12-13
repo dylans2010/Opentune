@@ -19,15 +19,38 @@ final class SKStyleKitHost {
     private var cancellables: Set<AnyCancellable> = []
     private weak var player: Player?
 
-    private init() {}
+    private init() {
+        // Runtime flag enforcement: a disabled StylesConfig flag detaches every
+        // observer and reverts applied styling; re-enabling starts again.
+        NotificationCenter.default.addObserver(
+            forName: .featureFlagsDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.reconcileFlagState() }
+        }
+    }
+
+    private func reconcileFlagState() {
+        if FeatureFlags.isEnabled(FeatureFlags.stylesConfig) {
+            if !started, let player {
+                start(player: player)
+            }
+        } else {
+            stop()
+        }
+    }
 
     func start(player: Player) {
+        // Keep the player reference even while the flag is off so a runtime
+        // enable can still start the engines.
+        self.player = player
         // Feature flag off: no engines start, nothing is applied, and no
         // document is created — StyleKit is completely inert.
         guard FeatureFlags.isEnabled(FeatureFlags.stylesConfig) else { return }
         guard !started else { return }
         started = true
-        self.player = player
+        SKStyleManager.shared.setSuspended(false)
 
         installHooks(player: player)
 
@@ -79,6 +102,18 @@ final class SKStyleKitHost {
         refreshTrackContext()
         refreshSystemContext()
         refreshAppearanceContext()
+    }
+
+    /// Detaches every context feed and engine, then applies the default style
+    /// so all StyleKit-injected presentation is reverted. The user's stored
+    /// style document is untouched.
+    func stop() {
+        guard started else { return }
+        started = false
+        cancellables.removeAll()
+        SKAutomationEngine.shared.stop()
+        SKAccessibilityEngine.shared.stop()
+        SKStyleManager.shared.setSuspended(true)
     }
 
     // MARK: Context feeding

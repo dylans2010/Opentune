@@ -93,6 +93,14 @@ public struct SearchSessionAnchor: Hashable, Codable, Sendable {
     public var sessionID: UUID
     public var generation: UInt64
     public var establishedAt: Date
+    /// Meaningful early skips of session-generated recommendations. Drives the
+    /// staged blend toward the listener's established taste and, past the
+    /// de-anchor threshold, ends the anchored session.
+    public var rejectionCount: Int
+
+    /// Rejections at or above which the anchored search context is abandoned
+    /// in favour of personalized recommendations.
+    public static let deAnchorThreshold = 3
 
     public init(
         item: MusicItem,
@@ -100,6 +108,7 @@ public struct SearchSessionAnchor: Hashable, Codable, Sendable {
         sessionID: UUID,
         generation: UInt64,
         establishedAt: Date = Date(),
+        rejectionCount: Int = 0,
         schemaVersion: Int = SearchSessionAnchor.currentSchemaVersion
     ) {
         self.schemaVersion = schemaVersion
@@ -108,6 +117,22 @@ public struct SearchSessionAnchor: Hashable, Codable, Sendable {
         self.sessionID = sessionID
         self.generation = generation
         self.establishedAt = establishedAt
+        self.rejectionCount = rejectionCount
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, item, origin, sessionID, generation, establishedAt, rejectionCount
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? Self.currentSchemaVersion
+        item = try container.decode(MusicItem.self, forKey: .item)
+        origin = try container.decode(PlaybackOriginMetadata.self, forKey: .origin)
+        sessionID = try container.decode(UUID.self, forKey: .sessionID)
+        generation = try container.decode(UInt64.self, forKey: .generation)
+        establishedAt = try container.decodeIfPresent(Date.self, forKey: .establishedAt) ?? Date(timeIntervalSince1970: 0)
+        rejectionCount = try container.decodeIfPresent(Int.self, forKey: .rejectionCount) ?? 0
     }
 }
 
