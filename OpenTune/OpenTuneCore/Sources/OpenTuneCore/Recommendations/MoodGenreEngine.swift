@@ -37,11 +37,19 @@ public struct MoodGenreRecommendationEngine: MusicRecommendationEngine, Sendable
         let kind = MoodStationKind.suggested(forHour: hour)
         let station = MoodStation.builtIn(kind)
 
+        // With taste data (seeded at onboarding or learned from plays) the
+        // station's bare mood queries must stay subordinate: without it the
+        // engine mostly searches and ranks for time-of-day calm music.
+        let hasTaste = memory.isEnabled && (!memory.isEmpty || !memory.genreAffinity.isEmpty)
+
         var genreQueries: [String] = []
-        if let genre = dominantGenre(in: context) {
-            genreQueries = ["\(genre) essentials", "\(genre) \(kind.queryWord)"]
+        if let genre = dominantGenre(in: context) ?? memory.topGenres(limit: 1).first {
+            genreQueries = hasTaste
+                ? ["\(genre) essentials", "\(genre) hits", "\(genre) \(kind.queryWord)"]
+                : ["\(genre) essentials", "\(genre) \(kind.queryWord)"]
         }
-        let moodQueries = MoodStationEngine.queries(for: station, memory: memory, round: 0)
+        var moodQueries = MoodStationEngine.queries(for: station, memory: memory, round: 0)
+        if hasTaste { moodQueries = Array(moodQueries.prefix(2)) }
         var seenQueries = Set<String>()
         let searchQueries = (genreQueries + moodQueries).filter { seenQueries.insert($0.lowercased()).inserted }
 
@@ -59,13 +67,17 @@ public struct MoodGenreRecommendationEngine: MusicRecommendationEngine, Sendable
         var scored: [(song: Song, score: Double)] = []
         var seenIds = Set<String>()
         for song in candidates where !song.videoId.isEmpty && seenIds.insert(song.videoId).inserted {
-            scored.append((song, station.score(for: song, analysis: nil, memory: memory, now: now)))
+            let moodScore = station.score(for: song, analysis: nil, memory: memory, now: now)
+            let score = hasTaste
+                ? memory.preference(for: song, now: now) * 0.6 + moodScore * 0.4
+                : moodScore
+            scored.append((song, score))
         }
         scored.sort { $0.score == $1.score ? $0.song.videoId < $1.song.videoId : $0.score > $1.score }
 
         var ranked = scored.map(\.song)
         if let store = libraryStore {
-            let profile = RecommendationEngine.buildTasteProfile(from: store, now: now)
+            let profile = RecommendationEngine.mergedTasteProfile(from: store, memory: memory, now: now)
             ranked = RecommendationEngine.filterNewRecommendations(ranked, excluding: profile)
         }
         return RecommendationEngineSupport.finalize(ranked, context: context, limit: limit)

@@ -187,26 +187,57 @@ public actor DeepPersonalizationEngine {
         needsSave = true
     }
 
-    /// Search terms and selected entities teach term interest — when a candidate's title or
-    /// artist hashes to a searched term, the personal score gets a bump.
+    /// Search terms and selected entities teach term/artist interest. Affinity keys must live
+    /// in the same space the scorer queries (`MusicItem.artistKey`/`itemKey` — `key("name:…")`
+    /// or `key("id:…")`); hashing the raw text would write affinities no candidate ever hits.
     public func ingestSearchInterest(terms: [String], artistNames: [String], now: Date = Date()) {
         guard handle != nil else { return }
         let timestamp = now.timeIntervalSince1970
         var count = 0
         for term in terms {
-            let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             guard !trimmed.isEmpty else { continue }
             count += 1
-            rk_personalizer_observe_interest(handle, AffinityKind.term, Self.key(trimmed.lowercased()), 0.3, timestamp)
+            rk_personalizer_observe_interest(handle, AffinityKind.term, Self.key("name:\(trimmed)"), 0.3, timestamp)
         }
         for name in artistNames {
-            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             guard !trimmed.isEmpty else { continue }
             count += 1
-            rk_personalizer_observe_interest(handle, AffinityKind.artist, Self.key(trimmed), 0.4, timestamp)
-            rk_personalizer_observe_interest(handle, AffinityKind.term, Self.key(trimmed.lowercased()), 0.4, timestamp)
+            rk_personalizer_observe_interest(handle, AffinityKind.artist, Self.key("name:\(trimmed)"), 0.4, timestamp)
+            rk_personalizer_observe_interest(handle, AffinityKind.term, Self.key("name:\(trimmed)"), 0.4, timestamp)
         }
         ingestedSearchTerms += count
+        lastIngestedAt = now
+        needsSave = true
+    }
+
+    /// Onboarding taste picks are the strongest pre-listening signal: write them straight
+    /// into the artist/genre affinity tables using the candidate key space.
+    public func ingestTasteProfile(artistNames: [String], artistIds: [String] = [], genres: [String] = [], now: Date = Date()) {
+        guard handle != nil else { return }
+        let timestamp = now.timeIntervalSince1970
+        var count = 0
+        for name in artistNames {
+            let normalized = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !normalized.isEmpty else { continue }
+            count += 1
+            rk_personalizer_observe_interest(handle, AffinityKind.artist, Self.key("name:\(normalized)"), 0.6, timestamp)
+            rk_personalizer_observe_interest(handle, AffinityKind.term, Self.key("name:\(normalized)"), 0.4, timestamp)
+        }
+        for id in artistIds {
+            let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            count += 1
+            rk_personalizer_observe_interest(handle, AffinityKind.artist, Self.key("id:\(trimmed)"), 0.6, timestamp)
+        }
+        for genre in genres {
+            let normalized = genre.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !normalized.isEmpty else { continue }
+            count += 1
+            rk_personalizer_observe_interest(handle, AffinityKind.genre, Self.key(normalized), 0.5, timestamp)
+        }
+        guard count > 0 else { return }
         lastIngestedAt = now
         needsSave = true
     }

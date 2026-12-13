@@ -21,7 +21,9 @@ public struct LyricStyleDefinition: Sendable, Identifiable, Hashable {
 }
 
 public enum LyricStyleLibrary {
-    public static let defaultStyleId = "default"
+    /// Fallback style — matches `LyricStyleDocument.factoryStyleId` so
+    /// resetting or losing a style lands on the modern factory default.
+    public static let defaultStyleId = LyricStyleDocument.factoryStyleId
 
     public static let builtIns: [LyricStyleDefinition] = [
         .init(id: "default", name: "Default", subtitle: "Listenify's standard lyrics", style: make(id: "default")),

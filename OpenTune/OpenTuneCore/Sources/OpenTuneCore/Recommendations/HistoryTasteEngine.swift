@@ -34,7 +34,7 @@ public struct HistoryTasteRecommendationEngine: MusicRecommendationEngine, Senda
         }
 
         if let store = libraryStore {
-            let profile = RecommendationEngine.buildTasteProfile(from: store, now: now)
+            let profile = RecommendationEngine.mergedTasteProfile(from: store, memory: memory, now: now)
             let pool = await RecommendationEngine.fetchFreshCandidates(for: profile, source: catalog)
             let ranked = RecommendationEngine.personalize(pool.rankedAll, memory: memory, now: now)
             return RecommendationEngineSupport.finalize(ranked, context: context, limit: limit)
@@ -48,7 +48,11 @@ public struct HistoryTasteRecommendationEngine: MusicRecommendationEngine, Senda
         if let genre = memory.topGenres(limit: 1).first {
             queries.append("\(genre) essentials")
         }
-        queries.append(timeWindow(forHour: Calendar.current.component(.hour, from: now)).searchMood)
+        // Bare mood terms are a last resort — with taste data they would
+        // pull in off-genre calm music.
+        if queries.isEmpty {
+            queries.append(timeWindow(forHour: Calendar.current.component(.hour, from: now)).searchMood)
+        }
         var candidates: [Song] = []
         for query in queries {
             if let found = try? await catalog.searchSongs(query) {

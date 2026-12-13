@@ -4047,10 +4047,45 @@ final class Player: ObservableObject {
         }
     }
 
+    /// The expected full length of the current track in seconds, from sources
+    /// that do not shrink when a stream is truncated: the catalogue duration
+    /// and any stream-metadata duration, but never the media duration (a
+    /// partially served file reports its own cut length).
+    private var expectedTrackDuration: Double {
+        var expected = Double(current?.durationMs ?? 0) / 1_000
+        if durationSource != .media, duration > expected { expected = duration }
+        return expected
+    }
+
+    /// Some clients are served only the first ~minute of a track; AVPlayer
+    /// reports didPlayToEndTime at the cut length, so the song "finishes"
+    /// early. Detect the shortfall and re-resolve a fresh stream (the next
+    /// client or HLS) resuming where the audio actually stopped, bounded by
+    /// the same recovery budget as stream failures.
+    private func recoverFromEarlyTrackEnd() -> Bool {
+        guard let song = current,
+              !song.isLocalTrack,
+              library.offline(song.videoId) == nil,
+              streamRecoveryAttempts < 2 else { return false }
+        let expected = expectedTrackDuration
+        guard expected > 0, expected - position > 4 else { return false }
+        streamRecoveryAttempts += 1
+        let resumeAt = position
+        recordPlaybackEvent(
+            .recoveryAttempt,
+            song: song,
+            message: "Track ended \(String(format: "%.1f", expected - resumeAt))s early; re-resolving stream (attempt \(streamRecoveryAttempts)/2)",
+            detail: "ended at \(String(format: "%.1f", resumeAt))s of \(String(format: "%.1f", expected))s, will resume: \(playbackIntent)"
+        )
+        reloadFromFreshStream(song, resumeAt: resumeAt, autoplay: playbackIntent)
+        return true
+    }
+
     private func handleCurrentTrackEnded() {
         CleanMusicEngine.shared.playbackDidStop()
         if restartSectionAfterTrackEnd() { return }
         if activeCrossfade?.started == true, completeCrossfadeHandover() { return }
+        if recoverFromEarlyTrackEnd() { return }
         finishListening(.finished)
         recordPlaybackEvent(
             .trackEnded,

@@ -289,6 +289,21 @@ final class UserMusicRecommendationManager: ObservableObject {
             }
         }
         await deep.ingestSearchInterest(terms: terms, artistNames: artists)
+        if let profile = UserRecommendationProfileStore.shared.profile {
+            await deep.ingestTasteProfile(
+                artistNames: profile.artists.map(\.name),
+                artistIds: profile.artists.map(\.browseId),
+                genres: profile.genres
+            )
+        }
+        await deep.save()
+    }
+
+    /// Pushes the onboarding taste picks into the native personalizer so queue
+    /// recommendations immediately reflect the artists and genres just chosen.
+    func seedTasteProfile(artistNames: [String], artistIds: [String], genres: [String]) async {
+        guard let deep = system?.orchestrator.deep else { return }
+        await deep.ingestTasteProfile(artistNames: artistNames, artistIds: artistIds, genres: genres)
         await deep.save()
     }
 

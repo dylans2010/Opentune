@@ -5,7 +5,6 @@ import UIKit
 struct NowPlayingCarView: View {
     @EnvironmentObject private var player: Player
     @EnvironmentObject private var library: Library
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -33,7 +32,7 @@ struct NowPlayingCarView: View {
         .background { backdrop }
         .preferredColorScheme(.dark)
         .task(id: artworkURL) { await loadBackdrop(for: artworkURL) }
-        .accessibilityAction(.escape) { dismiss() }
+        .accessibilityAction(.escape) { PlayerTransitionCoordinator.shared.close() }
         .accessibilityIdentifier("car-now-playing-view")
     }
 
@@ -81,7 +80,7 @@ struct NowPlayingCarView: View {
         ZStack {
             if !DJSession.shared.isActive, let source = player.playbackSource, source != .dj {
                 PlaybackSourceButton(source: source) {
-                    dismiss()
+                    PlayerTransitionCoordinator.shared.close()
                 }
                 .padding(.horizontal, 56)
             } else {
@@ -100,7 +99,7 @@ struct NowPlayingCarView: View {
             HStack {
                 Button {
                     Haptics.selection()
-                    dismiss()
+                    PlayerTransitionCoordinator.shared.close()
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 16, weight: .bold))

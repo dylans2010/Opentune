@@ -8,6 +8,7 @@ struct GeneralSettingsView: View {
     @AppStorage("general.region") private var region = Locale.current.region?.identifier ?? "US"
     @AppStorage("general.startupTab") private var startupTab = AppTab.home.rawValue
     @AppStorage("general.restoreSession") private var restoreSession = true
+    @AppStorage("general.launchPlayerOnLaunch") private var launchPlayerOnLaunch = true
     @AppStorage(BackgroundTaskPolicy.enabledKey) private var backgroundTasks = true
     @AppStorage(UIConversationContextManager.preferenceKey) private var keyboardSuggestions = true
 
@@ -87,6 +88,8 @@ struct GeneralSettingsView: View {
                 }
 
                 Toggle("Restore playback session", isOn: $restoreSession)
+
+                Toggle("Launch Player when Launched", isOn: $launchPlayerOnLaunch)
             } footer: {
                 Text("Language and region pick the catalogue Listenify searches and browses.")
             }

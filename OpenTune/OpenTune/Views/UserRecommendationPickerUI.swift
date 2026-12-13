@@ -537,6 +537,11 @@ struct UserRecommendationPickerUI: View {
             }
             await MusicMemoryManager.shared.flush()
             await MusicMemoryManager.shared.refreshSnapshot()
+            await UserMusicRecommendationManager.shared.seedTasteProfile(
+                artistNames: profile.artists.map(\.name),
+                artistIds: profile.artists.map(\.browseId),
+                genres: profile.genres
+            )
             async let choices = UserMusicChoicesCoordinator.shared.refresh(library: library, force: true)
             async let discovery = library.refreshPersonalizedDiscovery(force: true)
             await choices

@@ -57,6 +57,7 @@ struct RootView: View {
     @EnvironmentObject private var localSync: LocalSyncManager
     @AppStorage("transfer.onboardingShown") private var transferOnboardingShown = false
     @AppStorage("general.restoreSession") private var restoreSession = true
+    @AppStorage("general.launchPlayerOnLaunch") private var launchPlayerOnLaunch = true
     @AppStorage("appearance.colorScheme") private var colorSchemeSetting = "system"
     @AppStorage("library.tab") private var libraryTab = ""
     @AppStorage(AppearanceStore.showTabLabelsKey) private var showTabLabels = true
@@ -300,7 +301,7 @@ struct RootView: View {
             didRestoreSession = true
             if restoreSession && player.current == nil {
                 player.restoreSession()
-                if player.hasPublishedNowPlayingSession {
+                if launchPlayerOnLaunch && player.hasPublishedNowPlayingSession {
                     NotificationCenter.default.post(name: .openTuneShowNowPlaying, object: nil)
                 }
             }

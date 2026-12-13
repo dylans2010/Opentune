@@ -566,6 +566,29 @@ public enum RecommendationEngine {
         )
     }
 
+    /// Store-derived profile enriched with Music Memory's seeded/learned
+    /// affinities. Right after onboarding (or on a cold library) the store has
+    /// no play signals, so `topArtists`/`topGenres` would be empty and query
+    /// building would fall back to bare mood terms — merging the seeded
+    /// affinities keeps candidates on the user's stated taste.
+    public static func mergedTasteProfile(
+        from store: LibraryStore,
+        memory: MusicMemorySnapshot,
+        now: Date = Date()
+    ) -> ListeningTasteProfile {
+        var profile = buildTasteProfile(from: store, now: now)
+        guard memory.isEnabled else { return profile }
+        if profile.topArtists.isEmpty {
+            profile.topArtists = memory.rankedArtists(limit: 5)
+                .map { (artist: $0.name, score: max(1, Int(($0.affinity * 10).rounded()))) }
+        }
+        if profile.topGenres.isEmpty {
+            profile.topGenres = memory.rankedGenres(limit: 5)
+                .map { (genre: $0.name, count: max(1, Int(($0.affinity * 10).rounded()))) }
+        }
+        return profile
+    }
+
     private static func timeWindow(forHour hour: Int) -> ListeningTasteProfile.TimeWindow {
         switch hour {
         case 5..<12: return .morning
@@ -695,9 +718,9 @@ public enum RecommendationEngine {
         now: Date = Date(),
         limitPerMix: Int = 25
     ) async -> (mixes: [IntelligentMix], freshRecommendations: [Song]) {
-        let profile = buildTasteProfile(from: store, now: now)
-        let pool = await fetchFreshCandidates(for: profile, source: source)
         let memory = await MusicMemoryStore.shared.snapshot()
+        let profile = mergedTasteProfile(from: store, memory: memory, now: now)
+        let pool = await fetchFreshCandidates(for: profile, source: source)
         let freshAll = personalize(pool.rankedAll, memory: memory, now: now)
 
         var personalized: [IntelligentMix] = []

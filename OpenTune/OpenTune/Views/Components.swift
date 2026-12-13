@@ -1094,6 +1094,33 @@ enum LibraryDestination: Hashable {
     case localCollection(title: String, subtitle: String, songs: [Song])
 }
 
+/// Keeps the UIKit edge-swipe back gesture alive inside `NavigationStack`: any pushed
+/// page that hides the navigation bar (`.navigationBarBackButtonHidden(true)` with a
+/// custom back control) would otherwise disable `interactivePopGestureRecognizer`
+/// for the whole stack.
+private struct InteractivePopGestureEnabler: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UIViewController {
+        PopGestureController()
+    }
+
+    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
+
+    final class PopGestureController: UIViewController, UIGestureRecognizerDelegate {
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            // UIKit's internal delegate returns false once a page hides its back
+            // button; keeping our own delegate installed for the stack's lifetime
+            // (the recognizer holds it weakly) restores the edge swipe everywhere.
+            navigationController?.interactivePopGestureRecognizer?.isEnabled = true
+            navigationController?.interactivePopGestureRecognizer?.delegate = self
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            (navigationController?.viewControllers.count ?? 0) > 1
+        }
+    }
+}
+
 struct RoutedStack<Content: View>: View {
     @State private var path = NavigationPath()
     var tab: AppTab? = nil
@@ -1102,6 +1129,10 @@ struct RoutedStack<Content: View>: View {
     var body: some View {
         NavigationStack(path: $path) {
             content()
+                .background {
+                    InteractivePopGestureEnabler()
+                        .frame(width: 0, height: 0)
+                }
                 .navigationDestination(for: Route.self) { route in
                     switch route {
                     case let .collection(id, title): CollectionView(browseId: id, initialTitle: title)

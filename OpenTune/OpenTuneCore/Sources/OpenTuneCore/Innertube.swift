@@ -285,6 +285,7 @@ public actor Innertube {
 
         var fallbackHLS: Stream?
         var fallbackPartial: Stream?
+        var fallbackUnprobed: Stream?
         var lastError: Error = Failure.noStream
         for (attemptOffset, clientIdx) in orderedIndices.enumerated() {
             if attemptOffset > 0 {
@@ -313,8 +314,18 @@ public actor Innertube {
                             lastError = Failure.badResponse(403)
                             continue
                         }
-                        picked.servesWholeFile = whole == true
-                        restrictedClients[client.tag] = nil
+                        if whole == true {
+                            picked.servesWholeFile = true
+                            restrictedClients[client.tag] = nil
+                        } else {
+                            // Range probe inconclusive (timeout, missing
+                            // contentLength): the stream may still be the
+                            // ~first-minute partial variant. Keep it as a
+                            // fallback and try the remaining clients first.
+                            if fallbackUnprobed == nil { fallbackUnprobed = picked }
+                            if fallbackHLS == nil, let hls = Self.pickHLS(response, client: client) { fallbackHLS = hls }
+                            continue
+                        }
                     }
                     preferredClientIndex = clientIdx
                     rememberStream(picked, for: videoId)
@@ -334,7 +345,11 @@ public actor Innertube {
                 rememberStream(fallbackHLS, for: videoId)
                 return fallbackHLS
             }
-        } else if let fallback = fallbackHLS ?? fallbackPartial {
+            if let fallbackUnprobed {
+                rememberStream(fallbackUnprobed, for: videoId)
+                return fallbackUnprobed
+            }
+        } else if let fallback = fallbackHLS ?? fallbackUnprobed ?? fallbackPartial {
             rememberStream(fallback, for: videoId)
             return fallback
         }

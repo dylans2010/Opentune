@@ -632,33 +632,39 @@ struct LyricsPane: View {
     }
 
     private func syncedLyricsView(lines: [LyricLine], source: String) -> some View {
-        ProgressReader { progress in
-            // The playback clock is authoritative; visual customization never
-            // applies a timing offset or changes synchronization accuracy.
-            let positionMs = Int64(progress.position * 1000)
-            let active = preciseActiveLine
-            // Background-vocal lines are filtered before indexing so the
-            // original indices (and scroll anchors) stay intact.
-            let rendered: [(index: Int, line: LyricLine)] = lines.enumerated().compactMap { i, line in
-                (!cfg.vocals.showBackgroundVocals && isVocalLine(line)) ? nil : (i, line)
-            }
+        // No ProgressReader here: `preciseActiveLine` only republishes on
+        // line-boundary changes (ActiveLineClock), so this body rebuilds once
+        // per lyric line instead of at the 4 Hz progress cadence — previously
+        // the whole LazyVStack re-rendered every tick. The live clock is read
+        // only where it matters: the active row (player.precisePosition) and
+        // the rare instrumental-break views (their own ProgressReader).
+        let active = preciseActiveLine
+        // Background-vocal lines are filtered before indexing so the
+        // original indices (and scroll anchors) stay intact.
+        let rendered: [(index: Int, line: LyricLine)] = lines.enumerated().compactMap { i, line in
+            (!cfg.vocals.showBackgroundVocals && isVocalLine(line)) ? nil : (i, line)
+        }
 
-            ScrollViewReader { proxy in
-                ScrollView(showsIndicators: false) {
-                    LazyVStack(alignment: lyricAlignment, spacing: 20 * lyricStyle.value.lineSpacing * lineSpacingMultiplier) {
-                        if cfg.layout.showInstrumentalBreaks,
-                           let first = lines.first, first.startMs > Self.instrumentalGapThresholdMs {
-                            InstrumentalBreakView(isActive: positionMs < first.startMs, reduceMotion: reduceDecorativeMotion)
+        return ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
+                LazyVStack(alignment: lyricAlignment, spacing: 20 * lyricStyle.value.lineSpacing * lineSpacingMultiplier) {
+                    if cfg.layout.showInstrumentalBreaks,
+                       let first = lines.first, first.startMs > Self.instrumentalGapThresholdMs {
+                        ProgressReader { progress in
+                            InstrumentalBreakView(isActive: Int64(progress.position * 1000) < first.startMs, reduceMotion: reduceDecorativeMotion)
                                 .id("instrumental-intro")
                         }
+                    }
 
-                        ForEach(rendered, id: \.index) { item in
-                            let index = item.index
-                            let line = item.line
-                            if cfg.layout.showInstrumentalBreaks, index > 0 {
-                                let prevLine = lines[index - 1]
-                                let prevEnd = prevLine.words?.last?.endMs ?? prevLine.endMs
-                                if line.startMs - prevEnd > Self.instrumentalGapThresholdMs {
+                    ForEach(rendered, id: \.index) { item in
+                        let index = item.index
+                        let line = item.line
+                        if cfg.layout.showInstrumentalBreaks, index > 0 {
+                            let prevLine = lines[index - 1]
+                            let prevEnd = prevLine.words?.last?.endMs ?? prevLine.endMs
+                            if line.startMs - prevEnd > Self.instrumentalGapThresholdMs {
+                                ProgressReader { progress in
+                                    let positionMs = Int64(progress.position * 1000)
                                     InstrumentalBreakView(
                                         isActive: positionMs >= prevEnd && positionMs < line.startMs,
                                         reduceMotion: reduceDecorativeMotion
@@ -666,28 +672,18 @@ struct LyricsPane: View {
                                     .id("instrumental-\(index)")
                                 }
                             }
+                        }
 
-                            Group {
-                                if index == active {
-                                    // Only the active row follows the audio clock at
-                                    // display cadence. Inactive rows stay static at the
-                                    // coarse container tick, so word animation does not
-                                    // rebuild the whole lyrics surface every frame. While
-                                    // paused the row is deliberately static, but seeks still
-                                    // use the exact media position published by the player.
-                                    if player.isPlaying {
-                                        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
-                                            syncedLineRow(
-                                                line: line,
-                                                index: index,
-                                                isActive: true,
-                                                isPast: false,
-                                                distanceFromActive: 0,
-                                                positionMs: Int64(player.precisePosition * 1000),
-                                                alignment: rowAlignment(line)
-                                            )
-                                        }
-                                    } else {
+                        Group {
+                            if index == active {
+                                // Only the active row follows the audio clock at
+                                // display cadence. Inactive rows are fully static —
+                                // their position-dependent visuals are all gated on
+                                // isActive. While paused the row is deliberately
+                                // static, but seeks still use the exact media
+                                // position published by the player.
+                                if player.isPlaying {
+                                    TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
                                         syncedLineRow(
                                             line: line,
                                             index: index,
@@ -702,16 +698,27 @@ struct LyricsPane: View {
                                     syncedLineRow(
                                         line: line,
                                         index: index,
-                                        isActive: false,
-                                        isPast: index < active,
-                                        distanceFromActive: abs(index - active),
-                                        positionMs: positionMs,
+                                        isActive: true,
+                                        isPast: false,
+                                        distanceFromActive: 0,
+                                        positionMs: Int64(player.precisePosition * 1000),
                                         alignment: rowAlignment(line)
                                     )
                                 }
+                            } else {
+                                syncedLineRow(
+                                    line: line,
+                                    index: index,
+                                    isActive: false,
+                                    isPast: index < active,
+                                    distanceFromActive: abs(index - active),
+                                    positionMs: Int64(player.precisePosition * 1000),
+                                    alignment: rowAlignment(line)
+                                )
                             }
-                            .id(index)
                         }
+                        .id(index)
+                    }
 
                         if cfg.interactions.showAttribution {
                             attributionFooter()
@@ -771,8 +778,6 @@ struct LyricsPane: View {
                 }
             }
         }
-    }
-
     /// After a manual scroll, optionally auto-return to the active line once
     /// the user has been idle for `sync.returnAfterSeconds` (0 = off).
     private func scheduleScrollReturn(scrolling: Bool, active: Int, proxy: ScrollViewProxy) {

@@ -34,7 +34,7 @@ public struct NativeTasteEngine: MusicRecommendationEngine {
             memory = await MusicMemoryStore.shared.snapshot()
         }
 
-        let profile = libraryStore.map { RecommendationEngine.buildTasteProfile(from: $0, now: now) }
+        let profile = libraryStore.map { RecommendationEngine.mergedTasteProfile(from: $0, memory: memory, now: now) }
         let candidates = await gatherCandidates(context: context, profile: profile, memory: memory)
         try Task.checkCancellation()
         guard !candidates.isEmpty else { return [] }

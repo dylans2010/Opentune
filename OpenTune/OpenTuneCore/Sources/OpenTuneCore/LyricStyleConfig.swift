@@ -1002,7 +1002,19 @@ public struct CustomLyricStyle: Codable, Hashable, Sendable, Identifiable {
 
 /// Everything the lightweight lyrics-customization system persists.
 public struct LyricStyleDocument: Codable, Sendable {
-    public static let currentVersion = 2
+    public static let currentVersion = 3
+
+    /// Built-in style shipped as the factory default — a modern animated
+    /// layout. Documents still holding the untouched pre-v3 `.standard`
+    /// configuration are migrated onto it on load.
+    public static let factoryStyleId = "liquid"
+
+    /// The customization a fresh install starts with.
+    public static var factoryCustomization: LyricCustomization {
+        var style = LyricCustomization.standard
+        style.applyStyle(id: factoryStyleId)
+        return style
+    }
 
     public var version: Int
     public var customization: LyricCustomization
@@ -1015,7 +1027,7 @@ public struct LyricStyleDocument: Codable, Sendable {
 
     public init(
         version: Int = LyricStyleDocument.currentVersion,
-        customization: LyricCustomization = .standard,
+        customization: LyricCustomization = LyricStyleDocument.factoryCustomization,
         customStyles: [CustomLyricStyle] = [],
         favorites: [String] = [],
         recents: [String] = [],
@@ -1032,8 +1044,16 @@ public struct LyricStyleDocument: Codable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let base = LyricStyleDocument()
-        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? base.version
+        let decodedVersion = try c.decodeIfPresent(Int.self, forKey: .version) ?? base.version
+        version = decodedVersion
         customization = try c.decodeIfPresent(LyricCustomization.self, forKey: .customization) ?? base.customization
+        // Pre-v3 documents that never left the factory `.standard` look move
+        // onto the modern factory style; `applyStyle` keeps the user's
+        // alignment preference. Hand-tuned configurations are untouched.
+        if decodedVersion < 3 && customization == .standard {
+            customization.applyStyle(id: Self.factoryStyleId)
+            version = Self.currentVersion
+        }
         customStyles = try c.decodeIfPresent([CustomLyricStyle].self, forKey: .customStyles) ?? base.customStyles
         favorites = try c.decodeIfPresent([String].self, forKey: .favorites) ?? base.favorites
         recents = try c.decodeIfPresent([String].self, forKey: .recents) ?? base.recents
