@@ -5,6 +5,8 @@ struct SingVocalLevelControl: View {
     @EnvironmentObject private var player: Player
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    var chromeTint: Color = .white
+    var contentOnChromeTint: Color = Color.black.opacity(0.75)
     var onOpenSingSettings: (() -> Void)? = nil
 
     @State private var dragLevel: Double?
@@ -58,18 +60,18 @@ struct SingVocalLevelControl: View {
         return GeometryReader { geo in
             let height = geo.size.height
             let fillHeight = max(0, min(height, height * clamped))
-            let iconIsOnWhite = fillHeight > 22
+            let iconIsOnFill = fillHeight > 22
 
             ZStack(alignment: .bottom) {
                 Capsule(style: .continuous)
-                    .fill(Color.white.opacity(0.24))
+                    .fill(chromeTint.opacity(0.24))
 
                 Rectangle()
-                    .fill(Color.white)
+                    .fill(chromeTint)
                     .frame(height: fillHeight)
                     .animation(nil, value: dragLevel)
 
-                singIcon(foreground: iconIsOnWhite ? Color.black.opacity(0.75) : Color.white)
+                singIcon(foreground: iconIsOnFill ? contentOnChromeTint : chromeTint)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.bottom, 10)
                     .animation(nil, value: dragLevel)
@@ -77,7 +79,7 @@ struct SingVocalLevelControl: View {
             .clipShape(Capsule(style: .continuous))
             .overlay(
                 Capsule(style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
+                    .strokeBorder(chromeTint.opacity(0.18), lineWidth: 0.5)
             )
             .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
             .contentShape(Capsule(style: .continuous))
@@ -154,13 +156,13 @@ struct SingVocalLevelControl: View {
             Haptics.selection()
             action()
         } label: {
-            singIcon(foreground: isPrepared ? Color.white.opacity(0.84) : Color.white.opacity(0.50))
+            singIcon(foreground: isPrepared ? chromeTint.opacity(0.84) : chromeTint.opacity(0.50))
                 .frame(width: pillWidth, height: pillWidth)
         }
         .buttonStyle(.plain)
         .liquidGlass(
             in: Capsule(),
-            tint: isPrepared ? Color.white.opacity(0.16) : nil,
+            tint: isPrepared ? chromeTint.opacity(0.16) : nil,
             interactive: true
         )
         .contextMenu {
@@ -180,14 +182,14 @@ struct SingVocalLevelControl: View {
         HStack(spacing: 5) {
             ProgressView()
                 .controlSize(.mini)
-                .tint(.white)
+                .tint(chromeTint)
             Text("\(Int((progress * 100).rounded()))%")
                 .font(.caption2.weight(.semibold).monospacedDigit())
-                .foregroundStyle(Color.white.opacity(0.88))
+                .foregroundStyle(chromeTint.opacity(0.88))
         }
         .padding(.horizontal, 10)
         .frame(height: pillWidth)
-        .liquidGlass(in: Capsule(), tint: Color.white.opacity(0.16), interactive: false)
+        .liquidGlass(in: Capsule(), tint: chromeTint.opacity(0.16), interactive: false)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Preparing vocals")
         .accessibilityValue("\(Int((progress * 100).rounded())) percent")
@@ -204,7 +206,7 @@ struct SingVocalLevelControl: View {
         } label: {
             Image(systemName: "exclamationmark.triangle")
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(chromeTint)
                 .frame(width: pillWidth, height: pillWidth)
         }
         .buttonStyle(.plain)

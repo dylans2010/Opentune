@@ -26,6 +26,32 @@ import Testing
     #expect(decoded.textStates == LyricTextStates())
 }
 
+@Test func lyricStyleDocumentPreservesCustomizedBuiltInStyleValues() throws {
+    var customized = LyricCustomization()
+    customized.textSize = 1.42
+    customized.glow = 0.31
+    customized.typography.tracking = 0.4
+
+    let encoded = try JSONEncoder().encode(LyricStyleDocument(version: 5, customization: customized))
+    let decoded = try JSONDecoder().decode(LyricStyleDocument.self, from: encoded)
+
+    #expect(decoded.version == LyricStyleDocument.currentVersion)
+    #expect(decoded.customization.textSize == 1.42)
+    #expect(decoded.customization.glow == 0.31)
+    #expect(decoded.customization.typography.tracking == 0.4)
+}
+
+@Test func lyricStyleDocumentMigratesOnlyUntouchedFactoryDefaultsAndKeepsAlignment() throws {
+    var untouched = LyricCustomization()
+    untouched.alignment = .center
+
+    let encoded = try JSONEncoder().encode(LyricStyleDocument(version: 5, customization: untouched))
+    let decoded = try JSONDecoder().decode(LyricStyleDocument.self, from: encoded)
+
+    #expect(decoded.customization.isUntouchedFactoryDefault)
+    #expect(decoded.customization.alignment == .center)
+}
+
 @Test func lyricTextStatesUseIndependentUpcomingLinesUnlessLinked() {
     var states = LyricTextStates()
     states.previousLine.opacity = 0.4

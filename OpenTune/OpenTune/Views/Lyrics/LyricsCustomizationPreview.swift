@@ -206,42 +206,19 @@ struct LyricsCustomizationPreview: View {
                                 lineStartMs: line.startMs, lineEndMs: line.endMs, positionMs: positionMs
                             )
                         }()
-                        let reveal = max(0, min(1, lineReveal))
-                        let font = renderStyle.font(size: baseSize, isActive: isActive, vocal: vocal)
-                        let fill = renderStyle.fill(isActive: isActive, isPast: isPast, vocal: vocal)
-                        let rtl = KaraokeWordsView.isRightToLeftScript(decorated)
-                        Group {
-                            if isActive && reveal < 1 && !cfg.animation.style.hidesUnrevealedTail {
-                                ZStack(alignment: rtl ? .trailing : .leading) {
-                                    Text(decorated).font(font).foregroundStyle(fill)
-                                        .opacity(max(0.05, cfg.unsungBrightness))
-                                    Text(decorated).font(font).foregroundStyle(fill)
-                                        .mask(alignment: rtl ? .trailing : .leading) {
-                                            GeometryReader { geo in
-                                                Rectangle().frame(width: geo.size.width * reveal)
-                                            }
-                                        }
-                                        .accessibilityHidden(true)
-                                }
-                            } else {
-                                Text(decorated).font(font).foregroundStyle(fill)
-                                    .mask(alignment: rtl ? .trailing : .leading) {
-                                        GeometryReader { geo in
-                                            Rectangle().frame(width: geo.size.width * reveal)
-                                        }
-                                    }
-                            }
-                        }
-                        .multilineTextAlignment(rowAlignment == .center ? .center : (rowAlignment == .trailing ? .trailing : .leading))
-                        .modifier(LyricTextEffects(effects: cfg.effects, colors: cfg.colors, tint: tint, isActive: isActive))
-                        .background {
-                            if isActive, cfg.effects.highlightCapsule {
-                                Capsule()
-                                    .fill(LyricColorResolver.fill(cfg.colors.capsule, artwork: tint, fallback: Color.white.opacity(0.16)))
-                                    .padding(.horizontal, -12)
-                                    .padding(.vertical, -7)
-                            }
-                        }
+                        NativeLyricLineText(
+                            text: decorated,
+                            font: renderStyle.font(size: baseSize, isActive: isActive, vocal: vocal),
+                            fill: renderStyle.fill(isActive: isActive, isPast: isPast, vocal: vocal),
+                            reveal: lineReveal,
+                            unsungBrightness: cfg.unsungBrightness,
+                            effects: cfg.effects,
+                            colors: cfg.colors,
+                            tint: tint,
+                            isActive: isActive,
+                            alignment: rowAlignment,
+                            hidesUnrevealedTail: cfg.animation.style.hidesUnrevealedTail
+                        )
                     }
                 }
                 .tracking(cfg.typography.tracking)

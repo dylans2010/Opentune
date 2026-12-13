@@ -1031,6 +1031,15 @@ extension LyricCustomization {
             && interactions == LyricInteractions()
             && censorship == LyricCensorship()
     }
+
+    /// True when the persisted configuration is exactly the current factory
+    /// Default except for text alignment. Alignment is a standalone user
+    /// preference, so it is deliberately excluded and survives migration.
+    public var isUntouchedFactoryDefault: Bool {
+        var candidate = sanitized()
+        candidate.alignment = .leading
+        return candidate == LyricStyleDocument.factoryCustomization
+    }
 }
 
 // MARK: Custom styles + document
@@ -1069,7 +1078,7 @@ public struct CustomLyricStyle: Codable, Hashable, Sendable, Identifiable {
 
 /// Everything the lightweight lyrics-customization system persists.
 public struct LyricStyleDocument: Codable, Sendable {
-    public static let currentVersion = 5
+    public static let currentVersion = 6
 
     /// Built-in style shipped as the factory default. The "Default" style is
     /// the flagship look — documents still holding an untouched pre-v4
@@ -1114,17 +1123,14 @@ public struct LyricStyleDocument: Codable, Sendable {
         let decodedVersion = try c.decodeIfPresent(Int.self, forKey: .version) ?? base.version
         version = decodedVersion
         customization = try c.decodeIfPresent(LyricCustomization.self, forKey: .customization) ?? base.customization
-        // v4 shipped the current Default look. v5 also moves every document
-        // that still names a built-in style onto that style's current
-        // definition, so one shipped look renders on every song instead of a
-        // stale snapshot of an older Default. Custom styles, favorites,
-        // recents, adaptive rules and the alignment preference are kept.
+        // Never rewrite a customized built-in style while decoding: the
+        // persisted document is the user's preference, not a cache of the
+        // built-in definition. Only configurations that exactly match a known
+        // untouched factory default are moved forward; alignment and every
+        // hand-edited value are otherwise preserved byte-for-byte.
         if decodedVersion < Self.currentVersion {
-            let styleId = customization.activeStyleId
-            if !styleId.hasPrefix("custom-") {
-                customization.applyStyle(id: styleId)
-            } else if customization == .standard || customization.isUntouchedLegacyDefault {
-                customization.applyStyle(id: "default")
+            if customization.isUntouchedLegacyDefault || customization.isUntouchedFactoryDefault {
+                customization.applyStyle(id: LyricStyleDocument.factoryStyleId)
             }
             version = Self.currentVersion
         }

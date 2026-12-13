@@ -80,7 +80,7 @@ final class LyricCustomizationStore: ObservableObject {
         // the memberwise init bypasses it.
         if let data = defaults.data(forKey: storageKey),
            var legacy = try? JSONDecoder().decode(LyricCustomization.self, from: data) {
-            if legacy.isUntouchedLegacyDefault || legacy == .standard {
+            if legacy.isUntouchedLegacyDefault || legacy.isUntouchedFactoryDefault {
                 legacy.applyStyle(id: LyricStyleDocument.factoryStyleId)
             }
             return LyricStyleDocument(customization: legacy)

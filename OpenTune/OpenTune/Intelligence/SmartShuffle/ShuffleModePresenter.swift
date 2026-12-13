@@ -74,6 +74,7 @@ struct ShuffleModeIcon: View {
     var mode: ShuffleMode
     var isShuffled: Bool
     var size: CGFloat = 19
+    var inactiveTint: Color = AppTheme.subtle
 
     @ObservedObject private var smartShuffle = SmartShuffleController.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -106,7 +107,7 @@ struct ShuffleModeIcon: View {
             }
         }
         .font(.system(size: size, weight: .semibold))
-        .foregroundStyle(isShuffled ? AppTheme.accent : AppTheme.subtle)
+        .foregroundStyle(isShuffled ? AppTheme.accent : inactiveTint)
         .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.7), value: mode)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: isShuffled)
         .accessibilityHidden(true)

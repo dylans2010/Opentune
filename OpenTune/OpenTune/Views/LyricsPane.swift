@@ -189,12 +189,16 @@ struct LyricsPane: View {
         LyricsFontSize(rawValue: fontSizeRaw) ?? .medium
     }
 
+    private var plainBasePointSize: CGFloat {
+        fontSize.plainBaseSize * dynamicScale * cfg.textSize
+    }
+
     private var plainFont: Font {
-        .system(size: fontSize.plainBaseSize * dynamicScale * cfg.textSize, weight: typo.inactiveWeight.swiftUI, design: typo.design.swiftUI)
+        renderStyle.font(size: plainBasePointSize, isActive: false)
     }
 
     private var plainTranslationFont: Font {
-        .system(size: max(13, (fontSize.plainBaseSize - 3) * dynamicScale), weight: typo.translationWeight.swiftUI, design: typo.design.swiftUI)
+        renderStyle.translationFont(size: max(12, plainBasePointSize * typo.translationScale))
     }
 
     /// Unsynced text uses the "upcoming" spec so a custom color scheme still
@@ -213,6 +217,14 @@ struct LyricsPane: View {
     private var typo: LyricTypography { cfg.typography }
     private var renderStyle: LyricRenderStyle {
         LyricRenderStyle(cfg: cfg, tint: artworkTint)
+    }
+
+    private var chromeTint: Color {
+        LyricChromeContrast.foreground(for: cfg.background)
+    }
+
+    private var contentOnChromeTint: Color {
+        LyricChromeContrast.prefersDarkForeground(for: cfg.background) ? Color.white.opacity(0.82) : Color.black.opacity(0.75)
     }
     private var motion: LyricLineMotion {
         LyricMotionResolver.transition(for: cfg.animation, reduceMotion: reduceDecorativeMotion)
@@ -278,7 +290,11 @@ struct LyricsPane: View {
                     if chromeVisible {
                         HStack(spacing: 8) {
                             if showSingControl {
-                                SingVocalLevelControl(onOpenSingSettings: { showSingSheet = true })
+                                SingVocalLevelControl(
+                                    chromeTint: chromeTint,
+                                    contentOnChromeTint: contentOnChromeTint,
+                                    onOpenSingSettings: { showSingSheet = true }
+                                )
                                     .transition(reduceDecorativeMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
                             }
                         }
@@ -297,15 +313,6 @@ struct LyricsPane: View {
                         .transition(reduceDecorativeMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
                     }
                 }
-        }
-        .fontDesign(.default)
-        .background {
-            if cfg.background.kind != .default {
-                LyricBackgroundView(config: cfg.background, tint: artworkTint, reduceMotion: reduceDecorativeMotion)
-                    .transition(.opacity)
-            } else {
-                lyricSurfaceScrim
-            }
         }
         .overlay {
             if cfg.effects.scanlines > 0.01 {
@@ -422,25 +429,6 @@ struct LyricsPane: View {
         }
     }
 
-    /// Neutral dark lyric surface. Every song renders lyrics on the same
-    /// near-black backdrop, so dimmed white text never takes on the artwork
-    /// tint (a red cover used to turn every line muddy red). A user-picked
-    /// lyric background replaces this scrim.
-    private var lyricSurfaceScrim: some View {
-        LinearGradient(
-            stops: [
-                .init(color: .black.opacity(0.74), location: 0),
-                .init(color: .black.opacity(0.46), location: 0.42),
-                .init(color: .black.opacity(0.78), location: 1)
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
     private var compactHeader: some View {
         HStack(spacing: 10) {
             if let song = player.current {
@@ -458,9 +446,9 @@ struct LyricsPane: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(song.title)
                                 .font(.system(size: 22, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(chromeTint)
                                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-                            SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: .callout)
+                            SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: .callout, tint: chromeTint.opacity(0.72))
                         }
                         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     }
@@ -470,7 +458,7 @@ struct LyricsPane: View {
                 .accessibilityLabel(Text("\(song.title) by \(song.artist)"))
                 .accessibilityHint("Returns to Now Playing")
 
-                PlayerCheckButton(song: song) {
+                PlayerCheckButton(song: song, inactiveTint: chromeTint) {
                     showAddToPlaylist = true
                 }
             } else {
@@ -502,7 +490,7 @@ struct LyricsPane: View {
         } label: {
             Image(systemName: "translate")
                 .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(translationDisplayMode == .original ? Color.white.opacity(0.55) : Color.white)
+                .foregroundStyle(translationDisplayMode == .original ? chromeTint.opacity(0.55) : chromeTint)
                 .frame(width: 52, height: 52)
                 .contentShape(Circle())
         }
@@ -760,7 +748,7 @@ struct LyricsPane: View {
                         } label: {
                             Image(systemName: "arrow.up.to.line")
                                 .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Color.white.opacity(0.92))
+                                .foregroundStyle(chromeTint.opacity(0.92))
                                 .frame(width: 46, height: 46)
                                 .contentShape(Circle())
                         }
@@ -884,12 +872,9 @@ struct LyricsPane: View {
         .accessibilityAction(named: "Play from here") { seekToLine(line) }
     }
 
-    /// The main lyric line for non-word-synced rows: fill colour, text
-    /// shadow, outline, chromatic ghosts, highlight capsule and the sung
-    /// sweep — a dim base under a full-brightness overlay clipped to the sung
-    /// fraction, so the unsung tail stays readable (Apple Music behavior).
-    /// Hard-reveal styles keep the hide-the-tail mask: letters appear only
-    /// as they are sung.
+    /// The main lyric line for non-word-synced rows. All rendering details
+    /// live in NativeLyricLineText so production and previews share one
+    /// typography/effects pipeline.
     @ViewBuilder
     private func lyricMainText(
         _ text: String,
@@ -900,72 +885,19 @@ struct LyricsPane: View {
         lineReveal: CGFloat,
         alignment: HorizontalAlignment
     ) -> some View {
-        let font = lyricFont(size: baseSize, isActive: isActive, vocal: vocal)
-        let reveal = max(0, min(1, lineReveal))
-        let sweepActive = isActive && reveal < 1
-        let rtl = KaraokeWordsView.isRightToLeftScript(text)
-        Group {
-            if sweepActive && !cfg.animation.style.hidesUnrevealedTail {
-                ZStack(alignment: rtl ? .trailing : .leading) {
-                    Text(text)
-                        .font(font)
-                        .foregroundStyle(lineFill(isActive: isActive, isPast: isPast, vocal: vocal))
-                        .opacity(max(0.05, cfg.unsungBrightness))
-                    Text(text)
-                        .font(font)
-                        .foregroundStyle(lineFill(isActive: isActive, isPast: isPast, vocal: vocal))
-                        .mask(alignment: rtl ? .trailing : .leading) {
-                            GeometryReader { geo in
-                                Rectangle()
-                                    .frame(width: geo.size.width * reveal)
-                            }
-                        }
-                        .accessibilityHidden(true)
-                }
-            } else {
-                Text(text)
-                    .font(font)
-                    .foregroundStyle(lineFill(isActive: isActive, isPast: isPast, vocal: vocal))
-                    .mask(alignment: rtl ? .trailing : .leading) {
-                        GeometryReader { geo in
-                            Rectangle()
-                                .frame(width: geo.size.width * reveal)
-                        }
-                    }
-            }
-        }
-        .multilineTextAlignment(textAlignment(for: alignment))
-        .contentTransition(.opacity)
-        .background {
-            if isActive, cfg.effects.chromatic > 0.02 {
-                ZStack {
-                    Text(text)
-                        .font(font)
-                        .foregroundStyle(Color.red.opacity(0.42 * cfg.effects.chromatic))
-                        .offset(x: -1.6 * cfg.effects.chromatic, y: -0.6 * cfg.effects.chromatic)
-                    Text(text)
-                        .font(font)
-                        .foregroundStyle(Color.cyan.opacity(0.42 * cfg.effects.chromatic))
-                        .offset(x: 1.6 * cfg.effects.chromatic, y: 0.6 * cfg.effects.chromatic)
-                }
-                .blendMode(.plusLighter)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-        }
-        .modifier(LyricTextEffects(effects: cfg.effects, colors: cfg.colors, tint: artworkTint, isActive: isActive))
-        .background {
-            if isActive, cfg.effects.highlightCapsule {
-                Capsule()
-                    .fill(LyricColorResolver.fill(
-                        cfg.colors.capsule,
-                        artwork: artworkTint,
-                        fallback: Color.white.opacity(0.16)
-                    ))
-                    .padding(.horizontal, -12)
-                    .padding(.vertical, -7)
-            }
-        }
+        NativeLyricLineText(
+            text: text,
+            font: lyricFont(size: baseSize, isActive: isActive, vocal: vocal),
+            fill: lineFill(isActive: isActive, isPast: isPast, vocal: vocal),
+            reveal: lineReveal,
+            unsungBrightness: cfg.unsungBrightness,
+            effects: cfg.effects,
+            colors: cfg.colors,
+            tint: artworkTint,
+            isActive: isActive,
+            alignment: alignment,
+            hidesUnrevealedTail: cfg.animation.style.hidesUnrevealedTail
+        )
     }
 
     private func translationLine(_ text: String, isActive: Bool, baseSize: CGFloat, alignment: HorizontalAlignment) -> some View {
@@ -978,9 +910,7 @@ struct LyricsPane: View {
     }
 
     private func translationFont(size: CGFloat) -> Font {
-        var font = Font.system(size: size, weight: typo.translationWeight.swiftUI, design: typo.design.swiftUI)
-        if typo.translationItalic { font = font.italic() }
-        return font
+        renderStyle.translationFont(size: size)
     }
 
     // MARK: Focus mode — only the active line, centred
@@ -1010,9 +940,25 @@ struct LyricsPane: View {
                             )
                             .font(lyricFont(size: baseSize, isActive: true, vocal: vocal))
                         } else {
-                            Text(decorated(line.text))
-                                .font(lyricFont(size: baseSize, isActive: true, vocal: vocal))
-                                .foregroundStyle(lineFill(isActive: true, isPast: false, vocal: vocal))
+                            let lineReveal = LyricReveal.fraction(
+                                style: cfg.animation.style,
+                                lineStartMs: line.startMs,
+                                lineEndMs: line.endMs,
+                                positionMs: positionMs
+                            )
+                            NativeLyricLineText(
+                                text: decorated(line.text),
+                                font: lyricFont(size: baseSize, isActive: true, vocal: vocal),
+                                fill: lineFill(isActive: true, isPast: false, vocal: vocal),
+                                reveal: lineReveal,
+                                unsungBrightness: cfg.unsungBrightness,
+                                effects: cfg.effects,
+                                colors: cfg.colors,
+                                tint: artworkTint,
+                                isActive: true,
+                                alignment: .center,
+                                hidesUnrevealedTail: cfg.animation.style.hidesUnrevealedTail
+                            )
                         }
                     }
                     .tracking(typo.tracking)

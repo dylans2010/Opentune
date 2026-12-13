@@ -56,6 +56,126 @@ enum LyricColorResolver {
         case .automatic, .solid, .gradient: return color(from: spec.hex, opacity: spec.opacity)
         }
     }
+
+    /// Applies the customization model's readability promise to explicit
+    /// colors. Automatic and artwork-derived colors already resolve against
+    /// the surface fallback; solid and gradient colors are nudged toward the
+    /// opposite surface tone only until they reach large-text contrast.
+    static func readabilityAdjustedFill(
+        _ spec: LyricColorSpec,
+        artwork: Color,
+        fallback: some ShapeStyle,
+        surfaceIsDark: Bool
+    ) -> AnyShapeStyle {
+        switch spec.kind {
+        case .automatic, .artwork:
+            return fill(spec, artwork: artwork, fallback: fallback)
+        case .solid:
+            return AnyShapeStyle(color(
+                from: readableHex(spec.hex, opacity: spec.opacity, surfaceIsDark: surfaceIsDark),
+                opacity: spec.opacity
+            ))
+        case .gradient:
+            let angle = Angle(degrees: spec.angle)
+            return AnyShapeStyle(LinearGradient(
+                colors: [
+                    color(from: readableHex(spec.hex, opacity: spec.opacity, surfaceIsDark: surfaceIsDark), opacity: spec.opacity),
+                    color(from: readableHex(spec.hex2, opacity: spec.opacity, surfaceIsDark: surfaceIsDark), opacity: spec.opacity)
+                ],
+                startPoint: UnitPoint(x: 0.5 - cos(angle.radians) / 2, y: 0.5 - sin(angle.radians) / 2),
+                endPoint: UnitPoint(x: 0.5 + cos(angle.radians) / 2, y: 0.5 + sin(angle.radians) / 2)
+            ))
+        }
+    }
+
+    static func relativeLuminance(r: Double, g: Double, b: Double) -> Double {
+        func linear(_ value: Double) -> Double {
+            value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    }
+
+    private static func readableHex(_ hex: String, opacity: Double, surfaceIsDark: Bool) -> String {
+        guard let components = rgbComponents(from: hex) else { return hex }
+        let original = (r: Double(components.r), g: Double(components.g), b: Double(components.b))
+        let alpha = min(max(opacity, 0), 1)
+        let target: (r: Double, g: Double, b: Double) = surfaceIsDark ? (1, 1, 1) : (0, 0, 0)
+        var adjusted = original
+        var blend = 0.0
+        while blend < 0.9 && !hasLargeTextContrast(adjusted, opacity: alpha, surfaceIsDark: surfaceIsDark) {
+            blend += 0.15
+            adjusted = (
+                original.r + (target.r - original.r) * blend,
+                original.g + (target.g - original.g) * blend,
+                original.b + (target.b - original.b) * blend
+            )
+        }
+        guard blend > 0 else { return hex }
+        return hexString(adjusted)
+    }
+
+    private static func hasLargeTextContrast(
+        _ rgb: (r: Double, g: Double, b: Double),
+        opacity: Double,
+        surfaceIsDark: Bool
+    ) -> Bool {
+        let colorLuminance = relativeLuminance(r: rgb.r, g: rgb.g, b: rgb.b)
+        let composited = surfaceIsDark
+            ? colorLuminance * opacity
+            : colorLuminance * opacity + (1 - opacity)
+        let surfaceLuminance = surfaceIsDark ? 0.0 : 1.0
+        let lighter = max(composited, surfaceLuminance)
+        let darker = min(composited, surfaceLuminance)
+        return (lighter + 0.05) / (darker + 0.05) >= 3
+    }
+
+    private static func hexString(_ rgb: (r: Double, g: Double, b: Double)) -> String {
+        func byte(_ value: Double) -> Int {
+            Int((min(max(value, 0), 1) * 255).rounded())
+        }
+        return String(format: "#%02X%02X%02X", byte(rgb.r), byte(rgb.g), byte(rgb.b))
+    }
+}
+
+/// Chooses player chrome that stays legible over a custom lyrics backdrop.
+/// Unknown/image/artwork-derived surfaces conservatively keep the existing
+/// light chrome; deterministic solid and gradient backgrounds adapt from
+/// their actual configured colors.
+enum LyricChromeContrast {
+    static func foreground(for config: LyricBackground, opacity: Double = 1) -> Color {
+        (prefersDarkForeground(for: config) ? Color.black : Color.white).opacity(opacity)
+    }
+
+    static func prefersDarkForeground(for config: LyricBackground) -> Bool {
+        guard let luminance = baseLuminance(for: config) else { return false }
+        let opacity = min(max(config.opacity, 0), 1)
+        // The normal player backdrop is almost always dark. Composite
+        // translucent lyric backgrounds over that conservative dark base,
+        // then apply the style's own black dim layer.
+        let composited = luminance * opacity + 0.08 * (1 - opacity)
+        let dimmed = composited * (1 - min(max(config.dim, 0), 1))
+        return dimmed > 0.42
+    }
+
+    private static func baseLuminance(for config: LyricBackground) -> Double? {
+        switch config.kind {
+        case .black:
+            return 0
+        case .solid:
+            return luminance(hex: config.hex)
+        case .gradient, .mesh, .animatedGradient:
+            let parts = [config.hex, config.hex2, config.hex3].compactMap { luminance(hex: $0) }
+            guard !parts.isEmpty else { return nil }
+            return parts.reduce(0, +) / Double(parts.count)
+        case .default, .artworkWash, .customImage:
+            return nil
+        }
+    }
+
+    private static func luminance(hex: String) -> Double? {
+        guard let rgb = LyricColorResolver.rgbComponents(from: hex) else { return nil }
+        return LyricColorResolver.relativeLuminance(r: Double(rgb.r), g: Double(rgb.g), b: Double(rgb.b))
+    }
 }
 
 extension LyricFontWeight {
@@ -89,6 +209,29 @@ extension LyricFontDesign {
 struct LyricRenderStyle {
     let cfg: LyricCustomization
     let tint: Color
+    let surfaceIsDark: Bool
+
+    init(cfg: LyricCustomization, tint: Color, surfaceIsDark: Bool? = nil) {
+        self.cfg = cfg
+        self.tint = tint
+        self.surfaceIsDark = surfaceIsDark ?? !LyricChromeContrast.prefersDarkForeground(for: cfg.background)
+    }
+
+    private var surfaceFallback: Color {
+        surfaceIsDark ? .white : .black
+    }
+
+    private func readableFill(_ spec: LyricColorSpec, fallback: some ShapeStyle) -> AnyShapeStyle {
+        guard cfg.colors.readabilitySafeguard else {
+            return LyricColorResolver.fill(spec, artwork: tint, fallback: fallback)
+        }
+        return LyricColorResolver.readabilityAdjustedFill(
+            spec,
+            artwork: tint,
+            fallback: fallback,
+            surfaceIsDark: surfaceIsDark
+        )
+    }
 
     func font(size: CGFloat, isActive: Bool, vocal: Bool = false) -> Font {
         var font = Font.system(
@@ -108,23 +251,23 @@ struct LyricRenderStyle {
 
     func fill(isActive: Bool, isPast: Bool, vocal: Bool = false) -> AnyShapeStyle {
         if vocal, cfg.vocals.showBackgroundVocals {
-            return LyricColorResolver.fill(cfg.colors.vocal, artwork: tint, fallback: Color.white)
+            return readableFill(cfg.colors.vocal, fallback: surfaceFallback)
         }
         let spec = isActive ? cfg.colors.active : (isPast ? cfg.colors.previous : cfg.colors.upcoming)
-        return LyricColorResolver.fill(spec, artwork: tint, fallback: Color.white)
+        return readableFill(spec, fallback: surfaceFallback)
     }
 
     var sungFill: AnyShapeStyle {
-        LyricColorResolver.fill(cfg.colors.sungWord, artwork: tint, fallback: Color.white)
+        readableFill(cfg.colors.sungWord, fallback: surfaceFallback)
     }
 
     func translationFill(isActive: Bool) -> AnyShapeStyle {
         let spec = cfg.colors.translation
         switch spec.kind {
         case .automatic:
-            return AnyShapeStyle(Color.white.opacity(isActive ? 0.8 * spec.opacity : 0.6 * spec.opacity))
+            return AnyShapeStyle(surfaceFallback.opacity(isActive ? 0.8 * spec.opacity : 0.6 * spec.opacity))
         default:
-            return LyricColorResolver.fill(spec, artwork: tint, fallback: Color.white.opacity(0.8))
+            return readableFill(spec, fallback: surfaceFallback.opacity(0.8))
         }
     }
 
@@ -136,6 +279,105 @@ struct LyricRenderStyle {
     func isVocal(_ line: LyricLine) -> Bool {
         let trimmed = line.text.trimmingCharacters(in: .whitespaces)
         return trimmed.hasPrefix("(") && trimmed.hasSuffix(")") && trimmed.count > 2
+    }
+}
+
+// MARK: - Native lyric text primitive
+
+/// The one non-word-synced lyric text primitive. Production rows, focus mode
+/// and customization previews all use this view so fill progression, text
+/// effects, outlines, shadows and the optional active-line capsule cannot
+/// drift apart. `reveal` is the sung fraction supplied by the caller; it is
+/// presentation-only and never fabricates timing.
+struct NativeLyricLineText: View {
+    let text: String
+    let font: Font
+    let fill: AnyShapeStyle
+    let reveal: CGFloat
+    let unsungBrightness: Double
+    let effects: LyricEffects
+    let colors: LyricColors
+    let tint: Color
+    let isActive: Bool
+    let alignment: HorizontalAlignment
+    let hidesUnrevealedTail: Bool
+
+    private var clampedReveal: CGFloat { max(0, min(1, reveal)) }
+
+    private var textAlignment: TextAlignment {
+        switch alignment {
+        case .center: return .center
+        case .trailing: return .trailing
+        default: return .leading
+        }
+    }
+
+    var body: some View {
+        let reveal = clampedReveal
+        let sweepActive = isActive && reveal < 1
+        let rtl = KaraokeWordsView.isRightToLeftScript(text)
+        Group {
+            if sweepActive && !hidesUnrevealedTail {
+                ZStack(alignment: rtl ? .trailing : .leading) {
+                    Text(text)
+                        .font(font)
+                        .foregroundStyle(fill)
+                        .opacity(max(0.05, unsungBrightness))
+                    Text(text)
+                        .font(font)
+                        .foregroundStyle(fill)
+                        .mask(alignment: rtl ? .trailing : .leading) {
+                            GeometryReader { geo in
+                                Rectangle()
+                                    .frame(width: geo.size.width * reveal)
+                            }
+                        }
+                        .accessibilityHidden(true)
+                }
+            } else {
+                Text(text)
+                    .font(font)
+                    .foregroundStyle(fill)
+                    .mask(alignment: rtl ? .trailing : .leading) {
+                        GeometryReader { geo in
+                            Rectangle()
+                                .frame(width: geo.size.width * reveal)
+                        }
+                    }
+            }
+        }
+        .multilineTextAlignment(textAlignment)
+        .contentTransition(.opacity)
+        .background {
+            if isActive, effects.chromatic > 0.02 {
+                ZStack {
+                    Text(text)
+                        .font(font)
+                        .foregroundStyle(Color.red.opacity(0.42 * effects.chromatic))
+                        .offset(x: -1.6 * effects.chromatic, y: -0.6 * effects.chromatic)
+                    Text(text)
+                        .font(font)
+                        .foregroundStyle(Color.cyan.opacity(0.42 * effects.chromatic))
+                        .offset(x: 1.6 * effects.chromatic, y: 0.6 * effects.chromatic)
+                }
+                .blendMode(.plusLighter)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
+        .modifier(LyricTextEffects(effects: effects, colors: colors, tint: tint, isActive: isActive))
+        .background {
+            if isActive, effects.highlightCapsule {
+                Capsule()
+                    .fill(LyricColorResolver.fill(
+                        colors.capsule,
+                        artwork: tint,
+                        fallback: Color.white.opacity(0.16)
+                    ))
+                    .padding(.horizontal, -12)
+                    .padding(.vertical, -7)
+            }
+        }
     }
 }
 

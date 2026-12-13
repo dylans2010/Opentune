@@ -14,6 +14,7 @@ struct PlayerView: View, Equatable {
     @ObservedObject private var djSession = DJSession.shared
     @ObservedObject private var musicBrainzRuntime = MusicBrainzRuntime.shared
     @ObservedObject private var voiceCoordinator = DJVoicePlaybackCoordinator.shared
+    @ObservedObject private var lyricStyle = LyricCustomizationStore.shared
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -21,6 +22,8 @@ struct PlayerView: View, Equatable {
 
     @AppStorage("player.animatedBackground") private var animatedBackground = true
     @AppStorage("appearance.carNowPlayingView") private var carNowPlayingViewEnabled = false
+    @AppStorage("lyrics.fontSize") private var lyricsFontSizeRaw: String = LyricsFontSize.medium.rawValue
+    @ScaledMetric(relativeTo: .title2) private var lyricPreviewDynamicScale: CGFloat = 1.0
 
     @State private var pane: Pane
     @State private var scrub: Double?
@@ -142,6 +145,18 @@ struct PlayerView: View, Equatable {
                 } else {
                     ZStack {
                         NowPlayingBackdrop(song: player.current)
+                        if pane == .lyrics, lyricStyle.value.background.kind != .default {
+                            // Lyric backgrounds belong to the whole player, not the
+                            // scrollable lyrics region. Rendering them here keeps every
+                            // style seamless edge-to-edge instead of drawing a visible
+                            // rectangle inside the artwork wash.
+                            LyricBackgroundView(
+                                config: lyricStyle.value.background,
+                                tint: activeTint,
+                                reduceMotion: reduceMotion
+                            )
+                            .transition(.opacity)
+                        }
                         if animatedBackground, pane == .cover {
                             MotionArtworkFullscreenSurface(song: player.current) { active in
                                 guard active != fullscreenMotionActive else { return }
@@ -423,7 +438,6 @@ struct PlayerView: View, Equatable {
                     } else {
                         paneContent
                             .padding(.top, tight ? 6 : 12)
-                            .clipped()
                             .layoutPriority(1)
                             .playerCollapseFade(.metadata)
                             .transition(paneTransition)
@@ -483,6 +497,11 @@ struct PlayerView: View, Equatable {
         .padding(.horizontal, AppSpacing.lg)
     }
 
+    private var adaptiveChromeTint: Color {
+        guard pane == .lyrics else { return .white }
+        return LyricChromeContrast.foreground(for: lyricStyle.value.background)
+    }
+
     private var headerTitle: String {
         if ProductionStyleValues.showHeaderSource,
            let title = player.playbackSource?.title, !title.isEmpty {
@@ -495,7 +514,7 @@ struct PlayerView: View, Equatable {
         ZStack {
             Text(headerTitle)
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(adaptiveChromeTint)
                 .lineLimit(1)
                 .padding(.horizontal, 64)
 
@@ -529,7 +548,7 @@ struct PlayerView: View, Equatable {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(adaptiveChromeTint)
                 .frame(width: 42, height: 42)
                 .contentShape(Circle())
         }
@@ -706,7 +725,7 @@ struct PlayerView: View, Equatable {
             }
             .overlay(alignment: .top) {
                 if let notice = smartShuffleNotice {
-                    SmartShuffleBadge(notice: notice)
+                    SmartShuffleBadge(notice: notice, tint: adaptiveChromeTint)
                         .padding(.top, 14)
                         .transition(reduceMotion ? AnyTransition.opacity : AnyTransition(.blurReplace))
                 }
@@ -744,21 +763,40 @@ struct PlayerView: View, Equatable {
                 let index = lines.activeIndex(Int64(progress.position * 1_000))
                 if lines.indices.contains(index) {
                     Button { pane = .lyrics } label: {
-                        ZStack(alignment: .leading) {
-                            Text(lines[index].text)
-                                .font(.system(size: 19, weight: .semibold))
-                                .foregroundStyle(Color.white.opacity(0.92))
+                        let cfg = lyricStyle.value
+                        let renderStyle = LyricRenderStyle(cfg: cfg, tint: activeTint, surfaceIsDark: true)
+                        let line = lines[index]
+                        let vocal = renderStyle.isVocal(line)
+                        let horizontalAlignment: HorizontalAlignment = switch cfg.alignment {
+                        case .center: .center
+                        case .trailing: .trailing
+                        case .leading: .leading
+                        }
+                        let textAlignment: TextAlignment = switch cfg.alignment {
+                        case .center: .center
+                        case .trailing: .trailing
+                        case .leading: .leading
+                        }
+                        let baseFontSize = LyricsFontSize(rawValue: lyricsFontSizeRaw) ?? .medium
+                        let previewSize = baseFontSize.syncedBaseSize * cfg.textSize * lyricPreviewDynamicScale * 0.565
+                        let frameAlignment = Alignment(horizontal: horizontalAlignment, vertical: .center)
+
+                        ZStack(alignment: frameAlignment) {
+                            Text(renderStyle.decorated(line.text))
+                                .font(renderStyle.font(size: previewSize, isActive: true, vocal: vocal))
+                                .foregroundStyle(renderStyle.fill(isActive: true, isPast: false, vocal: vocal))
                                 .lineLimit(2)
-                                .multilineTextAlignment(.leading)
-                                .tracking(-0.2)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .multilineTextAlignment(textAlignment)
+                                .tracking(cfg.typography.tracking)
+                                .modifier(LyricTextEffects(effects: cfg.effects, colors: cfg.colors, tint: activeTint, isActive: true))
+                                .frame(maxWidth: .infinity, alignment: frameAlignment)
                                 .id(index)
                                 .transition(.asymmetric(
                                     insertion: .offset(y: 20).combined(with: .opacity),
                                     removal: .offset(y: -20).combined(with: .opacity)
                                 ))
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: frameAlignment)
                         .animation(reduceMotion ? nil : .spring(response: 0.44, dampingFraction: 0.86), value: index)
                     }
                     .buttonStyle(.plain)
@@ -777,10 +815,9 @@ struct PlayerView: View, Equatable {
                         Text(song.title)
                             .font(.system(size: 24, weight: .bold))
                             .tracking(-0.35)
-                            .foregroundStyle(Color.white)
+                            .foregroundStyle(adaptiveChromeTint)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                        SubtitleLine(text: song.artistLine, explicit: song.isExplicit == true, font: .callout)
-                            .foregroundStyle(Color.white.opacity(0.9))
+                        SubtitleLine(text: song.artistLine, explicit: song.isExplicit == true, font: .callout, tint: adaptiveChromeTint.opacity(0.72))
                     }
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
@@ -807,7 +844,7 @@ struct PlayerView: View, Equatable {
                             )
                     )
 
-                    PlayerCheckButton(song: song) {
+                    PlayerCheckButton(song: song, inactiveTint: adaptiveChromeTint) {
                         activeSheet = .addToPlaylist(song)
                     }
                 }
@@ -845,13 +882,14 @@ struct PlayerView: View, Equatable {
                     CleanMusicPreparingLabel(tint: activeTint)
                         .transition(.opacity)
                 } else {
-                    PlayerSeekLoadingBar(tint: activeTint)
+                    PlayerSeekLoadingBar(tint: activeTint, chromeTint: adaptiveChromeTint)
                         .transition(.opacity)
                 }
             } else {
                 PlayerSeekBar(
                     scrub: $scrub,
                     tint: activeTint,
+                    chromeTint: adaptiveChromeTint,
                     repeatSection: player.repeatSection,
                     repeatSectionEnabled: player.repeatSectionEnabled
                 )
@@ -872,7 +910,7 @@ struct PlayerView: View, Equatable {
                 ShuffleModePresenter.shared.activate(for: player)
             } label: {
                 VStack(spacing: 3) {
-                    ShuffleModeIcon(mode: player.shuffleMode, isShuffled: player.shuffled, size: 22)
+                    ShuffleModeIcon(mode: player.shuffleMode, isShuffled: player.shuffled, size: 22, inactiveTint: adaptiveChromeTint.opacity(0.72))
                     Circle()
                         .fill(activeTint)
                         .frame(width: 4, height: 4)
@@ -908,7 +946,7 @@ struct PlayerView: View, Equatable {
 
             transportButton(player.repeatMode == .one ? "repeat.1" : "repeat", size: 22,
                             label: "Repeat", id: "now-playing-repeat",
-                            tint: player.repeatMode == .off ? .white.opacity(0.85) : activeTint,
+                            tint: player.repeatMode == .off ? adaptiveChromeTint.opacity(0.85) : activeTint,
                             value: player.repeatMode.rawValue) {
                 player.repeatMode = player.repeatMode.next
             }
@@ -942,7 +980,7 @@ struct PlayerView: View, Equatable {
         } label: {
             Image(systemName: pane == .lyrics ? "quote.bubble.fill" : "quote.bubble")
                 .font(.system(size: 18 * ProductionStyleValues.controlSizeScale, weight: ProductionStyleValues.controlSymbolWeight))
-                .foregroundStyle(.white.opacity(pane == .lyrics ? 1 : 0.88))
+                .foregroundStyle(adaptiveChromeTint.opacity(pane == .lyrics ? 1 : 0.88))
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
@@ -961,7 +999,7 @@ struct PlayerView: View, Equatable {
         } label: {
             Image(systemName: "list.bullet")
                 .font(.system(size: 18 * ProductionStyleValues.controlSizeScale, weight: ProductionStyleValues.controlSymbolWeight))
-                .foregroundStyle(.white.opacity(0.88))
+                .foregroundStyle(adaptiveChromeTint.opacity(0.88))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -979,7 +1017,7 @@ struct PlayerView: View, Equatable {
             Image(internalSymbol: .dj)
                 .symbolRenderingMode(.multicolor)
                 .font(.system(size: 18 * ProductionStyleValues.controlSizeScale, weight: ProductionStyleValues.controlSymbolWeight))
-                .foregroundStyle(.white.opacity(0.88))
+                .foregroundStyle(adaptiveChromeTint.opacity(0.88))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -999,9 +1037,9 @@ struct PlayerView: View, Equatable {
                     Image(internalSymbol: outputSymbol)
                         .symbolRenderingMode(.multicolor)
                         .font(.system(size: 22, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.92))
+                        .foregroundStyle(adaptiveChromeTint.opacity(0.92))
                 } else {
-                    AirPlayButton(activeTint: UIColor(activeTint), glyphTint: UIColor.white.withAlphaComponent(0.88))
+                    AirPlayButton(activeTint: UIColor(activeTint), glyphTint: UIColor(adaptiveChromeTint.opacity(0.88)))
                         .frame(width: 28, height: 28)
                         .allowsHitTesting(false)
                 }
@@ -1343,7 +1381,7 @@ struct PlayerView: View, Equatable {
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(adaptiveChromeTint)
                 .frame(width: 42, height: 42)
                 .contentShape(Circle())
                 .liquidGlass(in: Circle(), interactive: true)
@@ -1379,7 +1417,7 @@ struct PlayerView: View, Equatable {
                 } else if djSession.isGenerating {
                     ProgressView()
                         .controlSize(.mini)
-                        .tint(.white)
+                        .tint(adaptiveChromeTint)
                 } else {
                     Image(systemName: "sparkles")
                         .font(.system(size: 10, weight: .bold))
@@ -1388,10 +1426,10 @@ struct PlayerView: View, Equatable {
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(adaptiveChromeTint)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(Color.white.opacity(0.14), in: Capsule())
+            .background(adaptiveChromeTint.opacity(0.14), in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -1422,10 +1460,10 @@ struct PlayerView: View, Equatable {
                         .lineLimit(1)
                 }
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(adaptiveChromeTint)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(Color.white.opacity(0.14), in: Capsule())
+            .background(adaptiveChromeTint.opacity(0.14), in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -1441,9 +1479,9 @@ struct PlayerView: View, Equatable {
             Group {
                 if player.isBuffering && !player.isPlaying {
                     if isPreparingCleanMusic {
-                        CleanMusicPreparingSpinner(tint: .white, size: iconSize * 0.82)
+                        CleanMusicPreparingSpinner(tint: adaptiveChromeTint, size: iconSize * 0.82)
                     } else {
-                        ProgressView().tint(.white)
+                        ProgressView().tint(adaptiveChromeTint)
                     }
                 } else {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
@@ -1451,7 +1489,7 @@ struct PlayerView: View, Equatable {
                         .contentTransition(.symbolEffect(.replace))
                 }
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(adaptiveChromeTint)
             .frame(width: iconSize + 20, height: iconSize + 20)
             .contentShape(Rectangle())
         }
@@ -1465,7 +1503,7 @@ struct PlayerView: View, Equatable {
 
     private func transportButton(
         _ symbol: String, size: CGFloat, label: LocalizedStringKey, id: String,
-        tint: Color = .white, value: String = "", action: @escaping () -> Void
+        tint: Color? = nil, value: String = "", action: @escaping () -> Void
     ) -> some View {
         Button {
             Haptics.selection()
@@ -1473,7 +1511,7 @@ struct PlayerView: View, Equatable {
         } label: {
             Image(systemName: symbol)
                 .font(.system(size: size, weight: .semibold))
-                .foregroundStyle(tint)
+                .foregroundStyle(tint ?? adaptiveChromeTint)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -1528,6 +1566,7 @@ private enum SmartShuffleNotice: Hashable {
 
 private struct SmartShuffleBadge: View {
     let notice: SmartShuffleNotice
+    var tint: Color = .white
 
     var body: some View {
         HStack(spacing: 5) {
@@ -1539,7 +1578,7 @@ private struct SmartShuffleBadge: View {
                 .font(.system(size: 12, weight: .semibold))
                 .contentTransition(.numericText())
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(tint)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .liquidGlass(in: Capsule())

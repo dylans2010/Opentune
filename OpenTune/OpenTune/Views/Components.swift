@@ -125,13 +125,14 @@ struct SubtitleLine: View {
     let text: String
     var explicit = false
     var font: Font = .subheadline
+    var tint: Color? = nil
 
     var body: some View {
         HStack(spacing: 5) {
             if explicit { ExplicitBadge() }
             Text(text)
                 .font(font)
-                .foregroundStyle(AppTheme.subtle)
+                .foregroundStyle(tint ?? AppTheme.subtle)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
         }
     }

@@ -31,6 +31,7 @@ struct PlayerLikeButton: View {
 struct PlayerCheckButton: View {
     @EnvironmentObject private var library: Library
     let song: Song
+    var inactiveTint: Color = .white
     var onAddToPlaylist: (() -> Void)? = nil
 
     private var isLiked: Bool { library.isLiked(song) }
@@ -46,12 +47,12 @@ struct PlayerCheckButton: View {
         } label: {
             Image(systemName: "checkmark")
                 .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(isLiked ? Color.black.opacity(0.78) : .white)
+                .foregroundStyle(isLiked ? Color.black.opacity(0.78) : inactiveTint)
                 .frame(width: 32, height: 32)
                 .background(isLiked ? AppTheme.accent : Color.clear, in: Circle())
                 .overlay {
                     if !isLiked {
-                        Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 1)
+                        Circle().strokeBorder(inactiveTint.opacity(0.45), lineWidth: 1)
                     }
                 }
                 .contentShape(Circle())
@@ -125,6 +126,7 @@ struct PlayerSeekBar: View {
 
     @Binding var scrub: Double?
     let tint: Color
+    var chromeTint: Color = .white
     let repeatSection: ClosedRange<Double>?
     let repeatSectionEnabled: Bool
 
@@ -146,7 +148,7 @@ struct PlayerSeekBar: View {
                 let width = max(geo.size.width, 1)
                 ZStack(alignment: .leading) {
                     Capsule(style: .continuous)
-                        .fill(Color.white.opacity(0.22))
+                        .fill(chromeTint.opacity(0.22))
                         .frame(height: trackHeight)
 
                     if let section = repeatSection, duration > 0 {
@@ -159,7 +161,7 @@ struct PlayerSeekBar: View {
                     }
 
                     Rectangle()
-                        .fill(.white)
+                        .fill(chromeTint)
                         .frame(width: width * fraction, height: trackHeight)
                 }
                 .frame(height: trackHeight)
@@ -200,7 +202,7 @@ struct PlayerSeekBar: View {
             }
             .font(.caption2.monospacedDigit())
             .accessibilityHidden(true)
-            .foregroundStyle(Color.white.opacity(isScrubbing ? 0.95 : 0.70))
+            .foregroundStyle(chromeTint.opacity(isScrubbing ? 0.95 : 0.70))
             .adaptiveAnimation(.easeOut(duration: 0.2), value: isScrubbing, reduceMotion: reduceMotion)
         }
     }
@@ -219,13 +221,14 @@ struct PlayerSeekBar: View {
 struct PlayerSeekLoadingBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let tint: Color
+    var chromeTint: Color = .white
 
     var body: some View {
         VStack(spacing: 6) {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule(style: .continuous)
-                        .fill(Color.white.opacity(0.22))
+                        .fill(chromeTint.opacity(0.22))
                     if reduceMotion {
                         Capsule(style: .continuous)
                             .fill(tint.opacity(0.85))
@@ -257,7 +260,7 @@ struct PlayerSeekLoadingBar: View {
             }
             .font(.caption2.monospacedDigit())
             .accessibilityHidden(true)
-            .foregroundStyle(Color.white.opacity(0.70))
+            .foregroundStyle(chromeTint.opacity(0.70))
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Loading")
