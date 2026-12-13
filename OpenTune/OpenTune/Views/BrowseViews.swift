@@ -37,6 +37,12 @@ struct CollectionView: View {
         }
     }
 
+    /// The release's own artwork — collection header first, then any track's
+    /// cover as a fallback. Never an artist image.
+    private var headerArtworkURL: String? {
+        page?.thumbnailUrl ?? page?.songs.first?.thumbnailUrl
+    }
+
     private var searchPrompt: String {
         let name = (page?.title.isEmpty == false ? page?.title : initialTitle) ?? ""
         return name.isEmpty ? "Search playlist" : "Search \(name)"
@@ -48,7 +54,7 @@ struct CollectionView: View {
                 collectionContent
             }
         }
-        .playlistBackdrop(page?.thumbnailUrl)
+        .playlistBackdrop(headerArtworkURL)
         .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text(searchPrompt))
         .bottomScrollClearance()
         .navigationTitle((page?.title.isEmpty == false ? page?.title : initialTitle) ?? "")
@@ -72,8 +78,33 @@ struct CollectionView: View {
             guard !Task.isCancelled else { return }
             downloadedAllBanner = false
         }
-        .task(id: page?.thumbnailUrl) {
-            await extractHeaderTint(from: page?.thumbnailUrl)
+        .task(id: headerArtworkURL) {
+            await extractHeaderTint(from: headerArtworkURL)
+        }
+        .background {
+            // Player-style animated background: when the release has motion
+            // artwork, its tall rendition washes the whole page under the
+            // static-artwork tint.
+            if let motionTarget, !motionTarget.keys.isEmpty {
+                ZStack {
+                    MotionArtworkFullscreenSurface(
+                        request: MotionArtworkRequest(
+                            albumKeys: motionTarget.keys,
+                            title: motionTarget.title,
+                            artist: page?.songs.first?.artist,
+                            prefersTall: true
+                        )
+                    ) { _ in }
+                    .id(motionTarget.keys.joined(separator: "|"))
+                    LinearGradient(
+                        colors: [AppTheme.background.opacity(0.55), AppTheme.background.opacity(0.82), AppTheme.background],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .allowsHitTesting(false)
+                }
+                .ignoresSafeArea()
+            }
         }
     }
 
@@ -119,12 +150,12 @@ struct CollectionView: View {
                         albumKeys: motionTarget.keys,
                         albumTitle: page.title.isEmpty ? initialTitle : page.title,
                         artist: page.songs.first?.artist,
-                        staticURL: page.thumbnailUrl,
+                        staticURL: headerArtworkURL,
                         size: Art.header,
                         corner: 14
                     )
                 } else {
-                    Artwork(url: page.thumbnailUrl, size: Art.header, corner: 14)
+                    Artwork(url: headerArtworkURL, size: Art.header, corner: 14)
                 }
             },
             subtitle: page.subtitle,
@@ -190,7 +221,7 @@ struct CollectionView: View {
                             browseId: browseId,
                             title: page.title.isEmpty ? (initialTitle ?? "") : page.title,
                             subtitle: page.subtitle,
-                            thumbnailUrl: page.thumbnailUrl
+                            thumbnailUrl: headerArtworkURL
                         )
                     )
                 } label: {
@@ -397,6 +428,7 @@ struct ArtistView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, AppSpacing.lg)
+            .topOverscrollClamped()
         }
         .ignoresSafeArea(edges: page == nil ? [] : .top)
         .background {
@@ -512,7 +544,8 @@ struct ArtistView: View {
             headerHeight: headerHeight,
             artworkColors: artworkColors,
             headerTint: headerTint,
-            imageURLOverride: metadata?.imageURL
+            imageURLOverride: metadata?.imageURL,
+            metadata: metadata
         )
 
         artistActionBar(page)
@@ -529,10 +562,67 @@ struct ArtistView: View {
 
         artistStatsLink(page)
 
+        artistFactsSection()
+
         artistExternalLinks()
 
         if let description = page.description, !description.isEmpty {
             aboutSection(description)
+        }
+    }
+
+    /// Cross-provider facts — Spotify audience stats, MusicBrainz identity.
+    /// Every row renders only when a provider actually returned the value;
+    /// each fact is labeled with its source so nothing reads as a guess.
+    @ViewBuilder
+    private func artistFactsSection() -> some View {
+        let spotifyOn = FeatureFlags.isEnabled(FeatureFlags.spotifyArtistStats)
+        let rows: [(label: String, value: String, source: String?)] = [
+            (spotifyOn ? metadata?.spotifyMonthlyListeners : nil).map {
+                ("Monthly listeners", ArtistMetadata.formattedAudience($0), "Spotify")
+            },
+            (spotifyOn ? metadata?.spotifyFollowers : nil).map {
+                ("Followers", ArtistMetadata.formattedAudience($0), "Spotify")
+            },
+            (spotifyOn ? metadata?.spotifyWorldRank : nil).map {
+                ("World rank", "#\($0)", "Spotify")
+            },
+            metadata?.canonicalName.map { ("Canonical name", $0, "MusicBrainz") },
+            metadata?.disambiguation.map { ("Also known as", $0, "MusicBrainz") }
+        ].compactMap { $0 }
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                SectionTitle(title: "Facts")
+                VStack(spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                        HStack(spacing: AppSpacing.md) {
+                            Text(row.label)
+                                .font(.subheadline)
+                                .foregroundStyle(AppTheme.subtle)
+                            Spacer(minLength: 0)
+                            Text(row.value)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(AppTheme.primaryText)
+                                .lineLimit(1)
+                            if let source = row.source {
+                                Text(source)
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(AppTheme.tertiaryText)
+                                    .textCase(.uppercase)
+                            }
+                        }
+                        .padding(.horizontal, AppSpacing.md)
+                        .frame(minHeight: 40)
+                        if index < rows.count - 1 {
+                            Divider()
+                                .padding(.leading, AppSpacing.md)
+                        }
+                    }
+                }
+                .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, AppSpacing.lg)
         }
     }
 
@@ -680,7 +770,7 @@ struct ArtistView: View {
                 if let more = page.moreSongsBrowseId {
                     Button("See All") {
                         Haptics.selection()
-                        openRoute?(.artistSongs(name: page.name ?? "Top Songs", browseId: more))
+                        openRoute?(.artistSongs(name: page.name ?? "Top Songs", browseId: more, artistBrowseId: browseId))
                     }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppTheme.textAccent)
@@ -698,6 +788,7 @@ struct ArtistView: View {
                         song: song,
                         number: i + 1,
                         subtitle: song.albumName?.isEmpty == false ? song.albumName : song.artist,
+                        trailingText: playcountText(for: song),
                         showsArtworkWithNumber: true
                     ) {
                         player.play(page.songs, from: i, source: artistSource)
@@ -707,6 +798,14 @@ struct ArtistView: View {
             .padding(.horizontal, 16)
         }
         .padding(.top, AppSpacing.sm)
+    }
+
+    /// Spotify stream count for the Popular row — matched by normalized
+    /// title; nothing shown when Spotify doesn't publish the count.
+    private func playcountText(for song: Song) -> String? {
+        guard FeatureFlags.isEnabled(FeatureFlags.spotifyArtistStats),
+              let metadata, let count = metadata.playcount(for: song) else { return nil }
+        return ArtistMetadata.formattedPlaycount(count)
     }
 
     private func artistShelfSection(_ shelf: HomeShelf) -> some View {
@@ -885,6 +984,9 @@ private struct ArtistHeaderView: View {
     let headerTint: Color?
     /// Hi-res provider photography when ArtistMetadataManager resolved one.
     var imageURLOverride: String? = nil
+    /// Resolved metadata — supplies Spotify's monthly audience when the
+    /// catalog page doesn't publish one.
+    var metadata: ArtistMetadata? = nil
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -893,6 +995,10 @@ private struct ArtistHeaderView: View {
     private var statsText: String? {
         let listeners = page.monthlyListenerCount?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let listeners, !listeners.isEmpty { return listeners }
+        if FeatureFlags.isEnabled(FeatureFlags.spotifyArtistStats),
+           let monthly = metadata?.spotifyMonthlyListeners {
+            return "\(ArtistMetadata.formattedAudience(monthly)) monthly listeners"
+        }
         let subscribers = page.subscriberCountText?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let subscribers, !subscribers.isEmpty { return subscribers }
         return nil
@@ -1034,8 +1140,13 @@ struct ArtistSongsView: View {
 
     let name: String
     let browseId: String
+    /// The artist channel browseId — lets the list resolve Spotify stream
+    /// counts through ArtistMetadata. Nil when the caller only knows the
+    /// songs playlist.
+    var artistBrowseId: String? = nil
 
     @State private var songs: [Song] = []
+    @State private var metadata: ArtistMetadata?
     @State private var loading = false
     @State private var structuredError: StructuredNetworkError?
 
@@ -1088,9 +1199,12 @@ struct ArtistSongsView: View {
                             let song = entry.song
                             SongRow(
                                 song: song,
-                                subtitle: song.albumName?.isEmpty == false ? song.albumName : song.artist
+                                number: index + 1,
+                                subtitle: song.albumName?.isEmpty == false ? song.albumName : song.artist,
+                                trailingText: playcountText(for: song),
+                                showsArtworkWithNumber: true
                             ) {
-                                player.play(songs, from: index, source: .route(title: name, icon: "music.mic", route: .artist(browseId: browseId)))
+                                player.play(songs, from: index, source: .route(title: name, icon: "music.mic", route: .artist(browseId: artistBrowseId ?? browseId)))
                             }
                             .listRowBackground(Color.clear)
                         }
@@ -1105,6 +1219,28 @@ struct ArtistSongsView: View {
         .bottomScrollClearance()
         .task {
             if songs.isEmpty { await load() }
+        }
+        .task(id: artistBrowseId) {
+            await loadPlaycounts()
+        }
+    }
+
+    /// Spotify stream count for the row — matched by normalized title; never
+    /// fabricated, so unknown songs show nothing.
+    private func playcountText(for song: Song) -> String? {
+        guard FeatureFlags.isEnabled(FeatureFlags.spotifyArtistStats),
+              let metadata, let count = metadata.playcount(for: song) else { return nil }
+        return ArtistMetadata.formattedPlaycount(count)
+    }
+
+    private func loadPlaycounts() async {
+        guard FeatureFlags.isEnabled(FeatureFlags.spotifyArtistStats),
+              let artistBrowseId else { return }
+        if metadata == nil {
+            metadata = await ArtistMetadataManager.shared.cached(for: artistBrowseId)
+        }
+        if let resolved = await ArtistMetadataManager.shared.metadata(for: artistBrowseId, name: name.isEmpty ? nil : name, thumbnailUrl: nil) {
+            metadata = resolved
         }
     }
 

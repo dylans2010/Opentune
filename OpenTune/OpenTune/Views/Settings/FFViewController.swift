@@ -100,7 +100,7 @@ struct FFViewController: View {
             if !extraEntries.isEmpty {
                 Section("Other Configuration") {
                     ForEach(extraEntries, id: \.key) { entry in
-                        FFPlistValueRow(keyPath: entry.key, value: entry.value)
+                        FFEditablePlistRow(keyPath: entry.key, leafKey: entry.key)
                     }
                 }
             }
@@ -447,6 +447,266 @@ struct FFPlistValueRow: View {
     }
 }
 
+// MARK: - Editable values
+//
+// Local overrides may cover any scalar plist leaf — flag fields and
+// top-level entries alike. Scalars get a type-aware editor; arrays and
+// dictionaries stay read-only (nested editing is out of scope).
+
+private struct FFEditablePlistRow: View {
+    let keyPath: String
+    let leafKey: String
+
+    @State private var editing = false
+
+    private var value: FFPlistValue {
+        FeatureFlags.effectiveValue(forKeyPath: keyPath).map(FFPlistValue.init) ?? .unknown("Missing")
+    }
+
+    private var isOverridden: Bool {
+        FeatureFlags.localValueOverrides[keyPath] != nil
+    }
+
+    var body: some View {
+        switch value {
+        case .dictionary(let entries):
+            DisclosureGroup {
+                ForEach(entries, id: \.key) { entry in
+                    FFEditablePlistRow(keyPath: "\(keyPath).\(entry.key)", leafKey: entry.key)
+                }
+            } label: {
+                label
+            }
+        case .array(let values):
+            DisclosureGroup {
+                ForEach(Array(values.enumerated()), id: \.offset) { index, item in
+                    FFPlistValueRow(keyPath: "\(keyPath)[\(index)]", value: item)
+                }
+            } label: {
+                label
+            }
+        default:
+            label
+        }
+    }
+
+    private var label: some View {
+        LabeledContent {
+            HStack(spacing: 6) {
+                if isOverridden {
+                    Text("MOD")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.orange)
+                        .accessibilityLabel("Locally modified")
+                }
+                Text(value.shortDescription)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+        } label: {
+            Label {
+                Text(leafKey)
+            } icon: {
+                Image(systemName: value.systemImage)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if isEditable { editing = true }
+        }
+        .contextMenu {
+            Button("Copy Key", systemImage: "doc.on.doc") {
+                UIPasteboard.general.string = keyPath
+            }
+            Button("Copy Value", systemImage: "doc.on.doc") {
+                UIPasteboard.general.string = value.copyableString
+            }
+            if isEditable {
+                Divider()
+                Button("Edit Value", systemImage: "pencil") {
+                    editing = true
+                }
+            }
+            if isOverridden {
+                Button("Restore Configured Value", systemImage: "arrow.counterclockwise") {
+                    FeatureFlags.setLocalValueOverride(nil, forKeyPath: keyPath)
+                }
+            }
+        }
+        .sheet(isPresented: $editing) {
+            NavigationStack {
+                FFValueEditView(keyPath: keyPath)
+            }
+            .presentationDetents([.medium])
+        }
+    }
+
+    private var isEditable: Bool {
+        switch value {
+        case .array, .dictionary, .unknown: return false
+        default: return true
+        }
+    }
+}
+
+/// Type-aware editor for a single scalar plist value. Writes a local override
+/// through FeatureFlags; "Restore" clears it back to the configured layer.
+private struct FFValueEditView: View {
+    let keyPath: String
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var boolDraft = false
+    @State private var textDraft = ""
+    @State private var dateDraft = Date()
+    @State private var validationError: String?
+
+    private var value: FFPlistValue {
+        FeatureFlags.effectiveValue(forKeyPath: keyPath).map(FFPlistValue.init) ?? .unknown("Missing")
+    }
+
+    private var isOverridden: Bool {
+        FeatureFlags.localValueOverrides[keyPath] != nil
+    }
+
+    /// Well-known enumerations get pickers instead of free text.
+    private var enumOptions: [String]? {
+        switch leafKey {
+        case "DevelopmentPhase": return FeatureDevelopmentPhase.allCases.map(\.rawValue)
+        case "SupportedPlatform": return FeatureSupportedPlatform.allCases.map(\.rawValue)
+        default: return nil
+        }
+    }
+
+    private var leafKey: String {
+        keyPath.components(separatedBy: ".").last ?? keyPath
+    }
+
+    var body: some View {
+        List {
+            Section {
+                switch value {
+                case .bool(let current):
+                    Toggle(leafKey, isOn: Binding(
+                        get: { boolDraft },
+                        set: { boolDraft = $0 }
+                    ))
+                    .onAppear { boolDraft = current }
+
+                case .date:
+                    DatePicker(leafKey, selection: $dateDraft)
+                        .onAppear {
+                            if case .date(let current) = value { dateDraft = current }
+                        }
+
+                default:
+                    if let options = enumOptions {
+                        Picker(leafKey, selection: $textDraft) {
+                            ForEach(options, id: \.self) { Text($0).tag($0) }
+                        }
+                    } else {
+                        TextField(leafKey, text: $textDraft)
+                            .keyboardType(keyboardType)
+                    }
+                }
+            } header: {
+                Text(leafKey)
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let configured = FeatureFlags.configuredValue(forKeyPath: keyPath).map(FFPlistValue.init) {
+                        Text("Configured value: \(configured.shortDescription)")
+                    }
+                    if isOverridden {
+                        Text("Currently overridden locally.")
+                            .foregroundStyle(.orange)
+                    }
+                    if case .data = value {
+                        Text("Enter bytes as Base64.")
+                            .font(.caption2)
+                    }
+                    if let validationError {
+                        Text(validationError)
+                            .foregroundStyle(.red)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Edit Value")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Cancel") { dismiss() }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                HStack {
+                    if isOverridden {
+                        Button("Restore") {
+                            FeatureFlags.setLocalValueOverride(nil, forKeyPath: keyPath)
+                            dismiss()
+                        }
+                        .foregroundStyle(.red)
+                    }
+                    Button("Save") { save() }
+                        .fontWeight(.semibold)
+                }
+            }
+        }
+        .onAppear {
+            textDraft = draftText
+        }
+    }
+
+    private var draftText: String {
+        switch value {
+        case .int(let v): return String(v)
+        case .double(let v): return String(v)
+        case .string(let v): return v
+        case .data(let v): return v.base64EncodedString()
+        default: return ""
+        }
+    }
+
+    private var keyboardType: UIKeyboardType {
+        switch value {
+        case .int: return .numberPad
+        case .double: return .decimalPad
+        default: return .default
+        }
+    }
+
+    private func save() {
+        switch value {
+        case .bool:
+            FeatureFlags.setLocalValueOverride(boolDraft, forKeyPath: keyPath)
+        case .int:
+            guard let parsed = Int64(textDraft.trimmingCharacters(in: .whitespaces)) else {
+                validationError = "Enter a whole number."
+                return
+            }
+            FeatureFlags.setLocalValueOverride(parsed, forKeyPath: keyPath)
+        case .double:
+            guard let parsed = Double(textDraft.trimmingCharacters(in: .whitespaces)) else {
+                validationError = "Enter a number."
+                return
+            }
+            FeatureFlags.setLocalValueOverride(parsed, forKeyPath: keyPath)
+        case .string:
+            FeatureFlags.setLocalValueOverride(textDraft, forKeyPath: keyPath)
+        case .date:
+            FeatureFlags.setLocalValueOverride(dateDraft, forKeyPath: keyPath)
+        case .data:
+            guard let parsed = Data(base64Encoded: textDraft.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+                validationError = "Invalid Base64 data."
+                return
+            }
+            FeatureFlags.setLocalValueOverride(parsed, forKeyPath: keyPath)
+        default:
+            break
+        }
+        dismiss()
+    }
+}
+
 // MARK: - Flag detail
 //
 // Full key path, layered values (bundled / server / override / effective),
@@ -527,10 +787,14 @@ private struct FFFlagDetailView: View {
                 .textSelection(.enabled)
 
                 if !rawEntries.isEmpty {
-                    Section("Raw Plist Entry") {
+                    Section {
                         ForEach(rawEntries, id: \.key) { entry in
-                            FFPlistValueRow(keyPath: "\(identifier).\(entry.key)", value: entry.value)
+                            FFEditablePlistRow(keyPath: "\(identifier).\(entry.key)", leafKey: entry.key)
                         }
+                    } header: {
+                        Text("Raw Plist Entry")
+                    } footer: {
+                        Text("Field edits override the configured value locally. IsEnabled, DevelopmentPhase and SupportedPlatform take effect immediately; other fields are inspector-only.")
                     }
                 }
 

@@ -211,7 +211,22 @@ private struct MotionArtworkSurface: View {
 /// through `onActive` so the caller can fade competing artwork out.
 struct MotionArtworkFullscreenSurface: View {
     let song: Song?
+    /// Pre-built request — used when no single song identifies the target
+    /// (e.g. an album page's animated cover background).
+    var resolvedRequest: MotionArtworkRequest?
     let onActive: (Bool) -> Void
+
+    init(song: Song?, onActive: @escaping (Bool) -> Void) {
+        self.song = song
+        self.resolvedRequest = nil
+        self.onActive = onActive
+    }
+
+    init(request: MotionArtworkRequest?, onActive: @escaping (Bool) -> Void) {
+        self.song = nil
+        self.resolvedRequest = request
+        self.onActive = onActive
+    }
 
     @ObservedObject private var manager = MotionArtworkManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -247,7 +262,7 @@ struct MotionArtworkFullscreenSurface: View {
     }
 
     private var request: MotionArtworkRequest? {
-        song.map { MotionArtworkRequest(song: $0, prefersTall: true) }
+        resolvedRequest ?? song.map { MotionArtworkRequest(song: $0, prefersTall: true) }
     }
 
     private var phase: Phase {

@@ -578,10 +578,23 @@ public enum LyricAnimationStyle: String, Codable, CaseIterable, Identifiable, Se
     }
 
     /// Progressive styles reveal the line over its own duration — they drive
-    /// the line-level reveal mask when no word timing exists.
+    /// the line-level reveal mask when no word timing exists. Every animated
+    /// style is progressive so the sung portion always tracks the position;
+    /// only a whole-line fade-in and an explicit "no animation" skip it.
     public var isProgressive: Bool {
         switch self {
-        case .typewriter, .sequentialReveal, .karaoke, .gradientProgression, .laserSweep, .cascadeWords:
+        case .none, .fade:
+            return false
+        default:
+            return true
+        }
+    }
+
+    /// Reveal styles hide the unsung tail entirely (letters appear as they
+    /// are sung) instead of dimming it behind the sung sweep.
+    public var hidesUnrevealedTail: Bool {
+        switch self {
+        case .typewriter, .sequentialReveal:
             return true
         default:
             return false

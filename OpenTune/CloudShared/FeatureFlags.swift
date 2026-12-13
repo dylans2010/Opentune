@@ -43,6 +43,49 @@ struct FeatureFlag: Sendable, Equatable {
 /// Read-only snapshot of one flag's layered configuration for inspection UIs:
 /// bundled default, server value and the local override that produce the
 /// effective runtime value.
+/// Sendable wrapper for plist-scalar override values so the locked runtime
+/// state stays conformant under Swift 6.
+enum FFOverrideValue: Sendable, Equatable {
+    case bool(Bool)
+    case int(Int64)
+    case double(Double)
+    case string(String)
+    case date(Date)
+    case data(Data)
+
+    init?(_ value: Any) {
+        switch value {
+        case let number as NSNumber:
+            if CFGetTypeID(number) == CFBooleanGetTypeID() {
+                self = .bool(number.boolValue)
+            } else if let int = Int64(exactly: number) {
+                self = .int(int)
+            } else {
+                self = .double(number.doubleValue)
+            }
+        case let string as String:
+            self = .string(string)
+        case let date as Date:
+            self = .date(date)
+        case let data as Data:
+            self = .data(data)
+        default:
+            return nil
+        }
+    }
+
+    var anyValue: Any {
+        switch self {
+        case .bool(let value): return value
+        case .int(let value): return value
+        case .double(let value): return value
+        case .string(let value): return value
+        case .date(let value): return value
+        case .data(let value): return value
+        }
+    }
+}
+
 struct FeatureFlagInspection: Sendable, Equatable {
     let identifier: String
     let effectiveIsEnabled: Bool
@@ -145,6 +188,7 @@ enum FeatureFlags {
     static let musicExtraIntents = "com.Listenify.musicExtraIntents.isEnabled"
     static let stylesConfig = "com.Listenify.StylesConfig.isEnabled"
     static let artistMetadata = "com.Listenify.ArtistMetadata.isEnabled"
+    static let spotifyArtistStats = "com.Listenify.SpotifyArtistStats.isEnabled"
     static let adaptiveSearchSessions = "com.Listenify.AdaptiveSearchSessions.isEnabled"
     static let featureFlagInspector = "com.Listenify.FeatureFlagInspector.isEnabled"
     static let playerSongNavigation = "com.Listenify.PlayerSongNavigation.isEnabled"
@@ -202,6 +246,40 @@ enum FeatureFlags {
         return FeatureFlagsRuntime.shared.localOverrides
     }
 
+    /// Local overrides for non-Boolean plist values, keyed by dotted keyPath —
+    /// "<identifier>.<field>" for flag fields (e.g. "...isEnabled.SupportedPlatform"),
+    /// or the bare key for top-level configuration entries.
+    static var localValueOverrides: [String: Any] {
+        if Thread.isMainThread {
+            _ = FeatureFlagsRuntime.shared.revision
+        }
+        return FeatureFlagsRuntime.shared.localValueOverrides.mapValues(\.anyValue)
+    }
+
+    /// The effective value at a keyPath: local override → server plist → bundled plist.
+    static func effectiveValue(forKeyPath keyPath: String) -> Any? {
+        if Thread.isMainThread {
+            _ = FeatureFlagsRuntime.shared.revision
+        }
+        return FeatureFlagsRuntime.shared.effectiveValue(forKeyPath: keyPath)
+    }
+
+    /// The configured (server ?? bundled) value at a keyPath — what "Restore"
+    /// returns to.
+    static func configuredValue(forKeyPath keyPath: String) -> Any? {
+        if Thread.isMainThread {
+            _ = FeatureFlagsRuntime.shared.revision
+        }
+        return FeatureFlagsRuntime.shared.configuredValue(forKeyPath: keyPath)
+    }
+
+    /// Set or clear (`nil`) a local override for any plist value. Overrides
+    /// for a flag's IsEnabled/DevelopmentPhase/SupportedPlatform fields feed
+    /// the effective registry immediately; other keys are inspector-only.
+    static func setLocalValueOverride(_ value: Any?, forKeyPath keyPath: String) {
+        FeatureFlagsRuntime.shared.setLocalValueOverride(value, forKeyPath: keyPath)
+    }
+
     /// Date of the last successful remote configuration download, if any.
     static var lastSuccessfulSync: Date? {
         if Thread.isMainThread {
@@ -256,6 +334,7 @@ private struct FeatureFlagsRuntimeState: Sendable {
     /// Last validated remote registry; nil until a fetch succeeds.
     var serverRegistryStorage: [String: FeatureFlag]?
     var localOverrides: [String: Bool]
+    var localValueOverrides: [String: FFOverrideValue]
     var serverRawPlist: Data?
     var lastSuccessfulSync: Date?
     var refreshTask: Task<Void, Never>?
@@ -277,14 +356,16 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
         let bundledRegistry = Self.loadBundledRegistry()
         let serverRegistry = Self.loadPersistedServerRegistry()
         let overrides = Self.loadLocalOverrides()
+        let valueOverrides = Self.loadLocalValueOverrides()
         // Bundled is the floor: a stale persisted server file can never leave a
         // bundled flag without a value.
         let base = bundledRegistry.merging(serverRegistry ?? [:]) { _, server in server }
         lock = OSAllocatedUnfairLock(initialState: FeatureFlagsRuntimeState(
-            registryStorage: Self.merged(base: base, overrides: overrides),
+            registryStorage: Self.merged(base: base, overrides: overrides, valueOverrides: valueOverrides),
             bundledRegistryStorage: bundledRegistry,
             serverRegistryStorage: serverRegistry,
             localOverrides: overrides,
+            localValueOverrides: valueOverrides,
             serverRawPlist: Self.loadPersistedServerPlist(),
             lastSuccessfulSync: UserDefaults.standard.object(forKey: Self.lastSyncDefaultsKey) as? Date
         ))
@@ -302,6 +383,7 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
         FeatureFlags.musicExtraIntents,
         FeatureFlags.stylesConfig,
         FeatureFlags.artistMetadata,
+        FeatureFlags.spotifyArtistStats,
         FeatureFlags.adaptiveSearchSessions,
         FeatureFlags.featureFlagInspector,
         FeatureFlags.playerSongNavigation
@@ -339,6 +421,59 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
         lock.withLock { $0.localOverrides }
     }
 
+    var localValueOverrides: [String: FFOverrideValue] {
+        lock.withLock { $0.localValueOverrides }
+    }
+
+    /// `Any` can't cross the lock's @Sendable boundary — box the result.
+    private struct AnyBox: @unchecked Sendable {
+        let value: Any?
+    }
+
+    /// Layered lookup for one plist keyPath: local value override wins, then
+    /// the server plist, then the bundled plist. KeyPaths are "<identifier>.<field>"
+    /// for flag dictionary fields and the bare key for top-level entries.
+    func effectiveValue(forKeyPath keyPath: String) -> Any? {
+        lock.withLock { state in
+            if let override = state.localValueOverrides[keyPath] { return AnyBox(value: override.anyValue) }
+            return AnyBox(value: Self.value(forKeyPath: keyPath, in: state.serverRawPlist) ?? Self.value(forKeyPath: keyPath, in: Self.currentBundledPlistData()))
+        }.value
+    }
+
+    func configuredValue(forKeyPath keyPath: String) -> Any? {
+        lock.withLock { state in
+            AnyBox(value: Self.value(forKeyPath: keyPath, in: state.serverRawPlist) ?? Self.value(forKeyPath: keyPath, in: Self.currentBundledPlistData()))
+        }.value
+    }
+
+    private static func currentBundledPlistData() -> Data? {
+        guard let url = Bundle.main.url(forResource: FeatureFlags.plistName, withExtension: "plist") else { return nil }
+        return try? Data(contentsOf: url)
+    }
+
+    private static func value(forKeyPath keyPath: String, in data: Data?) -> Any? {
+        guard let data,
+              let object = try? PropertyListSerialization.propertyList(from: data, format: nil),
+              let dict = object as? [String: Any] else { return nil }
+        if let direct = dict[keyPath] { return direct }
+        // Top-level keys contain dots themselves, so resolve by the longest
+        // matching prefix, then walk the remaining components downward.
+        let allComponents = keyPath.components(separatedBy: ".")
+        var components = allComponents
+        while components.count > 1 {
+            _ = components.removeLast()
+            let prefix = components.joined(separator: ".")
+            guard let match = dict[prefix] else { continue }
+            var current: Any? = match
+            for component in allComponents.suffix(allComponents.count - components.count) {
+                current = (current as? [String: Any])?[component]
+                guard current != nil else { break }
+            }
+            if let current { return current }
+        }
+        return nil
+    }
+
     var lastSuccessfulSync: Date? {
         lock.withLock { $0.lastSuccessfulSync }
     }
@@ -356,9 +491,25 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
         lock.withLock { state in
             guard state.registryStorage[identifier] != nil else { return }
             state.localOverrides[identifier] = value
-            state.registryStorage = Self.merged(base: Self.baseRegistry(state), overrides: state.localOverrides)
+            state.registryStorage = Self.merged(base: Self.baseRegistry(state), overrides: state.localOverrides, valueOverrides: state.localValueOverrides)
         }
         persistLocalOverrides()
+        notifyChange()
+    }
+
+    /// Edits any plist value, not just flag enabled states. Values must be
+    /// plist-serializable scalars (Bool, String, numbers, Date, Data);
+    /// unrecognized or unserializable values are dropped.
+    func setLocalValueOverride(_ value: Any?, forKeyPath keyPath: String) {
+        // Convert to the Sendable scalar outside the lock — Any can't cross
+        // the @Sendable closure boundary.
+        let scalar = value.flatMap(FFOverrideValue.init)
+        guard value == nil || scalar != nil else { return }
+        lock.withLock { state in
+            state.localValueOverrides[keyPath] = scalar
+            state.registryStorage = Self.merged(base: Self.baseRegistry(state), overrides: state.localOverrides, valueOverrides: state.localValueOverrides)
+        }
+        persistLocalValueOverrides()
         notifyChange()
     }
 
@@ -384,12 +535,14 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
             state.serverRawPlist = data
             state.lastSuccessfulSync = Date()
             state.localOverrides.removeAll()
-            state.registryStorage = Self.merged(base: Self.baseRegistry(state), overrides: state.localOverrides)
+            state.localValueOverrides.removeAll()
+            state.registryStorage = Self.merged(base: Self.baseRegistry(state), overrides: state.localOverrides, valueOverrides: state.localValueOverrides)
         }
         storeValidators(from: httpResponse)
         persistServerPlist(data)
         persistLastSync()
         persistLocalOverrides()
+        persistLocalValueOverrides()
         notifyChange()
         return true
     }
@@ -443,7 +596,7 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
             state.serverRegistryStorage = remoteRegistry
             state.serverRawPlist = data
             state.lastSuccessfulSync = Date()
-            let merged = Self.merged(base: Self.baseRegistry(state), overrides: state.localOverrides)
+            let merged = Self.merged(base: Self.baseRegistry(state), overrides: state.localOverrides, valueOverrides: state.localValueOverrides)
             defer { state.registryStorage = merged }
             return serverChanged || merged != state.registryStorage
         }
@@ -469,8 +622,7 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
         return state.bundledRegistryStorage.merging(server) { _, server in server }
     }
 
-    private static func merged(base: [String: FeatureFlag], overrides: [String: Bool]) -> [String: FeatureFlag] {
-        guard !overrides.isEmpty else { return base }
+    private static func merged(base: [String: FeatureFlag], overrides: [String: Bool], valueOverrides: [String: FFOverrideValue] = [:]) -> [String: FeatureFlag] {
         var result = base
         for (identifier, enabled) in overrides {
             guard let flag = result[identifier] else { continue }
@@ -480,6 +632,30 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
                 developmentPhase: flag.developmentPhase,
                 supportedPlatform: flag.supportedPlatform
             )
+        }
+        // Field-level overrides ("<identifier>.IsEnabled" etc.) feed the
+        // effective registry so the inspector can edit real behavior, not
+        // just display text. Only recognized field shapes are applied.
+        for (keyPath, value) in valueOverrides {
+            guard let dot = keyPath.lastIndex(of: ".") else { continue }
+            let identifier = String(keyPath[..<dot])
+            let field = String(keyPath[keyPath.index(after: dot)...])
+            guard identifier.hasSuffix(FeatureFlags.identifierSuffix),
+                  let flag = result[identifier] else { continue }
+            switch (field, value) {
+            case ("IsEnabled", .bool(let enabled)):
+                result[identifier] = FeatureFlag(identifier: identifier, isEnabled: enabled, developmentPhase: flag.developmentPhase, supportedPlatform: flag.supportedPlatform)
+            case ("DevelopmentPhase", .string(let raw)):
+                if let phase = FeatureDevelopmentPhase(rawValue: raw) {
+                    result[identifier] = FeatureFlag(identifier: identifier, isEnabled: flag.isEnabled, developmentPhase: phase, supportedPlatform: flag.supportedPlatform)
+                }
+            case ("SupportedPlatform", .string(let raw)):
+                if let platform = FeatureSupportedPlatform(rawValue: raw) {
+                    result[identifier] = FeatureFlag(identifier: identifier, isEnabled: flag.isEnabled, developmentPhase: flag.developmentPhase, supportedPlatform: platform)
+                }
+            default:
+                break
+            }
         }
         return result
     }
@@ -506,6 +682,10 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
 
     private static var overridesURL: URL? {
         storageDirectory()?.appendingPathComponent("FeatureFlagsOverrides.plist")
+    }
+
+    private static var valueOverridesURL: URL? {
+        storageDirectory()?.appendingPathComponent("FeatureFlagsValueOverrides.plist")
     }
 
     private static var serverPlistURL: URL? {
@@ -536,6 +716,26 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
             overrides[identifier] = number.boolValue
         }
         return overrides
+    }
+
+    private func persistLocalValueOverrides() {
+        let overrides = lock.withLock { $0.localValueOverrides }.mapValues(\.anyValue)
+        guard let url = Self.valueOverridesURL else { return }
+        if overrides.isEmpty {
+            try? FileManager.default.removeItem(at: url)
+        } else if let data = try? PropertyListSerialization.data(fromPropertyList: overrides, format: .xml, options: 0) {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    private static func loadLocalValueOverrides() -> [String: FFOverrideValue] {
+        guard let url = valueOverridesURL,
+              let data = try? Data(contentsOf: url),
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil),
+              let raw = plist as? [String: Any] else {
+            return [:]
+        }
+        return raw.compactMapValues(FFOverrideValue.init)
     }
 
     private func persistServerPlist(_ data: Data) {

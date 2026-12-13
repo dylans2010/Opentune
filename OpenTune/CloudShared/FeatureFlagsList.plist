@@ -47,6 +47,15 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
+	<key>com.Listenify.SpotifyArtistStats.isEnabled</key>
+	<dict>
+		<key>DevelopmentPhase</key>
+		<string>Beta</string>
+		<key>IsEnabled</key>
+		<true/>
+		<key>SupportedPlatform</key>
+		<string>Both</string>
+	</dict>
 	<key>com.Listenify.AudioEffects.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>

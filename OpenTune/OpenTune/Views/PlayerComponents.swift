@@ -1176,7 +1176,7 @@ struct PlayerRouteCover: View {
                 case .radio: RadioBrowseView()
                 case let .radioStation(station): RadioNowPlayingView(station: station)
                 case let .concerts(artistName, artistId): ConcertsView(artistName: artistName, artistId: artistId)
-                case let .artistSongs(name, browseId): ArtistSongsView(name: name, browseId: browseId)
+                case let .artistSongs(name, browseId, artistBrowseId): ArtistSongsView(name: name, browseId: browseId, artistBrowseId: artistBrowseId)
                 case let .shelf(browseId, title): CollectionShelfView(browseId: browseId, initialTitle: title)
                 }
             }
@@ -1364,7 +1364,7 @@ struct PlayerRouteSheet: View {
                 case .radio: RadioBrowseView()
                 case let .radioStation(station): RadioNowPlayingView(station: station)
                 case let .concerts(artistName, artistId): ConcertsView(artistName: artistName, artistId: artistId)
-                case let .artistSongs(name, browseId): ArtistSongsView(name: name, browseId: browseId)
+                case let .artistSongs(name, browseId, artistBrowseId): ArtistSongsView(name: name, browseId: browseId, artistBrowseId: artistBrowseId)
                 case let .shelf(browseId, title): CollectionShelfView(browseId: browseId, initialTitle: title)
                 }
             }

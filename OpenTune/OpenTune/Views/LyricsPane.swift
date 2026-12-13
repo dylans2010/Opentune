@@ -677,24 +677,13 @@ struct LyricsPane: View {
                         Group {
                             if index == active {
                                 // Only the active row follows the audio clock at
-                                // display cadence. Inactive rows are fully static —
-                                // their position-dependent visuals are all gated on
-                                // isActive. While paused the row is deliberately
-                                // static, but seeks still use the exact media
-                                // position published by the player.
-                                if player.isPlaying {
-                                    TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
-                                        syncedLineRow(
-                                            line: line,
-                                            index: index,
-                                            isActive: true,
-                                            isPast: false,
-                                            distanceFromActive: 0,
-                                            positionMs: Int64(player.precisePosition * 1000),
-                                            alignment: rowAlignment(line)
-                                        )
-                                    }
-                                } else {
+                                // display cadence. The TimelineView must NOT be
+                                // conditionally wrapped: swapping the branch on
+                                // activation recreated the row, so the isActive
+                                // transition snapped instead of animating. The
+                                // schedule pauses while playback is paused —
+                                // seeks still use the exact media position.
+                                TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !player.isPlaying)) { _ in
                                     syncedLineRow(
                                         line: line,
                                         index: index,
@@ -889,9 +878,11 @@ struct LyricsPane: View {
     }
 
     /// The main lyric line for non-word-synced rows: fill colour, text
-    /// shadow, outline, chromatic ghosts, highlight capsule and the
-    /// progressive-reveal mask (which must always produce a full rectangle —
-    /// an empty mask is what made lyrics invisible).
+    /// shadow, outline, chromatic ghosts, highlight capsule and the sung
+    /// sweep — a dim base under a full-brightness overlay clipped to the sung
+    /// fraction, so the unsung tail stays readable (Apple Music behavior).
+    /// Hard-reveal styles keep the hide-the-tail mask: letters appear only
+    /// as they are sung.
     @ViewBuilder
     private func lyricMainText(
         _ text: String,
@@ -903,47 +894,71 @@ struct LyricsPane: View {
         alignment: HorizontalAlignment
     ) -> some View {
         let font = lyricFont(size: baseSize, isActive: isActive, vocal: vocal)
-        Text(text)
-            .font(font)
-            .foregroundStyle(lineFill(isActive: isActive, isPast: isPast, vocal: vocal))
-            .multilineTextAlignment(textAlignment(for: alignment))
-            .contentTransition(.opacity)
-            .background {
-                if isActive, cfg.effects.chromatic > 0.02 {
-                    ZStack {
-                        Text(text)
-                            .font(font)
-                            .foregroundStyle(Color.red.opacity(0.42 * cfg.effects.chromatic))
-                            .offset(x: -1.6 * cfg.effects.chromatic, y: -0.6 * cfg.effects.chromatic)
-                        Text(text)
-                            .font(font)
-                            .foregroundStyle(Color.cyan.opacity(0.42 * cfg.effects.chromatic))
-                            .offset(x: 1.6 * cfg.effects.chromatic, y: 0.6 * cfg.effects.chromatic)
+        let reveal = max(0, min(1, lineReveal))
+        let sweepActive = isActive && reveal < 1
+        let rtl = KaraokeWordsView.isRightToLeftScript(text)
+        Group {
+            if sweepActive && !cfg.animation.style.hidesUnrevealedTail {
+                ZStack(alignment: rtl ? .trailing : .leading) {
+                    Text(text)
+                        .font(font)
+                        .foregroundStyle(lineFill(isActive: isActive, isPast: isPast, vocal: vocal))
+                        .opacity(max(0.05, cfg.unsungBrightness))
+                    Text(text)
+                        .font(font)
+                        .foregroundStyle(lineFill(isActive: isActive, isPast: isPast, vocal: vocal))
+                        .mask(alignment: rtl ? .trailing : .leading) {
+                            GeometryReader { geo in
+                                Rectangle()
+                                    .frame(width: geo.size.width * reveal)
+                            }
+                        }
+                        .accessibilityHidden(true)
+                }
+            } else {
+                Text(text)
+                    .font(font)
+                    .foregroundStyle(lineFill(isActive: isActive, isPast: isPast, vocal: vocal))
+                    .mask(alignment: rtl ? .trailing : .leading) {
+                        GeometryReader { geo in
+                            Rectangle()
+                                .frame(width: geo.size.width * reveal)
+                        }
                     }
-                    .blendMode(.plusLighter)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                }
             }
-            .modifier(LyricTextEffects(effects: cfg.effects, colors: cfg.colors, tint: artworkTint, isActive: isActive))
-            .mask(alignment: .leading) {
-                GeometryReader { geo in
-                    Rectangle()
-                        .frame(width: geo.size.width * max(0, min(1, lineReveal)))
+        }
+        .multilineTextAlignment(textAlignment(for: alignment))
+        .contentTransition(.opacity)
+        .background {
+            if isActive, cfg.effects.chromatic > 0.02 {
+                ZStack {
+                    Text(text)
+                        .font(font)
+                        .foregroundStyle(Color.red.opacity(0.42 * cfg.effects.chromatic))
+                        .offset(x: -1.6 * cfg.effects.chromatic, y: -0.6 * cfg.effects.chromatic)
+                    Text(text)
+                        .font(font)
+                        .foregroundStyle(Color.cyan.opacity(0.42 * cfg.effects.chromatic))
+                        .offset(x: 1.6 * cfg.effects.chromatic, y: 0.6 * cfg.effects.chromatic)
                 }
+                .blendMode(.plusLighter)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
-            .background {
-                if isActive, cfg.effects.highlightCapsule {
-                    Capsule()
-                        .fill(LyricColorResolver.fill(
-                            cfg.colors.capsule,
-                            artwork: artworkTint,
-                            fallback: Color.white.opacity(0.16)
-                        ))
-                        .padding(.horizontal, -12)
-                        .padding(.vertical, -7)
-                }
+        }
+        .modifier(LyricTextEffects(effects: cfg.effects, colors: cfg.colors, tint: artworkTint, isActive: isActive))
+        .background {
+            if isActive, cfg.effects.highlightCapsule {
+                Capsule()
+                    .fill(LyricColorResolver.fill(
+                        cfg.colors.capsule,
+                        artwork: artworkTint,
+                        fallback: Color.white.opacity(0.16)
+                    ))
+                    .padding(.horizontal, -12)
+                    .padding(.vertical, -7)
             }
+        }
     }
 
     private func translationLine(_ text: String, isActive: Bool, baseSize: CGFloat, alignment: HorizontalAlignment) -> some View {

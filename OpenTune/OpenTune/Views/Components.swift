@@ -29,7 +29,7 @@ enum Route: Hashable {
     case radio
     case radioStation(RadioStation)
     case concerts(artistName: String, artistId: String?)
-    case artistSongs(name: String, browseId: String)
+    case artistSongs(name: String, browseId: String, artistBrowseId: String? = nil)
     case shelf(browseId: String, title: String)
 
     static func of(browseId: String, title: String? = nil) -> Route {
@@ -1121,6 +1121,58 @@ private struct InteractivePopGestureEnabler: UIViewControllerRepresentable {
     }
 }
 
+/// UIKit top-overscroll clamp: finds the enclosing UIScrollView and prevents
+/// its contentOffset from ever rising above the resting top — pull-down
+/// rubber-banding is disabled while bottom bounce stays untouched. SwiftUI
+/// exposes no per-edge bounce control, so a KVO observer clamps the offset.
+struct TopOverscrollClamp: UIViewRepresentable {
+    func makeUIView(context: Context) -> ClampView { ClampView() }
+    func updateUIView(_ uiView: ClampView, context: Context) {}
+
+    final class ClampView: UIView {
+        private var observation: NSKeyValueObservation?
+        private weak var scrollView: UIScrollView?
+        private var applying = false
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            attach()
+        }
+
+        private func attach() {
+            observation?.invalidate()
+            observation = nil
+            scrollView = nil
+            var node = superview
+            while let view = node, !(view is UIScrollView) {
+                node = view.superview
+            }
+            guard let scrollView = node as? UIScrollView else { return }
+            self.scrollView = scrollView
+            observation = scrollView.observe(\.contentOffset, options: [.new]) { [weak self] view, _ in
+                guard let self, !applying else { return }
+                let floor = -view.adjustedContentInset.top
+                guard view.contentOffset.y < floor else { return }
+                applying = true
+                view.contentOffset.y = floor
+                applying = false
+            }
+        }
+
+        deinit {
+            observation?.invalidate()
+        }
+    }
+}
+
+extension View {
+    /// Disables pull-down overscroll on the nearest enclosing scroll view;
+    /// bottom bounce is unaffected.
+    func topOverscrollClamped() -> some View {
+        background(TopOverscrollClamp().frame(width: 0, height: 0))
+    }
+}
+
 struct RoutedStack<Content: View>: View {
     @State private var path = NavigationPath()
     var tab: AppTab? = nil
@@ -1142,7 +1194,7 @@ struct RoutedStack<Content: View>: View {
                     case let .radioStation(station):
                         RadioNowPlayingView(station: station).siriOnscreenEntity(.radioStation(id: station.id))
                     case let .concerts(artistName, artistId): ConcertsView(artistName: artistName, artistId: artistId)
-                    case let .artistSongs(name, browseId): ArtistSongsView(name: name, browseId: browseId)
+                    case let .artistSongs(name, browseId, artistBrowseId): ArtistSongsView(name: name, browseId: browseId, artistBrowseId: artistBrowseId)
                     case let .shelf(browseId, title): CollectionShelfView(browseId: browseId, initialTitle: title)
                     }
                 }

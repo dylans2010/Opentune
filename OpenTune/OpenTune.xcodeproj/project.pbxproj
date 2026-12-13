@@ -101,6 +101,7 @@
 		251B62478E6C804B38D0B2BD /* SearchAutocompleteEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFDC538F4C30F3ED0E5A20D0 /* SearchAutocompleteEngine.swift */; };
 		259F4409649C81BE6D6FFA9A /* UserMusicChoicesCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 004A9E7CD3C3A666AA4EA9B4 /* UserMusicChoicesCoordinator.swift */; };
 		26310E0E0D4B2FA2BD983DFC /* MusicBrainzReleaseViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D88BD48420B4EB8BAFD53E08 /* MusicBrainzReleaseViews.swift */; };
+		268DA2699E08750681797004 /* SpotifyArtistStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11AA036E4D9B5DDF3178506 /* SpotifyArtistStats.swift */; };
 		272D9F512E80A8B92AE7DF0F /* ApplicationLifecycleManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18BC84F3A4516EAFAEA995C3 /* ApplicationLifecycleManager.swift */; };
 		2762C472A45CF56319CFEF3D /* LyricsIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A44143847F599E2DA3AE91 /* LyricsIntents.swift */; };
 		27890C82AB8736463598B67A /* BackgroundTaskManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4441E857B69D0241CFA7C616 /* BackgroundTaskManager.swift */; };
@@ -1133,6 +1134,7 @@
 		CFF7538B7FAD093DB6900472 /* OpenShareSDK */ = {isa = PBXFileReference; lastKnownFileType = folder; name = OpenShareSDK; path = OpenShareSDK; sourceTree = SOURCE_ROOT; };
 		D038BD42AE01D0E3CC291875 /* ShuffleModePresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShuffleModePresenter.swift; sourceTree = "<group>"; };
 		D11855D5CDA89FA85DE20922 /* SocialHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialHubView.swift; sourceTree = "<group>"; };
+		D11AA036E4D9B5DDF3178506 /* SpotifyArtistStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyArtistStats.swift; sourceTree = "<group>"; };
 		D13DDE9CB97AE4F8FB60B907 /* ListenifyVoiceSelectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListenifyVoiceSelectionView.swift; sourceTree = "<group>"; };
 		D1C9AE086DCBBC1E2F6B683E /* SearchDebouncePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchDebouncePolicy.swift; sourceTree = "<group>"; };
 		D1D1E4973C87C7F55DAFF7A2 /* SocialDestination.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialDestination.swift; sourceTree = "<group>"; };
@@ -2819,6 +2821,7 @@
 				B6DCA0E5727C83FB47CBCEE9 /* PredictiveHomeEngine.swift */,
 				612B3100DA08AE969A91F596 /* RecommendationsCoordinator.swift */,
 				2E9507B82454A30E4D434018 /* RediscoverStore.swift */,
+				D11AA036E4D9B5DDF3178506 /* SpotifyArtistStats.swift */,
 				39DECC0E0F44C64B00CA8EE6 /* UIConversationContextManager.swift */,
 				004A9E7CD3C3A666AA4EA9B4 /* UserMusicChoicesCoordinator.swift */,
 				3BA95BB1CB5A28E9B7A15173 /* UserMusicRecommendationManager.swift */,
@@ -4028,6 +4031,7 @@
 				4B28C8A339A9BB971B3DBDAD /* SocialSharedPlaylistView.swift in Sources */,
 				1A935E7ECEB690310520E6A8 /* SongColorAccent.swift in Sources */,
 				C590D3F865A0D678ED7E14E4 /* SongCreditsView.swift in Sources */,
+				268DA2699E08750681797004 /* SpotifyArtistStats.swift in Sources */,
 				75A9F78246887088E882FD81 /* SpotlightIndexer.swift in Sources */,
 				ACE944072448A8EF2564C5FA /* StageAudioUnit.swift in Sources */,
 				6F888986CDB31F5B9D9A4EF6 /* StartupOptimizationManager.swift in Sources */,

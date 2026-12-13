@@ -1581,10 +1581,10 @@ final class Player: ObservableObject {
                     kind = .artist
                     artistID = artistId ?? artistID
                     originID = artistId
-                case let .artistSongs(_, browseId):
+                case let .artistSongs(_, browseId, artistBrowseId):
                     kind = .artist
                     originID = browseId
-                    artistID = browseId
+                    artistID = artistBrowseId ?? browseId
                 case let .shelf(browseId, _):
                     kind = .discover
                     originID = browseId

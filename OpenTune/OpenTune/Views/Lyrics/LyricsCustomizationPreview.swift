@@ -197,19 +197,51 @@ struct LyricsCustomizationPreview: View {
                         )
                         .font(renderStyle.font(size: baseSize, isActive: true, vocal: vocal))
                     } else {
-                        Text(renderStyle.decorated(line.text))
-                            .font(renderStyle.font(size: baseSize, isActive: isActive, vocal: vocal))
-                            .foregroundStyle(renderStyle.fill(isActive: isActive, isPast: isPast, vocal: vocal))
-                            .multilineTextAlignment(rowAlignment == .center ? .center : (rowAlignment == .trailing ? .trailing : .leading))
-                            .modifier(LyricTextEffects(effects: cfg.effects, colors: cfg.colors, tint: tint, isActive: isActive))
-                            .background {
-                                if isActive, cfg.effects.highlightCapsule {
-                                    Capsule()
-                                        .fill(LyricColorResolver.fill(cfg.colors.capsule, artwork: tint, fallback: Color.white.opacity(0.16)))
-                                        .padding(.horizontal, -12)
-                                        .padding(.vertical, -7)
+                        let decorated = renderStyle.decorated(line.text)
+                        let showWordSync = isActive && wordMode != .line && !vocal
+                        let lineReveal: CGFloat = {
+                            guard isActive, !showWordSync else { return 1 }
+                            return LyricReveal.fraction(
+                                style: cfg.animation.style,
+                                lineStartMs: line.startMs, lineEndMs: line.endMs, positionMs: positionMs
+                            )
+                        }()
+                        let reveal = max(0, min(1, lineReveal))
+                        let font = renderStyle.font(size: baseSize, isActive: isActive, vocal: vocal)
+                        let fill = renderStyle.fill(isActive: isActive, isPast: isPast, vocal: vocal)
+                        let rtl = KaraokeWordsView.isRightToLeftScript(decorated)
+                        Group {
+                            if isActive && reveal < 1 && !cfg.animation.style.hidesUnrevealedTail {
+                                ZStack(alignment: rtl ? .trailing : .leading) {
+                                    Text(decorated).font(font).foregroundStyle(fill)
+                                        .opacity(max(0.05, cfg.unsungBrightness))
+                                    Text(decorated).font(font).foregroundStyle(fill)
+                                        .mask(alignment: rtl ? .trailing : .leading) {
+                                            GeometryReader { geo in
+                                                Rectangle().frame(width: geo.size.width * reveal)
+                                            }
+                                        }
+                                        .accessibilityHidden(true)
                                 }
+                            } else {
+                                Text(decorated).font(font).foregroundStyle(fill)
+                                    .mask(alignment: rtl ? .trailing : .leading) {
+                                        GeometryReader { geo in
+                                            Rectangle().frame(width: geo.size.width * reveal)
+                                        }
+                                    }
                             }
+                        }
+                        .multilineTextAlignment(rowAlignment == .center ? .center : (rowAlignment == .trailing ? .trailing : .leading))
+                        .modifier(LyricTextEffects(effects: cfg.effects, colors: cfg.colors, tint: tint, isActive: isActive))
+                        .background {
+                            if isActive, cfg.effects.highlightCapsule {
+                                Capsule()
+                                    .fill(LyricColorResolver.fill(cfg.colors.capsule, artwork: tint, fallback: Color.white.opacity(0.16)))
+                                    .padding(.horizontal, -12)
+                                    .padding(.vertical, -7)
+                            }
+                        }
                     }
                 }
                 .tracking(cfg.typography.tracking)

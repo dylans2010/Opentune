@@ -39,10 +39,98 @@ struct ArtistMetadata: Codable, Hashable, Sendable {
     var musicBrainzID: String?
     var spotifyArtistID: String?
     var spotifyArtistURL: String?
+    /// Spotify-published artist stats — monthly audience, follower count and
+    /// chart rank. Omitted when Spotify's public endpoints don't expose them.
+    var spotifyMonthlyListeners: Int64?
+    var spotifyFollowers: Int64?
+    var spotifyWorldRank: Int?
+    /// Per-track stream counts on the artist's Spotify top tracks — matched
+    /// to catalog songs by normalized title at display time.
+    var topTrackPlaycounts: [SpotifyTrackPlay]
     /// e.g. MusicBrainz disambiguation for identically named artists.
     var disambiguation: String?
     var externalLinks: [ArtistExternalLink]
     var resolvedAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case browseId, name, canonicalName, imageURL, musicBrainzID
+        case spotifyArtistID, spotifyArtistURL, spotifyMonthlyListeners
+        case spotifyFollowers, spotifyWorldRank, topTrackPlaycounts
+        case disambiguation, externalLinks, resolvedAt
+    }
+
+    init(browseId: String, name: String?, canonicalName: String? = nil, imageURL: String?,
+         musicBrainzID: String? = nil, spotifyArtistID: String? = nil, spotifyArtistURL: String? = nil,
+         spotifyMonthlyListeners: Int64? = nil, spotifyFollowers: Int64? = nil, spotifyWorldRank: Int? = nil,
+         topTrackPlaycounts: [SpotifyTrackPlay] = [], disambiguation: String? = nil,
+         externalLinks: [ArtistExternalLink], resolvedAt: Date) {
+        self.browseId = browseId
+        self.name = name
+        self.canonicalName = canonicalName
+        self.imageURL = imageURL
+        self.musicBrainzID = musicBrainzID
+        self.spotifyArtistID = spotifyArtistID
+        self.spotifyArtistURL = spotifyArtistURL
+        self.spotifyMonthlyListeners = spotifyMonthlyListeners
+        self.spotifyFollowers = spotifyFollowers
+        self.spotifyWorldRank = spotifyWorldRank
+        self.topTrackPlaycounts = topTrackPlaycounts
+        self.disambiguation = disambiguation
+        self.externalLinks = externalLinks
+        self.resolvedAt = resolvedAt
+    }
+
+    /// Additive decode — records written by older builds stay loadable when
+    /// new fields appear.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        browseId = try c.decode(String.self, forKey: .browseId)
+        name = try c.decodeIfPresent(String.self, forKey: .name)
+        canonicalName = try c.decodeIfPresent(String.self, forKey: .canonicalName)
+        imageURL = try c.decodeIfPresent(String.self, forKey: .imageURL)
+        musicBrainzID = try c.decodeIfPresent(String.self, forKey: .musicBrainzID)
+        spotifyArtistID = try c.decodeIfPresent(String.self, forKey: .spotifyArtistID)
+        spotifyArtistURL = try c.decodeIfPresent(String.self, forKey: .spotifyArtistURL)
+        spotifyMonthlyListeners = try c.decodeIfPresent(Int64.self, forKey: .spotifyMonthlyListeners)
+        spotifyFollowers = try c.decodeIfPresent(Int64.self, forKey: .spotifyFollowers)
+        spotifyWorldRank = try c.decodeIfPresent(Int.self, forKey: .spotifyWorldRank)
+        topTrackPlaycounts = try c.decodeIfPresent([SpotifyTrackPlay].self, forKey: .topTrackPlaycounts) ?? []
+        disambiguation = try c.decodeIfPresent(String.self, forKey: .disambiguation)
+        externalLinks = try c.decodeIfPresent([ArtistExternalLink].self, forKey: .externalLinks) ?? []
+        resolvedAt = try c.decodeIfPresent(Date.self, forKey: .resolvedAt) ?? .distantPast
+    }
+
+    /// Stream count for a catalog song, matched by normalized title.
+    func playcount(for song: Song) -> Int64? {
+        let normalized = MotionArtworkPolicy.normalize(TrackNameCleaner.clean(title: song.title, artist: song.artist).title)
+        guard !normalized.isEmpty else { return nil }
+        return topTrackPlaycounts.first { $0.normalizedTitle == normalized }?.playcount
+    }
+
+    /// Compact display form — 1.2B / 340M / 45K.
+    static func formattedPlaycount(_ count: Int64) -> String {
+        switch count {
+        case 1_000_000_000...:
+            return String(format: "%.1fB", Double(count) / 1_000_000_000)
+        case 1_000_000...:
+            return String(format: "%.1fM", Double(count) / 1_000_000)
+        case 10_000...:
+            return String(format: "%.0fK", Double(count) / 1_000)
+        default:
+            return formattedAudience(count)
+        }
+    }
+
+    /// Full grouped display — 12,345,678.
+    static func formattedAudience(_ count: Int64) -> String {
+        audienceFormatter.string(from: NSNumber(value: count)) ?? "\(count)"
+    }
+
+    private static let audienceFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        return formatter
+    }()
 }
 
 actor ArtistMetadataManager {
@@ -137,6 +225,18 @@ actor ArtistMetadataManager {
                     metadata.spotifyArtistID = Self.spotifyArtistID(from: spotify)
                 }
             }
+        }
+
+        // Spotify artist stats: monthly audience, followers, world rank and
+        // per-track play counts — Spotify's public endpoints only, never
+        // fabricated. Gated by the dedicated flag, degrades to omission.
+        if let spotifyID = metadata.spotifyArtistID,
+           let stats = await SpotifyArtistStatsProvider.shared.stats(forArtistID: spotifyID) {
+            metadata.spotifyMonthlyListeners = stats.monthlyListeners
+            metadata.spotifyFollowers = stats.followers
+            metadata.spotifyWorldRank = stats.worldRank
+            metadata.topTrackPlaycounts = stats.topTracks
+            enriched = true
         }
 
         // Spotify oEmbed: documented public endpoint — canonical title and a
