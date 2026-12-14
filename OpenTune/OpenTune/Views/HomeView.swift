@@ -237,6 +237,11 @@ struct HomeView: View {
                     .padding(.horizontal)
                 }
 
+                if FeatureFlags.isEnabled(FeatureFlags.songToNote) {
+                    STNCompactCard()
+                        .padding(.horizontal)
+                }
+
                 ForEach(ProductionStyleValues.orderedHomeSections) { section in
                     homeSection(section)
                 }

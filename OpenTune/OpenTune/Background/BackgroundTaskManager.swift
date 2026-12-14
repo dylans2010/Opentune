@@ -216,6 +216,14 @@ final class BackgroundTaskManager: ObservableObject {
         }
 
         // The shared recommendation refresh — Home, Search, after-playlist, DJ.
+        if FeatureFlags.isEnabled(FeatureFlags.songToNote), BackgroundTaskPolicy.isEnabled,
+           !player.isPlaying, await coordinator.shouldAllowHeavyBackgroundAI() {
+            let store = library.intelligenceStore
+            await coordinator.run(lane: .intelligence, priority: .maintenance) {
+                guard BackgroundTaskPolicy.isEnabled, !Task.isCancelled else { return }
+                _ = try? await STNEngine.shared.prepare(store, force: false, maintenance: true)
+            }
+        }
         await coordinator.run(lane: .intelligence, priority: .maintenance) {
             guard BackgroundTaskPolicy.isEnabled else { return }
             await UserMusicRecommendationManager.shared.flush()

@@ -126,6 +126,9 @@ struct RootView: View {
             }
             .background {
                 NowPlayingActivityBridge()
+                if FeatureFlags.isEnabled(FeatureFlags.songToNote) {
+                    STNBackgroundManager()
+                }
             }
             .preferredColorScheme(resolvedColorScheme)
             .onReceive(NotificationCenter.default.publisher(for: .openTuneShowNowPlaying)) { _ in

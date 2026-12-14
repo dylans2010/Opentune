@@ -192,6 +192,7 @@ enum FeatureFlags {
     static let spotifyArtistStats = "com.Listenify.SpotifyArtistStats.isEnabled"
     static let adaptiveSearchSessions = "com.Listenify.AdaptiveSearchSessions.isEnabled"
     static let featureFlagInspector = "com.Listenify.FeatureFlagInspector.isEnabled"
+    static let songToNote = "com.Listenify.SongToNote.isEnabled"
     static let playerSongNavigation = "com.Listenify.PlayerSongNavigation.isEnabled"
 
 
@@ -381,6 +382,7 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
     /// Flags whose owning subsystems react to `.featureFlagsDidChange`; every
     /// other flag takes effect on the next launch.
     private static let runtimeReactiveFlags: Set<String> = [
+        FeatureFlags.songToNote,
         FeatureFlags.musicExtraIntents,
         FeatureFlags.stylesConfig,
         FeatureFlags.artistMetadata,

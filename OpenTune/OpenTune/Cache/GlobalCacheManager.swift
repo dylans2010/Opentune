@@ -150,6 +150,21 @@ actor ArtworkCache {
         return resolved
     }
 
+    /// Analysis must never turn a cache miss into a network request.
+    func cachedArtwork(for thumbnail: String) -> UIImage? {
+        for size in [Art.card, Art.row, Art.header, Art.player] {
+            guard let url = Optional(thumbnail).artworkAt(size) else { continue }
+            if let hit = cachedImage(for: url, maxPixelSize: size) { return hit }
+            let key = Self.cacheKey(for: url, maxPixelSize: size)
+            let file = url.isFileURL ? url : diskFileURL(forKey: key)
+            if let data = try? Data(contentsOf: file, options: .mappedIfSafe),
+               let image = Self.downsampled(data: data, url: url, maxPixelSize: Art.row) {
+                return image
+            }
+        }
+        return nil
+    }
+
     func rawData(for url: URL, maxPixelSize: Int? = nil) async -> Data? {
         let bucket = Art.bucket(for: maxPixelSize ?? ArtworkURL.declaredMaxPixels(in: url.absoluteString))
         let key = Self.cacheKey(for: url, maxPixelSize: bucket)
@@ -508,6 +523,11 @@ final class GlobalCacheManager: ObservableObject {
         featureCaches.append(cache)
     }
 
+    func unregister(_ cache: any FeatureCacheParticipant) {
+        featureCaches.removeAll { $0.cacheID == cache.cacheID }
+        featureMetrics.removeAll { $0.id == cache.cacheID }
+    }
+
     var featureDiskBytes: Int64 { featureMetrics.reduce(0) { $0 + $1.diskBytes } }
 
     func clearFeatureCache(id: String) async {
@@ -680,6 +700,7 @@ final class GlobalCacheManager: ObservableObject {
         )
         var features: [FeatureCacheMetrics] = []
         for cache in featureCaches { features.append(await cache.cacheMetrics()) }
+        features.removeAll { metric in !featureCaches.contains { $0.cacheID == metric.id } }
         if featureMetrics != features { featureMetrics = features }
         metrics = built
         return built
