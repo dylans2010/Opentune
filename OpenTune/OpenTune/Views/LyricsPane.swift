@@ -729,7 +729,8 @@ struct LyricsPane: View {
                 )
                 .onChange(of: active) { _, newActive in
                     guard !isUserScrolling, cfg.sync.autoScroll else { return }
-                    scrollToLine(max(newActive, 0), with: proxy)
+                    let line = lines.indices.contains(newActive) ? lines[newActive] : nil
+                    scrollToLine(max(newActive, 0), line: line, with: proxy)
                 }
                 .onChange(of: isUserScrolling) { _, scrolling in
                     scheduleScrollReturn(scrolling: scrolling, active: active, proxy: proxy)
@@ -744,7 +745,7 @@ struct LyricsPane: View {
                         Button {
                             Haptics.selection()
                             isUserScrolling = false
-                            scrollToLine(active, with: proxy)
+                            scrollToLine(active, line: nil, with: proxy)
                         } label: {
                             Image(systemName: "arrow.up.to.line")
                                 .font(.system(size: 15, weight: .semibold))
@@ -775,7 +776,9 @@ struct LyricsPane: View {
                 guard !Task.isCancelled else { return }
                 if isUserScrolling, Date().timeIntervalSince(lastScrollActivity) >= timeout {
                     isUserScrolling = false
-                    if cfg.sync.autoScroll { scrollToLine(max(active, 0), with: proxy) }
+                    if cfg.sync.autoScroll {
+                        scrollToLine(max(active, 0), line: nil, with: proxy)
+                    }
                     return
                 }
             }
@@ -858,6 +861,7 @@ struct LyricsPane: View {
             isActive: isActive,
             isPast: isPast,
             distanceFromActive: distanceFromActive,
+            activationProgress: isActive ? min(1, max(0, CGFloat(positionMs - line.startMs) / 240)) : 0,
             customization: lyricStyle.value,
             reduceMotion: reduceDecorativeMotion,
             increasedContrast: accessibilityContrast == .increased,
@@ -1370,13 +1374,16 @@ struct LyricsPane: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    private func scrollToLine(_ target: Int, with proxy: ScrollViewProxy) {
+    private func scrollToLine(_ target: Int, line: LyricLine? = nil, with proxy: ScrollViewProxy) {
         if reduceDecorativeMotion {
             proxy.scrollTo(target, anchor: lyricScrollAnchor)
         } else {
-            // Fast-out / smooth-settle curve: the column glides into place
-            // without a perceptible bounce or a slow drift.
-            withAnimation(.timingCurve(0.2, 0.65, 0.25, 1.0, duration: max(0.15, cfg.sync.scrollDuration))) {
+            let lineDuration = line.map { max(0, Double($0.endMs - $0.startMs) / 1000) }
+            let adaptiveDuration = lineDuration.map { min(0.82, max(0.22, $0 * 0.38)) } ?? cfg.sync.scrollDuration
+            let duration = max(0.15, min(cfg.sync.scrollDuration, adaptiveDuration))
+            // Critically damped interpolation: continuous enough for rapid
+            // lines, but without the overshoot that made long lines drift.
+            withAnimation(.interpolatingSpring(stiffness: 210, damping: 28).speed(max(0.5, 0.42 / duration))) {
                 proxy.scrollTo(target, anchor: lyricScrollAnchor)
             }
         }
@@ -1460,16 +1467,20 @@ private struct InstrumentalBreakView: View {
     let reduceMotion: Bool
 
     var body: some View {
-        HStack(spacing: 6) {
-            ForEach(0..<3, id: \.self) { dot in
-                Circle()
-                    .frame(width: 8, height: 8)
-                    .opacity(isActive ? 0.9 - Double(dot) * 0.15 : 0.35)
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion || !isActive)) { context in
+            let phase = context.date.timeIntervalSinceReferenceDate * 2.2
+            HStack(spacing: 6) {
+                ForEach(0..<3, id: \.self) { dot in
+                    let wave = isActive && !reduceMotion ? (sin(phase - Double(dot) * 0.72) + 1) / 2 : 0
+                    Circle()
+                        .frame(width: 8, height: 8)
+                        .scaleEffect(isActive ? 0.88 + wave * 0.22 : 1)
+                        .opacity(isActive ? 0.52 + wave * 0.42 : 0.35)
+                }
             }
         }
         .foregroundStyle(isActive ? AppTheme.primaryText : AppTheme.subtle)
         .padding(.vertical, AppSpacing.xxs)
-        .scaleEffect(isActive && !reduceMotion ? 1.06 : 1.0, anchor: .leading)
         .adaptiveAnimation(.easeInOut(duration: 0.3), value: isActive, reduceMotion: reduceMotion)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Instrumental break")

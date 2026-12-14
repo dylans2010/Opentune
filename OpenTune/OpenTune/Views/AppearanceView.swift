@@ -50,6 +50,7 @@ enum SettingsDestination: Hashable {
     case feedback
     case social
     case siri
+    case systemControls
 }
 
 struct AppearanceView: View {
@@ -176,6 +177,9 @@ struct AppearanceView: View {
                         } icon: {
                             IntelligenceSymbol(size: 16)
                         }
+                    }
+                    NavigationLink(value: SettingsDestination.systemControls) {
+                        FeatureTitleLabel("System Controls", systemImage: "switch.2", flag: FeatureFlags.systemControls)
                     }
                 }
             }
@@ -327,6 +331,7 @@ struct SettingsDestinationView: View {
         case .feedback: FeedbackView()
         case .social: SocialSettingsView()
         case .siri: SiriAppToolsView()
+        case .systemControls: SCSystemControlsView()
         }
     }
 }

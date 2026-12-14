@@ -26,6 +26,22 @@ SHORTCUT_LIMIT = 10
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SIRI = ROOT / "OpenTune" / "Siri"
 
+# WidgetKit control/configuration intents are extracted as App Intents metadata, but they are
+# configuration and control-surface plumbing rather than conversational Siri directory actions.
+# They are tracked separately so a control cannot silently disappear from the binary while keeping
+# the Siri action catalogue free of duplicate system-control-only entries.
+SYSTEM_CONTROL_INTENTS = {
+    "SCSystemControlIntent", "SCNavigationControlIntent", "SCSetControlValueIntent",
+    "SCPlaylistControlIntent", "SCArtistControlIntent", "SCAlbumControlIntent",
+    "SCDJModeControlIntent", "SCRadioStationControlIntent", "SCSleepTimerControlIntent",
+    "SCAudioEffectControlIntent", "SCPlaybackModeControlIntent",
+    "SCControlConfigurationIntent", "SCNavigationConfigurationIntent",
+    "SCPlaylistConfigurationIntent", "SCArtistConfigurationIntent", "SCAlbumConfigurationIntent",
+    "SCDJModeConfigurationIntent", "SCRadioStationConfigurationIntent",
+    "SCSleepTimerConfigurationIntent", "SCAudioEffectConfigurationIntent",
+    "SCPlaybackModeConfigurationIntent",
+}
+
 
 def registry_entries():
     entries = []
@@ -67,9 +83,14 @@ def main():
         print(f"error: {data_path} not found. Build the app first.")
         return 1
     data = json.loads(data_path.read_text())
-    extracted = set(data["actions"])
+    all_extracted = set(data["actions"])
+    extracted = all_extracted - SYSTEM_CONTROL_INTENTS
+    missing_system_controls = sorted(SYSTEM_CONTROL_INTENTS - all_extracted)
+    unknown_system_controls = sorted(all_extracted & SYSTEM_CONTROL_INTENTS - SYSTEM_CONTROL_INTENTS)
     listed = registry_entries()
     problems = []
+    problems += [f"system control metadata missing: {name}" for name in missing_system_controls]
+    problems += [f"unexpected system control metadata: {name}" for name in unknown_system_controls]
 
     duplicates = sorted({name for name in listed if listed.count(name) > 1})
     problems += [f"duplicate registry entry: {name}" for name in duplicates]
@@ -99,6 +120,7 @@ def main():
     print(f"Apple schema intents:   {len(schemas)}")
     print(f"Tool intents:           {len(tools)} (limit {TOOL_LIMIT})")
     print(f"App Shortcuts:          {len(shortcuts)} (limit {SHORTCUT_LIMIT})")
+    print(f"System Control intents: {len(all_extracted & SYSTEM_CONTROL_INTENTS)}")
     if problems:
         print("\nProblems:")
         for problem in problems:

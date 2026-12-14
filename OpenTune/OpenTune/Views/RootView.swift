@@ -134,6 +134,9 @@ struct RootView: View {
             .onReceive(NotificationCenter.default.publisher(for: .openTuneShowLyrics)) { _ in
                 openPlayer(.lyrics)
             }
+            .onReceive(NotificationCenter.default.publisher(for: .openTuneShowQueue)) { _ in
+                openPlayer(.nowPlaying)
+            }
             .onReceive(NotificationCenter.default.publisher(for: .openTuneOpenPlaylist)) { note in
                 guard let id = note.userInfo?["playlistId"] as? String else { return }
                 activeSheet = .playlist(id: id)

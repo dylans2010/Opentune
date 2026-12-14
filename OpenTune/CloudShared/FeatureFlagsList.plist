@@ -38,6 +38,15 @@
 		<key>SupportedPlatform</key>
 		<string>iOS</string>
 	</dict>
+	<key>com.Listenify.SystemControls.isEnabled</key>
+	<dict>
+		<key>DevelopmentPhase</key>
+		<string>Production</string>
+		<key>IsEnabled</key>
+		<true/>
+		<key>SupportedPlatform</key>
+		<string>iOS</string>
+	</dict>
 	<key>com.Listenify.ArtistMetadata.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>

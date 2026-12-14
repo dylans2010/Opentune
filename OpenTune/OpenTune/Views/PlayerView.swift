@@ -272,6 +272,10 @@ struct PlayerView: View, Equatable {
             }
         }
         .onAppear {
+            if AppPlaybackBridge.shared.consumeQueuePresentationRequest() {
+                pane = .cover
+                activeSheet = .queue
+            }
             if let song = player.current { ArtistCreditsObserver.request(song, prioritized: true) }
         }
         .onChange(of: player.current?.videoId) { _, _ in
@@ -355,6 +359,11 @@ struct PlayerView: View, Equatable {
         }
         .onReceive(NotificationCenter.default.publisher(for: .openTuneShowLyrics)) { _ in
             pane = .lyrics
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openTuneShowQueue)) { _ in
+            _ = AppPlaybackBridge.shared.consumeQueuePresentationRequest()
+            pane = .cover
+            activeSheet = .queue
         }
         .environment(\.openRoute) { route in
             activeSheet = .route(route)

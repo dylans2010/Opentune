@@ -112,6 +112,7 @@ enum FeatureFlags {
     static let settings = "com.Listenify.Settings.isEnabled"
     static let deepLinks = "com.Listenify.DeepLinks.isEnabled"
     static let appIntents = "com.Listenify.AppIntents.isEnabled"
+    static let systemControls = "com.Listenify.SystemControls.isEnabled"
     static let spotlightIndex = "com.Listenify.SpotlightIndex.isEnabled"
     static let widgets = "com.Listenify.Widgets.isEnabled"
     static let shareExtension = "com.Listenify.ShareExtension.isEnabled"

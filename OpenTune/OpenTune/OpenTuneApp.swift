@@ -72,6 +72,9 @@ struct OpenTuneApp: App {
         let siriManager = SiriManager(player: player, library: library)
         siriManager.social = social
         AppDependencyManager.shared.add(dependency: siriManager)
+        SCSystemControlsManager.shared.attach(player: player, library: library, siri: siriManager)
+        translateLyricsWithModelV2.configure(library: library, player: player)
+        translateLyricsWithModelV2.startTranslating()
         IntelligenceBootstrap.start(library: library, player: player)
         if !AppPerformanceSystem.shared.startup.isSafeMode {
             Task(priority: .utility) { @MainActor in

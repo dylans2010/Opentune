@@ -6,6 +6,7 @@ import OpenTuneCore
 extension Notification.Name {
     static let openTuneShowNowPlaying = Notification.Name("com.opentune.ios.showNowPlaying")
     static let openTuneShowLyrics = Notification.Name("com.opentune.ios.showLyrics")
+    static let openTuneShowQueue = Notification.Name("com.opentune.ios.showQueue")
     static let openTuneFocusSearch = Notification.Name("com.opentune.ios.focusSearch")
     static let openTuneResetSearch = Notification.Name("com.opentune.ios.resetSearch")
     static let openTuneResetTabNavigation = Notification.Name("com.opentune.ios.resetTabNavigation")
@@ -22,6 +23,8 @@ final class AppPlaybackBridge: PlaybackControlling {
     private(set) weak var player: Player?
     private(set) weak var library: Library?
     private var cancellables: Set<AnyCancellable> = []
+    private var queuePresentationPending = false
+    private var queueRequestSequence = 0
 
     private init() {}
 
@@ -192,6 +195,25 @@ final class AppPlaybackBridge: PlaybackControlling {
 
     func openLyrics() {
         NotificationCenter.default.post(name: .openTuneShowLyrics, object: nil)
+    }
+
+    func openQueue() {
+        queuePresentationPending = true
+        queueRequestSequence += 1
+        let sequence = queueRequestSequence
+        openNowPlaying()
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard sequence == queueRequestSequence, queuePresentationPending else { return }
+            NotificationCenter.default.post(name: .openTuneShowQueue, object: nil)
+        }
+    }
+
+    func consumeQueuePresentationRequest() -> Bool {
+        guard queuePresentationPending else { return false }
+        queuePresentationPending = false
+        queueRequestSequence += 1
+        return true
     }
 
     func openSearch(query: String?) {

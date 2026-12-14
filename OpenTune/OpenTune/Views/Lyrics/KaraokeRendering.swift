@@ -884,6 +884,7 @@ struct KaraokeLineEffects: ViewModifier {
     let isActive: Bool
     let isPast: Bool
     let distanceFromActive: Int
+    var activationProgress: CGFloat = 1
     let customization: LyricCustomization
     let reduceMotion: Bool
     let increasedContrast: Bool
@@ -1001,7 +1002,7 @@ struct KaraokeLineEffects: ViewModifier {
             // Large whole-row shadow radii merge multiline glyphs into a
             // rectangular slab. Keep row-level glow tight; genuine word-synced
             // rendering gets its larger, glyph-following glow per word below.
-            .opacity(dimmed)
+            .opacity(dimmed * (isActive ? 0.78 + 0.22 * activationProgress : 1))
             .shadow(
                 color: glowColor.opacity(isActive && !isUserScrolling ? customization.glow * 0.42 : 0),
                 radius: isActive ? min(customization.glowSpread, 8) : 0
@@ -1010,8 +1011,8 @@ struct KaraokeLineEffects: ViewModifier {
                 color: glowColor.opacity(isActive && !isUserScrolling ? customization.effects.bloom * 0.22 : 0),
                 radius: isActive ? min(customization.glowSpread * 0.6, 12) : 0
             )
-            .scaleEffect(lineScale, anchor: .leading)
-            .offset(x: lineStyleOffsetX, y: lineOffsetY)
+            .scaleEffect(lineScale * (isActive ? 0.996 + 0.004 * activationProgress : 1), anchor: .leading)
+            .offset(x: lineStyleOffsetX, y: lineOffsetY + (isActive ? (1 - activationProgress) * 3 : 0))
             .rotation3DEffect(
                 .degrees(lineStyleTiltDegrees),
                 axis: (x: 1, y: customization.animation.style == .orbit ? 0.35 : 0, z: 0),

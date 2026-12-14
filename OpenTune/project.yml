@@ -89,6 +89,7 @@ targets:
           - Performance/Package.resolved
           - Performance/Tests
           - Performance/.build
+          - SystemControls/Localizable.xcstrings
       - path: CloudShared
     dependencies:
       - package: OpenTuneCore
@@ -233,6 +234,7 @@ targets:
           - Info.plist
           - OpenTuneWidgets.entitlements
       - path: Shared/LiveActivity
+      - path: Shared/SystemControls
       - path: Shared/OpenTuneDeepLink.swift
     dependencies:
       - package: OpenTuneCore
@@ -267,6 +269,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.opentune.ios.share
         PRODUCT_NAME: OpenTuneShare
         TARGETED_DEVICE_FAMILY: "1,2"
+        EXTRACT_APP_INTENTS_METADATA: NO
     entitlements:
       path: OpenTuneShare/OpenTuneShare.entitlements
       properties:

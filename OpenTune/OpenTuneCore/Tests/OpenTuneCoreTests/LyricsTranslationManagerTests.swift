@@ -68,7 +68,9 @@ private struct FixedLanguageDetector: LyricsLanguageDetector {
 
     let calls = await translator.state.calls()
     #expect(calls.count == 1)
-    #expect(calls[0] == ["Bonjour", "Au revoir"])
+    // V2 sends the complete line sequence so contextual translators can use
+    // repeated choruses as song structure instead of isolated fragments.
+    #expect(calls[0] == ["Bonjour", "Au revoir", "Bonjour"])
 
     await lyricsCache.remove(videoId: song.videoId)
     let emptyLyricsCache = LyricsCache(directory: nil)
@@ -85,6 +87,45 @@ private struct FixedLanguageDetector: LyricsLanguageDetector {
     #expect(offlineCached?.lines[0].translated == "[en] Bonjour")
     #expect(offlineCached?.lines[1].translated == "[en] Au revoir")
     #expect((await translator.state.calls()).count == 1)
+}
+
+
+@Test func v2MigrationDeletesLegacyTranslationCacheOnlyAndRecordsRegenerationSeeds() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("LyricsTranslationMigrationTest-\(UUID().uuidString)", isDirectory: true)
+    let translationDir = dir.appendingPathComponent("TranslationCache", isDirectory: true)
+    try FileManager.default.createDirectory(at: translationDir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let legacy = [
+        "formatVersion": 1,
+        "recordingId": "legacy-song",
+        "lyricsHash": "legacy-hash",
+        "sourceLanguage": "es",
+        "targetLanguage": "en",
+        "provider": "apple-foundation-models",
+        "providerRevision": 1,
+        "lines": [["original": "Hola", "translated": "Hello"]],
+        "cachedAt": 0,
+    ] as [String: Any]
+    let legacyURL = translationDir.appendingPathComponent("legacy-song.json")
+    try JSONSerialization.data(withJSONObject: legacy).write(to: legacyURL)
+    let unrelated = dir.appendingPathComponent("OriginalLyricsBackup.txt")
+    try "original lyrics must survive".write(to: unrelated, atomically: true, encoding: .utf8)
+
+    let defaultsSuite = "test.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: defaultsSuite)!
+    defer { defaults.removePersistentDomain(forName: defaultsSuite) }
+    let manager = LyricsTranslationManager(
+        baseDirectory: dir,
+        translator: MockLyricsTranslator(),
+        languageDetector: FixedLanguageDetector(language: Locale.Language(identifier: "es")),
+        userDefaults: defaults
+    )
+
+    #expect(!FileManager.default.fileExists(atPath: legacyURL.path))
+    #expect(FileManager.default.fileExists(atPath: unrelated.path))
+    #expect(manager.v2MigrationSeeds() == [LyricsTranslationV2MigrationSeed(recordingId: "legacy-song", targetLanguage: "en")])
+    #expect((try? String(contentsOf: unrelated, encoding: .utf8)) == "original lyrics must survive")
 }
 
 @Test func cachedTranslationInvalidatesWhenSourceLyricsChange() async throws {
