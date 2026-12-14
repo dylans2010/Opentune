@@ -18,13 +18,13 @@ enum MusicBrainzAPIError: LocalizedError, Sendable {
 
     var errorDescription: String? {
         switch self {
-        case .featureDisabled: return String(localized: "MusicBrainz metadata is unavailable.")
-        case .invalidURL: return String(localized: "The MusicBrainz request could not be constructed.")
+        case .featureDisabled: return String(localized: "Music metadata is unavailable.")
+        case .invalidURL: return String(localized: "The music metadata request could not be constructed.")
         case .offline: return String(localized: "You're offline. Reconnect to load music metadata.")
-        case let .httpStatus(status): return String(localized: "MusicBrainz returned HTTP \(status).")
-        case .decodingFailed: return String(localized: "MusicBrainz sent a response Listenify couldn't read.")
-        case .circuitOpen: return String(localized: "MusicBrainz is temporarily unavailable. Try again shortly.")
-        case .rateLimited: return String(localized: "MusicBrainz asked Listenify to slow down. Try again shortly.")
+        case let .httpStatus(status): return String(localized: "The music metadata service returned HTTP \(status).")
+        case .decodingFailed: return String(localized: "The music metadata service sent a response Listenify couldn't read.")
+        case .circuitOpen: return String(localized: "Music metadata is temporarily unavailable. Try again shortly.")
+        case .rateLimited: return String(localized: "The music metadata service asked Listenify to slow down. Try again shortly.")
         case .invalidResponse: return String(localized: "This operation needs complete metadata that is not available.")
         case .unauthorized: return String(localized: "Permission was not granted.")
         }
@@ -215,7 +215,7 @@ private extension MusicBrainzAPIError {
 
 actor MusicBrainzCache: FeatureCacheParticipant {
     nonisolated let cacheID = "musicbrainz"
-    nonisolated let cacheDisplayName = String(localized: "MusicBrainz Metadata")
+    nonisolated let cacheDisplayName = String(localized: "Music Metadata")
 
     private struct Entry: Codable, Sendable {
         var data: Data

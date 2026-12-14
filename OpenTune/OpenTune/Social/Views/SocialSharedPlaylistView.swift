@@ -269,7 +269,7 @@ struct SocialSharedPlaylistSessionView: View {
                 }
             }
         }
-        .navigationTitle(session?.title ?? "Shared Playlist")
+        .navigationTitle(session?.title ?? String(localized: "Shared Playlist"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {

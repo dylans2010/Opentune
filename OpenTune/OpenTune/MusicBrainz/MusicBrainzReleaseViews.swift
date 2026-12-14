@@ -37,7 +37,7 @@ struct UpcomingReleasesView: View {
                 ContentUnavailableView(
                     "No Upcoming Releases",
                     systemImage: "calendar",
-                    description: Text("MusicBrainz doesn't currently catalog precise upcoming releases for your frequently played and saved artists.")
+                    description: Text("The music catalog doesn't currently include precise upcoming releases for your frequently played and saved artists.")
                 )
                 .listRowBackground(Color.clear)
             } else {
@@ -50,7 +50,7 @@ struct UpcomingReleasesView: View {
                 } header: {
                     Text("From your artists")
                 } footer: {
-                    Text("Release information comes from MusicBrainz. A cataloged release does not mean it is playable yet.")
+                    Text("Release information comes from music metadata catalogs. A cataloged release does not mean it is playable yet.")
                 }
             }
         }
@@ -171,11 +171,11 @@ struct AlbumCountdownView: View {
                             Text(daysRemaining == 0 ? "Release day" : daysRemaining == 1 ? "1 day remaining" : daysRemaining > 1 ? "\(daysRemaining) days remaining" : "Released \(abs(daysRemaining)) days ago")
                                 .font(.title3.weight(.bold))
                             if group.firstReleaseDate?.precision != .day {
-                                Text("MusicBrainz has only partial date precision, so no exact countdown is shown.")
+                                Text("The catalog has only partial date precision, so no exact countdown is shown.")
                                     .font(.footnote)
                                     .foregroundStyle(AppTheme.subtle)
                             } else {
-                                Text("Countdowns are shown by calendar day because MusicBrainz does not provide a trustworthy release timestamp.")
+                                Text("Countdowns are shown by calendar day because the music catalog does not provide a trustworthy release timestamp.")
                                     .font(.footnote)
                                     .foregroundStyle(AppTheme.subtle)
                             }
@@ -184,7 +184,7 @@ struct AlbumCountdownView: View {
                     }
                 } else if let date = group.firstReleaseDate, !date.isEmpty {
                     Section {
-                        Label("MusicBrainz supplies this as a \(date.precision == .year ? "year" : date.precision == .month ? "month" : "partial") date, so Listenify does not invent an exact release time.", systemImage: "info.circle")
+                        Label("The music catalog supplies this as a \(date.precision == .year ? "year" : date.precision == .month ? "month" : "partial") date, so Listenify does not invent an exact release time.", systemImage: "info.circle")
                             .font(.footnote)
                             .foregroundStyle(AppTheme.subtle)
                             .listRowBackground(Color.clear)
@@ -532,7 +532,7 @@ private struct MusicBrainzCatalogTrackButton: View {
         }
         checking = false
         if let match {
-            player.play([match], source: .named(String(localized: "MusicBrainz Release"), icon: "music.note.list"))
+            player.play([match], source: .named(String(localized: "Catalog Release"), icon: "music.note.list"))
         } else {
             unavailable = true
         }
@@ -590,7 +590,7 @@ struct UpcomingReleaseDetailView: View {
                     }
                     .listRowBackground(Color.clear)
                 } footer: {
-                    Text("MusicBrainz catalogs this release, but cataloging does not mean playback is available.")
+                    Text("The music catalog includes this release, but cataloging does not mean playback is available.")
                 }
 
                 Section {
@@ -781,7 +781,7 @@ struct HomeMusicBrainzReleasesSection: View {
     private var sectionContent: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
                 HStack {
-                    SectionTitle(title: "Upcoming Releases", strapline: "From MusicBrainz")
+                    SectionTitle(title: "Upcoming Releases", strapline: "From music metadata")
                     Spacer()
                     NavigationLink(value: MusicBrainzDestination.upcomingReleases) {
                         Text("See All")

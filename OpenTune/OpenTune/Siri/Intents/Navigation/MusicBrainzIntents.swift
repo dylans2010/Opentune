@@ -46,7 +46,7 @@ enum ListenifyMusicMetadataAction: String, AppEnum {
 struct ShowMusicBrainzUpcomingReleasesIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Show Upcoming Releases in Listenify"
     static let description: IntentDescription? = IntentDescription(
-        "Opens Listenify's MusicBrainz-powered upcoming releases page, including releases from frequently played and saved artists when cataloged.",
+        "Opens Listenify's upcoming releases page, including releases from frequently played and saved artists when cataloged.",
         categoryName: "Navigation",
         searchKeywords: ["upcoming albums", "new releases", "album countdown", "release calendar"]
     )
@@ -75,7 +75,7 @@ struct ShowMusicBrainzUpcomingReleasesIntent: SiriCataloguedIntent {
 struct ShowMusicBrainzMetadataIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Show Music Metadata in Listenify"
     static let description: IntentDescription? = IntentDescription(
-        "Resolves a real MusicBrainz entity and opens the matching metadata destination: an artist discography or relationships, song credits, other versions, album editions, a record label, release history, collaborations, or genre exploration.",
+        "Resolves a real music entity and opens the matching metadata destination: an artist discography or relationships, song credits, other versions, album editions, a record label, release history, collaborations, or genre exploration.",
         categoryName: "Navigation",
         searchKeywords: ["music credits", "producer", "songwriter", "discography", "album editions", "record label", "covers", "music history"]
     )
@@ -84,7 +84,7 @@ struct ShowMusicBrainzMetadataIntent: SiriCataloguedIntent {
     @Parameter(title: "Action", description: "The metadata experience to open.")
     var action: ListenifyMusicMetadataAction
 
-    @Parameter(title: "Music Entity", description: "A MusicBrainz artist, recording, release, work, label, or other cataloged entity.")
+    @Parameter(title: "Music Entity", description: "A cataloged artist, recording, release, work, label, or other music entity.")
     var entity: ListenifyMusicBrainzEntity?
 
     @Parameter(title: "Name", description: "The artist, song, album, label, or genre to look up. The current song or artist is used when empty.")
@@ -122,7 +122,7 @@ struct ShowMusicBrainzMetadataIntent: SiriCataloguedIntent {
         ],
         parameters: [
             .required("Action", "Discography, credits, versions, editions, label, history, collaborations, or genre exploration."),
-            .optional("Music Entity", "A cataloged MusicBrainz entity when the system supplies one."),
+            .optional("Music Entity", "A cataloged music entity when the system supplies one."),
             .optional("Name", "The artist, song, album, label, or genre. Defaults to the current track."),
         ],
         foreground: true,

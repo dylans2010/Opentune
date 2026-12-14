@@ -293,7 +293,7 @@ struct SocialSettingsView: View {
     }
 
     private func visibilityPicker(
-        _ title: String,
+        _ title: LocalizedStringKey,
         selection: VisibilityScope,
         onChange: @escaping @MainActor @Sendable (VisibilityScope) -> Void
     ) -> some View {

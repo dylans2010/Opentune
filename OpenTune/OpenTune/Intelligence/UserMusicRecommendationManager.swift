@@ -107,7 +107,40 @@ final class OpenTuneRecommendationCatalog: RecommendationCatalog, @unchecked Sen
     func relatedItems(to item: MusicItem, limit: Int) async -> [MusicItem] {
         guard limit > 0, let song = self.song(forID: item.id) else { return [] }
         let radio = (try? await MusicRepository.radio(after: song)) ?? []
-        return radio
+        var results = radio.filter { !$0.videoId.isEmpty && $0.videoId != song.videoId }
+
+        // Radio is unavailable offline and occasionally returns no continuation
+        // for an otherwise valid song. Keep recommendations useful there by
+        // using real library relationships: playlist neighbours first, then the
+        // same artist. No synthetic candidates are introduced.
+        if results.count < limit {
+            var scores: [String: (song: Song, score: Int)] = [:]
+            let seedArtist = MusicMemorySnapshot.key(song.artist)
+            for playlist in store.playlists {
+                guard playlist.songs.contains(where: { $0.videoId == song.videoId }) else { continue }
+                for candidate in playlist.songs where candidate.videoId != song.videoId && !candidate.isLocalTrack {
+                    var entry = scores[candidate.videoId] ?? (candidate, 0)
+                    entry.score += 4
+                    scores[candidate.videoId] = entry
+                }
+            }
+            for candidate in store.allLibrarySongs()
+            where candidate.videoId != song.videoId && !candidate.isLocalTrack
+                && MusicMemorySnapshot.key(candidate.artist) == seedArtist {
+                var entry = scores[candidate.videoId] ?? (candidate, 0)
+                entry.score += 2 + min(4, store.playCount(for: candidate.videoId))
+                scores[candidate.videoId] = entry
+            }
+            let fallback = scores.values
+                .sorted { lhs, rhs in
+                    if lhs.score != rhs.score { return lhs.score > rhs.score }
+                    return lhs.song.title.localizedCaseInsensitiveCompare(rhs.song.title) == .orderedAscending
+                }
+                .map(\.song)
+            var seen = Set(results.map(\.videoId)).union([song.videoId])
+            results.append(contentsOf: fallback.filter { seen.insert($0.videoId).inserted })
+        }
+        return results
             .filter { !$0.videoId.isEmpty }
             .prefix(limit)
             .map { self.item(for: $0) }
@@ -124,8 +157,28 @@ final class OpenTuneRecommendationCatalog: RecommendationCatalog, @unchecked Sen
 
     func popularItems(limit: Int) async -> [MusicItem] {
         guard limit > 0 else { return [] }
-        return store.recentSongs(limit: limit)
+        var plays: [String: (song: Song, count: Int, completed: Int, latest: Date)] = [:]
+        for record in store.history where !record.song.isLocalTrack && !record.song.videoId.isEmpty {
+            var entry = plays[record.song.videoId] ?? (record.song, 0, 0, .distantPast)
+            entry.count += 1
+            entry.completed += record.completed == true ? 1 : 0
+            entry.latest = max(entry.latest, record.playedAt)
+            if entry.count == 1 { entry.song = record.song }
+            plays[record.song.videoId] = entry
+        }
+        let ranked = plays.values.sorted { lhs, rhs in
+            if lhs.count != rhs.count { return lhs.count > rhs.count }
+            if lhs.completed != rhs.completed { return lhs.completed > rhs.completed }
+            if lhs.latest != rhs.latest { return lhs.latest > rhs.latest }
+            return lhs.song.title.localizedCaseInsensitiveCompare(rhs.song.title) == .orderedAscending
+        }.map(\.song)
+        let fallback = ranked.isEmpty ? store.liked : []
+        return (ranked + fallback)
             .filter { !$0.videoId.isEmpty }
+            .reduce(into: (seen: Set<String>(), songs: [Song]())) { partial, song in
+                if partial.seen.insert(song.videoId).inserted { partial.songs.append(song) }
+            }
+            .songs
             .prefix(limit)
             .map { item(for: $0) }
     }

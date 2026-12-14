@@ -508,7 +508,7 @@ struct SocialConversationView: View {
             composerBar
         }
         .background(AppTheme.background)
-        .navigationTitle(conversation?.title ?? "Chat")
+        .navigationTitle(conversation?.title ?? String(localized: "Chat"))
         .navigationBarTitleDisplayMode(.inline)
         .task {
             do {

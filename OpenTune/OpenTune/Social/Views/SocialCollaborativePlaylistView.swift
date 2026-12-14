@@ -204,7 +204,7 @@ struct SocialCollaborativePlaylistDetailView: View {
                 }
             }
         }
-        .navigationTitle(liveState?.playlist.title ?? "Collaborative Playlist")
+        .navigationTitle(liveState?.playlist.title ?? String(localized: "Collaborative Playlist"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {

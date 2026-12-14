@@ -524,7 +524,7 @@ struct AlbumEditionsView: View {
                 } header: {
                     Text("\(visibleReleases.count) editions")
                 } footer: {
-                    Text("These are individual MusicBrainz releases in one release group, not separate studio albums.")
+                    Text("These are individual catalog releases in one release group, not separate studio albums.")
                 }
             }
         }
@@ -691,7 +691,7 @@ struct ArtistTimelineView: View {
                 LoadingState(message: "Building timeline…")
                     .listRowBackground(Color.clear)
             } else if timeline.isEmpty {
-                ContentUnavailableView("No Timeline", systemImage: "timeline.selection", description: Text("MusicBrainz doesn't catalog dated releases for this artist."))
+                ContentUnavailableView("No Timeline", systemImage: "timeline.selection", description: Text("The music catalog doesn't include dated releases for this artist."))
                     .listRowBackground(Color.clear)
             } else {
                 ForEach(timeline, id: \.year) { year, groups in
@@ -756,7 +756,7 @@ struct ResolvedMusicArtistView: View {
                         ContentUnavailableView(
                             "No Verified Artist Match",
                             systemImage: "music.mic",
-                            description: Text(failed ? "MusicBrainz couldn't be reached." : "Listenify couldn't confidently match this artist to a MusicBrainz identity, so unrelated artists were not merged.")
+                            description: Text(failed ? "Music metadata couldn't be reached." : "Listenify couldn't confidently match this artist to a cataloged identity, so unrelated artists were not merged.")
                         )
                         .listRowBackground(Color.clear)
                     }

@@ -116,7 +116,7 @@ final class BackgroundTaskManager: ObservableObject {
         ScheduledTaskInfo(
             id: "musicbrainz",
             title: "Music Metadata",
-            detail: "Verifies saved upcoming releases, refreshes high-value MusicBrainz metadata and prefetches edition artwork when the feature is enabled.",
+            detail: "Verifies saved upcoming releases, refreshes high-value music metadata and prefetches edition artwork when the feature is enabled.",
             cadence: "Each pass, while online and unconstrained."
         ),
         ScheduledTaskInfo(

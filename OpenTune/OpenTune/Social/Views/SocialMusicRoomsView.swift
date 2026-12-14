@@ -222,7 +222,7 @@ struct SocialMusicRoomDetailView: View {
                 }
             }
         }
-        .navigationTitle(liveState?.room.name ?? "Music Room")
+        .navigationTitle(liveState?.room.name ?? String(localized: "Music Room"))
         .navigationBarTitleDisplayMode(.inline)
         .task { await observeRoom() }
         .onDisappear {

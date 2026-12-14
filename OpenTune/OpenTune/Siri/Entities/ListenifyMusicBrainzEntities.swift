@@ -15,7 +15,7 @@ struct ListenifyMusicBrainzEntity: AppEntity {
     @Property(title: "Entity Type")
     var entityType: String
 
-    @Property(title: "MusicBrainz Identifier")
+    @Property(title: "Metadata Identifier")
     var mbid: String
 
     @Property(title: "Description")

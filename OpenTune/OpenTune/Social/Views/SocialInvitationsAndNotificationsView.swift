@@ -146,11 +146,11 @@ struct SocialInvitationsView: View {
 
     private func inviteKindTitle(_ kind: InvitationKind) -> String {
         switch kind {
-        case .listeningSession: return "Shared Playlist"
-        case .collaborativePlaylist: return "Collaborative Playlist"
-        case .musicRoom: return "Music Room"
-        case .blend: return "Blend"
-        case .groupDiscovery: return "Group Discovery"
+        case .listeningSession: return String(localized: "Shared Playlist")
+        case .collaborativePlaylist: return String(localized: "Collaborative Playlist")
+        case .musicRoom: return String(localized: "Music Room")
+        case .blend: return String(localized: "Blend")
+        case .groupDiscovery: return String(localized: "Group Discovery")
         }
     }
 }

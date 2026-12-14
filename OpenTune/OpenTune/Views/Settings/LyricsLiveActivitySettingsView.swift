@@ -54,7 +54,16 @@ struct LyricsLiveActivitySettingsView: View {
                 toggle("Artwork", \.showArtwork)
                 toggle("Song Title", \.showTitle)
                 toggle("Artist", \.showArtist)
-                toggle("Lyrics", \.showLyrics)
+                HStack {
+                    Label("Lyrics", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(AppTheme.textAccent)
+                    Spacer()
+                    Text("Always On")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Lyrics always shown")
                 toggle("Progress Bar", \.showProgressBar)
             }
 

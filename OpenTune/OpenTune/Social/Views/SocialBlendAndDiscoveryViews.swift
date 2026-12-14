@@ -658,7 +658,7 @@ struct SocialGroupDiscoverySessionView: View {
         }
     }
 
-    private func voteButton(_ label: String, icon: String, vote: GroupDiscoveryTrack.Vote, item: GroupDiscoveryTrack) -> some View {
+    private func voteButton(_ label: LocalizedStringKey, icon: String, vote: GroupDiscoveryTrack.Vote, item: GroupDiscoveryTrack) -> some View {
         let uid = socialCenter.currentUser?.uid ?? ""
         let isSelected = item.votes[uid] == vote
         return Button {

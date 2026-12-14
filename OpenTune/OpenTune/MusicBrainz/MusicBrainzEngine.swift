@@ -113,7 +113,7 @@ struct MusicBrainzSearchService: Sendable {
                 return MusicBrainzEntityMatch(id: "series:\(entity.id)", entityType: .series, title: entity.name, subtitle: entity.type ?? "", mbid: entity.id, score: 100, artworkURL: nil, payload: nil)
             case .url:
                 let entity = try await client.lookupURL(mbid, priority: .userInitiated)
-                return MusicBrainzEntityMatch(id: entity.id, entityType: .url, title: entity.resource ?? entity.id, subtitle: "MusicBrainz URL relationship", mbid: entity.id, score: 100, artworkURL: nil, payload: nil)
+                return MusicBrainzEntityMatch(id: entity.id, entityType: .url, title: entity.resource ?? entity.id, subtitle: "Music metadata URL relationship", mbid: entity.id, score: 100, artworkURL: nil, payload: nil)
             case .tag:
                 return nil
             }
@@ -235,14 +235,14 @@ struct MusicBrainzSearchService: Sendable {
         if type == .tag,
            let tags = try? await searchTags(trimmed) {
             matches += tags.enumerated().map { index, tag in
-                MusicBrainzEntityMatch(id: "tag:\(tag.name)", entityType: .tag, title: tag.name, subtitle: "MusicBrainz tag", mbid: tag.name, score: tag.score ?? max(0, 90 - index), artworkURL: nil, payload: nil)
+                MusicBrainzEntityMatch(id: "tag:\(tag.name)", entityType: .tag, title: tag.name, subtitle: "Music metadata tag", mbid: tag.name, score: tag.score ?? max(0, 90 - index), artworkURL: nil, payload: nil)
             }
         }
 
         if type == .url,
            let urls = try? await searchURLs(trimmed) {
             matches += urls.enumerated().map { index, entity in
-                MusicBrainzEntityMatch(id: entity.id, entityType: .url, title: entity.resource ?? entity.id, subtitle: "MusicBrainz URL relationship", mbid: entity.id, score: entity.score ?? max(0, 90 - index), artworkURL: nil, payload: nil)
+                MusicBrainzEntityMatch(id: entity.id, entityType: .url, title: entity.resource ?? entity.id, subtitle: "Music metadata URL relationship", mbid: entity.id, score: entity.score ?? max(0, 90 - index), artworkURL: nil, payload: nil)
             }
         }
 
@@ -424,7 +424,7 @@ actor MusicBrainzReleaseCalendarService {
         let event = EKEvent(eventStore: store)
         event.calendar = calendar
         event.title = String(localized: "Release day: \(release.title)")
-        event.notes = "\(release.artistName)\nMusicBrainz release group: \(release.releaseGroupID)\nPlayback availability is not guaranteed by MusicBrainz."
+        event.notes = "\(release.artistName)\nCatalog release group: \(release.releaseGroupID)\nPlayback availability is not guaranteed by metadata catalogs."
         event.startDate = releaseDay
         event.endDate = Calendar.current.date(byAdding: .day, value: 1, to: releaseDay) ?? releaseDay
         event.isAllDay = true

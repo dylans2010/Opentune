@@ -30,6 +30,7 @@ struct SearchView: View {
     @State private var isScrolledAway = false
     @State private var lastSeenFocusToken = 0
     @State private var resumesInterruptedSearch = false
+    @State private var programmaticSearchFocusInProgress = false
 
     private var hasQuery: Bool {
         !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -77,6 +78,10 @@ struct SearchView: View {
             placement: .navigationBarDrawer(displayMode: .always),
             prompt: "Songs, albums, artists"
         )
+        .background {
+            SearchFieldFocusBridge(focusToken: focusToken)
+                .frame(width: 0, height: 0)
+        }
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
         .onSubmit(of: .search) {
@@ -88,8 +93,21 @@ struct SearchView: View {
         .onReceive(NotificationCenter.default.publisher(for: .openTuneFocusSearch)) { _ in
             DispatchQueue.main.async { consumePendingQuery() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .openTuneResetSearch)) { _ in
+            query = ""
+            session.reset()
+            session.select(.all)
+            // Clearing an open keyboard can emit a temporary keyboard-hide
+            // notification before the explicit refocus lands. Treat that as an
+            // implementation detail, not as the user dismissing Search.
+            programmaticSearchFocusInProgress = true
+            isSearchPresented = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                programmaticSearchFocusInProgress = false
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            if isSearchPresented && !showAskForMusic && !self.hasQuery {
+            if isSearchPresented && !programmaticSearchFocusInProgress && !showAskForMusic && !self.hasQuery {
                 isSearchPresented = false
             }
         }
@@ -210,5 +228,66 @@ struct SearchView: View {
             }
         }
         return songs
+    }
+}
+
+private struct SearchFieldFocusBridge: UIViewRepresentable {
+    let focusToken: Int
+
+    func makeUIView(context: Context) -> UIView {
+        UIView(frame: .zero)
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        guard focusToken != context.coordinator.lastToken else { return }
+        context.coordinator.lastToken = focusToken
+        for delay in [0.12, 0.38] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak uiView] in
+                guard let window = uiView?.window else { return }
+                Self.focusSearchField(in: window)
+            }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator {
+        var lastToken = 0
+    }
+
+    @discardableResult
+    private static func focusSearchField(in view: UIView) -> Bool {
+        if focusSearchBar(in: view) { return true }
+        return focusTextField(in: view)
+    }
+
+    private static func focusSearchBar(in view: UIView) -> Bool {
+        if let searchBar = view as? UISearchBar {
+            searchBar.searchTextField.becomeFirstResponder()
+            return true
+        }
+        for child in view.subviews where !child.isHidden && child.alpha > 0.01 {
+            if focusSearchBar(in: child) { return true }
+        }
+        return false
+    }
+
+    private static func focusTextField(in view: UIView, matchingPromptOnly: Bool = true) -> Bool {
+        if let field = view as? UITextField,
+           field.isEnabled,
+           let window = field.window,
+           field.convert(field.bounds, to: window).intersects(window.bounds) {
+            let prompt = String(localized: "Songs, albums, artists")
+            if !matchingPromptOnly || field.placeholder == prompt || field.accessibilityLabel == prompt {
+                field.becomeFirstResponder()
+                return true
+            }
+        }
+        for child in view.subviews where !child.isHidden && child.alpha > 0.01 {
+            if focusTextField(in: child, matchingPromptOnly: matchingPromptOnly) { return true }
+        }
+        if view.window == nil { return false }
+        guard matchingPromptOnly, view is UIWindow else { return false }
+        return focusTextField(in: view, matchingPromptOnly: false)
     }
 }

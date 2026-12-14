@@ -18,6 +18,25 @@ enum PlaybackControlRegistry {
         guard let controller else { return false }
         return action(controller)
     }
+
+    /// App Intents can be instantiated before the application scene finishes
+    /// registering its playback controller. Waiting briefly closes that race;
+    /// sleeping cooperatively keeps the main actor free for registration.
+    static func performWhenAvailable(_ action: (any PlaybackControlling) -> Bool) async -> Bool {
+        for _ in 0..<40 {
+            if perform(action) { return true }
+            try? await Task.sleep(for: .milliseconds(75))
+        }
+        return perform(action)
+    }
+}
+
+enum PlaybackControlIntentError: LocalizedError {
+    case unavailable
+
+    var errorDescription: String? {
+        String(localized: "Listenify playback isn't ready yet. Open Listenify once, then try again.")
+    }
 }
 
 @available(iOS 16.0, *)
@@ -27,7 +46,7 @@ struct PlayPauseIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        _ = PlaybackControlRegistry.perform { $0.togglePlayback() }
+        guard await PlaybackControlRegistry.performWhenAvailable({ $0.togglePlayback() }) else { throw PlaybackControlIntentError.unavailable }
         return .result()
     }
 }
@@ -39,7 +58,7 @@ struct PausePlaybackIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        _ = PlaybackControlRegistry.perform { $0.pausePlayback() }
+        guard await PlaybackControlRegistry.performWhenAvailable({ $0.pausePlayback() }) else { throw PlaybackControlIntentError.unavailable }
         return .result()
     }
 }
@@ -51,7 +70,7 @@ struct ResumePlaybackIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        _ = PlaybackControlRegistry.perform { $0.resumePlayback() }
+        guard await PlaybackControlRegistry.performWhenAvailable({ $0.resumePlayback() }) else { throw PlaybackControlIntentError.unavailable }
         return .result()
     }
 }
@@ -63,7 +82,7 @@ struct NextTrackIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        _ = PlaybackControlRegistry.perform { $0.nextTrack() }
+        guard await PlaybackControlRegistry.performWhenAvailable({ $0.nextTrack() }) else { throw PlaybackControlIntentError.unavailable }
         return .result()
     }
 }
@@ -75,7 +94,7 @@ struct PreviousTrackIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        _ = PlaybackControlRegistry.perform { $0.previousTrack() }
+        guard await PlaybackControlRegistry.performWhenAvailable({ $0.previousTrack() }) else { throw PlaybackControlIntentError.unavailable }
         return .result()
     }
 }

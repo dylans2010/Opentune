@@ -99,10 +99,10 @@ struct PerformanceSettingsView: View {
                         .foregroundStyle(AppTheme.subtle)
                 }
             } else {
-                LabeledContent("Memory in Use") { valueText("Unavailable") }
+                LabeledContent("Memory in Use") { valueText(String(localized: "Unavailable")) }
             }
             LabeledContent("Processor Use") {
-                valueText(snapshot.cpuPercent.map { String(format: "%.1f%% of one core", $0) } ?? "Not sampled yet")
+                valueText(snapshot.cpuPercent.map { String(format: "%.1f%% of one core", $0) } ?? String(localized: "Not sampled yet"))
             }
         } header: {
             Text("Right Now")
@@ -121,7 +121,7 @@ struct PerformanceSettingsView: View {
                 LabeledContent {
                     valueText(String(format: "%.0f ms", resume.last))
                 } label: {
-                    rowLabel("Return to App", detail: "Includes the system's opening animation")
+                    rowLabel(String(localized: "Return to App"), detail: String(localized: "Includes the system's opening animation"))
                 }
             }
         } header: {
@@ -145,7 +145,7 @@ struct PerformanceSettingsView: View {
                     valueText(String(format: "%.0f ms", summary.last) + (summary.provenance == .estimated ? " (estimate)" : ""))
                 }
             } else {
-                valueText("Not measured yet")
+                valueText(String(localized: "Not measured yet"))
             }
         } label: {
             rowLabel(title, detail: summary.map { $0.count > 1 ? "\(detail) · average \(String(format: "%.0f", $0.mean)) ms over \($0.count)" : detail } ?? detail)
@@ -186,7 +186,7 @@ struct PerformanceSettingsView: View {
             LabeledContent("Processor Cores") { valueText("\(capabilities.processorCount)") }
             LabeledContent("Display") { valueText("Up to \(capabilities.maximumFramesPerSecond) Hz") }
             LabeledContent("Free Storage") {
-                valueText(snapshot.availableStorageBytes.map { bytes($0) } ?? "Not checked yet")
+                valueText(snapshot.availableStorageBytes.map { bytes($0) } ?? String(localized: "Not checked yet"))
             }
             if snapshot.state.storage != .normal {
                 Label("Storage is low, so Listenify is keeping smaller caches and has paused automatic downloads.", systemImage: "externaldrive.badge.exclamationmark")

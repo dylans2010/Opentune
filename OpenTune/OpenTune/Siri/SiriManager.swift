@@ -97,7 +97,7 @@ final class SiriManager: PlaybackControlling {
     func previousTrack() -> Bool { performPlayback { bridge.previousTrack() } }
 
     private func performPlayback(_ action: () -> Bool) -> Bool {
-        guard player.current != nil, action() else { return false }
+        guard action() else { return false }
         persist()
         return true
     }

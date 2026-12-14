@@ -34,13 +34,13 @@ struct MusicExplorerView: View {
             }
 
             if loading {
-                LoadingState(message: "Searching MusicBrainz…")
+                LoadingState(message: "Searching music metadata…")
                     .listRowBackground(Color.clear)
             } else if searched && results.isEmpty && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 ContentUnavailableView(
-                    "No Metadata Results",
+                    "No Music Metadata Results",
                     systemImage: "music.note.list",
-                    description: Text("No cataloged MusicBrainz entities match this search.")
+                    description: Text("No cataloged music entities match this search.")
                 )
                 .listRowBackground(Color.clear)
             } else if !results.isEmpty {
@@ -49,7 +49,7 @@ struct MusicExplorerView: View {
                         MusicBrainzEntityResultRow(match: match)
                     }
                 } header: {
-                    Text("MusicBrainz Results")
+                    Text("Music Metadata Results")
                 } footer: {
                     Text("Metadata results are informational and are not represented as playable songs.")
                 }
@@ -170,7 +170,7 @@ struct MusicBrainzSearchResultsSection: View {
             } header: {
                 Text("Music Metadata")
             } footer: {
-                Text("Supplementary MusicBrainz entities are informational, not playable catalog results.")
+                Text("Supplementary music entities are informational, not playable catalog results.")
             }
             .task(id: query) {
                 await load()
@@ -253,7 +253,7 @@ struct MusicGenreExplorerView: View {
                     ContentUnavailableView(
                         "No Cataloged Genre Results",
                         systemImage: "tag",
-                        description: Text("MusicBrainz doesn't currently return artists or release groups for this tag.")
+                        description: Text("The music catalog doesn't currently return artists or release groups for this tag.")
                     )
                     .listRowBackground(Color.clear)
                 }

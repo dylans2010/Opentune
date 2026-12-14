@@ -910,11 +910,11 @@ struct SectionTitle: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             if !strapline.isEmpty {
-                Text(strapline)
+                Text(LocalizedStringKey(strapline))
                     .font(.subheadline)
                     .foregroundStyle(AppTheme.subtle)
             }
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.title3.weight(.bold))
                 .foregroundStyle(AppTheme.primaryText)
         }
@@ -1237,6 +1237,10 @@ struct RoutedStack<Content: View>: View {
         .onChange(of: SiriNavigator.shared.pending?.id, initial: true) { _, _ in
             guard let tab else { return }
             SiriNavigator.shared.consume(for: tab, into: &path)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openTuneResetTabNavigation)) { note in
+            guard let tab, note.userInfo?["tab"] as? String == tab.rawValue else { return }
+            path = NavigationPath()
         }
     }
 }

@@ -101,7 +101,7 @@ struct SetListenifyLyricsTranslationIntent: SiriCataloguedIntent {
 struct OpenListenifySingIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Open Sing in Listenify"
     static let description: IntentDescription? = IntentDescription(
-        "Opens Sing, Listenify's vocal-level control for singing along, for the song playing now. The song must be downloaded.",
+        "Opens Sing, Listenify's vocal-level control for singing along, for the song playing now. Listenify prepares streamed songs temporarily without turning them into downloads.",
         categoryName: "Lyrics"
     )
     static let supportedModes: IntentModes = .foreground

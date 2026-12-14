@@ -162,7 +162,7 @@ public enum SingError: Error, Equatable, Sendable {
         case .unsupportedPlatform:
             return "Vocal separation isn't available on this device."
         case .noLocalFile:
-            return "Download this song first — Sing separates downloaded songs only."
+            return "Sing could not prepare a playable audio copy of this song."
         case .undecodableFile(let detail):
             return "This file couldn't be decoded for separation. \(detail)"
         case .modelNotReady:

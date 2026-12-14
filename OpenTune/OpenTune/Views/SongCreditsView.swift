@@ -125,17 +125,17 @@ struct SongCreditsView: View {
                                 SiriNavigator.shared.open(tab: .search, [.musicBrainz(.recording(id: musicBrainzRecordingID, title: song.title))])
                                 dismiss()
                             } label: {
-                                Label("Open MusicBrainz Recording", systemImage: "info.circle")
+                                Label("Open Recording Details", systemImage: "info.circle")
                             }
                             Button {
                                 SiriNavigator.shared.open(tab: .search, [.musicBrainz(.recordingCredits(id: musicBrainzRecordingID, title: song.title))])
                                 dismiss()
                             } label: {
-                                Label("Open MusicBrainz Relationships", systemImage: "person.2")
+                                Label("Open Recording Relationships", systemImage: "person.2")
                             }
                         }
                     } header: {
-                        Text("MusicBrainz Metadata")
+                        Text("Additional Music Metadata")
                     } footer: {
                         Text("Supplementary metadata is matched by confidence and does not replace the playback source.")
                     }
@@ -189,7 +189,7 @@ struct SongCreditsView: View {
 
     private func musicBrainzFieldTitle(_ key: String) -> String {
         switch key {
-        case "musicbrainz.recording.id": "MusicBrainz ID"
+        case "musicbrainz.recording.id": "Music metadata ID"
         case "musicbrainz.recording.title": "Cataloged Title"
         case "musicbrainz.firstReleaseDate": "First Release"
         case "musicbrainz.isrc": "ISRC"

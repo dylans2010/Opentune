@@ -1497,20 +1497,20 @@ struct StatePlaceholder: View {
                 .foregroundStyle(AppTheme.subtle)
                 .accessibilityHidden(true)
 
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.headline)
                 .foregroundStyle(AppTheme.primaryText)
                 .multilineTextAlignment(.center)
 
             if let message, !message.isEmpty {
-                Text(message)
+                Text(LocalizedStringKey(message))
                     .font(.subheadline)
                     .foregroundStyle(AppTheme.subtle)
                     .multilineTextAlignment(.center)
             }
 
             if let actionTitle, let action {
-                Button(actionTitle, action: action)
+                Button(LocalizedStringKey(actionTitle), action: action)
                     .liquidGlassButton(prominent: true)
                     .padding(.top, AppSpacing.xxs)
             }
@@ -1530,7 +1530,7 @@ struct LoadingState: View {
                 .controlSize(.large)
                 .tint(AppTheme.accent)
             if let message, !message.isEmpty {
-                Text(message)
+                Text(LocalizedStringKey(message))
                     .font(.subheadline)
                     .foregroundStyle(AppTheme.subtle)
                     .multilineTextAlignment(.center)
@@ -1539,7 +1539,7 @@ struct LoadingState: View {
         .padding(AppSpacing.xl)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(message ?? "Loading")
+        .accessibilityLabel(LocalizedStringKey(message ?? "Loading"))
     }
 }
 

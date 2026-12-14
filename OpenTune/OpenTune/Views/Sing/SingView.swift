@@ -20,7 +20,7 @@ struct SingContentView: View {
     @EnvironmentObject private var player: Player
     @StateObject private var viewModel = SingViewModel()
     @AppStorage(SingPreparationCoordinator.autoPrepareKey) private var autoPrepare = true
-    @AppStorage(SingPreparationCoordinator.prepareUpcomingKey) private var prepareUpcoming = false
+    @AppStorage(SingPreparationCoordinator.prepareUpcomingKey) private var prepareUpcoming = true
     @AppStorage(SingPreparationCoordinator.offlinePreparationKey) private var prepareOffline = false
     @AppStorage("sing.userEnabled") private var singEnabled = false
     @State private var confirmDeleteStems = false
@@ -52,7 +52,7 @@ struct SingContentView: View {
                         }
                     }
                 } else {
-                    Label("Play a downloaded song to sing along.", internalSymbol: .sing)
+                    Label("Play a song to sing along.", internalSymbol: .sing)
                         .font(.subheadline)
                         .foregroundStyle(AppTheme.subtle)
                 }
@@ -74,7 +74,7 @@ struct SingContentView: View {
             } header: {
                 Text("Sing")
             } footer: {
-                Text("Sing lowers or removes the vocals so you can sing along. It works on downloaded songs and runs entirely on this device.")
+                Text("Sing lowers or removes the vocals so you can sing along. Streaming songs are prepared from temporary audio that never becomes a download, and separation runs entirely on this device.")
             }
 
             Section {
@@ -86,7 +86,7 @@ struct SingContentView: View {
             } header: {
                 Text("Preparation")
             } footer: {
-                Text("Preparation is serial and bounded, runs only while the app is active, and yields to playback, Low Power Mode and thermal pressure. Offline Preparation readies downloaded favourites and frequent songs, not just the current queue. It never turns Sing on by itself.")
+                Text("Preparation is serial and bounded, runs only while the app is active, and yields to playback, Low Power Mode and thermal pressure. It readies the current song and upcoming queue automatically; Offline Preparation also readies downloaded favourites and frequent songs. It never turns Sing on by itself.")
             }
 
             Section {

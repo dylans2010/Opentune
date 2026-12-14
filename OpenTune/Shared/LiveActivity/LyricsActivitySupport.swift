@@ -77,7 +77,7 @@ struct LyricsLiveActivitySettings: Codable, Equatable, Hashable, Sendable {
         self.showArtwork = showArtwork
         self.showTitle = showTitle
         self.showArtist = showArtist
-        self.showLyrics = showLyrics
+        self.showLyrics = true
         self.showProgressBar = showProgressBar
         self.transition = transition
         self.alignment = alignment
@@ -100,7 +100,7 @@ struct LyricsLiveActivitySettings: Codable, Equatable, Hashable, Sendable {
         showArtwork = try c.decodeIfPresent(Bool.self, forKey: .showArtwork) ?? base.showArtwork
         showTitle = try c.decodeIfPresent(Bool.self, forKey: .showTitle) ?? base.showTitle
         showArtist = try c.decodeIfPresent(Bool.self, forKey: .showArtist) ?? base.showArtist
-        showLyrics = try c.decodeIfPresent(Bool.self, forKey: .showLyrics) ?? base.showLyrics
+        showLyrics = true
         showProgressBar = try c.decodeIfPresent(Bool.self, forKey: .showProgressBar) ?? base.showProgressBar
         transition = try c.decodeIfPresent(LyricsLiveActivityTransition.self, forKey: .transition) ?? base.transition
         alignment = try c.decodeIfPresent(LyricsLiveActivityAlignment.self, forKey: .alignment) ?? base.alignment

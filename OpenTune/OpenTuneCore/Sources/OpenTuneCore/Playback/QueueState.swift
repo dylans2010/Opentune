@@ -148,6 +148,25 @@ public struct QueueState: Codable, Hashable, Sendable {
         return added
     }
 
+    /// Replaces everything after the current entry while preserving which of
+    /// the replacement songs were explicitly queued by the user. Unlike
+    /// `appendAutoplay`, this does not drop local files: replacement plans often
+    /// contain existing user queue entries that must survive intact.
+    @discardableResult
+    public mutating func replaceUpcoming(_ songs: [Song], manualIds: Set<String> = []) -> Int {
+        clearUpcoming()
+        var known = Set(entries.map(\.song.videoId))
+        var added = 0
+        for song in songs where !known.contains(song.videoId) {
+            known.insert(song.videoId)
+            let entry = makeEntry(song, manual: manualIds.contains(song.videoId))
+            entries.append(entry)
+            if isShuffled { originalOrder.append(entry.id) }
+            added += 1
+        }
+        return added
+    }
+
     @discardableResult
     public mutating func jump(to i: Int) -> Bool {
         guard entries.indices.contains(i) else { return false }

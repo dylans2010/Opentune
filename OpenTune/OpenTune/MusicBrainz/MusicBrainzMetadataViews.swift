@@ -58,7 +58,7 @@ struct MusicCreditsView: View {
                     ContentUnavailableView(
                         "No Cataloged Credits",
                         systemImage: "person.2.slash",
-                        description: Text("MusicBrainz doesn't catalog production or performance credits for this entity. Listenify doesn't manufacture missing credits.")
+                        description: Text("The music catalog doesn't include production or performance credits for this entity. Listenify doesn't manufacture missing credits.")
                     )
                     .listRowBackground(Color.clear)
                 } else {
@@ -451,7 +451,7 @@ struct MusicHistoryView: View {
                 ContentUnavailableView(
                     "No History Available",
                     systemImage: "clock.arrow.circlepath",
-                    description: Text("Open this page from an artist with a cataloged MusicBrainz discography.")
+                    description: Text("Open this page from an artist with a cataloged discography.")
                 )
                 .listRowBackground(Color.clear)
             } else {
@@ -614,7 +614,7 @@ struct MusicBrainzEntityDetailView: View {
                 LoadingState(message: "Loading metadata…")
                     .listRowBackground(Color.clear)
             } else if failed {
-                ErrorState(message: "This MusicBrainz entity couldn't be loaded.") {
+                ErrorState(message: "This music entity couldn't be loaded.") {
                     Task { await load() }
                 }
                 .listRowBackground(Color.clear)
@@ -644,7 +644,7 @@ struct MusicBrainzEntityDetailView: View {
                     ContentUnavailableView(
                         "Limited Metadata",
                         systemImage: "info.circle",
-                        description: Text("MusicBrainz does not publish additional details for this entity.")
+                        description: Text("The music catalog does not publish additional details for this entity.")
                     )
                     .listRowBackground(Color.clear)
                 }
@@ -766,7 +766,7 @@ struct MusicProfessionalCatalogView: View {
                 ContentUnavailableView(
                     "No Cataloged \(role.capitalized) Credits",
                     systemImage: "person.crop.rectangle.stack",
-                    description: Text("MusicBrainz does not publish \(role) relationships for \(artistName). Missing credits are not inferred.")
+                    description: Text("The music catalog does not publish \(role) relationships for \(artistName). Missing credits are not inferred.")
                 )
                 .listRowBackground(Color.clear)
             } else {

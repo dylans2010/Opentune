@@ -241,12 +241,12 @@ struct CollectionView: View {
                         Button {
                             openMusicBrainzAlbumDetails(page)
                         } label: {
-                            Label("MusicBrainz Release", systemImage: "info.circle")
+                            Label("Release Details", systemImage: "info.circle")
                         }
                         Button {
                             openMusicBrainzAlbumEditions(page)
                         } label: {
-                            Label("Compare MusicBrainz Editions", systemImage: "square.stack")
+                            Label("Compare Editions", systemImage: "square.stack")
                         }
                     }
                     ShareLink(item: shareURL) {
@@ -537,12 +537,12 @@ struct ArtistView: View {
                 Button {
                     openMusicBrainzArtist(page, discography: false)
                 } label: {
-                    Label("MusicBrainz Information", systemImage: "info.circle")
+                    Label("Artist Information", systemImage: "info.circle")
                 }
                 Button {
                     openMusicBrainzArtist(page, discography: true)
                 } label: {
-                    Label("MusicBrainz Discography", systemImage: "music.note.list")
+                    Label("Artist Discography", systemImage: "music.note.list")
                 }
             }
             Button {
@@ -831,16 +831,16 @@ struct ArtistView: View {
             (spotifyOn ? metadata?.spotifyWorldRank : nil).map {
                 ("World rank", "#\($0)", "Spotify")
             },
-            metadata?.artistType.map { ("Artist type", $0, "MusicBrainz") },
-            metadata?.origin.map { ("Origin", $0, "MusicBrainz") },
+            metadata?.artistType.map { ("Artist type", $0, "Music metadata") },
+            metadata?.origin.map { ("Origin", $0, "Music metadata") },
             metadata?.activeYears.map {
-                (metadata?.artistType == "Person" ? "Born" : "Active", $0, "MusicBrainz")
+                (metadata?.artistType == "Person" ? "Born" : "Active", $0, "Music metadata")
             },
-            metadata?.gender.map { ("Gender", $0, "MusicBrainz") },
-            metadata?.canonicalName.map { ("Canonical name", $0, "MusicBrainz") },
-            metadata?.disambiguation.map { ("Also known as", $0, "MusicBrainz") },
+            metadata?.gender.map { ("Gender", $0, "Music metadata") },
+            metadata?.canonicalName.map { ("Canonical name", $0, "Music metadata") },
+            metadata?.disambiguation.map { ("Also known as", $0, "Music metadata") },
             (metadata?.aliases.isEmpty == false ? metadata?.aliases.joined(separator: ", ") : nil)
-                .map { ("Aliases", $0, "MusicBrainz") }
+                .map { ("Aliases", $0, "Music metadata") }
         ].compactMap { $0 }
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: AppSpacing.sm) {

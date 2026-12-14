@@ -332,6 +332,19 @@ struct SmartShuffleStateTests {
         #expect(merged.map(\.videoId) == ["m", "g1", "g2"])
     }
 
+    @Test func replaceUpcomingPreservesManualFlagsAndLocalEntries() {
+        var queue = QueueState(songs: ["playing", "old"].map { song($0, artist: "A") }, start: 0)
+        let replacement = [
+            song("manual", artist: "M"),
+            song("local", artist: "L", local: true),
+            song("generated", artist: "G"),
+        ]
+        let added = queue.replaceUpcoming(replacement, manualIds: ["manual"])
+        #expect(added == 3)
+        #expect(queue.upNext.map(\.videoId) == ["manual", "local", "generated"])
+        #expect(queue.entries.dropFirst().map(\.isManual) == [true, false, false])
+    }
+
     @Test func replenishNeverDuplicatesExistingSongs() {
         let existing = [song("a", artist: "A")]
         let generated = [song("a", artist: "A"), song("b", artist: "B")]

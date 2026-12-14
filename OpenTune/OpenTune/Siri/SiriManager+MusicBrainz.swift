@@ -77,7 +77,7 @@ extension SiriManager {
                 spoken = String(localized: "Opening the cataloged discography for \(resolution.artist.name).")
             case .artistInformation, .artistCollaborations:
                 destination = .artistInformation(artistID: resolution.artist.id, name: resolution.artist.name)
-                spoken = String(localized: "Opening MusicBrainz relationships for \(resolution.artist.name).")
+                spoken = String(localized: "Opening music relationships for \(resolution.artist.name).")
             default:
                 destination = .history(artistID: resolution.artist.id, name: resolution.artist.name)
                 spoken = String(localized: "Opening release history for \(resolution.artist.name).")
@@ -147,7 +147,7 @@ extension SiriManager {
             if let date = resolution.releaseGroup.firstReleaseDate {
                 return String(localized: "\(resolution.releaseGroup.title) is cataloged with release date \(date.displayText). Opening its countdown.")
             }
-            return String(localized: "MusicBrainz has no precise release date for \(resolution.releaseGroup.title). Opening its catalog entry.")
+            return String(localized: "The music catalog has no precise release date for \(resolution.releaseGroup.title). Opening its catalog entry.")
 
         case .savedReleases:
             navigator.open(tab: .search, [.musicBrainz(.savedReleases)])

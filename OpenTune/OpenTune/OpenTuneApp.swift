@@ -63,6 +63,10 @@ struct OpenTuneApp: App {
         }
         GlobalCacheManager.shared.playlistSuggestionStore = suggestions
         registerLyricsBackgroundRefresh(library: library)
+        // Background App Intents can execute before SwiftUI ever appears. Restore
+        // the persisted queue here so transport shortcuts act on the real session
+        // instead of seeing an empty cold-start player.
+        player.restoreSession()
         AppPlaybackBridge.shared.register(player: player, library: library)
         LyricsLiveActivityController.shared.attach(player: player)
         let siriManager = SiriManager(player: player, library: library)

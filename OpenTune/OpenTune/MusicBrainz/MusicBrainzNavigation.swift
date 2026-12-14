@@ -104,7 +104,7 @@ struct MusicBrainzDestinationView: View {
             ContentUnavailableView(
                 "Music Metadata Unavailable",
                 systemImage: "music.note.list",
-                description: Text("MusicBrainz-powered metadata is currently turned off.")
+                description: Text("Music metadata is currently turned off.")
             )
         }
     }

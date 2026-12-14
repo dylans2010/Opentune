@@ -7,6 +7,8 @@ extension Notification.Name {
     static let openTuneShowNowPlaying = Notification.Name("com.opentune.ios.showNowPlaying")
     static let openTuneShowLyrics = Notification.Name("com.opentune.ios.showLyrics")
     static let openTuneFocusSearch = Notification.Name("com.opentune.ios.focusSearch")
+    static let openTuneResetSearch = Notification.Name("com.opentune.ios.resetSearch")
+    static let openTuneResetTabNavigation = Notification.Name("com.opentune.ios.resetTabNavigation")
     static let openTuneOpenPlaylist = Notification.Name("com.opentune.ios.openPlaylist")
     static let openTuneOpenTransfer = Notification.Name("com.opentune.ios.openTransfer")
     static let openTuneOpenOnboarding = Notification.Name("com.opentune.ios.openOnboarding")
@@ -42,18 +44,33 @@ final class AppPlaybackBridge: PlaybackControlling {
     func syncWidgetSnapshot() {}
 
     func togglePlayback() -> Bool {
+        let radio = RadioPlaybackManager.shared
+        if radio.isActive {
+            radio.toggle()
+            return true
+        }
         guard let player, player.current != nil else { return false }
         player.toggle()
         return true
     }
 
     func pausePlayback() -> Bool {
-        guard let player else { return false }
+        let radio = RadioPlaybackManager.shared
+        if radio.isActive {
+            radio.pause()
+            return true
+        }
+        guard let player, player.current != nil else { return false }
         player.pause()
         return true
     }
 
     func resumePlayback() -> Bool {
+        let radio = RadioPlaybackManager.shared
+        if radio.isActive {
+            radio.resume()
+            return true
+        }
         guard let player, player.current != nil else { return false }
         if !player.isPlaying {
             player.toggle()

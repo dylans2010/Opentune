@@ -45,6 +45,7 @@ struct PlayerView: View, Equatable {
     @State private var autoMixIncoming: Song?
     @State private var autoMixHandovers = 0
     @State private var autoMixTint: Color?
+    @State private var autoMixFrame = 0
     @State private var fullscreenMotionActive = false
     @State private var trackDirection: CGFloat = 1
 
@@ -212,6 +213,13 @@ struct PlayerView: View, Equatable {
                   let color = await ArtworkColorExtractor.shared.dominantColor(for: image, cacheKey: url.absoluteString) else { return }
             guard !Task.isCancelled, autoMixIncoming?.videoId == song.videoId else { return }
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.6)) { autoMixTint = color }
+        }
+        .task(id: autoMixActive) {
+            guard autoMixActive, !reduceMotion else { return }
+            while !Task.isCancelled, player.activeTransitionPlan != nil {
+                try? await Task.sleep(for: .milliseconds(33))
+                autoMixFrame &+= 1
+            }
         }
         .onChange(of: showsArtworkTile, initial: true) { _, visible in
             PlayerTransitionCoordinator.shared.hasArtworkSource = visible
@@ -576,7 +584,7 @@ struct PlayerView: View, Equatable {
     private var coverPane: some View {
         artworkTile
             .playerCollapsingArtwork(
-                pausedScale: ProductionStyleValues.artworkScale(isPlaying: player.isPlaying) * (autoMixActive && !reduceMotion ? 0.93 : 1),
+                pausedScale: ProductionStyleValues.artworkScale(isPlaying: player.isPlaying) * (reduceMotion ? 1 : 1 - 0.07 * autoMixProgress),
                 corner: ProductionStyleValues.artworkCornerRadius ?? 10,
                 morphs: !dynamicTypeSize.isAccessibilitySize
             )
@@ -597,11 +605,11 @@ struct PlayerView: View, Equatable {
             }
             .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.6, dampingFraction: 0.82), value: autoMixPending?.videoId)
             .rotation3DEffect(
-                .degrees(autoMixActive && !reduceMotion ? 11 : 0),
+                .degrees(reduceMotion ? 0 : 11 * autoMixProgress),
                 axis: (x: 1, y: autoMixPending != nil ? -0.6 : -0.35, z: 0),
                 perspective: 0.55
             )
-            .offset(x: autoMixPending != nil && !reduceMotion ? -14 : 0)
+            .offset(x: reduceMotion ? 0 : -14 * autoMixProgress)
             .animation(reduceMotion ? nil : .spring(response: 0.7, dampingFraction: 0.78), value: autoMixActive)
             .animation(reduceMotion ? nil : .spring(response: 0.8, dampingFraction: 0.8), value: autoMixPending?.videoId)
             .modifier(AutoMixArtworkLanding(handovers: autoMixHandovers, reduceMotion: reduceMotion))
@@ -620,6 +628,19 @@ struct PlayerView: View, Equatable {
 
     private var autoMixFadeDuration: Double {
         player.activeTransitionPlan?.fadeDuration ?? 0
+    }
+
+    /// Continuous 0…1 progress through the audible crossfade. Driving the
+    /// artwork, dimming and incoming card from this value removes the abrupt
+    /// binary snap at the start and end of AutoMix while keeping the final
+    /// handover spring in `AutoMixArtworkLanding`.
+    private var autoMixProgress: Double {
+        // `autoMixFrame` is advanced only during a transition; reading it here
+        // makes this otherwise position-derived value refresh continuously.
+        _ = autoMixFrame
+        guard let plan = player.activeTransitionPlan, plan.fadeDuration > 0 else { return 0 }
+        let elapsed = player.precisePosition - plan.outgoingFadeStart
+        return min(1, max(0, elapsed / plan.fadeDuration))
     }
 
     private func translateLyricsNow(_ lyrics: Lyrics, for song: Song) {
@@ -699,7 +720,7 @@ struct PlayerView: View, Equatable {
             )
             .overlay {
                 Color.black
-                    .opacity(autoMixActive ? 0.22 : 0)
+                    .opacity(0.22 * autoMixProgress)
                     .allowsHitTesting(false)
             }
             .overlay {
@@ -1207,17 +1228,17 @@ struct PlayerView: View, Equatable {
                             Button {
                                 openMusicBrainzRecording(song)
                             } label: {
-                                Label("MusicBrainz Recording", systemImage: "info.circle")
+                                Label("Recording Details", systemImage: "info.circle")
                             }
                             Button {
                                 openMusicBrainzRecordingCredits(song)
                             } label: {
-                                Label("MusicBrainz Credits", systemImage: "person.2")
+                                Label("Recording Credits", systemImage: "person.2")
                             }
                             Button {
                                 openMusicBrainzArtistDiscography(song.artist)
                             } label: {
-                                Label("MusicBrainz Discography", systemImage: "music.note.list")
+                                Label("Artist Discography", systemImage: "music.note.list")
                             }
                         }
                         if let shareURL = shareURL(for: song) {

@@ -62,7 +62,13 @@ struct RootView: View {
     @AppStorage("library.tab") private var libraryTab = ""
     @AppStorage(AppearanceStore.showTabLabelsKey) private var showTabLabels = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var selectedTab: AppTab
+    @State private var lastTabActivationAt = Date.distantPast
+    @State private var lastActivatedTab: AppTab?
+    @State private var lastHandledDoubleTapAt = Date.distantPast
+    @State private var lastHandledDoubleTap: AppTab?
+    @State private var tabContentSize = CGSize.zero
     @State private var searchFocusToken = 0
     @State private var didRestoreSession = false
     @State private var activeSheet: RootSheet?
@@ -180,6 +186,26 @@ struct RootView: View {
         selectedTab = .library
     }
 
+    private var tabSelection: Binding<AppTab> {
+        Binding(
+            get: { selectedTab },
+            set: { tab in
+                let now = Date()
+                let repeatedTap = tab == selectedTab
+                    && lastActivatedTab == tab
+                    && now.timeIntervalSince(lastTabActivationAt) < 0.6
+                if repeatedTap {
+                    lastTabActivationAt = .distantPast
+                    handleTabDoubleTap(tab)
+                } else {
+                    lastTabActivationAt = now
+                }
+                lastActivatedTab = tab
+                selectedTab = tab
+            }
+        )
+    }
+
     private var rootPresentedContent: some View {
         OnLaunchBoard(isPresented: $showsOnboarding) {
             tabContent
@@ -252,7 +278,7 @@ struct RootView: View {
     }
 
     private var baseTabContent: some View {
-        TabView(selection: $selectedTab) {
+        TabView(selection: tabSelection) {
             Tab(value: AppTab.home) {
                 RoutedStack(tab: .home) { HomeView() }
             } label: {
@@ -286,6 +312,12 @@ struct RootView: View {
             TabBarTitleBridge(showsTitle: showTabLabels)
                 .frame(width: 0, height: 0)
         }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { tabContentSize = $0 }
+        .simultaneousGesture(
+            SpatialTapGesture(count: 2).onEnded { event in
+                handleTabBarSpatialDoubleTap(event.location)
+            }
+        )
     }
 
     private func performInitialSetup() async {
@@ -369,6 +401,45 @@ struct RootView: View {
             return
         }
         activeSheet = .pairing(requestID: pending.id)
+    }
+
+    private func handleTabBarSpatialDoubleTap(_ location: CGPoint) {
+        guard horizontalSizeClass == .compact, tabContentSize.width > 0, tabContentSize.height > 0 else { return }
+        let tabs = AppTab.primary
+        let capsuleWidth = tabContentSize.width * 0.68
+        let minX = (tabContentSize.width - capsuleWidth) / 2
+        guard location.x >= minX, location.x <= minX + capsuleWidth,
+              location.y >= tabContentSize.height - 96 else { return }
+        let index = min(max(Int((location.x - minX) / capsuleWidth * CGFloat(tabs.count)), 0), tabs.count - 1)
+        handleTabDoubleTap(tabs[index])
+    }
+
+    private func handleTabDoubleTap(_ tab: AppTab) {
+        let now = Date()
+        guard lastHandledDoubleTap != tab || now.timeIntervalSince(lastHandledDoubleTapAt) > 0.7 else { return }
+        lastHandledDoubleTap = tab
+        lastHandledDoubleTapAt = now
+        selectedTab = tab
+        NotificationCenter.default.post(
+            name: .openTuneResetTabNavigation,
+            object: nil,
+            userInfo: ["tab": tab.rawValue]
+        )
+        switch tab {
+        case .library:
+            libraryTab = LibraryView.Tab.playlists.rawValue
+        case .search:
+            PendingSearchQuery.set(nil)
+            // The tab selection is a SwiftUI state write: give Search one runloop
+            // turn to become active before clearing it, so the reset is not missed
+            // when double-tapping Search from another tab.
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .openTuneResetSearch, object: nil)
+            }
+            searchFocusToken += 1
+        case .home:
+            break
+        }
     }
 
     private func focusSearch(query: String? = nil) {

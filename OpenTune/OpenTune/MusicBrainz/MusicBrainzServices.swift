@@ -621,7 +621,7 @@ struct MusicBrainzDJContextProvider: Sendable {
             return date >= now && date <= horizon
         }.prefix(3)
         for release in upcoming {
-            facts.append("Saved upcoming release: \(release.title) by \(release.artistName), dated \(release.releaseDate.displayText) in MusicBrainz")
+            facts.append("Saved upcoming release: \(release.title) by \(release.artistName), dated \(release.releaseDate.displayText)")
         }
 
         let enrichments = await store.allEnrichments()

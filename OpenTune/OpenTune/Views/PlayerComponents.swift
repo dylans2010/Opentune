@@ -337,7 +337,7 @@ struct QueuePane: View {
                             .queueEntrance(entered, index: 1, reduceMotion: reduceMotion)
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
-                            .listRowSeparatorTint(Color.white.opacity(0.08))
+                            .listRowSeparatorTint(AppTheme.separator.opacity(0.45))
                     } header: {
                         Label("Now Playing", systemImage: "waveform")
                             .font(.caption.weight(.semibold))
@@ -365,7 +365,7 @@ struct QueuePane: View {
                             .queueEntrance(entered, index: item.index + 2, reduceMotion: reduceMotion)
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
-                            .listRowSeparatorTint(Color.white.opacity(0.08))
+                            .listRowSeparatorTint(AppTheme.separator.opacity(0.45))
                         }
                         .onDelete { localOffsets in
                             let mapped = IndexSet(localOffsets.compactMap {
@@ -385,10 +385,10 @@ struct QueuePane: View {
                             Spacer()
                             Text("\(manuallyQueued.count)")
                                 .font(.caption2.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(Color.white.opacity(0.65))
+                                .foregroundStyle(AppTheme.subtle)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 2)
-                                .background(Color.white.opacity(0.10), in: Capsule())
+                                .background(AppTheme.primaryText.opacity(0.08), in: Capsule())
                         }
                         .textCase(nil)
                         .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 4, trailing: 0))
@@ -400,7 +400,7 @@ struct QueuePane: View {
                         if autoplayUpcoming.isEmpty {
                             Text(player.autoplay ? "Autoplay will keep the music going." : "Nothing up next.")
                                 .font(.subheadline)
-                                .foregroundStyle(Color.white.opacity(0.55))
+                                .foregroundStyle(AppTheme.tertiaryText)
                                 .listRowBackground(Color.clear)
                                 .listRowSeparator(.hidden)
                         } else {
@@ -421,7 +421,7 @@ struct QueuePane: View {
                                 .queueEntrance(entered, index: item.index + 2, reduceMotion: reduceMotion)
                                 .listRowBackground(Color.clear)
                                 .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
-                                .listRowSeparatorTint(Color.white.opacity(0.08))
+                                .listRowSeparatorTint(AppTheme.separator.opacity(0.45))
                             }
                             .onDelete { localOffsets in
                                 let mapped = IndexSet(localOffsets.compactMap {
@@ -438,12 +438,12 @@ struct QueuePane: View {
                         HStack(spacing: 8) {
                             Text("Up Next")
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(Color.white.opacity(0.65))
+                                .foregroundStyle(AppTheme.subtle)
                             Spacer()
                             HStack(spacing: 6) {
                                 Text("Autoplay")
                                     .font(.caption.weight(.medium))
-                                    .foregroundStyle(Color.white.opacity(0.55))
+                                    .foregroundStyle(AppTheme.tertiaryText)
                                     .accessibilityHidden(true)
                                 Toggle("Autoplay", isOn: Binding(get: { player.autoplay }, set: { player.autoplay = $0 }))
                                     .labelsHidden()
@@ -588,10 +588,10 @@ struct QueuePane: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Queue")
                     .font(.title3.weight(.bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppTheme.primaryText)
                 Text(queueSubtitle)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(AppTheme.subtle)
                     .contentTransition(.numericText())
                     .animation(.default, value: player.upNext.count)
             }
@@ -837,28 +837,43 @@ private struct QueueTrackContent: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
+                            .strokeBorder(AppTheme.primaryText.opacity(0.10), lineWidth: 0.5)
                     )
                 if isNowPlaying {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(.black.opacity(0.5))
+                        .frame(width: 44, height: 44)
                     NowPlayingBars(playing: status.isPlaying)
                 }
             }
+            .frame(width: 44, height: 44)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(song.title)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(isNowPlaying ? AppTheme.textAccent : Color.white)
+                    .foregroundStyle(isNowPlaying ? AppTheme.textAccent : AppTheme.primaryText)
                     .lineLimit(1)
                 SubtitleLine(text: subtitleText, explicit: song.isExplicit == true, font: .caption)
-                    .foregroundStyle(Color.white.opacity(0.62))
+                    .foregroundStyle(AppTheme.subtle)
             }
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
 
             if let badge {
                 QueueBadgeLabel(badge: badge)
             }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background {
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .fill(AppTheme.card.opacity(isNowPlaying ? 0.97 : 0.84))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .strokeBorder(
+                            isNowPlaying ? AppTheme.accent.opacity(0.34) : AppTheme.primaryText.opacity(0.055),
+                            lineWidth: isNowPlaying ? 1 : 0.5
+                        )
+                }
         }
     }
 }
@@ -1115,14 +1130,14 @@ struct VolumeBar: View {
         HStack(spacing: AppSpacing.sm) {
             Image(systemName: "speaker.fill")
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(Color.white.opacity(0.55))
+                .foregroundStyle(AppTheme.tertiaryText)
                 .accessibilityHidden(true)
             SystemVolumeSlider(tint: UIColor(tint))
                 .frame(height: 30)
                 .accessibilityLabel("Volume")
             Image(systemName: "speaker.wave.3.fill")
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(Color.white.opacity(0.55))
+                .foregroundStyle(AppTheme.tertiaryText)
                 .accessibilityHidden(true)
         }
     }

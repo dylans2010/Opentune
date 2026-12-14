@@ -238,7 +238,7 @@ struct UserMusicChoicesShelfView: View {
                     )
                 }
             }
-            .accessibilityLabel(Text(song.title + " by " + song.artist))
+            .accessibilityLabel(Text("\(song.title) by \(song.artist)"))
 
         case .browse(let browse):
             Button {

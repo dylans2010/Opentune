@@ -149,6 +149,23 @@ enum PlaybackSource: Equatable, Hashable {
         case .dj: return "sparkles"
         }
     }
+
+    /// A title only when playback genuinely came from a playlist. Library
+    /// sections such as Songs, Liked Songs and Downloads are not playlists;
+    /// treating their labels as playlist names made content-based lyric styles
+    /// change depending on where the same song was started.
+    var playlistTitle: String? {
+        switch self {
+        case let .route(title, _, route):
+            if case .playlist = route { return title }
+            return nil
+        case let .library(title, _, destination):
+            if case .localCollection = destination { return title }
+            return nil
+        case .label, .dj:
+            return nil
+        }
+    }
 }
 
 @MainActor
@@ -263,8 +280,17 @@ final class Player: ObservableObject {
         guard let song = current else { return .noSong }
         let offline = library.offline(song.videoId)
         if cleanPlaybackURL(for: song, offlineURL: offline?.url) != nil { return .unavailableWithCleanMusic }
-        guard let offline else { return .streamOnly }
-        return FileManager.default.fileExists(atPath: offline.url.path) ? .eligible : .localFileUnavailable
+        if let offline {
+            return FileManager.default.fileExists(atPath: offline.url.path) ? .eligible : .localFileUnavailable
+        }
+        // Streamed songs use a temporary audio copy only while separation runs.
+        // They never become downloads, so Sing is available throughout the catalogue.
+        return song.isLocalTrack || song.isVideo ? .streamOnly : .eligible
+    }
+
+    private func singCacheValidationURL(for song: Song) -> URL {
+        if let offline = library.offline(song.videoId) { return offline.url }
+        return FileManager.default.temporaryDirectory.appendingPathComponent("listenify-sing-stream-\(song.videoId)")
     }
 
     static let singEnabledKey = "sing.userEnabled"
@@ -273,7 +299,7 @@ final class Player: ObservableObject {
     func separateVocalsForCurrentSong() {
         guard let song = current else { return }
         UserDefaults.standard.set(true, forKey: Self.singEnabledKey)
-        guard singEligibility == .eligible, let offline = library.offline(song.videoId) else {
+        guard singEligibility == .eligible else {
             singState = .failed(.noLocalFile)
             return
         }
@@ -284,8 +310,28 @@ final class Player: ObservableObject {
         let box = WeakPlayerBox(self)
         singTask = Task { [weak self] in
             guard let self else { return }
-            guard let model = SingModelManager.shared.preferredReadyModel() else {
+            var model = SingModelManager.shared.preferredReadyModel()
+            if model == nil, let downloadable = SingModelManager.shared.preferredDownloadableModel() {
+                // The first explicit use of Sing fetches the small verified Core ML
+                // model on demand rather than making every listener pay the storage cost.
+                try? await SingModelManager.shared.download(downloadable)
+                model = SingModelManager.shared.preferredReadyModel()
+            }
+            guard let model else {
                 self.singState = .failed(.modelNotReady)
+                return
+            }
+            var ephemeralURL: URL?
+            var sourceURL = self.library.offline(videoId)?.url
+            if sourceURL == nil {
+                sourceURL = await SingPreparationCoordinator.ephemeralSourceURL(for: song)
+                ephemeralURL = sourceURL
+            }
+            defer {
+                if let ephemeralURL { try? FileManager.default.removeItem(at: ephemeralURL) }
+            }
+            guard let sourceURL else {
+                self.singState = .failed(.noLocalFile)
                 return
             }
             let progress: @Sendable (Double) -> Void = { p in
@@ -293,7 +339,11 @@ final class Player: ObservableObject {
             }
             do {
                 let stems = try await VocalSeparationEngine.shared.separate(
-                    sourceURL: offline.url, videoId: videoId, model: model, progress: progress
+                    sourceURL: sourceURL,
+                    videoId: videoId,
+                    model: model,
+                    sourceIsEphemeral: ephemeralURL != nil,
+                    progress: progress
                 )
                 guard !Task.isCancelled, self.current?.videoId == videoId else { return }
                 self.activateSingStems(stems, for: song)
@@ -310,7 +360,7 @@ final class Player: ObservableObject {
     func activateSingStemsForCurrentSong() {
         guard let song = current else { return }
         UserDefaults.standard.set(true, forKey: Self.singEnabledKey)
-        guard singEligibility == .eligible, let offline = library.offline(song.videoId) else {
+        guard singEligibility == .eligible else {
             singState = .failed(.noLocalFile)
             return
         }
@@ -322,7 +372,7 @@ final class Player: ObservableObject {
                 return
             }
             guard let stems = await SingStemCache.shared.stems(
-                for: song.videoId, sourceURL: offline.url, modelID: modelID
+                for: song.videoId, sourceURL: singCacheValidationURL(for: song), modelID: modelID
             ) else {
                 self.separateVocalsForCurrentSong()
                 return
@@ -351,9 +401,8 @@ final class Player: ObservableObject {
 
     private func activateCachedSingStems(for song: Song) async {
         guard isUsingAudioEngine, !singBypassed, current?.videoId == song.videoId,
-              let offline = library.offline(song.videoId),
               let modelID = SingModelManager.shared.preferredReadyModel()?.id,
-              let stems = await SingStemCache.shared.stems(for: song.videoId, sourceURL: offline.url, modelID: modelID),
+              let stems = await SingStemCache.shared.stems(for: song.videoId, sourceURL: singCacheValidationURL(for: song), modelID: modelID),
               current?.videoId == song.videoId else { return }
         if Self.singUserEnabled {
             activateSingStems(stems, for: song)
@@ -1766,13 +1815,12 @@ final class Player: ObservableObject {
     }
 
     @discardableResult
-    func replaceUpcomingWithRadio(_ songs: [Song]) -> Int {
+    func replaceUpcomingWithRadio(_ songs: [Song], preservingManualIds manualIds: Set<String> = []) -> Int {
         guard current != nil else { return 0 }
         cancelRadioTask()
         radioPrefetchAttemptedEntryId = nil
         saveUndoSnapshot()
-        queueState.clearUpcoming()
-        let added = queueState.appendAutoplay(songs)
+        let added = queueState.replaceUpcoming(songs, manualIds: manualIds)
         queueChanged()
         return added
     }

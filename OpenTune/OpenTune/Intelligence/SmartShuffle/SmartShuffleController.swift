@@ -280,6 +280,7 @@ final class SmartShuffleController: ObservableObject {
                 manager.recordPlayback(song: song, energy: energy)
             }
         }
+        refreshDiscovery()
     }
 
     private func refreshDiscovery() {
@@ -290,8 +291,10 @@ final class SmartShuffleController: ObservableObject {
               !preferences.offlineOnly else { return }
         let seed = player.current
         let excluding = Set(player.queue.map(\.videoId))
-        guard discoverySignature != "\(seed?.videoId ?? "none")|\(excluding.count)" else { return }
-        discoverySignature = "\(seed?.videoId ?? "none")|\(excluding.count)"
+        let queueFingerprint = player.queue.prefix(12).map(\.videoId).joined(separator: ",")
+        let signature = "\(seed?.videoId ?? "none")|\(queueFingerprint)"
+        guard discoverySignature != signature else { return }
+        discoverySignature = signature
         discoveryTask?.cancel()
         isPreparingDiscovery = true
         var smartShuffleOrigin = player.currentPlaybackOrigin
@@ -335,21 +338,25 @@ final class SmartShuffleController: ObservableObject {
 
     private func insertRecommendations() {
         guard let player, player.shuffled, player.shuffleMode == .intelligent,
-              preferences.allowExternalDiscovery,
-              !player.upNext.contains(where: player.isManuallyQueued) else { return }
+              preferences.allowExternalDiscovery else { return }
         let upcoming = Array(player.upNext)
         guard upcoming.count >= 2 else { return }
         let picks = discovery.values
+            .sorted { $0.score == $1.score ? $0.confidence > $1.confidence : $0.score > $1.score }
             .map(\.song)
             .filter { song in !player.queue.contains { $0.videoId == song.videoId } }
         guard !picks.isEmpty else { return }
-        let merged = SmartShuffleQueueBuilder.interleave(
+        let manual = upcoming.filter { player.isManuallyQueued($0) }
+        let generated = upcoming.filter { !player.isManuallyQueued($0) }
+        let plan = SmartShuffleQueueBuilder.plan(
+            contextSongs: upcoming,
+            generated: generated,
             recommendations: Array(picks.prefix(3)),
-            into: upcoming
+            manualSongs: manual
         )
-        guard merged.map(\.videoId) != upcoming.map(\.videoId) else { return }
-        recommendationIds.formUnion(picks.prefix(3).map(\.videoId))
-        player.replaceUpcomingWithRadio(merged)
+        guard plan.songs.map(\.videoId) != upcoming.map(\.videoId) else { return }
+        recommendationIds.formUnion(plan.recommendationIds)
+        player.replaceUpcomingWithRadio(plan.songs, preservingManualIds: plan.manualIds)
     }
 
     private func removeRecommendations() {

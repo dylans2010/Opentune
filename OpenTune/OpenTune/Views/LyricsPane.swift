@@ -505,7 +505,7 @@ struct LyricsPane: View {
             songId: player.current?.videoId,
             artist: player.current?.artist,
             album: player.current?.albumName,
-            playlist: player.playbackSource?.title,
+            playlist: player.playbackSource?.playlistTitle,
             genre: player.current?.genre,
             dark: colorScheme == .dark
         )

@@ -70,6 +70,7 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         sourceURL: URL,
         videoId: String,
         model: SingModelDescriptor,
+        sourceIsEphemeral: Bool = false,
         progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws -> SingSeparatedStems {
         #if canImport(CoreML) && canImport(AVFoundation)
@@ -99,7 +100,7 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         let separation = Task.detached(priority: .userInitiated) { [self] in
             try await BackgroundWorkCoordinator.shared.run(lane: .vocalSeparation, priority: .userRequested) {
                 try Task.checkCancellation()
-                return try await self.performSeparation(sourceURL: sourceURL, videoId: videoId, model: model, progress: progress)
+                return try await self.performSeparation(sourceURL: sourceURL, videoId: videoId, model: model, sourceIsEphemeral: sourceIsEphemeral, progress: progress)
             }
         }
         return try await withTaskCancellationHandler {
@@ -126,7 +127,8 @@ public final class VocalSeparationEngine: @unchecked Sendable {
     public func prepareTrackInBackground(
         sourceURL: URL,
         videoId: String,
-        priority: BackgroundWorkPriority = .upcomingPlayback
+        priority: BackgroundWorkPriority = .upcomingPlayback,
+        sourceIsEphemeral: Bool = false
     ) async {
         #if canImport(CoreML) && canImport(AVFoundation)
         guard let model = modelManager.preferredReadyModel(), model.downloadable else { return }
@@ -139,7 +141,7 @@ public final class VocalSeparationEngine: @unchecked Sendable {
                 try Task.checkCancellation()
                 guard await BackgroundWorkCoordinator.shared.shouldAllowHeavyBackgroundAI() else { return }
                 if await self.stemCache.stems(for: videoId, sourceURL: sourceURL, modelID: model.id) != nil { return }
-                _ = try? await self.performSeparation(sourceURL: sourceURL, videoId: videoId, model: model) { _ in }
+                _ = try? await self.performSeparation(sourceURL: sourceURL, videoId: videoId, model: model, sourceIsEphemeral: sourceIsEphemeral) { _ in }
             }
         }
         lock.withLock {
@@ -171,6 +173,7 @@ public final class VocalSeparationEngine: @unchecked Sendable {
 
     private func performSeparation(
         sourceURL: URL, videoId: String, model: SingModelDescriptor,
+        sourceIsEphemeral: Bool,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> SingSeparatedStems {
         guard SingFFT.isSupportedSize(model.fftSize),
@@ -298,7 +301,8 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         return try await stemCache.store(
             videoId: videoId, sourceURL: sourceURL, modelID: model.id,
             sampleRate: sourceSampleRate, durationSeconds: Double(framesReadTotal) / model.sampleRate,
-            vocalsTempURL: finalVocalsURL, instrumentalTempURL: finalInstrumentalURL
+            vocalsTempURL: finalVocalsURL, instrumentalTempURL: finalInstrumentalURL,
+            sourceIsEphemeral: sourceIsEphemeral
         )
     }
 
