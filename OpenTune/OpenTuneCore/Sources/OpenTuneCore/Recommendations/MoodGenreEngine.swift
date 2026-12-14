@@ -37,19 +37,27 @@ public struct MoodGenreRecommendationEngine: MusicRecommendationEngine, Sendable
         let kind = MoodStationKind.suggested(forHour: hour)
         let station = MoodStation.builtIn(kind)
 
-        // With taste data (seeded at onboarding or learned from plays) the
-        // station's bare mood queries must stay subordinate: without it the
-        // engine mostly searches and ranks for time-of-day calm music.
+        // Time of day alone is not permission to steer open-ended picks toward
+        // study, lo-fi or relaxing music. Mood language participates only when
+        // the active context or positive listening history already contains it.
+        let contextSongs = [context.seedSong] + context.playlistSongs
+        let moodAllowed = RecommendationMoodEvidence.allowsImplicitMood(
+            kind,
+            memory: memory,
+            contextSongs: contextSongs
+        )
         let hasTaste = memory.isEnabled && (!memory.isEmpty || !memory.genreAffinity.isEmpty)
 
         var genreQueries: [String] = []
         if let genre = dominantGenre(in: context) ?? memory.topGenres(limit: 1).first {
             genreQueries = hasTaste
-                ? ["\(genre) essentials", "\(genre) hits", "\(genre) \(kind.queryWord)"]
-                : ["\(genre) essentials", "\(genre) \(kind.queryWord)"]
+                ? ["\(genre) essentials", "\(genre) hits"]
+                : ["\(genre) essentials"]
+            if moodAllowed {
+                genreQueries.append("\(genre) \(kind.queryWord)")
+            }
         }
-        var moodQueries = MoodStationEngine.queries(for: station, memory: memory, round: 0)
-        if hasTaste { moodQueries = Array(moodQueries.prefix(2)) }
+        let moodQueries = moodAllowed ? MoodStationEngine.queries(for: station, memory: memory, round: 0) : []
         var seenQueries = Set<String>()
         let searchQueries = (genreQueries + moodQueries).filter { seenQueries.insert($0.lowercased()).inserted }
 
@@ -64,16 +72,31 @@ public struct MoodGenreRecommendationEngine: MusicRecommendationEngine, Sendable
             candidates.append(contentsOf: radio)
         }
 
-        var scored: [(song: Song, score: Double)] = []
+        var scored: [(song: Song, score: Double, order: Int)] = []
         var seenIds = Set<String>()
-        for song in candidates where !song.videoId.isEmpty && seenIds.insert(song.videoId).inserted {
-            let moodScore = station.score(for: song, analysis: nil, memory: memory, now: now)
-            let score = hasTaste
-                ? memory.preference(for: song, now: now) * 0.6 + moodScore * 0.4
-                : moodScore
-            scored.append((song, score))
+        let seedArtist = MusicMemorySnapshot.artistKey(for: context.seedSong)
+        let contextGenreKeys = Set(contextSongs.compactMap { $0.genre }.map(MusicMemorySnapshot.key))
+        for (order, song) in candidates.enumerated() where !song.videoId.isEmpty && seenIds.insert(song.videoId).inserted {
+            let score: Double
+            if moodAllowed {
+                let moodScore = station.score(for: song, analysis: nil, memory: memory, now: now)
+                score = hasTaste
+                    ? memory.preference(for: song, now: now) * 0.6 + moodScore * 0.4
+                    : moodScore
+            } else {
+                var contextual = 0.45
+                if MusicMemorySnapshot.artistKey(for: song) == seedArtist { contextual += 0.2 }
+                if let genre = song.genre, contextGenreKeys.contains(MusicMemorySnapshot.key(genre)) { contextual += 0.2 }
+                let preference = memory.preference(for: song, now: now)
+                score = hasTaste ? preference * 0.7 + contextual * 0.3 : contextual
+            }
+            scored.append((song, score, order))
         }
-        scored.sort { $0.score == $1.score ? $0.song.videoId < $1.song.videoId : $0.score > $1.score }
+        scored.sort {
+            if abs($0.score - $1.score) > 1e-9 { return $0.score > $1.score }
+            if $0.order != $1.order { return $0.order < $1.order }
+            return $0.song.videoId < $1.song.videoId
+        }
 
         var ranked = scored.map(\.song)
         if let store = libraryStore {

@@ -34,10 +34,16 @@ public struct DJContextRecommendationEngine: MusicRecommendationEngine, Sendable
         }
 
         let hour = Calendar.current.component(.hour, from: now)
-        let mood = MoodStationKind.suggested(forHour: hour)
+        let suggestedMood = MoodStationKind.suggested(forHour: hour)
+        let contextSongs = [context.seedSong] + context.playlistSongs
+        let mood = RecommendationMoodEvidence.allowsImplicitMood(
+            suggestedMood,
+            memory: memory,
+            contextSongs: contextSongs
+        ) ? suggestedMood : nil
         var genres: [String] = []
         var artists: [String] = []
-        for song in [context.seedSong] + context.playlistSongs {
+        for song in contextSongs {
             if let genre = song.genre?.trimmingCharacters(in: .whitespacesAndNewlines), !genre.isEmpty,
                !genres.contains(where: { $0.caseInsensitiveCompare(genre) == .orderedSame }) {
                 genres.append(genre)
@@ -61,14 +67,27 @@ public struct DJContextRecommendationEngine: MusicRecommendationEngine, Sendable
             candidates.append(contentsOf: radio)
         }
 
-        var scored: [(song: Song, score: Double)] = []
+        var scored: [(song: Song, score: Double, order: Int)] = []
         var seenIds = Set<String>()
-        for song in candidates where !song.videoId.isEmpty && seenIds.insert(song.videoId).inserted {
+        let contextArtistKeys = Set(contextSongs.map { MusicMemorySnapshot.artistKey(for: $0) })
+        let contextGenreKeys = Set(contextSongs.compactMap { $0.genre }.map(MusicMemorySnapshot.key))
+        for (order, song) in candidates.enumerated() where !song.videoId.isEmpty && seenIds.insert(song.videoId).inserted {
             let preference = memory.preference(for: song, now: now)
-            let moodScore = mood.localScore(for: song, analysis: nil, memory: memory, now: now)
-            scored.append((song, 0.7 * preference + 0.3 * moodScore))
+            if let mood {
+                let moodScore = mood.localScore(for: song, analysis: nil, memory: memory, now: now)
+                scored.append((song, 0.7 * preference + 0.3 * moodScore, order))
+            } else {
+                var contextual = 0.45
+                if contextArtistKeys.contains(MusicMemorySnapshot.artistKey(for: song)) { contextual += 0.2 }
+                if let genre = song.genre, contextGenreKeys.contains(MusicMemorySnapshot.key(genre)) { contextual += 0.2 }
+                scored.append((song, 0.65 * preference + 0.35 * contextual, order))
+            }
         }
-        scored.sort { $0.score == $1.score ? $0.song.videoId < $1.song.videoId : $0.score > $1.score }
+        scored.sort {
+            if abs($0.score - $1.score) > 1e-9 { return $0.score > $1.score }
+            if $0.order != $1.order { return $0.order < $1.order }
+            return $0.song.videoId < $1.song.videoId
+        }
 
         var ranked = scored.map(\.song)
         if let store = libraryStore {

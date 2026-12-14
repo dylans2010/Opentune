@@ -861,7 +861,7 @@ struct LyricsPane: View {
             isActive: isActive,
             isPast: isPast,
             distanceFromActive: distanceFromActive,
-            activationProgress: isActive ? min(1, max(0, CGFloat(positionMs - line.startMs) / 240)) : 0,
+            activationProgress: isActive ? min(1, max(0, CGFloat(positionMs - line.startMs) / CGFloat(min(520, max(280, (line.endMs - line.startMs) / 5))))) : 0,
             customization: lyricStyle.value,
             reduceMotion: reduceDecorativeMotion,
             increasedContrast: accessibilityContrast == .increased,

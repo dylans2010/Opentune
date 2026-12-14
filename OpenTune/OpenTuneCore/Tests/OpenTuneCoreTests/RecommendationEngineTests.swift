@@ -6,12 +6,26 @@ private enum StubCatalogError: Error {
     case failed
 }
 
+private final class RecommendationQueryRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [String] = []
+
+    var queries: [String] {
+        lock.withLock { storage }
+    }
+
+    func append(_ query: String) {
+        lock.withLock { storage.append(query) }
+    }
+}
+
 private struct StubCatalogSource: RecommendationCatalogSource {
     var radio: [Song] = []
     var searchDefault: [Song] = []
     var searchBySubstring: [String: [Song]] = [:]
     var throwOnRadio = false
     var throwOnSearch = false
+    var recorder: RecommendationQueryRecorder?
 
     func radio(after song: Song) async throws -> [Song] {
         if throwOnRadio { throw StubCatalogError.failed }
@@ -20,6 +34,7 @@ private struct StubCatalogSource: RecommendationCatalogSource {
 
     func searchSongs(_ query: String) async throws -> [Song] {
         if throwOnSearch { throw StubCatalogError.failed }
+        recorder?.append(query)
         let lower = query.lowercased()
         for (key, songs) in searchBySubstring where lower.contains(key) {
             return songs
@@ -165,6 +180,58 @@ private let day: TimeInterval = 86_400
     let engine = MoodGenreRecommendationEngine(catalog: StubCatalogSource(), memory: .empty, now: dateAt(hour: 22))
     let results = try await engine.recommend(context: testContext(seed: testSong("seed", genre: "Jazz")), limit: 10)
     #expect(results.isEmpty)
+}
+
+@Test func moodGenreDoesNotUseStudyOrLoFiQueriesWithoutListeningEvidence() async throws {
+    let recorder = RecommendationQueryRecorder()
+    let catalog = StubCatalogSource(searchDefault: [testSong("f1")], recorder: recorder)
+    let engine = MoodGenreRecommendationEngine(catalog: catalog, memory: .empty, now: dateAt(hour: 14))
+    let seed = testSong("seed", artist: "Metal Band", genre: "Metal", title: "Heavy Metal Thunder")
+    _ = try await engine.recommend(context: testContext(seed: seed), limit: 5)
+    let queries = recorder.queries.map { $0.lowercased() }
+    #expect(!queries.isEmpty)
+    #expect(!queries.contains { $0.contains("study") || $0.contains("lo-fi") || $0.contains("lofi") || $0.contains("focus") || $0.contains("relax") || $0.contains("chill") })
+}
+
+@Test func moodGenreMayUseFocusQueriesWhenCurrentMusicIsExplicitlyFocusMusic() async throws {
+    let recorder = RecommendationQueryRecorder()
+    let catalog = StubCatalogSource(searchDefault: [testSong("f1")], recorder: recorder)
+    let engine = MoodGenreRecommendationEngine(catalog: catalog, memory: .empty, now: dateAt(hour: 14))
+    let seed = testSong("seed", artist: "Focus Ensemble", genre: "Lo-fi", title: "Lo-fi Study Beats")
+    _ = try await engine.recommend(context: testContext(seed: seed), limit: 5)
+    let queries = recorder.queries.map { $0.lowercased() }
+    #expect(queries.contains { $0.contains("focus") || $0.contains("study") || $0.contains("lo-fi") })
+}
+
+@Test func djContextDoesNotUseImplicitStudyOrLoFiQueriesWithoutListeningEvidence() async throws {
+    let recorder = RecommendationQueryRecorder()
+    let catalog = StubCatalogSource(searchDefault: [testSong("f1")], recorder: recorder)
+    let engine = DJContextRecommendationEngine(catalog: catalog, memory: .empty, now: dateAt(hour: 14))
+    let seed = testSong("seed", artist: "Metal Band", genre: "Metal", title: "Heavy Metal Thunder")
+    _ = try await engine.recommend(context: testContext(seed: seed), limit: 5)
+    let queries = recorder.queries.map { $0.lowercased() }
+    #expect(!queries.isEmpty)
+    #expect(!queries.contains { $0.contains("study") || $0.contains("lo-fi") || $0.contains("lofi") || $0.contains("focus") || $0.contains("relax") || $0.contains("chill") })
+}
+
+@Test func freshCandidateFetchDoesNotFallBackToBareMoodSearch() async throws {
+    let recorder = RecommendationQueryRecorder()
+    let catalog = StubCatalogSource(searchDefault: [testSong("f1")], recorder: recorder)
+    let profile = ListeningTasteProfile(
+        topArtists: [],
+        topGenres: [],
+        seedSongs: [],
+        lateNightSeedSongs: [],
+        workoutSeedSongs: [],
+        focusSeedSongs: [],
+        dominantTimeWindow: .lateNight,
+        ownedVideoIds: [],
+        ownedDuplicateKeys: [],
+        skippedVideoIds: []
+    )
+    let pool = await RecommendationEngine.fetchFreshCandidates(for: profile, source: catalog)
+    #expect(pool.rankedAll.isEmpty)
+    #expect(recorder.queries.isEmpty)
 }
 
 @Test func rediscoverySurfacesForgottenFavouritesAndUnplayed() async throws {

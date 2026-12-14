@@ -48,11 +48,9 @@ public struct HistoryTasteRecommendationEngine: MusicRecommendationEngine, Senda
         if let genre = memory.topGenres(limit: 1).first {
             queries.append("\(genre) essentials")
         }
-        // Bare mood terms are a last resort — with taste data they would
-        // pull in off-genre calm music.
-        if queries.isEmpty {
-            queries.append(timeWindow(forHour: Calendar.current.component(.hour, from: now)).searchMood)
-        }
+        // Bare mood terms are not a recommendation source. Without an artist,
+        // genre, seed or positive listening evidence there is simply not enough
+        // taste information to search the catalog honestly.
         var candidates: [Song] = []
         for query in queries {
             if let found = try? await catalog.searchSongs(query) {
@@ -62,14 +60,5 @@ public struct HistoryTasteRecommendationEngine: MusicRecommendationEngine, Senda
         }
         let ranked = RecommendationEngine.personalize(candidates, memory: memory, now: now)
         return RecommendationEngineSupport.finalize(ranked, context: context, limit: limit)
-    }
-
-    private func timeWindow(forHour hour: Int) -> ListeningTasteProfile.TimeWindow {
-        switch hour {
-        case 5..<12: return .morning
-        case 12..<17: return .afternoon
-        case 17..<21: return .evening
-        default: return .lateNight
-        }
     }
 }

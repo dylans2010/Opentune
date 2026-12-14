@@ -130,15 +130,6 @@ public struct ListeningTasteProfile: Sendable {
             case .lateNight: return "Late Night Discovery"
             }
         }
-
-        public var searchMood: String {
-            switch self {
-            case .morning: return "upbeat morning indie pop"
-            case .afternoon: return "focus groove instrumental"
-            case .evening: return "chill evening soul"
-            case .lateNight: return "late night ambient lo-fi"
-            }
-        }
     }
 
     public var topArtists: [(artist: String, score: Int)]
@@ -569,7 +560,7 @@ public enum RecommendationEngine {
     /// Store-derived profile enriched with Music Memory's seeded/learned
     /// affinities. Right after onboarding (or on a cold library) the store has
     /// no play signals, so `topArtists`/`topGenres` would be empty and query
-    /// building would fall back to bare mood terms — merging the seeded
+    /// building would have no evidence to work from — merging the seeded
     /// affinities keeps candidates on the user's stated taste.
     public static func mergedTasteProfile(
         from store: LibraryStore,
@@ -660,9 +651,7 @@ public enum RecommendationEngine {
             queries.append("\(profile.topArtists[1].artist) radio")
         }
         if let topArtist = profile.topArtists.first?.artist {
-            queries.append("\(topArtist) \(profile.dominantTimeWindow.searchMood)")
-        } else if queries.isEmpty {
-            queries.append(profile.dominantTimeWindow.searchMood)
+            queries.append("\(topArtist) radio")
         }
         let uniqueQueries = Array(NSOrderedSet(array: queries).array.compactMap { $0 as? String }.prefix(maxQueries))
 

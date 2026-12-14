@@ -51,6 +51,42 @@ private func candidates(_ songs: [Song], memory: MusicMemorySnapshot = .empty, n
 struct SmartShuffleRankingTests {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
 
+
+    @Test func playlistSeedFitRanksMatchingExternalRecommendationsAboveUnrelatedOnes() {
+        let seed = song("seed", artist: "Seed Artist", album: "Night Drive", genre: "Phonk")
+        let matching = song("match", artist: "Other Artist", album: "Night Signals", genre: "Phonk")
+        let unrelated = song("mismatch", artist: "Calm Artist", album: "Morning Piano", genre: "Classical")
+        let rankedCandidates = [matching, unrelated].map {
+            SmartShuffleCandidate(song: $0, origin: .recommendation, signals: .from($0, memory: .empty, now: now))
+        }
+        let context = SmartShuffleContext(
+            source: .playlist,
+            contextArtistKeys: [MusicMemorySnapshot.artistKey(for: seed)],
+            contextGenreKeys: [MusicMemorySnapshot.key("Phonk")],
+            seedVideoId: seed.videoId,
+            seedArtistKey: MusicMemorySnapshot.artistKey(for: seed),
+            seedGenreKey: MusicMemorySnapshot.key("Phonk"),
+            seedAlbumKey: SmartShuffleContextAnalysis.albumKey(seed.albumName),
+            seedTitleTokens: SmartShuffleContextAnalysis.titleTokens(seed.title),
+            contextAlbumKeys: Set([SmartShuffleContextAnalysis.albumKey(seed.albumName)].compactMap { $0 }),
+            contextTitleTokens: SmartShuffleContextAnalysis.titleTokens(seed.title)
+        )
+        let result = SmartShuffleRankingPipeline.rank(
+            SmartShuffleRequest(
+                current: seed,
+                candidates: rankedCandidates,
+                preferences: SmartShufflePreferences(allowExternalDiscovery: true),
+                session: .idle,
+                context: context,
+                now: now,
+                seed: 4
+            )
+        )
+        #expect(result.songs.first?.videoId == matching.videoId)
+        let scores: [String: Double] = Dictionary(uniqueKeysWithValues: result.ranked.map { ($0.candidate.song.videoId, $0.score.context) })
+        #expect((scores[matching.videoId] ?? 0) > (scores[unrelated.videoId] ?? 0))
+    }
+
     @Test func keepsEverySongExactlyOnce() {
         let songs = (0..<40).map { song("s\($0)", artist: "Artist \($0 % 6)") }
         let result = SmartShuffleRankingPipeline.rank(

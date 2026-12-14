@@ -9,7 +9,7 @@ final class SmartShuffleController: ObservableObject {
     static let includeKey = "player.shuffleIncludeRecommendations"
     static let preferencesKey = "smartShuffle.preferences"
     static let stateKey = "smartShuffle.state"
-    static let maxRecommendations = 8
+    static let maxRecommendations = 12
     static let recommendationExposureWindow: TimeInterval = 10 * 86_400
 
     @Published private(set) var preferences: SmartShufflePreferences = .default
@@ -237,8 +237,16 @@ final class SmartShuffleController: ObservableObject {
         case nil:
             source = .library
         }
-        let artists = Set(queueSongs.prefix(40).map { MusicMemorySnapshot.artistKey(for: $0) })
-        let genres = Set(queueSongs.prefix(40).compactMap { $0.genre.map(MusicMemorySnapshot.key) })
+        let contextSongs = Array(queueSongs.prefix(40))
+        let artists = Set(contextSongs.map { MusicMemorySnapshot.artistKey(for: $0) })
+        let genres = Set(contextSongs.compactMap { $0.genre.map(MusicMemorySnapshot.key) })
+        let albumKeys = Set(contextSongs.compactMap { SmartShuffleContextAnalysis.albumKey($0.albumName) })
+        let contextTokens = Set(contextSongs.flatMap {
+            SmartShuffleContextAnalysis.titleTokens([$0.title, $0.albumName ?? ""].joined(separator: " "))
+        })
+        let seedAudio = current.flatMap {
+            AudioAnalysisCoordinator.shared.analysis(for: $0.videoId).map(SmartShuffleAudio.init)
+        }
         return SmartShuffleContext(
             source: source,
             playlistName: player.playbackSource?.title,
@@ -248,7 +256,17 @@ final class SmartShuffleController: ObservableObject {
             contextArtistKeys: artists,
             contextGenreKeys: genres,
             contextVideoIds: Set(queueSongs.map(\.videoId)),
-            downloadedIds: library?.downloadedIds ?? []
+            downloadedIds: library?.downloadedIds ?? [],
+            seedVideoId: current?.videoId,
+            seedArtistKey: current.map { MusicMemorySnapshot.artistKey(for: $0) },
+            seedGenreKey: current.flatMap { $0.genre }.map(MusicMemorySnapshot.key),
+            seedAlbumKey: SmartShuffleContextAnalysis.albumKey(current?.albumName),
+            seedTitleTokens: current.map {
+                SmartShuffleContextAnalysis.titleTokens([$0.title, $0.albumName ?? ""].joined(separator: " "))
+            },
+            contextAlbumKeys: albumKeys,
+            contextTitleTokens: contextTokens,
+            seedAudio: seedAudio
         )
     }
 
@@ -336,13 +354,29 @@ final class SmartShuffleController: ObservableObject {
         }
     }
 
+    private func insertionScore(
+        for entry: (song: Song, score: Double, confidence: Double),
+        context: SmartShuffleContext
+    ) -> Double {
+        let candidate = SmartShuffleCandidate(song: entry.song, origin: .recommendation, signals: SmartShuffleSignals())
+        guard let fit = SmartShuffleContextAnalysis.seedFit(candidate, context: context) else {
+            return entry.score * 0.9 + entry.confidence * 0.1
+        }
+        return entry.score * 0.34 + entry.confidence * 0.1 + fit * 0.56
+    }
+
     private func insertRecommendations() {
         guard let player, player.shuffled, player.shuffleMode == .intelligent,
               preferences.allowExternalDiscovery else { return }
         let upcoming = Array(player.upNext)
         guard upcoming.count >= 2 else { return }
+        let context = makeContext(current: player.current)
         let picks = discovery.values
-            .sorted { $0.score == $1.score ? $0.confidence > $1.confidence : $0.score > $1.score }
+            .sorted {
+                let lhs = insertionScore(for: $0, context: context)
+                let rhs = insertionScore(for: $1, context: context)
+                return lhs == rhs ? $0.confidence > $1.confidence : lhs > rhs
+            }
             .map(\.song)
             .filter { song in !player.queue.contains { $0.videoId == song.videoId } }
         guard !picks.isEmpty else { return }

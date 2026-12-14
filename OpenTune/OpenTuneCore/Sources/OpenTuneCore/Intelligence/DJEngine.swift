@@ -592,9 +592,17 @@ public enum DJEngine {
             )
         case .steer:
             if intent.isOpen {
-                let mood = intent.mood ?? MoodStationKind.suggested(forHour: calendar.component(.hour, from: now))
+                let suggested = MoodStationKind.suggested(forHour: calendar.component(.hour, from: now))
+                let implicitAllowed = RecommendationMoodEvidence.allowsImplicitMood(
+                    suggested,
+                    memory: memory,
+                    contextSongs: signals.likedSongs + signals.completedSongs
+                )
+                let mood = intent.mood ?? (implicitAllowed ? suggested : nil)
                 var queries = Array(searchQueries(for: DJIntent(action: .discover), memory: memory, variation: variation).prefix(2))
-                queries += MoodStationEngine.queries(for: .builtIn(mood), memory: memory, round: variation, limit: 1)
+                if let mood {
+                    queries += MoodStationEngine.queries(for: .builtIn(mood), memory: memory, round: variation, limit: 1)
+                }
                 let seeds = uniqueSeeds(
                     signals.likedSongs.prefix(1) + signals.completedSongs.prefix(1) + favorites(in: memory, limit: 2, variation: variation, now: now),
                     limit: 3
@@ -774,8 +782,16 @@ public enum DJEngine {
         let currentYear = nowComponents.year ?? calendar.component(.year, from: now)
         let currentHour = nowComponents.hour ?? 12
         let isLateNight = currentHour >= 22 || currentHour < 5
-        let implicitMood: MoodStationKind? = (intent.mood == nil && (direction.mode == .forYou || direction.mode == .mix))
-            ? MoodStationKind.suggested(forHour: currentHour) : nil
+        let implicitMood: MoodStationKind? = {
+            guard intent.mood == nil, direction.mode == .forYou || direction.mode == .mix else { return nil }
+            let suggested = MoodStationKind.suggested(forHour: currentHour)
+            let contextSongs = [current].compactMap { $0 } + signals.likedSongs + signals.completedSongs
+            return RecommendationMoodEvidence.allowsImplicitMood(
+                suggested,
+                memory: memory,
+                contextSongs: contextSongs
+            ) ? suggested : nil
+        }()
         let afterAnalysis = current.flatMap { analyses[$0.videoId] }
 
         struct Scored {

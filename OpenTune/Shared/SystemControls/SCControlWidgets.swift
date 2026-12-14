@@ -302,6 +302,142 @@ struct SCAudioEffectControl: ControlWidget {
     }
 }
 
+
+@available(iOS 27.0, *)
+struct SCSeekBackwardControl: ControlWidget {
+    static let kind = "com.opentune.ios.controls.seekBackward15"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: SCSystemControlIntent(action: .seekBackward15)) {
+                Label("Back 15 Seconds", systemImage: "gobackward.15")
+            }
+        }
+        .displayName("Back 15 Seconds")
+        .description("Moves the current Listenify song back by 15 seconds.")
+    }
+}
+
+@available(iOS 27.0, *)
+struct SCSeekForwardControl: ControlWidget {
+    static let kind = "com.opentune.ios.controls.seekForward15"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: SCSystemControlIntent(action: .seekForward15)) {
+                Label("Forward 15 Seconds", systemImage: "goforward.15")
+            }
+        }
+        .displayName("Forward 15 Seconds")
+        .description("Moves the current Listenify song forward by 15 seconds.")
+    }
+}
+
+@available(iOS 27.0, *)
+struct SCStopPlaybackControl: ControlWidget {
+    static let kind = "com.opentune.ios.controls.stopPlayback"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: SCSystemControlIntent(action: .stopPlayback)) {
+                Label("Stop Playback", systemImage: "stop.fill")
+            }
+        }
+        .displayName("Stop Playback")
+        .description("Stops Listenify playback and clears any sleep timer.")
+    }
+}
+
+@available(iOS 27.0, *)
+struct SCFavoriteCurrentControl: ControlWidget {
+    static let kind = "com.opentune.ios.controls.favoriteCurrent"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: SCSystemControlIntent(action: .toggleFavoriteCurrentSong)) {
+                Label("Favorite", systemImage: "heart.circle.fill")
+            }
+        }
+        .displayName("Favorite Current Song")
+        .description("Favorites or unfavorites the current Listenify song.")
+    }
+}
+
+@available(iOS 27.0, *)
+struct SCIntelligentShuffleControl: ControlWidget {
+    static let kind = "com.opentune.ios.controls.intelligentShuffle"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: SCSystemControlIntent(action: .intelligentShuffle)) {
+                Label("Smart Shuffle", systemImage: "wand.and.stars")
+            }
+        }
+        .displayName("Smart Shuffle")
+        .description("Turns Listenify Intelligent Shuffle on or off.")
+    }
+}
+
+@available(iOS 27.0, *)
+struct SCSpeedUpControl: ControlWidget {
+    static let kind = "com.opentune.ios.controls.speedUp"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: SCSystemControlIntent(action: .increasePlaybackSpeed)) {
+                Label("Speed Up", systemImage: "gauge.with.needle.fill")
+            }
+        }
+        .displayName("Speed Up Playback")
+        .description("Raises the real Listenify playback speed by one step.")
+    }
+}
+
+@available(iOS 27.0, *)
+struct SCSlowDownControl: ControlWidget {
+    static let kind = "com.opentune.ios.controls.slowDown"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: SCSystemControlIntent(action: .decreasePlaybackSpeed)) {
+                Label("Slow Down", systemImage: "gauge.with.needle")
+            }
+        }
+        .displayName("Slow Down Playback")
+        .description("Lowers the real Listenify playback speed by one step.")
+    }
+}
+
+@available(iOS 27.0, *)
+struct SCResetSpeedControl: ControlWidget {
+    static let kind = "com.opentune.ios.controls.resetSpeed"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: SCSystemControlIntent(action: .resetPlaybackSpeed)) {
+                Label("Normal Speed", systemImage: "speedometer")
+            }
+        }
+        .displayName("Reset Playback Speed")
+        .description("Returns Listenify playback speed to normal.")
+    }
+}
+
+@available(iOS 27.0, *)
+struct SCPlayAllSongsControl: ControlWidget {
+    static let kind = "com.opentune.ios.controls.playAllSongs"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: SCSystemControlIntent(action: .playAllSongs)) {
+                Label("All Songs", systemImage: "books.vertical.fill")
+            }
+        }
+        .displayName("Play All Songs")
+        .description("Starts every song in the Listenify library.")
+    }
+}
+
 @available(iOS 27.0, *)
 struct SCPlaybackModeControl: ControlWidget {
     static let kind = "com.opentune.ios.controls.playbackMode"

@@ -25,8 +25,12 @@ enum SCFeatureAvailabilityManager {
             requirement = (FeatureFlags.recommendations, "Recommendations")
         case .startPersonalizedRadio, .startSelectedRadioStation:
             requirement = (FeatureFlags.radio, "Internet Radio")
-        case .favoriteCurrentSong, .unfavoriteCurrentSong, .playFavorites:
+        case .favoriteCurrentSong, .unfavoriteCurrentSong, .toggleFavoriteCurrentSong, .playFavorites:
             requirement = (FeatureFlags.likedSongs, "Liked Songs")
+        case .increasePlaybackSpeed, .decreasePlaybackSpeed, .resetPlaybackSpeed:
+            requirement = (FeatureFlags.playbackSpeed, "Playback speed")
+        case .playNotPlayedLately:
+            requirement = (FeatureFlags.rediscover, "Rediscover")
         case .playSelectedPlaylist, .shuffleSelectedPlaylist, .addCurrentSongToPlaylist:
             requirement = (FeatureFlags.playlists, "Playlists")
         case .toggleCleanMusic:

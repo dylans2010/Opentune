@@ -248,6 +248,14 @@ public struct SmartShuffleContext: Codable, Hashable, Sendable {
     public var contextVideoIds: Set<String>
     public var downloadedIds: Set<String>
     public var unavailableIds: Set<String>
+    public var seedVideoId: String?
+    public var seedArtistKey: String?
+    public var seedGenreKey: String?
+    public var seedAlbumKey: String?
+    public var seedTitleTokens: Set<String>?
+    public var contextAlbumKeys: Set<String>?
+    public var contextTitleTokens: Set<String>?
+    public var seedAudio: SmartShuffleAudio?
 
     public init(
         source: SmartShufflePlaybackSource = .library,
@@ -259,7 +267,15 @@ public struct SmartShuffleContext: Codable, Hashable, Sendable {
         contextGenreKeys: Set<String> = [],
         contextVideoIds: Set<String> = [],
         downloadedIds: Set<String> = [],
-        unavailableIds: Set<String> = []
+        unavailableIds: Set<String> = [],
+        seedVideoId: String? = nil,
+        seedArtistKey: String? = nil,
+        seedGenreKey: String? = nil,
+        seedAlbumKey: String? = nil,
+        seedTitleTokens: Set<String>? = nil,
+        contextAlbumKeys: Set<String>? = nil,
+        contextTitleTokens: Set<String>? = nil,
+        seedAudio: SmartShuffleAudio? = nil
     ) {
         self.source = source
         self.playlistName = playlistName
@@ -271,6 +287,14 @@ public struct SmartShuffleContext: Codable, Hashable, Sendable {
         self.contextVideoIds = contextVideoIds
         self.downloadedIds = downloadedIds
         self.unavailableIds = unavailableIds
+        self.seedVideoId = seedVideoId
+        self.seedArtistKey = seedArtistKey
+        self.seedGenreKey = seedGenreKey
+        self.seedAlbumKey = seedAlbumKey
+        self.seedTitleTokens = seedTitleTokens
+        self.contextAlbumKeys = contextAlbumKeys
+        self.contextTitleTokens = contextTitleTokens
+        self.seedAudio = seedAudio
     }
 
     public func isInPlaybackContext(_ song: Song) -> Bool {

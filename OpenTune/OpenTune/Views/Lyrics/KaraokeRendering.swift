@@ -420,9 +420,17 @@ enum LyricMotionResolver {
         case .fade:
             return LyricLineMotion(duration: base, animation: .easeOut(duration: base), offset: 0, blur: 0, scale: 1, drifts: false)
         case .smoothReveal:
-            // Spotify-like: the line settles without a visible overshoot and
-            // fast enough that the transition reads as instantaneous.
-            return LyricLineMotion(duration: base, animation: .spring(response: base * 1.2, dampingFraction: max(config.damping, 0.92)), offset: distance, blur: 0, scale: 1, drifts: false)
+            // Modern physical reveal: a short critically-damped settle with
+            // enough lateral travel and scale to feel alive without turning
+            // the active line into a bouncing banner.
+            return LyricLineMotion(
+                duration: base,
+                animation: .spring(response: base * 1.35, dampingFraction: max(config.damping, 0.88)),
+                offset: distance * 1.1,
+                blur: 0,
+                scale: 0.975,
+                drifts: false
+            )
         case .scale:
             return LyricLineMotion(duration: base, animation: .spring(response: base * 1.5, dampingFraction: config.damping), offset: 0, blur: 0, scale: 0.9 + 0.06 * (1 - config.intensity), drifts: false)
         case .spring:
@@ -1002,7 +1010,7 @@ struct KaraokeLineEffects: ViewModifier {
             // Large whole-row shadow radii merge multiline glyphs into a
             // rectangular slab. Keep row-level glow tight; genuine word-synced
             // rendering gets its larger, glyph-following glow per word below.
-            .opacity(dimmed * (isActive ? 0.78 + 0.22 * activationProgress : 1))
+            .opacity(dimmed * (isActive ? 0.62 + 0.38 * activationProgress : 1))
             .shadow(
                 color: glowColor.opacity(isActive && !isUserScrolling ? customization.glow * 0.42 : 0),
                 radius: isActive ? min(customization.glowSpread, 8) : 0
@@ -1011,8 +1019,11 @@ struct KaraokeLineEffects: ViewModifier {
                 color: glowColor.opacity(isActive && !isUserScrolling ? customization.effects.bloom * 0.22 : 0),
                 radius: isActive ? min(customization.glowSpread * 0.6, 12) : 0
             )
-            .scaleEffect(lineScale * (isActive ? 0.996 + 0.004 * activationProgress : 1), anchor: .leading)
-            .offset(x: lineStyleOffsetX, y: lineOffsetY + (isActive ? (1 - activationProgress) * 3 : 0))
+            .scaleEffect(lineScale * (isActive ? 0.982 + 0.018 * activationProgress : 1), anchor: .leading)
+            .offset(
+                x: lineStyleOffsetX + (isActive && !reduceMotion ? (1 - activationProgress) * -9 : 0),
+                y: lineOffsetY + (isActive ? (1 - activationProgress) * 7 : 0)
+            )
             .rotation3DEffect(
                 .degrees(lineStyleTiltDegrees),
                 axis: (x: 1, y: customization.animation.style == .orbit ? 0.35 : 0, z: 0),
@@ -1020,7 +1031,7 @@ struct KaraokeLineEffects: ViewModifier {
                 perspective: 0.75
             )
             .rotationEffect(.degrees(lineStyleZRotation), anchor: .leading)
-            .blur(radius: blurRadius + lineStyleExtraBlur)
+            .blur(radius: blurRadius + lineStyleExtraBlur + (isActive && !reduceMotion ? (1 - activationProgress) * 2.2 : 0))
             .adaptiveAnimation(
                 motion.animation.delay(cascadeDelay),
                 value: focusState,

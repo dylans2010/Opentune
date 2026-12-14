@@ -11,6 +11,12 @@ enum SCControlAction: String, AppEnum, CaseIterable, Sendable {
     case nextSong
     case previousSong
     case restartCurrentSong
+    case stopPlayback
+    case seekForward15
+    case seekBackward15
+    case increasePlaybackSpeed
+    case decreasePlaybackSpeed
+    case resetPlaybackSpeed
     case shuffle
     case repeatAll
     case repeatOne
@@ -19,6 +25,10 @@ enum SCControlAction: String, AppEnum, CaseIterable, Sendable {
     case playDownloadedMusic
     case playRecentlyPlayedMusic
     case playMostPlayedMusic
+    case playRecentlyAddedMusic
+    case playAllSongs
+    case playImportedMusic
+    case playNotPlayedLately
     case rediscoverMusic
     case surpriseMe
     case startDJ
@@ -30,6 +40,7 @@ enum SCControlAction: String, AppEnum, CaseIterable, Sendable {
     case startPersonalizedRadio
     case favoriteCurrentSong
     case unfavoriteCurrentSong
+    case toggleFavoriteCurrentSong
     case toggleCleanMusic
     case toggleSingMode
     case toggleTransitionStudio
@@ -59,6 +70,12 @@ enum SCControlAction: String, AppEnum, CaseIterable, Sendable {
         .nextSong: DisplayRepresentation(title: "Next Song", synonyms: ["Skip"]),
         .previousSong: DisplayRepresentation(title: "Previous Song", synonyms: ["Back"]),
         .restartCurrentSong: "Restart Current Song",
+        .stopPlayback: "Stop Playback",
+        .seekForward15: "Skip Forward 15 Seconds",
+        .seekBackward15: "Skip Back 15 Seconds",
+        .increasePlaybackSpeed: "Speed Up Playback",
+        .decreasePlaybackSpeed: "Slow Down Playback",
+        .resetPlaybackSpeed: "Reset Playback Speed",
         .shuffle: DisplayRepresentation(title: "Shuffle", synonyms: ["Toggle Shuffle"]),
         .repeatAll: DisplayRepresentation(title: "Repeat All", synonyms: ["Repeat"]),
         .repeatOne: DisplayRepresentation(title: "Repeat One", synonyms: ["Repeat Song"]),
@@ -67,6 +84,10 @@ enum SCControlAction: String, AppEnum, CaseIterable, Sendable {
         .playDownloadedMusic: "Play Downloaded Music",
         .playRecentlyPlayedMusic: "Play Recently Played",
         .playMostPlayedMusic: "Play Most Played",
+        .playRecentlyAddedMusic: "Play Recently Added",
+        .playAllSongs: "Play All Songs",
+        .playImportedMusic: "Play Imported Music",
+        .playNotPlayedLately: "Play Not Played Lately",
         .rediscoverMusic: DisplayRepresentation(title: "Rediscover", synonyms: ["Play forgotten favorites"]),
         .surpriseMe: "Surprise Me",
         .startDJ: "Start DJ",
@@ -78,6 +99,7 @@ enum SCControlAction: String, AppEnum, CaseIterable, Sendable {
         .startPersonalizedRadio: "Start Personalized Radio",
         .favoriteCurrentSong: "Favorite Current Song",
         .unfavoriteCurrentSong: "Unfavorite Current Song",
+        .toggleFavoriteCurrentSong: "Toggle Favorite",
         .toggleCleanMusic: "Toggle Clean Music",
         .toggleSingMode: "Toggle Sing",
         .toggleTransitionStudio: "Toggle AutoMix",
@@ -107,6 +129,12 @@ enum SCControlAction: String, AppEnum, CaseIterable, Sendable {
         case .nextSong: return scLocalized("Next Song")
         case .previousSong: return scLocalized("Previous Song")
         case .restartCurrentSong: return scLocalized("Restart Current Song")
+        case .stopPlayback: return scLocalized("Stop Playback")
+        case .seekForward15: return scLocalized("Skip Forward 15 Seconds")
+        case .seekBackward15: return scLocalized("Skip Back 15 Seconds")
+        case .increasePlaybackSpeed: return scLocalized("Speed Up Playback")
+        case .decreasePlaybackSpeed: return scLocalized("Slow Down Playback")
+        case .resetPlaybackSpeed: return scLocalized("Reset Playback Speed")
         case .shuffle: return scLocalized("Shuffle")
         case .repeatAll: return scLocalized("Repeat All")
         case .repeatOne: return scLocalized("Repeat One")
@@ -115,6 +143,10 @@ enum SCControlAction: String, AppEnum, CaseIterable, Sendable {
         case .playDownloadedMusic: return scLocalized("Play Downloads")
         case .playRecentlyPlayedMusic: return scLocalized("Play Recently Played")
         case .playMostPlayedMusic: return scLocalized("Play Most Played")
+        case .playRecentlyAddedMusic: return scLocalized("Play Recently Added")
+        case .playAllSongs: return scLocalized("Play All Songs")
+        case .playImportedMusic: return scLocalized("Play Imported Music")
+        case .playNotPlayedLately: return scLocalized("Play Not Played Lately")
         case .rediscoverMusic: return scLocalized("Rediscover")
         case .surpriseMe: return scLocalized("Surprise Me")
         case .startDJ: return scLocalized("Start DJ")
@@ -126,6 +158,7 @@ enum SCControlAction: String, AppEnum, CaseIterable, Sendable {
         case .startPersonalizedRadio: return scLocalized("Start Personalized Radio")
         case .favoriteCurrentSong: return scLocalized("Favorite Current Song")
         case .unfavoriteCurrentSong: return scLocalized("Unfavorite Current Song")
+        case .toggleFavoriteCurrentSong: return scLocalized("Toggle Favorite")
         case .toggleCleanMusic: return scLocalized("Toggle Clean Music")
         case .toggleSingMode: return scLocalized("Toggle Sing")
         case .toggleTransitionStudio: return scLocalized("Toggle AutoMix")
@@ -156,6 +189,12 @@ enum SCControlAction: String, AppEnum, CaseIterable, Sendable {
         case .nextSong: return "forward.end.fill"
         case .previousSong: return "backward.end.fill"
         case .restartCurrentSong: return "arrow.counterclockwise"
+        case .stopPlayback: return "stop.fill"
+        case .seekForward15: return "goforward.15"
+        case .seekBackward15: return "gobackward.15"
+        case .increasePlaybackSpeed: return "gauge.with.needle.fill"
+        case .decreasePlaybackSpeed: return "gauge.with.needle"
+        case .resetPlaybackSpeed: return "speedometer"
         case .shuffle: return "shuffle"
         case .repeatAll: return "repeat"
         case .repeatOne: return "repeat.1"
@@ -164,6 +203,10 @@ enum SCControlAction: String, AppEnum, CaseIterable, Sendable {
         case .playDownloadedMusic: return "arrow.down.circle.fill"
         case .playRecentlyPlayedMusic: return "clock.arrow.circlepath"
         case .playMostPlayedMusic: return "chart.bar.fill"
+        case .playRecentlyAddedMusic: return "plus.circle.fill"
+        case .playAllSongs: return "books.vertical.fill"
+        case .playImportedMusic: return "square.and.arrow.down.fill"
+        case .playNotPlayedLately: return "calendar.badge.clock"
         case .rediscoverMusic: return "sparkles.rectangle.stack"
         case .surpriseMe: return "dice.fill"
         case .startDJ, .toggleDJ: return "dot.radiowaves.left.and.right"
@@ -174,6 +217,7 @@ enum SCControlAction: String, AppEnum, CaseIterable, Sendable {
         case .startPersonalizedRadio: return "antenna.radiowaves.left.and.right"
         case .favoriteCurrentSong: return "heart.fill"
         case .unfavoriteCurrentSong: return "heart.slash"
+        case .toggleFavoriteCurrentSong: return "heart.circle.fill"
         case .toggleCleanMusic: return "eye.slash"
         case .toggleSingMode: return "music.mic"
         case .toggleTransitionStudio: return "arrow.triangle.merge"
@@ -520,14 +564,16 @@ enum SCControlRegistry {
 
     static func category(for action: SCControlAction) -> String {
         switch action {
-        case .playPause, .resumePlayback, .nextSong, .previousSong, .restartCurrentSong, .shuffle, .repeatAll, .repeatOne,
+        case .playPause, .resumePlayback, .nextSong, .previousSong, .restartCurrentSong, .stopPlayback, .seekForward15, .seekBackward15,
+             .increasePlaybackSpeed, .decreasePlaybackSpeed, .resetPlaybackSpeed, .shuffle, .repeatAll, .repeatOne,
              .intelligentShuffle, .playFavorites, .playDownloadedMusic, .playRecentlyPlayedMusic, .playMostPlayedMusic,
+             .playRecentlyAddedMusic, .playAllSongs, .playImportedMusic, .playNotPlayedLately,
              .rediscoverMusic, .surpriseMe, .playSelectedPlaylist, .shuffleSelectedPlaylist, .playSelectedArtist, .playSelectedAlbum,
              .startSelectedRadioStation:
             return scLocalized("Playback")
         case .startDJ, .stopDJ, .toggleDJ, .refreshDJQueue, .discoverNewMusic, .playSimilarMusic, .startPersonalizedRadio:
             return scLocalized("DJ & Intelligence")
-        case .favoriteCurrentSong, .unfavoriteCurrentSong, .addCurrentSongToPlaylist:
+        case .favoriteCurrentSong, .unfavoriteCurrentSong, .toggleFavoriteCurrentSong, .addCurrentSongToPlaylist:
             return scLocalized("Library")
         case .toggleCleanMusic, .toggleSingMode, .toggleTransitionStudio, .cancelSleepTimer, .startSleepTimer, .toggleSelectedAudioEffect:
             return scLocalized("Audio & Listening")
@@ -543,6 +589,12 @@ enum SCControlRegistry {
         case .nextSong: return scLocalized("Skips to the next real queue entry.")
         case .previousSong: return scLocalized("Returns to the previous song.")
         case .restartCurrentSong: return scLocalized("Restarts the current song.")
+        case .stopPlayback: return scLocalized("Stops playback and clears any sleep timer.")
+        case .seekForward15: return scLocalized("Moves the current song forward by 15 seconds.")
+        case .seekBackward15: return scLocalized("Moves the current song back by 15 seconds.")
+        case .increasePlaybackSpeed: return scLocalized("Raises the real playback speed by one step.")
+        case .decreasePlaybackSpeed: return scLocalized("Lowers the real playback speed by one step.")
+        case .resetPlaybackSpeed: return scLocalized("Returns playback speed to normal.")
         case .shuffle: return scLocalized("Toggles standard shuffle.")
         case .repeatAll: return scLocalized("Toggles repeat-all.")
         case .repeatOne: return scLocalized("Toggles repeat-one.")
@@ -551,6 +603,10 @@ enum SCControlRegistry {
         case .playDownloadedMusic: return scLocalized("Starts downloaded songs.")
         case .playRecentlyPlayedMusic: return scLocalized("Starts recently played songs.")
         case .playMostPlayedMusic: return scLocalized("Starts most played songs.")
+        case .playRecentlyAddedMusic: return scLocalized("Starts the newest songs in the library.")
+        case .playAllSongs: return scLocalized("Starts every song in the library.")
+        case .playImportedMusic: return scLocalized("Starts audio files imported into Listenify.")
+        case .playNotPlayedLately: return scLocalized("Starts library songs not heard in the last 30 days.")
         case .rediscoverMusic: return scLocalized("Plays songs you have not heard lately.")
         case .surpriseMe: return scLocalized("Starts the DJ in Surprise mode.")
         case .startDJ: return scLocalized("Starts the configured DJ session.")
@@ -562,6 +618,7 @@ enum SCControlRegistry {
         case .startPersonalizedRadio: return scLocalized("Creates a station from the current song.")
         case .favoriteCurrentSong: return scLocalized("Marks the current song as a favorite.")
         case .unfavoriteCurrentSong: return scLocalized("Removes the current song from favorites.")
+        case .toggleFavoriteCurrentSong: return scLocalized("Favorites or unfavorites the current song.")
         case .toggleCleanMusic: return scLocalized("Toggles the real Clean Music engine.")
         case .toggleSingMode: return scLocalized("Activates or exits Sing for the current song.")
         case .toggleTransitionStudio: return scLocalized("Toggles AutoMix transitions.")

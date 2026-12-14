@@ -27,6 +27,18 @@ final class SCPlaybackCoordinator {
             guard siri.previousTrack() else { throw SiriError.queueEmpty }
         case .restartCurrentSong:
             _ = try siri.seek(.restart, seconds: 0)
+        case .stopPlayback:
+            try siri.stop()
+        case .seekForward15:
+            _ = try siri.seek(.forward, seconds: 15)
+        case .seekBackward15:
+            _ = try siri.seek(.backward, seconds: 15)
+        case .increasePlaybackSpeed:
+            _ = try siri.setSpeed(min(2, Double(player.speed) + 0.1))
+        case .decreasePlaybackSpeed:
+            _ = try siri.setSpeed(max(0.5, Double(player.speed) - 0.1))
+        case .resetPlaybackSpeed:
+            _ = try siri.setSpeed(1)
         case .shuffle:
             guard player.current != nil else { throw SiriError.nothingPlaying }
             try siri.applyShuffle(player.shuffled ? .off : .standard)
@@ -51,6 +63,14 @@ final class SCPlaybackCoordinator {
             _ = try siri.playCollection(.recentlyPlayed, shuffle: nil)
         case .playMostPlayedMusic:
             _ = try siri.playCollection(.mostPlayed, shuffle: nil)
+        case .playRecentlyAddedMusic:
+            _ = try siri.playCollection(.recentlyAdded, shuffle: nil)
+        case .playAllSongs:
+            _ = try siri.playCollection(.allSongs, shuffle: nil)
+        case .playImportedMusic:
+            _ = try siri.playCollection(.imported, shuffle: nil)
+        case .playNotPlayedLately:
+            _ = try siri.playCollection(.notPlayedLately, shuffle: nil)
         case .rediscoverMusic:
             _ = try await siri.playRecommendations(.rediscover)
         case .surpriseMe:
@@ -79,6 +99,9 @@ final class SCPlaybackCoordinator {
             _ = try siri.setLiked(true, siri.currentSong())
         case .unfavoriteCurrentSong:
             _ = try siri.setLiked(false, siri.currentSong())
+        case .toggleFavoriteCurrentSong:
+            let song = try siri.currentSong()
+            _ = try siri.setLiked(!library.isLiked(song), song)
         case .playSelectedPlaylist, .shuffleSelectedPlaylist:
             try await playPlaylist(request)
         case .addCurrentSongToPlaylist:

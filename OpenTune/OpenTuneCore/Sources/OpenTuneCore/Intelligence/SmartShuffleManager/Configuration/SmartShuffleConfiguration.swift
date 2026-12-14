@@ -15,7 +15,7 @@ public struct SmartShuffleWeights: Hashable, Sendable {
     public static let base = SmartShuffleWeights(
         personalization: 0.34,
         discoveryFit: 0.18,
-        context: 0.10,
+        context: 0.20,
         audio: 0.10,
         transition: 0.10,
         rediscovery: 0.08,
