@@ -7,6 +7,7 @@
 		<string>com.opentune.downloads.refresh</string>
 		<string>com.opentune.lyrics.refresh</string>
 		<string>com.opentune.lyrics.translate</string>
+		<string>com.opentune.ios.lyrics.library</string>
 		<string>com.opentune.openshare.sync</string>
 		<string>com.opentune.intelligence.refresh</string>
 		<string>com.opentune.maintenance.refresh</string>

@@ -52,14 +52,19 @@
 
 - Heavy work is on demand only (no background CPU/ML at launch or while backgrounded):
   - Lyrics translation: `isAutomaticTranslationEnabled` defaults to **off**; launch only resumes a run the user started,
-    downloads don't trigger translation unless automatic is on, BG tasks require external power. Concurrency is 2.
+    downloads don't trigger translation unless automatic is on. Scheduled lyrics tasks require external power.
+    Only the explicit Translate / Resume action requests `BGContinuedProcessingTask` via `LibraryTranslationRun`.
+    iOS can decline or expire it; only show background as active after the launch handler runs. A paused queue
+    waits for Resume, while an interrupted manual run can recover without automatic translation. Concurrency is 2.
     Bulk runs draft first: `LyricsTranslationManager` sends each song's unique lines only, `AppleLyricsTranslator`
     reuses one `TranslationSession` per language pair with a line memo, and songs with identical lyrics copy the finished
     entry (`twinEntry`). Apple Translation serializes requests system-wide: larger arrays of requests and parallel
-    sessions don't help. Instead bulk drafts pack up to 8 unique lines (400 UTF-8 bytes) into one passage, stream
-    results with `translate(batch:)`, and retry malformed passages as individual lines. `TranslationPreparationSnapshot`
+    sessions don't help. Bulk drafts prefer installed `.lowLatency` packs on iOS 26.4+; otherwise pack up to 8
+    unique lines (400 UTF-8 bytes) into one passage, stream results with `translate(batch:)`, and retry malformed
+    passages as individual lines. `TranslationPreparationSnapshot`
     distinguishes checked songs (including skips), completed translations and active unique-line progress.
-    Model refinement (`LyricsRefiningTranslator`) is a separate in-memory queue, one at a time, for `.nowPlaying` /
+    Model refinement (`LyricsRefiningTranslator`) waits for manual batches to finish and runs in a separate
+    in-memory queue, one at a time, for `.nowPlaying` /
     `.upcoming` / `.frequent` only; it overwrites the Apple draft in place and never blocks the bulk run or `waitUntilIdle`.
   - Audio Experience: no automatic library scan; it starts 10 s after launch and analyzes only the current track (plus
     the explicit Retry/Refresh actions). Its library pass, when triggered, runs only in the foreground and rests ≥2× the

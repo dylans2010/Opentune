@@ -62,6 +62,7 @@ struct OpenTuneApp: App {
             social?.registerAPNsDeviceToken(token)
         }
         GlobalCacheManager.shared.playlistSuggestionStore = suggestions
+        LibraryTranslationRun.shared.register()
         registerLyricsBackgroundRefresh(library: library)
         // Background App Intents can execute before SwiftUI ever appears. Restore
         // the persisted queue here so transport shortcuts act on the real session
@@ -255,7 +256,8 @@ struct OpenTuneApp: App {
                         DownloadManager.scheduleBackgroundRefresh()
                         BackgroundTaskManager.shared.handleAppBackground()
                         scheduleLyricsBackgroundRefresh()
-                        if LyricsTranslationManager.shared.preparationSnapshot().pending > 0 {
+                        if LibraryTranslationRun.shared.mode != .continued,
+                           LyricsTranslationManager.shared.preparationSnapshot().pending > 0 {
                             LyricsTranslationManager.shared.scheduleLibraryTranslationBackgroundTask()
                         }
                         let social = socialCenter
@@ -345,11 +347,13 @@ private func registerLyricsBackgroundRefresh(library: Library) {
         }
         let box = LyricsBackgroundTaskBox(processingTask)
         processingTask.expirationHandler = {
-            Task { LyricsTranslationManager.shared.cancelAllTranslations() }
+            let manager = LyricsTranslationManager.shared
+            if !manager.isUserInitiatedRunActive { manager.cancelAllTranslations() }
         }
         Task { @MainActor in
             guard BackgroundTaskPolicy.isEnabled,
                   !ProcessInfo.processInfo.isLowPowerModeEnabled,
+                  !LyricsTranslationManager.shared.isUserInitiatedRunActive,
                   LyricsTranslationManager.shared.isAutomaticTranslationEnabled else {
                 box.task.setTaskCompleted(success: true)
                 return
@@ -399,7 +403,11 @@ private func registerLyricsBackgroundRefresh(library: Library) {
         }
         processingTask.expirationHandler = {
             workTask.cancel()
-            Task { LyricsTranslationManager.shared.cancelAllTranslations() }
+            Task { @MainActor in
+                if LibraryTranslationRun.shared.mode == .idle {
+                    LyricsTranslationManager.shared.cancelAllTranslations()
+                }
+            }
         }
     }
     scheduleLyricsBackgroundRefresh()

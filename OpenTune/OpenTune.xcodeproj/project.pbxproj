@@ -1108,6 +1108,7 @@
 		F4CF1F9CB810F49297AB8EF0 /* HapticTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BF3F1973023D57AB072CFD6 /* HapticTimeline.swift */; };
 		F4D07FE34E73D33677CD5527 /* SearchProviderFreshnessTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B001CD24EAE1E0D3B92608E /* SearchProviderFreshnessTracker.swift */; };
 		F52726FD96765324FB0A1BA4 /* SCControlModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7293AA94AB634FA27C0AEAF3 /* SCControlModels.swift */; };
+		F58693F8BDCEB5A06DDE9EA3 /* LibraryTranslationRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7BAF63FE094336B1F21F1D3 /* LibraryTranslationRun.swift */; };
 		F5FA1CAA3D8D9C4578D9F916 /* MotionArtworkManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BB3A7173A7612CFAD1E489F /* MotionArtworkManager.swift */; };
 		F632459524FAFE0D0A42183E /* AXSpeechPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E3971C9311ADCB7F0FD8D3 /* AXSpeechPipeline.swift */; };
 		F6573AA33D9A47875F734DAD /* SKQTransliterator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C7A0B462A513D75CF0CFFBB /* SKQTransliterator.swift */; };
@@ -1987,6 +1988,7 @@
 		F70F7320A10A8CB2E917C41C /* SettingsGeneralView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsGeneralView.swift; sourceTree = "<group>"; };
 		F71F66DD0ECB3B021EB4D5B0 /* SKStyleEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKStyleEnvironment.swift; sourceTree = "<group>"; };
 		F7BA37B115B68FD730669323 /* SearchStorageLocations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchStorageLocations.swift; sourceTree = "<group>"; };
+		F7BAF63FE094336B1F21F1D3 /* LibraryTranslationRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryTranslationRun.swift; sourceTree = "<group>"; };
 		F7C930AEB17992F03738A2DA /* AXSpeakingVoiceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AXSpeakingVoiceView.swift; sourceTree = "<group>"; };
 		F7CBCEBEF5F1C3F2B7C9FAC8 /* SocialMusicDropView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialMusicDropView.swift; sourceTree = "<group>"; };
 		F8ABFDBA1C561971D500E747 /* SKTypographyEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKTypographyEngine.swift; sourceTree = "<group>"; };
@@ -3120,6 +3122,7 @@
 			isa = PBXGroup;
 			children = (
 				4441E857B69D0241CFA7C616 /* BackgroundTaskManager.swift */,
+				F7BAF63FE094336B1F21F1D3 /* LibraryTranslationRun.swift */,
 			);
 			path = Background;
 			sourceTree = "<group>";
@@ -5126,6 +5129,7 @@
 				01DF8214A9CD2EBBD8FE6B00 /* Library.swift in Sources */,
 				B9E10F5A6CFEBE24450B04BC /* LibraryIntents.swift in Sources */,
 				28CEFEF2E12BDEBCA4A168DD /* LibrarySearchProvider.swift in Sources */,
+				F58693F8BDCEB5A06DDE9EA3 /* LibraryTranslationRun.swift in Sources */,
 				F80F246308E1FADE6632243A /* LibraryViews.swift in Sources */,
 				0E93665C611021D5B04F730C /* LiquidGlass.swift in Sources */,
 				D17E3709980CFCE77AEFBB0D /* ListenifyAppEntities.swift in Sources */,

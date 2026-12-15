@@ -86,6 +86,9 @@ private struct FixedLanguageDetector: LyricsLanguageDetector {
     #expect(offlineCached?.lines[0].translated == "[en] Bonjour")
     #expect(offlineCached?.lines[1].translated == "[en] Au revoir")
     #expect((await translator.state.calls()).count == 1)
+    await manager2.translateAllLibraryLyrics([(.other, [song])], target: target)
+    #expect(manager2.preparationSnapshot().batchTotal == 0)
+    #expect(manager2.preparationSnapshot().failed == 0)
 }
 
 
@@ -155,6 +158,8 @@ private struct FixedLanguageDetector: LyricsLanguageDetector {
     await lyricsCache.set(.plain("Adios mundo", source: "Test"), for: song.videoId)
     let invalidated = await manager.cachedTranslation(for: song, target: target)
     #expect(invalidated == nil)
+    await manager.translateAllLibraryLyrics([(.other, [song])], target: target)
+    #expect(await manager.cachedTranslation(for: song, target: target)?.lines.first?.translated == "[en] Adios mundo")
 }
 
 @Test func translateAllLibraryLyricsIndexesAndCachesResults() async throws {
@@ -362,6 +367,48 @@ private struct BlockingLyricsTranslator: LyricsTranslator {
     let data = try Data(contentsOf: backlogURL)
     let persisted = try #require(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
     #expect(persisted.first?["state"] as? String == "queued")
+}
+
+@Test(arguments: [false, true])
+func manualLibraryRunRestoresAfterInterruptionButHonorsExplicitPause(paused: Bool) async throws {
+    let fixture = try makeTranslationFixture("LyricsInterrupted")
+    defer {
+        try? FileManager.default.removeItem(at: fixture.dir)
+        fixture.defaults.removePersistentDomain(forName: fixture.suite)
+    }
+    let song = Song(videoId: "unfinished", title: "Song", artist: "Artist")
+    let target = Locale.Language(identifier: "en")
+    let cache = LyricsCache(directory: fixture.dir)
+    await cache.set(.plain("Bonjour", source: "Test"), for: song.videoId)
+    let detector = FixedLanguageDetector(language: Locale.Language(identifier: "fr"))
+    let state = BlockingTranslatorState()
+    let manager = LyricsTranslationManager(
+        baseDirectory: fixture.dir, translator: BlockingLyricsTranslator(state: state),
+        languageDetector: detector, lyricsCache: cache, userDefaults: fixture.defaults
+    )
+    // A manual run can survive with automatic translation off; an explicit
+    // pause must survive even with automatic translation on.
+    manager.isAutomaticTranslationEnabled = paused
+    let run = Task { await manager.translateAllLibraryLyrics([(.other, [song])], target: target) }
+    await state.waitUntilEntered()
+    if paused { manager.pauseLibraryTranslation() } else { manager.cancelAllTranslations() }
+    await run.value
+
+    let translator = MockLyricsTranslator()
+    let restored = LyricsTranslationManager(
+        baseDirectory: fixture.dir, translator: translator, languageDetector: detector,
+        lyricsCache: cache, userDefaults: fixture.defaults
+    )
+    #expect(restored.preparationSnapshot().pending == 1)
+    await restored.runBackgroundLibraryTranslation([], target: target)
+    if paused {
+        #expect(restored.preparationSnapshot().pending == 1)
+        #expect(await translator.state.calls().isEmpty)
+        await restored.translateAllLibraryLyrics([], target: target)
+    }
+    #expect(restored.preparationSnapshot().pending == 0)
+    #expect(restored.preparationSnapshot().completedThisSession == 1)
+    #expect(await translator.state.calls() == [["Bonjour"]])
 }
 
 @Test func downloadedPreparationReusesACompletedTranslation() async throws {
@@ -629,6 +676,7 @@ private struct ProgressTranslator: LyricsTranslator {
     #expect(snapshot.songs.first?.title == song.title)
     #expect(snapshot.songs.first?.completedLines == 1)
     #expect(snapshot.songs.first?.totalLines == 2)
+    #expect(snapshot.progressUnits.completed * 2 == snapshot.progressUnits.total)
     #expect(await manager.cachedTranslation(for: song, target: target) == nil)
     await apple.release.markEntered()
     await run.value
