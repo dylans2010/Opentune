@@ -6,6 +6,7 @@ struct STNFeedbackView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var library: Library
     @State private var reasons = Set<STNReason>()
+    @State private var generalize = false
     @State private var text = ""
 
     var body: some View {
@@ -16,6 +17,11 @@ struct STNFeedbackView: View {
                     TextField("What would you prefer? (optional)", text: $text, axis: .vertical)
                         .lineLimit(2...5)
                         .onChange(of: text) { text = String(text.prefix(500)) }
+                }
+                if let expression = pick.expression {
+                    Section {
+                        Toggle("Apply to all Notes", isOn: $generalize)
+                    } footer: { Text(expression.request) }
                 }
                 Section("What would you change?") {
                     ForEach(STNReason.allCases, id: \.self) { reason in
@@ -46,7 +52,9 @@ struct STNFeedbackView: View {
             .safeAreaInset(edge: .bottom) {
                 Button {
                     let response = STNFeedback(vote: vote, reasons: reasons, text: text)
-                    STNCoordinator.shared.submit(response, for: pick, store: library.intelligenceStore)
+                    var target = pick
+                    if generalize { target.expression = nil }
+                    STNCoordinator.shared.submit(response, for: target, store: library.intelligenceStore)
                     dismiss()
                 } label: {
                     Text("Submit Feedback")

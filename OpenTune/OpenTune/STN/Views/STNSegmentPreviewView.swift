@@ -21,7 +21,7 @@ private final class STNPreviewPlayer {
         if reset { progress = 0 }
     }
 
-    func play(_ pick: STNRecommendation, local: URL?) {
+    func play(_ pick: STNRecommendation, local: URL?, observe: @escaping @MainActor (STNInteraction) -> Void) {
         stop(reset: false)
         unavailable = false
         playing = true
@@ -53,6 +53,7 @@ private final class STNPreviewPlayer {
                 return
             }
             preview.play()
+            if progress == 0 { observe(.preview) }
             var stalls = 0
             while !Task.isCancelled && FeatureFlags.isEnabled(FeatureFlags.songToNote) {
                 try? await Task.sleep(for: .milliseconds(80))
@@ -66,7 +67,7 @@ private final class STNPreviewPlayer {
                 let next = max(0, (position - clip.start) / clip.length)
                 stalls = next == progress ? stalls + 1 : 0
                 progress = next
-                if position >= clip.end - 0.02 { break }
+                if position >= clip.end - 0.02 { observe(.completed); break }
             }
             if !Task.isCancelled { stop() }
         }
@@ -83,7 +84,10 @@ struct STNSegmentPreviewView: View {
 
     private func play() {
         guard !status.isPlaying else { return }
-        preview.play(pick, local: library.offline(pick.id)?.url)
+        let store = library.intelligenceStore
+        preview.play(pick, local: library.offline(pick.id)?.url) { action in
+            STNCoordinator.shared.mutate(.observe(action, pick), store: store)
+        }
     }
 
     var body: some View {
@@ -156,8 +160,19 @@ struct STNSegmentPreviewView: View {
                 Text("Download this song to preview the clip.").font(.footnote)
             }
         }
+        .onChange(of: STNCoordinator.shared.previewRequest, initial: true) { _, request in
+            if request != nil {
+                STNCoordinator.shared.previewRequest = nil
+                play()
+            }
+        }
         .onChange(of: status.isPlaying) { if status.isPlaying { preview.stop() } }
         .onChange(of: phase) { if phase != .active { preview.stop() } }
-        .onDisappear { preview.stop() }
+        .onDisappear {
+            if preview.playing && preview.progress > 0 && preview.progress < 0.2 {
+                STNCoordinator.shared.mutate(.observe(.skipped, pick), store: library.intelligenceStore)
+            }
+            preview.stop()
+        }
     }
 }

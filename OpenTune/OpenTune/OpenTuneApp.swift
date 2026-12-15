@@ -162,6 +162,10 @@ struct OpenTuneApp: App {
                 .modifier(AppAccentTint())
                 .styleKitEnvironment()
                 .onOpenURL { url in
+                    if url.scheme == "opentune", url.host == "song-to-note" {
+                        if FeatureFlags.isEnabled(FeatureFlags.songToNote) { SiriNavigator.shared.present(.stn) }
+                        return
+                    }
                     if socialCenter.handle(url: url) {
                         return
                     }

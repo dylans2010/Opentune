@@ -19,6 +19,7 @@ struct STNIndexStore {
     private(set) var entries = [String: STNIndexEntry]()
     private var dirty = Set<Int>()
     private let count = 64
+    var hasChanges: Bool { !dirty.isEmpty }
 
     init(directory: URL) {
         self.directory = directory

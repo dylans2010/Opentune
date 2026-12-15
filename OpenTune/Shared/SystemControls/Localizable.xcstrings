@@ -1,6 +1,434 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Daily Note": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "ملاحظة يومية"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Denní poznámka"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Daglig note"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Tägliche Notiz"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Καθημερινή Σημείωση"
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Nota diaria"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Nota diaria"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Päivittäinen huomautus"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Pang-araw-araw na Tala"
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Note quotidienne"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Note quotidienne"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "הערה יומית"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "दैनिक नोट"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Dnevna bilješka"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Napi jegyzet"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Catatan Harian"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Nota quotidiana"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "日々のメモ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "일일 메모"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Nota Harian"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Daglig notat"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Dagelijkse notitie"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Codzienna notatka"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Nota Diária"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Nota Diária"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Notă zilnică"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ежедневная заметка"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Denná poznámka"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Daglig anteckning"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "หมายเหตุรายวัน"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Günlük Not"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Щоденна нотатка"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Ghi chú hàng ngày"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "每日笔记"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "每日筆記"
+          }
+        }
+      }
+    },
+    "Song to Note": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "machine_translated",
+            "value": "Song to Note"
+          }
+        }
+      }
+    },
     "%@ is disabled in Listenify.": {
       "localizations": {
         "ar": {

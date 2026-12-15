@@ -53,6 +53,7 @@ enum STNPreferenceLearning {
             result["mood:" + mood.rawValue] = 0.38
             result["context:\(time):" + mood.rawValue] = 0.22
         }
+        for concept in clip.meaning?.concepts ?? [] { result["subject:" + concept] = 0.12 }
         if let subject = clip.subject { result["subject:" + subject] = 0.24 }
         if let intensity = clip.intensity { result[intensity >= 0.65 ? "energy:high" : "energy:low"] = 0.22 }
         if clip.excerpt != nil { result["type:lyrics"] = 0.19 }
@@ -68,19 +69,23 @@ enum STNPreferenceLearning {
         let time = daypart(feedback.date)
         let clip = pick.segment
         var changes = feedback.writtenAdjustments
-        if feedback.vote == .accepted {
+        if [.accepted, .used, .more, .less].contains(feedback.vote) {
             let track = trackFeatures(pick.track, language: pick.language, bpm: pick.bpm, time: time)
             let passage = segmentFeatures(clip, id: pick.id, time: time)
-            for key in track.keys { changes[key] = 0.65 }
-            for key in passage.keys { changes[key] = 0.65 }
-            changes["color:" + pick.color.family] = 1
+            let strength = feedback.vote == .used ? 1.5 : (feedback.vote == .less ? -0.55 : 0.65)
+            for key in track.keys { changes[key] = strength }
+            for key in passage.keys { changes[key] = strength }
+            if feedback.vote == .accepted || feedback.vote == .used {
+                changes["swatch:" + pick.color.hex] = strength
+            }
         }
+        if feedback.vote == .sameMood, let mood = clip.mood { changes["mood:" + mood.rawValue] = 0.65 }
         for reason in feedback.reasons {
             switch reason {
             case .song: changes["song:" + pick.id] = -2
             case .artist: changes["artist:" + pick.track.artist] = -2
             case .part: changes["clip:\(pick.id):\(clip.id)"] = -2
-            case .color: changes["color:" + pick.color.family] = -2
+            case .color: changes["swatch:" + pick.color.hex] = -2
             case .mood:
                 if let mood = clip.mood { changes["mood:" + mood.rawValue] = -1.5 }
                 else { changes["clip:\(pick.id):\(clip.id)"] = -1 }

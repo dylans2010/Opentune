@@ -2,13 +2,12 @@ import SwiftUI
 import OpenTuneCore
 
 struct STNCompactCard: View {
-    @State private var presented = false
     private let coordinator = STNCoordinator.shared
 
     var body: some View {
         let pick = coordinator.selected
         let tint = pick?.color.tint ?? Color.secondary
-        Button { presented = true } label: {
+        Button { SiriNavigator.shared.present(.stn) } label: {
             HStack(spacing: 14) {
                 if let pick {
                     Artwork(url: pick.song.thumbnailUrl, corner: 14)
@@ -26,7 +25,7 @@ struct STNCompactCard: View {
                     if let pick {
                         Text(pick.song.title).font(.headline)
                         Text(pick.song.artist).font(.subheadline).foregroundStyle(.secondary)
-                        Text("\(pick.segment.section.title) · \(pick.segment.range)")
+                        Text("\(pick.segment.mood?.title ?? pick.segment.section.title) · \(pick.segment.range)")
                             .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     } else {
                         Text(coordinator.loading ? String(localized: "Finding highlights…") : String(localized: "Find a moment to share"))
@@ -36,7 +35,7 @@ struct STNCompactCard: View {
                 .lineLimit(1)
                 Spacer(minLength: 0)
                 if pick != nil {
-                    Circle().fill(tint.gradient).frame(width: 26, height: 26)
+                    Circle().fill(tint).frame(width: 26, height: 26)
                         .overlay(Circle().stroke(.primary.opacity(0.12)))
                 }
                 Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.secondary)
@@ -49,9 +48,5 @@ struct STNCompactCard: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .sheet(isPresented: $presented) {
-            STNMainView()
-                .presentationDragIndicator(.visible)
-        }
     }
 }

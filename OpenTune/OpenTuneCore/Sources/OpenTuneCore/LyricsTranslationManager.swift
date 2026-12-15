@@ -1124,7 +1124,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         return entry.translatedLyrics
     }
 
-    private func cachedTranslationAgainstCachedLyrics(for song: Song, target: Locale.Language) async -> TranslatedLyrics? {
+    public func cachedTranslationAgainstCachedLyrics(for song: Song, target: Locale.Language) async -> TranslatedLyrics? {
         let key = JobKey(recordingId: song.videoId, target: target.minimalIdentifier)
         if let indexed = lock.withLock({ diskIndex[key] }) {
             guard Date().timeIntervalSince(indexed.cachedAt) <= CachePolicy.translation.ttl else { return nil }

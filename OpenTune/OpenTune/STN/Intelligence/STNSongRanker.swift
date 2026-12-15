@@ -3,6 +3,8 @@ import OpenTuneCore
 import RecommendationKit
 
 struct STNSongRanker {
+    let prediction: STNPredictionEngine
+    let intent: STNExpressionSession?
     let profile: STNSocialMusicProfile
     let time: Int
     let now: Date
@@ -11,21 +13,26 @@ struct STNSongRanker {
     private let variety: Double
     private let explore: Double
 
-    init(store: STNFeedbackStore, now: Date = .now) {
+    init(store: STNFeedbackStore, now: Date = .now, strategy: STNStrategy = .daily,
+         intent: STNExpressionSession? = nil) {
+        prediction = STNPredictionEngine(strategy: strategy, context: STNContextEngine(now))
+        self.intent = intent
         self.now = now
         time = STNPreferenceLearning.daypart(now)
-        profile = store.profile
-        variety = store.profile.value("variety")
-        explore = store.profile.value("explore")
+        profile = store.combined(for: intent)
+        variety = profile.value("variety")
+        explore = profile.value("explore")
         for entry in store.history.prefix(80).reversed() {
+            if let reset = store.social.resetAt, entry.shownAt < reset { continue }
+            if let context = entry.expressionContext, context != intent?.context { continue }
             let id = entry.song.id
             let reasons = entry.feedback?.reasons ?? []
             let edits = entry.feedback?.writtenAdjustments.keys.map { $0 } ?? []
-            let colorOnly = reasons.isSubset(of: [.color, .other]) && edits.allSatisfy { $0.hasPrefix("color:") }
+            let colorOnly = reasons.isSubset(of: [.color, .other]) && edits.allSatisfy { $0.hasPrefix("color:") || $0.hasPrefix("swatch:") }
                 && (reasons.contains(.color) || !edits.isEmpty)
-            if colorOnly { continue }
+            if colorOnly || reasons == [.artist] { continue }
             playedSegments["\(id):\(entry.segment.id)"] = entry.shownAt
-            if !reasons.contains(.part) { seen[id] = entry.shownAt }
+            if !reasons.contains(.part) && !reasons.contains(.artist) { seen[id] = entry.shownAt }
         }
     }
 
@@ -60,19 +67,28 @@ struct STNSongRanker {
     func queue(from entries: [String: STNIndexEntry]) -> [STNRecommendation] {
         var candidates: [(entry: STNIndexEntry, segments: [STNSongSegment], score: Double)] = []
         for entry in entries.values {
-            guard let clips = entry.analysis?.segments, !clips.isEmpty else { continue }
-            let sorted = clips.map { ($0, segmentScore($0, id: entry.track.id)) }.sorted { $0.1 > $1.1 }
-            guard let top = sorted.first else { continue }
-            // A rejected range changes which passage wins, without a song-level penalty.
-            let bonus = max(0, top.1) * 0.4
-            candidates.append((entry, sorted.map(\.0), score(entry) + bonus))
+            if Task.isCancelled { return [] }
+            guard !entry.track.song.isLocalTrack, entry.analysis?.version == STNSegmentAnalyzer.version,
+                  let clips = entry.analysis?.segments, !clips.isEmpty else { continue }
+            let affinity = affinity(entry)
+            let ranked = clips.compactMap { clip -> (STNSongSegment, Double, Double)? in
+                guard let weight = prediction.weight(entry.track, clip: clip, affinity: affinity, lastShown: seen[entry.track.id]),
+                      let match = intent?.match(entry, clip) ?? (intent == nil ? 0.0 : nil) else { return nil }
+                let certainty = STNConfidenceEngine.estimate(entry.track, clip: clip, match: match)
+                let quality = segmentScore(clip, id: entry.track.id) + certainty * 0.15
+                return (clip, quality, match + weight)
+            }.sorted { $0.1 + $0.2 > $1.1 + $1.2 }
+            guard let top = ranked.first else { continue }
+            let bonus = max(0, top.1) * 0.4 + top.2
+            candidates.append((entry, ranked.map(\.0), score(entry) + bonus))
         }
         candidates.sort { $0.score == $1.score ? $0.entry.track.id < $1.entry.track.id : $0.score > $1.score }
         var queue = [STNRecommendation]()
         var identities = Set<String>()
         var artists = Set<String>()
         var moods = Set<STNMood>()
-        let interval = explore > 0.3 ? 2 : 4
+        var themes = Set<String>()
+        let interval = prediction.strategy == .mix || explore > 0.3 ? 2 : 4
         while queue.count < 10 && !candidates.isEmpty {
             let discoverySlot = (queue.count + 2).isMultiple(of: interval) && !queue.isEmpty
             func diverseScore(_ i: Int) -> Double {
@@ -80,6 +96,10 @@ struct STNSongRanker {
                 var adjusted = item.score
                 if artists.contains(item.entry.track.artist) { adjusted -= 0.24 + variety * 0.3 }
                 if let mood = item.segments.first?.mood, moods.contains(mood) { adjusted -= 0.09 }
+                if let concepts = item.segments.first?.meaning?.concepts, !concepts.isEmpty {
+                    let overlap = Double(themes.intersection(concepts).count) / Double(concepts.count)
+                    adjusted -= overlap * (prediction.strategy == .mix ? 0.24 : 0.08)
+                }
                 if discoverySlot && !item.entry.track.inRotation && seen[item.entry.track.id] == nil { adjusted += 0.35 }
                 return adjusted
             }
@@ -90,10 +110,14 @@ struct STNSongRanker {
                   let segment = item.segments.first, let analysis = item.entry.analysis else { continue }
             let colors = STNColorEngine.palette(for: segment, artwork: analysis.artwork, profile: profile)
             guard let color = colors.first else { continue }
+            let match = intent?.match(item.entry, segment) ?? 0
             queue.append(STNRecommendation(track: track, language: analysis.language, bpm: analysis.bpm,
                                            artwork: analysis.artwork, segments: item.segments, segment: segment,
                                            colors: colors, color: color, personalMatch: affinity(item.entry) > 0.12,
-                                           contextualPlays: track.dayparts[time]))
+                                           contextualPlays: track.dayparts[time],
+                                           confidence: STNConfidenceEngine.estimate(track, clip: segment, match: match),
+                                           expression: intent))
+            themes.formUnion(segment.meaning?.concepts ?? [])
             artists.insert(track.artist)
             if let mood = segment.mood { moods.insert(mood) }
         }

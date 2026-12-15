@@ -161,6 +161,7 @@ struct AppearanceView: View {
                 NavigationLink(value: SettingsDestination.audioExperience) {
                     FeatureTitleLabel("Audio Experience", systemImage: "waveform.and.mic", flag: FeatureFlags.audioExperienceService)
                 }
+                if FeatureFlags.isEnabled(FeatureFlags.songToNote) { STNSettingsView() }
                 NavigationLink(value: SettingsDestination.musicMemory) {
                     FeatureTitleLabel("Music Memory", systemImage: "brain", flag: FeatureFlags.musicMemory)
                 }

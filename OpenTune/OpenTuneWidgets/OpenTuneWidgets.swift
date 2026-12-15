@@ -5,6 +5,7 @@ import WidgetKit
 struct OpenTuneWidgetsBundle: WidgetBundle {
     var body: some Widget {
         LyricsLiveActivityWidget()
+        STNWidget()
         if #available(iOS 27.0, *) {
             SCPlayPauseControl()
             SCNextSongControl()

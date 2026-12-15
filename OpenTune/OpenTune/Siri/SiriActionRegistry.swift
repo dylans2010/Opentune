@@ -14,7 +14,7 @@ enum SiriActionRegistry {
         PlayPauseIntent.self, PausePlaybackIntent.self, ResumePlaybackIntent.self, NextTrackIntent.self,
         PreviousTrackIntent.self, PlayFavoritesIntent.self, StartShuffleIntent.self, PlayPlaylistIntent.self,
         PlaySongIntent.self, StartRadioIntent.self, SearchLibraryIntent.self, SetSleepTimerIntent.self,
-        OpenNowPlayingIntent.self, OpenLyricsIntent.self,
+        OpenNowPlayingIntent.self, OpenLyricsIntent.self, STNIntent.self,
     ]
 
     @available(iOS 27.0, *)
@@ -28,13 +28,18 @@ enum SiriActionRegistry {
         return intents
     }
 
-    static let all: [SiriActionDescriptor] = {
+    private static let registered: [SiriActionDescriptor] = {
         var types = legacyIntents
         if #available(iOS 27.0, *) { types += modernIntents }
         return types.map { $0.catalog }
     }()
 
-    static let byID: [String: SiriActionDescriptor] = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    static var all: [SiriActionDescriptor] {
+        if FeatureFlags.isEnabled(FeatureFlags.songToNote) { return registered }
+        return registered.filter { $0.id != STNIntent.catalog.id }
+    }
+
+    static let byID: [String: SiriActionDescriptor] = Dictionary(registered.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
     static func actions(in category: SiriActionCategory) -> [SiriActionDescriptor] {
         all.filter { $0.category == category }

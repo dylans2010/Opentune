@@ -169,10 +169,16 @@ struct RootView: View {
             }
             .sheet(item: Bindable(SiriNavigator.shared).sheet) { sheet in
                 switch sheet {
+                case .stn:
+                    if FeatureFlags.isEnabled(FeatureFlags.songToNote) { STNMainView().presentationDragIndicator(.visible) }
                 case .dj: DJControlSheet().whatsNew(.dj)
                 }
             }
             .task {
+                if !FeatureFlags.isEnabled(FeatureFlags.songToNote) {
+                    STNWidgetSnapshot.publish(nil)
+                    STNNotificationManager.cancel()
+                }
                 connection.start()
                 SongColorAccent.shared.start(with: player)
                 if FeatureFlags.isEnabled(FeatureFlags.stylesConfig) {

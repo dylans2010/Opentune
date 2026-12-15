@@ -83,6 +83,7 @@ targets:
         excludes:
           - Info.plist
           - OpenTune.entitlements
+          - STN/System/STNWidgetDataProvider.swift
       - path: Shared
         excludes:
           - Performance/Package.swift
@@ -236,6 +237,8 @@ targets:
       - path: Shared/LiveActivity
       - path: Shared/SystemControls
       - path: Shared/OpenTuneDeepLink.swift
+      - path: OpenTune/STN/System/STNWidgetSnapshot.swift
+      - path: OpenTune/STN/System/STNWidgetDataProvider.swift
     dependencies:
       - package: OpenTuneCore
     settings:

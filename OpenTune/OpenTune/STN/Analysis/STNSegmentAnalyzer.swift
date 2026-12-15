@@ -3,30 +3,10 @@ import OpenTuneCore
 import Foundation
 
 enum STNSegmentAnalyzer {
-    static let version = 1
-    private static let themes: [(STNMood, String, Set<String>)] = [
-        (.romantic, "love", ["love", "kiss", "heart", "lover", "amor", "amour", "beso", "darling"]),
-        (.nostalgic, "memory", ["remember", "yesterday", "memories", "childhood", "hometown", "ayer", "recuerdo"]),
-        (.confident, "ambition", ["win", "strong", "power", "unstoppable", "fearless", "champion", "fuerte"]),
-        (.mysterious, "night", ["night", "moon", "secret", "shadow", "midnight", "mystery", "noche"]),
-        (.melancholic, "loss", ["gone", "goodbye", "cry", "tears", "lonely", "alone", "broken", "adiós", "llorar"]),
-        (.energetic, "celebration", ["dance", "party", "jump", "fire", "fiesta", "bailar"])
-    ]
+    static let version = 3
 
-    private static func interpretation(_ text: String) -> (STNMood?, String?, Double) {
-        let tokens = Set(text.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init))
-        let matches = themes.map { ($0.0, $0.1, $0.2.intersection(tokens).count) }
-        let tagger = NLTagger(tagSchemes: [.sentimentScore])
-        tagger.string = text
-        let tag = tagger.tag(at: text.startIndex, unit: .paragraph, scheme: .sentimentScore).0
-        let sentiment = Double(tag?.rawValue ?? "") ?? 0
-        if let best = matches.max(by: { $0.2 < $1.2 }), best.2 > 0 {
-            return (best.0, best.1, min(1, Double(best.2) * 0.35 + abs(sentiment)))
-        }
-        return (sentiment < -0.35 ? .melancholic : nil, nil, abs(sentiment))
-    }
-
-    static func analyze(lyrics: Lyrics?, audio: TrackAudioAnalysis?, song: Song) -> [STNSongSegment] {
+    static func analyze(lyrics: Lyrics?, audio: TrackAudioAnalysis?, song: Song,
+                        translations: [String: String] = [:], language: String? = nil) -> [STNSongSegment] {
         let duration = audio?.durationSeconds ?? Double(song.durationMs) / 1000
         var candidates = [STNSongSegment]()
         var lines = [LyricLine]()
@@ -35,6 +15,8 @@ enum STNSegmentAnalyzer {
                 $0.startMs >= 0 && $0.endMs > $0.startMs && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }.sorted { $0.startMs < $1.startMs }
         }
+        let analyzer = STNLyricsAnalyzer(lines, translations: translations, language: language)
+        var ranges: [Int: (Range<Int>, Bool, Int)] = [:]
         let repeats = Dictionary(grouping: lines, by: { FuzzyMatcher.normalize($0.text) })
         var section: STNSection?
         for index in lines.indices {
@@ -44,13 +26,19 @@ enum STNSegmentAnalyzer {
                 section = [.bridge, .verse, .chorus, .hook].first { line.text.localizedCaseInsensitiveContains($0.rawValue) }
                 continue
             }
-            let start = Double(line.startMs) / 1000
+            let onset = line.words?.first.flatMap { word in
+                word.acousticallyMeasured != false && word.startMs >= line.startMs && word.startMs < line.endMs ? word.startMs : nil
+            }
+            let start = Double(onset ?? line.startMs) / 1000
             let limit = min(start + 30, duration > 0 ? duration : .infinity)
             var end = start
             var phrase: [String] = []
             var repeated = 0
             for next in lines[index...].prefix(12) {
-                let nextEnd = Double(next.endMs) / 1000
+                let finish = next.words?.last.flatMap { word in
+                    word.acousticallyMeasured != false && word.endMs <= next.endMs && word.endMs > next.startMs ? word.endMs : nil
+                }
+                let nextEnd = Double(finish ?? next.endMs) / 1000
                 if nextEnd > limit || nextEnd <= end || Double(next.startMs) / 1000 - end > 2.5 || next.text.hasPrefix("[") { break }
                 end = nextEnd
                 phrase.append(next.text)
@@ -58,13 +46,28 @@ enum STNSegmentAnalyzer {
                 if end - start >= 14 && next.text.last?.isPunctuation == true { break }
             }
             guard end - start >= 5, let first = phrase.first else { continue }
-            let (mood, subject, emotion) = interpretation(phrase.joined(separator: " "))
+
             let inferred: STNSection = repeated >= 2 ? .chorus : (repeated == 1 ? .hook : .verse)
             let boundary = index == 0 || lines[index - 1].text.last?.isPunctuation == true
                 || line.startMs - lines[index - 1].endMs > 350
-            let strength = 0.28 + 0.16 * emotion + (boundary ? 0.12 : 0)
+            let range = index..<(index + phrase.count)
+            guard let semantics = analyzer.meaning(range, boundary: boundary, repeats: repeated, embed: false) else { continue }
+            let subject = ["longing", "release", "growth", "loss", "love", "memory", "night", "ambition", "celebration"]
+                .first(where: semantics.concepts.contains)
+            let mood: STNMood? = switch subject {
+            case "love": .romantic
+            case "longing", "memory": .nostalgic
+            case "loss": .melancholic
+            case "night": .mysterious
+            case "growth", "ambition": .confident
+            case "celebration": .energetic
+            default: semantics.progression < -0.35 ? .melancholic : nil
+            }
+            let emotion = semantics.impact
+            let strength = 0.18 + 0.32 * emotion + (boundary ? 0.12 : 0)
                 + min(0.18, Double(repeated) * 0.06) + min(0.12, (end - start) / 200)
             if let clip = make(start, end, section ?? inferred, audio, strength, first, mood, subject, emotion) {
+                ranges[clip.id] = (range, boundary, repeated)
                 candidates.append(clip)
             }
         }
@@ -87,10 +90,13 @@ enum STNSegmentAnalyzer {
             }
         }
         var result: [STNSongSegment] = []
-        for clip in candidates.sorted(by: { $0.score > $1.score }) {
+        for var clip in candidates.sorted(by: { $0.score > $1.score }) {
             guard !result.contains(where: {
                 min(clip.end, $0.end) - max(clip.start, $0.start) > 0.33 * min(clip.length, $0.length)
             }) else { continue }
+            if clip.excerpt != nil, let (range, boundary, repeated) = ranges[clip.id] {
+                clip.meaning = analyzer.meaning(range, boundary: boundary, repeats: repeated, embed: true)
+            }
             result.append(clip)
             if result.count == 5 { break }
         }
@@ -110,9 +116,9 @@ enum STNSegmentAnalyzer {
         }
         let relative = audio?.relativeEnergy(from: start, to: end)
         let intensity = relative.map { min(1, $0 * 0.45 + (audio?.energy ?? 0) * 0.35) }
-        let atmosphere: STNMood? = intensity.map { energy in
+        let atmosphere: STNMood? = intensity.flatMap { energy in
             if energy > 0.7 || (audio?.tempoBPM ?? 0) > 140 { return .energetic }
-            return energy < 0.45 ? .calm : .confident
+            return energy < 0.45 ? .calm : nil
         }
         let confidence = wave.isEmpty ? 0.62 : (excerpt == nil ? 0.74 : 0.95)
         return STNSongSegment(start: start, end: end, section: section, mood: mood ?? atmosphere,

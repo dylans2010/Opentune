@@ -44,6 +44,7 @@ struct STNSongSegment: Codable, Sendable, Identifiable {
     let waveform: [Float]
     let score: Double
     let confidence: Double
+    var meaning: STNSemantics?
 
     var id: Int { Int((start * 1_000).rounded()) }
     var length: Double { end - start }
@@ -69,6 +70,12 @@ struct STNTrack: Codable, Sendable, Equatable {
     var inRotation = false
     var mainstream: Bool?
     var memoryAffinity = 0.0
+    var added: Date?
+    var recentPlays: Int?
+    var previousPlays: Int?
+    var weekdayPlays: [Int]?
+    var seasonalPlays: [Int]?
+    var artistPlays: Int?
 
     var id: String { song.videoId }
     var artist: String { song.artist.lowercased() }
@@ -100,6 +107,9 @@ struct STNRecommendation: Identifiable, Codable, Sendable {
     var color: STNColor
     let personalMatch: Bool
     let contextualPlays: Int
+    var confidence: Double?
+    var expression: STNExpressionSession?
+    var unavailableOriginalColor: STNColor?
 
     var id: String { track.id }
     var song: Song { track.song }
@@ -108,6 +118,24 @@ struct STNRecommendation: Identifiable, Codable, Sendable {
 
     var explanation: String {
         var facts: [String] = []
+        if let expression {
+            var matches: [String] = []
+            if let mood = segment.mood, expression.moods.contains(mood.rawValue) {
+                matches.append(mood.title)
+            }
+            if let meaning = segment.meaning {
+                let themes = meaning.concepts.intersection(expression.topics).sorted().compactMap { STNSemanticEngine.title($0) }
+                matches.append(contentsOf: themes)
+                if expression.subtlety > 0 && meaning.subtlety > 0.7 {
+                    facts.append(String(localized: "The surrounding lines use imagery to suggest the feeling indirectly."))
+                }
+                if expression.clean && !meaning.explicit { facts.append(String(localized: "No explicit words detected in this passage.")) }
+            }
+            if let language, language == expression.language, let name = Locale.current.localizedString(forLanguageCode: language) {
+                matches.append(name)
+            }
+            if !matches.isEmpty { facts.insert(matches.joined(separator: " · ") + ".", at: 0) }
+        }
         if personalMatch {
             facts.append(String(localized: "This matches your past Note feedback."))
         } else if track.forgotten {

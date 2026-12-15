@@ -34,7 +34,7 @@ final class SiriNavigator {
     }
 
     enum Sheet: String, Identifiable {
-        case dj
+        case dj, stn
         var id: String { rawValue }
     }
 

@@ -8,7 +8,9 @@ struct STNMainView: View {
     @EnvironmentObject private var status: NowPlayingStatus
     @State private var coordinator = STNCoordinator.shared
     @State private var feedbackRequest: STNFeedbackRequest?
-    @State private var history = false
+    @State private var archive: STNArchivePage?
+    @State private var expressing = false
+    @State private var confirmingUse = false
 
     private struct STNFeedbackRequest: Identifiable {
         let id = UUID()
@@ -21,9 +23,9 @@ struct STNMainView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 22) {
+                        STNDiscoverView(expressing: $expressing).id("preview")
                         if let pick = coordinator.selected {
                             STNNotePreviewView(pick: pick)
-                                .id("preview")
                             STNSegmentPreviewView(pick: pick)
                                 .id(pick.momentID)
                             palette(pick)
@@ -74,18 +76,31 @@ struct STNMainView: View {
                     Button("Close", systemImage: "xmark") { dismiss() }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Recommendation history", systemImage: "clock.arrow.circlepath") { history = true }
+                    Menu {
+                        ForEach(STNArchivePage.allCases) { page in
+                            Button(page.title, systemImage: page.symbol) { archive = page }
+                        }
+                        if coordinator.feedback.social.undo != nil {
+                            Button("Undo Feedback", systemImage: "arrow.uturn.backward") {
+                                coordinator.mutate(.undo, store: library.intelligenceStore)
+                            }
+                        }
+                    } label: { Label("Note archive", systemImage: "tray.full") }
                 }
             }
         }
         .onAppear { coordinator.viewing = true }
-        .onDisappear { coordinator.viewing = false }
+        .onDisappear { coordinator.endSession() }
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: coordinator.selected?.selectionID)
         .sheet(item: $feedbackRequest) { request in
             STNFeedbackView(pick: request.pick, vote: request.vote)
         }
-        .sheet(isPresented: $history) { STNHistoryView(entries: coordinator.feedback.history) }
-        .task(id: coordinator.selected?.momentID) {
+        .sheet(item: $archive) { page in STNArchiveView(page: page) }
+        .sheet(isPresented: $expressing) { STNExpressionView() }
+        .confirmationDialog("Did you use this Note?", isPresented: $confirmingUse, presenting: coordinator.selected) { pick in
+            Button("Note Used") { respond(.used, pick) }
+        }
+        .task(id: coordinator.selected?.selectionID) {
             guard let pick = coordinator.selected else { return }
             await coordinator.shown(pick, store: library.intelligenceStore)
         }
@@ -98,6 +113,18 @@ struct STNMainView: View {
 
     private func palette(_ pick: STNRecommendation) -> some View {
         VStack(spacing: 12) {
+            if let original = pick.unavailableOriginalColor {
+                HStack(spacing: 8) {
+                    Circle().fill(original.tint).frame(width: 16, height: 16)
+                        .overlay(Circle().stroke(.primary.opacity(0.15)))
+                    Text("Original")
+                    Text(verbatim: original.hex).monospaced()
+                    Spacer()
+                    Text("Unavailable")
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            }
             HStack {
                 Text("Suggested color").font(.headline)
                 Spacer()
@@ -109,9 +136,10 @@ struct STNMainView: View {
                         var updated = pick
                         updated.color = color
                         coordinator.select(updated)
+                        coordinator.mutate(.observe(.color, updated), store: library.intelligenceStore)
                     } label: {
-                        Circle().fill(color.tint.gradient)
-                            .frame(width: 40, height: 40)
+                        Circle().fill(color.tint)
+                            .aspectRatio(1, contentMode: .fit).frame(maxWidth: 40, maxHeight: 40)
                             .overlay {
                                 if color == pick.color {
                                     Image(systemName: "checkmark").bold().foregroundStyle(color.ink)
@@ -126,6 +154,10 @@ struct STNMainView: View {
                 }
             }
         }
+    }
+
+    private func respond(_ vote: STNVote, _ pick: STNRecommendation, reasons: Set<STNReason> = []) {
+        coordinator.submit(STNFeedback(vote: vote, reasons: reasons), for: pick, store: library.intelligenceStore)
     }
 
     private func actions(_ pick: STNRecommendation) -> some View {
@@ -143,9 +175,17 @@ struct STNMainView: View {
                     Image(systemName: "hand.thumbsdown").frame(width: 30, height: 34)
                 }
                 .buttonStyle(.glass).accessibilityLabel("Dislike this Note")
+                let saved = coordinator.feedback.social.saved[pick.momentID] != nil
+                Button {
+                    if saved { archive = .saved } else { respond(.saved, pick) }
+                } label: {
+                    Image(systemName: saved ? "bookmark.fill" : "bookmark").frame(width: 30, height: 34)
+                }
+                .buttonStyle(.glass)
+                .accessibilityLabel(saved ? String(localized: "Saved Notes") : String(localized: "Save for Later"))
                 if coordinator.picks.count > 1 {
                     Button {
-                        coordinator.next()
+                        coordinator.skip(library.intelligenceStore)
                     } label: {
                         Label("Next", systemImage: "forward.end.fill")
                             .font(.headline)
@@ -159,8 +199,32 @@ struct STNMainView: View {
             if coordinator.saving {
                 ProgressView()
             } else {
-                Button("Submit Feedback") {
-                    feedbackRequest = STNFeedbackRequest(pick: pick, vote: .general)
+                HStack(spacing: 18) {
+                    Button("Submit Feedback") {
+                        feedbackRequest = STNFeedbackRequest(pick: pick, vote: .general)
+                    }
+                    if coordinator.feedback.history.first?.feedback?.vote == .used &&
+                        coordinator.feedback.history.first?.key == pick.momentID {
+                        Button("Undo Feedback") { coordinator.mutate(.undo, store: library.intelligenceStore) }
+                    } else {
+                        Button("Note Used") { confirmingUse = true }
+                    }
+                    Menu {
+                        Button("More Like This", systemImage: "plus.circle") { respond(.more, pick) }
+                        Button("Less Like This", systemImage: "minus.circle") { respond(.less, pick) }
+                        if pick.segments.count > 1 {
+                            Button("Keep Song, Change Segment", systemImage: "waveform") { respond(.general, pick, reasons: [.part]) }
+                        }
+                        Button("Keep Song, Change Color", systemImage: "paintpalette") { respond(.general, pick, reasons: [.color]) }
+                        if pick.segment.mood != nil {
+                            Button("Keep Mood, Change Song", systemImage: "shuffle") { respond(.sameMood, pick) }
+                        }
+                        if coordinator.feedback.social.undo != nil {
+                            Button("Undo Feedback", systemImage: "arrow.uturn.backward") {
+                                coordinator.mutate(.undo, store: library.intelligenceStore)
+                            }
+                        }
+                    } label: { Label("More", systemImage: "ellipsis.circle") }
                 }
                 .font(.subheadline.weight(.medium)).foregroundStyle(.primary)
             }
@@ -174,6 +238,9 @@ struct STNMainView: View {
             ForEach(pick.segments) { clip in
                 Button {
                     coordinator.choose(clip)
+                    if let choice = coordinator.selected {
+                        coordinator.mutate(.observe(.segment, choice), store: library.intelligenceStore)
+                    }
                 } label: {
                     HStack {
                         Image(systemName: clip.id == pick.segment.id ? "checkmark.circle.fill" : "waveform")
@@ -194,7 +261,10 @@ struct STNMainView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("More for your Note").font(.title3.bold())
             ForEach(coordinator.picks.dropFirst()) { pick in
-                Button { coordinator.select(pick) } label: {
+                Button {
+                    coordinator.select(pick)
+                    coordinator.mutate(.observe(.song, pick), store: library.intelligenceStore)
+                } label: {
                     STNTrackRow(song: pick.song, color: pick.color, detail: pick.segment.range)
                 }
                 .buttonStyle(.plain)
@@ -254,36 +324,5 @@ struct STNTrackRow: View {
             Spacer()
             Circle().fill(color.tint).frame(width: 22, height: 22)
         }.contentShape(.rect)
-    }
-}
-
-private struct STNHistoryView: View {
-    let entries: [STNHistoryEntry]
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List(entries) { item in
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text(item.shownAt, format: .dateTime.month().day().hour().minute())
-                        Spacer()
-                        if let vote = item.feedback?.vote {
-                            switch vote {
-                            case .accepted: Label("Liked", systemImage: "hand.thumbsup.fill")
-                            case .rejected: Label("Disliked", systemImage: "hand.thumbsdown.fill")
-                            case .general: Label("Feedback", systemImage: "text.bubble")
-                            }
-                        }
-                    }.font(.caption).foregroundStyle(.secondary)
-                    STNTrackRow(song: item.song, color: item.color, detail: item.segment.range + " · " + item.color.hex)
-                }.padding(.vertical, 4)
-            }
-            .overlay { if entries.isEmpty { ContentUnavailableView("No Notes yet", systemImage: "clock") } }
-            .navigationTitle("Note history")
-            .toolbar {
-                Button("Done") { dismiss() }
-            }
-        }
     }
 }

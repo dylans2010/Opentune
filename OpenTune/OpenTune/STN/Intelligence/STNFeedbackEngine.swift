@@ -23,11 +23,12 @@ enum STNReason: String, CaseIterable, Codable, Sendable {
     }
 }
 
-enum STNVote: String, Codable, Sendable {
-    case accepted, rejected, general
+enum STNVote: String, Codable, Sendable, CaseIterable {
+    case accepted, rejected, general, more, less, used, saved, sameMood
 }
 
 struct STNFeedback: Codable, Sendable {
+    var eventID: UUID? = UUID()
     let vote: STNVote
     var reasons = Set<STNReason>()
     var text = ""
@@ -58,12 +59,14 @@ enum STNFeedbackEngine {
         var words = vocabulary
         words["artist"] = "artist:" + pick.track.artist
         words["song"] = "song:" + pick.id
-        words["color"] = "color:" + pick.color.family
+        words["color"] = "swatch:" + pick.color.hex
         words["part"] = "clip:\(pick.id):\(pick.segment.id)"
         if let genre = pick.song.genre { words[genre.lowercased()] = "genre:" + genre.lowercased() }
         let fallback = parse(text, words: words)
         result.writtenAdjustments = fallback
         guard !Task.isCancelled, FeatureFlags.isEnabled(FeatureFlags.songToNote),
+              !ProcessInfo.processInfo.isLowPowerModeEnabled,
+              ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue,
               SystemLanguageModel.default.isAvailable else { return result }
         let session = LanguageModelSession(instructions: """
             Classify a listener's feedback. Respond only with space-separated signed words.
