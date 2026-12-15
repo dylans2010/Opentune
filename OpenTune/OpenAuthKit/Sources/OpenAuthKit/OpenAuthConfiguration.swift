@@ -4,6 +4,39 @@ public enum OpenAuthConfiguration: Sendable {
     private static let plistName = "Auth0"
     private static let domainKey = "Domain"
     private static let clientIdKey = "ClientId"
+    private static let socialProvidersKey = "SocialProviders"
+
+    /// Providers shown when `Auth0.plist` does not define `SocialProviders`.
+    /// Apple is listed first: App Store guideline 4.8 requires offering
+    /// Sign in with Apple whenever other third-party social sign-ins exist.
+    public static let defaultSocialProviders: [OpenAuthProvider] = [.apple, .google, .github]
+
+    /// The social providers rendered as dedicated sign-in buttons. Add a
+    /// `SocialProviders` string array to `Auth0.plist` (provider identifiers
+    /// like `apple`, `google`, `github`, `facebook`, `microsoft`, `twitter`,
+    /// `linkedin`) to override; an empty array hides the buttons.
+    public static func socialProviders(in bundle: Bundle = .main) -> [OpenAuthProvider] {
+        guard let dictionary = loadPlistDictionary(in: bundle) else {
+            return defaultSocialProviders
+        }
+        return socialProviders(plistDictionary: dictionary)
+    }
+
+    public static func socialProviders(plistDictionary dictionary: [String: Any]) -> [OpenAuthProvider] {
+        guard let raw = dictionary[socialProvidersKey] as? [Any] else {
+            return defaultSocialProviders
+        }
+        return raw.compactMap { entry -> OpenAuthProvider? in
+            guard let name = (entry as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased(),
+                !name.isEmpty else { return nil }
+            if let provider = OpenAuthProvider(rawValue: name) {
+                return provider
+            }
+            return OpenAuthProvider.allCases.first { $0.connection == name }
+        }
+    }
 
     public static func isConfigured(in bundle: Bundle = .main) -> Bool {
         guard let dictionary = loadPlistDictionary(in: bundle) else {

@@ -78,6 +78,12 @@ public final class OpenAuthManager: ObservableObject {
         OpenAuthConfiguration.isConfigured(in: bundle)
     }
 
+    /// The social identity providers offered as dedicated sign-in buttons,
+    /// read from `SocialProviders` in `Auth0.plist` (or the default set).
+    public var enabledProviders: [OpenAuthProvider] {
+        OpenAuthConfiguration.socialProviders(in: bundle)
+    }
+
     public var configurationDiagnostics: OpenAuthDiagnostics {
         OpenAuthConfiguration.diagnostics(in: bundle)
     }
@@ -141,11 +147,22 @@ public final class OpenAuthManager: ObservableObject {
     }
 
     public func signIn() async {
-        await authenticate(screenHint: nil)
+        await authenticate(screenHint: nil, connection: nil)
     }
 
     public func createAccount() async {
-        await authenticate(screenHint: "signup")
+        await authenticate(screenHint: "signup", connection: nil)
+    }
+
+    /// Skips the Universal Login provider chooser and sends the user
+    /// straight to one social connection (e.g. Google, Apple, GitHub). The
+    /// connection must be enabled in the Auth0 dashboard.
+    public func signIn(with provider: OpenAuthProvider) async {
+        await authenticate(screenHint: nil, connection: provider.connection)
+    }
+
+    public func createAccount(with provider: OpenAuthProvider) async {
+        await authenticate(screenHint: "signup", connection: provider.connection)
     }
 
     public func signOut() async {
@@ -193,7 +210,7 @@ public final class OpenAuthManager: ObservableObject {
         }
     }
 
-    private func authenticate(screenHint: String?) async {
+    private func authenticate(screenHint: String?, connection: String?) async {
         guard let credentialsManager = resolvedCredentialsManager() else {
             lastErrorMessage = OpenAuthError.missingConfiguration.localizedDescription
             currentUser = nil
@@ -215,7 +232,8 @@ public final class OpenAuthManager: ObservableObject {
             let credentials = try await Self.startWebAuth(
                 bundle: bundle,
                 scope: Self.defaultScope,
-                screenHint: screenHint
+                screenHint: screenHint,
+                connection: connection
             )
             _ = credentialsManager.store(credentials: credentials)
 
@@ -254,13 +272,17 @@ public final class OpenAuthManager: ObservableObject {
     private static func startWebAuth(
         bundle: Bundle,
         scope: String,
-        screenHint: String?
+        screenHint: String?,
+        connection: String?
     ) async throws -> Credentials {
         try await withCheckedThrowingContinuation { continuation in
             var webAuth = (bundle == .main ? Auth0.webAuth() : Auth0.webAuth(bundle: bundle))
                 .scope(scope)
             if let screenHint {
                 webAuth = webAuth.parameters(["screen_hint": screenHint])
+            }
+            if let connection {
+                webAuth = webAuth.connection(connection)
             }
             webAuth.start { result in
                 continuation.resume(with: result)

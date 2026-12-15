@@ -58,6 +58,24 @@ struct OpenAuthConfigurationTests {
         #expect(!OpenAuthConfiguration.isConfigured(in: .main))
         #expect(OpenAuthConfiguration.maskedDomain(in: .main) == nil)
     }
+
+    @Test("Social providers default to Apple, Google and GitHub")
+    func socialProvidersDefault() {
+        #expect(OpenAuthConfiguration.socialProviders(plistDictionary: [:]) == [.apple, .google, .github])
+    }
+
+    @Test("Social providers parse identifiers and connection names, skip unknown values")
+    func socialProvidersParsing() {
+        let dict: [String: Any] = [
+            "SocialProviders": ["google", "windowslive", "GITHUB", "  ", "not-a-provider"]
+        ]
+        #expect(OpenAuthConfiguration.socialProviders(plistDictionary: dict) == [.google, .microsoft, .github])
+    }
+
+    @Test("Empty SocialProviders array hides all provider buttons")
+    func socialProvidersEmpty() {
+        #expect(OpenAuthConfiguration.socialProviders(plistDictionary: ["SocialProviders": []]).isEmpty)
+    }
 }
 
 @Suite("OpenAuthJWTDecoder")
@@ -108,6 +126,15 @@ struct OpenAuthJWTDecoderTests {
 
         let idOnly = OpenAuthUser(id: "auth0|3")
         #expect(idOnly.displayName == "Listenify Listener")
+    }
+
+    @Test("Provider is read from the sub connection prefix")
+    func providerFromSubPrefix() {
+        #expect(OpenAuthUser(id: "google-oauth2|108").provider == "google-oauth2")
+        #expect(OpenAuthUser(id: "apple|001122").provider == "apple")
+        #expect(OpenAuthUser(id: "github|42").provider == "github")
+        #expect(OpenAuthUser(id: "auth0|user_1").provider == "auth0")
+        #expect(OpenAuthUser(id: "orphan-id").provider == "orphan-id")
     }
 
     @Test("Rejects malformed JWTs and tokens without sub")
