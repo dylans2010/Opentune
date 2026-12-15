@@ -68,7 +68,7 @@ enum translateLyricsWithModelV2 {
         if !library.allLibrarySongs.isEmpty {
             tiers.append((.other, prioritized(library.allLibrarySongs)))
         }
-        await manager.prepareLibrary(tiers, target: target)
+        await manager.prepareLibrary(tiers)
 
         let byId = Dictionary(library.allLibrarySongs.map { ($0.videoId, $0) }, uniquingKeysWith: { first, _ in first })
         let seeds = manager.v2MigrationSeeds()

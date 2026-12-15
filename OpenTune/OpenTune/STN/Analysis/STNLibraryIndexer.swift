@@ -67,9 +67,9 @@ enum STNLibraryIndexer {
         if lyrics == nil { lyrics = await LyricsCache.shared.get(videoId: id) }
         lyrics = lyrics?.applyingOffset(store.lyricOffset(for: id))
         var translations: [String: String] = [:]
-        if lyrics != nil {
+        if let lyrics {
             let manager = LyricsTranslationManager.shared
-            for target in [Locale.Language(identifier: "en"), manager.effectiveTargetLanguage()] {
+            for target in [Locale.Language(identifier: "en"), manager.targetLanguage(for: lyrics)].compactMap({ $0 }) {
                 if let cached = await manager.cachedTranslationAgainstCachedLyrics(for: song, target: target) {
                     for line in cached.lines { translations[line.original] = line.translated }
                     break

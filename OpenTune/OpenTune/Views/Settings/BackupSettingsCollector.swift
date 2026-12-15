@@ -159,10 +159,12 @@ public struct BackupSettingsSnapshot: Codable, Sendable, Equatable {
         public var translationAutomatic: Bool?
         public var translationMode: String?
         public var translationTargetLanguage: String?
+        public var translationTargets: [String: String]?
         public var translationEngine: String?
         public init(
             fontSize: String? = nil, lyricsPreview: Bool? = nil, translationAutomatic: Bool? = nil,
             translationMode: String? = nil, translationTargetLanguage: String? = nil,
+            translationTargets: [String: String]? = nil,
             translationEngine: String? = nil
         ) {
             self.fontSize = fontSize
@@ -170,6 +172,7 @@ public struct BackupSettingsSnapshot: Codable, Sendable, Equatable {
             self.translationAutomatic = translationAutomatic
             self.translationMode = translationMode
             self.translationTargetLanguage = translationTargetLanguage
+            self.translationTargets = translationTargets
             self.translationEngine = translationEngine
         }
     }
@@ -362,6 +365,7 @@ public enum BackupSettingsCollector {
             translationAutomatic: bool(LyricsTranslationManager.automaticTranslationDefaultsKey),
             translationMode: string(LyricsTranslationManager.translationModeDefaultsKey),
             translationTargetLanguage: string(LyricsTranslationManager.preferredTargetLanguageDefaultsKey),
+            translationTargets: defaults.dictionary(forKey: LyricsTranslationManager.languageTargetsDefaultsKey) as? [String: String],
             translationEngine: string(LyricsTranslationManager.translationEngineDefaultsKey)
         )
         snapshot.library = BackupSettingsSnapshot.Library(
@@ -540,6 +544,10 @@ public enum BackupSettingsCollector {
             setBool(lyrics.translationAutomatic, key: LyricsTranslationManager.automaticTranslationDefaultsKey)
             setString(lyrics.translationMode, key: LyricsTranslationManager.translationModeDefaultsKey) { LyricsTranslationMode(rawValue: $0) != nil }
             setString(lyrics.translationTargetLanguage, key: LyricsTranslationManager.preferredTargetLanguageDefaultsKey)
+            if let targets = lyrics.translationTargets {
+                LyricsTranslationManager.shared.languageTargets = targets
+                applied += 1
+            }
             setString(lyrics.translationEngine, key: LyricsTranslationManager.translationEngineDefaultsKey) { LyricsTranslationEngine(rawValue: $0) != nil }
         }
 

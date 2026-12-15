@@ -120,7 +120,13 @@ struct LyricsPane: View {
             translationOffered = false
             return
         }
-        let offered = await manager.canDisplayTranslation(of: lyrics, for: song, target: manager.effectiveTargetLanguage())
+        guard let target = manager.targetLanguage(for: lyrics) else {
+            translated = nil
+            translationStatus = .idle
+            translationOffered = false
+            return
+        }
+        let offered = await manager.canDisplayTranslation(of: lyrics, for: song, target: target)
         guard !Task.isCancelled, player.current?.videoId == song.videoId else { return }
         if offered != translationOffered {
             withAnimation(reduceDecorativeMotion ? nil : .easeOut(duration: 0.2)) { translationOffered = offered }
@@ -132,7 +138,6 @@ struct LyricsPane: View {
             }
             return
         }
-        let target = manager.effectiveTargetLanguage()
         if let cached = await manager.cachedTranslation(for: song, target: target) {
             guard !Task.isCancelled, player.current?.videoId == song.videoId else { return }
             withAnimation(reduceDecorativeMotion ? nil : .spring(response: 0.44, dampingFraction: 0.88)) {
@@ -398,6 +403,7 @@ struct LyricsPane: View {
             refreshTranslation()
         }
         .onReceive(NotificationCenter.default.publisher(for: LyricsTranslationManager.didChangeTargetLanguageNotification)) { _ in
+            translated = nil
             refreshTranslation()
         }
         .task {
@@ -1300,7 +1306,7 @@ struct LyricsPane: View {
                         LabeledContent("Translate with", value: translationEngineName)
                         LabeledContent(
                             "Translate to",
-                            value: translationLanguageName(for: manager.preferredTargetLanguage?.minimalIdentifier ?? "")
+                            value: translationLanguageName(for: player.lyrics.flatMap { manager.targetLanguage(for: $0) }?.minimalIdentifier ?? "")
                         )
                         switch translationStatus {
                         case .done:

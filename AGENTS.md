@@ -53,18 +53,20 @@
 - Heavy work is on demand only (no background CPU/ML at launch or while backgrounded):
   - Lyrics translation: `isAutomaticTranslationEnabled` defaults to **off**; launch only resumes a run the user started,
     downloads don't trigger translation unless automatic is on. Scheduled lyrics tasks require external power.
-    Only explicit Translate / Resume / Show Live Activity actions request `BGContinuedProcessingTask` via
-    `LibraryTranslationRun`. Register the concrete per-run ID, not the wildcard in `project.yml`. The song-level
-    `TranslationActivityAttributes` activity is separate from background time and playback's `LyricsActivityAttributes`.
+    Only explicit Translate / Resume / Continue in background actions request `BGContinuedProcessingTask` via
+    `LibraryTranslationRun`. Register the concrete per-run ID, not the wildcard in `project.yml`. Use only the
+    system's translation progress activity. Playback's `LyricsActivityAttributes` is independent.
     iOS can decline or expire it; only show background as active after the launch handler runs. A paused queue
     waits for Resume, while an interrupted manual run can recover without automatic translation. Concurrency is 2.
     Bulk runs draft first: `LyricsTranslationManager` sends each song's unique lines only, `AppleLyricsTranslator`
     reuses one `TranslationSession` per language pair with a line memo, and songs with identical lyrics copy the finished
     entry (`twinEntry`). Apple Translation serializes requests system-wide: larger arrays of requests and parallel
-    sessions don't help. Bulk drafts prefer installed `.lowLatency` packs on iOS 26.4+; otherwise pack up to 8
+    sessions don't help. Bulk drafts pack up to 8
     unique lines (400 UTF-8 bytes) into one passage, stream results with `translate(batch:)`, and retry malformed
     passages as individual lines. `TranslationPreparationSnapshot`
     distinguishes checked songs (including skips), completed translations and active unique-line progress.
+    Source-language rules override the default once per original song; never chain translations. Cache entries
+    stay keyed by recording and target. Save each song immediately; checkpoint the index and queue in batches.
     Model refinement (`LyricsRefiningTranslator`) waits for manual batches to finish and runs in a separate
     in-memory queue, one at a time, for `.nowPlaying` /
     `.upcoming` / `.frequent` only; it overwrites the Apple draft in place and never blocks the bulk run or `waitUntilIdle`.

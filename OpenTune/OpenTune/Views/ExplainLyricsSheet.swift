@@ -485,7 +485,8 @@ struct ExplainLyricsSheet: View {
         if translatedLines == nil, loadedTranslation == nil {
             let manager = LyricsTranslationManager.shared
             if manager.translationMode != .original,
-               let cached = await manager.cachedTranslation(for: song, target: manager.effectiveTargetLanguage()) {
+               let target = manager.targetLanguage(for: .plain(lines.joined(separator: "\n"), source: "Lyrics")),
+               let cached = await manager.cachedTranslation(for: song, target: target) {
                 loadedTranslation = cached.lines.map(\.translated)
             }
         }

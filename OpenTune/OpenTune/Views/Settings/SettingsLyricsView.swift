@@ -1,11 +1,75 @@
 import OpenTuneCore
 import SwiftUI
-import Translation
+
+struct TranslationLanguagesView: View {
+    @AppStorage(LyricsTranslationManager.preferredTargetLanguageDefaultsKey) private var fallback = ""
+    @State private var targets = LyricsTranslationManager.shared.languageTargets
+
+    private static let languages = [
+        "en", "es", "fr", "de", "it", "pt", "ja", "ko", "zh-Hans", "ar", "nl", "hi",
+        "id", "pl", "ru", "th", "tr", "uk", "vi"
+    ]
+
+    static func name(_ code: String) -> String {
+        if code.isEmpty { return String(localized: "System language") }
+        if code == "original" { return String(localized: "Keep original") }
+        return Locale.current.localizedString(forIdentifier: code) ?? code
+    }
+
+    private var otherLanguages: Binding<String> {
+        Binding(get: { targets["*"] ?? fallback }, set: { value in
+            if value == "original" {
+                targets["*"] = value
+            } else {
+                fallback = value
+                targets["*"] = nil
+            }
+        })
+    }
+
+    private func selection(_ code: String) -> Binding<String> {
+        let key = Locale.Language(identifier: code).languageCode?.identifier ?? code
+        return Binding(get: { targets[key] ?? "" }, set: { value in
+            targets[key] = value.isEmpty ? nil : value
+        })
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Other languages", selection: otherLanguages) {
+                    Text("Keep original").tag("original")
+                    Text("System language").tag("")
+                    ForEach(Self.languages, id: \.self) { Text(Self.name($0)).tag($0) }
+                }
+            } footer: {
+                Text("Choose Keep original to translate only the song languages you set below.")
+            }
+            Section {
+                ForEach(Self.languages, id: \.self) { source in
+                    Picker(Self.name(source), selection: selection(source)) {
+                        Text("Use default").tag("")
+                        ForEach(Self.languages.filter { $0 != source }, id: \.self) { target in
+                            Text(Self.name(target)).tag(target)
+                        }
+                    }
+                    .accessibilityIdentifier("lyrics-translate-from-\(source)")
+                }
+            } header: {
+                Text("Song language → Translate to")
+            } footer: {
+                Text("Listenify detects the original lyrics. For example, choose Spanish for English songs and English for Spanish songs. Saved translations are reused.")
+            }
+        }
+        .navigationTitle("Translation Languages")
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: targets) { LyricsTranslationManager.shared.languageTargets = targets }
+    }
+}
 
 struct LyricsSettingsView: View {
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var player: Player
-    @Environment(\.scenePhase) private var scenePhase
 
     @AppStorage("lyrics.fontSize") private var lyricsSize = LyricsFontSize.medium.rawValue
     @AppStorage("player.lyricsPreview") private var lyricsPreview = true
@@ -15,18 +79,15 @@ struct LyricsSettingsView: View {
     @AppStorage(LyricsTranslationManager.preferredTargetLanguageDefaultsKey) private var targetLanguageId = ""
     @AppStorage(LyricsTranslationManager.translationEngineDefaultsKey) private var translationEngineRaw = LyricsTranslationManager.shared.translationEngine.rawValue
 
-    @State private var availability: LyricsTranslationAvailability?
+    @State private var targets = LyricsTranslationManager.shared.languageTargets
     @State private var cacheBytes: Int64 = 0
     @State private var cacheEntries = 0
-    @State private var translatedSongs = 0
+    @State private var translatedIDs = Set<String>()
+    @State private var libraryIDs = Set<String>()
     @State private var translatedLibrarySongs = 0
-    @State private var languagesToDownload: [Locale.Language] = []
-    @State private var downloadConfiguration: TranslationSession.Configuration?
-    @State private var downloadQueue: [Locale.Language] = []
-    private enum PackStatus: Sendable { case installed, downloadable, unavailable }
-    @State private var fastPacks: [LyricsFastLanguagePair: PackStatus] = [:]
-    @State private var fastDownload: LyricsFastLanguagePair?
-    @State private var downloadFailed = false
+    @State private var originalIDs = Set<String>()
+    @State private var coverageRevision = 0
+    @State private var libraryComplete = true
     @State private var preparation: TranslationPreparationSnapshot?
     @ObservedObject private var run = LibraryTranslationRun.shared
     @State private var confirmClearCache = false
@@ -42,25 +103,7 @@ struct LyricsSettingsView: View {
         )
     }
 
-    private var effectiveTarget: Locale.Language {
-        if targetLanguageId.isEmpty {
-            return Locale.Language(identifier: Locale.preferredLanguages.first ?? Locale.current.identifier)
-        }
-        return Locale.Language(identifier: targetLanguageId)
-    }
-
-    private let languages: [(code: String, name: String)] = [
-        ("", "System language"),
-        ("en", "English"),
-        ("es", "Español"),
-        ("fr", "Français"),
-        ("de", "Deutsch"),
-        ("it", "Italiano"),
-        ("pt", "Português"),
-        ("ja", "日本語"),
-        ("ko", "한국어"),
-        ("zh-Hans", "中文 (Simplified)")
-    ]
+    private var translatedSongs: Int { translatedIDs.count }
 
     var body: some View {
         Form {
@@ -69,49 +112,46 @@ struct LyricsSettingsView: View {
             liveActivitySection
             sourcesSection
             translationSection
-            if #available(iOS 26.4, *) { fastPacksSection }
             translationCacheSection
-            libraryPreparationSection
+            if !libraryComplete || isTranslatingLibrary || (preparation?.pending ?? 0) > 0 {
+                libraryPreparationSection
+            }
         }
         .navigationTitle("Lyrics")
         .navigationBarTitleDisplayMode(.inline)
-        .translationTask(downloadConfiguration) { session in
-            nonisolated(unsafe) let session = session
-            do {
-                try await session.prepareTranslation()
-                guard !Task.isCancelled else { return }
-                if let pair = fastDownload {
-                    await refreshFastPacks()
-                    if fastPacks[pair] == .installed {
-                        LyricsTranslationManager.shared.retryMissingLanguageJobs(target: pair.target, source: pair.source)
-                    } else {
-                        downloadFailed = true
-                    }
-                    downloadConfiguration = nil
-                    fastDownload = nil
-                } else {
-                    advanceLanguageDownload()
-                }
-            } catch {
-                downloadConfiguration = nil
-                fastDownload = nil
-                downloadQueue.removeAll()
-                downloadFailed = true
-            }
-        }
-        .task(id: targetLanguageId) {
+        .onAppear {
             refreshPreparation()
-            refreshTranslatedCounts()
-            await refreshFastPacks()
-            await refreshAvailability()
+            targets = LyricsTranslationManager.shared.languageTargets
+            libraryIDs = Set(library.allLibrarySongs.map(\.videoId))
+        }
+        .task(id: coverageRevision) {
+            let coverage = await LyricsTranslationManager.shared.libraryCoverage()
+            guard !Task.isCancelled else { return }
+            translatedIDs = coverage.translated
+            originalIDs = coverage.originals
+            updateLibraryCounts()
+        }
+        .onChange(of: isTranslatingLibrary) { _, running in
+            if !running { coverageRevision += 1 }
         }
         .task(id: isTranslatingLibrary) {
-            if !isTranslatingLibrary { await refreshCacheStats() }
+            if !isTranslatingLibrary {
+                await refreshCacheStats()
+            }
         }
-        .onChange(of: library.revision) { refreshTranslatedCounts() }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active, downloadConfiguration == nil {
-                Task { await refreshFastPacks() }
+        .onChange(of: library.revision) {
+            libraryIDs = Set(library.allLibrarySongs.map(\.videoId))
+            updateLibraryCounts()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: LyricsTranslationManager.didChangeTargetLanguageNotification)) { _ in
+            targets = LyricsTranslationManager.shared.languageTargets
+            coverageRevision += 1
+        }
+        .onReceive(NotificationCenter.default.publisher(for: LyricsTranslationManager.didUpdateTranslationNotification)) { note in
+            guard let id = note.userInfo?[LyricsTranslationManager.notificationRecordingIdKey] as? String else { return }
+            if translatedIDs.insert(id).inserted, libraryIDs.contains(id) {
+                translatedLibrarySongs += 1
+                if !isTranslatingLibrary { updateLibraryCounts() }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: LyricsTranslationManager.preparationDidChangeNotification)) { _ in
@@ -121,7 +161,7 @@ struct LyricsSettingsView: View {
             Button("Clear Cache", role: .destructive) {
                 Task {
                     await LyricsTranslationManager.shared.clearCache()
-                    refreshTranslatedCounts()
+                    coverageRevision += 1
                     await refreshCacheStats()
                 }
             }
@@ -192,10 +232,7 @@ struct LyricsSettingsView: View {
                 Text("On Device Models").tag(LyricsTranslationEngine.onDeviceModels.rawValue)
                 Text("Fastest").tag(LyricsTranslationEngine.fastest.rawValue)
             }
-            .disabled(isTranslatingLibrary || downloadConfiguration != nil)
-            .onChange(of: translationEngineRaw) {
-                Task { await refreshAvailability() }
-            }
+            .disabled(isTranslatingLibrary)
             .accessibilityIdentifier("lyrics-translate-with")
 
             if translationEngineRaw != LyricsTranslationEngine.appleTranslation.rawValue, !LyricsTranslationManager.isOnDeviceModelAvailable {
@@ -204,92 +241,26 @@ struct LyricsSettingsView: View {
                     .foregroundStyle(AppTheme.subtle)
             }
 
-            Picker("Translate to", selection: $targetLanguageId) {
-                ForEach(languages, id: \.code) { item in
-                    Text(item.name).tag(item.code)
+            NavigationLink(value: SettingsDestination.translationLanguages) {
+                LabeledContent("Translation languages") {
+                    let count = targets.keys.filter { $0 != "*" }.count
+                    if count == 0 {
+                        Text(TranslationLanguagesView.name(targets["*"] ?? targetLanguageId))
+                    } else {
+                        Text("\(count) custom")
+                    }
                 }
             }
-            .disabled(isTranslatingLibrary || downloadConfiguration != nil)
-
-            if downloadFailed {
-                Text("Language download didn’t finish. You can try again.")
-                    .font(.footnote)
-                    .foregroundStyle(AppTheme.subtle)
-            }
-
-            if let availability {
-                LabeledContent("Language support") {
-                    Text(availabilityText(availability))
-                        .foregroundStyle(AppTheme.subtle)
-                }
+            .disabled(isTranslatingLibrary)
+            ForEach(targets.keys.filter { $0 != "*" }.sorted(), id: \.self) { source in
+                LabeledContent(TranslationLanguagesView.name(source), value: TranslationLanguagesView.name(targets[source] ?? ""))
+                    .font(.subheadline)
             }
         } header: {
             Text("Translation")
         } footer: {
-            Text(availabilityFooter(availability))
+            Text(engineFooter)
         }
-    }
-
-    @available(iOS 26.4, *)
-    private var fastPacksSection: some View {
-        let featured = LyricsFastLanguagePair.choices(target: effectiveTarget, sources: [])
-        let others = fastPacks.keys.filter {
-            !featured.contains($0) && $0.target == effectiveTarget && fastPacks[$0] != .unavailable
-        }.sorted { languageName($0.source) < languageName($1.source) }
-        return Section {
-            ForEach(featured) { pair in
-                let name = "\(languageName(pair.source)) → \(languageName(pair.target))"
-                if fastDownload == pair {
-                    ProgressView("Preparing \(name)…")
-                } else {
-                    switch fastPacks[pair] {
-                    case .installed:
-                        LabeledContent(name) { Label("Installed", systemImage: "checkmark.circle.fill") }
-                    case .downloadable:
-                        Button { download(pair) } label: {
-                            LabeledContent(name) { Label("Download", systemImage: "arrow.down.circle") }
-                        }
-                        .disabled(downloadConfiguration != nil)
-                    case .unavailable:
-                        LabeledContent(name) { Text("Unavailable") }
-                    case nil:
-                        LabeledContent(name) { ProgressView() }
-                    }
-                }
-            }
-            if !others.isEmpty {
-                Menu {
-                    ForEach(others) { pair in
-                        Button {
-                            download(pair)
-                        } label: {
-                            Label(languageName(pair.source), systemImage: fastPacks[pair] == .installed ? "checkmark" : "arrow.down.circle")
-                        }
-                        .disabled(fastPacks[pair] != .downloadable)
-                    }
-                } label: {
-                    Label("More languages for \(languageName(effectiveTarget))", systemImage: "translate")
-                }
-                .disabled(downloadConfiguration != nil)
-                .accessibilityIdentifier("lyrics-fast-language-packs")
-            }
-            if let pair = fastDownload, !featured.contains(pair) {
-                ProgressView("Preparing \(languageName(pair.source))…")
-            }
-        } header: {
-            Text("Fast language packs")
-        } footer: {
-            Text("Downloading a pack doesn’t change “Translate to”. Fastest and Apple Translation use installed packs for library batches. Translations may be less fluent.")
-        }
-    }
-
-    @available(iOS 26.4, *)
-    private func download(_ pair: LyricsFastLanguagePair) {
-        downloadFailed = false
-        fastDownload = pair
-        downloadConfiguration = TranslationSession.Configuration(
-            source: pair.source, target: pair.target, preferredStrategy: .lowLatency
-        )
     }
 
     @ViewBuilder
@@ -332,18 +303,13 @@ struct LyricsSettingsView: View {
                 Text("Keep Listenify open. Background processing isn’t available for this run.")
                     .font(.footnote)
             case .requesting:
-                Text("Waiting for background time. Keep Listenify open for now.").font(.footnote)
+                Text("Requesting background time…").font(.footnote)
             case .idle:
                 if preparation?.isRunning == true {
                     Button { run.start([]) } label: {
-                        Label("Show Live Activity", systemImage: "livephoto")
+                        Label("Continue in background", systemImage: "livephoto")
                     }
-                    .accessibilityIdentifier("lyrics-start-translation-activity")
                 }
-            }
-            if let issue = run.activityIssue {
-                Text(issue).font(.footnote)
-                Button("Retry Live Activity") { run.showActivity() }
             }
             if let preparation, preparation.batchTotal > preparation.batchProcessed {
                 ProgressView(value: Double(preparation.batchProcessed), total: Double(preparation.batchTotal)) {
@@ -381,7 +347,7 @@ struct LyricsSettingsView: View {
                 Text("\(preparation?.active ?? 0)").foregroundStyle(AppTheme.subtle).monospacedDigit()
             }
             LabeledContent("Library songs translated") {
-                Text("\(translatedLibrarySongs) of \(library.allLibrarySongs.count)")
+                Text("\(translatedLibrarySongs) of \(libraryIDs.count)")
                     .foregroundStyle(AppTheme.subtle)
                     .monospacedDigit()
                     .contentTransition(.numericText())
@@ -390,21 +356,9 @@ struct LyricsSettingsView: View {
             LabeledContent("Translated this session") {
                 Text("\(preparation?.completedThisSession ?? 0)").foregroundStyle(AppTheme.subtle).monospacedDigit()
             }
-            if !languagesToDownload.isEmpty {
-                Button {
-                    startLanguageDownload()
-                } label: {
-                    Label(
-                        "Download \(languagesToDownload.map(languageName).formatted(.list(type: .and))) for Translation",
-                        systemImage: "arrow.down.circle"
-                    )
-                }
-                .disabled(downloadConfiguration != nil || isTranslatingLibrary)
-                .accessibilityIdentifier("lyrics-download-languages")
-            }
             if let unavailable = preparation?.assetsUnavailable, unavailable > 0 {
                 Label(
-                    "\(unavailable) song\(unavailable == 1 ? "" : "s") skipped — the translation language isn't downloaded on this device yet.",
+                    "\(unavailable) skipped because translation is unavailable for this language.",
                     systemImage: "exclamationmark.triangle"
                 )
                 .font(.footnote)
@@ -429,21 +383,13 @@ struct LyricsSettingsView: View {
                         Label("Translate Lyrics", systemImage: "translate")
                     }
                 }
-                .disabled(downloadConfiguration != nil || (library.allLibrarySongs.isEmpty && (preparation?.pending ?? 0) == 0))
+                .disabled(libraryIDs.isEmpty && (preparation?.pending ?? 0) == 0)
                 .accessibilityIdentifier("lyrics-resume-translations")
             }
         } header: {
             Text("Library preparation")
         } footer: {
             Text("When background translation is active, you can switch apps. iOS can still pause the run. Return here to resume. Finished translations stay on this device. Songs without lyrics or already in your language count as checked, not translated.")
-        }
-    }
-
-    private func availabilityText(_ availability: LyricsTranslationAvailability) -> String {
-        switch availability {
-        case .supported: return String(localized: "Supported")
-        case .unsupported: return String(localized: "Not supported for this language")
-        case .unavailable: return String(localized: "Unavailable on this device")
         }
     }
 
@@ -458,71 +404,19 @@ struct LyricsSettingsView: View {
         }
     }
 
-    private func availabilityFooter(_ availability: LyricsTranslationAvailability?) -> String {
-        let status: String
-        switch availability {
-        case .supported:
-            status = String(localized: "Lyrics are translated on-device as they play, starting with the current song, the queue, downloads and recent plays.")
-        case .unsupported:
-            status = String(localized: "This language pair cannot be translated on-device. Pick another target language.")
-        case .unavailable:
-            status = String(localized: "Translation is unavailable here — it needs a supported device and does not run in the simulator.")
-        case nil:
-            status = String(localized: "Checking language support…")
-        }
-        return engineFooter + " " + status
-    }
-
-    private func refreshAvailability() async {
-        availability = await LyricsTranslationManager.shared.availability(
-            for: nil, target: effectiveTarget, sample: "Hello, how are you?"
-        )
-    }
-
-    private func refreshFastPacks() async {
-        guard #available(iOS 26.4, *) else { return }
-        let target = effectiveTarget
-        let statuses = await Self.packStatuses(target: target)
-        guard !Task.isCancelled, target == effectiveTarget else { return }
-        fastPacks = statuses
-    }
-
-    @available(iOS 26.4, *)
-    @concurrent private static func packStatuses(target: Locale.Language) async -> [LyricsFastLanguagePair: PackStatus] {
-        let availability = LanguageAvailability(preferredStrategy: .lowLatency)
-        let pairs = LyricsFastLanguagePair.choices(target: target, sources: await availability.supportedLanguages)
-        var statuses: [LyricsFastLanguagePair: PackStatus] = [:]
-        for pair in pairs {
-            guard !Task.isCancelled else { break }
-            switch await availability.status(from: pair.source, to: pair.target) {
-            case .installed: statuses[pair] = .installed
-            case .supported: statuses[pair] = .downloadable
-            default: statuses[pair] = .unavailable
-            }
-        }
-        return statuses
-    }
-
     private func refreshCacheStats() async {
         let manager = LyricsTranslationManager.shared
         cacheBytes = await manager.cacheSizeBytes()
         cacheEntries = await manager.cacheEntryCount()
     }
 
-    private func refreshTranslatedCounts() {
-        let translated = LyricsTranslationManager.shared.translatedSongIds(target: effectiveTarget)
-        translatedSongs = translated.count
-        translatedLibrarySongs = library.allLibrarySongs.reduce(0) { $0 + (translated.contains($1.videoId) ? 1 : 0) }
+    private func updateLibraryCounts() {
+        translatedLibrarySongs = libraryIDs.intersection(translatedIDs).count
+        libraryComplete = libraryIDs.allSatisfy { translatedIDs.contains($0) || originalIDs.contains($0) }
     }
 
     private func refreshPreparation() {
-        let manager = LyricsTranslationManager.shared
-        let snapshot = manager.preparationSnapshot()
-        if let preparation, snapshot.completedThisSession != preparation.completedThisSession {
-            refreshTranslatedCounts()
-        }
-        preparation = snapshot
-        languagesToDownload = manager.languagesNeedingDownload(target: effectiveTarget)
+        preparation = LyricsTranslationManager.shared.preparationSnapshot()
     }
 
     private func translateLibrary() {
@@ -534,27 +428,4 @@ struct LyricsSettingsView: View {
         run.start(tiers)
     }
 
-    private func languageName(_ language: Locale.Language) -> String {
-        Locale.current.localizedString(forIdentifier: language.minimalIdentifier)
-            ?? Locale.current.localizedString(forLanguageCode: language.minimalIdentifier)
-            ?? language.minimalIdentifier
-    }
-
-    private func startLanguageDownload() {
-        downloadFailed = false
-        downloadQueue = languagesToDownload
-        advanceLanguageDownload()
-    }
-
-    private func advanceLanguageDownload() {
-        let target = LyricsTranslationManager.shared.effectiveTargetLanguage()
-        guard !downloadQueue.isEmpty else {
-            downloadConfiguration = nil
-            LyricsTranslationManager.shared.retryMissingLanguageJobs(target: target)
-            translateLibrary()
-            return
-        }
-        let source = downloadQueue.removeFirst()
-        downloadConfiguration = TranslationSession.Configuration(source: source, target: target)
-    }
 }

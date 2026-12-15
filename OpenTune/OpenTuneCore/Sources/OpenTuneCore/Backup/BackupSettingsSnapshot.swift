@@ -230,6 +230,7 @@ public struct BackupSettingsSnapshot: Codable, Hashable, Sendable {
         public var translationAutomatic: Bool?
         public var translationMode: String?
         public var translationTargetLanguage: String?
+        public var translationTargets: [String: String]?
         public var translationEngine: String?
 
         public init(
@@ -238,6 +239,7 @@ public struct BackupSettingsSnapshot: Codable, Hashable, Sendable {
             translationAutomatic: Bool? = nil,
             translationMode: String? = nil,
             translationTargetLanguage: String? = nil,
+            translationTargets: [String: String]? = nil,
             translationEngine: String? = nil
         ) {
             self.fontSize = fontSize.flatMap { Self.fontSizes.contains($0) ? $0 : nil }
@@ -245,12 +247,13 @@ public struct BackupSettingsSnapshot: Codable, Hashable, Sendable {
             self.translationAutomatic = translationAutomatic
             self.translationMode = translationMode
             self.translationTargetLanguage = translationTargetLanguage
+            self.translationTargets = translationTargets
             self.translationEngine = translationEngine
         }
 
         private enum CodingKeys: String, CodingKey {
             case fontSize, translateWith, translationAutomatic, translationMode
-            case translationTargetLanguage, translationEngine
+            case translationTargetLanguage, translationTargets, translationEngine
         }
 
         public init(from decoder: Decoder) throws {
@@ -261,6 +264,7 @@ public struct BackupSettingsSnapshot: Codable, Hashable, Sendable {
                 translationAutomatic: try c.decodeIfPresent(Bool.self, forKey: .translationAutomatic),
                 translationMode: try c.decodeIfPresent(String.self, forKey: .translationMode),
                 translationTargetLanguage: try c.decodeIfPresent(String.self, forKey: .translationTargetLanguage),
+                translationTargets: try c.decodeIfPresent([String: String].self, forKey: .translationTargets),
                 translationEngine: try c.decodeIfPresent(String.self, forKey: .translationEngine)
             )
         }

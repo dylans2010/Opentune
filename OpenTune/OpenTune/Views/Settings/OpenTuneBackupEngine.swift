@@ -260,6 +260,7 @@ extension OpenTuneCore.BackupSettingsSnapshot {
                 translationAutomatic: app.lyrics?.translationAutomatic,
                 translationMode: app.lyrics?.translationMode,
                 translationTargetLanguage: app.lyrics?.translationTargetLanguage,
+                translationTargets: app.lyrics?.translationTargets,
                 translationEngine: app.lyrics?.translationEngine
             ),
             library: Library(
@@ -335,6 +336,7 @@ extension BackupSettingsSnapshot {
                 translationAutomatic: core.lyrics.translationAutomatic,
                 translationMode: core.lyrics.translationMode,
                 translationTargetLanguage: core.lyrics.translationTargetLanguage,
+                translationTargets: core.lyrics.translationTargets,
                 translationEngine: core.lyrics.translationEngine ?? core.lyrics.translateWith
             ),
             library: Library(

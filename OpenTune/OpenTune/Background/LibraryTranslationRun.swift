@@ -1,4 +1,3 @@
-import ActivityKit
 import BackgroundTasks
 import Combine
 import Foundation
@@ -15,22 +14,12 @@ final class LibraryTranslationRun: ObservableObject {
 
     enum Mode { case idle, requesting, foreground, continued }
     @Published private(set) var mode: Mode = .idle
-    @Published private(set) var activityIssue: String?
     private var requestID: String?
-    private var activityID: String?
-    private var lastState: TranslationActivityAttributes.ContentState?
     private var work: Task<Void, Never>?
     private var continued: BGContinuedProcessingTask?
     private var observation: AnyCancellable?
 
     private init() {}
-
-    func endInterruptedActivities() {
-        for activity in Activity<TranslationActivityAttributes>.activities {
-            let id = activity.id
-            Task { await Self.endActivity(id) }
-        }
-    }
 
     private func requestBackgroundTime() {
         guard BackgroundTaskPolicy.isEnabled, UIApplication.shared.applicationState == .active,
@@ -71,7 +60,6 @@ final class LibraryTranslationRun: ObservableObject {
         guard work == nil else { return }
         let manager = LyricsTranslationManager.shared
         mode = .foreground
-        showActivity()
         requestBackgroundTime()
         observation = NotificationCenter.default.publisher(for: LyricsTranslationManager.preparationDidChangeNotification)
             .sink { [weak self] _ in
@@ -111,84 +99,14 @@ final class LibraryTranslationRun: ObservableObject {
         updateProgress()
     }
 
-    func becameActive() {
-        guard mode != .idle, activityIssue != nil else { return }
-        showActivity()
-    }
-
-    // A background-time grant doesn't confirm that iOS presented its task UI.
-    // Keep the song-level activity alive until the batch finishes or pauses.
-    func showActivity() {
-        guard activityID == nil, mode != .idle else { return }
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            activityIssue = String(localized: "Enable Live Activities for Listenify in iPhone Settings.")
-            return
-        }
-        let state = Self.activityState(LyricsTranslationManager.shared.preparationSnapshot())
-        do {
-            let activity = try Activity.request(
-                attributes: TranslationActivityAttributes(),
-                content: Self.content(state),
-                pushType: nil
-            )
-            activityID = activity.id
-            lastState = state
-            activityIssue = nil
-        } catch {
-            OpenTuneLog.background.error("Lyrics Live Activity failed: \((error as NSError).code)")
-            activityIssue = String(localized: "iOS couldn’t start the Live Activity. Translation is still running.")
-        }
-    }
-
-    private static func activityState(_ snapshot: TranslationPreparationSnapshot) -> TranslationActivityAttributes.ContentState {
-        let song = snapshot.songs.max { $0.completedLines < $1.completedLines }
-        let units = snapshot.progressUnits
-        let hasBatch = snapshot.batchProcessed < snapshot.batchTotal
-        return .init(
-            checked: hasBatch ? snapshot.batchProcessed : 0,
-            total: hasBatch ? snapshot.batchTotal : 0,
-            fraction: hasBatch ? Double(units.completed) / Double(units.total) : 0,
-            song: song.map { String($0.title.prefix(100)) },
-            lines: song?.completedLines ?? 0, totalLines: song?.totalLines ?? 0
-        )
-    }
-
-    private static func content(_ state: TranslationActivityAttributes.ContentState) -> ActivityContent<TranslationActivityAttributes.ContentState> {
-        ActivityContent(state: state, staleDate: Date().addingTimeInterval(180), relevanceScore: 100)
-    }
-
-    private func dismissActivity() {
-        guard let id = activityID else { return }
-        activityID = nil
-        lastState = nil
-        Task { await Self.endActivity(id) }
-    }
-
-    nonisolated private static func endActivity(_ id: String) async {
-        let activity = Activity<TranslationActivityAttributes>.activities.first { $0.id == id }
-        await activity?.end(nil, dismissalPolicy: .immediate)
-    }
-
-    nonisolated private static func updateActivity(_ id: String, content: ActivityContent<TranslationActivityAttributes.ContentState>) async {
-        let activity = Activity<TranslationActivityAttributes>.activities.first { $0.id == id }
-        await activity?.update(content)
-    }
-
     private func updateProgress() {
-        let snapshot = LyricsTranslationManager.shared.preparationSnapshot()
-        if let id = activityID, snapshot.isRunning {
-            let state = Self.activityState(snapshot)
-            if state != lastState {
-                lastState = state
-                Task { await Self.updateActivity(id, content: Self.content(state)) }
-            }
-        }
         guard let continued else { return }
         guard BackgroundTaskPolicy.isEnabled else {
             endBackgroundTime(success: false)
             mode = .foreground
             return
         }
+        let snapshot = LyricsTranslationManager.shared.preparationSnapshot()
         guard snapshot.batchProcessed < snapshot.batchTotal else { return }
         let units = snapshot.progressUnits
         continued.progress.totalUnitCount = units.total
@@ -211,8 +129,6 @@ final class LibraryTranslationRun: ObservableObject {
 
     private func finish(success: Bool) {
         observation = nil
-        dismissActivity()
-        activityIssue = nil
         endBackgroundTime(success: success)
         work = nil
         mode = .idle

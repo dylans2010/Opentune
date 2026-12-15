@@ -253,7 +253,7 @@ extension SiriManager {
                 lyricsEnabled = translations.isAutomaticTranslationEnabled
                 guard lyricsEnabled else { throw SiriError.featureUnavailable(String(localized: "automatic lyrics translation")) }
                 for song in favorites.prefix(25) {
-                    await translations.requestTranslation(for: song, target: translations.effectiveTargetLanguage(), priority: .downloaded)
+                    await translations.requestTranslation(for: song, priority: .downloaded)
                 }
                 return "preparing lyrics"
             },

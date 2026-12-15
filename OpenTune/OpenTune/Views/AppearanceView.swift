@@ -19,6 +19,7 @@ enum SettingsDestination: Hashable {
     case lyricsCustomization
     case lyricsEditor(String)
     case lyricsSources
+    case translationLanguages
     case lyricsLiveActivity
     case sing
     case haptics
@@ -301,6 +302,7 @@ struct SettingsDestinationView: View {
         case .lyricsCustomization: LyricsCustomizationView()
         case .lyricsEditor(let section): LyricsSectionEditorView(section: section)
         case .lyricsSources: LyricsSourcesView()
+        case .translationLanguages: TranslationLanguagesView()
         case .lyricsLiveActivity: LyricsLiveActivitySettingsView()
         case .sing: SingContentView().whatsNew(.sing)
         case .haptics: HapticsSettingsView()

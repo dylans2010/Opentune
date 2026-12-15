@@ -124,8 +124,8 @@ public struct CachePolicy: Equatable, Sendable {
         staleTTL: 180 * 86_400,
         maxMemoryEntries: 80,
         maxMemoryBytes: 6 * 1024 * 1024,
-        maxDiskEntries: 500,
-        maxDiskBytes: 16 * 1024 * 1024,
+        maxDiskEntries: 10_000,
+        maxDiskBytes: 128 * 1024 * 1024,
         defaultMode: .cacheFirst
     )
 
