@@ -12,6 +12,12 @@ enum OpenTuneDeepLink: Equatable, Sendable {
     case play(videoId: String, title: String?, artist: String?)
     case search(query: String?)
     case library
+    case statistics
+    case dj
+    case downloads
+    case queue
+    case liked
+    case recents
     case transfer(TransferDestination)
 
     static let scheme = "opentune"
@@ -42,6 +48,18 @@ enum OpenTuneDeepLink: Equatable, Sendable {
         case .search(let query):
             components.host = "search"
             if let query, !query.isEmpty { components.queryItems = [URLQueryItem(name: "q", value: query)] }
+        case .statistics:
+            components.host = "statistics"
+        case .dj:
+            components.host = "dj"
+        case .downloads:
+            components.host = "downloads"
+        case .queue:
+            components.host = "queue"
+        case .liked:
+            components.host = "liked"
+        case .recents:
+            components.host = "recents"
         case .transfer(let destination):
             components.host = "transfer"
             if destination != .hub { components.path = "/" + destination.rawValue }
@@ -76,6 +94,18 @@ enum OpenTuneDeepLink: Equatable, Sendable {
             self = .play(videoId: id, title: query("title"), artist: query("artist"))
         case "search":
             self = .search(query: query("q"))
+        case "statistics", "stats", "rewind":
+            self = .statistics
+        case "dj":
+            self = .dj
+        case "downloads":
+            self = .downloads
+        case "queue":
+            self = .queue
+        case "liked", "favorites":
+            self = .liked
+        case "recents", "recently-played":
+            self = .recents
         case "transfer":
             guard let part = firstPath?.lowercased(), !part.isEmpty else {
                 self = .transfer(.hub)

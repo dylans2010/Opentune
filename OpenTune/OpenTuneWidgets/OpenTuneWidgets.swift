@@ -6,6 +6,18 @@ struct OpenTuneWidgetsBundle: WidgetBundle {
     var body: some Widget {
         LyricsLiveActivityWidget()
         STNWidget()
+        NowPlayingWidget()
+        UpNextWidget()
+        RecentlyPlayedWidget()
+        QuickActionsWidget()
+        ListeningStatsWidget()
+        TopTrackWidget()
+        FavoritesWidget()
+        DownloadsWidget()
+        DJWidget()
+        StreakWidget()
+        SurpriseWidget()
+        SearchWidget()
         if #available(iOS 27.0, *) {
             SCPlayPauseControl()
             SCNextSongControl()

@@ -236,6 +236,8 @@ targets:
           - OpenTuneWidgets.entitlements
       - path: Shared/LiveActivity
       - path: Shared/SystemControls
+      - path: Shared/Widgets
+      - path: Shared/PlaybackControlIntents.swift
       - path: Shared/OpenTuneDeepLink.swift
       - path: OpenTune/STN/System/STNWidgetSnapshot.swift
       - path: OpenTune/STN/System/STNWidgetDataProvider.swift

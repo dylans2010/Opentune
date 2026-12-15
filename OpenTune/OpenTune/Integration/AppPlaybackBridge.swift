@@ -2,6 +2,7 @@ import AppIntents
 import Combine
 import Foundation
 import OpenTuneCore
+import WidgetKit
 
 extension Notification.Name {
     static let openTuneShowNowPlaying = Notification.Name("com.opentune.ios.showNowPlaying")
@@ -32,6 +33,7 @@ final class AppPlaybackBridge: PlaybackControlling {
         self.player = player
         self.library = library
         PlaybackControlRegistry.controller = self
+        ListenifyWidgetActionRegistry.handler = self
 
         cancellables.removeAll()
         library.$playlists
@@ -44,7 +46,105 @@ final class AppPlaybackBridge: PlaybackControlling {
             .store(in: &cancellables)
     }
 
-    func syncWidgetSnapshot() {}
+    private var lastWidgetSignature = ""
+    private var widgetArtworkInFlight = Set<String>()
+
+    func syncWidgetSnapshot() {
+        guard let player, let library else { return }
+        let radio = RadioPlaybackManager.shared
+        let stats = library.listeningStats
+
+        func widgetSong(_ song: Song) -> ListenifyWidgetSong {
+            let file = ListenifyWidgetArtwork.fileName(for: song.videoId)
+            let hasArt = LiveActivityAppGroup.fileURL(named: file) != nil
+            return ListenifyWidgetSong(
+                videoId: song.videoId, title: song.title, artist: song.artist,
+                artworkFile: hasArt ? file : nil, isExplicit: song.isExplicit ?? false
+            )
+        }
+
+        let nextIndex = player.index + 1
+        let upNext = nextIndex < player.queue.count ? Array(player.queue[nextIndex...].prefix(4)) : []
+        let mostPlayed = library.allLibrarySongs
+            .filter { library.playCount(for: $0.videoId) > 0 }
+            .sorted { library.playCount(for: $0.videoId) > library.playCount(for: $1.videoId) }
+            .prefix(6)
+
+        let songsForArtwork = ([player.current].compactMap { $0 } + upNext + Array(library.recent.prefix(5))
+            + mostPlayed + Array(library.liked.prefix(4)))
+        fetchWidgetArtwork(for: songsForArtwork)
+
+        let today = stats.dailyBuckets.last(where: { Calendar.current.isDateInToday($0.startDate) })
+        let snapshot = ListenifyWidgetSnapshot(
+            nowPlaying: radio.isActive ? nil : player.current.map(widgetSong),
+            isPlaying: radio.isActive ? true : player.isPlaying,
+            positionSeconds: player.position,
+            durationSeconds: player.duration,
+            positionUpdatedAt: Date(),
+            radioName: radio.isActive ? radio.station?.name : nil,
+            upNext: upNext.map(widgetSong),
+            recent: library.recent.prefix(6).map(widgetSong),
+            topSongs: mostPlayed.map(widgetSong),
+            favorites: library.liked.prefix(4).map(widgetSong),
+            topArtistName: stats.topArtists.first?.name,
+            topArtistPlays: stats.topArtists.first?.playCount ?? 0,
+            todayMinutes: Int((today?.totalDurationMs ?? 0) / 60_000),
+            todayPlays: today?.playCount ?? 0,
+            streakDays: stats.currentStreakDays,
+            totalHours: Int(stats.totalListeningTimeMs / 3_600_000),
+            likedCount: library.liked.count,
+            downloadedCount: library.downloads.count,
+            downloadedMB: Int(library.downloadedBytes / 1_000_000),
+            songCount: library.allLibrarySongs.count,
+            playlistCount: library.playlists.count,
+            djActive: DJSession.shared.isActive,
+            updatedAt: Date()
+        )
+
+        var signatureParts = [
+            snapshot.nowPlaying?.videoId ?? "-", snapshot.isPlaying ? "1" : "0", snapshot.radioName ?? "-",
+            snapshot.upNext.map(\.videoId).joined(separator: ","),
+            snapshot.recent.map { "\($0.videoId)\($0.artworkFile != nil ? "+" : "-")" }.joined(separator: ","),
+            snapshot.topSongs.map { "\($0.videoId)\($0.artworkFile != nil ? "+" : "-")" }.joined(separator: ","),
+            snapshot.favorites.map { "\($0.videoId)\($0.artworkFile != nil ? "+" : "-")" }.joined(separator: ","),
+            snapshot.nowPlaying?.artworkFile ?? "-",
+            "\(snapshot.todayMinutes)|\(snapshot.todayPlays)|\(snapshot.streakDays)|\(snapshot.totalHours)",
+            "\(snapshot.likedCount)|\(snapshot.downloadedCount)|\(snapshot.downloadedMB)|\(snapshot.songCount)|\(snapshot.playlistCount)",
+            snapshot.topArtistName ?? "-", "\(snapshot.topArtistPlays)", snapshot.djActive ? "1" : "0",
+        ]
+        signatureParts.append("\(Int(snapshot.durationSeconds))")
+        let signature = signatureParts.joined(separator: "|")
+        guard signature != lastWidgetSignature else { return }
+        lastWidgetSignature = signature
+
+        if let data = try? JSONEncoder().encode(snapshot) {
+            SCControlStateManager.shared.groupDefaults?.set(data, forKey: ListenifyWidgetSnapshot.storageKey)
+        }
+        for kind in ListenifyWidgetKind.all {
+            WidgetCenter.shared.reloadTimelines(ofKind: kind)
+        }
+    }
+
+    private func fetchWidgetArtwork(for songs: [Song]) {
+        guard let dir = LiveActivityAppGroup.filesURL else { return }
+        var seen = Set<String>()
+        for song in songs where seen.insert(song.videoId).inserted {
+            let fileName = ListenifyWidgetArtwork.fileName(for: song.videoId)
+            guard LiveActivityAppGroup.fileURL(named: fileName) == nil,
+                  !widgetArtworkInFlight.contains(song.videoId) else { continue }
+            widgetArtworkInFlight.insert(song.videoId)
+            let urlString = song.thumbnailUrl
+            Task { [weak self] in
+                defer { self?.widgetArtworkInFlight.remove(song.videoId) }
+                guard let urlString,
+                      let url = URL(string: urlString),
+                      let image = await ArtworkCache.shared.image(for: url, maxPixelSize: 240, priority: .backgroundRefresh),
+                      let png = image.pngData() else { return }
+                try? png.write(to: dir.appendingPathComponent(fileName), options: .atomic)
+                self?.syncWidgetSnapshot()
+            }
+        }
+    }
 
     func togglePlayback() -> Bool {
         let radio = RadioPlaybackManager.shared
@@ -248,11 +348,87 @@ final class AppPlaybackBridge: PlaybackControlling {
             if playMix(id: id) { openNowPlaying() }
         case .play(let videoId, let title, let artist):
             if playSong(videoId: videoId, fallbackTitle: title, fallbackArtist: artist) { openNowPlaying() }
+        case .statistics:
+            openLibraryTab("Statistics")
+        case .dj:
+            openDJ()
+        case .downloads:
+            openLibraryTab("Downloads")
+        case .queue:
+            openQueue()
+        case .liked:
+            openLikedSongs()
+        case .recents:
+            openLibraryTab("Recents")
         case .transfer(let destination):
             NotificationCenter.default.post(
                 name: .openTuneOpenTransfer, object: nil, userInfo: ["destination": destination.rawValue]
             )
         }
         return true
+    }
+
+    private func openLibraryTab(_ tab: String) {
+        UserDefaults.standard.set(tab, forKey: "library.tab")
+        PlayerTransitionCoordinator.shared.close()
+        SiriNavigator.shared.open(tab: .library, [])
+    }
+
+    private func openLikedSongs() {
+        PlayerTransitionCoordinator.shared.close()
+        SiriNavigator.shared.open(tab: .library, [.library(.likedSongs)])
+    }
+
+    private func openDJ() {
+        PlayerTransitionCoordinator.shared.close()
+        SiriNavigator.shared.present(.dj)
+    }
+}
+
+extension AppPlaybackBridge: ListenifyWidgetActionHandling {
+    func performWidgetAction(_ action: ListenifyWidgetAction) async -> Bool {
+        switch action {
+        case .shuffleLibrary:
+            return startShuffle()
+        case .playFavorites:
+            return playFavorites()
+        case .playRecentlyPlayed:
+            guard let player, let library, !library.recent.isEmpty else { return false }
+            player.play(library.recent, source: .named(String(localized: "Recently Played"), icon: "clock.arrow.circlepath"))
+            return true
+        case .playDownloads:
+            guard let player, let library, !library.downloads.isEmpty else { return false }
+            player.play(library.downloads.map(\.song), source: .named(String(localized: "Downloads"), icon: "arrow.down.circle.fill"))
+            return true
+        case .playMostPlayed:
+            guard let player, let library else { return false }
+            let songs = library.allLibrarySongs
+                .filter { library.playCount(for: $0.videoId) > 0 }
+                .sorted { library.playCount(for: $0.videoId) > library.playCount(for: $1.videoId) }
+            guard !songs.isEmpty else { return false }
+            player.play(Array(songs.prefix(200)), source: .named(String(localized: "Most Played"), icon: "chart.bar.fill"))
+            return true
+        case .startDJ:
+            DJSession.shared.start()
+            return true
+        case .stopDJ:
+            DJSession.shared.stop()
+            return true
+        case .surpriseMe:
+            DJSession.shared.start(mode: .surprise)
+            return true
+        case .likeCurrentSong:
+            guard let player, let library, let song = player.current else { return false }
+            library.toggleLike(song)
+            return true
+        case .startRadioFromCurrent:
+            return await startRadioFromCurrent()
+        case .sleepTimer15:
+            return setSleepTimer(minutes: 15)
+        case .sleepTimer30:
+            return setSleepTimer(minutes: 30)
+        case .sleepTimer60:
+            return setSleepTimer(minutes: 60)
+        }
     }
 }
