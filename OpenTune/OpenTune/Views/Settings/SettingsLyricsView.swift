@@ -74,21 +74,23 @@ struct LyricsSettingsView: View {
             try? await session.prepareTranslation()
             advanceLanguageDownload()
         }
-        .task {
+        .task(id: targetLanguageId) {
+            refreshPreparation()
+            refreshTranslatedCounts()
             await refreshAvailability()
-            await refreshCacheStats()
-            await refreshPreparation()
         }
+        .task(id: isTranslatingLibrary) {
+            if !isTranslatingLibrary { await refreshCacheStats() }
+        }
+        .onChange(of: library.revision) { refreshTranslatedCounts() }
         .onReceive(NotificationCenter.default.publisher(for: LyricsTranslationManager.preparationDidChangeNotification)) { _ in
-            Task {
-                await refreshPreparation()
-                await refreshCacheStats()
-            }
+            refreshPreparation()
         }
         .confirmationDialog("Clear all stored translations?", isPresented: $confirmClearCache, titleVisibility: .visible) {
             Button("Clear Cache", role: .destructive) {
                 Task {
                     await LyricsTranslationManager.shared.clearCache()
+                    refreshTranslatedCounts()
                     await refreshCacheStats()
                 }
             }
@@ -177,9 +179,6 @@ struct LyricsSettingsView: View {
                 }
             }
             .disabled(!automaticTranslation)
-            .onChange(of: targetLanguageId) {
-                Task { await refreshAvailability() }
-            }
 
             if let availability {
                 LabeledContent("Language support") {
@@ -227,6 +226,35 @@ struct LyricsSettingsView: View {
     @ViewBuilder
     private var libraryPreparationSection: some View {
         Section {
+            if let preparation, preparation.batchTotal > preparation.batchProcessed {
+                ProgressView(value: Double(preparation.batchProcessed), total: Double(preparation.batchTotal)) {
+                    Text(isTranslatingLibrary ? "Checking songs" : "Paused")
+                } currentValueLabel: {
+                    Text("\(preparation.batchProcessed) of \(preparation.batchTotal) checked")
+                        .monospacedDigit()
+                }
+                .accessibilityIdentifier("lyrics-translating-status")
+            } else if isTranslatingLibrary, preparation?.songs.isEmpty != false {
+                ProgressView("Preparing lyrics…")
+                    .accessibilityIdentifier("lyrics-translating-status")
+            } else if let preparation, preparation.batchTotal > 0 {
+                LabeledContent("Songs checked", value: preparation.batchProcessed.formatted())
+            }
+            ForEach(preparation?.songs ?? []) { song in
+                ProgressView(value: Double(song.completedLines), total: Double(song.totalLines)) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(song.title).lineLimit(2)
+                        Text(song.artist).font(.subheadline).foregroundStyle(AppTheme.subtle).lineLimit(1)
+                    }
+                } currentValueLabel: {
+                    Text("\(song.completedLines) of \(song.totalLines) unique lines")
+                        .monospacedDigit()
+                }
+                .accessibilityIdentifier("lyrics-song-progress")
+            }
+            if let title = preparation?.lastTranslatedTitle {
+                LabeledContent("Last translated", value: title)
+            }
             LabeledContent("Waiting to translate") {
                 Text("\(preparation?.pending ?? 0)").foregroundStyle(AppTheme.subtle).monospacedDigit()
             }
@@ -265,41 +293,31 @@ struct LyricsSettingsView: View {
             }
 
             if isTranslatingLibrary {
-                HStack(spacing: 10) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text("Translating library lyrics…")
-                        .foregroundStyle(AppTheme.subtle)
-                }
-                .accessibilityIdentifier("lyrics-translating-status")
-            }
-
-            Button {
-                translateLibrary()
-            } label: {
-                if isTranslatingLibrary {
-                    Label("Translating library lyrics…", systemImage: "hourglass")
-                } else {
-                    Label("Translate Lyrics", systemImage: "translate")
-                }
-            }
-            .disabled(isTranslatingLibrary || (library.allLibrarySongs.isEmpty && (preparation?.pending ?? 0) == 0))
-            .accessibilityIdentifier("lyrics-resume-translations")
-
-            if isTranslatingLibrary {
                 Button(role: .destructive) {
                     LyricsTranslationManager.shared.cancelAllTranslations()
                     isPreparingAll = false
-                    Task { await refreshPreparation() }
+                    refreshPreparation()
                 } label: {
                     Label("Cancel translations", systemImage: "stop.circle")
                 }
                 .accessibilityIdentifier("lyrics-cancel-translations")
+            } else {
+                Button {
+                    translateLibrary()
+                } label: {
+                    if (preparation?.pending ?? 0) > 0 {
+                        Label("Resume translations", systemImage: "play.circle")
+                    } else {
+                        Label("Translate Lyrics", systemImage: "translate")
+                    }
+                }
+                .disabled(library.allLibrarySongs.isEmpty && (preparation?.pending ?? 0) == 0)
+                .accessibilityIdentifier("lyrics-resume-translations")
             }
         } header: {
             Text("Library preparation")
         } footer: {
-            Text("Listenify prepares translations for your library in the background — current song first, then the queue, frequently played, Liked, recent, downloaded and recently added songs. Unfinished work resumes after a restart. Translations are stored on this device and work offline; songs whose lyrics are already in your language are never translated.")
+            Text("Listenify checks the current song and queue first. Songs without lyrics or already in your language count as checked, not translated. Repeated lines are translated once. Finished translations are saved on this device for offline use.")
         }
     }
 
@@ -347,15 +365,22 @@ struct LyricsSettingsView: View {
         let manager = LyricsTranslationManager.shared
         cacheBytes = await manager.cacheSizeBytes()
         cacheEntries = await manager.cacheEntryCount()
-        let translated = manager.translatedSongIds(target: manager.effectiveTargetLanguage())
+    }
+
+    private func refreshTranslatedCounts() {
+        let translated = LyricsTranslationManager.shared.translatedSongIds(target: effectiveTarget)
         translatedSongs = translated.count
         translatedLibrarySongs = library.allLibrarySongs.reduce(0) { $0 + (translated.contains($1.videoId) ? 1 : 0) }
     }
 
-    private func refreshPreparation() async {
+    private func refreshPreparation() {
         let manager = LyricsTranslationManager.shared
-        preparation = manager.preparationSnapshot()
-        languagesToDownload = manager.languagesNeedingDownload(target: manager.effectiveTargetLanguage())
+        let snapshot = manager.preparationSnapshot()
+        if let preparation, snapshot.completedThisSession != preparation.completedThisSession {
+            refreshTranslatedCounts()
+        }
+        preparation = snapshot
+        languagesToDownload = manager.languagesNeedingDownload(target: effectiveTarget)
     }
 
     private func translateLibrary() {
@@ -365,8 +390,7 @@ struct LyricsSettingsView: View {
         Task {
             await LyricsTranslationManager.shared.translateAllLibraryLyrics(tiers)
             isPreparingAll = false
-            await refreshPreparation()
-            await refreshCacheStats()
+            refreshPreparation()
         }
     }
 

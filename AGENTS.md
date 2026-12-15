@@ -55,8 +55,10 @@
     downloads don't trigger translation unless automatic is on, BG tasks require external power. Concurrency is 2.
     Bulk runs draft first: `LyricsTranslationManager` sends each song's unique lines only, `AppleLyricsTranslator`
     reuses one `TranslationSession` per language pair with a line memo, and songs with identical lyrics copy the finished
-    entry (`twinEntry`). Apple Translation costs ~0.45 s per lyric line and is serialized system-wide — parallel sessions,
-    bigger batches and running the model alongside it were measured and do not raise throughput, so don't add them.
+    entry (`twinEntry`). Apple Translation serializes requests system-wide: larger arrays of requests and parallel
+    sessions don't help. Instead bulk drafts pack up to 8 unique lines (400 UTF-8 bytes) into one passage, stream
+    results with `translate(batch:)`, and retry malformed passages as individual lines. `TranslationPreparationSnapshot`
+    distinguishes checked songs (including skips), completed translations and active unique-line progress.
     Model refinement (`LyricsRefiningTranslator`) is a separate in-memory queue, one at a time, for `.nowPlaying` /
     `.upcoming` / `.frequent` only; it overwrites the Apple draft in place and never blocks the bulk run or `waitUntilIdle`.
   - Audio Experience: no automatic library scan; it starts 10 s after launch and analyzes only the current track (plus

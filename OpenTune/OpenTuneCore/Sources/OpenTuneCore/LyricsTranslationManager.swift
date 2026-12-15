@@ -84,6 +84,14 @@ public struct LyricsTranslationV2MigrationSeed: Codable, Sendable, Hashable {
     }
 }
 
+public struct TranslationSongProgress: Sendable, Equatable, Identifiable {
+    public let id: String
+    public let title: String
+    public let artist: String
+    public let totalLines: Int
+    public fileprivate(set) var completedLines = 0
+}
+
 public struct TranslationPreparationSnapshot: Sendable, Equatable {
     public var pending: Int
     public var active: Int
@@ -92,6 +100,10 @@ public struct TranslationPreparationSnapshot: Sendable, Equatable {
     public var assetsUnavailable: Int
     public var lastRunAt: Date?
     public var isRunning: Bool
+    public fileprivate(set) var batchTotal = 0
+    public fileprivate(set) var batchProcessed = 0
+    public fileprivate(set) var songs: [TranslationSongProgress] = []
+    public fileprivate(set) var lastTranslatedTitle: String?
 
     public init(
         pending: Int, active: Int, completedThisSession: Int, failed: Int,
@@ -221,12 +233,16 @@ public final class LyricsTranslationManager: @unchecked Sendable {
     private var misses: Int64 = 0
     private var evictions: Int64 = 0
     private var activeCount = 0
+    private var songProgress: [JobKey: TranslationSongProgress] = [:]
+    private var lastTranslatedTitle: String?
     private var sequence = 0
 
     private var backlog: [PersistedPreparationJob] = []
+    private var batchTotal = 0
     private var failedJobs: [JobKey: FailedRecord] = [:]
     private var completedThisSession = 0
     private var lastPreparationRun: Date?
+    private var preparationChangeScheduled = false
     private var isFeedingBacklog = false
     private var isBacklogFeedPaused = false
     private var userInitiatedRunActive = false
@@ -248,7 +264,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
 
     private static let preparationPrefetchWidth = 24
 
-    private static let pendingQueueLimit = 120
+    private static let pendingQueueLimit = 50
 
     private static let refinementQueueLimit = 300
 
@@ -357,6 +373,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             resetInterrupted = true
         }
         self.backlog = resumed
+        self.batchTotal = resumed.count
         self.diskIndex = loadOrBuildPersistedIndex()
         self.sequence = backlog.map(\.sequence).max() ?? 0
         if resetInterrupted { persistBacklog() }
@@ -434,18 +451,24 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             if let existing = inFlight[key] {
                 return existing
             }
-            pending.removeAll { $0.key == key }
+            let promoted = pending.contains { $0.key == key }
+            if promoted {
+                pending.removeAll { $0.key == key }
+                activeCount += 1
+            }
             let newTask = Task<TranslatedLyrics?, Never> { [weak self] in
                 guard let self else { return nil }
-                defer {
-                    self.lock.withLock {
-                        self.inFlight[key] = nil
-                    }
-                }
-                return await BackgroundWorkCoordinator.shared.run(lane: .lyrics, priority: .userRequested) {
+                let result: TranslatedLyrics? = await BackgroundWorkCoordinator.shared.run(lane: .lyrics, priority: .userRequested) {
                     guard let lyrics = await self.lyrics(for: song) else { return nil }
                     return await self.performTranslation(song: song, lyrics: lyrics, target: target, priority: .nowPlaying)
                 }
+                // Opening the lyrics pane can promote a queued song or race its prefetch.
+                if promoted || self.backlogJobIsRunning(key) {
+                    self.finishPreparation(key, succeeded: result != nil, countedAsActive: promoted)
+                } else {
+                    self.lock.withLock { self.inFlight[key] = nil }
+                }
+                return result
             }
             inFlight[key] = newTask
             return newTask
@@ -513,7 +536,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             if pending.contains(where: { $0.key == key }) || inFlight[key] != nil {
                 return .duplicate
             }
-            guard pending.count < 50 else {
+            guard pending.count < Self.pendingQueueLimit else {
                 return .full
             }
             sequence += 1
@@ -629,7 +652,10 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         }
         let resolvedTarget = target ?? effectiveTargetLanguage()
         let targetCode = resolvedTarget.minimalIdentifier
-        lock.withLock { isBacklogFeedPaused = false }
+        let generation = lock.withLock {
+            isBacklogFeedPaused = false
+            return backlogFeedGeneration
+        }
         var seen = Set<String>()
         let (knownKeys, recentFailures) = lock.withLock { () -> (Set<JobKey>, [JobKey: FailedRecord]) in
             var keys = Set(pending.map(\.key))
@@ -671,11 +697,17 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             await feedQueueFromBacklog(userInitiated: userInitiated)
             return
         }
-        lock.withLock {
+        let added = lock.withLock {
+            guard generation == backlogFeedGeneration else { return false }
+            var keys = Set(backlog.map { JobKey(recordingId: $0.videoId, target: $0.target) })
+            additions.removeAll { !keys.insert(JobKey(recordingId: $0.videoId, target: $0.target)).inserted }
+            batchTotal = (backlog.isEmpty ? 0 : batchTotal) + additions.count
             backlog.append(contentsOf: additions)
             backlog.sort { ($0.priority, $0.sequence) < ($1.priority, $1.sequence) }
             lastPreparationRun = Date()
+            return true
         }
+        guard added else { return }
         persistBacklog()
         postPreparationChange()
         await feedQueueFromBacklog(userInitiated: userInitiated)
@@ -780,11 +812,13 @@ public final class LyricsTranslationManager: @unchecked Sendable {
 
     public func preparationSnapshot() -> TranslationPreparationSnapshot {
         lock.withLock {
-            let waiting = backlog.reduce(0) { total, job in
-                total + (job.state == .queued ? 1 : 0)
+            let queued = Set(pending.map(\.key))
+            let waiting = backlog.reduce(into: pending.count) { total, job in
+                let key = JobKey(recordingId: job.videoId, target: job.target)
+                if !queued.contains(key), inFlight[key] == nil { total += 1 }
             }
-            return TranslationPreparationSnapshot(
-                pending: waiting + pending.count,
+            var snapshot = TranslationPreparationSnapshot(
+                pending: waiting,
                 active: activeCount,
                 completedThisSession: completedThisSession,
                 failed: failedJobs.count,
@@ -792,6 +826,11 @@ public final class LyricsTranslationManager: @unchecked Sendable {
                 lastRunAt: lastPreparationRun,
                 isRunning: activeCount > 0 || !pending.isEmpty || isFeedingBacklog
             )
+            snapshot.songs = songProgress.values.sorted { $0.id < $1.id }
+            snapshot.lastTranslatedTitle = lastTranslatedTitle
+            snapshot.batchTotal = batchTotal
+            snapshot.batchProcessed = batchTotal - backlog.count
+            return snapshot
         }
     }
 
@@ -817,7 +856,8 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             let batch = lock.withLock { () -> [PersistedPreparationJob] in
                 var picked: [PersistedPreparationJob] = []
                 picked.reserveCapacity(width)
-                for index in backlog.indices where picked.count < width {
+                for index in backlog.indices {
+                    if picked.count == width { break }
                     guard backlog[index].state == .queued else { continue }
                     backlog[index].state = .running
                     picked.append(backlog[index])
@@ -825,8 +865,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
                 return picked
             }
             guard !batch.isEmpty else { return }
-            persistBacklog()
-
             let mayRunBackgroundWork: Bool
             if userInitiated || lock.withLock({ userInitiatedRunActive }) {
                 mayRunBackgroundWork = true
@@ -835,80 +873,58 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             }
             let urgentPriorities: Set<LyricsTranslationPriority> = [.nowPlaying, .downloaded, .recentlyAdded]
 
-            var fetched: [String: Lyrics?] = [:]
-            fetched.reserveCapacity(batch.count)
-            await withTaskGroup(of: (String, Lyrics?).self) { group in
+            var deferred: [PersistedPreparationJob] = []
+            var skipped = Set<JobKey>()
+            // Start translating ready songs without waiting for the slowest lyrics lookup.
+            await withTaskGroup(of: (PersistedPreparationJob, Lyrics?).self) { group in
                 for job in batch {
-                    group.addTask { [self] in (job.videoId, await lyrics(for: job.song)) }
+                    let priority = LyricsTranslationPriority(rawValue: job.priority) ?? .recent
+                    guard mayRunBackgroundWork || urgentPriorities.contains(priority) else {
+                        deferred.append(job)
+                        continue
+                    }
+                    group.addTask { [self] in (job, await lyrics(for: job.song)) }
                 }
-                for await (videoId, result) in group {
-                    fetched[videoId] = result
+                for await (job, result) in group {
+                    guard !Task.isCancelled, isCurrentFeedGeneration(feedGeneration) else {
+                        group.cancelAll()
+                        break
+                    }
+                    let key = JobKey(recordingId: job.videoId, target: job.target)
+                    guard backlogJobIsRunning(key) else { continue }
+                    guard let lyrics = result, !lyrics.fullText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                        recordFailure(key: key, reason: .noLyrics)
+                        skipped.insert(key)
+                        continue
+                    }
+                    if readEntry(recordingId: job.videoId, target: job.target)?.lyricsHash == lyrics.contentHash
+                        || languageDetector.dominantLanguage(for: Self.detectionSample(from: lyrics))?.minimalIdentifier == job.target {
+                        skipped.insert(key)
+                        continue
+                    }
+                    let priority = LyricsTranslationPriority(rawValue: job.priority) ?? .recent
+                    let target = Locale.Language(identifier: job.target)
+                    switch enqueue(song: job.song, lyrics: lyrics, target: target, priority: priority) {
+                    case .enqueued: drain()
+                    case .duplicate: continue
+                    case .full: deferred.append(job)
+                    }
                 }
             }
-            if Task.isCancelled || !isCurrentFeedGeneration(feedGeneration) {
+            guard isCurrentFeedGeneration(feedGeneration) else { return }
+            if Task.isCancelled {
                 requeueBacklogJobs(batch)
                 return
             }
-
-            var stoppedForRoom = false
-            var deferredByPolicy = 0
-            for job in batch {
-                let key = JobKey(recordingId: job.videoId, target: job.target)
-                guard isCurrentFeedGeneration(feedGeneration) else {
-                    requeueBacklogJobs(batch)
-                    return
+            if !skipped.isEmpty {
+                lock.withLock {
+                    backlog.removeAll { skipped.contains(JobKey(recordingId: $0.videoId, target: $0.target)) }
                 }
-                guard backlogJobIsRunning(key) else { continue }
-                let jobPriority = LyricsTranslationPriority(rawValue: job.priority) ?? .recent
-                if !mayRunBackgroundWork && !urgentPriorities.contains(jobPriority) {
-                    requeueBacklogJob(key)
-                    deferredByPolicy += 1
-                    continue
-                }
-                let priority = LyricsTranslationPriority(rawValue: job.priority) ?? .recent
-                let song = job.song
-                let target = Locale.Language(identifier: job.target)
-                guard let lyrics = fetched[job.videoId] ?? nil else {
-                    recordFailure(key: key, reason: .noLyrics)
-                    removeBacklogJob(key)
-                    continue
-                }
-                await lyricsCache.set(lyrics, for: song.videoId)
-                guard isCurrentFeedGeneration(feedGeneration) else {
-                    requeueBacklogJobs(batch)
-                    return
-                }
-                guard backlogJobIsRunning(key) else { continue }
-                if let existing = readEntry(recordingId: song.videoId, target: job.target),
-                   existing.lyricsHash == Self.lyricsHash(for: lyrics.fullText) {
-                    removeBacklogJob(key)
-                    continue
-                }
-                if let source = languageDetector.dominantLanguage(for: Self.detectionSample(from: lyrics)),
-                   source.minimalIdentifier == job.target {
-                    removeBacklogJob(key)
-                    continue
-                }
-                switch enqueue(song: song, lyrics: lyrics, target: target, priority: priority) {
-                case .enqueued:
-                    drain()
-                case .duplicate:
-                    continue
-                case .full:
-                    stoppedForRoom = true
-                }
-                if stoppedForRoom { break }
+                persistBacklog()
+                postPreparationChange()
             }
-            if stoppedForRoom {
-                requeueBacklogJobs(batch.filter { job in
-                    let key = JobKey(recordingId: job.videoId, target: job.target)
-                    return lock.withLock {
-                        pending.contains { $0.key == key } == false && inFlight[key] == nil
-                    }
-                })
-                return
-            }
-            if deferredByPolicy == batch.count { return }
+            requeueBacklogJobs(deferred)
+            if deferred.count == batch.count { return }
         }
     }
 
@@ -996,7 +1012,14 @@ public final class LyricsTranslationManager: @unchecked Sendable {
     }
 
     private func postPreparationChange() {
+        let shouldPost = lock.withLock {
+            guard !preparationChangeScheduled else { return false }
+            preparationChangeScheduled = true
+            return true
+        }
+        guard shouldPost else { return }
         Task { @MainActor in
+            self.lock.withLock { self.preparationChangeScheduled = false }
             NotificationCenter.default.post(name: Self.preparationDidChangeNotification, object: self)
         }
     }
@@ -1030,6 +1053,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             }
             var seen = Set<String>()
             backlog.removeAll { !seen.insert($0.videoId).inserted }
+            batchTotal = backlog.count
             lastPreparationRun = Date()
         }
         persistBacklog()
@@ -1195,9 +1219,11 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         purgeMemory()
         lock.withLock {
             backlog.removeAll()
+            batchTotal = 0
             failedJobs.removeAll()
             diskIndex.removeAll()
             completedThisSession = 0
+            lastTranslatedTitle = nil
         }
         postPreparationChange()
         let urls = (try? FileManager.default.contentsOfDirectory(
@@ -1270,30 +1296,36 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         let task = Task<TranslatedLyrics?, Never> { [weak self] in
             guard let self else { return nil }
             let result = await BackgroundWorkCoordinator.shared.run(lane: .lyrics, priority: jobPriority) {
-                await self.performTranslation(song: song, lyrics: lyrics, target: target, priority: priority)
+                await self.performTranslation(song: song, lyrics: lyrics, target: target, priority: priority, isPreparation: true)
             }
-            self.lock.withLock {
-                self.activeCount -= 1
-                self.inFlight[key] = nil
-            }
-            let finished = Task.isCancelled
-                ? false
-                : (self.readEntry(recordingId: key.recordingId, target: key.target) != nil
-                    || self.lock.withLock { self.failedJobs[key] != nil })
-            if finished {
-                self.removeBacklogJob(key)
-            } else {
-                self.requeueBacklogJob(key)
-            }
-            self.postPreparationChange()
-            self.drain()
-            Task { await self.feedQueueFromBacklog() }
-            self.notifyIdleIfNeeded()
+            self.finishPreparation(key, succeeded: result != nil, countedAsActive: true)
             return result
         }
         inFlight[key] = task
         lock.unlock()
         postPreparationChange()
+    }
+
+    private func finishPreparation(_ key: JobKey, succeeded: Bool, countedAsActive: Bool) {
+        if !Task.isCancelled, succeeded || lock.withLock({ failedJobs[key] != nil }) {
+            removeBacklogJob(key)
+        } else {
+            requeueBacklogJob(key)
+        }
+        lock.withLock {
+            if countedAsActive { activeCount -= 1 }
+            inFlight[key] = nil
+            songProgress[key] = nil
+        }
+        postPreparationChange()
+        drain()
+        let refill = lock.withLock {
+            !isFeedingBacklog && !isBacklogFeedPaused
+                && pending.count <= Self.pendingQueueLimit - Self.preparationPrefetchWidth
+                && backlog.contains { $0.state == .queued }
+        }
+        if refill { Task { await self.feedQueueFromBacklog() } }
+        notifyIdleIfNeeded()
     }
 
     private func nudgeRefinement(for song: Song, target: Locale.Language, priority: LyricsTranslationPriority) async {
@@ -1446,7 +1478,8 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         song: Song,
         lyrics: Lyrics,
         target: Locale.Language,
-        priority: LyricsTranslationPriority? = nil
+        priority: LyricsTranslationPriority? = nil,
+        isPreparation: Bool = false
     ) async -> TranslatedLyrics? {
         let fullText = lyrics.fullText
         guard !fullText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
@@ -1494,10 +1527,29 @@ public final class LyricsTranslationManager: @unchecked Sendable {
 
         let plan = Self.uniqueLinePlan(for: originals)
         guard !plan.unique.isEmpty else { return nil }
+        let progress: LyricsBatchProgress?
+        if isPreparation {
+            let key = JobKey(recordingId: song.videoId, target: target.minimalIdentifier)
+            lock.withLock {
+                songProgress[key] = TranslationSongProgress(
+                    id: "\(key.recordingId):\(key.target)", title: song.title, artist: song.artist, totalLines: plan.unique.count
+                )
+            }
+            postPreparationChange()
+            progress = { [weak self] count in
+                guard let self, !Task.isCancelled else { return }
+                self.lock.withLock { self.songProgress[key]?.completedLines = count }
+                self.postPreparationChange()
+            }
+        } else {
+            progress = nil
+        }
         let translatedTexts: [String]
         let provider: String
         do {
-            (translatedTexts, provider) = try await translator.translateReportingProvider(lines: plan.unique, from: source, to: target)
+            (translatedTexts, provider) = try await translator.translateReportingProvider(
+                lines: plan.unique, from: source, to: target, progress: progress
+            )
         } catch is CancellationError {
             return nil
         } catch {
@@ -1561,7 +1613,10 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         writeEntry(entry)
         pruneIfNeeded()
         lock.withLock {
-            if countsAsCompleted { completedThisSession += 1 }
+            if countsAsCompleted {
+                completedThisSession += 1
+                lastTranslatedTitle = song.title
+            }
             failedJobs.removeValue(forKey: JobKey(recordingId: song.videoId, target: target.minimalIdentifier))
         }
         postPreparationChange()
@@ -1885,9 +1940,14 @@ public final class LyricsTranslationManager: @unchecked Sendable {
     }
 }
 
+public typealias LyricsBatchProgress = @Sendable (_ completedUniqueLines: Int) -> Void
+
 public protocol LyricsTranslator: Sendable {
     var providerIdentifier: String { get }
     func translate(lines: [String], from source: Locale.Language?, to target: Locale.Language) async throws -> [String]
+    func translateReportingProvider(
+        lines: [String], from source: Locale.Language?, to target: Locale.Language, progress: LyricsBatchProgress?
+    ) async throws -> (lines: [String], provider: String)
     func availability(sample: String, from source: Locale.Language?, to target: Locale.Language) async -> LyricsTranslationAvailability
     func needsLanguageDownload(from source: Locale.Language, to target: Locale.Language) async -> Bool
 }
@@ -1898,7 +1958,7 @@ public extension LyricsTranslator {
     func needsLanguageDownload(from source: Locale.Language, to target: Locale.Language) async -> Bool { false }
 
     func translateReportingProvider(
-        lines: [String], from source: Locale.Language?, to target: Locale.Language
+        lines: [String], from source: Locale.Language?, to target: Locale.Language, progress: LyricsBatchProgress? = nil
     ) async throws -> (lines: [String], provider: String) {
         (try await translate(lines: lines, from: source, to: target), providerIdentifier)
     }
@@ -2004,26 +2064,27 @@ final class RoutedLyricsTranslator: LyricsRefiningTranslator, @unchecked Sendabl
     }
 
     func translate(lines: [String], from source: Locale.Language?, to target: Locale.Language) async throws -> [String] {
-        try await translateReportingProvider(lines: lines, from: source, to: target).lines
+        try await translateReportingProvider(lines: lines, from: source, to: target, progress: nil).lines
     }
 
     func translateReportingProvider(
-        lines: [String], from source: Locale.Language?, to target: Locale.Language
+        lines: [String], from source: Locale.Language?, to target: Locale.Language, progress: LyricsBatchProgress?
     ) async throws -> (lines: [String], provider: String) {
         switch engine {
         case .appleTranslation:
-            return (try await apple.translate(lines: lines, from: source, to: target), LyricsTranslationManager.providerIdentifier)
+            return try await apple.translateReportingProvider(lines: lines, from: source, to: target, progress: progress)
         case .onDeviceModels:
-            return (try await translateWithModel(lines: lines, from: source, to: target), Self.modelProviderIdentifier)
+            return (try await translateWithModel(lines: lines, from: source, to: target, progress: progress), Self.modelProviderIdentifier)
         case .fastest:
             if let source, !(await apple.needsLanguageDownload(from: source, to: target)),
-               let draft = try? await apple.translate(lines: lines, from: source, to: target),
+               let draft = try? await apple.translateReportingProvider(lines: lines, from: source, to: target, progress: progress).lines,
                draft.count == lines.count,
                draft.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
                 return (draft, LyricsTranslationManager.providerIdentifier)
             }
             try Task.checkCancellation()
-            return (try await translateWithModel(lines: lines, from: source, to: target), Self.modelProviderIdentifier)
+            progress?(0)
+            return (try await translateWithModel(lines: lines, from: source, to: target, progress: progress), Self.modelProviderIdentifier)
         }
     }
 
@@ -2038,10 +2099,12 @@ final class RoutedLyricsTranslator: LyricsRefiningTranslator, @unchecked Sendabl
         (try await translateWithModel(lines: lines, from: source, to: target), Self.modelProviderIdentifier)
     }
 
-    private func translateWithModel(lines: [String], from source: Locale.Language?, to target: Locale.Language) async throws -> [String] {
+    private func translateWithModel(
+        lines: [String], from source: Locale.Language?, to target: Locale.Language, progress: LyricsBatchProgress? = nil
+    ) async throws -> [String] {
         let model = self.model
         return try await modelQueue.run {
-            try await model.translate(lines: lines, from: source, to: target)
+            try await model.translateReportingProvider(lines: lines, from: source, to: target, progress: progress).lines
         }
     }
 
@@ -2095,6 +2158,46 @@ public enum LyricsTranslationError: Error, Sendable {
     case invalidResult
 }
 
+// Apple translates requests serially. Pack a short passage into one request, but
+// never assign translations to timed lines if the boundaries didn't survive.
+struct LyricsTranslationPassage {
+    let lines: [String]
+    var text: String { lines.joined(separator: " | ") }
+
+    static func plan(_ lines: [String], compact: Bool) -> [Self] {
+        var result: [Self] = []
+        var group: [String] = []
+        var bytes = 0
+        for line in lines {
+            let single = !compact || line.contains("|") || line.contains(where: \.isNewline)
+            if !group.isEmpty, single || group.count == 8 || bytes + line.utf8.count > 400 {
+                result.append(Self(lines: group))
+                group.removeAll(keepingCapacity: true)
+                bytes = 0
+            }
+            if single {
+                result.append(Self(lines: [line]))
+            } else {
+                group.append(line)
+                bytes += line.utf8.count + 3
+            }
+        }
+        if !group.isEmpty { result.append(Self(lines: group)) }
+        return result
+    }
+
+    func decoded(_ text: String) -> [String]? {
+        guard lines.count > 1 else {
+            return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : [text]
+        }
+        let parts = text.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard parts.count == lines.count,
+              !parts.contains(where: { $0.contains(where: \.isNewline) }),
+              LyricsTranslationChecks.suspectIndices(sources: lines, translations: parts).isEmpty else { return nil }
+        return parts
+    }
+}
+
 #if canImport(Translation)
 @available(iOS 26.0, macOS 26.0, *)
 private final class AppleLyricsTranslator: LyricsTranslator, @unchecked Sendable {
@@ -2110,141 +2213,82 @@ private final class AppleLyricsTranslator: LyricsTranslator, @unchecked Sendable
         }
     }
 
-    private struct Waiter {
-        var lines: [String]
-        var continuation: CheckedContinuation<[String], any Error>
-    }
-
-    private struct PairState {
+    private final class PairState: @unchecked Sendable {
+        let queue = SerialAsyncQueue()
+        var users = 0
         var session: SessionBox?
-        var waiting: [Waiter] = []
-        var isRunning = false
         var memo: [String: String] = [:]
     }
 
-    private static let maxLinesPerCall = 400
     private static let memoLimit = 4_000
 
     private let lock = NSLock()
     private var states: [Pair: PairState] = [:]
 
     func translate(lines: [String], from source: Locale.Language?, to target: Locale.Language) async throws -> [String] {
+        try await translateReportingProvider(lines: lines, from: source, to: target, progress: nil).lines
+    }
+
+    func translateReportingProvider(
+        lines: [String], from source: Locale.Language?, to target: Locale.Language, progress: LyricsBatchProgress?
+    ) async throws -> (lines: [String], provider: String) {
         guard let source else { throw LyricsTranslationError.unavailable }
-        guard !lines.isEmpty else { return [] }
         try Task.checkCancellation()
         let pair = Pair(source: source.maximalIdentifier, target: target.maximalIdentifier)
-        return try await withCheckedThrowingContinuation { continuation in
-            let shouldStart = lock.withLock { () -> Bool in
-                states[pair, default: PairState()].waiting.append(Waiter(lines: lines, continuation: continuation))
-                if states[pair]?.isRunning == true { return false }
-                states[pair]?.isRunning = true
-                return true
-            }
-            if shouldStart {
-                Task { await self.pump(pair, source: source, target: target) }
-            }
-        }
-    }
-
-    private func pump(_ pair: Pair, source: Locale.Language, target: Locale.Language) async {
-        while true {
-            let next = lock.withLock { () -> (waiters: [Waiter], memo: [String: String])? in
-                guard var state = states[pair] else { return nil }
-                defer { states[pair] = state }
-                guard !state.waiting.isEmpty else {
-                    state.isRunning = false
-                    state.session = nil
-                    return nil
-                }
-                var taken: [Waiter] = []
-                var total = 0
-                while let first = state.waiting.first,
-                      taken.isEmpty || total + first.lines.count <= Self.maxLinesPerCall {
-                    taken.append(first)
-                    total += first.lines.count
-                    state.waiting.removeFirst()
-                }
-                return (taken, state.memo)
-            }
-            guard let next else { return }
-            do {
-                let known = try await resolve(next.waiters.flatMap(\.lines), known: next.memo, pair: pair, source: source, target: target)
-                for waiter in next.waiters { Self.deliver(known, to: waiter) }
-            } catch {
-                guard next.waiters.count > 1 else {
-                    next.waiters[0].continuation.resume(throwing: error)
-                    continue
-                }
-                for waiter in next.waiters {
-                    do {
-                        let known = try await resolve(waiter.lines, known: next.memo, pair: pair, source: source, target: target)
-                        Self.deliver(known, to: waiter)
-                    } catch {
-                        waiter.continuation.resume(throwing: error)
-                    }
-                }
-            }
-        }
-    }
-
-    private static func deliver(_ known: [String: String], to waiter: Waiter) {
-        let translated = waiter.lines.compactMap { known[$0] }
-        if translated.count == waiter.lines.count {
-            waiter.continuation.resume(returning: translated)
-        } else {
-            waiter.continuation.resume(throwing: LyricsTranslationError.invalidResult)
-        }
-    }
-
-    private func resolve(
-        _ lines: [String], known: [String: String], pair: Pair, source: Locale.Language, target: Locale.Language
-    ) async throws -> [String: String] {
-        var seen = Set<String>()
-        let missing = lines.filter { known[$0] == nil && seen.insert($0).inserted }
-        guard !missing.isEmpty else { return known }
-        let fresh = try await request(missing, pair: pair, source: source, target: target)
-        lock.withLock {
-            guard var state = states[pair] else { return }
-            if state.memo.count + fresh.count > Self.memoLimit { state.memo.removeAll(keepingCapacity: true) }
-            state.memo.merge(fresh) { _, new in new }
+        let state = lock.withLock {
+            let state = states[pair] ?? PairState()
             states[pair] = state
+            state.users += 1
+            return state
         }
-        return known.merging(fresh) { _, new in new }
-    }
-
-    private func request(
-        _ texts: [String], pair: Pair, source: Locale.Language, target: Locale.Language
-    ) async throws -> [String: String] {
-        let box = lock.withLock { () -> SessionBox in
-            if let existing = states[pair]?.session { return existing }
-            let created = SessionBox(source: source, target: target)
-            states[pair]?.session = created
-            return created
+        defer {
+            lock.withLock {
+                state.users -= 1
+                if state.users == 0 { state.session = nil }
+            }
         }
-        do {
-            return try await Self.run(box, texts)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            let replacement = SessionBox(source: source, target: target)
-            lock.withLock { states[pair]?.session = replacement }
-            return try await Self.run(replacement, texts)
+        // One song at a time per pair: the next song can reuse each validated
+        // result, and a completed song never waits for another song's responses.
+        let translated = try await state.queue.run {
+            if state.memo.count + lines.count > Self.memoLimit { state.memo.removeAll(keepingCapacity: true) }
+            var missing = lines.filter { state.memo[$0] == nil }
+            if missing.count < lines.count { progress?(lines.count - missing.count) }
+            for attempt in 0..<2 where !missing.isEmpty {
+                try Task.checkCancellation()
+                let box = state.session ?? SessionBox(source: source, target: target)
+                state.session = box
+                let passages = LyricsTranslationPassage.plan(missing, compact: attempt == 0 && progress != nil)
+                let requests = passages.enumerated().map {
+                    TranslationSession.Request(sourceText: $0.element.text, clientIdentifier: String($0.offset))
+                }
+                let initialCount = state.memo.count
+                let completed = lines.count - missing.count
+                do {
+                    try await withTaskCancellationHandler {
+                        for try await response in box.session.translate(batch: requests) {
+                            try Task.checkCancellation()
+                            guard let id = response.clientIdentifier.flatMap(Int.init), passages.indices.contains(id),
+                                  let values = passages[id].decoded(response.targetText) else { continue }
+                            for (line, value) in zip(passages[id].lines, values) {
+                                state.memo[line] = value
+                            }
+                            progress?(completed + state.memo.count - initialCount)
+                        }
+                    } onCancel: {
+                        box.session.cancel()
+                    }
+                } catch {
+                    state.session = nil
+                    try Task.checkCancellation()
+                    if attempt == 1 { throw error }
+                }
+                missing = missing.filter { state.memo[$0] == nil }
+            }
+            try Task.checkCancellation()
+            guard missing.isEmpty else { throw LyricsTranslationError.invalidResult }
+            return lines.compactMap { state.memo[$0] }
         }
-    }
-
-    private static func run(_ box: SessionBox, _ texts: [String]) async throws -> [String: String] {
-        let requests = texts.enumerated().map {
-            TranslationSession.Request(sourceText: $0.element, clientIdentifier: String($0.offset))
-        }
-        let responses = try await box.session.translations(from: requests)
-        var result: [String: String] = [:]
-        result.reserveCapacity(texts.count)
-        for response in responses {
-            guard let id = response.clientIdentifier, let index = Int(id), texts.indices.contains(index) else { continue }
-            result[texts[index]] = response.targetText
-        }
-        guard result.count == texts.count else { throw LyricsTranslationError.invalidResult }
-        return result
+        return (translated, providerIdentifier)
     }
 
     func needsLanguageDownload(from source: Locale.Language, to target: Locale.Language) async -> Bool {
@@ -2329,8 +2373,14 @@ private final class FoundationModelsLyricsTranslator: LyricsTranslator, @uncheck
     """
 
     func translate(lines: [String], from source: Locale.Language?, to target: Locale.Language) async throws -> [String] {
+        try await translateReportingProvider(lines: lines, from: source, to: target, progress: nil).lines
+    }
+
+    func translateReportingProvider(
+        lines: [String], from source: Locale.Language?, to target: Locale.Language, progress: LyricsBatchProgress?
+    ) async throws -> (lines: [String], provider: String) {
         guard case .available = SystemLanguageModel.default.availability else { throw LyricsTranslationError.unavailable }
-        guard !lines.isEmpty else { return [] }
+        guard !lines.isEmpty else { return ([], LyricsTranslationManager.modelProviderIdentifier) }
         let targetName = languageName(target)
         let sourceName = source.map(languageName)
         let batchCount = lines.count <= Self.singleBatchLimit ? 1 : (lines.count + Self.batchSize - 1) / Self.batchSize
@@ -2350,6 +2400,7 @@ private final class FoundationModelsLyricsTranslator: LyricsTranslator, @uncheck
                 correctionNotes: []
             )
             for (id, translation) in batch { translatedById[id] = translation }
+            progress?(translatedById.count)
         }
         guard translatedById.count == lines.count else { throw LyricsTranslationError.invalidResult }
 
@@ -2380,7 +2431,7 @@ private final class FoundationModelsLyricsTranslator: LyricsTranslator, @uncheck
         let result = (1...lines.count).compactMap { translatedById[$0] }
         guard result.count == lines.count,
               result.allSatisfy({ LyricsTranslationChecks.isStructurallyValid($0) }) else { throw LyricsTranslationError.invalidResult }
-        return result
+        return (result, LyricsTranslationManager.modelProviderIdentifier)
     }
 
     private func analyze(lines: [String], sourceName: String?, targetName: String) async -> AFMLyricsContextAnalysis? {

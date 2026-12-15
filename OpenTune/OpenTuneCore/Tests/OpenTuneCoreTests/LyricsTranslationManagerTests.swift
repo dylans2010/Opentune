@@ -353,6 +353,8 @@ private struct BlockingLyricsTranslator: LyricsTranslator {
 
     #expect(manager.preparationSnapshot().pending == 1)
     #expect(manager.preparationSnapshot().active == 0)
+    #expect(manager.preparationSnapshot().songs.isEmpty)
+    #expect(manager.preparationSnapshot().batchProcessed == 0)
     #expect(await translatorState.callCount() == 1)
     let backlogURL = dir
         .appendingPathComponent("TranslationCache", isDirectory: true)
@@ -524,6 +526,121 @@ private func makeTranslationFixture(_ name: String) throws -> (dir: URL, default
     try await Task.sleep(for: .milliseconds(100))
     #expect((await translator.refinedState.calls()).count == 1)
     #expect(manager.preparationSnapshot().completedThisSession == 1)
+}
+
+@Test func compactPassagesPreserveBoundariesOrRequireIndividualRetry() throws {
+    let sources = ["Hola", "Adios", "Uno | Dos", "Ven", "Vuelve"]
+    let passages = LyricsTranslationPassage.plan(sources, compact: true)
+    #expect(passages.map(\.text) == ["Hola | Adios", "Uno | Dos", "Ven | Vuelve"])
+    let first = try #require(passages.first)
+    #expect(first.decoded("Hello| Goodbye ") == ["Hello", "Goodbye"])
+    #expect(first.decoded("Hello Goodbye") == nil)
+    #expect(first.decoded("Hello | | Goodbye") == nil)
+    #expect(first.decoded("Hello | ") == nil)
+    #expect(first.decoded("Hello | Good\nbye") == nil)
+    #expect(passages[1].decoded("One | Two") == ["One | Two"])
+    #expect(LyricsTranslationPassage.plan(first.lines, compact: false).map(\.text) == first.lines)
+    let long = String(repeating: "a", count: 401)
+    let many = (1...24).map { "Line \($0)" } + [long, "End"]
+    let bounded = LyricsTranslationPassage.plan(many, compact: true)
+    #expect(bounded.flatMap(\.lines) == many)
+    #expect(bounded.allSatisfy { $0.lines.count == 1 || ($0.lines.count <= 8 && $0.text.utf8.count <= 400) })
+}
+
+@Test func libraryBatchDrainsPastQueueCapacityWithoutCountingSkippedLyricsAsTranslations() async throws {
+    let fixture = try makeTranslationFixture("LyricsQueueCapacity")
+    defer {
+        try? FileManager.default.removeItem(at: fixture.dir)
+        fixture.defaults.removePersistentDomain(forName: fixture.suite)
+    }
+    let cache = LyricsCache()
+    let songs = (0..<64).map { Song(videoId: "queue-\($0)", title: "Track \($0)", artist: "Artist") }
+    for (index, song) in songs.enumerated() {
+        let text = index.isMultiple(of: 8) ? "  \n " : "Hola \(index)"
+        await cache.set(.plain(text, source: "Test"), for: song.videoId)
+    }
+    let translator = MockLyricsTranslator()
+    let manager = LyricsTranslationManager(
+        baseDirectory: fixture.dir, translator: translator,
+        languageDetector: FixedLanguageDetector(language: Locale.Language(identifier: "es")),
+        lyricsCache: cache, userDefaults: fixture.defaults
+    )
+    let target = Locale.Language(identifier: "en")
+    await manager.translateAllLibraryLyrics([(.liked, songs), (.other, songs)], target: target)
+    let snapshot = manager.preparationSnapshot()
+    #expect(snapshot.batchTotal == 64)
+    #expect(snapshot.batchProcessed == 64)
+    #expect(snapshot.pending == 0)
+    #expect(snapshot.failed == 8)
+    #expect(snapshot.completedThisSession == 56)
+    #expect(await translator.state.calls().count == 56)
+    #expect(manager.translatedSongIds(target: target).count == 56)
+}
+
+private struct ProgressTranslator: LyricsTranslator {
+    let started = BlockingTranslatorState()
+    let release = BlockingTranslatorState()
+
+    func translate(lines: [String], from source: Locale.Language?, to target: Locale.Language) async throws -> [String] {
+        await started.markEntered()
+        await release.waitUntilEntered()
+        return lines.map { "Translated: \($0)" }
+    }
+
+    func translateReportingProvider(
+        lines: [String], from source: Locale.Language?, to target: Locale.Language, progress: LyricsBatchProgress?
+    ) async throws -> (lines: [String], provider: String) {
+        progress?(1)
+        return (try await translate(lines: lines, from: source, to: target), providerIdentifier)
+    }
+
+    func availability(sample: String, from source: Locale.Language?, to target: Locale.Language) async -> LyricsTranslationAvailability {
+        .supported
+    }
+}
+
+@Test func libraryProgressShowsUniqueLinesBeforeCommittingTheTimedSong() async throws {
+    let fixture = try makeTranslationFixture("LyricsLiveProgress")
+    defer {
+        try? FileManager.default.removeItem(at: fixture.dir)
+        fixture.defaults.removePersistentDomain(forName: fixture.suite)
+    }
+    let cache = LyricsCache(directory: fixture.dir)
+    let song = Song(videoId: "live", title: "Live", artist: "Artist")
+    let lines = ["Hola", "Adios", "Hola"].enumerated().map {
+        LyricLine(startMs: Int64($0.offset * 1000), endMs: Int64(($0.offset + 1) * 1000), text: $0.element)
+    }
+    await cache.set(.synced(lines, source: "Test"), for: song.videoId)
+    let apple = ProgressTranslator()
+    let router = RoutedLyricsTranslator(apple: apple, model: MockLyricsTranslator(), userDefaults: fixture.defaults)
+    let manager = LyricsTranslationManager(
+        baseDirectory: fixture.dir, translator: router,
+        languageDetector: FixedLanguageDetector(language: Locale.Language(identifier: "es")),
+        lyricsCache: cache, userDefaults: fixture.defaults
+    )
+    manager.translationEngine = .fastest
+    let target = Locale.Language(identifier: "en")
+    let run = Task { await manager.translateAllLibraryLyrics([(.other, [song, song])], target: target) }
+    await apple.started.waitUntilEntered()
+    let snapshot = manager.preparationSnapshot()
+    #expect(snapshot.batchTotal == 1)
+    #expect(snapshot.batchProcessed == 0)
+    #expect(snapshot.pending == 0)
+    #expect(snapshot.songs.first?.title == song.title)
+    #expect(snapshot.songs.first?.completedLines == 1)
+    #expect(snapshot.songs.first?.totalLines == 2)
+    #expect(await manager.cachedTranslation(for: song, target: target) == nil)
+    await apple.release.markEntered()
+    await run.value
+
+    let done = manager.preparationSnapshot()
+    #expect(done.songs.isEmpty)
+    #expect(done.batchProcessed == 1)
+    #expect(done.completedThisSession == 1)
+    #expect(done.lastTranslatedTitle == song.title)
+    let cached = try #require(await manager.cachedTranslation(for: song, target: target))
+    #expect(cached.lines.map(\.startTime) == [0, 1, 2])
+    #expect(cached.lines.map(\.translated) == ["Translated: Hola", "Translated: Adios", "Translated: Hola"])
 }
 
 @Test func localTranslationChecksFlagOnlyImplausibleLines() {
