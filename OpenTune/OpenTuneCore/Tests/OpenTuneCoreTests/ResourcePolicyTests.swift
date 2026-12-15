@@ -103,7 +103,10 @@ import Testing
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let writes = OSAllocatedUnfairLock(initialState: [PersistenceWriteEvent]())
-        CorePerformanceHooks.setPersistenceObserver { event in writes.withLock { $0.append(event) } }
+        CorePerformanceHooks.setPersistenceObserver { event in
+            guard event.directory == directory else { return }
+            writes.withLock { $0.append(event) }
+        }
         defer { CorePerformanceHooks.setPersistenceObserver(nil) }
 
         let songs = (0..<10_000).map {

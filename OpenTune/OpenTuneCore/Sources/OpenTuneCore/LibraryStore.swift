@@ -1324,7 +1324,7 @@ public final class LibraryStore: @unchecked Sendable {
             let seconds = TimeInterval(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000_000
             lastSaveSeconds = seconds
             CorePerformanceHooks.reportPersistenceWrite(
-                PersistenceWriteEvent(store: "library", seconds: seconds, bytes: bytes, succeeded: succeeded)
+                PersistenceWriteEvent(store: "library", seconds: seconds, bytes: bytes, succeeded: succeeded, directory: directory)
             )
         }
         do {

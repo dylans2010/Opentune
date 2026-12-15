@@ -6,12 +6,14 @@ public struct PersistenceWriteEvent: Sendable {
     public var seconds: TimeInterval
     public var bytes: Int
     public var succeeded: Bool
+    public var directory: URL?
 
-    public init(store: String, seconds: TimeInterval, bytes: Int, succeeded: Bool) {
+    public init(store: String, seconds: TimeInterval, bytes: Int, succeeded: Bool, directory: URL? = nil) {
         self.store = store
         self.seconds = seconds
         self.bytes = bytes
         self.succeeded = succeeded
+        self.directory = directory
     }
 }
 
