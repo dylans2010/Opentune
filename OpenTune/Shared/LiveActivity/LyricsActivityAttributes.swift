@@ -2,6 +2,17 @@
 import ActivityKit
 import Foundation
 
+struct TranslationActivityAttributes: ActivityAttributes {
+    struct ContentState: Codable, Hashable, Sendable {
+        let checked: Int
+        let total: Int
+        let fraction: Double
+        let song: String?
+        let lines: Int
+        let totalLines: Int
+    }
+}
+
 @available(iOS 16.1, *)
 struct LyricsActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable, Sendable {

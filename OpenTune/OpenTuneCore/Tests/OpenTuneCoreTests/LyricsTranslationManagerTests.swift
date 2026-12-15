@@ -35,6 +35,20 @@ private struct FixedLanguageDetector: LyricsLanguageDetector {
     }
 }
 
+@Test(arguments: ["en", "es", "en-US", "es-MX", "fr"])
+func fastPacksAlwaysProbeBothEnglishSpanishDirections(targetCode: String) {
+    let target = Locale.Language(identifier: targetCode)
+    let featured = LyricsFastLanguagePair.choices(target: target, sources: [])
+    let sources = ["en", "es", "fr", "de", "es"].map { Locale.Language(identifier: $0) }
+    let all = LyricsFastLanguagePair.choices(target: target, sources: sources)
+    #expect(Array(all.prefix(2)) == featured)
+    #expect(featured.map { $0.source.languageCode?.identifier } == ["es", "en"])
+    #expect(featured.map { $0.target.languageCode?.identifier } == ["en", "es"])
+    #expect(all.dropFirst(2).allSatisfy { $0.target == target })
+    #expect(all.allSatisfy { $0.source.minimalIdentifier != $0.target.minimalIdentifier })
+    #expect(Set(all.map(\.id)).count == all.count)
+}
+
 @Test func cachedTranslationSurvivesLyricsCacheEvictionAndRestart() async throws {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("LyricsTranslationTest-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

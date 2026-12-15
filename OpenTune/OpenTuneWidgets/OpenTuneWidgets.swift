@@ -5,6 +5,7 @@ import WidgetKit
 struct OpenTuneWidgetsBundle: WidgetBundle {
     var body: some Widget {
         LyricsLiveActivityWidget()
+        TranslationLiveActivityWidget()
         STNWidget()
         NowPlayingWidget()
         UpNextWidget()

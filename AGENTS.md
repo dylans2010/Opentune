@@ -53,7 +53,9 @@
 - Heavy work is on demand only (no background CPU/ML at launch or while backgrounded):
   - Lyrics translation: `isAutomaticTranslationEnabled` defaults to **off**; launch only resumes a run the user started,
     downloads don't trigger translation unless automatic is on. Scheduled lyrics tasks require external power.
-    Only the explicit Translate / Resume action requests `BGContinuedProcessingTask` via `LibraryTranslationRun`.
+    Only explicit Translate / Resume / Show Live Activity actions request `BGContinuedProcessingTask` via
+    `LibraryTranslationRun`. Register the concrete per-run ID, not the wildcard in `project.yml`. The song-level
+    `TranslationActivityAttributes` activity is separate from background time and playback's `LyricsActivityAttributes`.
     iOS can decline or expire it; only show background as active after the launch handler runs. A paused queue
     waits for Resume, while an interrupted manual run can recover without automatic translation. Concurrency is 2.
     Bulk runs draft first: `LyricsTranslationManager` sends each song's unique lines only, `AppleLyricsTranslator`

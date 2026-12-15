@@ -146,7 +146,7 @@ targets:
           - com.opentune.downloads.refresh
           - com.opentune.lyrics.refresh
           - com.opentune.lyrics.translate
-          - com.opentune.ios.lyrics.library
+          - com.opentune.ios.lyrics.library.*
           - com.opentune.openshare.sync
           - com.opentune.intelligence.refresh
           - com.opentune.maintenance.refresh

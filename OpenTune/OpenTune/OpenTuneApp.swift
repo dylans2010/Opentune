@@ -62,7 +62,7 @@ struct OpenTuneApp: App {
             social?.registerAPNsDeviceToken(token)
         }
         GlobalCacheManager.shared.playlistSuggestionStore = suggestions
-        LibraryTranslationRun.shared.register()
+        LibraryTranslationRun.shared.endInterruptedActivities()
         registerLyricsBackgroundRefresh(library: library)
         // Background App Intents can execute before SwiftUI ever appears. Restore
         // the persisted queue here so transport shortcuts act on the real session
@@ -230,6 +230,7 @@ struct OpenTuneApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .active:
+                        LibraryTranslationRun.shared.becameActive()
                         Task { await FeatureFlags.refreshRemoteFlags() }
                         Task { await DownloadManager.primaryInstance()?.reconcileBackgroundSession() }
                         Task { await PendingTransferPickup.consumeNext(openShare: openShare) }

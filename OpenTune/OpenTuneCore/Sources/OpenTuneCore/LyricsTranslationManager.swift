@@ -24,6 +24,29 @@ public enum LyricsTranslationEngine: String, Codable, Sendable, CaseIterable {
     case fastest
 }
 
+public struct LyricsFastLanguagePair: Hashable, Identifiable, Sendable {
+    public let source: Locale.Language
+    public let target: Locale.Language
+    public var id: String { "\(source.minimalIdentifier):\(target.minimalIdentifier)" }
+
+    /// Probe both directions directly. The system's source list can omit a
+    /// language, and the current translation target is not itself a source.
+    public static func choices(target: Locale.Language, sources: [Locale.Language]) -> [Self] {
+        let english = Locale.Language(identifier: "en")
+        let spanish = Locale.Language(identifier: "es")
+        var pairs = [
+            Self(source: spanish, target: target.languageCode == english.languageCode ? target : english),
+            Self(source: english, target: target.languageCode == spanish.languageCode ? target : spanish)
+        ]
+        var seen = Set(pairs.map(\.id))
+        for source in sources where source.minimalIdentifier != target.minimalIdentifier {
+            let pair = Self(source: source, target: target)
+            if seen.insert(pair.id).inserted { pairs.append(pair) }
+        }
+        return pairs
+    }
+}
+
 public struct TranslatedLyrics: Sendable {
     public let lines: [TranslatedLine]
 
@@ -639,10 +662,13 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         return sources.sorted().map { Locale.Language(identifier: $0) }
     }
 
-    public func retryMissingLanguageJobs(target: Locale.Language) {
+    public func retryMissingLanguageJobs(target: Locale.Language, source: Locale.Language? = nil) {
         let code = target.minimalIdentifier
         lock.withLock {
-            failedJobs = failedJobs.filter { key, record in key.target != code || record.reason != .assetsUnavailable }
+            failedJobs = failedJobs.filter { key, record in
+                key.target != code || record.reason != .assetsUnavailable
+                    || (source != nil && record.sourceLanguage != source?.minimalIdentifier)
+            }
             availabilityCache.removeAll()
         }
         postPreparationChange()

@@ -2,6 +2,69 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
+struct TranslationLiveActivityWidget: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: TranslationActivityAttributes.self) { context in
+            TranslationProgressCard(state: context.state, stale: context.isStale)
+                .padding(16)
+                .activityBackgroundTint(.black.opacity(0.85))
+                .activitySystemActionForegroundColor(.mint)
+        } dynamicIsland: { context in
+            let state = context.state
+            return DynamicIsland {
+                DynamicIslandExpandedRegion(.center) {
+                    TranslationProgressCard(state: state, stale: context.isStale)
+                }
+            } compactLeading: {
+                Image(systemName: "translate").foregroundStyle(.mint)
+            } compactTrailing: {
+                Text(state.fraction, format: .percent.precision(.fractionLength(0)).rounded(rule: .down))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.mint)
+            } minimal: {
+                ProgressView(value: state.fraction)
+                    .progressViewStyle(.circular)
+                    .tint(.mint)
+            }
+            .keylineTint(.mint)
+        }
+    }
+}
+
+private struct TranslationProgressCard: View {
+    let state: TranslationActivityAttributes.ContentState
+    let stale: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Label("Translating lyrics", systemImage: "translate")
+                    .font(.headline)
+                    .foregroundStyle(.mint)
+                Spacer()
+                if state.total > 0 {
+                    Text("\(state.checked) of \(state.total) checked")
+                        .font(.caption.monospacedDigit())
+                }
+            }
+            ProgressView(value: state.fraction).tint(.mint)
+            if stale {
+                Text("Open Listenify to check progress.")
+            } else if let song = state.song {
+                HStack {
+                    Text(song).lineLimit(1)
+                    Spacer()
+                    Text("\(state.lines) of \(state.totalLines) lines").monospacedDigit()
+                }
+            } else {
+                Text("Preparing lyrics…")
+            }
+        }
+        .font(.subheadline)
+        .foregroundStyle(.white)
+    }
+}
+
 @available(iOS 16.2, *)
 struct LyricsLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
