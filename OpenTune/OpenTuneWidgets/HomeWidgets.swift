@@ -253,25 +253,29 @@ struct QuickActionsWidgetView: View {
     let entry: ListenifyWidgetEntry
 
     var body: some View {
-        if family == .systemSmall {
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                resumeCell
-                shuffleCell
-                favoritesCell
-                searchCell
+        Group {
+            if family == .systemSmall {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                    resumeCell
+                    shuffleCell
+                    favoritesCell
+                    searchCell
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                    resumeCell
+                    shuffleCell
+                    favoritesCell
+                    djCell
+                    surpriseCell
+                    searchCell
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                resumeCell
-                shuffleCell
-                favoritesCell
-                djCell
-                surpriseCell
-                searchCell
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .widgetURL(OpenTuneDeepLink.nowPlaying.url)
+        .containerBackground(WidgetTheme.background, for: .widget)
     }
 
     private var resumeCell: some View {
