@@ -312,7 +312,19 @@ Every single time a task finishes, in this order, no exceptions:
   `BackgroundWorkCoordinator` (`OpenTuneCore/Sources/OpenTuneCore/BackgroundWorkCoordinator.swift`), yielding
   to active playback startup, Low Power Mode, thermal pressure, and memory warnings.
 - Structured logging goes through `OpenTuneLog` (`os.Logger` with URL redaction) and runtime telemetry /
-  crash & hang diagnostics are collected via `MetricKitSubscriber` (`OpenTune/OpenTune/Integration/MetricKitSubscriber.swift`).
+  crash & hang diagnostics are collected via `MetricKitSubscriber` (`OpenTune/Shared/Performance/Diagnostics/MetricKitSubscriber.swift`).
+- Crash reporting is `AppCrashController` (`OpenTune/OpenTune/Integration/AppCrashController.swift`, started
+  first in `OpenTuneApp.init`): uncaught-exception + signal handlers write markers before termination, a
+  foreground session sentinel records unexpected terminations, and its own MetricKit subscription adds
+  `MXCrashDiagnostic` records (deduped against marker records in the same payload window). iOS never exposes
+  the system `.ips` to a sandboxed app, so each record gets an on-device-generated `.ips` log (IPS header +
+  JSON body: marker details/call stack, or the MetricKit diagnostic JSON) under
+  `Application Support/OpenTune/CrashReports/`, capped at 20 records. Only confirmed crashes
+  (exception/signal/MetricKit) raise the next-launch "Listenify has Crashed" `.alert` on `RootView`
+  (`appCrashAlert`, plus a UIKit `presentCrashAlertIfNeeded`); unexpected terminations (force-quit/system
+  kill look identical) are recorded silently. Report Issue opens Diagnostics as a sheet; the App Failures
+  section at its top pushes `SettingsDestination.crashFeedback` into `FeedbackView` pre-filled for GitHub,
+  with the `.ips` shared separately since pre-filled issue links cannot attach files.
 
 ## SearchKit (search)
 

@@ -37,6 +37,7 @@ private enum RootSheet: Identifiable {
     case onboarding
     case recommendationPicker
     case pairing(requestID: String)
+    case crashDiagnostics
 
     var id: String {
         switch self {
@@ -46,6 +47,7 @@ private enum RootSheet: Identifiable {
         case .onboarding: return "onboarding"
         case .recommendationPicker: return "recommendationPicker"
         case .pairing(let requestID): return "pairing-\(requestID)"
+        case .crashDiagnostics: return "crash-diagnostics"
         }
     }
 }
@@ -113,6 +115,7 @@ struct RootView: View {
         rootPresentedContent
         .animation(.snappy(duration: 0.28), value: connection.phase)
         .offlinePlaybackAlert(player: player)
+        .appCrashAlert { _ in activeSheet = .crashDiagnostics }
         .cleanMusicUnsupportedAlert(player: player)
             .background(AppTheme.background.ignoresSafeArea())
             .background {
@@ -394,6 +397,16 @@ struct RootView: View {
         case .pairing(let requestID):
             DevicePairRequestView(requestID: requestID)
                 .environmentObject(localSync)
+        case .crashDiagnostics:
+            RoutedStack {
+                DiagnosticsSettingsView()
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done") { activeSheet = nil }
+                        }
+                    }
+            }
+            .presentationDragIndicator(.visible)
         }
     }
 

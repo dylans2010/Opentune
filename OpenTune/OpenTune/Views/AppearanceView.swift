@@ -49,6 +49,7 @@ enum SettingsDestination: Hashable {
     case manageDevices
     case checkForUpdates
     case feedback
+    case crashFeedback(String)
     case social
     case siri
     case systemControls
@@ -332,6 +333,7 @@ struct SettingsDestinationView: View {
         case .manageDevices: ManageDevicesDestinationView(services: cloud)
         case .checkForUpdates: CheckForUpdatesView()
         case .feedback: FeedbackView()
+        case .crashFeedback(let recordID): FeedbackView(crashRecord: AppCrashController.shared.record(id: recordID))
         case .social: SocialSettingsView()
         case .siri: SiriAppToolsView()
         case .systemControls: SCSystemControlsView()

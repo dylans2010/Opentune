@@ -2,11 +2,19 @@ import SwiftUI
 import UIKit
 
 struct FeedbackView: View {
+    private let crashRecord: AppCrashRecord?
+
     @State private var category: FeedbackCategory = .bugReport
-    @State private var title = ""
-    @State private var descriptionText = ""
+    @State private var title: String
+    @State private var descriptionText: String
     @State private var includeDiagnostics = true
     @State private var copiedConfirmation = false
+
+    init(crashRecord: AppCrashRecord? = nil) {
+        self.crashRecord = crashRecord
+        _title = State(initialValue: crashRecord?.feedbackTitle ?? "")
+        _descriptionText = State(initialValue: crashRecord?.feedbackDescription ?? "")
+    }
 
     @Environment(\.openURL) private var openURL
 
@@ -69,6 +77,25 @@ struct FeedbackView: View {
                 Text("Diagnostics")
             } footer: {
                 Text("No personal data, library contents, or listening history is included.")
+            }
+
+            if let crashRecord {
+                Section {
+                    LabeledContent("Crash", value: crashRecord.summary)
+                    LabeledContent("When") {
+                        Text(crashRecord.date.formatted(date: .abbreviated, time: .shortened))
+                            .foregroundStyle(AppTheme.subtle)
+                    }
+                    if let logFileURL = AppCrashController.shared.logFileURL(for: crashRecord) {
+                        ShareLink(item: logFileURL) {
+                            Label("Share Crash Log (.ips)", systemImage: "doc.text")
+                        }
+                    }
+                } header: {
+                    Text("App Failure")
+                } footer: {
+                    Text("GitHub can't attach files from a pre-filled issue link. Submit the issue, then attach the shared .ips crash log to it.")
+                }
             }
 
             Section {

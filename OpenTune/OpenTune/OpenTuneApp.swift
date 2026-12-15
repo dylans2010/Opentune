@@ -31,6 +31,7 @@ struct OpenTuneApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        AppCrashController.shared.start()
         ListenifyLocalizationManager.shared.applyStoredPreference()
         FeatureFlags.startRemoteUpdates()
         MusicBrainzRuntime.shared.start()

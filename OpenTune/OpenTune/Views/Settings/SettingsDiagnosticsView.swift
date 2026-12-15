@@ -26,6 +26,7 @@ struct DiagnosticsSettingsView: View {
 
     var body: some View {
         List {
+            AppFailuresSection()
             networkSection
             librarySection
             audioSection
