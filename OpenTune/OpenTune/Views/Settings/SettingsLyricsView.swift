@@ -12,7 +12,7 @@ struct LyricsSettingsView: View {
     @AppStorage(LyricsTranslationManager.automaticTranslationDefaultsKey) private var automaticTranslation = true
     @AppStorage(LyricsTranslationManager.translationModeDefaultsKey) private var translationModeRaw = LyricsTranslationMode.originalAndTranslated.rawValue
     @AppStorage(LyricsTranslationManager.preferredTargetLanguageDefaultsKey) private var targetLanguageId = ""
-    @AppStorage(LyricsTranslationManager.translationEngineDefaultsKey) private var translationEngineRaw = LyricsTranslationEngine.appleTranslation.rawValue
+    @AppStorage(LyricsTranslationManager.translationEngineDefaultsKey) private var translationEngineRaw = LyricsTranslationManager.shared.translationEngine.rawValue
 
     @State private var availability: LyricsTranslationAvailability?
     @State private var cacheBytes: Int64 = 0
@@ -318,7 +318,7 @@ struct LyricsSettingsView: View {
         case .onDeviceModels:
             return String(localized: "On Device Models translates lyrics with Apple Foundation Models (Apple Intelligence), entirely on this device.")
         case .fastest:
-            return String(localized: "Fastest runs Apple Translation and the on-device model side by side and uses whichever finishes translating the song first.")
+            return String(localized: "Fastest translates your library with Apple Translation, then refines the songs you play and your most played with the on-device model.")
         }
     }
 

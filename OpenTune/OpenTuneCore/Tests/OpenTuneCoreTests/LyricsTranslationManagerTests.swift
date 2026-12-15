@@ -68,9 +68,8 @@ private struct FixedLanguageDetector: LyricsLanguageDetector {
 
     let calls = await translator.state.calls()
     #expect(calls.count == 1)
-    // V2 sends the complete line sequence so contextual translators can use
-    // repeated choruses as song structure instead of isolated fragments.
-    #expect(calls[0] == ["Bonjour", "Au revoir", "Bonjour"])
+    // Repeated lines are sent once and expanded back onto every occurrence.
+    #expect(calls[0] == ["Bonjour", "Au revoir"])
 
     await lyricsCache.remove(videoId: song.videoId)
     let emptyLyricsCache = LyricsCache(directory: nil)
@@ -392,4 +391,157 @@ private struct BlockingLyricsTranslator: LyricsTranslator {
 
     #expect((await translator.state.calls()).count == 1)
     #expect(manager.preparationSnapshot().pending == 0)
+}
+
+private struct DraftAndRefineTranslator: LyricsRefiningTranslator {
+    let state = MockTranslatorState()
+    let refinedState = MockTranslatorState()
+
+    func translate(lines: [String], from source: Locale.Language?, to target: Locale.Language) async throws -> [String] {
+        await state.record(lines)
+        return lines.map { "[draft] \($0)" }
+    }
+
+    func availability(sample: String, from source: Locale.Language?, to target: Locale.Language) async -> LyricsTranslationAvailability {
+        .supported
+    }
+
+    func canRefine(provider: String, from source: Locale.Language?, to target: Locale.Language) async -> Bool {
+        provider == LyricsTranslationManager.providerIdentifier
+    }
+
+    func refine(
+        lines: [String], from source: Locale.Language?, to target: Locale.Language
+    ) async throws -> (lines: [String], provider: String) {
+        await refinedState.record(lines)
+        return (lines.map { "[refined] \($0)" }, LyricsTranslationManager.modelProviderIdentifier)
+    }
+}
+
+private func makeTranslationFixture(_ name: String) throws -> (dir: URL, defaults: UserDefaults, suite: String) {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("\(name)-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let suite = "test.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defaults.set(true, forKey: LyricsTranslationManager.automaticTranslationDefaultsKey)
+    return (dir, defaults, suite)
+}
+
+@Test func identicalLyricsOnAnotherRecordingReuseTheFinishedTranslation() async throws {
+    let fixture = try makeTranslationFixture("LyricsTwinReuse")
+    defer {
+        try? FileManager.default.removeItem(at: fixture.dir)
+        fixture.defaults.removePersistentDomain(forName: fixture.suite)
+    }
+    let cache = LyricsCache(directory: fixture.dir)
+    let original = Song(videoId: "twin-original", title: "Song", artist: "Artist")
+    let remaster = Song(videoId: "twin-remaster", title: "Song (Remastered)", artist: "Artist")
+    for song in [original, remaster] {
+        await cache.set(.plain("Hola\nAdios\nHola", source: "Test"), for: song.videoId)
+    }
+    let translator = MockLyricsTranslator()
+    let manager = LyricsTranslationManager(
+        baseDirectory: fixture.dir,
+        translator: translator,
+        languageDetector: FixedLanguageDetector(language: Locale.Language(identifier: "es")),
+        lyricsCache: cache,
+        userDefaults: fixture.defaults
+    )
+    let target = Locale.Language(identifier: "en")
+    #expect(await manager.translatedLyrics(for: original, target: target) != nil)
+    let reused = await manager.translatedLyrics(for: remaster, target: target)
+
+    #expect(reused?.lines.map(\.translated) == ["[en] Hola", "[en] Adios", "[en] Hola"])
+    #expect((await translator.state.calls()).count == 1)
+    #expect(await manager.cacheEntryCount() == 2)
+}
+
+@Test func libraryRunDraftsEverySongWithoutRefiningBulkPriorities() async throws {
+    let fixture = try makeTranslationFixture("LyricsGroupedRun")
+    defer {
+        try? FileManager.default.removeItem(at: fixture.dir)
+        fixture.defaults.removePersistentDomain(forName: fixture.suite)
+    }
+    let cache = LyricsCache(directory: fixture.dir)
+    let songs = (1...11).map { Song(videoId: "group-song-\($0)", title: "Song \($0)", artist: "Artist") }
+    for song in songs {
+        await cache.set(.plain("Hola \(song.title)", source: "Test"), for: song.videoId)
+    }
+    let translator = DraftAndRefineTranslator()
+    let manager = LyricsTranslationManager(
+        baseDirectory: fixture.dir,
+        translator: translator,
+        languageDetector: FixedLanguageDetector(language: Locale.Language(identifier: "es")),
+        lyricsCache: cache,
+        userDefaults: fixture.defaults
+    )
+    let target = Locale.Language(identifier: "en")
+    await manager.translateAllLibraryLyrics([(.other, songs)], target: target)
+    await manager.waitUntilIdle()
+
+    for song in songs {
+        let cached = await manager.cachedTranslation(for: song, target: target)
+        #expect(cached?.lines.first?.translated == "[draft] Hola \(song.title)")
+    }
+    let snapshot = manager.preparationSnapshot()
+    #expect(snapshot.completedThisSession == 11)
+    #expect(snapshot.isRunning == false)
+    #expect(snapshot.pending == 0)
+    #expect((await translator.refinedState.calls()).isEmpty)
+}
+
+@Test func nowPlayingDraftIsShownImmediatelyThenRefinedInPlace() async throws {
+    let fixture = try makeTranslationFixture("LyricsRefinement")
+    defer {
+        try? FileManager.default.removeItem(at: fixture.dir)
+        fixture.defaults.removePersistentDomain(forName: fixture.suite)
+    }
+    let cache = LyricsCache(directory: fixture.dir)
+    let song = Song(videoId: "refine-song", title: "Song", artist: "Artist")
+    await cache.set(.plain("Hola\nAdios\nHola", source: "Test"), for: song.videoId)
+    let translator = DraftAndRefineTranslator()
+    let manager = LyricsTranslationManager(
+        baseDirectory: fixture.dir,
+        translator: translator,
+        languageDetector: FixedLanguageDetector(language: Locale.Language(identifier: "es")),
+        lyricsCache: cache,
+        userDefaults: fixture.defaults
+    )
+    let target = Locale.Language(identifier: "en")
+    let draft = await manager.translatedLyrics(for: song, target: target)
+    #expect(draft?.lines.map(\.translated) == ["[draft] Hola", "[draft] Adios", "[draft] Hola"])
+
+    var refined: TranslatedLyrics?
+    for _ in 0..<200 {
+        refined = await manager.cachedTranslation(for: song, target: target)
+        if refined?.lines.first?.translated == "[refined] Hola" { break }
+        try await Task.sleep(for: .milliseconds(25))
+    }
+    #expect(refined?.lines.map(\.translated) == ["[refined] Hola", "[refined] Adios", "[refined] Hola"])
+    #expect(await translator.refinedState.calls() == [["Hola", "Adios"]])
+
+    _ = await manager.translatedLyrics(for: song, target: target)
+    try await Task.sleep(for: .milliseconds(100))
+    #expect((await translator.refinedState.calls()).count == 1)
+    #expect(manager.preparationSnapshot().completedThisSession == 1)
+}
+
+@Test func localTranslationChecksFlagOnlyImplausibleLines() {
+    let sources = ["Te quiero mucho, mi amor", "No me dejes solo esta noche", "Oh oh oh", "Baila conmigo hasta el amanecer"]
+    let good = ["I love you so much, my love", "Don't leave me alone tonight", "Oh oh oh", "Dance with me until dawn"]
+    #expect(LyricsTranslationChecks.suspectIndices(sources: sources, translations: good).isEmpty)
+
+    var untranslated = good
+    untranslated[1] = "no me dejes solo esta noche"
+    #expect(LyricsTranslationChecks.suspectIndices(sources: sources, translations: untranslated) == [1])
+
+    var runaway = good
+    runaway[2] = String(repeating: "oh ", count: 60)
+    #expect(LyricsTranslationChecks.suspectIndices(sources: sources, translations: runaway) == [2])
+
+    #expect(LyricsTranslationChecks.suspectIndices(sources: sources, translations: sources).isEmpty)
+
+    let plan = LyricsTranslationManager.uniqueLinePlan(for: ["Hola", "", " Hola ", "Adios"])
+    #expect(plan.unique == ["Hola", "Adios"])
+    #expect(plan.slots == [0, nil, 0, 1])
 }

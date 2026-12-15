@@ -53,6 +53,12 @@
 - Heavy work is on demand only (no background CPU/ML at launch or while backgrounded):
   - Lyrics translation: `isAutomaticTranslationEnabled` defaults to **off**; launch only resumes a run the user started,
     downloads don't trigger translation unless automatic is on, BG tasks require external power. Concurrency is 2.
+    Bulk runs draft first: `LyricsTranslationManager` sends each song's unique lines only, `AppleLyricsTranslator`
+    reuses one `TranslationSession` per language pair with a line memo, and songs with identical lyrics copy the finished
+    entry (`twinEntry`). Apple Translation costs ~0.45 s per lyric line and is serialized system-wide — parallel sessions,
+    bigger batches and running the model alongside it were measured and do not raise throughput, so don't add them.
+    Model refinement (`LyricsRefiningTranslator`) is a separate in-memory queue, one at a time, for `.nowPlaying` /
+    `.upcoming` / `.frequent` only; it overwrites the Apple draft in place and never blocks the bulk run or `waitUntilIdle`.
   - Audio Experience: no automatic library scan; it starts 10 s after launch and analyzes only the current track (plus
     the explicit Retry/Refresh actions). Its library pass, when triggered, runs only in the foreground and rests ≥2× the
     analysis time between songs.
@@ -389,7 +395,10 @@ Every single time a task finishes, in this order, no exceptions:
   metadata to verify against, and the UI says so.
 - Apple Intelligence surfaces use `IntelligenceSymbol` and `.intelligenceCard()` (`LiquidGlass.swift`).
 - Lyrics translation engine is `LyricsTranslationEngine` (Apple Translation / On Device Models / Fastest), routed by
-  `RoutedLyricsTranslator`; "Fastest" races both and keeps the first complete result.
+  `RoutedLyricsTranslator`. "Fastest" (the default when Apple Intelligence is available) drafts with Apple Translation and
+  refines with the model, falling back to the model when the language pack is missing. The model pipeline is one call
+  per ~24 unique lines (songs of ≤30 unique lines skip the analysis call) and re-asks only lines that fail
+  `LyricsTranslationChecks`; there is no model verification pass. Model calls are serialized (`SerialAsyncQueue`).
 
 ## Appearance
 
