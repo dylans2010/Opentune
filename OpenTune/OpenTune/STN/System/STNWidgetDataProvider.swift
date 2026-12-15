@@ -1,24 +1,30 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
 
 struct STNWidgetEntry: TimelineEntry {
     var date = Date.now
     let snapshot: STNWidgetSnapshot?
+    var configuration = DailyNoteConfigurationIntent()
 }
 
-struct STNWidgetDataProvider: TimelineProvider {
+struct STNWidgetDataProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> STNWidgetEntry { STNWidgetEntry(snapshot: nil) }
-    func getSnapshot(in context: Context, completion: @escaping (STNWidgetEntry) -> Void) {
-        completion(STNWidgetEntry(snapshot: STNWidgetSnapshot.read()))
+    func snapshot(for configuration: DailyNoteConfigurationIntent, in context: Context) async -> STNWidgetEntry {
+        STNWidgetEntry(snapshot: STNWidgetSnapshot.read(), configuration: configuration)
     }
-    func getTimeline(in context: Context, completion: @escaping (Timeline<STNWidgetEntry>) -> Void) {
-        completion(Timeline(entries: [STNWidgetEntry(snapshot: STNWidgetSnapshot.read())], policy: .never))
+    func timeline(for configuration: DailyNoteConfigurationIntent, in context: Context) async -> Timeline<STNWidgetEntry> {
+        Timeline(entries: [STNWidgetEntry(snapshot: STNWidgetSnapshot.read(), configuration: configuration)], policy: .never)
     }
 }
 
 struct STNWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: STNWidgetSnapshot.kind, provider: STNWidgetDataProvider()) { entry in
+        AppIntentConfiguration(
+            kind: STNWidgetSnapshot.kind,
+            intent: DailyNoteConfigurationIntent.self,
+            provider: STNWidgetDataProvider()
+        ) { entry in
             STNWidgetView(entry: entry)
         }
         .configurationDisplayName("Song to Note")
@@ -46,7 +52,9 @@ struct STNWidgetView: View {
                         }
                         Text(value.title).font(.headline).lineLimit(1)
                         Text(value.artist).font(.caption).lineLimit(1)
-                        Text(value.range).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                        if entry.configuration.showRange {
+                            Text(value.range).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                        }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {

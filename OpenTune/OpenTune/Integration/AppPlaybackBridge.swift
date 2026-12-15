@@ -59,7 +59,9 @@ final class AppPlaybackBridge: PlaybackControlling {
             let hasArt = LiveActivityAppGroup.fileURL(named: file) != nil
             return ListenifyWidgetSong(
                 videoId: song.videoId, title: song.title, artist: song.artist,
-                artworkFile: hasArt ? file : nil, isExplicit: song.isExplicit ?? false
+                albumName: song.albumName,
+                artworkFile: hasArt ? file : nil, isExplicit: song.isExplicit ?? false,
+                playCount: library.playCount(for: song.videoId)
             )
         }
 
@@ -82,6 +84,11 @@ final class AppPlaybackBridge: PlaybackControlling {
             durationSeconds: player.duration,
             positionUpdatedAt: Date(),
             radioName: radio.isActive ? radio.station?.name : nil,
+            shuffled: player.shuffled,
+            repeatMode: player.repeatMode.rawValue,
+            likedCurrent: player.current.map { library.isLiked($0) } ?? false,
+            djActive: DJSession.shared.isActive,
+            sleepAt: player.sleepAt,
             upNext: upNext.map(widgetSong),
             recent: library.recent.prefix(6).map(widgetSong),
             topSongs: mostPlayed.map(widgetSong),
@@ -91,13 +98,13 @@ final class AppPlaybackBridge: PlaybackControlling {
             todayMinutes: Int((today?.totalDurationMs ?? 0) / 60_000),
             todayPlays: today?.playCount ?? 0,
             streakDays: stats.currentStreakDays,
+            longestStreakDays: stats.longestStreakDays,
             totalHours: Int(stats.totalListeningTimeMs / 3_600_000),
             likedCount: library.liked.count,
             downloadedCount: library.downloads.count,
             downloadedMB: Int(library.downloadedBytes / 1_000_000),
             songCount: library.allLibrarySongs.count,
             playlistCount: library.playlists.count,
-            djActive: DJSession.shared.isActive,
             updatedAt: Date()
         )
 
@@ -111,6 +118,7 @@ final class AppPlaybackBridge: PlaybackControlling {
             "\(snapshot.todayMinutes)|\(snapshot.todayPlays)|\(snapshot.streakDays)|\(snapshot.totalHours)",
             "\(snapshot.likedCount)|\(snapshot.downloadedCount)|\(snapshot.downloadedMB)|\(snapshot.songCount)|\(snapshot.playlistCount)",
             snapshot.topArtistName ?? "-", "\(snapshot.topArtistPlays)", snapshot.djActive ? "1" : "0",
+            "\(snapshot.shuffled ? 1 : 0)\(snapshot.likedCurrent ? 1 : 0)\(snapshot.repeatMode)\(snapshot.longestStreakDays)",
         ]
         signatureParts.append("\(Int(snapshot.durationSeconds))")
         let signature = signatureParts.joined(separator: "|")
@@ -386,8 +394,32 @@ final class AppPlaybackBridge: PlaybackControlling {
 }
 
 extension AppPlaybackBridge: ListenifyWidgetActionHandling {
-    func performWidgetAction(_ action: ListenifyWidgetAction) async -> Bool {
+    func performWidgetAction(_ action: ListenifyWidgetAction, djMode: SCDJMode) async -> Bool {
         switch action {
+        case .playPause:
+            return togglePlayback()
+        case .resumePlayback:
+            return resumePlayback()
+        case .nextSong:
+            return nextTrack()
+        case .previousSong:
+            return previousTrack()
+        case .seekForward15:
+            guard let player, player.current != nil else { return false }
+            player.seek(to: player.position + 15)
+            return true
+        case .seekBackward15:
+            guard let player, player.current != nil else { return false }
+            player.seek(to: max(0, player.position - 15))
+            return true
+        case .toggleShuffle:
+            guard let player, player.current != nil else { return false }
+            player.toggleShuffle()
+            return true
+        case .toggleRepeat:
+            guard let player, player.current != nil else { return false }
+            player.repeatMode = player.repeatMode.next
+            return true
         case .shuffleLibrary:
             return startShuffle()
         case .playFavorites:
@@ -408,14 +440,18 @@ extension AppPlaybackBridge: ListenifyWidgetActionHandling {
             guard !songs.isEmpty else { return false }
             player.play(Array(songs.prefix(200)), source: .named(String(localized: "Most Played"), icon: "chart.bar.fill"))
             return true
+        case .playImported:
+            guard let player, let library, !library.importedTracks.isEmpty else { return false }
+            player.play(library.importedTracks, source: .named(String(localized: "Imported"), icon: "square.and.arrow.down.fill"))
+            return true
         case .startDJ:
-            DJSession.shared.start()
+            DJSession.shared.start(mode: djMode.djListeningMode)
             return true
         case .stopDJ:
             DJSession.shared.stop()
             return true
         case .surpriseMe:
-            DJSession.shared.start(mode: .surprise)
+            DJSession.shared.start(mode: djMode == .forYou ? .surprise : djMode.djListeningMode)
             return true
         case .likeCurrentSong:
             guard let player, let library, let song = player.current else { return false }
@@ -429,6 +465,44 @@ extension AppPlaybackBridge: ListenifyWidgetActionHandling {
             return setSleepTimer(minutes: 30)
         case .sleepTimer60:
             return setSleepTimer(minutes: 60)
+        case .openNowPlaying:
+            openNowPlaying()
+            return true
+        case .openSearch:
+            openSearch(query: nil)
+            return true
+        case .openLibrary:
+            PlayerTransitionCoordinator.shared.close()
+            SiriNavigator.shared.open(tab: .library, [])
+            return true
+        case .openStatistics:
+            openLibraryTab("Statistics")
+            return true
+        case .openQueue:
+            openQueue()
+            return true
+        case .openLiked:
+            openLikedSongs()
+            return true
+        }
+    }
+}
+
+private extension SCDJMode {
+    var djListeningMode: DJListeningMode {
+        switch self {
+        case .forYou: return .forYou
+        case .discover: return .discover
+        case .favorites: return .favorites
+        case .rediscover: return .rediscover
+        case .mix: return .mix
+        case .mood: return .mood
+        case .similar: return .similar
+        case .energy: return .energy
+        case .chill: return .chill
+        case .focus: return .focus
+        case .throwback: return .throwback
+        case .surprise: return .surprise
         }
     }
 }

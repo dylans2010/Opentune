@@ -7,22 +7,23 @@ enum WidgetTheme {
     static let background = accent.opacity(0.15).gradient
 }
 
-struct ListenifyWidgetEntry: TimelineEntry {
+struct ListenifyWidgetEntry<Configuration>: TimelineEntry {
     var date = Date.now
-    let snapshot: ListenifyWidgetSnapshot?
+    var snapshot: ListenifyWidgetSnapshot?
+    var configuration: Configuration
 }
 
-struct ListenifyWidgetProvider: TimelineProvider {
-    func placeholder(in context: Context) -> ListenifyWidgetEntry {
-        ListenifyWidgetEntry(snapshot: nil)
+struct ListenifyWidgetProvider<ConfigurationIntent: WidgetConfigurationIntent>: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> ListenifyWidgetEntry<ConfigurationIntent> {
+        ListenifyWidgetEntry(snapshot: nil, configuration: ConfigurationIntent())
     }
 
-    func getSnapshot(in context: Context, completion: @escaping (ListenifyWidgetEntry) -> Void) {
-        completion(ListenifyWidgetEntry(snapshot: ListenifyWidgetSnapshot.read()))
+    func snapshot(for configuration: ConfigurationIntent, in context: Context) async -> ListenifyWidgetEntry<ConfigurationIntent> {
+        ListenifyWidgetEntry(snapshot: ListenifyWidgetSnapshot.read(), configuration: configuration)
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<ListenifyWidgetEntry>) -> Void) {
-        completion(Timeline(entries: [ListenifyWidgetEntry(snapshot: ListenifyWidgetSnapshot.read())], policy: .never))
+    func timeline(for configuration: ConfigurationIntent, in context: Context) async -> Timeline<ListenifyWidgetEntry<ConfigurationIntent>> {
+        Timeline(entries: [ListenifyWidgetEntry(snapshot: ListenifyWidgetSnapshot.read(), configuration: configuration)], policy: .never)
     }
 }
 
@@ -54,11 +55,14 @@ struct WidgetArtwork: View {
 
 struct WidgetSongRow: View {
     let song: ListenifyWidgetSong
+    var showArtwork = true
 
     var body: some View {
         Link(destination: OpenTuneDeepLink.play(videoId: song.videoId, title: song.title, artist: song.artist).url) {
             HStack(spacing: 8) {
-                WidgetArtwork(file: song.artworkFile, size: 30)
+                if showArtwork {
+                    WidgetArtwork(file: song.artworkFile, size: 30)
+                }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(song.title)
                         .font(.caption.bold())
@@ -115,13 +119,14 @@ struct WidgetProgressBar: View {
 struct WidgetTransportButton: View {
     let systemImage: String
     var size: CGFloat = 34
+    var active = true
 
     var body: some View {
         Image(systemName: systemImage)
             .font(.system(size: size * 0.42, weight: .semibold))
-            .foregroundStyle(WidgetTheme.accent)
+            .foregroundStyle(active ? WidgetTheme.accent : Color.secondary)
             .frame(width: size, height: size)
-            .background(WidgetTheme.accent.opacity(0.15), in: Circle())
+            .background((active ? WidgetTheme.accent : Color.secondary).opacity(0.15), in: Circle())
     }
 }
 
