@@ -107,25 +107,25 @@ public struct CachePolicy: Equatable, Sendable {
         defaultMode: .cacheFirst
     )
 
+    // Keep the source and its translation together on disk. Only the in-memory
+    // working sets are bounded; iOS can still reclaim disposable cache files.
     public static let lyrics = CachePolicy(
         category: .lyrics,
-        ttl: 30 * 86_400,
-        staleTTL: 90 * 86_400,
+        ttl: .infinity,
         maxMemoryEntries: 100,
         maxMemoryBytes: 6 * 1024 * 1024,
-        maxDiskEntries: 400,
-        maxDiskBytes: 20 * 1024 * 1024,
+        maxDiskEntries: .max,
+        maxDiskBytes: .max,
         defaultMode: .cacheFirst
     )
 
     public static let translation = CachePolicy(
         category: .translation,
-        ttl: 60 * 86_400,
-        staleTTL: 180 * 86_400,
+        ttl: .infinity,
         maxMemoryEntries: 80,
         maxMemoryBytes: 6 * 1024 * 1024,
-        maxDiskEntries: 10_000,
-        maxDiskBytes: 128 * 1024 * 1024,
+        maxDiskEntries: .max,
+        maxDiskBytes: .max,
         defaultMode: .cacheFirst
     )
 

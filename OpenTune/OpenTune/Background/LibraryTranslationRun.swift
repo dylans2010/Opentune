@@ -14,6 +14,8 @@ final class LibraryTranslationRun: ObservableObject {
 
     enum Mode { case idle, requesting, foreground, continued }
     @Published private(set) var mode: Mode = .idle
+    @Published private(set) var review: (checked: Int, total: Int)?
+    @Published private(set) var unresolved: Int?
     private var requestID: String?
     private var work: Task<Void, Never>?
     private var continued: BGContinuedProcessingTask?
@@ -56,9 +58,10 @@ final class LibraryTranslationRun: ObservableObject {
         }
     }
 
-    func start(_ tiers: [(priority: LyricsTranslationPriority, songs: [Song])]) {
+    func start(_ tiers: [(priority: LyricsTranslationPriority, songs: [Song])], library: Library) {
         guard work == nil else { return }
         let manager = LyricsTranslationManager.shared
+        unresolved = nil
         mode = .foreground
         requestBackgroundTime()
         observation = NotificationCenter.default.publisher(for: LyricsTranslationManager.preparationDidChangeNotification)
@@ -67,14 +70,18 @@ final class LibraryTranslationRun: ObservableObject {
             }
         work = Task {
             guard !Task.isCancelled else { return }
-            if manager.isUserInitiatedRunActive {
-                await manager.waitUntilIdle()
-            } else {
-                await manager.translateAllLibraryLyrics(tiers)
+            let songs = library.allLibrarySongs
+            let missing = await manager.translateAndVerifyLibrary(tiers, librarySongs: songs) { checked, total in
+                guard !Task.isCancelled else { return }
+                await self.updateReview(checked: checked, total: total)
             }
             guard !Task.isCancelled else { return }
+            let current = Set(library.allLibrarySongs.map(\.videoId))
+            let verified = Set(songs.map(\.videoId)).subtracting(missing)
+            let remaining = current.subtracting(verified).count
+            unresolved = remaining
             let snapshot = manager.preparationSnapshot()
-            finish(success: snapshot.pending == 0 && !snapshot.isRunning)
+            finish(success: remaining == 0 && snapshot.pending == 0 && !snapshot.isRunning)
         }
     }
 
@@ -87,7 +94,7 @@ final class LibraryTranslationRun: ObservableObject {
     private func attach(_ task: BGContinuedProcessingTask) {
         continued = task
         mode = .continued
-        task.progress.totalUnitCount = 1_000
+        task.progress.totalUnitCount = 10_000
         task.progress.completedUnitCount = 0
         let identity = ObjectIdentifier(task)
         task.expirationHandler = { @Sendable in
@@ -99,6 +106,11 @@ final class LibraryTranslationRun: ObservableObject {
         updateProgress()
     }
 
+    private func updateReview(checked: Int, total: Int) {
+        review = total > 0 ? (checked, total) : nil
+        updateProgress()
+    }
+
     private func updateProgress() {
         guard let continued else { return }
         guard BackgroundTaskPolicy.isEnabled else {
@@ -106,12 +118,19 @@ final class LibraryTranslationRun: ObservableObject {
             mode = .foreground
             return
         }
-        let snapshot = LyricsTranslationManager.shared.preparationSnapshot()
-        guard snapshot.batchProcessed < snapshot.batchTotal else { return }
-        let units = snapshot.progressUnits
-        continued.progress.totalUnitCount = units.total
-        continued.progress.completedUnitCount = max(continued.progress.completedUnitCount, units.completed)
-        let subtitle = String(localized: "\(snapshot.batchProcessed) of \(snapshot.batchTotal) songs checked")
+        let subtitle: String
+        let completed: Int64
+        if let review {
+            completed = 9_000 + Int64(review.checked) * 999 / Int64(review.total)
+            subtitle = String(localized: "Verifying \(review.checked) of \(review.total) songs")
+        } else {
+            let snapshot = LyricsTranslationManager.shared.preparationSnapshot()
+            guard snapshot.batchTotal > 0 else { return }
+            let units = snapshot.progressUnits
+            completed = 9_000 * units.completed / units.total
+            subtitle = String(localized: "\(snapshot.batchProcessed) of \(snapshot.batchTotal) songs checked")
+        }
+        continued.progress.completedUnitCount = max(continued.progress.completedUnitCount, completed)
         if continued.subtitle != subtitle { continued.updateTitle(Self.title, subtitle: subtitle) }
     }
 
@@ -129,6 +148,7 @@ final class LibraryTranslationRun: ObservableObject {
 
     private func finish(success: Bool) {
         observation = nil
+        review = nil
         endBackgroundTime(success: success)
         work = nil
         mode = .idle

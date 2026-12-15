@@ -472,7 +472,7 @@ public actor LyricsCache {
     private var misses: Int64 = 0
     private var evictions: Int64 = 0
 
-    public init(directory: URL? = nil, maxMemoryEntries: Int = 100, maxDiskEntries: Int = 400, maxDiskBytes: Int64 = 20 * 1024 * 1024) {
+    public init(directory: URL? = nil, maxMemoryEntries: Int = 100, maxDiskEntries: Int = .max, maxDiskBytes: Int64 = .max) {
         self.maxMemoryEntries = max(1, maxMemoryEntries)
         self.maxDiskEntries = max(1, maxDiskEntries)
         self.maxDiskBytes = max(65_536, maxDiskBytes)
@@ -524,11 +524,6 @@ public actor LyricsCache {
         guard let url = diskURL(for: videoId),
               let data = try? Data(contentsOf: url),
               let entry = try? JSONDecoder().decode(CacheEntry.self, from: data) else {
-            misses += 1
-            return nil
-        }
-        if Date().timeIntervalSince(entry.cachedAt) > CachePolicy.lyrics.staleTTL {
-            try? FileManager.default.removeItem(at: url)
             misses += 1
             return nil
         }
@@ -658,6 +653,7 @@ public actor LyricsCache {
     }
 
     public func pruneDiskIfNeeded() {
+        guard maxDiskEntries != .max || maxDiskBytes != .max else { return }
         guard let diskDirectory,
               let urls = try? FileManager.default.contentsOfDirectory(
                   at: diskDirectory,

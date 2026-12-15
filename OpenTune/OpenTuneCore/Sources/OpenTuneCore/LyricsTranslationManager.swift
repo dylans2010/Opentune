@@ -413,8 +413,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
     }
 
     private static let maxMemoryEntries = CachePolicy.translation.maxMemoryEntries
-    private static let maxCacheEntries = CachePolicy.translation.maxDiskEntries
-    private static let maxCacheBytes: Int64 = CachePolicy.translation.maxDiskBytes
 
     public init(
         baseDirectory: URL? = nil,
@@ -447,7 +445,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         }
         self.backlog = resumed
         self.batchTotal = resumed.count
-        self.isBacklogFeedPaused = !resumed.isEmpty && userDefaults.string(forKey: Self.libraryRunKey) == "paused"
+        self.isBacklogFeedPaused = userDefaults.string(forKey: Self.libraryRunKey) == "paused"
         self.diskIndex = loadOrBuildPersistedIndex()
         self.sequence = backlog.map(\.sequence).max() ?? 0
         if resetInterrupted { persistBacklog() }
@@ -661,7 +659,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             userInitiatedRunActive = false
             return backlog.isEmpty
         }
-        if finished { userDefaults.removeObject(forKey: Self.libraryRunKey) }
+        if finished, !isLibraryPaused { userDefaults.removeObject(forKey: Self.libraryRunKey) }
         drainRefinements()
         postPreparationChange()
     }
@@ -670,8 +668,8 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         lock.withLock { userInitiatedRunActive }
     }
 
-    private var isLibraryPaused: Bool {
-        userDefaults.string(forKey: Self.libraryRunKey) == "paused" && lock.withLock { !backlog.isEmpty }
+    public var isLibraryPaused: Bool {
+        userDefaults.string(forKey: Self.libraryRunKey) == "paused"
     }
 
     public func pauseLibraryTranslation() {
@@ -681,41 +679,77 @@ public final class LyricsTranslationManager: @unchecked Sendable {
 
     public func translatedSongIds(target: Locale.Language) -> Set<String> {
         let code = target.minimalIdentifier
-        let ttl = CachePolicy.translation.ttl
         return lock.withLock {
             Set(diskIndex.values.lazy
-                .filter { $0.target == code && Date().timeIntervalSince($0.cachedAt) <= ttl }
+                .filter { $0.target == code }
                 .map(\.recordingId))
         }
     }
 
-    public func libraryCoverage() async -> (translated: Set<String>, originals: Set<String>) {
+    /// Verify the files, not just the index or the in-memory playback cache.
+    public func libraryCoverage(
+        recordingIDs: Set<String>? = nil,
+        progress: (@Sendable (Int, Int) async -> Void)? = nil
+    ) async -> (translated: Set<String>, originals: Set<String>) {
         let rules = routing
-        let cutoff = Date().addingTimeInterval(-CachePolicy.translation.ttl)
         let (entries, skipped) = lock.withLock { (diskIndex, originals) }
+        let byID = Dictionary(grouping: entries.values, by: \.recordingId)
+        let ids = recordingIDs ?? Set(byID.keys).union(skipped.keys)
         var translated = Set<String>()
         var kept = Set<String>()
-        for entry in entries.values where entry.cachedAt > cutoff {
+        await progress?(0, ids.count)
+        for (offset, id) in ids.enumerated() {
             guard !Task.isCancelled else { return ([], []) }
-            var code = entry.source
-            if code == nil, !rules.targets.isEmpty {
-                code = readEntry(recordingId: entry.recordingId, target: entry.target)?.sourceLanguage
-            }
-            let source = code.map { Locale.Language(identifier: $0) }
-            guard rules.target(for: source)?.minimalIdentifier == entry.target,
-                  FileManager.default.fileExists(atPath: cacheDirectory.appendingPathComponent(entry.fileName).path) else { continue }
-            let hash = await lyricsCache.get(videoId: entry.recordingId)?.contentHash
-            if hash == nil || hash == entry.lyricsHash { translated.insert(entry.recordingId) }
-        }
-        for (id, original) in skipped where original.checkedAt > cutoff {
-            guard !Task.isCancelled else { return ([], []) }
-            let source = Locale.Language(identifier: original.source)
-            guard rules.keepsOriginal(source) else { continue }
             let hash = await lyricsCache.get(videoId: id)?.contentHash
-            if hash == nil || hash == original.hash { kept.insert(id) }
+            for candidate in byID[id] ?? [] {
+                guard let entry = readEntry(recordingId: id, target: candidate.target, verifyDisk: true),
+                      hash == nil || hash == entry.lyricsHash else { continue }
+                let source = entry.sourceLanguage.isEmpty ? nil : Locale.Language(identifier: entry.sourceLanguage)
+                guard rules.target(for: source)?.minimalIdentifier == entry.targetLanguage else { continue }
+                translated.insert(id)
+                break
+            }
+            if !translated.contains(id), let original = skipped[id],
+               rules.keepsOriginal(Locale.Language(identifier: original.source)),
+               hash == original.hash {
+                kept.insert(id)
+            }
+            if (offset + 1).isMultiple(of: 32) || offset + 1 == ids.count {
+                await progress?(offset + 1, ids.count)
+            }
         }
-        if !rules.targets.isEmpty, !isUserInitiatedRunActive { flushIndexIfNeeded() }
+        flushIndexIfNeeded()
         return (translated, kept)
+    }
+
+    /// The saved backlog is only the unfinished part of the previous run. Reconcile
+    /// it against today's entire library, including jobs previously evicted from disk.
+    public func translateAndVerifyLibrary(
+        _ tiers: [(priority: LyricsTranslationPriority, songs: [Song])],
+        librarySongs: [Song],
+        progress: (@Sendable (Int, Int) async -> Void)? = nil
+    ) async -> Set<String> {
+        let ids = Set(librarySongs.map(\.videoId))
+        let generation = lock.withLock { backlogFeedGeneration }
+        if isUserInitiatedRunActive { await waitUntilIdle() }
+        guard !Task.isCancelled, isCurrentFeedGeneration(generation) else { return ids }
+        await translateAllLibraryLyrics(tiers + [(.other, librarySongs)])
+        guard !Task.isCancelled, isCurrentFeedGeneration(generation) else { return ids }
+
+        let coverage = await libraryCoverage(recordingIDs: ids, progress: progress)
+        let missing = ids.subtracting(coverage.translated).subtracting(coverage.originals)
+        guard !Task.isCancelled, isCurrentFeedGeneration(generation), !missing.isEmpty else { return missing }
+
+        // Retry newly discovered holes once. Don't repeatedly fetch missing lyrics
+        // or retry a translator/storage failure in a tight loop.
+        let failed = lock.withLock { Set(failedJobs.keys.map(\.recordingId)) }
+        let repairs = librarySongs.filter { missing.contains($0.videoId) && !failed.contains($0.videoId) }
+        guard !repairs.isEmpty else { return missing }
+        await progress?(0, 0)
+        await translateAllLibraryLyrics([(.other, repairs)])
+        guard !Task.isCancelled, isCurrentFeedGeneration(generation) else { return missing }
+        let final = await libraryCoverage(recordingIDs: ids, progress: progress)
+        return ids.subtracting(final.translated).subtracting(final.originals)
     }
 
     public func resumePendingPreparationIfNeeded() {
@@ -784,6 +818,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             keys.formUnion(backlog.map { JobKey(recordingId: $0.videoId, target: $0.target) })
             return (keys, failedJobs)
         }
+        let alreadyScheduled = Set(knownKeys.map(\.recordingId))
         var additions: [PersistedPreparationJob] = []
         let (index, skipped) = lock.withLock { (diskIndex, originals) }
         var latest = [String: TranslationIndexEntry]()
@@ -792,13 +827,13 @@ public final class LyricsTranslationManager: @unchecked Sendable {
                 latest[entry.recordingId] = entry
             }
         }
-        let cutoff = Date().addingTimeInterval(-CachePolicy.translation.ttl)
         for (priority, songs) in tiers {
             for song in songs {
                 guard !Task.isCancelled else { return }
                 guard seen.insert(song.videoId).inserted else { continue }
+                if target == nil, alreadyScheduled.contains(song.videoId) { continue }
                 var targetCode = fallback.minimalIdentifier
-                if target == nil, let entry = latest[song.videoId], entry.cachedAt > cutoff {
+                if target == nil, let entry = latest[song.videoId] {
                     // Pre-rules indexes lack a source, but the saved translation already contains it.
                     let code = entry.source ?? readEntry(recordingId: song.videoId, target: entry.target)?.sourceLanguage
                     if let code, !code.isEmpty {
@@ -813,14 +848,14 @@ public final class LyricsTranslationManager: @unchecked Sendable {
                    Date().timeIntervalSince(failed.date) < Self.failedRetryInterval {
                     continue
                 }
-                if target == nil, let original = skipped[song.videoId], original.checkedAt > cutoff {
+                if target == nil, let original = skipped[song.videoId] {
                     let source = Locale.Language(identifier: original.source)
                     if rules.keepsOriginal(source) {
                         let hash = await lyricsCache.get(videoId: song.videoId)?.contentHash
-                        if hash == nil || hash == original.hash { continue }
+                        if hash == original.hash { continue }
                     }
                 }
-                if let entry = index[key], entry.cachedAt > cutoff,
+                if let entry = index[key],
                    FileManager.default.fileExists(atPath: cacheDirectory.appendingPathComponent(entry.fileName).path) {
                     let hash = await lyricsCache.get(videoId: song.videoId)?.contentHash
                     if hash == nil || hash == entry.lyricsHash { continue }
@@ -1072,7 +1107,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
                         guard updated else { skipped.insert(key); continue }
                         key.target = resolved.target
                     }
-                    if readEntry(recordingId: job.videoId, target: key.target)?.lyricsHash == lyrics.contentHash {
+                    if readEntry(recordingId: job.videoId, target: key.target, verifyDisk: true)?.lyricsHash == lyrics.contentHash {
                         skipped.insert(key)
                         continue
                     }
@@ -1167,7 +1202,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
 
     private func flushIndexIfNeeded() {
         guard lock.withLock({ pendingIndexWrites > 0 }) else { return }
-        pruneIfNeeded()
         persistIndex()
     }
 
@@ -1349,7 +1383,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
     public func cachedTranslationAgainstCachedLyrics(for song: Song, target: Locale.Language) async -> TranslatedLyrics? {
         let key = JobKey(recordingId: song.videoId, target: target.minimalIdentifier)
         if let indexed = lock.withLock({ diskIndex[key] }) {
-            guard Date().timeIntervalSince(indexed.cachedAt) <= CachePolicy.translation.ttl else { return nil }
             guard let lyrics = await lyricsCache.get(videoId: song.videoId) else { return nil }
             guard indexed.lyricsHash == Self.lyricsHash(for: lyrics.fullText) else { return nil }
             if let hit = lock.withLock({ memoryCache[key] }) {
@@ -1771,7 +1804,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         hash: String,
         provider: String,
         countsAsCompleted: Bool
-    ) -> TranslatedLyrics {
+    ) -> TranslatedLyrics? {
         let lines: [TranslatedLyrics.TranslatedLine] = lyrics.lineTexts.enumerated().map { index, original in
             let (start, end) = Self.timing(of: lyrics, lineIndex: index)
             return TranslatedLyrics.TranslatedLine(
@@ -1795,7 +1828,12 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             lines: lines.map { CachedLyricsTranslation.CachedLine(original: $0.original, translated: $0.translated, startTime: $0.startTime, endTime: $0.endTime) },
             cachedAt: Date()
         )
-        writeEntry(entry)
+        guard writeEntry(entry) else {
+            if countsAsCompleted {
+                recordFailure(key: JobKey(recordingId: song.videoId, target: target.minimalIdentifier), reason: .translationFailed)
+            }
+            return nil
+        }
         lock.withLock {
             if countsAsCompleted {
                 completedThisSession += 1
@@ -1854,6 +1892,17 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         var promptRevision: String
         var lines: [CachedLine]
         var cachedAt: Date
+
+        var hasCompleteLines: Bool {
+            guard !lines.isEmpty,
+                  Lyrics.contentHash(for: lines.map(\.original).joined(separator: "\n")) == lyricsHash else { return false }
+            var hasLyrics = false
+            for line in lines where !line.original.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                hasLyrics = true
+                if line.translated.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
+            }
+            return hasLyrics
+        }
 
         var translatedLyrics: TranslatedLyrics {
             TranslatedLyrics(lines: lines.map {
@@ -1915,14 +1964,9 @@ public final class LyricsTranslationManager: @unchecked Sendable {
         }
     }
 
-    private func readEntry(recordingId: String, target: String) -> CachedLyricsTranslation? {
+    private func readEntry(recordingId: String, target: String, verifyDisk: Bool = false) -> CachedLyricsTranslation? {
         let key = JobKey(recordingId: recordingId, target: target)
-        if let hit = lock.withLock({ memoryCache[key] }) {
-            if Self.isExpired(hit) {
-                evictMemory(key)
-                lock.withLock { misses += 1 }
-                return nil
-            }
+        if !verifyDisk, let hit = lock.withLock({ memoryCache[key] }) {
             lock.withLock { hits += 1 }
             return hit
         }
@@ -1937,24 +1981,16 @@ public final class LyricsTranslationManager: @unchecked Sendable {
               entry.providerRevision == Self.providerRevision,
               entry.promptRevision == Self.translationPromptRevision,
               Self.supportedProviders.contains(entry.provider),
-              !entry.lines.isEmpty else {
-            if indexedFile != nil {
-                _ = lock.withLock { diskIndex.removeValue(forKey: key) }
-                persistIndex()
+              entry.hasCompleteLines else {
+            lock.withLock {
+                misses += 1
+                guard diskIndex[key]?.cachedAt == indexed?.cachedAt else { return }
+                if diskIndex.removeValue(forKey: key) != nil { pendingIndexWrites += 1 }
+                if memoryCache.removeValue(forKey: key) != nil { memoryOrder.removeAll { $0 == key } }
             }
-            lock.withLock { misses += 1 }
             return nil
         }
-        if Self.isExpired(entry) {
-            if Self.isBeyondStaleHorizon(entry) {
-                try? FileManager.default.removeItem(at: url)
-                _ = lock.withLock { diskIndex.removeValue(forKey: key) }
-                persistIndex()
-            }
-            lock.withLock { misses += 1 }
-            return nil
-        }
-        if indexed?.source == nil {
+        if indexed?.source != entry.sourceLanguage || indexed?.lyricsHash != entry.lyricsHash {
             let indexEntry = TranslationIndexEntry(
                 recordingId: entry.recordingId,
                 target: entry.targetLanguage,
@@ -1969,32 +2005,19 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             }
             if indexedFile == nil { flushIndexIfNeeded() }
         }
-        insertMemory(entry, for: key)
-        lock.withLock { hits += 1 }
+        if !verifyDisk {
+            insertMemory(entry, for: key)
+            lock.withLock { hits += 1 }
+        }
         return entry
     }
 
-    private static func isExpired(_ entry: CachedLyricsTranslation) -> Bool {
-        Date().timeIntervalSince(entry.cachedAt) > CachePolicy.translation.ttl
-    }
-
-    private static func isBeyondStaleHorizon(_ entry: CachedLyricsTranslation) -> Bool {
-        Date().timeIntervalSince(entry.cachedAt) > CachePolicy.translation.staleTTL
-    }
-
-    private func evictMemory(_ key: JobKey) {
-        lock.withLock {
-            memoryCache.removeValue(forKey: key)
-            memoryOrder.removeAll { $0 == key }
-        }
-    }
-
-    private func writeEntry(_ entry: CachedLyricsTranslation) {
+    private func writeEntry(_ entry: CachedLyricsTranslation) -> Bool {
         let key = JobKey(recordingId: entry.recordingId, target: entry.targetLanguage)
-        insertMemory(entry, for: key)
         let url = fileURL(recordingId: entry.recordingId, target: entry.targetLanguage)
-        guard let data = try? JSONEncoder().encode(entry) else { return }
-        guard (try? data.write(to: url, options: .atomic)) != nil else { return }
+        guard entry.hasCompleteLines, let data = try? JSONEncoder().encode(entry),
+              (try? data.write(to: url, options: .atomic)) != nil else { return false }
+        insertMemory(entry, for: key)
         let indexEntry = TranslationIndexEntry(
             recordingId: entry.recordingId,
             target: entry.targetLanguage,
@@ -2010,6 +2033,7 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             return backlog.isEmpty
         }
         if flush { flushIndexIfNeeded() }
+        return true
     }
 
     private var indexFileURL: URL {
@@ -2071,49 +2095,6 @@ public final class LyricsTranslationManager: @unchecked Sendable {
             }
             guard let data = try? JSONEncoder().encode(entries) else { return }
             try? data.write(to: indexFileURL, options: .atomic)
-        }
-    }
-
-    private func pruneIfNeeded() {
-        guard let urls = try? FileManager.default.contentsOfDirectory(
-            at: cacheDirectory, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey], options: .skipsHiddenFiles
-        ) else { return }
-        var totalBytes: Int64 = 0
-        var dated: [(url: URL, date: Date)] = []
-        var removedFileNames = Set<String>()
-        let staleCutoff = Date().addingTimeInterval(-CachePolicy.translation.staleTTL)
-        for url in urls {
-            guard !Self.isMetadataFile(url) else { continue }
-            let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
-            let date = values?.contentModificationDate ?? .distantPast
-            if date < staleCutoff {
-                if (try? FileManager.default.removeItem(at: url)) != nil {
-                    removedFileNames.insert(url.lastPathComponent)
-                }
-                continue
-            }
-            totalBytes += Int64(values?.fileSize ?? 0)
-            dated.append((url, date))
-        }
-        let remainingURLs = dated.map(\.url)
-        if remainingURLs.count > Self.maxCacheEntries || totalBytes > Self.maxCacheBytes {
-            dated.sort { $0.date < $1.date }
-            var count = remainingURLs.count
-            var bytes = totalBytes
-            for item in dated {
-                guard count > Self.maxCacheEntries || bytes > Self.maxCacheBytes else { break }
-                let size = Int64((try? item.url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
-                if (try? FileManager.default.removeItem(at: item.url)) != nil {
-                    removedFileNames.insert(item.url.lastPathComponent)
-                    count -= 1
-                    bytes -= size
-                }
-            }
-        }
-        if !removedFileNames.isEmpty {
-            lock.withLock {
-                diskIndex = diskIndex.filter { !removedFileNames.contains($0.value.fileName) }
-            }
         }
     }
 

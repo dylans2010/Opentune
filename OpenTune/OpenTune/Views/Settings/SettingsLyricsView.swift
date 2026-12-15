@@ -87,7 +87,8 @@ struct LyricsSettingsView: View {
     @State private var translatedLibrarySongs = 0
     @State private var originalIDs = Set<String>()
     @State private var coverageRevision = 0
-    @State private var libraryComplete = true
+    @State private var libraryComplete = false
+    @State private var missingCount = 0
     @State private var preparation: TranslationPreparationSnapshot?
     @ObservedObject private var run = LibraryTranslationRun.shared
     @State private var confirmClearCache = false
@@ -113,7 +114,7 @@ struct LyricsSettingsView: View {
             sourcesSection
             translationSection
             translationCacheSection
-            if !libraryComplete || isTranslatingLibrary || (preparation?.pending ?? 0) > 0 {
+            if (!libraryComplete && !libraryIDs.isEmpty) || isTranslatingLibrary || (preparation?.pending ?? 0) > 0 {
                 libraryPreparationSection
             }
         }
@@ -132,7 +133,10 @@ struct LyricsSettingsView: View {
             updateLibraryCounts()
         }
         .onChange(of: isTranslatingLibrary) { _, running in
-            if !running { coverageRevision += 1 }
+            if !running {
+                libraryComplete = false
+                coverageRevision += 1
+            }
         }
         .task(id: isTranslatingLibrary) {
             if !isTranslatingLibrary {
@@ -140,18 +144,22 @@ struct LyricsSettingsView: View {
             }
         }
         .onChange(of: library.revision) {
-            libraryIDs = Set(library.allLibrarySongs.map(\.videoId))
-            updateLibraryCounts()
+            let ids = Set(library.allLibrarySongs.map(\.videoId))
+            guard libraryIDs != ids else { return }
+            libraryIDs = ids
+            libraryComplete = false
+            coverageRevision += 1
         }
         .onReceive(NotificationCenter.default.publisher(for: LyricsTranslationManager.didChangeTargetLanguageNotification)) { _ in
             targets = LyricsTranslationManager.shared.languageTargets
+            libraryComplete = false
             coverageRevision += 1
         }
         .onReceive(NotificationCenter.default.publisher(for: LyricsTranslationManager.didUpdateTranslationNotification)) { note in
             guard let id = note.userInfo?[LyricsTranslationManager.notificationRecordingIdKey] as? String else { return }
             if translatedIDs.insert(id).inserted, libraryIDs.contains(id) {
                 translatedLibrarySongs += 1
-                if !isTranslatingLibrary { updateLibraryCounts() }
+                if !isTranslatingLibrary { coverageRevision += 1 }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: LyricsTranslationManager.preparationDidChangeNotification)) { _ in
@@ -285,7 +293,7 @@ struct LyricsSettingsView: View {
             } label: {
                 Label("Clear translation cache", systemImage: "trash")
             }
-            .disabled(cacheEntries == 0 && translatedSongs == 0)
+            .disabled(isTranslatingLibrary || (cacheEntries == 0 && translatedSongs == 0))
         } header: {
             Text("Translation cache")
         } footer: {
@@ -306,12 +314,19 @@ struct LyricsSettingsView: View {
                 Text("Requesting background time…").font(.footnote)
             case .idle:
                 if preparation?.isRunning == true {
-                    Button { run.start([]) } label: {
+                    Button { translateLibrary() } label: {
                         Label("Continue in background", systemImage: "livephoto")
                     }
                 }
             }
-            if let preparation, preparation.batchTotal > preparation.batchProcessed {
+            if let review = run.review {
+                ProgressView(value: Double(review.checked), total: Double(review.total)) {
+                    Text("Verifying saved translations")
+                } currentValueLabel: {
+                    Text("\(review.checked) of \(review.total) checked").monospacedDigit()
+                }
+                .accessibilityIdentifier("lyrics-verifying-library")
+            } else if let preparation, preparation.batchTotal > preparation.batchProcessed {
                 ProgressView(value: Double(preparation.batchProcessed), total: Double(preparation.batchTotal)) {
                     Text(isTranslatingLibrary ? "Checking songs" : "Paused")
                 } currentValueLabel: {
@@ -364,6 +379,11 @@ struct LyricsSettingsView: View {
                 .font(.footnote)
                 .foregroundStyle(AppTheme.subtle)
             }
+            if !isTranslatingLibrary, missingCount > 0, let unresolved = run.unresolved, unresolved > 0 {
+                Label("\(missingCount) still need lyrics or a saved translation. Retry to check them again.",
+                      systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+            }
 
             if isTranslatingLibrary {
                 Button(role: .destructive) {
@@ -377,8 +397,10 @@ struct LyricsSettingsView: View {
                 Button {
                     translateLibrary()
                 } label: {
-                    if (preparation?.pending ?? 0) > 0 {
+                    if (preparation?.pending ?? 0) > 0 || LyricsTranslationManager.shared.isLibraryPaused {
                         Label("Resume translations", systemImage: "play.circle")
+                    } else if missingCount > 0, (run.unresolved ?? 0) > 0 {
+                        Label("Retry missing translations", systemImage: "arrow.clockwise")
                     } else {
                         Label("Translate Lyrics", systemImage: "translate")
                     }
@@ -412,7 +434,8 @@ struct LyricsSettingsView: View {
 
     private func updateLibraryCounts() {
         translatedLibrarySongs = libraryIDs.intersection(translatedIDs).count
-        libraryComplete = libraryIDs.allSatisfy { translatedIDs.contains($0) || originalIDs.contains($0) }
+        missingCount = libraryIDs.subtracting(translatedIDs).subtracting(originalIDs).count
+        libraryComplete = missingCount == 0
     }
 
     private func refreshPreparation() {
@@ -420,12 +443,8 @@ struct LyricsSettingsView: View {
     }
 
     private func translateLibrary() {
-        if (preparation?.pending ?? 0) > 0 {
-            run.start([])
-            return
-        }
         let tiers = GlobalCacheManager.translationTiers(library: library, player: player, includeAllLibrarySongs: true)
-        run.start(tiers)
+        run.start(tiers, library: library)
     }
 
 }

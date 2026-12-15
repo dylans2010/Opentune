@@ -99,10 +99,13 @@ private struct TestSongLanguageDetector: LyricsLanguageDetector {
         fixture.defaults.removePersistentDomain(forName: fixture.suite)
     }
     let cache = LyricsCache(directory: fixture.dir.appendingPathComponent("sources"))
-    let songs = (0..<360).map { Song(videoId: "bench-\($0)", title: "Song", artist: "Test") }
+    let songs = (0..<550).map { Song(videoId: "bench-\($0)", title: "Song", artist: "Test") }
     for song in songs {
-        await cache.set(.plain("Hola \(song.videoId)", source: "Test"), for: song.videoId)
+        await cache.set(.plain("Hola \(song.videoId)", source: "Test"), for: song.videoId, at: .distantPast)
     }
+    await cache.purgeMemory()
+    #expect(await cache.metrics().diskEntries == songs.count)
+    #expect(await cache.get(videoId: songs[0].videoId) != nil)
     let translator = MockLyricsTranslator()
     let target = Locale.Language(identifier: "en")
     for _ in 0..<2 {
@@ -111,10 +114,125 @@ private struct TestSongLanguageDetector: LyricsLanguageDetector {
             languageDetector: FixedLanguageDetector(language: Locale.Language(identifier: "es")),
             lyricsCache: cache, userDefaults: fixture.defaults
         )
-        await manager.translateAllLibraryLyrics([(.other, songs)], target: target)
+        manager.preferredTargetLanguage = target
+        #expect(await manager.translateAndVerifyLibrary([], librarySongs: songs).isEmpty)
         #expect(manager.translatedSongIds(target: target).count == songs.count)
         #expect(await translator.state.calls().count == songs.count)
     }
+}
+
+@Test func resumeReconcilesPausedQueueWithEvictedDamagedAndNewSongs() async throws {
+    let fixture = try makeTranslationFixture("ResumeReview")
+    defer {
+        try? FileManager.default.removeItem(at: fixture.dir)
+        fixture.defaults.removePersistentDomain(forName: fixture.suite)
+    }
+    let cache = LyricsCache(directory: fixture.dir)
+    let detector = FixedLanguageDetector(language: Locale.Language(identifier: "es"))
+    let songs = ["saved", "evicted", "damaged", "paused", "added"].map {
+        Song(videoId: $0, title: $0, artist: "Test")
+    }
+    for song in songs {
+        await cache.set(.plain("Hola \(song.videoId)\nAdios", source: "Test"), for: song.videoId)
+    }
+    func makeManager(_ translator: any LyricsTranslator) -> LyricsTranslationManager {
+        LyricsTranslationManager(baseDirectory: fixture.dir, translator: translator, languageDetector: detector,
+                                 lyricsCache: cache, userDefaults: fixture.defaults)
+    }
+    let seed = makeManager(MockLyricsTranslator())
+    seed.preferredTargetLanguage = Locale.Language(identifier: "en")
+    await seed.translateAllLibraryLyrics([(.liked, Array(songs.prefix(3)))])
+    let state = BlockingTranslatorState()
+    let paused = makeManager(BlockingLyricsTranslator(state: state))
+    let work = Task { await paused.translateAllLibraryLyrics([(.other, [songs[3]])]) }
+    await state.waitUntilEntered()
+    paused.pauseLibraryTranslation()
+    await work.value
+
+    let directory = fixture.dir.appendingPathComponent("TranslationCache")
+    let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+    let saved = try #require(files.first { $0.lastPathComponent.hasPrefix("saved__") })
+    var old = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: saved)) as? [String: Any])
+    old["cachedAt"] = Date.distantPast.timeIntervalSinceReferenceDate
+    let original = try JSONSerialization.data(withJSONObject: old)
+    try original.write(to: saved)
+    let evicted = try #require(files.first { $0.lastPathComponent.hasPrefix("evicted__") })
+    try FileManager.default.removeItem(at: evicted)
+    let damaged = try #require(files.first { $0.lastPathComponent.hasPrefix("damaged__") })
+    var data = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: damaged)) as? [String: Any])
+    var lines = try #require(data["lines"] as? [[String: Any]])
+    lines[1]["translated"] = " "
+    data["lines"] = lines
+    try JSONSerialization.data(withJSONObject: data).write(to: damaged)
+
+    let translator = MockLyricsTranslator()
+    let restored = makeManager(translator)
+    await restored.runBackgroundLibraryTranslation([(.other, songs)])
+    #expect(restored.preparationSnapshot().pending == 1)
+    #expect(await translator.state.calls().isEmpty)
+    let missing = await restored.translateAndVerifyLibrary([], librarySongs: songs)
+    #expect(missing.isEmpty)
+    #expect(restored.preparationSnapshot().pending == 0)
+    let calls = await translator.state.calls()
+    #expect(calls.count == 4)
+    #expect(Set(calls.compactMap(\.first)) == ["Hola evicted", "Hola damaged", "Hola paused", "Hola added"])
+    #expect(try Data(contentsOf: saved) == original)
+    #expect(await makeManager(translator).libraryCoverage().translated == Set(songs.map(\.videoId)))
+}
+
+@Test func finalReviewDoesNotAcceptMemoryHitsOrCountMissingLyricsAsReady() async throws {
+    let fixture = try makeTranslationFixture("UnresolvedLyrics")
+    defer {
+        try? FileManager.default.removeItem(at: fixture.dir)
+        fixture.defaults.removePersistentDomain(forName: fixture.suite)
+    }
+    let cache = LyricsCache(directory: fixture.dir)
+    let translator = MockLyricsTranslator()
+    let manager = LyricsTranslationManager(
+        baseDirectory: fixture.dir, translator: translator, languageDetector: TestSongLanguageDetector(),
+        lyricsCache: cache, userDefaults: fixture.defaults
+    )
+    manager.preferredTargetLanguage = Locale.Language(identifier: "en")
+    let songs = ["translated", "same", "missing"].map { Song(videoId: $0, title: $0, artist: "Test") }
+    await cache.set(.plain("Hola", source: "Test"), for: songs[0].videoId)
+    await cache.set(.plain("Hello", source: "Test"), for: songs[1].videoId)
+    await cache.set(.plain(" ", source: "Test"), for: songs[2].videoId)
+    let missing = await manager.translateAndVerifyLibrary([], librarySongs: songs)
+    #expect(missing == ["missing"])
+    #expect(await translator.state.calls().count == 1)
+    let dir = fixture.dir.appendingPathComponent("TranslationCache")
+    let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+    let file = try #require(files.first { $0.lastPathComponent.hasPrefix("translated__") })
+    try Data("broken".utf8).write(to: file)
+    #expect(await manager.libraryCoverage().translated.isEmpty)
+    #expect(await manager.cachedTranslation(for: songs[0], target: Locale.Language(identifier: "en")) == nil)
+}
+
+@Test func failedTranslationWriteStaysUnresolvedAndRetryable() async throws {
+    let fixture = try makeTranslationFixture("TranslationDiskFailure")
+    defer {
+        try? FileManager.default.removeItem(at: fixture.dir)
+        fixture.defaults.removePersistentDomain(forName: fixture.suite)
+    }
+    let song = Song(videoId: "offline", title: "Song", artist: "Test")
+    let cache = LyricsCache(directory: fixture.dir)
+    await cache.set(.plain("Hola", source: "Test"), for: song.videoId)
+    let manager = LyricsTranslationManager(
+        baseDirectory: fixture.dir, translator: MockLyricsTranslator(), languageDetector: TestSongLanguageDetector(),
+        lyricsCache: cache, userDefaults: fixture.defaults
+    )
+    let target = Locale.Language(identifier: "en")
+    manager.preferredTargetLanguage = target
+    // Temporarily take the fixture's cache directory offline, leaving source lyrics accessible.
+    let dir = fixture.dir.appendingPathComponent("TranslationCache")
+    let offline = fixture.dir.appendingPathComponent("offline")
+    try FileManager.default.moveItem(at: dir, to: offline)
+    #expect(await manager.translateAndVerifyLibrary([], librarySongs: [song]) == [song.videoId])
+    #expect(manager.preparationSnapshot().completedThisSession == 0)
+    #expect(await manager.cachedTranslation(for: song, target: target) == nil)
+    try FileManager.default.moveItem(at: offline, to: dir)
+    #expect(await manager.translateAndVerifyLibrary([], librarySongs: [song]).isEmpty)
+    #expect(manager.preparationSnapshot().completedThisSession == 1)
 }
 
 @Test func preRulesSpanishTranslationSurvivesNewRulesWithoutOriginalLyrics() async throws {

@@ -67,6 +67,9 @@
     distinguishes checked songs (including skips), completed translations and active unique-line progress.
     Source-language rules override the default once per original song; never chain translations. Cache entries
     stay keyed by recording and target. Save each song immediately; checkpoint the index and queue in batches.
+    Original lyrics and translations have no app-imposed disk quota or age expiry. Keep memory bounded.
+    Resume reconciles the whole library, not just the saved queue. Check the actual files and lyric lines
+    before reporting completion; missing lyrics or failed writes must stay retryable.
     Model refinement (`LyricsRefiningTranslator`) waits for manual batches to finish and runs in a separate
     in-memory queue, one at a time, for `.nowPlaying` /
     `.upcoming` / `.frequent` only; it overwrites the Apple draft in place and never blocks the bulk run or `waitUntilIdle`.
