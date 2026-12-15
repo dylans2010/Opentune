@@ -8,11 +8,5 @@
 	<string>dev-evk2iinwihcpe7nf.us.auth0.com</string>
 	<key>ExchangeURL</key>
 	<string>https://opentune-auth0-exchange.vercel.app/api/exchange</string>
-	<key>SocialProviders</key>
-	<array>
-		<string>apple</string>
-		<string>google</string>
-		<string>github</string>
-	</array>
 </dict>
 </plist>

@@ -206,8 +206,6 @@ public struct OpenTuneAccountBoard: View {
             .controlSize(.large)
             .disabled(isSigningIn)
 
-            OpenAuthProviderButtons()
-
             Text("You can always keep listening to your local library without an account.")
                 .font(.caption)
                 .foregroundStyle(.secondary)

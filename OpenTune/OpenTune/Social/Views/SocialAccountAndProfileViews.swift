@@ -102,24 +102,6 @@ struct SocialAccountView: View {
                 Label("Open Account Board", internalSymbol: .account)
             }
             .disabled(isSigningIn)
-
-            ForEach(authManager.enabledProviders) { provider in
-                Button {
-                    Task { await authManager.signIn(with: provider) }
-                } label: {
-                    HStack {
-                        if let systemImage = provider.systemImage {
-                            Image(systemName: systemImage)
-                        } else {
-                            Text(provider.badge)
-                                .font(.system(.body, design: .rounded).bold())
-                        }
-                        Text("Continue with \(provider.title)")
-                            .fontWeight(.medium)
-                    }
-                }
-                .disabled(isSigningIn)
-            }
         } header: {
             Text("Listenify Account")
         } footer: {
