@@ -126,7 +126,7 @@ struct LyricsPane: View {
             translationOffered = false
             return
         }
-        let offered = await manager.canDisplayTranslation(of: lyrics, for: song, target: target)
+        let offered = await manager.cachedTranslation(for: song, target: target) != nil
         guard !Task.isCancelled, player.current?.videoId == song.videoId else { return }
         if offered != translationOffered {
             withAnimation(reduceDecorativeMotion ? nil : .easeOut(duration: 0.2)) { translationOffered = offered }

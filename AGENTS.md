@@ -160,7 +160,8 @@ Every single time a task finishes, in this order, no exceptions:
   Playlist ("Add this Song to:") on the second, so un-liking lives only in the options menu. The DJ, Volume, Music
   Haptics and Track Info live in the options menu. A live DJ chip under the title opens
   the DJ controls, which show the real speaking indicator. Tapping any lyric line seeks to it (and starts playback when
-  paused); the lyrics pane keeps the floating translate control and the compact Sing controls, and after three idle
+  paused); the lyrics pane keeps the floating translate control (shown only once a translation for the song is already saved;
+  starting one is the options menu's Translate Lyrics) and the compact Sing controls, and after three idle
   seconds fades its header, the translate/Sing controls and the whole dock away, leaving the words over the artwork
   wash until a tap or a scroll brings them back. A changed line rises in from below under the artwork and springs into
   place in the lyrics pane — deliberately two different animations.
