@@ -157,7 +157,7 @@ final class BackgroundTaskManager: ObservableObject {
 
     private func registerMaintenanceTask() {
         #if canImport(BackgroundTasks)
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.maintenanceTaskIdentifier, using: nil) { [weak self] task in
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.maintenanceTaskIdentifier, using: nil) { @Sendable [weak self] task in
             let box = MaintenanceTaskBox(task)
             let work = Task { @MainActor [weak self] in
                 guard BackgroundTaskPolicy.isEnabled, let self else {
@@ -168,7 +168,7 @@ final class BackgroundTaskManager: ObservableObject {
                 box.complete(!Task.isCancelled)
                 self.scheduleMaintenance()
             }
-            task.expirationHandler = {
+            task.expirationHandler = { @Sendable in
                 work.cancel()
                 box.complete(false)
             }
@@ -339,8 +339,15 @@ final class BackgroundTaskManager: ObservableObject {
 #if canImport(BackgroundTasks)
 private final class MaintenanceTaskBox: @unchecked Sendable {
     private let task: BGTask
+    private let lock = NSLock()
+    private var finished = false
     init(_ task: BGTask) { self.task = task }
     func complete(_ success: Bool) {
+        lock.lock()
+        let alreadyFinished = finished
+        finished = true
+        lock.unlock()
+        guard !alreadyFinished else { return }
         task.setTaskCompleted(success: success)
     }
 }

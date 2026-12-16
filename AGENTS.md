@@ -650,6 +650,11 @@ Every single time a task finishes, in this order, no exceptions:
   `Library.downloadAll(_:batchTitle:origin: .automatic)`; provenance lives in `IntelligentDownloads/ledger.json` and only
   ledger-owned files are ever auto-removed. Off by default.
 - `OfflineMixStore` + `OfflineMixGenerator` use verified local tracks only (record + file size match + no incomplete job).
+- Adding a song (like, save, add to playlist) downloads it: `Library.downloadAdded` runs from `toggleLike`,
+  `toggleSavedSong`, `add(_:to:)` and `createPlaylist(_:with:)`, gated by `downloads.downloadAddedSongs` (default on,
+  Settings → Downloads). Generated, imported and transferred playlists do not auto-download.
+- `BGTaskScheduler` launch/expiration handlers and Combine sinks on `ProcessInfo` notifications run off the main
+  thread: mark the closures `@Sendable` (or hop with `.receive(on:)`) inside `@MainActor` types, or Swift 6 traps.
 
 ## Motion Artwork
 

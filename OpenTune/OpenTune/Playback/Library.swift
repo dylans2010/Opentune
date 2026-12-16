@@ -114,13 +114,28 @@ final class Library: ObservableObject {
         let liked = store.toggleLike(song)
         ListeningEventBus.shared.publish(.likeChanged(song: song, liked: liked, at: Date()))
         refresh()
+        if liked { downloadAdded([song]) }
     }
 
     func isSavedSong(_ song: Song) -> Bool { savedSongIds.contains(song.videoId) }
 
     func toggleSavedSong(_ song: Song) {
-        store.toggleSavedSong(song)
+        let saved = store.toggleSavedSong(song)
         refresh()
+        if saved { downloadAdded([song]) }
+    }
+
+    static let downloadAddedSongsKey = "downloads.downloadAddedSongs"
+
+    private func downloadAdded(_ songs: [Song], toPlaylist playlist: String? = nil) {
+        guard UserDefaults.standard.object(forKey: Self.downloadAddedSongsKey) as? Bool ?? true else { return }
+        let pending = songs.filter { !$0.isLocalTrack && !$0.videoId.isEmpty && !downloadedIds.contains($0.videoId) }
+        guard !pending.isEmpty else { return }
+        downloadAll(
+            pending,
+            batchTitle: playlist.flatMap { playlistsById[$0]?.name },
+            owner: playlist.map { .playlist($0) } ?? (pending.count == 1 ? .song(pending[0].videoId) : nil)
+        )
     }
 
     static let recordHistoryKey = "privacy.recordHistory"
@@ -171,6 +186,7 @@ final class Library: ObservableObject {
         let id = store.createPlaylist(name)
         if let song { store.addToPlaylist(id, song) }
         refresh()
+        if let song { downloadAdded([song], toPlaylist: id) }
         return id
     }
 
@@ -269,6 +285,7 @@ final class Library: ObservableObject {
     func add(_ song: Song, to playlist: String) -> Bool {
         let added = store.addToPlaylist(playlist, song)
         refresh()
+        if added { downloadAdded([song], toPlaylist: playlist) }
         return added
     }
 
@@ -288,6 +305,7 @@ final class Library: ObservableObject {
     func add(_ songs: [Song], to playlist: String) -> Int {
         let added = store.addToPlaylist(playlist, songs: songs)
         refresh()
+        if added > 0 { downloadAdded(songs, toPlaylist: playlist) }
         return added
     }
 

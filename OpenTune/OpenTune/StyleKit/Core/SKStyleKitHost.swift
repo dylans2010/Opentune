@@ -84,9 +84,11 @@ final class SKStyleKitHost {
 
         // System signals the resolver tests.
         NotificationCenter.default.publisher(for: Notification.Name("NSProcessInfoPowerStateDidChangeNotification"))
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refreshSystemContext() }
             .store(in: &cancellables)
         NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refreshSystemContext() }
             .store(in: &cancellables)
         NotificationCenter.default.publisher(for: UIDevice.batteryLevelDidChangeNotification)

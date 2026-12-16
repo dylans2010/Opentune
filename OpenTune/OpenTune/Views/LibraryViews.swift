@@ -2925,7 +2925,7 @@ struct PlaylistEditSheet: View {
                     songsHeader
                 } footer: {
                     if !draftSongs.isEmpty {
-                        Text("Drag the handles to reorder. Tap a song to select it for bulk actions.")
+                        Text("Drag the handles to reorder. Tap songs to select them, then drag any selected song to move them all together.")
                             .font(.footnote)
                     }
                 }
@@ -3032,8 +3032,15 @@ struct PlaylistEditSheet: View {
     private func moveSongs(from source: IndexSet, to destination: Int) {
         guard !source.isEmpty else { return }
         recordUndo()
-        draftSongs.move(fromOffsets: source, toOffset: destination)
-        selectedIndices.removeAll()
+        guard selectedIndices.count > 1, !source.isDisjoint(with: IndexSet(selectedIndices)) else {
+            draftSongs.move(fromOffsets: source, toOffset: destination)
+            selectedIndices.removeAll()
+            return
+        }
+        let moving = IndexSet(selectedIndices).union(source)
+        draftSongs.move(fromOffsets: moving, toOffset: destination)
+        let start = destination - moving.count(in: 0..<destination)
+        selectedIndices = Set(start..<(start + moving.count))
     }
 
     private func deleteSongs(at offsets: IndexSet) {

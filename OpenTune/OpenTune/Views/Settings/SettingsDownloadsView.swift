@@ -7,6 +7,7 @@ struct DownloadsSettingsView: View {
     @ObservedObject private var intelligent = IntelligentDownloadCoordinator.shared
 
     @AppStorage("downloads.wifiOnly") private var wifiOnlyDownloads = false
+    @AppStorage(Library.downloadAddedSongsKey) private var downloadAddedSongs = true
 
     @State private var storageBytes: Int64 = 0
     @State private var cleanupMessage: String?
@@ -16,6 +17,7 @@ struct DownloadsSettingsView: View {
         Form {
             Section {
                 Toggle("Download over Wi-Fi only", isOn: $wifiOnlyDownloads)
+                Toggle("Download Added Songs", isOn: $downloadAddedSongs)
 
                 LabeledContent("Downloaded Music") {
                     Text(ByteCountFormatter.string(fromByteCount: library.downloadedBytes, countStyle: .file))
