@@ -350,6 +350,7 @@ struct HomeView: View {
             }
         }
         .refreshable {
+            await UserMusicRecommendationManager.shared.refreshHomeBatch()
             await load(forceRefresh: true)
             await refreshPredictions(force: true)
             await userChoices.refresh(library: library, force: true)

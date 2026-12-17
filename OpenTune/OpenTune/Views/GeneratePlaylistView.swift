@@ -48,6 +48,7 @@ struct GeneratePlaylistView: View {
     @Environment(\.openRoute) private var openRoute
     @StateObject private var previews = PreviewCoordinator()
     @StateObject private var progressReporter = GenerationProgressReporter()
+    @StateObject private var dictation = PromptDictationController()
     @FocusState private var promptFocused: Bool
 
     var onUse: ((GeneratedPlaylist) -> Void)?
@@ -64,6 +65,7 @@ struct GeneratePlaylistView: View {
     @State private var allowExplicit = true
 
     @State private var generating = false
+    @State private var previewSongs: [Song] = []
     @State private var generationTask: Task<Void, Never>?
     @State private var generationID = 0
     @State private var result: GeneratedPlaylist?
@@ -197,8 +199,13 @@ struct GeneratePlaylistView: View {
                         addSongsRow
 
                         if generating {
-                            progressCard
-                                .padding(.top, AppSpacing.sm)
+                            GenerationLoadingView(
+                                songs: previewSongs,
+                                stage: progressReporter.stage,
+                                progress: progressReporter.value,
+                                onCancel: cancelGeneration
+                            )
+                            .padding(.top, AppSpacing.sm)
                         } else if !combinedSongs.isEmpty || result != nil {
                             resultsSection
                                 .padding(.top, AppSpacing.xs)
@@ -247,7 +254,10 @@ struct GeneratePlaylistView: View {
             GeneratePlaylistAddToSheet(songs: combinedSongs)
         }
         .onAppear { refreshRecents() }
-        .onDisappear { generationTask?.cancel() }
+        .onDisappear {
+            dictation.stop()
+            generationTask?.cancel()
+        }
     }
 
     private var topBar: some View {
@@ -441,28 +451,6 @@ struct GeneratePlaylistView: View {
             .multilineTextAlignment(.center)
             .frame(maxWidth: 300)
             .frame(maxWidth: .infinity)
-    }
-
-    private var progressCard: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            HStack(spacing: AppSpacing.sm) {
-                ProgressView(value: progressReporter.value)
-                    .tint(AppTheme.accent)
-                Button("Cancel") { cancelGeneration() }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Cancel generation")
-            }
-            if !progressReporter.stage.isEmpty {
-                Text(progressReporter.stage)
-                    .font(.caption)
-                    .foregroundStyle(Color.white.opacity(0.7))
-                    .accessibilityLabel("Generation progress: \(progressReporter.stage)")
-            }
-        }
-        .padding(AppSpacing.md)
-        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
     }
 
     private var resultsSection: some View {
@@ -902,6 +890,30 @@ struct GeneratePlaylistView: View {
                 .onSubmit { generate() }
                 .accessibilityIdentifier("generate-playlist-prompt")
 
+            Button {
+                if dictation.isRecording {
+                    dictation.stop()
+                } else {
+                    let base = prompt
+                    Task {
+                        await dictation.start(baseText: base) { text in
+                            prompt = text
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: dictation.isRecording ? "stop.fill" : "mic.fill")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(dictation.isRecording ? Color.red : Color.white.opacity(0.8))
+                    .frame(width: 30, height: 30)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .liquidGlass(in: Circle(), tint: dictation.isRecording ? Color.red.opacity(0.25) : Color.white.opacity(0.06), interactive: true)
+            .disabled(generating)
+            .accessibilityLabel(dictation.isRecording ? "Stop dictation" : "Dictate prompt")
+            .accessibilityIdentifier("generate-playlist-dictate")
+
             if request.hasContent {
                 Button {
                     generate()
@@ -917,19 +929,6 @@ struct GeneratePlaylistView: View {
                 .disabled(generating)
                 .accessibilityIdentifier("generate-playlist-run")
                 .accessibilityLabel("Generate playlist")
-            } else {
-                Button {
-                    promptFocused = true
-                } label: {
-                    Image(systemName: "mic")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Color.white.opacity(0.8))
-                        .frame(width: 30, height: 30)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .liquidGlass(in: Circle(), tint: Color.white.opacity(0.06), interactive: true)
-                .accessibilityLabel("Dictate prompt")
             }
         }
         .padding(.horizontal, 14)
@@ -1077,6 +1076,7 @@ struct GeneratePlaylistView: View {
     private func generate() {
         let trimmedPrompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard request.hasContent || !trimmedPrompt.isEmpty, !generating else { return }
+        dictation.stop()
         promptFocused = false
         generationID += 1
         let id = generationID
@@ -1084,6 +1084,7 @@ struct GeneratePlaylistView: View {
         replaceError = nil
         errorMessage = nil
         progressReporter.reset()
+        previewSongs = []
         let text = trimmedPrompt.isEmpty ? composedPrompt : trimmedPrompt
         let options = MIEGenerateOptions(scope: mieScope, length: length, allowExplicit: allowExplicit)
         let reporter = progressReporter
@@ -1092,6 +1093,13 @@ struct GeneratePlaylistView: View {
             do {
                 let service = MusicIntelligenceService(store: library.intelligenceStore)
                 let progress: @Sendable (MIEStage) -> Void = { stage in reporter.report(stage: stage) }
+                let preview: @Sendable ([Song]) -> Void = { songs in
+                    Task { @MainActor in
+                        guard id == self.generationID else { return }
+                        var seen = Set<String>()
+                        self.previewSongs = songs.filter { seen.insert($0.videoId).inserted }
+                    }
+                }
 
                 // With a live session, recognised follow-ups refine it;
                 // anything else starts a fresh generation.
@@ -1101,13 +1109,13 @@ struct GeneratePlaylistView: View {
                    MIERefinementParser.parse(text, session: mieSession) != .unknown {
                     refined = true
                     let updated = try await service.refine(
-                        sessionID: mieSessionID, command: text, progress: progress
+                        sessionID: mieSessionID, command: text, progress: progress, onPreview: preview
                     )
                     self.mieSession = await MIESessionStore.shared.session(id: updated.sessionID)
                     self.mieIntent = updated.intent
                     playlist = updated.generatedPlaylist
                 } else {
-                    let generated = try await service.generate(text, options: options, progress: progress)
+                    let generated = try await service.generate(text, options: options, progress: progress, onPreview: preview)
                     let kit = await kitSupplement(for: generated)
                     self.mieSessionID = generated.sessionID
                     self.mieSession = await MIESessionStore.shared.session(id: generated.sessionID)
@@ -1146,6 +1154,7 @@ struct GeneratePlaylistView: View {
         generationTask?.cancel()
         generationTask = nil
         generating = false
+        previewSongs = []
         progressReporter.reset()
     }
 

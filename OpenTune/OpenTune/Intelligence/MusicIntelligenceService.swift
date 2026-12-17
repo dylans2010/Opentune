@@ -14,18 +14,20 @@ struct MusicIntelligenceService: Sendable {
     func generate(
         _ prompt: String,
         options: MIEGenerateOptions = MIEGenerateOptions(),
-        progress: (@Sendable (MIEStage) -> Void)? = nil
+        progress: (@Sendable (MIEStage) -> Void)? = nil,
+        onPreview: (@Sendable ([Song]) -> Void)? = nil
     ) async throws -> MIEGenerationResult {
-        try await engine.generate(prompt, options: options, progress: progress)
+        try await engine.generate(prompt, options: options, progress: progress, onPreview: onPreview)
     }
 
     func refine(
         sessionID: String,
         command: String,
         options: MIEGenerateOptions = MIEGenerateOptions(),
-        progress: (@Sendable (MIEStage) -> Void)? = nil
+        progress: (@Sendable (MIEStage) -> Void)? = nil,
+        onPreview: (@Sendable ([Song]) -> Void)? = nil
     ) async throws -> MIEGenerationResult {
-        try await engine.refine(sessionID: sessionID, command: command, options: options, progress: progress)
+        try await engine.refine(sessionID: sessionID, command: command, options: options, progress: progress, onPreview: onPreview)
     }
 
     func session(id: String) async -> MIEGenerationSession? {

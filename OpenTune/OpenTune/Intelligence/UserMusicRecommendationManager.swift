@@ -376,6 +376,19 @@ final class UserMusicRecommendationManager: ObservableObject {
         await ingestPersonalizationData(system: system, catalog: catalog, library: library)
     }
 
+    /// Forces RecommendationKit to rebuild a fresh batch for the Home
+    /// surfaces (pull-to-refresh). Prepared bundles for the Home consumers
+    /// are dropped and the catalog generation is bumped so cached result
+    /// bundles are regenerated instead of replayed.
+    func refreshHomeBatch() async {
+        guard let system else { return }
+        await system.invalidatePredictions(for: .home)
+        await system.invalidatePredictions(for: .predictiveHome)
+        await system.invalidatePredictions(for: .quickPicks)
+        await system.invalidatePredictions(for: .frequentlyAccessed)
+        await system.catalogDidChange()
+    }
+
     private func handle(_ event: OpenTuneCore.ListeningEvent) async {
         switch event {
         case let .session(session):

@@ -16,7 +16,7 @@ struct PlaylistExpansionSection: View {
     var body: some View {
         if let playlist, !playlist.songs.isEmpty {
             let visible = Array(
-                suggestions.candidates(for: playlist, keeping: addedIds, excluding: dismissedIds)
+                suggestions.candidates(for: playlist, excluding: dismissedIds.union(addedIds))
                     .prefix(PlaylistSuggestionStore.pageSize)
             )
             let loading = suggestions.isLoading(playlistId)
@@ -37,8 +37,13 @@ struct PlaylistExpansionSection: View {
                     VStack(spacing: AppSpacing.sm) {
                         ForEach(visible) { song in
                             row(song, in: playlist)
+                                .transition(.asymmetric(
+                                    insertion: .move(edge: .bottom).combined(with: .opacity),
+                                    removal: .move(edge: .top).combined(with: .scale(scale: 0.96, anchor: .top)).combined(with: .opacity)
+                                ))
                         }
                     }
+                    .animation(.spring(duration: 0.45, bounce: 0.18), value: visible.map(\.videoId))
                 }
             }
             .padding(AppSpacing.md)

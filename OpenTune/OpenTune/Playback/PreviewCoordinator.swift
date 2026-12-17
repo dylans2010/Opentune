@@ -49,8 +49,9 @@ final class PreviewCoordinator: ObservableObject {
         let hadActivePreview = playingId != nil
         stopPreviewOnly()
         mainPlayer = player
-        if !hadActivePreview {
-            wasPlayingMain = player.isPlaying
+        if !hadActivePreview, player.isPlaying {
+            wasPlayingMain = true
+            player.pause()
         }
         Task {
             await start(song, player: player, localURL: localURL)
@@ -105,7 +106,11 @@ final class PreviewCoordinator: ObservableObject {
             } catch {
                 guard generation == self.generation else { return }
                 markUnavailable(song.videoId)
+                let shouldRestore = wasPlayingMain
                 wasPlayingMain = false
+                if shouldRestore, let mainPlayer, !mainPlayer.isPlaying {
+                    mainPlayer.toggle()
+                }
                 return
             }
         }

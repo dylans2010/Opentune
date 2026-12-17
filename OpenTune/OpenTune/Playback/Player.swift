@@ -2260,12 +2260,29 @@ final class Player: ObservableObject {
         ensureAudioSessionActive()
         playbackIntent = true
         publishedPlaybackSinceLaunch = true
-        let resumePosition = pausedPlaybackPosition ?? position
+        // While paused the live player position cannot drift, so it is the
+        // authoritative resume point. pausedPlaybackPosition is only a
+        // fallback for when the item was reloaded underneath us (its clock
+        // reset to ~0 while the bookmark still holds the real position).
+        var livePosition: Double?
         if isUsingAudioEngine {
-            if let target = pausedPlaybackPosition,
-               abs(audioEnginePlayer.currentTime - target) > 0.75 {
-                position = target
-                audioEnginePlayer.seek(to: target)
+            let engineTime = audioEnginePlayer.currentTime
+            livePosition = engineTime.isFinite ? engineTime : nil
+        } else if player.currentItem != nil {
+            let itemTime = player.currentTime().seconds
+            livePosition = itemTime.isFinite ? itemTime : nil
+        }
+        let bookmarked = pausedPlaybackPosition ?? position
+        let resumePosition: Double
+        if let live = livePosition, live > 1 || bookmarked <= 1 {
+            resumePosition = max(0, live)
+        } else {
+            resumePosition = max(0, bookmarked)
+        }
+        if isUsingAudioEngine {
+            if abs(audioEnginePlayer.currentTime - resumePosition) > 0.75 {
+                position = resumePosition
+                audioEnginePlayer.seek(to: resumePosition)
             }
             audioEnginePlayer.play()
             isPlaying = audioEnginePlayer.isPlaying
@@ -2276,7 +2293,7 @@ final class Player: ObservableObject {
         } else if player.currentItem?.status == .failed || streamNeedsReload {
             load(seekTo: resumePosition)
         } else {
-            playStream(resumePosition: pausedPlaybackPosition)
+            playStream(resumePosition: resumePosition)
         }
     }
 

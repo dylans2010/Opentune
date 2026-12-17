@@ -24,7 +24,8 @@ public struct MIEGenerationCoordinator: Sendable {
         session: MIEGenerationSession? = nil,
         lockedOverride: [MIESessionTrack]? = nil,
         intentOverride: MIEGenerationIntent? = nil,
-        progress: (@Sendable (MIEStage) -> Void)? = nil
+        progress: (@Sendable (MIEStage) -> Void)? = nil,
+        onPreview: (@Sendable ([Song]) -> Void)? = nil
     ) async throws -> MIEGenerationResult {
         try Task.checkCancellation()
         let store = environment.store
@@ -119,6 +120,7 @@ public struct MIEGenerationCoordinator: Sendable {
         let ranking = MIERankingEngine(intent: resolvedIntent, context: context, seeds: similaritySeeds)
         let ranked = ranking.rank(adjusted)
         try Task.checkCancellation()
+        onPreview?(Array(ranked.filter(\.isEligible).prefix(12).map(\.song)))
 
         // Stage: compose.
         progress?( .composing)
@@ -130,6 +132,7 @@ public struct MIEGenerationCoordinator: Sendable {
         let composition = MIEPlaylistComposer.compose(
             ranked: ranked, intent: resolvedIntent, targetCount: targetCount, locked: lockedCandidates
         )
+        onPreview?(composition.orderedCandidates.map(\.song))
 
         // Stage: optimize order.
         progress?( .optimizing)
@@ -233,7 +236,8 @@ public struct MIEGenerationCoordinator: Sendable {
         sessionID: String,
         command: String,
         options: MIEGenerateOptions = MIEGenerateOptions(),
-        progress: (@Sendable (MIEStage) -> Void)? = nil
+        progress: (@Sendable (MIEStage) -> Void)? = nil,
+        onPreview: (@Sendable ([Song]) -> Void)? = nil
     ) async throws -> MIEGenerationResult {
         guard let session = await sessionStore.session(id: sessionID) else {
             throw MIEError.sessionNotFound
@@ -368,7 +372,8 @@ public struct MIEGenerationCoordinator: Sendable {
             session: session,
             lockedOverride: pinned.isEmpty ? nil : pinned,
             intentOverride: intent,
-            progress: progress
+            progress: progress,
+            onPreview: onPreview
         )
 
         // Merge kept (non-pinned-but-preserved) tracks that the generation
@@ -528,18 +533,20 @@ public struct MIEEngine: Sendable {
         _ prompt: String,
         options: MIEGenerateOptions = MIEGenerateOptions(),
         session: MIEGenerationSession? = nil,
-        progress: (@Sendable (MIEStage) -> Void)? = nil
+        progress: (@Sendable (MIEStage) -> Void)? = nil,
+        onPreview: (@Sendable ([Song]) -> Void)? = nil
     ) async throws -> MIEGenerationResult {
-        try await coordinator.generate(prompt: prompt, options: options, session: session, progress: progress)
+        try await coordinator.generate(prompt: prompt, options: options, session: session, progress: progress, onPreview: onPreview)
     }
 
     public func refine(
         sessionID: String,
         command: String,
         options: MIEGenerateOptions = MIEGenerateOptions(),
-        progress: (@Sendable (MIEStage) -> Void)? = nil
+        progress: (@Sendable (MIEStage) -> Void)? = nil,
+        onPreview: (@Sendable ([Song]) -> Void)? = nil
     ) async throws -> MIEGenerationResult {
-        try await coordinator.refine(sessionID: sessionID, command: command, options: options, progress: progress)
+        try await coordinator.refine(sessionID: sessionID, command: command, options: options, progress: progress, onPreview: onPreview)
     }
 
     public func session(id: String) async -> MIEGenerationSession? {

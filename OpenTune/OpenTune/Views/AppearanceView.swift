@@ -131,7 +131,7 @@ struct AppearanceView: View {
                 }
             }
 
-            Section("Music") {
+            Section("Playback & Audio") {
                 NavigationLink(value: SettingsDestination.playback) {
                     FeatureTitleLabel("Playback", systemImage: "play.fill", flag: FeatureFlags.playbackEngine)
                 }
@@ -145,6 +145,15 @@ struct AppearanceView: View {
                         FeatureTitleLabel("Smart Shuffle", systemImage: "shuffle", flag: FeatureFlags.smartShuffle)
                     }
                 }
+                NavigationLink(value: SettingsDestination.audioExperience) {
+                    FeatureTitleLabel("Audio Experience", systemImage: "waveform.and.mic", flag: FeatureFlags.audioExperienceService)
+                }
+                NavigationLink(value: SettingsDestination.haptics) {
+                    FeatureTitleLabel("Haptics", systemImage: "waveform", flag: FeatureFlags.musicHaptics)
+                }
+            }
+
+            Section("Library & Content") {
                 NavigationLink(value: SettingsDestination.downloads) {
                     FeatureTitleLabel("Downloads & Storage", systemImage: "arrow.down.circle", flag: FeatureFlags.downloads)
                 }
@@ -157,13 +166,10 @@ struct AppearanceView: View {
                 NavigationLink(value: SettingsDestination.sing) {
                     FeatureTitleLabel("Sing", systemImage: InternalSymbol.sing.name, flag: FeatureFlags.sing)
                 }
-                NavigationLink(value: SettingsDestination.haptics) {
-                    FeatureTitleLabel("Haptics", systemImage: "waveform", flag: FeatureFlags.musicHaptics)
-                }
-                NavigationLink(value: SettingsDestination.audioExperience) {
-                    FeatureTitleLabel("Audio Experience", systemImage: "waveform.and.mic", flag: FeatureFlags.audioExperienceService)
-                }
                 if FeatureFlags.isEnabled(FeatureFlags.songToNote) { STNSettingsView() }
+            }
+
+            Section("Intelligence") {
                 NavigationLink(value: SettingsDestination.musicMemory) {
                     FeatureTitleLabel("Music Memory", systemImage: "brain", flag: FeatureFlags.musicMemory)
                 }
@@ -173,6 +179,9 @@ struct AppearanceView: View {
                 NavigationLink(value: SettingsDestination.djVoice) {
                     FeatureTitleLabel("DJ Voice", systemImage: "waveform", flag: FeatureFlags.djVoice)
                 }
+            }
+
+            Section("Integrations") {
                 if FeatureFlags.isEnabled(FeatureFlags.appIntents) {
                     NavigationLink(value: SettingsDestination.siri) {
                         Label {

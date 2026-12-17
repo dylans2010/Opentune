@@ -8,10 +8,105 @@ struct SearchEmptyStateView: View {
 
     var body: some View {
         List {
+            SearchSuggestedSection(runSearch: runSearch)
             SearchRecentsSection(session: session, runSearch: runSearch)
             SearchBrowseSection()
         }
         .searchListChrome(isScrolledAway: isScrolledAway)
+    }
+}
+
+/// Predictive suggestions computed from real listening data: the artists the
+/// listener plays most and the albums they return to. Tapping one runs a real
+/// search so every result stays grounded in the catalogue.
+private struct SearchSuggestedSection: View {
+    @EnvironmentObject private var library: Library
+    let runSearch: (String) -> Void
+
+    private struct Suggestion: Identifiable {
+        let id: String
+        let title: String
+        let subtitle: String
+        let artworkUrl: String?
+        let query: String
+    }
+
+    private var suggestions: [Suggestion] {
+        var artistPlays: [String: (plays: Int, artwork: String?)] = [:]
+        for song in library.allLibrarySongs where !song.artist.isEmpty {
+            let plays = library.playCount(for: song.videoId)
+            var entry = artistPlays[song.artist] ?? (0, nil)
+            entry.plays += plays
+            if entry.artwork == nil { entry.artwork = song.thumbnailUrl }
+            artistPlays[song.artist] = entry
+        }
+        let topArtists = artistPlays
+            .filter { $0.value.plays > 0 }
+            .sorted { $0.value.plays > $1.value.plays }
+            .prefix(4)
+            .map { name, entry in
+                Suggestion(id: "artist-\(name)", title: name, subtitle: "Top artist", artworkUrl: entry.artwork, query: name)
+            }
+
+        var albumPlays: [String: (plays: Int, artwork: String?, album: String)] = [:]
+        for song in library.recent.prefix(60) {
+            let album = song.albumName ?? ""
+            guard !album.isEmpty else { continue }
+            let key = song.albumId ?? album
+            var entry = albumPlays[key] ?? (0, nil, album)
+            entry.plays += 1
+            if entry.artwork == nil { entry.artwork = song.thumbnailUrl }
+            albumPlays[key] = entry
+        }
+        let recentAlbums = albumPlays
+            .sorted { $0.value.plays > $1.value.plays }
+            .prefix(4)
+            .map { key, entry in
+                Suggestion(id: "album-\(key)", title: entry.album, subtitle: "Recent album", artworkUrl: entry.artwork, query: entry.album)
+            }
+
+        return Array(topArtists) + Array(recentAlbums)
+    }
+
+    var body: some View {
+        let items = suggestions
+        if !items.isEmpty {
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: AppSpacing.sm) {
+                        ForEach(items) { item in
+                            Button {
+                                Haptics.selection()
+                                runSearch(item.query)
+                            } label: {
+                                VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                                    Artwork(url: item.artworkUrl, size: 96)
+                                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                                    Text(item.title)
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(AppTheme.primaryText)
+                                        .lineLimit(1)
+                                        .frame(width: 96, alignment: .leading)
+                                    Text(item.subtitle)
+                                        .font(.caption2)
+                                        .foregroundStyle(AppTheme.subtle)
+                                        .lineLimit(1)
+                                        .frame(width: 96, alignment: .leading)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Search \(item.subtitle.lowercased()) \(item.title)")
+                        }
+                    }
+                    .padding(.vertical, AppSpacing.xs)
+                }
+                .listRowInsets(EdgeInsets(top: AppSpacing.xs, leading: AppSpacing.md, bottom: AppSpacing.sm, trailing: AppSpacing.md))
+                .listRowBackground(Color.clear)
+            } header: {
+                Text("Suggested for You")
+                    .accessibilityAddTraits(.isHeader)
+            }
+        }
     }
 }
 

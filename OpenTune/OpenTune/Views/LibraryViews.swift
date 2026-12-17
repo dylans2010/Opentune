@@ -19,7 +19,8 @@ struct LibraryView: View {
     var initialSection: Tab? = nil
 
     @AppStorage("library.tab") private var tabRaw = Tab.playlists.rawValue
-    @AppStorage("library.layoutGrid") private var isGrid = false
+    @AppStorage("library.layoutStyle") private var layoutStyleRaw = ""
+    @AppStorage("library.layoutGrid") private var legacyLayoutGrid = false
     @AppStorage("library.sortField") private var sortFieldRaw = SortField.title.rawValue
     @AppStorage("library.sortAscending") private var sortAscending = true
 
@@ -45,6 +46,17 @@ struct LibraryView: View {
     @State private var folderName = ""
     @State private var songListMemo = SongListMemo()
     @State private var groupMemo = LibraryGroupMemo()
+
+    private enum LibraryLayoutStyle: String, CaseIterable {
+        case list, grid, compactGrid
+    }
+
+    private var layoutStyle: LibraryLayoutStyle {
+        LibraryLayoutStyle(rawValue: layoutStyleRaw) ?? (legacyLayoutGrid ? .grid : .list)
+    }
+
+    private var isGrid: Bool { layoutStyle != .list }
+    private var gridCellMinimum: CGFloat { layoutStyle == .compactGrid ? 104 : 150 }
 
     private final class SongListMemo {
         var key = ""
@@ -393,13 +405,15 @@ struct LibraryView: View {
                     }
 
                     Section("Layout") {
-                        Button {
-                            Haptics.selection()
-                            isGrid.toggle()
-                        } label: {
-                            Label(isGrid ? "List View" : "Grid View", systemImage: isGrid ? "list.bullet" : "square.grid.2x2")
+                        Picker("Layout", selection: Binding(
+                            get: { layoutStyleRaw.isEmpty ? (legacyLayoutGrid ? LibraryLayoutStyle.grid.rawValue : LibraryLayoutStyle.list.rawValue) : layoutStyleRaw },
+                            set: { layoutStyleRaw = $0 }
+                        )) {
+                            Label("List", systemImage: "list.bullet").tag(LibraryLayoutStyle.list.rawValue)
+                            Label("Grid", systemImage: "square.grid.2x2").tag(LibraryLayoutStyle.grid.rawValue)
+                            Label("Compact Grid", systemImage: "square.grid.3x3").tag(LibraryLayoutStyle.compactGrid.rawValue)
                         }
-                        .accessibilityIdentifier("library-layout-toggle")
+                        .labelsHidden()
                     }
                 } label: {
                     Image(systemName: "arrow.up.arrow.down.circle")
@@ -946,7 +960,7 @@ struct LibraryView: View {
     }
 
     private func playlistGrid(_ playlists: [LocalPlaylist]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: AppSpacing.md)], spacing: AppSpacing.md) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: layoutStyle == .compactGrid ? 100 : 140), spacing: AppSpacing.md)], spacing: AppSpacing.md) {
             ForEach(playlists) { playlist in
                 playlistGridCard(playlist)
             }
@@ -1123,7 +1137,7 @@ struct LibraryView: View {
                             .padding(.horizontal, AppSpacing.md)
 
                         LazyVGrid(
-                            columns: [GridItem(.adaptive(minimum: 150), spacing: AppSpacing.md)],
+                            columns: [GridItem(.adaptive(minimum: gridCellMinimum), spacing: AppSpacing.md)],
                             spacing: AppSpacing.md
                         ) {
                             ForEach(entries) { entry in
@@ -1316,7 +1330,7 @@ struct LibraryView: View {
                         .padding(.horizontal, AppSpacing.md)
 
                     LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: 150), spacing: AppSpacing.md)],
+                        columns: [GridItem(.adaptive(minimum: gridCellMinimum), spacing: AppSpacing.md)],
                         spacing: AppSpacing.md
                     ) {
                         ForEach(songs.indexed) { entry in
