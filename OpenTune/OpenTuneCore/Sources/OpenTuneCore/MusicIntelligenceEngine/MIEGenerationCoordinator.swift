@@ -101,6 +101,11 @@ public struct MIEGenerationCoordinator: Sendable {
         let pool = await retriever.retrieve(targetCount: targetCount, maxRounds: options.retrievalRounds, progress: progress)
         try Task.checkCancellation()
 
+        // Early teaser: surface retrieved covers while validation and ranking
+        // run so the loading UI shows real artwork immediately.
+        var teaserSeen = Set<String>()
+        onPreview?(Array(pool.songs.filter { teaserSeen.insert($0.videoId).inserted }.prefix(12)))
+
         // Stage: validate.
         progress?( .validating)
         let playedIds = Set(store.history.map(\.song.videoId))

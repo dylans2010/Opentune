@@ -463,7 +463,7 @@ struct GeneratePlaylistView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
             } else {
-                resultSummaryHeader
+                resultHero
 
                 if let note = result?.note {
                     Label(note, systemImage: "info.circle")
@@ -482,11 +482,21 @@ struct GeneratePlaylistView: View {
                         player.play(combinedSongs, source: .named(String(localized: "Generated Playlist"), icon: "sparkles"))
                     } label: {
                         Label("Play", systemImage: "play.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 42)
-                            .background(Color.white.opacity(0.14), in: Capsule())
+                            .font(.subheadline.weight(.bold))
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .foregroundStyle(.white)
+                            .background(
+                                LinearGradient(
+                                    colors: [AppTheme.accent, AppTheme.accent.opacity(0.72)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                in: Capsule()
+                            )
+                            .shadow(color: AppTheme.accent.opacity(0.45), radius: 12, y: 4)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("generate-playlist-play")
 
                     if result != nil {
                         Button {
@@ -494,11 +504,13 @@ struct GeneratePlaylistView: View {
                         } label: {
                             Label("Regenerate", systemImage: "arrow.triangle.2.circlepath")
                                 .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity, minHeight: 42)
-                                .background(Color.white.opacity(0.14), in: Capsule())
+                                .frame(maxWidth: .infinity, minHeight: 46)
+                                .foregroundStyle(.white)
+                                .background(Color.white.opacity(0.12), in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .disabled(generating)
+                        .accessibilityIdentifier("generate-playlist-regenerate")
                     }
                 }
 
@@ -555,43 +567,70 @@ struct GeneratePlaylistView: View {
         }
         .padding(AppSpacing.md)
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.75)
+                .allowsHitTesting(false)
+        )
     }
 
-    private var resultSummaryHeader: some View {
-        HStack(alignment: .center, spacing: AppSpacing.sm) {
+    private var resultHero: some View {
+        HStack(alignment: .center, spacing: AppSpacing.md) {
             Button {
                 showPhotoPicker = true
             } label: {
                 ZStack(alignment: .bottomTrailing) {
                     coverPreview
-                        .frame(width: 72, height: 72)
+                        .frame(width: 92, height: 92)
+                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.75)
+                        )
+                        .shadow(color: .black.opacity(0.4), radius: 14, y: 6)
                     Image(systemName: "camera.fill")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.white)
-                        .frame(width: 24, height: 24)
-                        .background(Color.black.opacity(0.65), in: Circle())
-                        .offset(x: 4, y: 4)
+                        .frame(width: 26, height: 26)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5))
+                        .offset(x: 5, y: 5)
                 }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Change cover art")
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 7) {
                 if let summary = result?.summary, !summary.isEmpty {
                     Text(summary)
-                        .font(.caption)
-                        .foregroundStyle(Color.white.opacity(0.75))
-                        .lineLimit(2)
+                        .font(.callout)
+                        .foregroundStyle(Color.white.opacity(0.8))
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(countText(combinedSongs))
-                    .font(.caption.weight(.medium).monospacedDigit())
-                    .foregroundStyle(Color.white.opacity(0.7))
-                if result?.usedFoundationModels == true {
-                    AppleIntelligenceLabel("Apple Intelligence")
+                HStack(spacing: 6) {
+                    statChip(countText(combinedSongs), systemImage: "music.note.list")
+                    if combinedSongs.contains(where: { $0.isExplicit == true }) {
+                        statChip("Explicit", systemImage: "e.circle")
+                    }
+                    if result?.usedFoundationModels == true {
+                        AppleIntelligenceLabel("Apple Intelligence")
+                    }
                 }
             }
             Spacer(minLength: 0)
         }
+    }
+
+    private func statChip(_ text: String, systemImage: String) -> some View {
+        Label(text, systemImage: systemImage)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(Color.white.opacity(0.75))
+            .lineLimit(1)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(Color.white.opacity(0.10), in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
     }
 
     @ViewBuilder
@@ -600,9 +639,8 @@ struct GeneratePlaylistView: View {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
         } else {
-            MixCover(songs: combinedSongs, corner: AppRadius.md)
+            MixCover(songs: combinedSongs, corner: AppRadius.lg)
         }
     }
 
