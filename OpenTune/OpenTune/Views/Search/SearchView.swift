@@ -68,7 +68,7 @@ struct SearchView: View {
         }
         .background(AppTheme.background)
         .sheet(isPresented: $showAskForMusic) {
-            MusicIntelligenceView()
+            GeneratePlaylistView()
         }
         .whatsNew(.search, isActive: isActive)
         .navigationTitle(isScrolledAway ? "" : "Search")
@@ -164,7 +164,7 @@ struct SearchView: View {
                 } label: {
                     MusicSparklesSymbol(size: 18)
                 }
-                .accessibilityLabel("Ask for Music")
+                .accessibilityLabel("Generate Playlist")
                 .accessibilityIdentifier("search-ask-for-music")
             }
 
