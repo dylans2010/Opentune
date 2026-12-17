@@ -11,6 +11,9 @@ struct AppCrashRecord: Codable, Identifiable, Equatable, Sendable {
         case exception
         case signal
         case metricKit
+        case hang
+        case cpuException
+        case diskWriteException
         case unexpectedTermination
 
         var title: String {
@@ -18,6 +21,9 @@ struct AppCrashRecord: Codable, Identifiable, Equatable, Sendable {
             case .exception: return "Uncaught exception"
             case .signal: return "Crash"
             case .metricKit: return "Crash (MetricKit)"
+            case .hang: return "App hang"
+            case .cpuException: return "CPU exception"
+            case .diskWriteException: return "Disk write exception"
             case .unexpectedTermination: return "Closed unexpectedly"
             }
         }
@@ -32,9 +38,15 @@ struct AppCrashRecord: Codable, Identifiable, Equatable, Sendable {
     let osVersion: String
     let logFileName: String?
     var alertPresented: Bool
+    var stackFrames: [String]
 
+    /// Only hard terminations raise the "Listenify has Crashed" alert — hangs
+    /// and resource exceptions are recorded but don't claim a crash.
     var isConfirmedCrash: Bool {
-        kind != .unexpectedTermination
+        switch kind {
+        case .exception, .signal, .metricKit: return true
+        default: return false
+        }
     }
 
     var feedbackTitle: String {
@@ -76,6 +88,7 @@ extension AppCrashRecord {
         osVersion = try container.decode(String.self, forKey: .osVersion)
         logFileName = try container.decodeIfPresent(String.self, forKey: .logFileName)
         alertPresented = try container.decodeIfPresent(Bool.self, forKey: .alertPresented) ?? false
+        stackFrames = try container.decodeIfPresent([String].self, forKey: .stackFrames) ?? []
     }
 }
 
@@ -97,8 +110,10 @@ private struct AppCrashExceptionMarker: Codable, Sendable {
 private struct AppCrashMetricReport: Sendable {
     let periodBegin: Date
     let periodEnd: Date
+    let kind: AppCrashRecord.Kind
     let summary: String
     let detail: String?
+    let stackFrames: [String]
     let body: Data
 }
 
@@ -108,11 +123,32 @@ private nonisolated(unsafe) var appCrashMarkerAppVersion = ""
 private nonisolated(unsafe) var appCrashMarkerOSVersion = ""
 private nonisolated(unsafe) var appCrashSignalMarkerFD: Int32 = -1
 
+/// Marker format: one signal-number byte followed by UTF-8 backtrace symbol
+/// lines, so the next launch can report where the crash actually happened.
 private func appCrashSignalHandler(_ signalNumber: Int32) {
-    if appCrashSignalMarkerFD >= 0 {
-        var byte = UInt8(truncatingIfNeeded: signalNumber)
-        _ = write(appCrashSignalMarkerFD, &byte, 1)
-        _ = fsync(appCrashSignalMarkerFD)
+    let fd = appCrashSignalMarkerFD
+    if fd >= 0 {
+        var frames = [UnsafeMutableRawPointer?](repeating: nil, count: 160)
+        let depth = backtrace(&frames, Int32(frames.count))
+        let frameCount = Int(depth)
+        if frameCount > 0, let symbols = backtrace_symbols(&frames, depth) {
+            var lines: [String] = []
+            lines.reserveCapacity(frameCount)
+            for index in 0..<frameCount {
+                if let cString = symbols[index] {
+                    lines.append(String(cString: cString))
+                }
+            }
+            var payload = [UInt8(truncatingIfNeeded: signalNumber)]
+            payload.append(contentsOf: lines.joined(separator: "\n").utf8)
+            payload.withUnsafeBytes { pointer in
+                _ = write(fd, pointer.baseAddress, pointer.count)
+            }
+        } else {
+            var byte = UInt8(truncatingIfNeeded: signalNumber)
+            _ = write(fd, &byte, 1)
+        }
+        _ = fsync(fd)
     }
     signal(signalNumber, SIG_DFL)
     raise(signalNumber)
@@ -251,6 +287,7 @@ final class AppCrashController: NSObject, ObservableObject {
                 detail: marker.callStackSymbols.first,
                 appVersion: marker.appVersion,
                 osVersion: marker.osVersion,
+                stackFrames: marker.callStackSymbols,
                 body: Self.localLogBody(
                     kind: .exception,
                     date: marker.date,
@@ -270,13 +307,21 @@ final class AppCrashController: NSObject, ObservableObject {
                 let signalNumber = Int32(byte)
                 let date = modificationDate(of: signalMarkerURL) ?? session?.startedAt ?? Date()
                 let summary = Self.signalSummary(signalNumber)
+                let stackText = String(data: data.dropFirst(), encoding: .utf8) ?? ""
+                let stackFrames = stackText
+                    .components(separatedBy: "\n")
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty }
                 appendRecord(
                     date: date,
                     kind: .signal,
                     summary: summary,
-                    detail: "Signal \(signalNumber) terminated the previous session.",
+                    detail: stackFrames.isEmpty
+                        ? "Signal \(signalNumber) terminated the previous session."
+                        : "Signal \(signalNumber) terminated the previous session.\n\n\(stackFrames.prefix(12).joined(separator: "\n"))",
                     appVersion: session?.appVersion ?? AppVersionInfo.current.displayString,
                     osVersion: session?.osVersion ?? ProcessInfo.processInfo.operatingSystemVersionString,
+                    stackFrames: Array(stackFrames.prefix(24)),
                     body: Self.localLogBody(
                         kind: .signal,
                         date: date,
@@ -284,7 +329,7 @@ final class AppCrashController: NSObject, ObservableObject {
                         detail: "Signal \(signalNumber)",
                         appVersion: session?.appVersion ?? AppVersionInfo.current.displayString,
                         osVersion: session?.osVersion ?? ProcessInfo.processInfo.operatingSystemVersionString,
-                        callStackSymbols: []
+                        callStackSymbols: stackFrames
                     )
                 )
                 consumedConfirmedCrash = true
@@ -356,18 +401,23 @@ final class AppCrashController: NSObject, ObservableObject {
             let windowStart = report.periodBegin.addingTimeInterval(-3600)
             let windowEnd = report.periodEnd.addingTimeInterval(3600)
             let alreadyRecordedCount = existing.filter {
-                $0.isConfirmedCrash && $0.date >= windowStart && $0.date <= windowEnd
+                if report.kind == .metricKit {
+                    // A local marker record already describes this crash better.
+                    return $0.isConfirmedCrash && $0.date >= windowStart && $0.date <= windowEnd
+                }
+                return $0.kind == report.kind && $0.date >= windowStart && $0.date <= windowEnd
             }.count
             let processed = processedByPeriod[report.periodEnd.timeIntervalSince1970, default: 0]
             processedByPeriod[report.periodEnd.timeIntervalSince1970] = processed + 1
             guard processed >= alreadyRecordedCount else { continue }
             appendRecord(
                 date: report.periodEnd,
-                kind: .metricKit,
+                kind: report.kind,
                 summary: report.summary,
                 detail: report.detail,
                 appVersion: AppVersionInfo.current.displayString,
                 osVersion: ProcessInfo.processInfo.operatingSystemVersionString,
+                stackFrames: report.stackFrames,
                 body: report.body
             )
         }
@@ -382,6 +432,7 @@ final class AppCrashController: NSObject, ObservableObject {
         detail: String?,
         appVersion: String,
         osVersion: String,
+        stackFrames: [String] = [],
         body: Data,
         alertPresented: Bool = false
     ) {
@@ -396,7 +447,8 @@ final class AppCrashController: NSObject, ObservableObject {
             appVersion: appVersion,
             osVersion: osVersion,
             logFileName: logFileName,
-            alertPresented: alertPresented
+            alertPresented: alertPresented,
+            stackFrames: stackFrames
         )
         records.insert(record, at: 0)
         records.sort { $0.date > $1.date }
@@ -548,8 +600,45 @@ extension AppCrashController: MXMetricManagerSubscriber {
                 reports.append(AppCrashMetricReport(
                     periodBegin: payload.timeStampBegin,
                     periodEnd: payload.timeStampEnd,
+                    kind: .metricKit,
                     summary: Self.metricSummary(for: diagnostic),
                     detail: diagnostic.terminationReason ?? diagnostic.virtualMemoryRegionInfo,
+                    stackFrames: Self.metricFrames(from: diagnostic.callStackTree),
+                    body: diagnostic.jsonRepresentation()
+                ))
+            }
+            for diagnostic in payload.hangDiagnostics ?? [] {
+                reports.append(AppCrashMetricReport(
+                    periodBegin: payload.timeStampBegin,
+                    periodEnd: payload.timeStampEnd,
+                    kind: .hang,
+                    summary: Self.hangSummary(for: diagnostic),
+                    detail: Self.metricFrames(from: diagnostic.callStackTree).first.map {
+                        "Hang while running: \($0)"
+                    },
+                    stackFrames: Self.metricFrames(from: diagnostic.callStackTree),
+                    body: diagnostic.jsonRepresentation()
+                ))
+            }
+            for diagnostic in payload.cpuExceptionDiagnostics ?? [] {
+                reports.append(AppCrashMetricReport(
+                    periodBegin: payload.timeStampBegin,
+                    periodEnd: payload.timeStampEnd,
+                    kind: .cpuException,
+                    summary: "CPU exception: app exceeded its CPU limit",
+                    detail: nil,
+                    stackFrames: [],
+                    body: diagnostic.jsonRepresentation()
+                ))
+            }
+            for diagnostic in payload.diskWriteExceptionDiagnostics ?? [] {
+                reports.append(AppCrashMetricReport(
+                    periodBegin: payload.timeStampBegin,
+                    periodEnd: payload.timeStampEnd,
+                    kind: .diskWriteException,
+                    summary: "Disk write exception: excessive disk writes",
+                    detail: nil,
+                    stackFrames: Self.metricFrames(from: diagnostic.callStackTree),
                     body: diagnostic.jsonRepresentation()
                 ))
             }
@@ -557,6 +646,63 @@ extension AppCrashController: MXMetricManagerSubscriber {
         guard !reports.isEmpty else { return }
         Task { @MainActor in
             AppCrashController.shared.ingestMetricReports(reports)
+        }
+    }
+
+    private nonisolated static func hangSummary(for diagnostic: MXHangDiagnostic) -> String {
+        let seconds = diagnostic.hangDuration.converted(to: .seconds).value
+        if seconds >= 60 {
+            return String(format: "App hung for %.1f min", seconds / 60)
+        }
+        return String(format: "App hung for %.1f s", seconds)
+    }
+
+    /// MXCallStackTree only exposes a JSON representation; walk it to recover
+    /// "binary+offset" frames, resolving binary UUIDs through the tree's own
+    /// binary info table.
+    private nonisolated static func metricFrames(from tree: MXCallStackTree) -> [String] {
+        let data = tree.jsonRepresentation()
+        guard let json = try? JSONSerialization.jsonObject(with: data) else { return [] }
+        var binaryNames: [String: String] = [:]
+        collectBinaryNames(json, into: &binaryNames)
+        var frames: [String] = []
+        collectMetricFrames(json, binaryNames: binaryNames, into: &frames)
+        return Array(frames.prefix(24))
+    }
+
+    private nonisolated static func collectBinaryNames(_ node: Any, into names: inout [String: String]) {
+        if let dict = node as? [String: Any] {
+            if let uuid = dict["uuid"] as? String, let name = dict["name"] as? String {
+                names[uuid] = name
+            }
+            for value in dict.values { collectBinaryNames(value, into: &names) }
+        } else if let array = node as? [Any] {
+            for value in array { collectBinaryNames(value, into: &names) }
+        }
+    }
+
+    private nonisolated static func collectMetricFrames(_ node: Any, binaryNames: [String: String], into frames: inout [String]) {
+        guard frames.count < 24 else { return }
+        if let dict = node as? [String: Any] {
+            let isFrame = dict["subFrames"] != nil || dict["offsetIntoBinaryTextSegment"] != nil
+            if isFrame {
+                let uuid = dict["binaryUUID"] as? String
+                let name = (dict["binaryName"] as? String)
+                    ?? (dict["symbolName"] as? String)
+                    ?? (dict["symbol"] as? String)
+                    ?? uuid.flatMap { binaryNames[$0] }
+                let offset = (dict["offsetIntoBinaryTextSegment"] as? NSNumber)?.uint64Value
+                if let name {
+                    frames.append(offset.map { "\(name)+0x\(String($0, radix: 16))" } ?? name)
+                } else if let address = (dict["address"] as? NSNumber)?.uint64Value {
+                    frames.append("0x\(String(address, radix: 16))")
+                }
+            }
+            for key in dict.keys.sorted() {
+                collectMetricFrames(dict[key]!, binaryNames: binaryNames, into: &frames)
+            }
+        } else if let array = node as? [Any] {
+            for value in array { collectMetricFrames(value, binaryNames: binaryNames, into: &frames) }
         }
     }
 
@@ -645,13 +791,21 @@ struct AppFailuresSection: View {
     @ObservedObject private var controller = AppCrashController.shared
     @State private var confirmClear = false
 
+    private var confirmedCount: Int { controller.records.filter(\.isConfirmedCrash).count }
+
     var body: some View {
         Section {
             if controller.records.isEmpty {
-                Text("No app failures recorded. If Listenify crashes, the failure and its crash log will appear here on the next launch.")
+                Text("No app failures recorded. If Listenify crashes, hangs or trips a resource limit, the failure and its diagnostics will appear here on the next launch.")
                     .font(.footnote)
                     .foregroundStyle(AppTheme.subtle)
             } else {
+                LabeledContent("Recorded failures") {
+                    Text("\(controller.records.count) total · \(confirmedCount) crashes")
+                        .foregroundStyle(AppTheme.subtle)
+                        .monospacedDigit()
+                }
+
                 ForEach(controller.records) { record in
                     failureRow(record)
                 }
@@ -666,7 +820,7 @@ struct AppFailuresSection: View {
         } header: {
             Text("App Failures")
         } footer: {
-            Text("iOS doesn't give apps access to the system .ips files in Settings, so Listenify builds each crash log on device from its own crash markers and MetricKit diagnostics. Nothing is sent anywhere unless you report it on GitHub.")
+            Text("iOS doesn't give apps access to the system .ips files in Settings, so Listenify builds each crash log on device from its own crash markers — signal handlers capture a backtrace, Objective-C exceptions capture their call stack, and MetricKit reports hangs and resource exceptions. Nothing is sent anywhere unless you report it on GitHub.")
         }
         .confirmationDialog("Clear all recorded app failures and their crash logs?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Clear App Failures", role: .destructive) {
@@ -677,17 +831,42 @@ struct AppFailuresSection: View {
 
     @ViewBuilder
     private func failureRow(_ record: AppCrashRecord) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: record.isConfirmedCrash ? "exclamationmark.triangle.fill" : "questionmark.circle.fill")
-                    .foregroundStyle(record.isConfirmedCrash ? .red : .orange)
-                VStack(alignment: .leading, spacing: 2) {
+                Image(systemName: kindIcon(record.kind))
+                    .font(.title3)
+                    .foregroundStyle(kindTint(record))
+                    .frame(width: 26)
+                VStack(alignment: .leading, spacing: 3) {
                     Text(record.summary)
                         .font(.subheadline.weight(.semibold))
-                        .lineLimit(2)
-                    Text("\(record.kind.title) • \(record.date.formatted(date: .abbreviated, time: .shortened)) • Listenify \(record.appVersion)")
+                        .lineLimit(3)
+                    Text("\(record.kind.title) • \(record.date.formatted(date: .abbreviated, time: .shortened)) • Listenify \(record.appVersion) • iOS \(record.osVersion)")
                         .font(.caption)
                         .foregroundStyle(AppTheme.subtle)
+                        .lineLimit(2)
+                    if let detail = record.detail, !detail.isEmpty, record.kind != .signal {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.subtle)
+                            .lineLimit(3)
+                    }
+                    if !record.stackFrames.isEmpty {
+                        VStack(alignment: .leading, spacing: 1) {
+                            ForEach(record.stackFrames.prefix(3), id: \.self) { frame in
+                                Text(frame)
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(AppTheme.subtle)
+                                    .lineLimit(1)
+                            }
+                            if record.stackFrames.count > 3 {
+                                Text("+\(record.stackFrames.count - 3) more frames")
+                                    .font(.caption2)
+                                    .foregroundStyle(AppTheme.subtle)
+                            }
+                        }
+                        .padding(.top, 2)
+                    }
                     if let logFileName = record.logFileName {
                         Text(logFileName)
                             .font(.caption2.monospaced())
@@ -697,16 +876,122 @@ struct AppFailuresSection: View {
                 }
             }
 
-            NavigationLink(value: SettingsDestination.crashFeedback(record.id.uuidString)) {
-                Label("Report on GitHub", systemImage: "ladybug")
-            }
+            HStack(spacing: 14) {
+                NavigationLink(value: SettingsDestination.crashFeedback(record.id.uuidString)) {
+                    Label("Report on GitHub", systemImage: "ladybug")
+                }
 
-            if let logFileURL = controller.logFileURL(for: record) {
-                ShareLink(item: logFileURL) {
-                    Label("Share Crash Log (.ips)", systemImage: "doc.text")
+                if let logFileURL = controller.logFileURL(for: record) {
+                    ShareLink(item: logFileURL) {
+                        Label("Share .ips", systemImage: "square.and.arrow.up")
+                    }
+                }
+
+                NavigationLink(value: SettingsDestination.crashLog(record.id.uuidString)) {
+                    Label("View Log", systemImage: "doc.text.magnifyingglass")
+                }
+
+                Button {
+                    UIPasteboard.general.string = record.feedbackDescription
+                    Haptics.selection()
+                } label: {
+                    Label("Copy", systemImage: "doc.on.doc")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(AppTheme.textAccent)
+            }
+            .font(.caption.weight(.medium))
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func kindIcon(_ kind: AppCrashRecord.Kind) -> String {
+        switch kind {
+        case .exception: return "exclamationmark.octagon.fill"
+        case .signal: return "exclamationmark.triangle.fill"
+        case .metricKit: return "chart.bar.doc.horizontal.fill"
+        case .hang: return "hourglass"
+        case .cpuException: return "cpu"
+        case .diskWriteException: return "internaldrive"
+        case .unexpectedTermination: return "questionmark.circle.fill"
+        }
+    }
+
+    private func kindTint(_ record: AppCrashRecord) -> Color {
+        switch record.kind {
+        case .exception, .signal, .metricKit: return .red
+        case .hang, .cpuException, .diskWriteException: return .orange
+        case .unexpectedTermination: return .orange.opacity(0.8)
+        }
+    }
+}
+
+/// Read-only viewer for a recorded failure's .ips diagnostic file.
+struct CrashLogView: View {
+    @ObservedObject private var controller = AppCrashController.shared
+    let recordID: String
+    @State private var logText = ""
+    @State private var copied = false
+
+    private var record: AppCrashRecord? { controller.record(id: recordID) }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: AppSpacing.md) {
+                if let record {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(record.summary)
+                            .font(.headline)
+                        Text("\(record.kind.title) • \(record.date.formatted(date: .abbreviated, time: .standard))")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.subtle)
+                    }
+
+                    HStack(spacing: AppSpacing.sm) {
+                        Button {
+                            UIPasteboard.general.string = logText
+                            copied = true
+                            Haptics.selection()
+                            Task {
+                                try? await Task.sleep(for: .seconds(1.5))
+                                copied = false
+                            }
+                        } label: {
+                            Label(copied ? "Copied" : "Copy Log", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        }
+                        .buttonStyle(.bordered)
+
+                        if let url = controller.logFileURL(for: record) {
+                            ShareLink(item: url) {
+                                Label("Share", systemImage: "square.and.arrow.up")
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
+                }
+
+                if logText.isEmpty {
+                    Text("Log file is unavailable or empty.")
+                        .font(.footnote)
+                        .foregroundStyle(AppTheme.subtle)
+                } else {
+                    Text(logText)
+                        .font(.system(.caption2, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(AppSpacing.sm)
+                        .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
                 }
             }
+            .padding(AppSpacing.md)
         }
-        .padding(.vertical, 2)
+        .navigationTitle("Crash Log")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: recordID) {
+            logText = ""
+            guard let record, let url = controller.logFileURL(for: record),
+                  let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+            logText = text
+        }
     }
 }

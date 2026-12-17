@@ -48,15 +48,34 @@ struct LibraryView: View {
     @State private var groupMemo = LibraryGroupMemo()
 
     private enum LibraryLayoutStyle: String, CaseIterable {
-        case list, grid, compactGrid
+        case list, compactList, grid, compactGrid, largeGrid, circleGrid
     }
 
     private var layoutStyle: LibraryLayoutStyle {
         LibraryLayoutStyle(rawValue: layoutStyleRaw) ?? (legacyLayoutGrid ? .grid : .list)
     }
 
-    private var isGrid: Bool { layoutStyle != .list }
-    private var gridCellMinimum: CGFloat { layoutStyle == .compactGrid ? 104 : 150 }
+    private var isGrid: Bool { layoutStyle != .list && layoutStyle != .compactList }
+    private var usesCompactRows: Bool { layoutStyle == .compactList }
+    private var usesCircleCards: Bool { layoutStyle == .circleGrid }
+
+    private var gridCellMinimum: CGFloat {
+        switch layoutStyle {
+        case .largeGrid: return 190
+        case .circleGrid: return 118
+        case .compactGrid: return 104
+        default: return 150
+        }
+    }
+
+    private var playlistCellMinimum: CGFloat {
+        switch layoutStyle {
+        case .largeGrid: return 190
+        case .circleGrid: return 120
+        case .compactGrid: return 100
+        default: return 140
+        }
+    }
 
     private final class SongListMemo {
         var key = ""
@@ -410,8 +429,11 @@ struct LibraryView: View {
                             set: { layoutStyleRaw = $0 }
                         )) {
                             Label("List", systemImage: "list.bullet").tag(LibraryLayoutStyle.list.rawValue)
+                            Label("Compact List", systemImage: "list.dash").tag(LibraryLayoutStyle.compactList.rawValue)
                             Label("Grid", systemImage: "square.grid.2x2").tag(LibraryLayoutStyle.grid.rawValue)
                             Label("Compact Grid", systemImage: "square.grid.3x3").tag(LibraryLayoutStyle.compactGrid.rawValue)
+                            Label("Large Grid", systemImage: "square.grid.2x2.fill").tag(LibraryLayoutStyle.largeGrid.rawValue)
+                            Label("Circle Grid", systemImage: "circle.grid.2x2").tag(LibraryLayoutStyle.circleGrid.rawValue)
                         }
                         .labelsHidden()
                     }
@@ -960,7 +982,7 @@ struct LibraryView: View {
     }
 
     private func playlistGrid(_ playlists: [LocalPlaylist]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: layoutStyle == .compactGrid ? 100 : 140), spacing: AppSpacing.md)], spacing: AppSpacing.md) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: playlistCellMinimum), spacing: AppSpacing.md)], spacing: AppSpacing.md) {
             ForEach(playlists) { playlist in
                 playlistGridCard(playlist)
             }
@@ -971,9 +993,10 @@ struct LibraryView: View {
         Button {
             openRoute?(.playlist(id: playlist.id))
         } label: {
-            VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                PlaylistCover(playlist: playlist, corner: AppRadius.md)
+            VStack(alignment: usesCircleCards ? .center : .leading, spacing: AppSpacing.xs) {
+                PlaylistCover(playlist: playlist, corner: usesCircleCards ? 0 : AppRadius.md)
                     .frame(maxWidth: .infinity)
+                    .clipShape(usesCircleCards ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)))
                     .overlay(alignment: .topTrailing) {
                         if playlist.isPinned {
                             Image(systemName: "pin.fill")
@@ -987,13 +1010,15 @@ struct LibraryView: View {
                 Text(playlist.name)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppTheme.primaryText)
-                    .lineLimit(1)
+                    .lineLimit(usesCircleCards ? 2 : 1)
+                    .multilineTextAlignment(usesCircleCards ? .center : .leading)
+                    .frame(maxWidth: .infinity, alignment: usesCircleCards ? .center : .leading)
                 Text(songCount(playlist.songs.count))
                     .font(.caption)
                     .foregroundStyle(AppTheme.subtle)
                     .lineLimit(1)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: usesCircleCards ? .center : .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1161,6 +1186,7 @@ struct LibraryView: View {
                                                 subtitle: song.artist,
                                                 thumbnailUrl: song.thumbnailUrl,
                                                 explicit: song.isExplicit == true,
+                                                isCircle: usesCircleCards,
                                                 width: nil
                                             )
                                             .padding(.top, 6)
@@ -1235,7 +1261,7 @@ struct LibraryView: View {
                     ForEach(entries) { entry in
                         switch entry {
                         case .song(let song):
-                            SongRow(song: song, isSelected: isSelecting ? selectedIds.contains(song.videoId) : nil) {
+                            librarySongRow(song: song, isSelected: isSelecting ? selectedIds.contains(song.videoId) : nil) {
                                 if isSelecting {
                                     toggleSelection(song.videoId)
                                 } else if let index = songs.firstIndex(where: { $0.videoId == song.videoId }) {
@@ -1251,7 +1277,7 @@ struct LibraryView: View {
                                 ForEach(collection.songs.indexed) { entry in
                                     let index = entry.index
                                     let song = entry.song
-                                    SongRow(song: song, isSelected: isSelecting ? selectedIds.contains(song.videoId) : nil) {
+                                    librarySongRow(song: song, isSelected: isSelecting ? selectedIds.contains(song.videoId) : nil) {
                                         if isSelecting {
                                             toggleSelection(song.videoId)
                                         } else {
@@ -1317,6 +1343,15 @@ struct LibraryView: View {
     }
 
     @ViewBuilder
+    private func librarySongRow(song: Song, isSelected: Bool?, onTap: @escaping () -> Void) -> some View {
+        if usesCompactRows {
+            CompactLibrarySongRow(song: song, isSelected: isSelected, onTap: onTap)
+        } else {
+            SongRow(song: song, isSelected: isSelected, onTap: onTap)
+        }
+    }
+
+    @ViewBuilder
     private func songSectionView(songs: [Song], emptySystemImage: String = "music.note", emptyTitle: String, emptyMessage: String) -> some View {
         if songs.isEmpty {
             ScrollView {
@@ -1350,6 +1385,7 @@ struct LibraryView: View {
                                         subtitle: song.artist,
                                         thumbnailUrl: song.thumbnailUrl,
                                         explicit: song.isExplicit == true,
+                                        isCircle: usesCircleCards,
                                         width: nil
                                     )
                                     if isSelecting {
@@ -1375,7 +1411,7 @@ struct LibraryView: View {
                 ForEach(songs.indexed) { entry in
                     let index = entry.index
                     let song = entry.song
-                    SongRow(
+                    librarySongRow(
                         song: song,
                         isSelected: isSelecting ? selectedIds.contains(song.videoId) : nil
                     ) {
@@ -4731,6 +4767,63 @@ struct LikedSongsView: View {
     private static func duration(of songs: [Song]) -> String {
         let total = songs.reduce(Int64(0)) { $0 + $1.durationMs }
         return total > 0 ? formatTime(Double(total) / 1_000) : ""
+    }
+}
+
+/// Dense single-purpose row used by the Compact List library layout: small
+/// artwork, one-line title, artist · duration subtitle, and the song menu.
+private struct CompactLibrarySongRow: View {
+    let song: Song
+    var isSelected: Bool?
+    var onTap: () -> Void
+
+    private var subtitleText: String {
+        [song.artistLine, song.durationText].compactMap { $0 }.joined(separator: " • ")
+    }
+
+    var body: some View {
+        HStack(spacing: AppSpacing.sm) {
+            Button {
+                Haptics.selection()
+                onTap()
+            } label: {
+                HStack(spacing: AppSpacing.sm) {
+                    if let isSelected {
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                            .font(.body)
+                            .foregroundStyle(isSelected ? AppTheme.textAccent : AppTheme.subtle)
+                            .frame(width: 22)
+                            .accessibilityHidden(true)
+                    }
+
+                    Artwork(url: song.thumbnailUrl)
+                        .frame(width: 36, height: 36)
+
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(song.title)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(AppTheme.primaryText)
+                            .lineLimit(1)
+                        SubtitleLine(text: subtitleText, explicit: song.isExplicit == true, font: .caption)
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 3)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel([song.title, song.artistLine, song.isExplicit == true ? "Explicit" : nil]
+                .compactMap { $0 }.joined(separator: ", "))
+            .accessibilityHint(isSelected != nil ? "Double tap to toggle selection" : "Double tap to play")
+
+            if isSelected == nil {
+                SongMenu(song: song, inPlaylist: nil)
+                    .foregroundStyle(AppTheme.subtle)
+            }
+        }
     }
 }
 
