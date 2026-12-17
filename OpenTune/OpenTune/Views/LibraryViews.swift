@@ -283,7 +283,7 @@ struct LibraryView: View {
             case .createPlaylist:
                 CreatePlaylistView()
             case .generatePlaylist:
-                GeneratePlaylistView()
+                MusicIntelligenceView()
             case .djConfig:
                 DJControlSheet()
             case .bulkPlaylistPicker:
@@ -417,7 +417,7 @@ struct LibraryView: View {
                     Button {
                         activeSheet = .generatePlaylist
                     } label: {
-                        Label("Generate Playlist", internalSymbol: .musicSparkles)
+                        Label("Ask for Music", internalSymbol: .musicSparkles)
                     }
                     Button {
                         showNewFolderAlert = true

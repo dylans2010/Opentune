@@ -68,7 +68,7 @@ struct SearchView: View {
         }
         .background(AppTheme.background)
         .sheet(isPresented: $showAskForMusic) {
-            AskForMusicSheet()
+            MusicIntelligenceView()
         }
         .whatsNew(.search, isActive: isActive)
         .navigationTitle(isScrolledAway ? "" : "Search")
