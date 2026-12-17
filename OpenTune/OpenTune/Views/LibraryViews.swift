@@ -48,40 +48,78 @@ struct LibraryView: View {
     @State private var groupMemo = LibraryGroupMemo()
 
     private enum LibraryLayoutStyle: String, CaseIterable {
-        case list, compactList, largeList, tinyGrid, compactGrid, grid, posterGrid, largeGrid, circleGrid
+        case list, compactList, denseList, largeList, bigList, circleList
+        case miniGrid, tinyGrid, compactGrid, galleryGrid, grid
+        case sharpGrid, roundedGrid, posterGrid, showcaseGrid, framedGrid, largeGrid
+        case circleGrid, circleCompactGrid, circleLargeGrid
     }
 
     private var layoutStyle: LibraryLayoutStyle {
         LibraryLayoutStyle(rawValue: layoutStyleRaw) ?? (legacyLayoutGrid ? .grid : .list)
     }
 
-    private var isGrid: Bool { layoutStyle != .list && layoutStyle != .compactList && layoutStyle != .largeList }
-    private var usesCompactRows: Bool { layoutStyle == .compactList }
-    private var usesLargeRows: Bool { layoutStyle == .largeList }
-    private var usesCircleCards: Bool { layoutStyle == .circleGrid }
-    private var cardCorner: CGFloat { layoutStyle == .posterGrid ? 18 : 10 }
+    private var isGrid: Bool {
+        switch layoutStyle {
+        case .list, .compactList, .denseList, .largeList, .bigList, .circleList: return false
+        default: return true
+        }
+    }
+    private var usesCircleCards: Bool {
+        layoutStyle == .circleGrid || layoutStyle == .circleCompactGrid || layoutStyle == .circleLargeGrid
+    }
+    private var usesCardChrome: Bool { layoutStyle == .framedGrid }
+    private var cardCorner: CGFloat {
+        switch layoutStyle {
+        case .sharpGrid: return 0
+        case .roundedGrid: return 24
+        case .posterGrid: return 18
+        case .showcaseGrid: return 14
+        case .framedGrid: return 12
+        default: return 10
+        }
+    }
 
     private var gridCellMinimum: CGFloat {
         switch layoutStyle {
+        case .miniGrid: return 56
+        case .tinyGrid: return 78
+        case .circleCompactGrid, .compactGrid: return 104
+        case .circleLargeGrid: return 176
+        case .galleryGrid, .showcaseGrid: return 180
         case .largeGrid: return 190
         case .posterGrid: return 178
         case .circleGrid: return 118
-        case .compactGrid: return 104
-        case .tinyGrid: return 78
         default: return 150
         }
     }
 
     private var playlistCellMinimum: CGFloat {
         switch layoutStyle {
+        case .miniGrid: return 64
+        case .tinyGrid: return 88
+        case .circleCompactGrid, .compactGrid: return 104
+        case .circleLargeGrid: return 180
+        case .galleryGrid, .showcaseGrid: return 185
         case .largeGrid: return 190
         case .posterGrid: return 185
         case .circleGrid: return 120
-        case .compactGrid: return 100
-        case .tinyGrid: return 88
         default: return 140
         }
     }
+
+    private func libraryGridColumns(minimum: CGFloat) -> [GridItem] {
+        switch layoutStyle {
+        case .showcaseGrid:
+            return [GridItem](repeating: GridItem(.flexible(), spacing: AppSpacing.md), count: 2)
+        case .galleryGrid:
+            return [GridItem](repeating: GridItem(.flexible(), spacing: AppSpacing.md), count: 3)
+        default:
+            return [GridItem(.adaptive(minimum: minimum), spacing: AppSpacing.md)]
+        }
+    }
+
+    private var gridColumns: [GridItem] { libraryGridColumns(minimum: gridCellMinimum) }
+    private var playlistColumns: [GridItem] { libraryGridColumns(minimum: playlistCellMinimum) }
 
     private final class SongListMemo {
         var key = ""
@@ -436,13 +474,24 @@ struct LibraryView: View {
                         )) {
                             Label("List", systemImage: "list.bullet").tag(LibraryLayoutStyle.list.rawValue)
                             Label("Compact List", systemImage: "list.dash").tag(LibraryLayoutStyle.compactList.rawValue)
+                            Label("Dense List", systemImage: "rectangle.compress.vertical").tag(LibraryLayoutStyle.denseList.rawValue)
                             Label("Large List", systemImage: "list.bullet.circle").tag(LibraryLayoutStyle.largeList.rawValue)
+                            Label("XL List", systemImage: "textformat.size.larger").tag(LibraryLayoutStyle.bigList.rawValue)
+                            Label("Circle List", systemImage: "circle").tag(LibraryLayoutStyle.circleList.rawValue)
+                            Label("Mini Grid", systemImage: "square.grid.4x4").tag(LibraryLayoutStyle.miniGrid.rawValue)
                             Label("Tiny Grid", systemImage: "square.grid.4x3.fill").tag(LibraryLayoutStyle.tinyGrid.rawValue)
                             Label("Compact Grid", systemImage: "square.grid.3x3").tag(LibraryLayoutStyle.compactGrid.rawValue)
+                            Label("Gallery Grid", systemImage: "square.grid.3x2").tag(LibraryLayoutStyle.galleryGrid.rawValue)
                             Label("Grid", systemImage: "square.grid.2x2").tag(LibraryLayoutStyle.grid.rawValue)
+                            Label("Sharp Grid", systemImage: "square.dashed").tag(LibraryLayoutStyle.sharpGrid.rawValue)
+                            Label("Rounded Grid", systemImage: "squircle").tag(LibraryLayoutStyle.roundedGrid.rawValue)
                             Label("Poster Grid", systemImage: "rectangle.grid.2x2").tag(LibraryLayoutStyle.posterGrid.rawValue)
+                            Label("Showcase Grid", systemImage: "rectangle.portrait.fill").tag(LibraryLayoutStyle.showcaseGrid.rawValue)
+                            Label("Framed Grid", systemImage: "photo.artframe").tag(LibraryLayoutStyle.framedGrid.rawValue)
                             Label("Large Grid", systemImage: "square.grid.2x2.fill").tag(LibraryLayoutStyle.largeGrid.rawValue)
                             Label("Circle Grid", systemImage: "circle.grid.2x2").tag(LibraryLayoutStyle.circleGrid.rawValue)
+                            Label("Circle Compact", systemImage: "circle.grid.cross").tag(LibraryLayoutStyle.circleCompactGrid.rawValue)
+                            Label("Circle Large", systemImage: "circle.square").tag(LibraryLayoutStyle.circleLargeGrid.rawValue)
                         }
                         .labelsHidden()
                     }
@@ -991,7 +1040,7 @@ struct LibraryView: View {
     }
 
     private func playlistGrid(_ playlists: [LocalPlaylist]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: playlistCellMinimum), spacing: AppSpacing.md)], spacing: AppSpacing.md) {
+        LazyVGrid(columns: playlistColumns, spacing: AppSpacing.md) {
             ForEach(playlists) { playlist in
                 playlistGridCard(playlist)
             }
@@ -1028,6 +1077,7 @@ struct LibraryView: View {
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: usesCircleCards ? .center : .leading)
+            .modifier(LibraryCardChrome(enabled: usesCardChrome && !usesCircleCards, corner: AppRadius.lg))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1171,7 +1221,7 @@ struct LibraryView: View {
                             .padding(.horizontal, AppSpacing.md)
 
                         LazyVGrid(
-                            columns: [GridItem(.adaptive(minimum: gridCellMinimum), spacing: AppSpacing.md)],
+                            columns: gridColumns,
                             spacing: AppSpacing.md
                         ) {
                             ForEach(entries) { entry in
@@ -1204,6 +1254,7 @@ struct LibraryView: View {
                                                 SelectionCheckmark(isSelected: selectedIds.contains(song.videoId))
                                             }
                                         }
+                                        .modifier(LibraryCardChrome(enabled: usesCardChrome, corner: cardCorner + 8))
                                     }
                                     .modifier(SelectedAccessibility(selected: isSelecting && selectedIds.contains(song.videoId), title: song.title))
                                     .buttonStyle(.plain)
@@ -1227,6 +1278,7 @@ struct LibraryView: View {
                                                 SelectionCheckmark(isSelected: albumSongsSelected(collection))
                                             }
                                         }
+                                        .modifier(LibraryCardChrome(enabled: usesCardChrome, corner: cardCorner + 8))
                                     }
                                     .modifier(SelectedAccessibility(selected: isSelecting && albumSongsSelected(collection), title: collection.title))
                                     .buttonStyle(.plain)
@@ -1354,11 +1406,18 @@ struct LibraryView: View {
 
     @ViewBuilder
     private func librarySongRow(song: Song, isSelected: Bool?, onTap: @escaping () -> Void) -> some View {
-        if usesCompactRows {
+        switch layoutStyle {
+        case .compactList:
             CompactLibrarySongRow(song: song, isSelected: isSelected, onTap: onTap)
-        } else if usesLargeRows {
+        case .denseList:
+            CompactLibrarySongRow(song: song, isSelected: isSelected, artworkSize: 28, dense: true, onTap: onTap)
+        case .largeList:
             CompactLibrarySongRow(song: song, isSelected: isSelected, artworkSize: 60, onTap: onTap)
-        } else {
+        case .bigList:
+            CompactLibrarySongRow(song: song, isSelected: isSelected, artworkSize: 84, onTap: onTap)
+        case .circleList:
+            CompactLibrarySongRow(song: song, isSelected: isSelected, artworkSize: 50, isCircle: true, onTap: onTap)
+        default:
             SongRow(song: song, isSelected: isSelected, onTap: onTap)
         }
     }
@@ -1377,7 +1436,7 @@ struct LibraryView: View {
                         .padding(.horizontal, AppSpacing.md)
 
                     LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: gridCellMinimum), spacing: AppSpacing.md)],
+                        columns: gridColumns,
                         spacing: AppSpacing.md
                     ) {
                         ForEach(songs.indexed) { entry in
@@ -1405,6 +1464,7 @@ struct LibraryView: View {
                                         SelectionCheckmark(isSelected: selectedIds.contains(song.videoId))
                                     }
                                 }
+                                .modifier(LibraryCardChrome(enabled: usesCardChrome, corner: cardCorner + 8))
                             }
                             .modifier(SelectedAccessibility(selected: isSelecting && selectedIds.contains(song.videoId), title: song.title))
                             .buttonStyle(.plain)
@@ -4783,12 +4843,31 @@ struct LikedSongsView: View {
     }
 }
 
+/// Optional card backing used by the Framed Grid library layout: pads the
+/// card content and sits it on a rounded `AppTheme.card` surface.
+private struct LibraryCardChrome: ViewModifier {
+    let enabled: Bool
+    var corner: CGFloat = 16
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .padding(10)
+                .background(AppTheme.card, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+        } else {
+            content
+        }
+    }
+}
+
 /// Dense single-purpose row used by the Compact List library layout: small
 /// artwork, one-line title, artist · duration subtitle, and the song menu.
 private struct CompactLibrarySongRow: View {
     let song: Song
     var isSelected: Bool?
     var artworkSize: CGFloat = 36
+    var isCircle = false
+    var dense = false
     var onTap: () -> Void
 
     private var subtitleText: String {
@@ -4796,12 +4875,12 @@ private struct CompactLibrarySongRow: View {
     }
 
     var body: some View {
-        HStack(spacing: AppSpacing.sm) {
+        HStack(spacing: dense ? AppSpacing.xs : AppSpacing.sm) {
             Button {
                 Haptics.selection()
                 onTap()
             } label: {
-                HStack(spacing: AppSpacing.sm) {
+                HStack(spacing: dense ? AppSpacing.xs : AppSpacing.sm) {
                     if let isSelected {
                         Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                             .font(.body)
@@ -4810,21 +4889,21 @@ private struct CompactLibrarySongRow: View {
                             .accessibilityHidden(true)
                     }
 
-                    Artwork(url: song.thumbnailUrl)
+                    Artwork(url: song.thumbnailUrl, circle: isCircle)
                         .frame(width: artworkSize, height: artworkSize)
 
-                    VStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .leading, spacing: dense ? 0 : 1) {
                         Text(song.title)
-                            .font(.subheadline.weight(.medium))
+                            .font(dense ? .caption.weight(.medium) : .subheadline.weight(.medium))
                             .foregroundStyle(AppTheme.primaryText)
                             .lineLimit(1)
-                        SubtitleLine(text: subtitleText, explicit: song.isExplicit == true, font: .caption)
+                        SubtitleLine(text: subtitleText, explicit: song.isExplicit == true, font: dense ? .caption2 : .caption)
                             .lineLimit(1)
                     }
 
                     Spacer(minLength: 0)
                 }
-                .padding(.vertical, 3)
+                .padding(.vertical, dense ? 1 : 3)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
