@@ -53,8 +53,10 @@ extension SiriManager {
         try require(FeatureFlags.generatePlaylist, "Playlist generation")
         let prompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty else { throw SiriError.invalidName }
-        let request = PlaylistGenerationRequest(prompt: prompt, scope: isOffline ? .library : .both)
-        let generated = await PlaylistGenerator.generate(request, in: library.intelligenceStore)
+        let service = MusicIntelligenceService(store: library.intelligenceStore)
+        let options = MIEGenerateOptions(scope: isOffline ? .libraryOnly : .catalogAndLibrary)
+        let result = try await service.generate(prompt, options: options)
+        let generated = result.generatedPlaylist
         try Task.checkCancellation()
         guard generated.songs.count >= PlaylistGenerator.minimumSongs else { throw SiriError.generationFailed }
         resolver.remember(generated.songs)

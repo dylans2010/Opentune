@@ -135,7 +135,6 @@ final class PlaylistSuggestionStore: ObservableObject {
         let variant = (entries[playlistId]?.variant ?? -1) + (rotate || entries[playlistId] == nil ? 1 : 0)
         let prompt = Self.prompt(for: playlist, variant: max(variant, 0))
         let store = library.intelligenceStore
-        let priority: BackgroundWorkPriority = backgroundPrewarm ? .aiAndTranslation : .userRequested
 
         loading.insert(playlistId)
         let task = Task { [weak self] in
@@ -149,10 +148,12 @@ final class PlaylistSuggestionStore: ObservableObject {
             if !kitResults.isEmpty {
                 fresh = kitResults.map(\.song)
             } else {
-                let result = await Task.detached(priority: backgroundPrewarm ? .utility : .userInitiated) {
-                    await LibraryIntelligence.searchWithIntelligence(prompt, in: store, priority: priority)
-                }.value
-                fresh = result.recommendedSongs.isEmpty ? result.matchedSongs : result.recommendedSongs
+                let service = MusicIntelligenceService(store: store)
+                let result = try? await service.generate(
+                    prompt,
+                    options: MIEGenerateOptions(scope: .catalogAndLibrary)
+                )
+                fresh = result?.songs ?? []
             }
             guard !Task.isCancelled, let self else { return }
             self.loading.remove(playlistId)
