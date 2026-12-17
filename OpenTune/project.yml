@@ -64,7 +64,7 @@ targets:
   OpenTuneSiriTests:
     type: bundle.ui-testing
     platform: iOS
-    deploymentTarget: "27.0"
+    deploymentTarget: "27.3"
     sources:
       - path: OpenTuneSiriTests
     dependencies:

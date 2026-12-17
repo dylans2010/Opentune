@@ -70,6 +70,7 @@
 		0F06E20437382A8F06A94AE2 /* SKRNDCGEvaluator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6229EE0BCC82C0A22CF3B7D /* SKRNDCGEvaluator.swift */; };
 		0F2948AA31CE945761A98D58 /* OpenAuthKit in Frameworks */ = {isa = PBXBuildFile; productRef = 4BCB993347DDE99DAAF8DE50 /* OpenAuthKit */; };
 		0F981AEE33456EF0B2A6522C /* SKRScoreNormalizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E008B66E2C3E7C53ED3B758 /* SKRScoreNormalizer.swift */; };
+		0FC16CD45B285E23C27573C2 /* DictationFlowUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39CEB1BE86E8E4E2A1D110D5 /* DictationFlowUITests.swift */; };
 		0FF245B9EFC7D531AD7E6B2E /* SiriActionDescriptor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF71EFEB6A2BBB0DF7AFFC80 /* SiriActionDescriptor.swift */; };
 		10268308F2DAA589EFA58E58 /* MacSocialFriendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ABDF84C40D297170F47CFE3 /* MacSocialFriendsView.swift */; };
 		1067952181DE41503A62C4D3 /* SKUCaseFold.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20E8481BF6F2C9408FEB2AAA /* SKUCaseFold.swift */; };
@@ -1394,6 +1395,7 @@
 		386D2C99B8F41B71334C66BC /* DJView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DJView.swift; sourceTree = "<group>"; };
 		38BBC601011FE7C0033233D4 /* SKQIntentClassifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKQIntentClassifier.swift; sourceTree = "<group>"; };
 		393C493DE8EEFCF0432770ED /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		39CEB1BE86E8E4E2A1D110D5 /* DictationFlowUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationFlowUITests.swift; sourceTree = "<group>"; };
 		39DECC0E0F44C64B00CA8EE6 /* UIConversationContextManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIConversationContextManager.swift; sourceTree = "<group>"; };
 		3A893F289A6EEB34EC6F4BAA /* GenerationLoadingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GenerationLoadingView.swift; sourceTree = "<group>"; };
 		3B487BBFF441CBCBB897B3F4 /* IntelligenceBootstrap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntelligenceBootstrap.swift; sourceTree = "<group>"; };
@@ -2913,6 +2915,7 @@
 		555FBD1B1597E25DA1FD32FA /* OpenTuneSiriTests */ = {
 			isa = PBXGroup;
 			children = (
+				39CEB1BE86E8E4E2A1D110D5 /* DictationFlowUITests.swift */,
 				9C91333309A983084C2CB7FF /* ListenifyAppIntentTests.swift */,
 				5F5222D045724DB8A9D3830E /* ListenifySiriEvaluationTests.swift */,
 			);
@@ -5769,6 +5772,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				0FC16CD45B285E23C27573C2 /* DictationFlowUITests.swift in Sources */,
 				40FB90F14C558BF563980933 /* ListenifyAppIntentTests.swift in Sources */,
 				88CFD9A2D5322FE4F1E22AA7 /* ListenifySiriEvaluationTests.swift in Sources */,
 			);
@@ -5825,7 +5829,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.3;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -6136,7 +6140,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.3;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

@@ -212,6 +212,7 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         var samplesWritten: Int64 = 0
         var segmentIndex = 0
         var framesReadTotal: Int64 = 0
+        var lastReportedProgress = 0.0
 
         let reader = try SingAudioReader(url: sourceURL, targetSampleRate: model.sampleRate, chunkFrames: AVAudioFrameCount(hop))
 
@@ -269,7 +270,11 @@ public final class VocalSeparationEngine: @unchecked Sendable {
             pendingInstrumental = (Array(instrumentalLeft.suffix(hop)), Array(instrumentalRight.suffix(hop)))
 
             segmentIndex += 1
-            progress(min(1, Double(segmentIndex) / Double(totalSegments)))
+            let segmentProgress = min(1, Double(segmentIndex) / Double(totalSegments))
+            if segmentProgress - lastReportedProgress >= 0.02 || segmentProgress >= 1 {
+                lastReportedProgress = segmentProgress
+                progress(segmentProgress)
+            }
             windowLeft.removeFirst(min(hop, windowLeft.count))
             windowRight.removeFirst(min(hop, windowRight.count))
             if isLast { break }
@@ -321,6 +326,12 @@ public final class VocalSeparationEngine: @unchecked Sendable {
     }
 
     private func peakAmplitude(of url: URL, sampleRate: Double) throws -> Float {
+        // Fast path: scan the file's native PCM directly — no resampler and no
+        // per-chunk array copies. Peak amplitude is resampling-invariant, so
+        // the native rate is fine for normalization gain.
+        if let peak = try peakAmplitudeNative(of: url) {
+            return peak
+        }
         let reader = try SingAudioReader(url: url, targetSampleRate: sampleRate, chunkFrames: 65_536)
         var peak: Float = 0
         while let chunk = try reader.read() {
@@ -332,6 +343,38 @@ public final class VocalSeparationEngine: @unchecked Sendable {
             for sample in chunk.right {
                 let magnitude = sample < 0 ? -sample : sample
                 if magnitude > peak { peak = magnitude }
+            }
+        }
+        return peak
+    }
+
+    /// Returns nil when the file's native format isn't directly scannable
+    /// (non-float PCM), so the caller falls back to the converting reader.
+    private func peakAmplitudeNative(of url: URL) throws -> Float? {
+        let file = try openAudioFile(url)
+        let format = file.processingFormat
+        guard format.commonFormat == .pcmFormatFloat32,
+              format.channelCount > 0,
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 65_536),
+              let channels = buffer.floatChannelData else { return nil }
+        let channelCount = Int(format.channelCount)
+        var peak: Float = 0
+        while file.framePosition < file.length {
+            try Task.checkCancellation()
+            buffer.frameLength = 0
+            let remaining = file.length - file.framePosition
+            let count = AVAudioFrameCount(clamping: min(Int64(buffer.frameCapacity), remaining))
+            guard count > 0 else { break }
+            try file.read(into: buffer, frameCount: count)
+            let frames = Int(buffer.frameLength)
+            guard frames > 0 else { break }
+            for channel in 0..<channelCount {
+                let samples = channels[channel]
+                for index in 0..<frames {
+                    let sample = samples[index]
+                    let magnitude = sample < 0 ? -sample : sample
+                    if magnitude > peak { peak = magnitude }
+                }
             }
         }
         return peak

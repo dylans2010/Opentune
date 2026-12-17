@@ -116,18 +116,25 @@ final class PromptDictationController: ObservableObject {
         requestBox.install(request)
 
         inputNode.removeTap(onBus: 0)
-        inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [requestBox] buffer, _ in
+        // @Sendable is required: a plain closure formed in this @MainActor
+        // method inherits MainActor isolation, and AVAudioEngine invokes the
+        // tap on the realtime render thread — the executor assertion then
+        // traps with SIGTRAP (dispatch_assert_queue_not).
+        inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { @Sendable [requestBox] buffer, _ in
             requestBox.append(buffer)
         }
 
-        recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
+        recognitionTask = recognizer.recognitionTask(with: request) { @Sendable [weak self] result, error in
+            // SFSpeechRecognitionResult isn't Sendable; box it so the @Sendable
+            // handler can hand it to the MainActor hop without a data race.
+            let resultBox = result.map(SendableBox.init)
             Task { @MainActor [weak self] in
                 guard let self, self.generation == myGeneration else { return }
-                if let result {
+                if let result = resultBox?.value {
                     let transcript = result.bestTranscription.formattedString
                     self.onUpdate?(self.baseText + (self.baseText.isEmpty || transcript.isEmpty ? "" : " ") + transcript)
                 }
-                if error != nil || result?.isFinal == true {
+                if error != nil || resultBox?.value.isFinal == true {
                     self.finish()
                 }
             }
@@ -177,4 +184,11 @@ final class PromptDictationController: ObservableObject {
             }
         }
     }
+}
+
+/// Lets a @Sendable callback smuggle a non-Sendable SDK object across an
+/// actor hop; the box is only read on the MainActor inside the Task.
+private struct SendableBox<T>: @unchecked Sendable {
+    let value: T
+    init(_ value: T) { self.value = value }
 }

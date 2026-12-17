@@ -666,7 +666,25 @@ extension AppCrashController: MXMetricManagerSubscriber {
         var binaryNames: [String: String] = [:]
         collectBinaryNames(json, into: &binaryNames)
         var frames: [String] = []
-        collectMetricFrames(json, binaryNames: binaryNames, into: &frames)
+        // Walk the stack MetricKit attributed the hang/crash to first — the
+        // remaining per-thread stacks follow so the record still shows context.
+        if let root = json as? [String: Any], let stacks = root["callStacks"] as? [Any] {
+            var attributed: [Any] = []
+            var others: [Any] = []
+            for stack in stacks {
+                if let dict = stack as? [String: Any], dict["threadAttributed"] as? Bool == true {
+                    attributed.append(stack)
+                } else {
+                    others.append(stack)
+                }
+            }
+            for stack in attributed + others {
+                collectMetricFrames(stack, binaryNames: binaryNames, into: &frames)
+                if frames.count >= 24 { break }
+            }
+        } else {
+            collectMetricFrames(json, binaryNames: binaryNames, into: &frames)
+        }
         return Array(frames.prefix(24))
     }
 
