@@ -48,22 +48,26 @@ struct LibraryView: View {
     @State private var groupMemo = LibraryGroupMemo()
 
     private enum LibraryLayoutStyle: String, CaseIterable {
-        case list, compactList, grid, compactGrid, largeGrid, circleGrid
+        case list, compactList, largeList, tinyGrid, compactGrid, grid, posterGrid, largeGrid, circleGrid
     }
 
     private var layoutStyle: LibraryLayoutStyle {
         LibraryLayoutStyle(rawValue: layoutStyleRaw) ?? (legacyLayoutGrid ? .grid : .list)
     }
 
-    private var isGrid: Bool { layoutStyle != .list && layoutStyle != .compactList }
+    private var isGrid: Bool { layoutStyle != .list && layoutStyle != .compactList && layoutStyle != .largeList }
     private var usesCompactRows: Bool { layoutStyle == .compactList }
+    private var usesLargeRows: Bool { layoutStyle == .largeList }
     private var usesCircleCards: Bool { layoutStyle == .circleGrid }
+    private var cardCorner: CGFloat { layoutStyle == .posterGrid ? 18 : 10 }
 
     private var gridCellMinimum: CGFloat {
         switch layoutStyle {
         case .largeGrid: return 190
+        case .posterGrid: return 178
         case .circleGrid: return 118
         case .compactGrid: return 104
+        case .tinyGrid: return 78
         default: return 150
         }
     }
@@ -71,8 +75,10 @@ struct LibraryView: View {
     private var playlistCellMinimum: CGFloat {
         switch layoutStyle {
         case .largeGrid: return 190
+        case .posterGrid: return 185
         case .circleGrid: return 120
         case .compactGrid: return 100
+        case .tinyGrid: return 88
         default: return 140
         }
     }
@@ -430,8 +436,11 @@ struct LibraryView: View {
                         )) {
                             Label("List", systemImage: "list.bullet").tag(LibraryLayoutStyle.list.rawValue)
                             Label("Compact List", systemImage: "list.dash").tag(LibraryLayoutStyle.compactList.rawValue)
-                            Label("Grid", systemImage: "square.grid.2x2").tag(LibraryLayoutStyle.grid.rawValue)
+                            Label("Large List", systemImage: "list.bullet.circle").tag(LibraryLayoutStyle.largeList.rawValue)
+                            Label("Tiny Grid", systemImage: "square.grid.4x3.fill").tag(LibraryLayoutStyle.tinyGrid.rawValue)
                             Label("Compact Grid", systemImage: "square.grid.3x3").tag(LibraryLayoutStyle.compactGrid.rawValue)
+                            Label("Grid", systemImage: "square.grid.2x2").tag(LibraryLayoutStyle.grid.rawValue)
+                            Label("Poster Grid", systemImage: "rectangle.grid.2x2").tag(LibraryLayoutStyle.posterGrid.rawValue)
                             Label("Large Grid", systemImage: "square.grid.2x2.fill").tag(LibraryLayoutStyle.largeGrid.rawValue)
                             Label("Circle Grid", systemImage: "circle.grid.2x2").tag(LibraryLayoutStyle.circleGrid.rawValue)
                         }
@@ -1187,7 +1196,8 @@ struct LibraryView: View {
                                                 thumbnailUrl: song.thumbnailUrl,
                                                 explicit: song.isExplicit == true,
                                                 isCircle: usesCircleCards,
-                                                width: nil
+                                                width: nil,
+                                                corner: cardCorner
                                             )
                                             .padding(.top, 6)
                                             if isSelecting {
@@ -1346,6 +1356,8 @@ struct LibraryView: View {
     private func librarySongRow(song: Song, isSelected: Bool?, onTap: @escaping () -> Void) -> some View {
         if usesCompactRows {
             CompactLibrarySongRow(song: song, isSelected: isSelected, onTap: onTap)
+        } else if usesLargeRows {
+            CompactLibrarySongRow(song: song, isSelected: isSelected, artworkSize: 60, onTap: onTap)
         } else {
             SongRow(song: song, isSelected: isSelected, onTap: onTap)
         }
@@ -1386,7 +1398,8 @@ struct LibraryView: View {
                                         thumbnailUrl: song.thumbnailUrl,
                                         explicit: song.isExplicit == true,
                                         isCircle: usesCircleCards,
-                                        width: nil
+                                        width: nil,
+                                        corner: cardCorner
                                     )
                                     if isSelecting {
                                         SelectionCheckmark(isSelected: selectedIds.contains(song.videoId))
@@ -4775,6 +4788,7 @@ struct LikedSongsView: View {
 private struct CompactLibrarySongRow: View {
     let song: Song
     var isSelected: Bool?
+    var artworkSize: CGFloat = 36
     var onTap: () -> Void
 
     private var subtitleText: String {
@@ -4797,7 +4811,7 @@ private struct CompactLibrarySongRow: View {
                     }
 
                     Artwork(url: song.thumbnailUrl)
-                        .frame(width: 36, height: 36)
+                        .frame(width: artworkSize, height: artworkSize)
 
                     VStack(alignment: .leading, spacing: 1) {
                         Text(song.title)
