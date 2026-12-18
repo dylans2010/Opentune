@@ -296,6 +296,7 @@ struct LibraryView: View {
 
             contentArea
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityIdentifier(layoutDebugIdentifier)
         }
         .background(AppTheme.background)
         .navigationTitle("Library")
@@ -767,6 +768,8 @@ struct LibraryView: View {
             recentlyPlayedView
         }
     }
+
+    private var layoutDebugIdentifier: String { "library-layout-\(layoutStyle.rawValue)" }
 
     /// The "Offline" chip: every Offline Mix, rendered like a playlist. Everything
     /// here is built from verified on-device files — nothing needs a connection.

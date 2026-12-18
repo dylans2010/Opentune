@@ -25,6 +25,7 @@ struct OpenTuneApp: App {
     @StateObject private var authManager = OpenAuthManager()
     @StateObject private var cloudServices: CloudAccountServices
     @StateObject private var localization = ListenifyLocalizationManager.shared
+    @State private var showLaunchSplash = true
     private let playlistSync: CloudPlaylistSync
     private let playbackSync: CloudPlaybackSync
     private let listeningSync: CloudListeningSync
@@ -289,6 +290,16 @@ struct OpenTuneApp: App {
                         player.play([Song(videoId: videoId, title: title, artist: artist)], source: .named(String(localized: "Handoff"), icon: "arrow.triangle.2.circlepath"))
                     }
                     NotificationCenter.default.post(name: .openTuneShowNowPlaying, object: nil)
+                }
+                .overlay {
+                    if showLaunchSplash {
+                        LaunchSplashView {
+                            withAnimation(.easeInOut(duration: 0.35)) {
+                                showLaunchSplash = false
+                            }
+                        }
+                        .transition(.opacity)
+                    }
                 }
         }
     }
