@@ -127,67 +127,43 @@ struct MetalLaunchBackdropView: UIViewRepresentable {
         return v;
     }
 
-    static float easeOutCubic(float x) {
-        return 1.0 - pow(1.0 - clamp(x, 0.0, 1.0), 3.0);
-    }
-
     fragment float4 launchFragment(float4 position [[position]], constant Uniforms &u [[buffer(0)]]) {
         float2 uv = (position.xy * 2.0 - u.resolution) / min(u.resolution.x, u.resolution.y);
         float t = u.time;
         float intro = clamp(t / 1.45, 0.0, 1.0);
+        float fadeIn = smoothstep(0.0, 0.3, intro);
 
-        float3 deep = float3(0.010, 0.012, 0.030);
-        float3 col = deep;
-
-        // Slow domain drift for the whole nebula.
-        float ang = t * 0.05;
-        float2x2 rot = float2x2(cos(ang), -sin(ang), sin(ang), cos(ang));
-        float2 suv = rot * uv;
-
-        // Aurora nebula wash.
-        float2 np = suv * 1.9;
-        float2 warp = float2(lfbm(np + float2(t * 0.22, 0.0)), lfbm(np * 1.3 - float2(0.0, t * 0.18) + 3.1));
-        float neb = lfbm(np + warp * 1.2 + float2(-t * 0.12, t * 0.09));
-        col += u.accent * neb * 0.16;
-        col += float3(0.20, 0.35, 0.90) * lfbm(suv * 1.2 - float2(t * 0.15, 0.0) + 7.7) * 0.08;
+        // Deep blue-black base with a faint vertical gradient.
+        float3 col = mix(float3(0.006, 0.008, 0.022), float3(0.022, 0.016, 0.048), smoothstep(-0.9, 0.9, uv.y));
 
         float d = length(uv);
 
-        // Central energy orb grows in over the intro.
-        float orbR = 0.66 * easeOutCubic(intro * 1.2);
-        float glow = exp(-d * d / max(orbR * orbR * 0.55, 0.001)) * easeOutCubic(intro * 1.6);
-        col += u.accent * glow * 0.55;
-        float core = exp(-d * d / 0.045) * easeOutCubic(intro * 2.0);
-        col += mix(float3(1.0), u.accent, 0.35) * core * 0.9;
+        // One whisper-soft nebula wash — broad, slow, barely there.
+        float neb = lfbm(uv * 1.15 + float2(t * 0.025, -t * 0.018));
+        col += u.accent * neb * 0.05 * fadeIn;
 
-        // Orbit ring with noise-broken edge, revealed with the orb.
-        float ringR = orbR * 1.28 + 0.03 * sin(t * 1.3);
-        float rn = lfbm(float2(d * 10.0 - t * 0.5, t * 0.35));
-        float ring = smoothstep(0.035, 0.0, abs(d - ringR)) * (0.25 + 0.5 * rn) * easeOutCubic(intro * 1.4);
-        col += u.accent * ring * 0.7;
+        // Breathing accent glow centred behind the icon.
+        float breathe = 0.82 + 0.18 * sin(t * 1.15);
+        float glowR = 0.55 * breathe;
+        float glow = exp(-d * d / max(glowR * glowR * 0.5, 0.001));
+        col += u.accent * glow * 0.30 * fadeIn;
+        col += float3(1.0) * exp(-d * d / 0.05) * 0.10 * fadeIn;
 
-        // One big shockwave ring racing outward as the intro completes.
-        float shock = intro * 1.35;
-        float sw = smoothstep(0.06, 0.0, abs(d - shock)) * (1.0 - intro) * step(0.05, intro);
-        col += mix(u.accent, float3(1.0, 0.62, 0.30), intro) * sw * 0.8;
-
-        // Rising particles.
-        float2 cell = floor(suv * 26.0 + float2(0.0, t * 2.2));
+        // Sparse dust: a few dozen pinpoints twinkling slowly.
+        float2 cell = floor(uv * 30.0 + 17.0);
         float h = lhash(cell);
-        float rise = fract(h + t * (0.05 + h * 0.06));
-        float2 ppos = (cell + 0.5) / 26.0 - 0.5;
-        ppos.y += (rise - 0.5) * 0.35;
-        float pd = length(ppos - uv * 0.5);
-        float tw = 0.5 + 0.5 * sin(t * (2.0 + h * 4.0) + h * 50.0);
-        float part = step(0.986, h) * tw * smoothstep(0.045, 0.0, pd) * smoothstep(1.25, 0.35, d);
-        col += mix(float3(1.0), u.accent, 0.5) * part * (0.35 + 0.65 * intro);
+        float2 sp = (cell + float2(lhash(cell + 7.7), lhash(cell + 3.1))) / 30.0 - 0.5;
+        float sd = length(sp - uv * 0.42);
+        float tw = 0.5 + 0.5 * sin(t * (0.9 + h * 1.6) + h * 43.0);
+        float dust = step(0.982, h) * tw * smoothstep(0.06, 0.0, sd) * smoothstep(1.35, 0.4, d);
+        col += mix(float3(1.0), u.accent, 0.35) * dust * 0.45 * fadeIn;
 
-        // Gentle bottom counter-glow.
-        float under = smoothstep(1.0, 0.0, abs(suv.y + 0.95)) * smoothstep(0.75, 0.1, abs(suv.x));
-        col += float3(1.0, 0.55, 0.30) * under * 0.07 * (0.4 + 0.6 * intro);
+        // A single hairline ring expanding once as the intro completes.
+        float rr = intro * 1.1;
+        float ring = smoothstep(0.006, 0.0, abs(d - rr)) * (1.0 - intro) * step(0.02, intro);
+        col += u.accent * ring * 0.55;
 
-        float vig = smoothstep(1.55, 0.15, d);
-        col *= vig;
+        col *= smoothstep(1.6, 0.2, d);
         return float4(col, 1.0);
     }
     """
@@ -269,7 +245,7 @@ struct LaunchSplashView: View {
                     .frame(width: 132, height: 132)
                     .rotationEffect(.degrees(-90))
 
-                Image("IconPreview-AppIcon")
+                Image("LaunchIcon")
                     .resizable()
                     .scaledToFit()
                     .frame(width: 96, height: 96)
