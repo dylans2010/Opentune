@@ -324,14 +324,17 @@ struct QueuePane: View {
             }
 
             Section("Controls") {
-                HStack(spacing: 10) {
+                HStack {
                     shuffleButton
+                    Spacer(minLength: 0)
                     repeatButton
+                    Spacer(minLength: 0)
                     sleepMenu
+                    Spacer(minLength: 0)
                     speedMenu
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
             }
 
             if !manuallyQueued.isEmpty {
@@ -497,12 +500,10 @@ struct QueuePane: View {
             Haptics.selection()
             ShuffleModePresenter.shared.activate(for: player)
         } label: {
-            Label(
-                player.shuffled ? player.shuffleMode.title : String(localized: "Shuffle"),
-                systemImage: "shuffle"
-            )
+            Label("Shuffle", systemImage: "shuffle")
         }
         .tint(player.shuffled ? AppTheme.accent : nil)
+        .accessibilityValue(player.shuffled ? player.shuffleMode.title : "")
         .accessibilityIdentifier("queue-shuffle")
     }
 
@@ -511,9 +512,10 @@ struct QueuePane: View {
             Haptics.selection()
             player.repeatMode = player.repeatMode.next
         } label: {
-            Label(repeatTitle, systemImage: player.repeatMode == .one ? "repeat.1" : "repeat")
+            Label("Repeat", systemImage: player.repeatMode == .one ? "repeat.1" : "repeat")
         }
         .tint(player.repeatMode == .off ? nil : AppTheme.accent)
+        .accessibilityValue(repeatTitle)
         .accessibilityIdentifier("queue-repeat")
     }
 
@@ -537,8 +539,9 @@ struct QueuePane: View {
                 }
             }
         } label: {
-            Label(sleepTitle, systemImage: sleepIsOn ? "moon.zzz.fill" : "moon.zzz")
+            Label("Sleep Timer", systemImage: sleepIsOn ? "moon.zzz.fill" : "moon.zzz")
         }
+        .accessibilityValue(sleepTitle)
         .accessibilityIdentifier("queue-sleep-timer")
     }
 
@@ -551,8 +554,9 @@ struct QueuePane: View {
             }
             Toggle("Keep the pitch", isOn: Binding(get: { player.keepPitch }, set: { player.keepPitch = $0 }))
         } label: {
-            Label(PlaybackSpeed.label(player.speed), systemImage: "gauge.with.needle")
+            Label("Speed", systemImage: "gauge.with.needle")
         }
+        .accessibilityValue(PlaybackSpeed.label(player.speed))
         .accessibilityIdentifier("queue-speed")
     }
 

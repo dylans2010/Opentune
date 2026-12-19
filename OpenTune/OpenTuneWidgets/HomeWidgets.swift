@@ -53,7 +53,9 @@ struct NowPlayingWidgetView: View {
                         WidgetArtwork(file: song.artworkFile, size: 40)
                     }
                     Spacer()
-                    playPauseButton(snapshot: snapshot, size: 30)
+                    if !config.showControls {
+                        playPauseButton(snapshot: snapshot, size: 30)
+                    }
                 }
                 Spacer(minLength: 0)
                 titleBlock(song: song, headline: .headline, subline: .caption)
@@ -61,7 +63,7 @@ struct NowPlayingWidgetView: View {
                     WidgetProgressBar(snapshot: snapshot)
                 }
                 if config.showControls {
-                    toggleRow(snapshot: snapshot, compact: true)
+                    transportRow(snapshot: snapshot)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -76,10 +78,6 @@ struct NowPlayingWidgetView: View {
                 }
                 if config.showControls {
                     transportRow(snapshot: snapshot)
-                    toggleRow(snapshot: snapshot, compact: false)
-                }
-                if let sleepAt = snapshot.sleepAt {
-                    sleepChip(sleepAt: sleepAt)
                 }
                 if config.showUpNext, !snapshot.upNext.isEmpty {
                     VStack(spacing: 4) {
@@ -97,19 +95,12 @@ struct NowPlayingWidgetView: View {
                     WidgetArtwork(file: song.artworkFile, size: 116)
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack {
-                        titleBlock(song: song, headline: .headline, subline: .caption)
-                        Spacer()
-                        if let sleepAt = snapshot.sleepAt {
-                            sleepChip(sleepAt: sleepAt)
-                        }
-                    }
+                    titleBlock(song: song, headline: .headline, subline: .caption)
                     if config.showProgress {
                         progressWithTimes(snapshot: snapshot)
                     }
                     if config.showControls {
                         transportRow(snapshot: snapshot)
-                        toggleRow(snapshot: snapshot, compact: true)
                     }
                 }
             }
@@ -134,6 +125,8 @@ struct NowPlayingWidgetView: View {
         }
     }
 
+    /// The widget keeps only the three basic controls: previous, play or pause,
+    /// and next. Everything else lives in the app.
     @ViewBuilder
     private func transportRow(snapshot: ListenifyWidgetSnapshot) -> some View {
         HStack(spacing: 0) {
@@ -142,63 +135,14 @@ struct NowPlayingWidgetView: View {
             }
             .buttonStyle(.plain)
             Spacer(minLength: 0)
-            Button(intent: ListenifyWidgetActionIntent(action: .seekBackward15)) {
-                WidgetTransportButton(systemImage: "gobackward.15")
-            }
-            .buttonStyle(.plain)
-            Spacer(minLength: 0)
             playPauseButton(snapshot: snapshot, size: 44)
-            Spacer(minLength: 0)
-            Button(intent: ListenifyWidgetActionIntent(action: .seekForward15)) {
-                WidgetTransportButton(systemImage: "goforward.15")
-            }
-            .buttonStyle(.plain)
             Spacer(minLength: 0)
             Button(intent: ListenifyWidgetActionIntent(action: .nextSong)) {
                 WidgetTransportButton(systemImage: "forward.fill")
             }
             .buttonStyle(.plain)
         }
-        .frame(maxWidth: 280)
-    }
-
-    @ViewBuilder
-    private func toggleRow(snapshot: ListenifyWidgetSnapshot, compact: Bool) -> some View {
-        let size: CGFloat = compact ? 26 : 30
-        HStack(spacing: compact ? 10 : 16) {
-            Button(intent: ListenifyWidgetActionIntent(action: .toggleShuffle)) {
-                WidgetTransportButton(systemImage: "shuffle", size: size, active: snapshot.shuffled)
-            }
-            .buttonStyle(.plain)
-            Button(intent: ListenifyWidgetActionIntent(action: .toggleRepeat)) {
-                WidgetTransportButton(
-                    systemImage: snapshot.repeatMode == "one" ? "repeat.1" : "repeat",
-                    size: size,
-                    active: snapshot.isRepeating
-                )
-            }
-            .buttonStyle(.plain)
-            if config.showLikeButton {
-                Button(intent: ListenifyWidgetActionIntent(action: .likeCurrentSong)) {
-                    WidgetTransportButton(
-                        systemImage: snapshot.likedCurrent ? "heart.fill" : "heart",
-                        size: size,
-                        active: snapshot.likedCurrent
-                    )
-                }
-                .buttonStyle(.plain)
-            }
-            if !compact {
-                Button(intent: ListenifyWidgetActionIntent(action: .startRadioFromCurrent)) {
-                    WidgetTransportButton(systemImage: "antenna.radiowaves.left.and.right", size: size, active: snapshot.radioName != nil)
-                }
-                .buttonStyle(.plain)
-                Button(intent: ListenifyWidgetActionIntent(action: .sleepTimer30)) {
-                    WidgetTransportButton(systemImage: "moon.zzz.fill", size: size, active: snapshot.sleepAt != nil)
-                }
-                .buttonStyle(.plain)
-            }
-        }
+        .frame(maxWidth: 240)
     }
 
     @ViewBuilder
@@ -215,18 +159,6 @@ struct NowPlayingWidgetView: View {
                 .foregroundStyle(.secondary)
             }
         }
-    }
-
-    private func sleepChip(sleepAt: Date) -> some View {
-        HStack(spacing: 3) {
-            Image(systemName: "moon.zzz.fill")
-            Text(sleepAt, style: .timer)
-        }
-        .font(.caption2.bold().monospacedDigit())
-        .foregroundStyle(WidgetTheme.accent)
-        .padding(.horizontal, 7)
-        .padding(.vertical, 3)
-        .background(WidgetTheme.accent.opacity(0.15), in: Capsule())
     }
 
     private static func timeString(_ seconds: Double) -> String {

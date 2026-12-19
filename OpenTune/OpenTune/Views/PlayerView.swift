@@ -168,11 +168,27 @@ struct PlayerView: View, Equatable {
                             .id(player.current?.videoId)
                         }
                         if fullscreenMotionActive, pane == .cover {
-                            LinearGradient(
-                                colors: [.black.opacity(0.42), .black.opacity(0.18), .black.opacity(0.55)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
+                            // Keep the loop visible: only the bottom, where the
+                            // controls sit, gets a soft blur and a light dim.
+                            ZStack {
+                                Rectangle()
+                                    .fill(.ultraThinMaterial)
+                                    .mask(
+                                        LinearGradient(
+                                            stops: [
+                                                .init(color: .clear, location: 0.52),
+                                                .init(color: .black, location: 1),
+                                            ],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
+                                    )
+                                LinearGradient(
+                                    colors: [.clear, .clear, .black.opacity(0.28)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            }
                             .allowsHitTesting(false)
                             .transition(.opacity)
                         }

@@ -35,13 +35,11 @@ public extension Song {
         return credits
     }
 
+    /// The byline rows and the player show. It is always the single main
+    /// artist: featured artists named in the title never reach the display,
+    /// so lists and the player stay simple. Credits stay available through
+    /// `creditedArtists` for artist links and pages.
     var artistLine: String {
-        let artist = SongArtistCredits.shared.line(for: videoId) ?? self.artist
-        let featured = featuredArtistNames
-        guard !featured.isEmpty else { return artist }
-        let credited = artist.lowercased()
-        let missing = featured.filter { !credited.contains($0.lowercased()) }
-        guard !missing.isEmpty else { return artist }
-        return artist.isEmpty ? missing.joined(separator: ", ") : ([artist] + missing).joined(separator: ", ")
+        artist
     }
 }
