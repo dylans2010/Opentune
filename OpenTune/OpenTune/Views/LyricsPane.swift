@@ -926,7 +926,7 @@ struct LyricsPane: View {
     // MARK: Focus mode — only the active line, centred
 
     private func focusLyricsView(lines: [LyricLine]) -> some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
+        TimelineView(.animation(minimumInterval: 1.0 / 120.0, paused: !player.isPlaying)) { _ in
             let positionMs = Int64(player.precisePosition * 1000)
             let active = lines.activeIndex(positionMs)
 

@@ -186,7 +186,6 @@ private struct PlayerCollapsingArtwork: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: clipRadius(geometry), style: .continuous)
         content
             .clipShape(shape)
-            .overlay(shape.strokeBorder(Color.white.opacity(0.09), lineWidth: 0.5))
             .shadow(
                 color: .black.opacity(0.38 * Double(geometry?.artworkShadowOpacity ?? 1)),
                 radius: 20,

@@ -31,7 +31,7 @@ import Testing
         #expect(fair.expensiveOperationLimit == 1)
         #expect(fair.intelligenceConcurrency == 1)
         #expect(fair.downloadConcurrencyCap == 2)
-        #expect(fair.decorativeFrameRateCap == 60)
+        #expect(fair.decorativeFrameRateCap == nil)
         #expect(fair.allowsAnimatedArtwork)
         #expect(fair.allowsLibraryIndexing)
     }
@@ -90,7 +90,7 @@ import Testing
         #expect(!policy.allowsAutomaticPrefetch)
         #expect(!policy.allowsAnimatedArtwork)
         #expect(!policy.allowsMaintenance)
-        #expect(policy.decorativeFrameRateCap == 60)
+        #expect(policy.decorativeFrameRateCap == nil)
         #expect(policy.allowsLibraryIndexing)
         #expect(policy.admits(.normal))
     }

@@ -703,11 +703,10 @@ struct PlayerView: View, Equatable {
 
     /// Slides the artwork along the skip direction while it leans back, blurs and
     /// desaturates — a page-turn rather than a crossfade.
+    /// A clean crossfade with a tiny scale settle. A DJ does not fly covers
+    /// across the screen; the next record simply lands in place.
     private func trackChangeTransition(insertion: Bool) -> AnyTransition {
-        .modifier(
-            active: TrackChangePose(progress: 1, direction: Double(trackDirection), insertion: insertion),
-            identity: TrackChangePose(progress: 0, direction: Double(trackDirection), insertion: insertion)
-        )
+        .opacity.combined(with: .scale(scale: reduceMotion ? 1 : (insertion ? 0.985 : 1.01)))
     }
 
     private var artworkTile: some View {
@@ -715,12 +714,6 @@ struct PlayerView: View, Equatable {
             .aspectRatio(ProductionStyleValues.artworkAspectRatio, contentMode: .fit)
             .overlay {
                 artworkImage
-            }
-            .overlay {
-                if ProductionStyleValues.artworkBorder.enabled {
-                    RoundedRectangle(cornerRadius: ProductionStyleValues.artworkCornerRadius ?? 10, style: .continuous)
-                        .strokeBorder(ProductionStyleValues.artworkBorder.color, lineWidth: ProductionStyleValues.artworkBorder.width)
-                }
             }
             .shadow(
                 color: ProductionStyleValues.artworkShadowColor,
@@ -731,11 +724,6 @@ struct PlayerView: View, Equatable {
                 Color.black
                     .opacity(0.22 * autoMixProgress)
                     .allowsHitTesting(false)
-            }
-            .overlay {
-                if autoMixActive {
-                    AutoMixGlassEdge(fadeDuration: autoMixFadeDuration, reduceMotion: reduceMotion)
-                }
             }
             .overlay(alignment: .bottom) {
                 if autoMixActive {

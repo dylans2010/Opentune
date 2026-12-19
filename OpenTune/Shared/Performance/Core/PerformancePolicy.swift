@@ -84,10 +84,10 @@ struct PerformancePolicy: Equatable, Sendable {
         }
 
         let frameCap: Int?
+        // Views run at the display's full rate (120 Hz on ProMotion). Only a real
+        // thermal emergency slows animation down; the system handles Low Power Mode.
         if state.thermal >= .serious {
             frameCap = 30
-        } else if state.thermal == .fair || state.isLowPowerMode {
-            frameCap = state.capabilities.maximumFramesPerSecond > 60 ? 60 : nil
         } else {
             frameCap = nil
         }

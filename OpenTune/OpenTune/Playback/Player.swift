@@ -821,6 +821,10 @@ final class Player: ObservableObject {
     private var streamNeedsReload = false
     private var stallRecoveryTask: Task<Void, Never>?
     private var loadBackgroundTaskID: UIBackgroundTaskIdentifier = .invalid
+    // Runaway guard. iOS terminates an app that keeps a core busy, and a queue that
+    // swaps tracks faster than anyone can listen is always a bug, never a session.
+    private var recentTrackStarts: [Date] = []
+    private var churnSuppressedUntil: Date = .distantPast
     private var playbackIntent = false
     private var playbackSessionEnded = false {
         didSet { refreshPlaybackSessionStatus() }
@@ -2377,6 +2381,7 @@ final class Player: ObservableObject {
     func next() {
         cancelCrossfade()
         clearPendingRadioAdvance()
+        guard Date() >= churnSuppressedUntil else { return }
         recordSkipIfEarly()
         let outgoingEntry = queueState.currentEntry
         let outgoing = current
@@ -3049,7 +3054,28 @@ final class Player: ObservableObject {
         }
     }
 
+    private func noteTrackStart() {
+        let now = Date()
+        recentTrackStarts.append(now)
+        recentTrackStarts.removeAll { now.timeIntervalSince($0) > 8 }
+        guard recentTrackStarts.count >= 6 else { return }
+        recentTrackStarts.removeAll()
+        churnSuppressedUntil = now.addingTimeInterval(5)
+        playbackIntent = false
+        pausePlayers()
+        isPlaying = false
+        isBuffering = false
+        error = "Playback paused because the queue was changing too fast."
+        recordPlaybackEvent(
+            .unexpectedStop,
+            song: current,
+            message: "Paused after repeated fast track changes"
+        )
+        syncNowPlayingState()
+    }
+
     private func startPrepared(_ prepared: PreparedItem, warmPlayer: AVPlayer?, playing: Bool, seekTo initialPosition: Double? = nil) {
+        noteTrackStart()
         if let warmPlayer {
             if warmPlayer !== player {
                 player.pause()
@@ -4235,6 +4261,13 @@ final class Player: ObservableObject {
 
     private func advanceAfterTrackEnd() {
         cancelCrossfade()
+        guard Date() >= churnSuppressedUntil else {
+            isBuffering = false
+            isPlaying = false
+            playbackIntent = false
+            syncNowPlayingState()
+            return
+        }
         let outgoing = current
         if queueState.advance(repeatMode: autoAdvanceRepeatMode) {
             if let outgoing { recordQueueHistory(outgoing) }

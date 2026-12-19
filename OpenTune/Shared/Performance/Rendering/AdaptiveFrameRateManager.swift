@@ -18,7 +18,9 @@ struct AdaptiveFrameRateManager: Equatable, Sendable {
         case .interactive:
             return ceiling
         case .decorative:
-            return min(ceiling, cap ?? min(ceiling, 60))
+            // On a ProMotion device every view runs at the screen's own rate unless
+            // a real policy cap (serious thermal) says otherwise.
+            return min(ceiling, cap ?? ceiling)
         case .ambient:
             return min(ceiling, min(cap ?? 30, 30))
         }

@@ -16,7 +16,7 @@ struct MetalLaunchBackdropView: UIViewRepresentable {
         view.delegate = context.coordinator
         view.colorPixelFormat = .bgra8Unorm
         view.framebufferOnly = true
-        view.preferredFramesPerSecond = 60
+        view.preferredFramesPerSecond = 120
         view.isOpaque = true
         view.backgroundColor = .black
         if reduceMotion {
@@ -194,7 +194,7 @@ struct LaunchSplashView: View {
             if reduceMotion {
                 reducedMotionBody
             } else {
-                TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+                TimelineView(.animation(minimumInterval: 1.0 / 120.0)) { timeline in
                     animatedBody(phase: phase(at: timeline.date))
                 }
             }

@@ -296,7 +296,7 @@ final class FakeBackgroundHost: BackgroundTaskHost {
 
         coordinator.update { $0.isLowPowerMode = true }
         #expect(!rendering.policy.allowsAnimatedArtwork)
-        #expect(rendering.policy.decorativeFrameRateCap == 60)
+        #expect(rendering.policy.decorativeFrameRateCap == nil)
 
         coordinator.update {
             $0.isLowPowerMode = false
@@ -316,7 +316,7 @@ final class FakeBackgroundHost: BackgroundTaskHost {
     @Test func frameRatesRespectDeviceAndPolicyCaps() {
         let proMotion = AdaptiveFrameRateManager(maximumFramesPerSecond: 120)
         #expect(proMotion.framesPerSecond(for: .interactive, cap: 30) == 120)
-        #expect(proMotion.framesPerSecond(for: .decorative, cap: nil) == 60)
+        #expect(proMotion.framesPerSecond(for: .decorative, cap: nil) == 120)
         #expect(proMotion.framesPerSecond(for: .decorative, cap: 30) == 30)
         #expect(proMotion.framesPerSecond(for: .ambient, cap: nil) == 30)
         let standard = AdaptiveFrameRateManager(maximumFramesPerSecond: 60)
