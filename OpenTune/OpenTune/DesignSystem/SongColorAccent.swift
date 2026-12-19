@@ -29,7 +29,7 @@ final class SongColorAccent {
 
     private func resolve(_ artworkURL: String?) {
         task?.cancel()
-        guard let artworkURL else {
+        guard AccentStore.shared.matchSongColor, let artworkURL else {
             AccentStore.shared.updateSongColor(nil)
             return
         }

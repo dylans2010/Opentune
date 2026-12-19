@@ -2,6 +2,8 @@ import AppIntents
 import Combine
 import Foundation
 import OpenTuneCore
+import SwiftUI
+import UIKit
 import WidgetKit
 
 extension Notification.Name {
@@ -48,6 +50,7 @@ final class AppPlaybackBridge: PlaybackControlling {
 
     private var lastWidgetSignature = ""
     private var widgetArtworkInFlight = Set<String>()
+    private var widgetAccentInFlight = Set<String>()
 
     func syncWidgetSnapshot() {
         guard let player, let library else { return }
@@ -61,7 +64,8 @@ final class AppPlaybackBridge: PlaybackControlling {
                 videoId: song.videoId, title: song.title, artist: song.artist,
                 albumName: song.albumName,
                 artworkFile: hasArt ? file : nil, isExplicit: song.isExplicit ?? false,
-                playCount: library.playCount(for: song.videoId)
+                playCount: library.playCount(for: song.videoId),
+                accentHex: widgetAccentHex(for: song)
             )
         }
 
@@ -115,6 +119,7 @@ final class AppPlaybackBridge: PlaybackControlling {
             snapshot.topSongs.map { "\($0.videoId)\($0.artworkFile != nil ? "+" : "-")" }.joined(separator: ","),
             snapshot.favorites.map { "\($0.videoId)\($0.artworkFile != nil ? "+" : "-")" }.joined(separator: ","),
             snapshot.nowPlaying?.artworkFile ?? "-",
+            snapshot.nowPlaying?.accentHex ?? "-",
             "\(snapshot.todayMinutes)|\(snapshot.todayPlays)|\(snapshot.streakDays)|\(snapshot.totalHours)",
             "\(snapshot.likedCount)|\(snapshot.downloadedCount)|\(snapshot.downloadedMB)|\(snapshot.songCount)|\(snapshot.playlistCount)",
             snapshot.topArtistName ?? "-", "\(snapshot.topArtistPlays)", snapshot.djActive ? "1" : "0",
@@ -131,6 +136,35 @@ final class AppPlaybackBridge: PlaybackControlling {
         for kind in ListenifyWidgetKind.all {
             WidgetCenter.shared.reloadTimelines(ofKind: kind)
         }
+    }
+
+    /// The Now Playing widget takes its tint from the cover. The colour comes
+    /// from the same extractor the player backdrop uses, so the app accent is
+    /// untouched: the person's chosen accent stays exactly as it is.
+    private func widgetAccentHex(for song: Song) -> String? {
+        guard let thumb = song.thumbnailUrl, let url = Optional(thumb).artworkAt(Art.row) else { return nil }
+        if let color = ArtworkColorExtractor.shared.cachedColor(for: url.absoluteString + "|player-surface") {
+            return Self.widgetHex(color)
+        }
+        resolveWidgetAccent(for: song)
+        return nil
+    }
+
+    private func resolveWidgetAccent(for song: Song) {
+        guard let thumb = song.thumbnailUrl, !widgetAccentInFlight.contains(song.videoId) else { return }
+        widgetAccentInFlight.insert(song.videoId)
+        Task { [weak self] in
+            let color = await ArtworkColorExtractor.shared.surfaceColor(forArtwork: thumb)
+            self?.widgetAccentInFlight.remove(song.videoId)
+            guard color != nil else { return }
+            self?.syncWidgetSnapshot()
+        }
+    }
+
+    private nonisolated static func widgetHex(_ color: Color) -> String {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+        UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return String(format: "#%02X%02X%02X", Int((r * 255).rounded()), Int((g * 255).rounded()), Int((b * 255).rounded()))
     }
 
     private func fetchWidgetArtwork(for songs: [Song]) {

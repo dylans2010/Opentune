@@ -41,14 +41,11 @@ final class AccentStore: @unchecked Sendable {
         preset = raw.flatMap(AppTheme.AccentPreset.init(rawValue:)) ?? .crimson
         useCustomColor = UserDefaults.standard.bool(forKey: Self.useCustomKey)
         customHex = UserDefaults.standard.string(forKey: Self.customHexKey) ?? "#FF5A65"
-        // The accent is the playing artwork's colour. A stored preset is only a
-        // fallback for the moments before a colour has resolved.
-        matchSongColor = true
-        UserDefaults.standard.set(true, forKey: Self.matchSongKey)
+        matchSongColor = UserDefaults.standard.bool(forKey: Self.matchSongKey)
     }
 
     var activeColor: Color {
-        if let songColor {
+        if matchSongColor, let songColor {
             return Self.accentColor(from: songColor)
         }
         if useCustomColor, let rgb = Self.parseHex(customHex) {
@@ -58,7 +55,7 @@ final class AccentStore: @unchecked Sendable {
     }
 
     var activeTextColor: Color {
-        if let songColor {
+        if matchSongColor, let songColor {
             return Self.textColor(from: Self.accentColor(from: songColor))
         }
         if useCustomColor, let rgb = Self.parseHex(customHex) {
@@ -74,7 +71,7 @@ final class AccentStore: @unchecked Sendable {
     }
 
     var activeDisplayName: String {
-        if matchSongColor || songColor != nil { return String(localized: "Song Artwork") }
+        if matchSongColor { return String(localized: "Song Artwork") }
         return useCustomColor ? String(localized: "Custom") : preset.displayName
     }
 

@@ -25,6 +25,12 @@ struct NowPlayingWidgetView: View {
 
     private var config: NowPlayingConfigurationIntent { entry.configuration }
 
+    /// The widget's accent is the playing artwork's colour, falling back to the
+    /// Listenify accent only when no colour has been resolved yet.
+    private var accent: Color {
+        entry.snapshot?.nowPlaying?.accentColor ?? WidgetTheme.accent
+    }
+
     var body: some View {
         let snapshot = entry.snapshot ?? .empty
         Group {
@@ -38,9 +44,10 @@ struct NowPlayingWidgetView: View {
                 idleView(hasLibrary: snapshot.songCount > 0)
             }
         }
+        .environment(\.widgetAccent, accent)
         .privacySensitive()
         .widgetURL(OpenTuneDeepLink.nowPlaying.url)
-        .containerBackground(WidgetTheme.background, for: .widget)
+        .containerBackground(accent.opacity(0.15).gradient, for: .widget)
     }
 
     @ViewBuilder

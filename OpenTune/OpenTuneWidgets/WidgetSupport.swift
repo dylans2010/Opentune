@@ -7,6 +7,32 @@ enum WidgetTheme {
     static let background = accent.opacity(0.15).gradient
 }
 
+/// The Now Playing widget tints itself with the playing artwork's colour. The
+/// rest of the widgets keep the Listenify accent.
+private struct WidgetAccentKey: EnvironmentKey {
+    static let defaultValue = WidgetTheme.accent
+}
+
+extension EnvironmentValues {
+    var widgetAccent: Color {
+        get { self[WidgetAccentKey.self] }
+        set { self[WidgetAccentKey.self] = newValue }
+    }
+}
+
+extension ListenifyWidgetSong {
+    var accentColor: Color? {
+        guard let hex = accentHex else { return nil }
+        let digits = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return nil }
+        return Color(
+            red: Double((value >> 16) & 0xFF) / 255,
+            green: Double((value >> 8) & 0xFF) / 255,
+            blue: Double(value & 0xFF) / 255
+        )
+    }
+}
+
 struct ListenifyWidgetEntry<Configuration>: TimelineEntry {
     var date = Date.now
     var snapshot: ListenifyWidgetSnapshot?
@@ -31,6 +57,7 @@ struct WidgetArtwork: View {
     let file: String?
     var size: CGFloat = 44
     var icon = "music.note"
+    @Environment(\.widgetAccent) private var accent
 
     var body: some View {
         Group {
@@ -41,10 +68,10 @@ struct WidgetArtwork: View {
                     .scaledToFill()
             } else {
                 ZStack {
-                    WidgetTheme.accent.opacity(0.15)
+                    accent.opacity(0.15)
                     Image(systemName: icon)
                         .font(.system(size: size * 0.38))
-                        .foregroundStyle(WidgetTheme.accent)
+                        .foregroundStyle(accent)
                 }
             }
         }
@@ -56,6 +83,7 @@ struct WidgetArtwork: View {
 struct WidgetSongRow: View {
     let song: ListenifyWidgetSong
     var showArtwork = true
+    @Environment(\.widgetAccent) private var accent
 
     var body: some View {
         Link(destination: OpenTuneDeepLink.play(videoId: song.videoId, title: song.title, artist: song.artist).url) {
@@ -75,7 +103,7 @@ struct WidgetSongRow: View {
                 Spacer(minLength: 4)
                 Image(systemName: "play.fill")
                     .font(.caption2)
-                    .foregroundStyle(WidgetTheme.accent)
+                    .foregroundStyle(accent)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -86,17 +114,19 @@ struct WidgetSongRow: View {
 struct WidgetHeader: View {
     let title: String
     let icon: String
+    @Environment(\.widgetAccent) private var accent
 
     var body: some View {
         Label(title, systemImage: icon)
             .font(.caption.bold())
-            .foregroundStyle(WidgetTheme.accent)
+            .foregroundStyle(accent)
             .lineLimit(1)
     }
 }
 
 struct WidgetProgressBar: View {
     let snapshot: ListenifyWidgetSnapshot
+    @Environment(\.widgetAccent) private var accent
 
     var body: some View {
         if snapshot.durationSeconds > 1 {
@@ -104,13 +134,13 @@ struct WidgetProgressBar: View {
                 let start = snapshot.positionUpdatedAt.addingTimeInterval(-snapshot.positionSeconds)
                 if start < Date.now {
                     ProgressView(timerInterval: start...start.addingTimeInterval(snapshot.durationSeconds))
-                        .tint(WidgetTheme.accent)
+                        .tint(accent)
                 } else {
-                    ProgressView(value: 0).tint(WidgetTheme.accent)
+                    ProgressView(value: 0).tint(accent)
                 }
             } else {
                 ProgressView(value: min(1, max(0, snapshot.positionSeconds / snapshot.durationSeconds)))
-                    .tint(WidgetTheme.accent)
+                    .tint(accent)
             }
         }
     }
@@ -120,13 +150,14 @@ struct WidgetTransportButton: View {
     let systemImage: String
     var size: CGFloat = 34
     var active = true
+    @Environment(\.widgetAccent) private var accent
 
     var body: some View {
         Image(systemName: systemImage)
             .font(.system(size: size * 0.42, weight: .semibold))
-            .foregroundStyle(active ? WidgetTheme.accent : Color.secondary)
+            .foregroundStyle(active ? accent : Color.secondary)
             .frame(width: size, height: size)
-            .background((active ? WidgetTheme.accent : Color.secondary).opacity(0.15), in: Circle())
+            .background((active ? accent : Color.secondary).opacity(0.15), in: Circle())
     }
 }
 

@@ -13,9 +13,13 @@ struct ListenifyWidgetSong: Codable, Equatable, Sendable, Identifiable {
     var artworkFile: String?
     var isExplicit: Bool = false
     var playCount: Int = 0
+    /// The artwork's dominant colour as "#RRGGBB". The Now Playing widget tints
+    /// itself with it; nothing else in the app uses it.
+    var accentHex: String?
 
     init(videoId: String, title: String, artist: String, albumName: String? = nil,
-         artworkFile: String? = nil, isExplicit: Bool = false, playCount: Int = 0) {
+         artworkFile: String? = nil, isExplicit: Bool = false, playCount: Int = 0,
+         accentHex: String? = nil) {
         self.videoId = videoId
         self.title = title
         self.artist = artist
@@ -23,10 +27,11 @@ struct ListenifyWidgetSong: Codable, Equatable, Sendable, Identifiable {
         self.artworkFile = artworkFile
         self.isExplicit = isExplicit
         self.playCount = playCount
+        self.accentHex = accentHex
     }
 
     private enum CodingKeys: String, CodingKey {
-        case videoId, title, artist, albumName, artworkFile, isExplicit, playCount
+        case videoId, title, artist, albumName, artworkFile, isExplicit, playCount, accentHex
     }
 
     init(from decoder: Decoder) throws {
@@ -38,6 +43,7 @@ struct ListenifyWidgetSong: Codable, Equatable, Sendable, Identifiable {
         artworkFile = try c.decodeIfPresent(String.self, forKey: .artworkFile)
         isExplicit = try c.decodeIfPresent(Bool.self, forKey: .isExplicit) ?? false
         playCount = try c.decodeIfPresent(Int.self, forKey: .playCount) ?? 0
+        accentHex = try c.decodeIfPresent(String.self, forKey: .accentHex)
     }
 }
 
