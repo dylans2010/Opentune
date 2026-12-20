@@ -111,6 +111,10 @@ public final class SingModelManager: @unchecked Sendable {
         _ descriptor: SingModelDescriptor,
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async throws {
+        // Listenify Engine mode never downloads separation models anywhere in the app.
+        if UserDefaults.standard.bool(forKey: "sing.useListenifyEngine") {
+            throw SingError.cancelled
+        }
         guard descriptor.downloadable else {
             let reason = descriptor.conversionStatus ?? "This model has no verified download yet."
             throw SingError.modelNotConfigured(reason)
@@ -127,6 +131,15 @@ public final class SingModelManager: @unchecked Sendable {
             return newTask
         }
         try await task.value
+    }
+
+    public func cancelAllDownloads() {
+        let tasks = lock.withLock { () -> [Task<Void, Error>] in
+            let all = Array(downloadTasks.values)
+            downloadTasks.removeAll()
+            return all
+        }
+        for task in tasks { task.cancel() }
     }
 
     private func performDownload(

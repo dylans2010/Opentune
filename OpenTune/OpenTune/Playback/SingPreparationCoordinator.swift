@@ -29,6 +29,11 @@ final class SingPreparationCoordinator {
     /// Sing is enabled by the user, in the foreground, and yields to playback,
     /// Low Power Mode and thermal pressure.
     func schedule(current: Song?, upcoming: [Song], library: Library) {
+        // Listenify Engine mode never prepares with the legacy separation model.
+        guard !UserDefaults.standard.bool(forKey: "sing.useListenifyEngine") else {
+            cancel()
+            return
+        }
         guard Self.autoPrepareEnabled else {
             cancel()
             return

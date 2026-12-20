@@ -88,88 +88,88 @@ struct SingContentView: View {
                 Text("Use Listenify's real-time vocal separation engine for faster Sing activation without storing processed songs.")
             }
 
-            Section {
-                Toggle("Automatic Preparation", isOn: $autoPrepare)
-                Toggle("Prepare Upcoming Songs", isOn: $prepareUpcoming)
-                    .disabled(!autoPrepare)
-            } header: {
-                Text("Preparation")
-            } footer: {
-                Text(useListenifyEngine
-                    ? "Listenify Engine separates vocals while the song plays and does not use background preparation."
-                    : "With Automatic Preparation on, Listenify readies every song in your library in the background, starting with the song that is playing and the upcoming queue. Preparation is serial, runs only while the app is active, and yields to playback, Low Power Mode and thermal pressure. It never turns Sing on by itself.")
-            }
-
-            readySection
-
-            Section {
-                ForEach(availableModels, id: \.id) { descriptor in
-                    modelRow(descriptor)
+            if !useListenifyEngine {
+                Section {
+                    Toggle("Automatic Preparation", isOn: $autoPrepare)
+                    Toggle("Prepare Upcoming Songs", isOn: $prepareUpcoming)
+                        .disabled(!autoPrepare)
+                } header: {
+                    Text("Preparation")
+                } footer: {
+                    Text("With Automatic Preparation on, Listenify readies every song in your library in the background, starting with the song that is playing and the upcoming queue. Preparation is serial, runs only while the app is active, and yields to playback, Low Power Mode and thermal pressure. It never turns Sing on by itself.")
                 }
-                if availableModels.isEmpty {
-                    Text("No separation model is available yet.")
-                        .font(.subheadline)
+
+                readySection
+
+                Section {
+                    ForEach(availableModels, id: \.id) { descriptor in
+                        modelRow(descriptor)
+                    }
+                    if availableModels.isEmpty {
+                        Text("No separation model is available yet.")
+                            .font(.subheadline)
+                            .foregroundStyle(AppTheme.subtle)
+                    }
+                } header: {
+                    Text("Separation Model")
+                } footer: {
+                    Text("The model is downloaded once and stays on this device until you delete it.")
+                }
+
+                Section {
+                    if viewModel.isLoaded {
+                        LabeledContent("Cache Storage", value: viewModel.stemsSizeText)
+                        LabeledContent("Songs with separated vocals", value: "\(viewModel.stemsCount)")
+                        LabeledContent("Downloaded models", value: viewModel.modelsSizeText)
+                        if viewModel.stemsCount > 0 {
+                            Button("Clear Sing Cache", role: .destructive) {
+                                confirmDeleteStems = true
+                            }
+                        }
+                    } else {
+                        ProgressView()
+                            .frame(maxWidth: .infinity)
+                    }
+                } header: {
+                    Text("Storage")
+                } footer: {
+                    Text("Separated audio is kept per song and survives relaunch, so a song only needs to be processed once.")
+                }
+
+                Section {
+                    DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
+                        LabeledContent("Cached stems", value: "\(viewModel.stemsCount) songs")
+                        LabeledContent("Stem cache", value: viewModel.stemsSizeText)
+                        LabeledContent("Models", value: viewModel.modelsSizeText)
+                        LabeledContent("Automatic preparation", value: autoPrepare ? "On" : "Off")
+                        LabeledContent("Upcoming preparation", value: prepareUpcoming ? "On" : "Off")
+                        LabeledContent("Ready songs", value: "\(readySongs.count)")
+                        LabeledContent("Sing engine", value: player.singEngineDisplayName)
+                        LabeledContent("Real-time diagnostics", value: player.singDiagnosticsSummary)
+                        if let model = SingModelManager.shared.preferredReadyModel() {
+                            LabeledContent("Separation model", value: model.displayName)
+                        } else {
+                            LabeledContent("Separation model", value: "Not installed")
+                        }
+                    }
+                }
+
+                if !upcomingModels.isEmpty {
+                    Section("Not Available Yet") {
+                        ForEach(upcomingModels, id: \.id) { descriptor in
+                            LabeledContent(descriptor.displayName) {
+                                Text("Coming later")
+                                    .foregroundStyle(AppTheme.subtle)
+                            }
+                        }
+                    }
+                }
+
+                Section("Credits") {
+                    Text(SingModelCatalog.attributionText)
+                        .font(.footnote)
                         .foregroundStyle(AppTheme.subtle)
                 }
-            } header: {
-                Text("Separation Model")
-            } footer: {
-                Text("The model is downloaded once and stays on this device until you delete it.")
-            }
-
-            Section {
-                if viewModel.isLoaded {
-                    LabeledContent("Cache Storage", value: viewModel.stemsSizeText)
-                    LabeledContent("Songs with separated vocals", value: "\(viewModel.stemsCount)")
-                    LabeledContent("Downloaded models", value: viewModel.modelsSizeText)
-                    if viewModel.stemsCount > 0 {
-                        Button("Clear Sing Cache", role: .destructive) {
-                            confirmDeleteStems = true
-                        }
-                    }
-                } else {
-                    ProgressView()
-                        .frame(maxWidth: .infinity)
-                }
-            } header: {
-                Text("Storage")
-            } footer: {
-                Text("Separated audio is kept per song and survives relaunch, so a song only needs to be processed once.")
-            }
-
-            Section {
-                DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
-                    LabeledContent("Cached stems", value: "\(viewModel.stemsCount) songs")
-                    LabeledContent("Stem cache", value: viewModel.stemsSizeText)
-                    LabeledContent("Models", value: viewModel.modelsSizeText)
-                    LabeledContent("Automatic preparation", value: autoPrepare ? "On" : "Off")
-                    LabeledContent("Upcoming preparation", value: prepareUpcoming ? "On" : "Off")
-                    LabeledContent("Ready songs", value: "\(readySongs.count)")
-                    LabeledContent("Sing engine", value: player.singEngineDisplayName)
-                    LabeledContent("Real-time diagnostics", value: player.singDiagnosticsSummary)
-                    if let model = SingModelManager.shared.preferredReadyModel() {
-                        LabeledContent("Separation model", value: model.displayName)
-                    } else {
-                        LabeledContent("Separation model", value: "Not installed")
-                    }
-                }
-            }
-
-            if !upcomingModels.isEmpty {
-                Section("Not Available Yet") {
-                    ForEach(upcomingModels, id: \.id) { descriptor in
-                        LabeledContent(descriptor.displayName) {
-                            Text("Coming later")
-                                .foregroundStyle(AppTheme.subtle)
-                        }
-                    }
-                }
-            }
-
-            Section("Credits") {
-                Text(SingModelCatalog.attributionText)
-                    .font(.footnote)
-                    .foregroundStyle(AppTheme.subtle)
             }
         }
         .navigationTitle("Sing")
@@ -196,6 +196,7 @@ struct SingContentView: View {
             }
         }
         .onChange(of: useListenifyEngine) { _, enabled in
+            if enabled { viewModel.cancelAllDownloads() }
             player.setSingBackend(enabled ? .listenify : .legacy)
         }
         .onChange(of: autoPrepare) { player.refreshSingPreparation() }
@@ -445,6 +446,12 @@ final class SingViewModel: ObservableObject {
         downloadTasks[descriptor.id]?.cancel()
         downloadTasks[descriptor.id] = nil
         Task { await refresh() }
+    }
+
+    func cancelAllDownloads() {
+        for task in downloadTasks.values { task.cancel() }
+        downloadTasks.removeAll()
+        SingModelManager.shared.cancelAllDownloads()
     }
 
     func deleteModel(_ descriptor: SingModelDescriptor) {

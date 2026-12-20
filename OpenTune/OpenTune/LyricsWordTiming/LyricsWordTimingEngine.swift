@@ -555,6 +555,10 @@ final class LyricsWordTimingEngine: ObservableObject {
         sourceAudioURL: URL,
         settings: LWTSettings
     ) async throws -> URL {
+        // Listenify Engine mode never uses third-party separation models or their cached stems.
+        guard !UserDefaults.standard.bool(forKey: "sing.useListenifyEngine") else {
+            return sourceAudioURL
+        }
         if settings.advancedVocalAnalysis,
            let cached = await SingStemCache.shared.stems(for: song.videoId, sourceURL: sourceAudioURL) {
             return cached.vocalsURL

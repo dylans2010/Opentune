@@ -401,7 +401,10 @@ final class Player: ObservableObject {
         singBackendKind = backend
         UserDefaults.standard.set(backend == .listenify, forKey: Self.singListenifyKey)
         AESingEngine.shared.setBackend(backend)
-        if backend == .legacy { SingPreparationCoordinator.shared.cancel() }
+        SingPreparationCoordinator.shared.cancel()
+        if backend == .listenify {
+            SingModelManager.shared.cancelAllDownloads()
+        }
     }
 
     func confirmSingLegacyFallback() {
@@ -452,7 +455,8 @@ final class Player: ObservableObject {
         singTask = Task { [weak self] in
             guard let self else { return }
             var model = SingModelManager.shared.preferredReadyModel()
-            if model == nil, let downloadable = SingModelManager.shared.preferredDownloadableModel() {
+            if model == nil, !Self.singListenifyEnabled,
+               let downloadable = SingModelManager.shared.preferredDownloadableModel() {
                 // The first explicit use of Sing fetches the small verified Core ML
                 // model on demand rather than making every listener pay the storage cost.
                 try? await SingModelManager.shared.download(downloadable)
@@ -662,11 +666,8 @@ final class Player: ObservableObject {
         singTask = Task { [weak self] in
             guard let self else { return }
             UserDefaults.standard.set(true, forKey: Self.singEnabledKey)
-            if AESingEngine.shared.modelManager.packageURL() == nil,
-               let downloadable = SingModelManager.shared.preferredDownloadableModel() {
-                try? await SingModelManager.shared.download(downloadable)
-            }
             guard !Task.isCancelled, self.current?.videoId == videoId else { return }
+            // Listenify Engine never downloads a model. It only uses a model already on this device.
             guard AESingEngine.shared.modelManager.packageURL() != nil else {
                 self.singState = .failed(.modelNotReady)
                 self.scheduleRealtimeSingRecovery(for: videoId)
