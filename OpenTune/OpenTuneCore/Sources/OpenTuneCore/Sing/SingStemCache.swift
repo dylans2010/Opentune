@@ -3,6 +3,29 @@ import Foundation
 import AVFoundation
 #endif
 
+public struct SingReadyEntry: Hashable, Sendable, Identifiable {
+    public var id: String { videoId }
+    public let videoId: String
+    public let modelID: SingModelID
+    public let durationSeconds: Double
+    public let createdAt: Date
+    public let lastUsedAt: Date
+
+    public init(
+        videoId: String,
+        modelID: SingModelID,
+        durationSeconds: Double,
+        createdAt: Date,
+        lastUsedAt: Date
+    ) {
+        self.videoId = videoId
+        self.modelID = modelID
+        self.durationSeconds = durationSeconds
+        self.createdAt = createdAt
+        self.lastUsedAt = lastUsedAt
+    }
+}
+
 public actor SingStemCache: FeatureCacheParticipant {
     public static let shared = SingStemCache()
 
@@ -57,8 +80,6 @@ public actor SingStemCache: FeatureCacheParticipant {
 
     public static let pipelineRevision = 3
 
-    private static let maxTotalBytes: Int64 = 256 * 1024 * 1024
-    private static let maxEntries = 64
     private static let vocalsCompressedFileName = "vocals.m4a"
     private static let instrumentalCompressedFileName = "instrumental.m4a"
     private static let vocalsPCMFileName = "vocals.wav"
@@ -214,29 +235,40 @@ public actor SingStemCache: FeatureCacheParticipant {
         (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil))?.count ?? 0
     }
 
+    /// Every song whose separated stems exist on disk for a usable model, newest
+    /// use first. Used by the Ready list in Sing settings.
+    public func readyEntries(modelID: SingModelID? = nil) -> [SingReadyEntry] {
+        guard let folders = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return [] }
+        var entries: [SingReadyEntry] = []
+        for folder in folders {
+            let url = folder.appendingPathComponent(Self.manifestFileName)
+            guard let data = try? Data(contentsOf: url),
+                  let manifest = try? JSONDecoder().decode(Manifest.self, from: data),
+                  manifest.pipelineRevision == Self.pipelineRevision,
+                  modelID == nil || manifest.modelID == modelID else { continue }
+            guard Self.existingStemURL(in: folder, compressedName: Self.vocalsCompressedFileName, pcmName: Self.vocalsPCMFileName) != nil,
+                  Self.existingStemURL(in: folder, compressedName: Self.instrumentalCompressedFileName, pcmName: Self.instrumentalPCMFileName) != nil else { continue }
+            entries.append(SingReadyEntry(
+                videoId: manifest.videoId,
+                modelID: manifest.modelID,
+                durationSeconds: manifest.durationSeconds,
+                createdAt: manifest.createdAt,
+                lastUsedAt: manifest.lastUsedAt
+            ))
+        }
+        entries.sort { $0.lastUsedAt > $1.lastUsedAt }
+        return entries
+    }
+
     private func pruneIfNeeded() async {
         guard let folders = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }
-        var manifests: [(folder: URL, manifest: Manifest)] = []
         for folder in folders {
             let url = folder.appendingPathComponent(Self.manifestFileName)
             guard let data = try? Data(contentsOf: url),
                   let manifest = try? JSONDecoder().decode(Manifest.self, from: data) else { continue }
             if manifest.pipelineRevision != Self.pipelineRevision {
                 try? FileManager.default.removeItem(at: folder)
-                continue
             }
-            manifests.append((folder, manifest))
-        }
-        manifests.sort { $0.manifest.lastUsedAt < $1.manifest.lastUsedAt }
-        var total = totalSizeBytes()
-        var index = 0
-        while (total > Self.maxTotalBytes || manifests.count - index > Self.maxEntries),
-              index < manifests.count {
-            let victim = manifests[index]
-            index += 1
-            let size = folderSize(victim.folder)
-            try? FileManager.default.removeItem(at: victim.folder)
-            total -= size
         }
     }
 

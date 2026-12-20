@@ -7,10 +7,6 @@ final class SingPreparationCoordinator {
     static let shared = SingPreparationCoordinator()
     static let autoPrepareKey = "sing.autoPrepare"
     static let prepareUpcomingKey = "sing.prepareUpcoming"
-    static let offlinePreparationKey = "sing.prepareOffline"
-
-    private static let maxCandidates = 24
-    private static let ephemeralStreamCandidates = 3
 
     private var task: Task<Void, Never>?
     private var scheduledKey = ""
@@ -23,15 +19,15 @@ final class SingPreparationCoordinator {
         UserDefaults.standard.object(forKey: prepareUpcomingKey) as? Bool ?? true
     }
 
-    static var offlinePreparationEnabled: Bool {
-        UserDefaults.standard.object(forKey: offlinePreparationKey) as? Bool ?? false
-    }
-
     private struct Candidate {
         let song: Song
         let offlineURL: URL?
     }
 
+    /// Prepares every song in the library (current song and upcoming queue
+    /// first) so Sing and Video Sing start without waiting. Runs only while
+    /// Sing is enabled by the user, in the foreground, and yields to playback,
+    /// Low Power Mode and thermal pressure.
     func schedule(current: Song?, upcoming: [Song], library: Library) {
         guard Self.autoPrepareEnabled else {
             cancel()
@@ -45,8 +41,7 @@ final class SingPreparationCoordinator {
         let ordered = Self.candidates(
             current: current,
             upcoming: Self.prepareUpcomingEnabled ? upcoming : [],
-            library: library,
-            includeLibrary: Self.offlinePreparationEnabled
+            library: library
         )
         let key = model.id.rawValue + "|" + ordered.map { $0.song.videoId }.joined(separator: ",")
         guard key != scheduledKey else { return }
@@ -142,43 +137,31 @@ final class SingPreparationCoordinator {
     private static func candidates(
         current: Song?,
         upcoming: [Song],
-        library: Library,
-        includeLibrary: Bool
+        library: Library
     ) -> [Candidate] {
         var ordered: [Song] = []
         var seen = Set<String>()
 
         func add(_ song: Song) {
-            guard ordered.count < maxCandidates, seen.insert(song.videoId).inserted else { return }
+            guard !song.videoId.isEmpty, seen.insert(song.videoId).inserted else { return }
             ordered.append(song)
         }
 
         if let current { add(current) }
         for song in upcoming { add(song) }
 
-        if includeLibrary {
-            let favourites = library.liked.sorted {
-                library.playCount(for: $0.videoId) > library.playCount(for: $1.videoId)
-            }
-            for song in favourites.prefix(8) { add(song) }
+        // Every song in the library is prepared, most likely picks first.
+        for song in library.liked { add(song) }
+        for downloaded in library.downloads { add(downloaded.song) }
+        for song in library.recent { add(song) }
+        for record in library.history { add(record.song) }
+        for song in library.allLibrarySongs { add(song) }
 
-            for downloaded in library.downloads.prefix(8) { add(downloaded.song) }
-
-            let regulars = library.allLibrarySongs
-                .filter { library.playCount(for: $0.videoId) > 0 }
-                .sorted { library.playCount(for: $0.videoId) > library.playCount(for: $1.videoId) }
-            for song in regulars.prefix(8) { add(song) }
-        }
-
-        return ordered.enumerated().compactMap { index, song in
+        return ordered.map { song in
             if let offline = library.offline(song.videoId),
                FileManager.default.fileExists(atPath: offline.url.path) {
                 return Candidate(song: song, offlineURL: offline.url)
             }
-            // Ephemeral stream preparation is deliberately limited to what is
-            // playing now and the next few queue entries; library-wide passes
-            // still require real downloaded files.
-            guard index < ephemeralStreamCandidates, !song.isLocalTrack, !song.isVideo else { return nil }
             return Candidate(song: song, offlineURL: nil)
         }
     }

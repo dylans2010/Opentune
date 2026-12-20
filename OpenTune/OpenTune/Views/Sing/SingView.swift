@@ -18,10 +18,10 @@ struct SingView: View {
 
 struct SingContentView: View {
     @EnvironmentObject private var player: Player
+    @EnvironmentObject private var library: Library
     @StateObject private var viewModel = SingViewModel()
     @AppStorage(SingPreparationCoordinator.autoPrepareKey) private var autoPrepare = true
     @AppStorage(SingPreparationCoordinator.prepareUpcomingKey) private var prepareUpcoming = true
-    @AppStorage(SingPreparationCoordinator.offlinePreparationKey) private var prepareOffline = false
     @AppStorage("sing.userEnabled") private var singEnabled = false
     @State private var confirmDeleteStems = false
     @State private var modelPendingDeletion: SingModelDescriptor?
@@ -81,13 +81,13 @@ struct SingContentView: View {
                 Toggle("Automatic Preparation", isOn: $autoPrepare)
                 Toggle("Prepare Upcoming Songs", isOn: $prepareUpcoming)
                     .disabled(!autoPrepare)
-                Toggle("Offline Preparation", isOn: $prepareOffline)
-                    .disabled(!autoPrepare || !prepareUpcoming)
             } header: {
                 Text("Preparation")
             } footer: {
-                Text("Preparation is serial and bounded, runs only while the app is active, and yields to playback, Low Power Mode and thermal pressure. It readies the current song and upcoming queue automatically; Offline Preparation also readies downloaded favourites and frequent songs. It never turns Sing on by itself.")
+                Text("With Automatic Preparation on, Listenify readies every song in your library in the background, starting with the song that is playing and the upcoming queue. Preparation is serial, runs only while the app is active, and yields to playback, Low Power Mode and thermal pressure. It never turns Sing on by itself.")
             }
+
+            readySection
 
             Section {
                 ForEach(availableModels, id: \.id) { descriptor in
@@ -131,7 +131,7 @@ struct SingContentView: View {
                     LabeledContent("Models", value: viewModel.modelsSizeText)
                     LabeledContent("Automatic preparation", value: autoPrepare ? "On" : "Off")
                     LabeledContent("Upcoming preparation", value: prepareUpcoming ? "On" : "Off")
-                    LabeledContent("Offline preparation", value: prepareOffline ? "On" : "Off")
+                    LabeledContent("Ready songs", value: "\(readySongs.count)")
                     if let model = SingModelManager.shared.preferredReadyModel() {
                         LabeledContent("Separation model", value: model.displayName)
                     } else {
@@ -159,20 +159,29 @@ struct SingContentView: View {
         }
         .navigationTitle("Sing")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await viewModel.refresh() }
+        .task {
+            await viewModel.refresh()
+            if singEnabled { player.refreshSingPreparation() }
+        }
         .onChange(of: player.current?.videoId) {
+            Task { await viewModel.refresh() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .singStemsDidBecomeReady)) { _ in
+            Task { await viewModel.refresh() }
+        }
+        .onChange(of: library.revision) { _, _ in
             Task { await viewModel.refresh() }
         }
         .onChange(of: singEnabled) { _, enabled in
             if enabled {
                 player.activateSingStemsForCurrentSong()
+                player.refreshSingPreparation()
             } else {
                 player.disableSingForCurrentSong()
             }
         }
         .onChange(of: autoPrepare) { player.refreshSingPreparation() }
         .onChange(of: prepareUpcoming) { player.refreshSingPreparation() }
-        .onChange(of: prepareOffline) { player.refreshSingPreparation() }
         .confirmationDialog("Delete all separated audio?", isPresented: $confirmDeleteStems, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { viewModel.deleteAllStems() }
         } message: {
@@ -189,6 +198,67 @@ struct SingContentView: View {
             }
         } message: {
             Text("You can download it again at any time.")
+        }
+    }
+
+    private var readyEntries: [SingReadyEntry] {
+        let preferred = SingModelManager.shared.preferredReadyModel()?.id
+        return viewModel.readyEntries.filter { preferred == nil || $0.modelID == preferred }
+    }
+
+    private var readySongs: [Song] {
+        var byId: [String: Song] = [:]
+        for song in library.allLibrarySongs + library.liked + library.recent + library.downloads.map(\.song) {
+            if byId[song.videoId] == nil { byId[song.videoId] = song }
+        }
+        if let current = player.current, byId[current.videoId] == nil {
+            byId[current.videoId] = current
+        }
+        return readyEntries.compactMap { byId[$0.videoId] }
+    }
+
+    private var readySection: some View {
+        Section {
+            if readySongs.isEmpty {
+                Text("No songs are ready yet. With Sing on and Automatic Preparation on, songs in your library become ready in the background.")
+                    .font(.subheadline)
+                    .foregroundStyle(AppTheme.subtle)
+            } else {
+                ForEach(Array(readySongs.enumerated()), id: \.element.videoId) { _, song in
+                    Button {
+                        Haptics.selection()
+                        player.play([song], from: 0, source: .named("Ready", icon: "music.mic"))
+                    } label: {
+                        HStack(spacing: AppSpacing.sm) {
+                            Artwork(url: song.thumbnailUrl)
+                                .frame(width: 40, height: 40)
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(song.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(AppTheme.primaryText)
+                                    .lineLimit(1)
+                                Text(song.artistLine)
+                                    .font(.caption)
+                                    .foregroundStyle(AppTheme.subtle)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "play.fill")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(AppTheme.accent)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(song.title) by \(song.artistLine)")
+                    .accessibilityHint("Plays this song with Sing")
+                }
+            }
+        } header: {
+            Text("Ready")
+        } footer: {
+            Text("These songs have separated vocals saved on this device, so Sing and Video Sing start instantly.")
         }
     }
 
@@ -282,6 +352,7 @@ struct SingContentView: View {
 @MainActor
 final class SingViewModel: ObservableObject {
     @Published private(set) var modelStates: [SingModelID: SingModelManager.ModelState] = [:]
+    @Published private(set) var readyEntries: [SingReadyEntry] = []
     @Published private(set) var stemsSizeBytes: Int64 = 0
     @Published private(set) var stemsCount: Int = 0
     @Published private(set) var modelsSizeBytes: Int64 = 0
@@ -304,6 +375,7 @@ final class SingViewModel: ObservableObject {
         }
         stemsSizeBytes = await cache.totalSizeBytes()
         stemsCount = await cache.entryCount()
+        readyEntries = await cache.readyEntries()
         modelsSizeBytes = manager.totalSizeBytes()
         isLoaded = true
     }

@@ -411,8 +411,11 @@ final class Player: ObservableObject {
         }
     }
 
-    private func prepareSingInBackground(for song: Song) {
-        guard !singBypassed, Self.singUserEnabled else { return }
+    private func prepareSingInBackground(for song: Song?) {
+        guard !singBypassed, Self.singUserEnabled else {
+            SingPreparationCoordinator.shared.cancel()
+            return
+        }
         SingPreparationCoordinator.shared.schedule(
             current: song,
             upcoming: Array(upNext.prefix(12)),
@@ -452,11 +455,7 @@ final class Player: ObservableObject {
     }
 
     func refreshSingPreparation() {
-        guard let song = current else {
-            SingPreparationCoordinator.shared.cancel()
-            return
-        }
-        prepareSingInBackground(for: song)
+        prepareSingInBackground(for: current)
     }
 
     func setSingVocalLevel(_ level: Double) {
@@ -471,6 +470,7 @@ final class Player: ObservableObject {
         UserDefaults.standard.set(false, forKey: Self.singEnabledKey)
         singBypassed = true
         singStemsActive = false
+        SingPreparationCoordinator.shared.cancel()
         audioEnginePlayer.deactivateSingStems()
         VocalSeparationEngine.shared.unloadModels()
     }
