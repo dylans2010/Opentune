@@ -23,9 +23,15 @@ struct VXSingCameraButton: View {
             Haptics.selection()
             action()
         } label: {
-            Image(systemName: "video.fill")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(chromeTint.opacity(0.9))
+            Image(internalSymbol: .videoSing)
+                .resizable()
+                .scaledToFit()
+                .symbolRenderingMode(.multicolor)
+                .symbolVariant(.none)
+                .fontWeight(.regular)
+                .imageScale(.medium)
+                .foregroundStyle(.primary)
+                .frame(width: 22, height: 22)
                 .frame(width: 40, height: 40)
         }
         .buttonStyle(.plain)

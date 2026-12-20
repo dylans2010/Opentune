@@ -319,6 +319,7 @@ struct HomeView: View {
             RediscoverSheet(kind: kind)
         }
         .artworkBackdrop(prominentArtworkURL)
+        .whatsNew(.videoSing)
         .navigationTitle("Home")
         .toolbar {
             if FeatureFlags.isEnabled(FeatureFlags.socialFeatures) {

@@ -372,7 +372,7 @@ struct MacSearchView: View {
             switch section.kind {
             case .songs, .lyrics:
                 songList(results, queue: section.results, showsLyricSnippet: section.kind == .lyrics)
-            case .artists, .albums, .playlists, .radio:
+            case .artists, .albums, .playlists, .radio, .metadata:
                 entityGrid(results)
             }
         }
@@ -550,13 +550,13 @@ struct MacSearchView: View {
                 switch entity.kind {
                 case .artist: resolved.type = .artist
                 case .album: resolved.type = .album
-                case .song, .playlist, .radioStation: resolved.type = .playlist
+                case .song, .playlist, .radioStation, .musicMetadata: resolved.type = .playlist
                 }
             }
             selectedBrowseItem = resolved
         case let .localPlaylist(reference):
             onSelectPlaylist(reference.id)
-        case .radio:
+        case .radio, .musicBrainz:
             return
         }
         session.recordSelection(entity)
@@ -592,7 +592,7 @@ struct MacSearchView: View {
             return parts.filter { !$0.isEmpty }.joined(separator: " • ")
         case let .localPlaylist(reference):
             return reference.songCount == 1 ? "1 song" : "\(reference.songCount) songs"
-        case .browse, .radio:
+        case .browse, .radio, .musicBrainz:
             return entity.subtitle.isEmpty && entity.kind != .artist ? entity.artistName : entity.subtitle
         }
     }
@@ -604,6 +604,7 @@ struct MacSearchView: View {
         case .album: return "Album"
         case .playlist: return "Playlist"
         case .radioStation: return "Radio Station"
+        case .musicMetadata: return "Music Metadata"
         }
     }
 
@@ -620,7 +621,8 @@ struct MacSearchView: View {
     }
 
     private func title(for kind: SearchSectionKind) -> String {
-        title(for: category(for: kind))
+        if kind == .metadata { return "Music Metadata" }
+        return title(for: category(for: kind))
     }
 
     private func category(for kind: SearchSectionKind) -> SearchCategory {
@@ -631,6 +633,7 @@ struct MacSearchView: View {
         case .playlists: return .playlists
         case .radio: return .radio
         case .lyrics: return .lyrics
+        case .metadata: return .all
         }
     }
 }

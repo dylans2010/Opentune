@@ -266,6 +266,29 @@ extension WhatsNewAnnouncement {
         ]
     )
 
+    static let videoSing = WhatsNewAnnouncement(
+        id: "video-sing-1",
+        lead: String(localized: "What's New in"),
+        highlight: String(localized: "Video Sing"),
+        features: [
+            Feature(
+                .internal(.videoSing),
+                title: String(localized: "Sing on camera"),
+                detail: String(localized: "When Sing is on for the playing song, a new camera button appears in Lyrics next to the Sing control.")
+            ),
+            Feature(
+                systemImage: "camera.fill",
+                title: String(localized: "Front camera with the lyrics"),
+                detail: String(localized: "The front camera fills the screen while the song title, the artist and the timed lyrics sit over the lower half and follow the music.")
+            ),
+            Feature(
+                systemImage: "square.and.arrow.down.fill",
+                title: String(localized: "Saved with the lyrics"),
+                detail: String(localized: "Tap record to film yourself singing with your voice. Tap stop and Listenify burns the same lyrics and song overlay into the video and saves it to your photo library.")
+            )
+        ]
+    )
+
     static let radio = WhatsNewAnnouncement(
         id: "radio-welcome-1",
         lead: String(localized: "Welcome to"),

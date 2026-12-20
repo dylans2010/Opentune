@@ -635,6 +635,7 @@
 		8A348A6135102D7E25545E46 /* GlobalCacheManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E290DADF33B51F221C22FA2A /* GlobalCacheManager.swift */; };
 		8A697EF34FD6A9193482A4EE /* SKIBM25Scorer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75C7B83FE937F76D4708FF81 /* SKIBM25Scorer.swift */; };
 		8A794291FD561551EA31A8C2 /* SearchHistoryPersistence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B27B2336302EAF1E4C5CD6D /* SearchHistoryPersistence.swift */; };
+		8AAD1F48A445B9623245F6DA /* MusicBrainzModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 895540CE8E5F1FBB38F1D555 /* MusicBrainzModels.swift */; };
 		8B08C2A5D3720F94BCFC3FDD /* SKITermWeightTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F30DC119B87FC915805E84D /* SKITermWeightTable.swift */; };
 		8B4D599A1F84AB963215CEA3 /* SearchQueryVocabulary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E2D4186EA25AB7B438F70C9 /* SearchQueryVocabulary.swift */; };
 		8B9AD2E84A7512335636FB40 /* SCControlWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D0A301652F57983E580A404 /* SCControlWidgets.swift */; };
@@ -4724,6 +4725,7 @@
 				29202A5A3D0429EFCB091401 /* MacSocialSettingsView.swift in Sources */,
 				7CE28513455FCC035349EF6B /* MacSocialSharedPlaylistsView.swift in Sources */,
 				B123A60B779F49F1CB22FB09 /* MacSocialViews.swift in Sources */,
+				8AAD1F48A445B9623245F6DA /* MusicBrainzModels.swift in Sources */,
 				6543B4175AC094D2EE5F1D44 /* MusicBrainzSearchProvider.swift in Sources */,
 				EA42A3971BCD87B3BA324502 /* OfflineCoverageAdvisor.swift in Sources */,
 				996E048D254E103BEF67400A /* OfflineResultMerger.swift in Sources */,

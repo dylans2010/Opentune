@@ -307,6 +307,7 @@ targets:
           - OpenTuneMac.entitlements
       - path: CloudShared
       - path: Shared/SearchKit
+      - path: OpenTune/MusicBrainz/MusicBrainzModels.swift
     dependencies:
       - package: OpenTuneCore
       - package: RecommendationKit

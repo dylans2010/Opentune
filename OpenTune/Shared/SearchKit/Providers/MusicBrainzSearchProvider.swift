@@ -1,6 +1,8 @@
 import Foundation
 import OpenTuneCore
 
+#if os(iOS)
+
 struct MusicBrainzSearchProvider: SearchProvider {
     let id: SearchSourceID = .musicBrainz
     let capabilities: SearchProviderCapabilities = [.metadata]
@@ -50,3 +52,4 @@ extension SearchEntity {
         )
     }
 }
+#endif

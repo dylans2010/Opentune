@@ -19,6 +19,7 @@ enum InternalSymbol: String, CaseIterable, Sendable {
     case privacy = "privacy.handshake"
     case explainLyrics = "text.page.badge.sparkles.fill"
     case appearance = "appearance.darkmode"
+    case videoSing = "music.on.film"
 
     var name: String { rawValue }
 
@@ -41,6 +42,7 @@ enum InternalSymbol: String, CaseIterable, Sendable {
         case .privacy: return "hand.raised"
         case .explainLyrics: return "text.quote"
         case .appearance: return "paintpalette"
+        case .videoSing: return "video.fill"
         }
     }
 }
