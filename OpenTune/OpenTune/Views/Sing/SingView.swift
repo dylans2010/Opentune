@@ -23,6 +23,7 @@ struct SingContentView: View {
     @AppStorage(SingPreparationCoordinator.autoPrepareKey) private var autoPrepare = true
     @AppStorage(SingPreparationCoordinator.prepareUpcomingKey) private var prepareUpcoming = true
     @AppStorage("sing.userEnabled") private var singEnabled = false
+    @AppStorage("sing.useListenifyEngine") private var useListenifyEngine = false
     @State private var confirmDeleteStems = false
     @State private var modelPendingDeletion: SingModelDescriptor?
     @State private var showAdvanced = false
@@ -78,13 +79,25 @@ struct SingContentView: View {
             }
 
             Section {
+                Toggle("Use Listenify Engine", isOn: $useListenifyEngine)
+                    .accessibilityIdentifier("sing-use-listenify-engine")
+                    .accessibilityHint("Uses real-time vocal separation during playback without storing processed songs")
+            } header: {
+                Text("Sing Engine")
+            } footer: {
+                Text("Use Listenify's real-time vocal separation engine for faster Sing activation without storing processed songs.")
+            }
+
+            Section {
                 Toggle("Automatic Preparation", isOn: $autoPrepare)
                 Toggle("Prepare Upcoming Songs", isOn: $prepareUpcoming)
                     .disabled(!autoPrepare)
             } header: {
                 Text("Preparation")
             } footer: {
-                Text("With Automatic Preparation on, Listenify readies every song in your library in the background, starting with the song that is playing and the upcoming queue. Preparation is serial, runs only while the app is active, and yields to playback, Low Power Mode and thermal pressure. It never turns Sing on by itself.")
+                Text(useListenifyEngine
+                    ? "Listenify Engine separates vocals while the song plays and does not use background preparation."
+                    : "With Automatic Preparation on, Listenify readies every song in your library in the background, starting with the song that is playing and the upcoming queue. Preparation is serial, runs only while the app is active, and yields to playback, Low Power Mode and thermal pressure. It never turns Sing on by itself.")
             }
 
             readySection
@@ -132,6 +145,8 @@ struct SingContentView: View {
                     LabeledContent("Automatic preparation", value: autoPrepare ? "On" : "Off")
                     LabeledContent("Upcoming preparation", value: prepareUpcoming ? "On" : "Off")
                     LabeledContent("Ready songs", value: "\(readySongs.count)")
+                    LabeledContent("Sing engine", value: player.singEngineDisplayName)
+                    LabeledContent("Real-time diagnostics", value: player.singDiagnosticsSummary)
                     if let model = SingModelManager.shared.preferredReadyModel() {
                         LabeledContent("Separation model", value: model.displayName)
                     } else {
@@ -180,8 +195,23 @@ struct SingContentView: View {
                 player.disableSingForCurrentSong()
             }
         }
+        .onChange(of: useListenifyEngine) { _, enabled in
+            player.setSingBackend(enabled ? .listenify : .legacy)
+        }
         .onChange(of: autoPrepare) { player.refreshSingPreparation() }
         .onChange(of: prepareUpcoming) { player.refreshSingPreparation() }
+        .alert(
+            "Use the existing Sing engine?",
+            isPresented: Binding(
+                get: { player.singFallbackConfirmation != nil },
+                set: { if !$0 { player.cancelSingLegacyFallback() } }
+            )
+        ) {
+            Button("Use Existing Engine") { player.confirmSingLegacyFallback() }
+            Button("Cancel", role: .cancel) { player.cancelSingLegacyFallback() }
+        } message: {
+            Text("Listenify Engine stopped: \(player.singFallbackConfirmation?.reason ?? "Processing could not continue"). The existing engine stores separated audio for this song on this device. Continue?")
+        }
         .confirmationDialog("Delete all separated audio?", isPresented: $confirmDeleteStems, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { viewModel.deleteAllStems() }
         } message: {

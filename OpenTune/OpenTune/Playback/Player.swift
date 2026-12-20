@@ -1,5 +1,6 @@
 import AVFoundation
 import AudioToolbox
+import AudioExperienceKit
 import Combine
 import MediaPlayer
 import OpenTuneCore
@@ -54,6 +55,12 @@ struct PlayerHandle: DynamicProperty {
         }
         return player
     }
+}
+
+struct SingLegacyFallbackPrompt: Identifiable, Equatable {
+    let id = UUID()
+    let videoId: String
+    let reason: String
 }
 
 struct AudioDiagnostics: Sendable {
@@ -295,12 +302,143 @@ final class Player: ObservableObject {
 
     static let singEnabledKey = "sing.userEnabled"
     static var singUserEnabled: Bool { UserDefaults.standard.bool(forKey: singEnabledKey) }
+    static let singListenifyKey = "sing.useListenifyEngine"
+    static var singListenifyEnabled: Bool { UserDefaults.standard.bool(forKey: singListenifyKey) }
 
-    func separateVocalsForCurrentSong() {
+    private func configureSingListenifyEngine() {
+        let engine = AESingEngine.shared
+        let bridge = AESingLegacyBridge(
+            activate: { [weak self] videoId in
+                guard let self, self.current?.videoId == videoId else { return false }
+                self.separateVocalsForCurrentSong(forceLegacy: true)
+                return true
+            },
+            deactivate: { [weak self] in
+                self?.deactivateLegacySingOnly()
+            },
+            hasCachedStems: { _ in
+                // The cache actor is queried asynchronously by the legacy path. Being conservative
+                // here means fallback never starts legacy work without explicit confirmation.
+                false
+            }
+        )
+        engine.configure(modelsDirectory: SingModelManager.shared.modelsDirectory, legacyBridge: bridge)
+        engine.setBackend(singBackendKind)
+        engine.setQuality(.automatic)
+        engine.setVocalIntensity(singVocalLevel)
+        engine.backendCoordinator.onFallbackRequiresConfirmation = { [weak self] reason, videoId in
+            Task { @MainActor in
+                self?.singFallbackConfirmation = SingLegacyFallbackPrompt(videoId: videoId, reason: reason)
+            }
+        }
+        engine.backendCoordinator.onFallbackCompleted = { [weak self] reason in
+            Task { @MainActor in
+                guard let self else { return }
+                if self.singFallbackConfirmation == nil {
+                    self.error = "Listenify Engine stopped: \(reason). The existing Sing engine is handling this song."
+                }
+            }
+        }
+        AppPerformanceSystem.shared.rendering.$policy
+            .receive(on: RunLoop.main)
+            .sink { policy in
+                let pressure: AESingThermalPressure
+                switch policy.thermal {
+                case .nominal: pressure = .nominal
+                case .fair: pressure = .fair
+                case .serious: pressure = .serious
+                case .critical: pressure = .critical
+                }
+                let lowPower = policy.isLowPowerMode
+                Task { @MainActor in
+                    AESingEngine.shared.updateThermalPressure(pressure)
+                    AESingEngine.shared.updateLowPowerMode(lowPower)
+                }
+            }
+            .store(in: &statusCancellables)
+    }
+
+    func setSingBackend(_ backend: AESingBackendKind) {
+        guard backend != singBackendKind || backend != AESingEngine.shared.backendCoordinator.selectedBackend else { return }
+        let wasActive = singStemsActive || audioEnginePlayer.isRealtimeSingActive
+        let resume = audioEnginePlayer.currentTime
+        setPersistedSingBackend(backend)
+        singFallbackConfirmation = nil
+        if backend == .listenify {
+            SingPreparationCoordinator.shared.cancel()
+            if !wasActive, isSingSeparating {
+                // Cancel a legacy preparation task before it can write a persistent cache.
+                singTask?.cancel()
+                singTask = nil
+                singState = .notSeparated
+                if Self.singUserEnabled { activateRealtimeSingForCurrentSong(startAt: resume) }
+                return
+            }
+        }
+        guard wasActive else { return }
+        singTask?.cancel()
+        singTask = nil
+        SingPreparationCoordinator.shared.cancel()
+        audioEnginePlayer.deactivateSingStems()
+        singStemsActive = false
+        if backend == .listenify {
+            singState = .separating(progress: 0)
+            activateRealtimeSingForCurrentSong(startAt: resume)
+        } else {
+            activateSingStemsForCurrentSong()
+        }
+    }
+
+    private var isSingSeparating: Bool {
+        if case .separating = singState { return true }
+        return false
+    }
+
+    private func setPersistedSingBackend(_ backend: AESingBackendKind) {
+        singBackendKind = backend
+        UserDefaults.standard.set(backend == .listenify, forKey: Self.singListenifyKey)
+        AESingEngine.shared.setBackend(backend)
+        if backend == .legacy { SingPreparationCoordinator.shared.cancel() }
+    }
+
+    func confirmSingLegacyFallback() {
+        guard let prompt = singFallbackConfirmation else { return }
+        singFallbackConfirmation = nil
+        setPersistedSingBackend(.legacy)
+        singState = .separating(progress: 0)
+        Task { [weak self] in
+            guard let self else { return }
+            let started = await AESingEngine.shared.backendCoordinator.handleUnrecoverableFailure(
+                reason: prompt.reason, videoId: prompt.videoId, userConfirmed: true
+            )
+            if !started, self.singFallbackConfirmation == nil {
+                self.singState = .notSeparated
+            }
+        }
+    }
+
+    func cancelSingLegacyFallback() {
+        singFallbackConfirmation = nil
+        singState = .notSeparated
+    }
+
+    private func deactivateLegacySingOnly() {
+        singTask?.cancel()
+        singTask = nil
+        audioEnginePlayer.deactivateSingStems()
+        singStemsActive = false
+        singState = .notSeparated
+    }
+
+    func separateVocalsForCurrentSong(forceLegacy: Bool = false) {
         guard let song = current else { return }
         UserDefaults.standard.set(true, forKey: Self.singEnabledKey)
         guard singEligibility == .eligible else {
             singState = .failed(.noLocalFile)
+            return
+        }
+        if !forceLegacy, singBackendKind == .listenify {
+            activateRealtimeSingForCurrentSong(startAt: nil)
             return
         }
         singTask?.cancel()
@@ -360,11 +498,19 @@ final class Player: ObservableObject {
     func activateSingStemsForCurrentSong() {
         guard let song = current else { return }
         UserDefaults.standard.set(true, forKey: Self.singEnabledKey)
-        guard singEligibility == .eligible else {
+        guard singEligibility == .eligible || singEligibility == .streamOnly else {
             singState = .failed(.noLocalFile)
             return
         }
         singBypassed = false
+        if singBackendKind == .listenify {
+            activateRealtimeSingForCurrentSong(startAt: nil)
+            return
+        }
+        guard singEligibility == .eligible else {
+            singState = .failed(.noLocalFile)
+            return
+        }
         Task { [weak self] in
             guard let self else { return }
             guard let modelID = SingModelManager.shared.preferredReadyModel()?.id else {
@@ -400,6 +546,7 @@ final class Player: ObservableObject {
     }
 
     private func activateCachedSingStems(for song: Song) async {
+        guard singBackendKind == .legacy, !Self.singListenifyEnabled else { return }
         guard isUsingAudioEngine, !singBypassed, current?.videoId == song.videoId,
               let modelID = SingModelManager.shared.preferredReadyModel()?.id,
               let stems = await SingStemCache.shared.stems(for: song.videoId, sourceURL: singCacheValidationURL(for: song), modelID: modelID),
@@ -414,6 +561,16 @@ final class Player: ObservableObject {
     private func prepareSingInBackground(for song: Song?) {
         guard !singBypassed, Self.singUserEnabled else {
             SingPreparationCoordinator.shared.cancel()
+            return
+        }
+        guard singBackendKind == .legacy else {
+            // Listenify Engine never prepares or stores separated audio in the background.
+            SingPreparationCoordinator.shared.cancel()
+            Task { await AESingEngine.shared.prepareModel() }
+            if Self.singUserEnabled, !singBypassed, let song, current?.videoId == song.videoId,
+               !singStemsActive, !isSingSeparating, singFallbackConfirmation == nil {
+                activateSingStemsForCurrentSong()
+            }
             return
         }
         SingPreparationCoordinator.shared.schedule(
@@ -469,15 +626,139 @@ final class Player: ObservableObject {
     func disableSingForCurrentSong() {
         UserDefaults.standard.set(false, forKey: Self.singEnabledKey)
         singBypassed = true
+        singTask?.cancel()
+        singTask = nil
+        singFallbackConfirmation = nil
         singStemsActive = false
         SingPreparationCoordinator.shared.cancel()
+        audioEnginePlayer.setRealtimeSingFailureHandler(nil)
+        AESingEngine.shared.disable()
+        if let ephemeral = singEphemeralURL {
+            try? FileManager.default.removeItem(at: ephemeral)
+            singEphemeralURL = nil
+        }
         audioEnginePlayer.deactivateSingStems()
         VocalSeparationEngine.shared.unloadModels()
+    }
+
+    private func activateRealtimeSingForCurrentSong(startAt: Double?) {
+        guard let song = current else { return }
+        guard singEligibility == .eligible || singEligibility == .streamOnly else {
+            singState = .failed(.noLocalFile)
+            return
+        }
+        let shouldPlay = isPlaying || audioEnginePlayer.isPlaying
+        let resume = startAt ?? (audioEnginePlayer.isRealtimeSingActive ? audioEnginePlayer.currentTime : position)
+        singTask?.cancel()
+        singBypassed = false
+        singState = .separating(progress: 0)
+        let videoId = song.videoId
+        let box = WeakPlayerBox(self)
+        singTask = Task { [weak self] in
+            guard let self else { return }
+            UserDefaults.standard.set(true, forKey: Self.singEnabledKey)
+            if AESingEngine.shared.modelManager.packageURL() == nil,
+               let downloadable = SingModelManager.shared.preferredDownloadableModel() {
+                try? await SingModelManager.shared.download(downloadable)
+            }
+            guard !Task.isCancelled, self.current?.videoId == videoId else { return }
+            guard AESingEngine.shared.modelManager.packageURL() != nil else {
+                self.singState = .failed(.modelNotReady)
+                return
+            }
+            var ephemeral: URL?
+            var sourceURL: URL? = self.library.offline(videoId)?.url
+            if sourceURL == nil {
+                sourceURL = await SingPreparationCoordinator.ephemeralSourceURL(for: song)
+                ephemeral = sourceURL
+            }
+            guard let sourceURL else {
+                self.singState = .failed(.noLocalFile)
+                return
+            }
+            guard !Task.isCancelled, self.current?.videoId == videoId else {
+                if let ephemeral { try? FileManager.default.removeItem(at: ephemeral) }
+                return
+            }
+            if let old = self.singEphemeralURL, old != ephemeral {
+                try? FileManager.default.removeItem(at: old)
+            }
+            self.singEphemeralURL = ephemeral
+            let ok = await self.audioEnginePlayer.activateRealtimeSing(
+                audioURL: sourceURL, videoId: videoId, startSeconds: resume, playWhenReady: shouldPlay
+            )
+            guard !Task.isCancelled, box.player === self, self.current?.videoId == videoId else {
+                if let ephemeral, self.singEphemeralURL == ephemeral {
+                    try? FileManager.default.removeItem(at: ephemeral)
+                    self.singEphemeralURL = nil
+                }
+                return
+            }
+            if ok {
+                self.audioEnginePlayer.setRealtimeSingFailureHandler { [weak self] error in
+                    Task { @MainActor in self?.handleRealtimeSingFailure(error) }
+                }
+                self.singStemsActive = true
+                self.singState = .ready
+                self.singBypassed = false
+                self.transitionBuildTask?.cancel()
+                self.transitionBuildTask = nil
+                self.transitionBuildEntryId = nil
+                self.gaplessEntryId = nil
+                self.engineCrossfadeActive = false
+                self.activeTransitionPlan = nil
+                self.updateDiagnostics()
+            } else {
+                await self.handleRealtimeSingFailure(AESingEngineError.engineUnavailable)
+            }
+        }
+    }
+
+    private func handleRealtimeSingFailure(_ error: Error) {
+        guard singBackendKind == .listenify, let song = current else { return }
+        let videoId = song.videoId
+        singStemsActive = false
+        singState = .notSeparated
+        audioEnginePlayer.setRealtimeSingFailureHandler(nil)
+        audioEnginePlayer.deactivateSingStems()
+        Task { [weak self] in
+            guard let self else { return }
+            let handled = await AESingEngine.shared.backendCoordinator.handleUnrecoverableFailure(
+                reason: error.localizedDescription, videoId: videoId, userConfirmed: false
+            )
+            if handled, self.singFallbackConfirmation == nil {
+                self.setPersistedSingBackend(.legacy)
+            } else if self.singFallbackConfirmation != nil {
+                self.singState = .notSeparated
+            }
+        }
     }
 
     private func reportSingProgress(_ progress: Double, for videoId: String) {
         guard current?.videoId == videoId else { return }
         singState = .separating(progress: progress)
+    }
+
+    var singEngineDisplayName: String {
+        singBackendKind == .listenify ? "Listenify Engine" : "Existing Sing Engine"
+    }
+
+    var singDiagnosticsSummary: String {
+        guard singBackendKind == .listenify else {
+            return "Cached stems · background preparation"
+        }
+        let snapshot = AESingEngine.shared.diagnosticsSnapshot()
+        let rtf = snapshot.realTimeFactor.map { String(format: "%.2f×", $0) } ?? "Not measured"
+        let inference = snapshot.averageInferenceMs.map { String(format: "%.0f ms", $0) } ?? "Not measured"
+        let underruns = snapshot.underruns
+        return "RTF \(rtf) · Inference \(inference) · Underruns \(underruns) · Stored audio 0 B"
+    }
+
+    private func cleanupEphemeralSingSource() {
+        if let ephemeral = singEphemeralURL {
+            try? FileManager.default.removeItem(at: ephemeral)
+            singEphemeralURL = nil
+        }
     }
 
     @Published var audioEffects: AudioEffectsProfile = Player.savedAudioEffects {
@@ -863,6 +1144,10 @@ final class Player: ObservableObject {
     }
     @Published private(set) var singState: SingSeparationState = .notSeparated
     @Published private(set) var singStemsActive = false
+    @Published private(set) var singBackendKind: AESingBackendKind =
+        (UserDefaults.standard.bool(forKey: Player.singListenifyKey) ? .listenify : .legacy)
+    @Published var singFallbackConfirmation: SingLegacyFallbackPrompt?
+    private var singEphemeralURL: URL?
     private var singBypassed = false
     private var singTask: Task<Void, Never>?
     private var singVocalLevelSaveTask: Task<Void, Never>?
@@ -983,6 +1268,7 @@ final class Player: ObservableObject {
         configureAudioEngine()
         configureSession()
         configureRemoteCommands()
+        configureSingListenifyEngine()
         MotionArtworkManager.shared.nowPlayingStateProvider = { [weak self] in
             guard let self else { return (false, 0, 1) }
             return (self.isPlaying, self.precisePosition, Double(self.speed))
@@ -2853,6 +3139,7 @@ final class Player: ObservableObject {
         }
         singTask?.cancel()
         singTask = nil
+        cleanupEphemeralSingSource()
         singBypassed = false
         singStemsActive = false
         singState = .notSeparated
@@ -3615,6 +3902,7 @@ final class Player: ObservableObject {
             gaplessRejectedEntryId = nil
             singTask?.cancel()
             singTask = nil
+            cleanupEphemeralSingSource()
             singBypassed = false
             singStemsActive = false
             singState = .notSeparated
@@ -3934,6 +4222,7 @@ final class Player: ObservableObject {
         activeTransitionPlan = nil
         singTask?.cancel()
         singTask = nil
+        cleanupEphemeralSingSource()
         singBypassed = false
         singStemsActive = false
         singState = .notSeparated

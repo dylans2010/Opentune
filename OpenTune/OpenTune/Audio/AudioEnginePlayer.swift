@@ -1,4 +1,5 @@
 import AVFoundation
+import AudioExperienceKit
 import OpenTuneCore
 
 private final class MainThreadCleanup: @unchecked Sendable {
@@ -36,6 +37,11 @@ final class AudioEnginePlayer {
     private let vocalsNode = AVAudioPlayerNode()
     private let instrumentalNode = AVAudioPlayerNode()
     private var singStems: (vocals: AVAudioFile, instrumental: AVAudioFile)?
+    private var realtimeSing: AESingRealtimePlayback?
+    private var realtimeSingURL: URL?
+    private var realtimeSingVideoId: String?
+    private var realtimeSingFailureHandler: (@Sendable (Error) -> Void)?
+    var isRealtimeSingActive: Bool { realtimeSing != nil }
     private var vocalLevel: Float = 1
     private var singStemsActive: Bool { singStems != nil }
     private var timingNode: AVAudioPlayerNode { singStemsActive ? vocalsNode : playerNode }
@@ -141,7 +147,7 @@ final class AudioEnginePlayer {
 
     @discardableResult
     func queueNext(url: URL, transition: EngineTransition? = nil) -> Bool {
-        guard singStems == nil, loop == nil else { return false }
+        guard singStems == nil, realtimeSing == nil, loop == nil else { return false }
         guard let current = audioFile else { return false }
         if queuedURL == url, queuedTransition == transition?.plan { return true }
         guard let next = try? AVAudioFile(forReading: url),
@@ -256,6 +262,21 @@ final class AudioEnginePlayer {
         guard audioFile != nil else { return }
         wantsToPlay = true
         onBeforeEngineStart?()
+        if realtimeSing != nil {
+            if !engine.isRunning {
+                guard startEngineWithRetry() else {
+                    isPlaying = false
+                    stopTimer()
+                    onPlaybackStateChanged?(false)
+                    return
+                }
+            }
+            playPlaybackNodes()
+            isPlaying = engine.isRunning
+            if isPlaying { startTimer() } else { stopTimer() }
+            onPlaybackStateChanged?(isPlaying)
+            return
+        }
         if !engine.isRunning {
             guard startEngineWithRetry() else {
                 isPlaying = false
@@ -336,6 +357,23 @@ final class AudioEnginePlayer {
             stop()
             return
         }
+        if realtimeSing != nil {
+            let resumeSeconds = currentTime
+            let url = realtimeSingURL
+            let videoId = realtimeSingVideoId
+            generation &+= 1
+            stopRealtimeState()
+            engine.reset()
+            if let url, let videoId {
+                Task { [weak self] in
+                    _ = await self?.activateRealtimeSing(
+                        audioURL: url, videoId: videoId, startSeconds: resumeSeconds, playWhenReady: shouldResume
+                    )
+                }
+            }
+            if !shouldResume { onPlaybackStateChanged?(false) }
+            return
+        }
         let resumeFrame = currentFrame(of: file)
         generation &+= 1
         stopPlaybackNodes()
@@ -369,6 +407,25 @@ final class AudioEnginePlayer {
             }
             return
         }
+        if realtimeSing != nil {
+            let resumeSeconds = currentTime
+            let url = realtimeSingURL
+            let videoId = realtimeSingVideoId
+            generation &+= 1
+            if engine.isRunning { engine.stop() }
+            if let node = realtimeSing?.sourceNode { engine.disconnectNodeOutput(node) }
+            stopRealtimeState()
+            engine.reset()
+            if let url, let videoId {
+                Task { [weak self] in
+                    _ = await self?.activateRealtimeSing(
+                        audioURL: url, videoId: videoId, startSeconds: resumeSeconds, playWhenReady: shouldResume
+                    )
+                }
+            }
+            if !shouldResume { onPlaybackStateChanged?(false) }
+            return
+        }
         let resumeFrame = currentFrame(of: file)
         generation &+= 1
         stopPlaybackNodes()
@@ -396,15 +453,17 @@ final class AudioEnginePlayer {
         engineRestartTask?.cancel()
         engineRestartTask = nil
         guard isPlaying else { return }
-        reconcileBoundary()
-        if let file = audioFile {
-            seekFrameOffset = currentFrame(of: file)
+        if realtimeSing == nil {
+            reconcileBoundary()
+            if let file = audioFile {
+                seekFrameOffset = currentFrame(of: file)
+            }
         }
         generation &+= 1
         stopPlaybackNodes()
         isPlaying = false
         stopTimer()
-        if audioFile != nil {
+        if audioFile != nil, realtimeSing == nil {
             schedule(fromFrame: seekFrameOffset)
         }
         if engine.isRunning {
@@ -421,6 +480,10 @@ final class AudioEnginePlayer {
         stopPlaybackNodes()
         isPlaying = false
         stopTimer()
+        if engine.isRunning {
+            engine.pause()
+        }
+        stopRealtimeState()
         audioFile = nil
         currentURL = nil
         pending = nil
@@ -432,20 +495,38 @@ final class AudioEnginePlayer {
         seekFrameOffset = 0
         nodeSampleBase = 0
         duration = 0
-        if engine.isRunning {
-            engine.pause()
-        }
         onPlaybackStateChanged?(false)
     }
 
     func seek(to seconds: Double) {
-        reconcileBoundary()
         guard let file = audioFile else { return }
         let sampleRate = file.processingFormat.sampleRate
         guard sampleRate > 0 else { return }
         let clamped = min(max(0, seconds), duration)
         let targetFrame = min(file.length, max(0, AVAudioFramePosition(clamped * sampleRate)))
         let wasPlaying = isPlaying
+        if realtimeSing != nil {
+            let url = realtimeSingURL
+            let videoId = realtimeSingVideoId
+            generation &+= 1
+            if let node = realtimeSing?.sourceNode { engine.disconnectNodeOutput(node) }
+            stopRealtimeState()
+            if engine.isRunning { engine.stop() }
+            isPlaying = false
+            stopTimer()
+            seekFrameOffset = targetFrame
+            lastPlayedFrame = targetFrame
+            onPlaybackStateChanged?(false)
+            if let url, let videoId {
+                Task { [weak self] in
+                    _ = await self?.activateRealtimeSing(
+                        audioURL: url, videoId: videoId, startSeconds: clamped, playWhenReady: wasPlaying
+                    )
+                }
+            }
+            return
+        }
+        reconcileBoundary()
 
         generation &+= 1
         stopPlaybackNodes()
@@ -512,7 +593,9 @@ final class AudioEnginePlayer {
     }
 
     private func playPlaybackNodes() {
-        if singStemsActive {
+        if realtimeSing != nil {
+            return
+        } else if singStemsActive {
             vocalsNode.play()
             instrumentalNode.play()
         } else {
@@ -529,6 +612,119 @@ final class AudioEnginePlayer {
     func setVocalLevel(_ level: Float) {
         vocalLevel = max(0, min(1, level))
         vocalsNode.volume = vocalLevel
+        realtimeSing?.setVocalIntensity(vocalLevel)
+    }
+
+    func setRealtimeSingFailureHandler(_ handler: (@Sendable (Error) -> Void)?) {
+        realtimeSingFailureHandler = handler
+        if let handler {
+            realtimeSing?.setFailureHandler(handler)
+        }
+    }
+
+    private func stopRealtimeState() {
+        if engine.isRunning {
+            engine.stop()
+        }
+        if let node = realtimeSing?.sourceNode {
+            engine.disconnectNodeOutput(node)
+        }
+        realtimeSing?.stop()
+        AESingEngine.shared.stopRealtimePlayback()
+        realtimeSing = nil
+        realtimeSingURL = nil
+        realtimeSingVideoId = nil
+    }
+
+    /// Switches playback to the real-time AESing pipeline. Preserves current position and playback state.
+    @discardableResult
+    func activateRealtimeSing(
+        audioURL: URL,
+        videoId: String,
+        startSeconds: Double,
+        playWhenReady: Bool? = nil
+    ) async -> Bool {
+        guard let file = audioFile else { return false }
+        let shouldPlay = playWhenReady ?? isPlaying
+        reconcileBoundary()
+        let clamped = min(max(0, startSeconds), duration)
+        let targetFrame = min(file.length, max(0, AVAudioFramePosition(clamped * file.processingFormat.sampleRate)))
+        generation &+= 1
+        let gen = generation
+        stopPlaybackNodes()
+        if engine.isRunning { engine.stop() }
+        singStems = nil
+        pending = nil
+        queuedURL = nil
+        queuedTransition = nil
+        if let node = realtimeSing?.sourceNode { engine.disconnectNodeOutput(node) }
+        stopRealtimeState()
+        seekFrameOffset = targetFrame
+        lastPlayedFrame = targetFrame
+        do {
+            let playback = try await AESingEngine.shared.startRealtimePlayback(
+                audioURL: audioURL, videoId: videoId, startSeconds: clamped,
+                vocalIntensity: Double(vocalLevel)
+            )
+            guard gen == generation, audioFile === file else {
+                if AESingEngine.shared.playback.activeSessionID == playback.sessionID {
+                    AESingEngine.shared.stopRealtimePlayback()
+                }
+                return false
+            }
+            realtimeSing = playback
+            realtimeSingURL = audioURL
+            realtimeSingVideoId = videoId
+            playback.setVocalIntensity(vocalLevel)
+            if let handler = realtimeSingFailureHandler {
+                playback.setFailureHandler(handler)
+            }
+            connectGraph(format: file.processingFormat)
+            applyAllParameters()
+            wantsToPlay = shouldPlay
+            if shouldPlay {
+                onBeforeEngineStart?()
+                if startEngineWithRetry() {
+                    isPlaying = engine.isRunning
+                    if isPlaying { startTimer() } else { stopTimer() }
+                } else {
+                    isPlaying = false
+                    stopTimer()
+                }
+                onPlaybackStateChanged?(isPlaying)
+            } else {
+                isPlaying = false
+                stopTimer()
+                onPlaybackStateChanged?(false)
+            }
+            return true
+        } catch {
+            realtimeSing = nil
+            realtimeSingURL = nil
+            realtimeSingVideoId = nil
+            guard gen == generation, audioFile === file else { return false }
+            connectGraph(format: file.processingFormat)
+            applyAllParameters()
+            seekFrameOffset = targetFrame
+            schedule(fromFrame: targetFrame)
+            if shouldPlay {
+                wantsToPlay = true
+                onBeforeEngineStart?()
+                if startEngineWithRetry() {
+                    playPlaybackNodes()
+                    isPlaying = engine.isRunning
+                    if isPlaying { startTimer() } else { stopTimer() }
+                } else {
+                    isPlaying = false
+                    stopTimer()
+                }
+                onPlaybackStateChanged?(isPlaying)
+            } else {
+                isPlaying = false
+                onPlaybackStateChanged?(false)
+            }
+            return false
+        }
     }
 
     func activateSingStems(vocalsURL: URL, instrumentalURL: URL) -> Bool {
@@ -580,11 +776,16 @@ final class AudioEnginePlayer {
     }
 
     func deactivateSingStems() {
-        guard singStems != nil, let file = audioFile else {
+        guard singStems != nil || realtimeSing != nil, let file = audioFile else {
             singStems = nil
+            if realtimeSing != nil {
+                stopRealtimeState()
+                if let current = audioFile {
+                    connectGraph(format: current.processingFormat)
+                }
+            }
             return
         }
-        reconcileBoundary()
         let frame = currentFrame(of: file)
         let wasPlaying = isPlaying
         generation &+= 1
@@ -593,6 +794,8 @@ final class AudioEnginePlayer {
             engine.stop()
         }
         singStems = nil
+        if let node = realtimeSing?.sourceNode { engine.disconnectNodeOutput(node) }
+        stopRealtimeState()
         connectGraph(format: file.processingFormat)
         applyAllParameters()
         seekFrameOffset = frame
@@ -612,7 +815,7 @@ final class AudioEnginePlayer {
     }
 
     private func connectGraph(format: AVAudioFormat) {
-        let format = singStems?.vocals.processingFormat ?? format
+        let format = realtimeSing?.outputFormat ?? singStems?.vocals.processingFormat ?? format
         let stereo = AVAudioFormat(standardFormatWithSampleRate: format.sampleRate, channels: 2) ?? format
         if engine.isRunning {
             engine.stop()
@@ -633,7 +836,9 @@ final class AudioEnginePlayer {
         engine.disconnectNodeInput(spatialMixer)
         engine.disconnectNodeOutput(spatialMixer)
 
-        if singStemsActive {
+        if let realtimeSing {
+            engine.connect(realtimeSing.sourceNode, to: sourceMixer, format: format)
+        } else if singStemsActive {
             engine.connect(vocalsNode, to: sourceMixer, format: format)
             engine.connect(instrumentalNode, to: sourceMixer, format: format)
         } else if spatialEnabled {
@@ -662,6 +867,13 @@ final class AudioEnginePlayer {
     }
 
     private func currentFrame(of file: AVAudioFile) -> AVAudioFramePosition {
+        if let playback = realtimeSing {
+            let rate = file.processingFormat.sampleRate
+            let elapsedFrames = AVAudioFramePosition(playback.renderedSeconds * rate)
+            let frame = min(file.length, max(0, seekFrameOffset + elapsedFrames))
+            lastPlayedFrame = frame
+            return frame
+        }
         guard isPlaying,
               let nodeTime = timingNode.lastRenderTime,
               let playerTime = timingNode.playerTime(forNodeTime: nodeTime) else {
@@ -681,6 +893,7 @@ final class AudioEnginePlayer {
     }
 
     private func schedule(fromFrame startFrame: AVAudioFramePosition) {
+        guard realtimeSing == nil else { return }
         nodeSampleBase = 0
         openTail = nil
         guard let file = audioFile else { return }
@@ -868,6 +1081,7 @@ final class AudioEnginePlayer {
     }
 
     private func reconcileBoundary() {
+        guard realtimeSing == nil else { return }
         guard let file = audioFile, let pending, isPlaying,
               let nodeTime = timingNode.lastRenderTime,
               let playerTime = timingNode.playerTime(forNodeTime: nodeTime) else { return }
@@ -922,6 +1136,28 @@ final class AudioEnginePlayer {
         let timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.isPlaying else { return }
+                if let playback = self.realtimeSing {
+                    if !self.engine.isRunning {
+                        self.onBeforeEngineStart?()
+                        guard self.startEngineWithRetry() else {
+                            self.isPlaying = false
+                            self.stopTimer()
+                            self.onPlaybackStateChanged?(false)
+                            return
+                        }
+                    }
+                    if let file = self.audioFile, self.currentTime >= self.duration - 0.05 {
+                        playback.stop()
+                        self.isPlaying = false
+                        self.stopTimer()
+                        self.seekFrameOffset = file.length
+                        self.onTimeUpdate?(self.currentTime)
+                        self.onEnded?()
+                        return
+                    }
+                    self.onTimeUpdate?(self.currentTime)
+                    return
+                }
                 if !self.engine.isRunning || !self.timingNode.isPlaying {
                     self.onBeforeEngineStart?()
                     if !self.engine.isRunning {

@@ -49,6 +49,11 @@ let package = Package(
             cSettings: [.headerSearchPath("include")],
             cxxSettings: [.headerSearchPath("include"), .headerSearchPath("../CAERuntime/include")]
         ),
+        .target(
+            name: "CAESing",
+            path: "Sources/CAESing",
+            publicHeadersPath: "include"
+        ),
 
         .target(name: "AEFoundation", path: "Sources/AEFoundation"),
         .target(
@@ -133,7 +138,7 @@ let package = Package(
             dependencies: [
                 "AEFoundation", "AEFormat", "AECodec", "AEDSP", "AEIntelligence", "AEOptimization",
                 "AEHardware", "AESpatial", "AEStudio", "AEStreaming", "AEPlayback",
-                "AEPersistence", "AEScheduler", "AEDiagnostics", "AEHostAdapters",
+                "AEPersistence", "AEScheduler", "AEDiagnostics", "AEHostAdapters", "CAESing",
             ],
             path: "Sources/AudioExperienceKit"
         ),
@@ -179,6 +184,7 @@ let package = Package(
             path: "Tests/AEPlaybackIntegrationTests"
         ),
         .testTarget(name: "AEUITests", dependencies: ["AEUI", "AudioExperienceKit"], path: "Tests/AEUITests"),
+        .testTarget(name: "AESingTests", dependencies: ["AudioExperienceKit"], path: "Tests/AESingTests"),
         .testTarget(
             name: "AEOptimizationTests",
             dependencies: ["AEOptimization", "AEFoundation", "AEDSP", "AEIntelligence"],
