@@ -52,6 +52,7 @@ enum VXOverlayContentBuilder {
 
 enum VXOverlayMetrics {
     static let referenceWidth: CGFloat = 393
+    static let referenceHeight: CGFloat = 852
     static let horizontalPadding: CGFloat = 22
     static let artworkSide: CGFloat = 56
     static let artworkCorner: CGFloat = 8
@@ -129,7 +130,12 @@ enum VXOverlayRenderer {
         defer { UIGraphicsPopContext() }
 
         let size = CGSize(width: width, height: height)
-        let scale = size.width / VXOverlayMetrics.referenceWidth
+        // Fit the reference layout into both axes so portrait and landscape buffers
+        // keep the lyrics inside the frame instead of pushing them past the bottom.
+        let scale = min(
+            size.width / VXOverlayMetrics.referenceWidth,
+            size.height / VXOverlayMetrics.referenceHeight
+        )
         drawOverlay(
             in: context,
             size: size,

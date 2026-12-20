@@ -1,16 +1,37 @@
 import SwiftUI
 import UIKit
 
+enum VXSessionPhase: Equatable {
+    case idle
+    case countdown(Int)
+    case recording
+    case paused
+    case finishing
+    case awaitingSave
+    case saving
+
+    var isActivelyRecording: Bool { self == .recording || self == .paused }
+    var blocksInteraction: Bool {
+        switch self {
+        case .countdown, .finishing, .awaitingSave, .saving: return true
+        default: return false
+        }
+    }
+}
+
 @MainActor
 final class VXSessionModel: ObservableObject {
     @Published var content: VXOverlayContent
-    @Published var isRecording = false
-    @Published var isSaving = false
+    @Published var phase: VXSessionPhase = .idle
     @Published var elapsed: TimeInterval = 0
     @Published var errorMessage: String?
     @Published var cameraUnavailable = false
     @Published var cameraPermissionDenied = false
     let progress: PlaybackProgress
+
+    var isRecording: Bool { phase.isActivelyRecording }
+    var isPaused: Bool { phase == .paused }
+    var isSaving: Bool { phase == .saving || phase == .finishing }
 
     init(content: VXOverlayContent, progress: PlaybackProgress) {
         self.content = content
@@ -22,22 +43,41 @@ struct VXOverlayView: View {
     @ObservedObject var model: VXSessionModel
     @ObservedObject var progress: PlaybackProgress
     let onClose: () -> Void
-    let onToggleRecording: () -> Void
+    let onTapPrimary: () -> Void
+    let onLongPressPrimary: () -> Void
+    let onSaveDecision: (Bool) -> Void
 
     var body: some View {
         GeometryReader { geo in
-            let s = geo.size.width / VXOverlayMetrics.referenceWidth
+            let s = min(
+                geo.size.width / VXOverlayMetrics.referenceWidth,
+                geo.size.height / VXOverlayMetrics.referenceHeight
+            )
             ZStack {
                 bottomWash(size: geo.size, s: s)
                 lyricsAndSongInfo(size: geo.size, s: s)
+                vocalSlider(size: geo.size, s: s)
                 topChrome(size: geo.size, s: s)
                 bottomControls(size: geo.size, s: s)
+                countdownOverlay(size: geo.size, s: s)
                 statusOverlay(s: s)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
+        .alert(
+            "Save to Photos?",
+            isPresented: Binding(
+                get: { model.phase == .awaitingSave },
+                set: { _ in }
+            )
+        ) {
+            Button("Save") { onSaveDecision(true) }
+            Button("Try Again") { onSaveDecision(false) }
+        } message: {
+            Text("Would you like to save this Video Sing session to your Photo Library?")
+        }
     }
 
     private func bottomWash(size: CGSize, s: CGFloat) -> some View {
@@ -126,6 +166,21 @@ struct VXOverlayView: View {
         .animation(.easeInOut(duration: 0.22), value: active)
     }
 
+    /// Shows the existing Sing vocal-level slider inside the camera screen so
+    /// the vocal level can be adjusted without leaving Video Sing.
+    private func vocalSlider(size: CGSize, s: CGFloat) -> some View {
+        VStack {
+            Spacer()
+            HStack {
+                Spacer()
+                SingVocalLevelControl(chromeTint: .white)
+                    .padding(.trailing, max(14 * s, 16))
+            }
+            .padding(.bottom, max(120 * s, size.height * 0.16))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     private func topChrome(size: CGSize, s: CGFloat) -> some View {
         VStack(spacing: 0) {
             ZStack {
@@ -143,6 +198,8 @@ struct VXOverlayView: View {
                             .background(Color.black.opacity(0.28), in: Circle())
                     }
                     .buttonStyle(.plain)
+                    .disabled(model.phase == .saving || model.phase == .finishing)
+                    .opacity(model.phase == .saving || model.phase == .finishing ? 0.4 : 1)
                     .accessibilityLabel("Close Sing Camera")
                     Spacer()
                 }
@@ -155,9 +212,15 @@ struct VXOverlayView: View {
 
     private func timerPill(s: CGFloat) -> some View {
         HStack(spacing: 7 * s) {
-            Circle()
-                .fill(Color(red: 0.98, green: 0.22, blue: 0.24))
-                .frame(width: 9 * s, height: 9 * s)
+            if model.isPaused {
+                Image(systemName: "pause.fill")
+                    .font(.system(size: 10 * s, weight: .bold))
+                    .foregroundStyle(.white)
+            } else {
+                Circle()
+                    .fill(Color(red: 0.98, green: 0.22, blue: 0.24))
+                    .frame(width: 9 * s, height: 9 * s)
+            }
             Text(VXOverlayState.timerText(model.elapsed))
                 .font(.system(size: 15 * s, weight: .semibold).monospacedDigit())
                 .foregroundStyle(.white)
@@ -166,46 +229,158 @@ struct VXOverlayView: View {
         .frame(height: 30 * s)
         .background(Color.black.opacity(0.34), in: Capsule())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Recording time")
+        .accessibilityLabel(model.isPaused ? "Recording paused" : "Recording time")
         .accessibilityValue(VXOverlayState.timerText(model.elapsed))
     }
 
-    private func bottomControls(size: CGSize, s: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 0)
-            Button {
-                guard !model.isSaving else { return }
-                onToggleRecording()
-            } label: {
-                ZStack {
-                    Circle()
-                        .fill(Color.black.opacity(0.24))
-                        .overlay(
-                            Circle()
-                                .strokeBorder(Color.white.opacity(0.72), lineWidth: 3 * s)
-                        )
-                        .frame(width: VXOverlayMetrics.recordButtonSide * s, height: VXOverlayMetrics.recordButtonSide * s)
+    private func countdownOverlay(size: CGSize, s: CGFloat) -> some View {
+        Group {
+            if case .countdown(let value) = model.phase {
+                VStack(spacing: 8 * s) {
+                    Text("Get ready")
+                        .font(.system(size: 18 * s, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.82))
+                    Text("\(value)")
+                        .font(.system(size: 104 * s, weight: .heavy, design: .rounded).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .contentTransition(.numericText())
+                        .id(value)
+                        .transition(.scale(scale: 0.7).combined(with: .opacity))
+                }
+                .padding(.horizontal, 34 * s)
+                .padding(.vertical, 24 * s)
+                .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 28 * s, style: .continuous))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(.spring(response: 0.32, dampingFraction: 0.78), value: value)
+                .allowsHitTesting(false)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Recording starts in \(value)")
+            }
+        }
+    }
 
-                    if model.isRecording {
-                        RoundedRectangle(cornerRadius: 6 * s, style: .continuous)
-                            .fill(Color.red)
-                            .frame(width: 26 * s, height: 26 * s)
-                    } else {
-                        Circle()
-                            .fill(Color.red)
-                            .frame(width: 50 * s, height: 50 * s)
+    private func bottomControls(size: CGSize, s: CGFloat) -> some View {
+        VStack(spacing: 8 * s) {
+            Spacer(minLength: 0)
+            controlHint(s: s)
+            recordButton(s: s)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.bottom, max(30 * s, size.height * VXOverlayMetrics.bottomControlFraction))
+    }
+
+    @ViewBuilder
+    private func controlHint(s: CGFloat) -> some View {
+        switch model.phase {
+        case .idle:
+            Text("Tap to start from the beginning")
+                .font(.system(size: 12 * s, weight: .medium))
+                .foregroundStyle(.white.opacity(0.78))
+                .padding(.horizontal, 12 * s)
+                .frame(height: 24 * s)
+                .background(Color.black.opacity(0.28), in: Capsule())
+        case .recording:
+            Text("Tap to pause · Hold to stop")
+                .font(.system(size: 12 * s, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.86))
+                .padding(.horizontal, 12 * s)
+                .frame(height: 24 * s)
+                .background(Color.black.opacity(0.28), in: Capsule())
+        case .paused:
+            Text("Paused · Tap to resume · Hold to stop")
+                .font(.system(size: 12 * s, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.86))
+                .padding(.horizontal, 12 * s)
+                .frame(height: 24 * s)
+                .background(Color.black.opacity(0.28), in: Capsule())
+        default:
+            EmptyView()
+        }
+    }
+
+    private func recordButton(s: CGFloat) -> some View {
+        let isDisabled = model.phase.blocksInteraction || model.cameraUnavailable || model.cameraPermissionDenied
+        return ZStack {
+            Circle()
+                .fill(Color.black.opacity(0.24))
+                .overlay(
+                    Circle()
+                        .strokeBorder(Color.white.opacity(0.72), lineWidth: 3 * s)
+                )
+                .frame(width: VXOverlayMetrics.recordButtonSide * s, height: VXOverlayMetrics.recordButtonSide * s)
+
+            Circle()
+                .fill(Color.red.opacity(model.phase == .finishing || model.phase == .saving ? 0.5 : 1))
+                .frame(width: 50 * s, height: 50 * s)
+                .overlay {
+                    switch model.phase {
+                    case .recording:
+                        HStack(spacing: 5 * s) {
+                            RoundedRectangle(cornerRadius: 2 * s, style: .continuous)
+                                .fill(Color.white)
+                                .frame(width: 5 * s, height: 18 * s)
+                            RoundedRectangle(cornerRadius: 2 * s, style: .continuous)
+                                .fill(Color.white)
+                                .frame(width: 5 * s, height: 18 * s)
+                        }
+                    case .paused:
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 20 * s, weight: .bold))
+                            .foregroundStyle(.white)
+                            .offset(x: 1.5 * s)
+                    default:
+                        EmptyView()
                     }
                 }
-                .frame(width: 80 * s, height: 80 * s)
-                .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .disabled(model.isSaving || model.cameraUnavailable || model.cameraPermissionDenied)
-            .opacity(model.isSaving ? 0.5 : 1)
-            .accessibilityLabel(model.isRecording ? "Stop recording" : "Start recording")
-            .accessibilityIdentifier("vx-record")
         }
-        .padding(.bottom, max(30 * s, size.height * VXOverlayMetrics.bottomControlFraction))
+        .frame(width: 80 * s, height: 80 * s)
+        .contentShape(Circle())
+        .onTapGesture {
+            guard !isDisabled else { return }
+            onTapPrimary()
+        }
+        .onLongPressGesture(minimumDuration: 0.65, maximumDistance: 40) {
+            guard !isDisabled else { return }
+            Haptics.impact(.medium)
+            onLongPressPrimary()
+        }
+        .opacity(isDisabled ? 0.55 : 1)
+        .allowsHitTesting(!isDisabled)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(accessibilityRecordLabel)
+        .accessibilityHint(accessibilityRecordHint)
+        .accessibilityAction {
+            guard !isDisabled else { return }
+            onTapPrimary()
+        }
+        .accessibilityAction(named: "Stop recording") {
+            guard !isDisabled else { return }
+            onLongPressPrimary()
+        }
+        .accessibilityIdentifier("vx-record")
+    }
+
+    private var accessibilityRecordLabel: String {
+        switch model.phase {
+        case .idle: return "Start recording"
+        case .countdown: return "Starting soon"
+        case .recording: return "Pause recording"
+        case .paused: return "Resume recording"
+        case .finishing, .awaitingSave: return "Finishing recording"
+        case .saving: return "Saving recording"
+        }
+    }
+
+    private var accessibilityRecordHint: String {
+        switch model.phase {
+        case .recording, .paused:
+            return "Tap to play or pause. Press and hold to stop the session."
+        case .idle:
+            return "Starts the song from the beginning after a three second countdown."
+        default:
+            return ""
+        }
     }
 
     @ViewBuilder
