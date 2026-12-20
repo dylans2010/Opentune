@@ -28,7 +28,52 @@ private final class AEAESingFFTSetupCache: @unchecked Sendable {
         return created
     }
 }
+
+/// Caches composite-length complex DFT setups (6144 = 2^11 x 3) so the model STFT/ISTFT
+/// runs on Accelerate instead of the slow pure-Swift Bluestein fallback.
+private final class AESingDFTSetupCache: @unchecked Sendable {
+    static let shared = AESingDFTSetupCache()
+    private let lock = NSLock()
+    private var setups: [Int: (forward: vDSP_DFT_Setup, inverse: vDSP_DFT_Setup)] = [:]
+
+    deinit {
+        for pair in setups.values {
+            vDSP_DFT_DestroySetup(pair.forward)
+            vDSP_DFT_DestroySetup(pair.inverse)
+        }
+    }
+
+    func setups(for n: Int) -> (forward: vDSP_DFT_Setup, inverse: vDSP_DFT_Setup)? {
+        lock.lock()
+        defer { lock.unlock() }
+        if let existing = setups[n] { return existing }
+        guard let forward = vDSP_DFT_zop_CreateSetup(nil, vDSP_Length(n), .FORWARD),
+              let inverse = vDSP_DFT_zop_CreateSetup(nil, vDSP_Length(n), .INVERSE) else {
+            return nil
+        }
+        let pair = (forward, inverse)
+        setups[n] = pair
+        return pair
+    }
+}
 #endif
+
+private final class AESingWindowCache: @unchecked Sendable {
+    static let shared = AESingWindowCache()
+    private let lock = NSLock()
+    private var windows: [Int: [Float]] = [:]
+
+    func window(size: Int) -> [Float] {
+        lock.lock()
+        defer { lock.unlock() }
+        if let existing = windows[size] { return existing }
+        let created = (0..<size).map { n in
+            0.5 - 0.5 * cos(2 * Float.pi * Float(n) / Float(size))
+        }
+        windows[size] = created
+        return created
+    }
+}
 
 private struct AESingBluesteinPlan: Sendable {
     let n: Int
@@ -108,10 +153,41 @@ enum AESingFFT {
         }
         if isPowerOfTwo(n) {
             transformRadix2(real: &real, imag: &imag, inverse: inverse)
-        } else {
-            try transformBluestein(real: &real, imag: &imag, inverse: inverse)
+            return
         }
+        #if canImport(Accelerate)
+        if let setups = AESingDFTSetupCache.shared.setups(for: n) {
+            try transformComposite(real: &real, imag: &imag, inverse: inverse, setup: inverse ? setups.inverse : setups.forward)
+            return
+        }
+        #endif
+        try transformBluestein(real: &real, imag: &imag, inverse: inverse)
     }
+
+    #if canImport(Accelerate)
+    private static func transformComposite(real: inout [Float], imag: inout [Float], inverse: Bool, setup: vDSP_DFT_Setup) throws {
+        let n = real.count
+        var outReal = [Float](repeating: 0, count: n)
+        var outImag = [Float](repeating: 0, count: n)
+        real.withUnsafeBufferPointer { realBuf in
+            imag.withUnsafeBufferPointer { imagBuf in
+                guard let rBase = realBuf.baseAddress, let iBase = imagBuf.baseAddress else { return }
+                vDSP_DFT_Execute(setup, rBase, iBase, &outReal, &outImag)
+            }
+        }
+        if inverse {
+            var scale = 1 / Float(n)
+            outReal.withUnsafeMutableBufferPointer { buf in
+                if let base = buf.baseAddress { vDSP_vsmul(base, 1, &scale, base, 1, vDSP_Length(n)) }
+            }
+            outImag.withUnsafeMutableBufferPointer { buf in
+                if let base = buf.baseAddress { vDSP_vsmul(base, 1, &scale, base, 1, vDSP_Length(n)) }
+            }
+        }
+        real = outReal
+        imag = outImag
+    }
+    #endif
 
     static func transformRadix2(real: inout [Float], imag: inout [Float], inverse: Bool) {
         let n = real.count
@@ -256,9 +332,7 @@ struct AESingSpectrogram: Sendable {
 enum AESingDSP {
     static func hannWindow(size: Int) -> [Float] {
         guard size > 0 else { return [] }
-        return (0..<size).map { n in
-            0.5 - 0.5 * cos(2 * Float.pi * Float(n) / Float(size))
-        }
+        return AESingWindowCache.shared.window(size: size)
     }
 
     private static func reflectIndex(_ index: Int, count: Int) -> Int {
@@ -322,9 +396,17 @@ enum AESingDSP {
             #endif
             try AESingFFT.transform(real: &real, imag: &imag, inverse: false)
             let dstBase = frame * bins
-            for bin in 0..<bins {
-                out.real[dstBase + bin] = real[bin]
-                out.imag[dstBase + bin] = imag[bin]
+            out.real.withUnsafeMutableBufferPointer { dst in
+                real.withUnsafeBufferPointer { src in
+                    guard let dBase = dst.baseAddress, let sBase = src.baseAddress else { return }
+                    (dBase + dstBase).update(from: sBase, count: bins)
+                }
+            }
+            out.imag.withUnsafeMutableBufferPointer { dst in
+                imag.withUnsafeBufferPointer { src in
+                    guard let dBase = dst.baseAddress, let sBase = src.baseAddress else { return }
+                    (dBase + dstBase).update(from: sBase, count: bins)
+                }
             }
         }
         return out
@@ -363,9 +445,17 @@ enum AESingDSP {
         var imag = [Float](repeating: 0, count: fftSize)
         for frame in 0..<frames {
             let srcBase = frame * bins
-            for bin in 0..<bins {
-                real[bin] = spectrogram.real[srcBase + bin]
-                imag[bin] = spectrogram.imag[srcBase + bin]
+            real.withUnsafeMutableBufferPointer { dst in
+                spectrogram.real.withUnsafeBufferPointer { src in
+                    guard let dBase = dst.baseAddress, let sBase = src.baseAddress else { return }
+                    dBase.update(from: sBase + srcBase, count: bins)
+                }
+            }
+            imag.withUnsafeMutableBufferPointer { dst in
+                spectrogram.imag.withUnsafeBufferPointer { src in
+                    guard let dBase = dst.baseAddress, let sBase = src.baseAddress else { return }
+                    dBase.update(from: sBase + srcBase, count: bins)
+                }
             }
             if hasNyquist {
                 imag[fftSize / 2] = 0

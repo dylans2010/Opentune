@@ -125,7 +125,8 @@ public final class AESingBackendCoordinator {
     /// started after explicit user confirmation from the host UI.
     public func handleUnrecoverableFailure(reason: String, videoId: String, userConfirmed: Bool) async -> Bool {
         realtime.diagnostics.recordFallback(reason)
-        if legacy.wouldGeneratePersistentCache(videoId: videoId), !userConfirmed {
+        // The selected backend never changes on its own. Only an explicit legacy confirmation may switch it.
+        guard userConfirmed else {
             onFallbackRequiresConfirmation?(reason, videoId)
             return false
         }

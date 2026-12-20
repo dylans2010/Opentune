@@ -360,6 +360,9 @@ final class Player: ObservableObject {
 
     func setSingBackend(_ backend: AESingBackendKind) {
         guard backend != singBackendKind || backend != AESingEngine.shared.backendCoordinator.selectedBackend else { return }
+        realtimeSingRecoveryTask?.cancel()
+        realtimeSingRecoveryTask = nil
+        realtimeSingRecoveryAttempt = 0
         let wasActive = singStemsActive || audioEnginePlayer.isRealtimeSingActive
         let resume = audioEnginePlayer.currentTime
         setPersistedSingBackend(backend)
@@ -566,7 +569,6 @@ final class Player: ObservableObject {
         guard singBackendKind == .legacy else {
             // Listenify Engine never prepares or stores separated audio in the background.
             SingPreparationCoordinator.shared.cancel()
-            Task { await AESingEngine.shared.prepareModel() }
             if Self.singUserEnabled, !singBypassed, let song, current?.videoId == song.videoId,
                !singStemsActive, !isSingSeparating, singFallbackConfirmation == nil {
                 activateSingStemsForCurrentSong()
@@ -628,6 +630,9 @@ final class Player: ObservableObject {
         singBypassed = true
         singTask?.cancel()
         singTask = nil
+        realtimeSingRecoveryTask?.cancel()
+        realtimeSingRecoveryTask = nil
+        realtimeSingRecoveryAttempt = 0
         singFallbackConfirmation = nil
         singStemsActive = false
         SingPreparationCoordinator.shared.cancel()
@@ -664,6 +669,7 @@ final class Player: ObservableObject {
             guard !Task.isCancelled, self.current?.videoId == videoId else { return }
             guard AESingEngine.shared.modelManager.packageURL() != nil else {
                 self.singState = .failed(.modelNotReady)
+                self.scheduleRealtimeSingRecovery(for: videoId)
                 return
             }
             var ephemeral: URL?
@@ -685,7 +691,8 @@ final class Player: ObservableObject {
             }
             self.singEphemeralURL = ephemeral
             let ok = await self.audioEnginePlayer.activateRealtimeSing(
-                audioURL: sourceURL, videoId: videoId, startSeconds: resume, playWhenReady: shouldPlay
+                audioURL: sourceURL, videoId: videoId, startSeconds: resume, playWhenReady: shouldPlay,
+                useCurrentPosition: true
             )
             guard !Task.isCancelled, box.player === self, self.current?.videoId == videoId else {
                 if let ephemeral, self.singEphemeralURL == ephemeral {
@@ -695,6 +702,9 @@ final class Player: ObservableObject {
                 return
             }
             if ok {
+                self.realtimeSingRecoveryAttempt = 0
+                self.realtimeSingRecoveryTask?.cancel()
+                self.realtimeSingRecoveryTask = nil
                 self.audioEnginePlayer.setRealtimeSingFailureHandler { [weak self] error in
                     Task { @MainActor in self?.handleRealtimeSingFailure(error) }
                 }
@@ -709,28 +719,36 @@ final class Player: ObservableObject {
                 self.activeTransitionPlan = nil
                 self.updateDiagnostics()
             } else {
-                await self.handleRealtimeSingFailure(AESingEngineError.engineUnavailable)
+                self.handleRealtimeSingFailure(AESingEngineError.engineUnavailable)
             }
         }
     }
 
+    /// Keeps the Listenify Engine selected and Sing enabled after any real-time failure.
+    /// Playback falls back to the original audio briefly, then retries the engine with backoff.
     private func handleRealtimeSingFailure(_ error: Error) {
         guard singBackendKind == .listenify, let song = current else { return }
         let videoId = song.videoId
         singStemsActive = false
         singState = .notSeparated
+        singFallbackConfirmation = nil
         audioEnginePlayer.setRealtimeSingFailureHandler(nil)
         audioEnginePlayer.deactivateSingStems()
-        Task { [weak self] in
-            guard let self else { return }
-            let handled = await AESingEngine.shared.backendCoordinator.handleUnrecoverableFailure(
-                reason: error.localizedDescription, videoId: videoId, userConfirmed: false
-            )
-            if handled, self.singFallbackConfirmation == nil {
-                self.setPersistedSingBackend(.legacy)
-            } else if self.singFallbackConfirmation != nil {
-                self.singState = .notSeparated
-            }
+        scheduleRealtimeSingRecovery(for: videoId)
+    }
+
+    private func scheduleRealtimeSingRecovery(for videoId: String) {
+        guard singBackendKind == .listenify, Self.singUserEnabled, !singBypassed,
+              let song = current, song.videoId == videoId else { return }
+        realtimeSingRecoveryAttempt += 1
+        let exponent = Double(min(realtimeSingRecoveryAttempt - 1, 4))
+        let delay = min(8.0, 0.8 * pow(2.0, exponent))
+        realtimeSingRecoveryTask?.cancel()
+        realtimeSingRecoveryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let self, !Task.isCancelled, self.current?.videoId == videoId,
+                  self.singBackendKind == .listenify, Self.singUserEnabled, !self.singBypassed else { return }
+            self.activateRealtimeSingForCurrentSong(startAt: nil)
         }
     }
 
@@ -1150,6 +1168,8 @@ final class Player: ObservableObject {
     private var singEphemeralURL: URL?
     private var singBypassed = false
     private var singTask: Task<Void, Never>?
+    private var realtimeSingRecoveryTask: Task<Void, Never>?
+    private var realtimeSingRecoveryAttempt = 0
     private var singVocalLevelSaveTask: Task<Void, Never>?
 
     private static var savedSingVocalLevel: Double {

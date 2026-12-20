@@ -638,29 +638,28 @@ final class AudioEnginePlayer {
     }
 
     /// Switches playback to the real-time AESing pipeline. Preserves current position and playback state.
+    /// The model is prepared while the existing audio keeps playing, so activation never stalls a track.
     @discardableResult
     func activateRealtimeSing(
         audioURL: URL,
         videoId: String,
         startSeconds: Double,
-        playWhenReady: Bool? = nil
+        playWhenReady: Bool? = nil,
+        useCurrentPosition: Bool = false
     ) async -> Bool {
         guard let file = audioFile else { return false }
-        let shouldPlay = playWhenReady ?? isPlaying
-        reconcileBoundary()
-        let clamped = min(max(0, startSeconds), duration)
-        let targetFrame = min(file.length, max(0, AVAudioFramePosition(clamped * file.processingFormat.sampleRate)))
+        let requestedPlay = playWhenReady ?? isPlaying
         generation &+= 1
         let gen = generation
-        stopPlaybackNodes()
-        if engine.isRunning { engine.stop() }
-        singStems = nil
-        pending = nil
-        queuedURL = nil
-        queuedTransition = nil
-        stopRealtimeState()
-        seekFrameOffset = targetFrame
-        lastPlayedFrame = targetFrame
+        // Prepare the model (and its compiled cache) before taking over playback.
+        _ = await AESingEngine.shared.prepareModel()
+        guard gen == generation, audioFile === file else { return false }
+        guard AESingEngine.shared.modelManager.packageURL() != nil else { return false }
+        reconcileBoundary()
+        let liveSeconds = useCurrentPosition ? currentTime : startSeconds
+        let clamped = min(max(0, liveSeconds), duration)
+        let shouldPlay = useCurrentPosition ? isPlaying : requestedPlay
+        let targetFrame = min(file.length, max(0, AVAudioFramePosition(clamped * file.processingFormat.sampleRate)))
         do {
             let playback = try await AESingEngine.shared.startRealtimePlayback(
                 audioURL: audioURL, videoId: videoId, startSeconds: clamped,
@@ -672,6 +671,19 @@ final class AudioEnginePlayer {
                 }
                 return false
             }
+            // Hand over now: stop the old pipeline and attach the real-time source node.
+            stopPlaybackNodes()
+            if engine.isRunning { engine.stop() }
+            singStems = nil
+            pending = nil
+            queuedURL = nil
+            queuedTransition = nil
+            if let old = attachedRealtimeNode {
+                engine.disconnectNodeOutput(old)
+                engine.detach(old)
+                attachedRealtimeNode = nil
+            }
+            realtimeSing?.stop()
             realtimeSing = playback
             realtimeSingURL = audioURL
             realtimeSingVideoId = videoId
@@ -679,15 +691,10 @@ final class AudioEnginePlayer {
             if let handler = realtimeSingFailureHandler {
                 playback.setFailureHandler(handler)
             }
-            // AVAudioEngine requires the node to be attached before it can be connected.
-            if attachedRealtimeNode !== playback.sourceNode {
-                if let old = attachedRealtimeNode {
-                    engine.disconnectNodeOutput(old)
-                    engine.detach(old)
-                }
-                engine.attach(playback.sourceNode)
-                attachedRealtimeNode = playback.sourceNode
-            }
+            engine.attach(playback.sourceNode)
+            attachedRealtimeNode = playback.sourceNode
+            seekFrameOffset = targetFrame
+            lastPlayedFrame = targetFrame
             connectGraph(format: file.processingFormat)
             applyAllParameters()
             wantsToPlay = shouldPlay
@@ -708,13 +715,24 @@ final class AudioEnginePlayer {
             }
             return true
         } catch {
+            guard gen == generation, audioFile === file else { return false }
+            if let old = attachedRealtimeNode {
+                engine.disconnectNodeOutput(old)
+                engine.detach(old)
+                attachedRealtimeNode = nil
+            }
+            realtimeSing?.stop()
+            AESingEngine.shared.stopRealtimePlayback()
             realtimeSing = nil
             realtimeSingURL = nil
             realtimeSingVideoId = nil
-            guard gen == generation, audioFile === file else { return false }
+            stopPlaybackNodes()
+            if engine.isRunning { engine.stop() }
+            singStems = nil
             connectGraph(format: file.processingFormat)
             applyAllParameters()
             seekFrameOffset = targetFrame
+            lastPlayedFrame = targetFrame
             schedule(fromFrame: targetFrame)
             if shouldPlay {
                 wantsToPlay = true

@@ -214,6 +214,7 @@ final class AESingStreamProcessor: @unchecked Sendable {
                 var totalDecoded = 0
                 var written = 0
                 var firstBlockRecorded = false
+                var lastRealTimeFactor: Double?
 
                 func writeOriginal(_ left: [Float], _ right: [Float]) throws {
                     var offset = 0
@@ -300,15 +301,33 @@ final class AESingStreamProcessor: @unchecked Sendable {
                             segL.append(contentsOf: [Float](repeating: 0, count: segment - available))
                             segR.append(contentsOf: [Float](repeating: 0, count: segment - available))
                         }
-                        let inferenceStart = CFAbsoluteTimeGetCurrent()
-                        let separated = try inference.separateSegment(left: segL, right: segR)
-                        let inferenceSeconds = CFAbsoluteTimeGetCurrent() - inferenceStart
-                        diagnostics.recordInference(seconds: inferenceSeconds)
-                        let rtf = inferenceSeconds / (Double(hop) / descriptor.sampleRate)
-                        let pressure = resources.thermalPressure
-                        quality.observe(realTimeFactor: rtf, thermalPressure: pressure)
-                        guard resources.allowsProcessing(realTimeFactor: rtf) else {
-                            throw AESingEngineError.processingFailed("Device is under heavy thermal or processing pressure.")
+                        let separated: (vocalLeft: [Float], vocalRight: [Float], instrumentalLeft: [Float], instrumentalRight: [Float])
+                        if resources.allowsProcessing(realTimeFactor: lastRealTimeFactor) {
+                            let inferenceStart = CFAbsoluteTimeGetCurrent()
+                            do {
+                                let result = try inference.separateSegment(left: segL, right: segR)
+                                let inferenceSeconds = CFAbsoluteTimeGetCurrent() - inferenceStart
+                                diagnostics.recordInference(seconds: inferenceSeconds)
+                                let rtf = inferenceSeconds / (Double(hop) / descriptor.sampleRate)
+                                lastRealTimeFactor = rtf
+                                quality.observe(realTimeFactor: rtf, thermalPressure: resources.thermalPressure)
+                                separated = result
+                            } catch {
+                                // Keep the engine alive: pass the original mix through this window and retry next time.
+                                diagnostics.recordError(error.localizedDescription)
+                                separated = (vocalLeft: [Float](repeating: 0, count: segment),
+                                             vocalRight: [Float](repeating: 0, count: segment),
+                                             instrumentalLeft: segL, instrumentalRight: segR)
+                                lastRealTimeFactor = nil
+                                try? await Task.sleep(nanoseconds: 50_000_000)
+                            }
+                        } else {
+                            // Thermal or pressure throttling: bypass separation for this window but keep audio playing.
+                            separated = (vocalLeft: [Float](repeating: 0, count: segment),
+                                         vocalRight: [Float](repeating: 0, count: segment),
+                                         instrumentalLeft: segL, instrumentalRight: segR)
+                            lastRealTimeFactor = nil
+                            try? await Task.sleep(nanoseconds: 30_000_000)
                         }
                         try newToken.check()
 

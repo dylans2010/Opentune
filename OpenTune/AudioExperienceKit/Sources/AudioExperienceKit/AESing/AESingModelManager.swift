@@ -9,6 +9,7 @@ public final class AESingModelManager: @unchecked Sendable {
     private let lock = NSLock()
     private var modelsDirectory: URL?
     private var compiledCache: [String: URL] = [:]
+    private var packageCache: [String: URL] = [:]
 
     public init(modelsDirectory: URL? = nil) {
         self.modelsDirectory = modelsDirectory
@@ -19,6 +20,7 @@ public final class AESingModelManager: @unchecked Sendable {
             if self.modelsDirectory != modelsDirectory {
                 self.modelsDirectory = modelsDirectory
                 compiledCache.removeAll()
+                packageCache.removeAll()
             }
         }
     }
@@ -28,11 +30,18 @@ public final class AESingModelManager: @unchecked Sendable {
     }
 
     public func packageURL(for descriptor: AESingModelDescriptor = .uvrMDXVocFT) -> URL? {
-        guard let root = directory else { return nil }
         let fm = FileManager.default
+        if let cached = lock.withLock({ packageCache[descriptor.modelID] }),
+           fm.fileExists(atPath: cached.path) {
+            return cached
+        }
+        guard let root = directory else { return nil }
         let preferred = root.appendingPathComponent(descriptor.modelID, isDirectory: true)
         for base in [preferred, root] {
-            if let direct = firstPackage(in: base, fm: fm) { return direct }
+            if let direct = firstPackage(in: base, fm: fm) {
+                lock.withLock { packageCache[descriptor.modelID] = direct }
+                return direct
+            }
         }
         return nil
     }
@@ -70,6 +79,10 @@ public final class AESingModelManager: @unchecked Sendable {
             throw AESingEngineError.modelNotReady
         }
         let fm = FileManager.default
+        if fm.fileExists(atPath: compiledURL.path) {
+            lock.withLock { compiledCache[descriptor.modelID] = compiledURL }
+            return compiledURL
+        }
         let packageMtime = packageContentsMtime(packageURL)
         let compiledMtime = (try? fm.attributesOfItem(atPath: compiledURL.path)[.modificationDate] as? Date) ?? .distantPast
         if fm.fileExists(atPath: compiledURL.path), compiledMtime >= packageMtime {
