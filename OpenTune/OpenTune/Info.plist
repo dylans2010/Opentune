@@ -110,15 +110,15 @@
 	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
 	<string>Listenify adds a concert or release to your calendar when you choose to.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Listenify uses the camera when you take a photo for a playlist cover.</string>
+	<string>Listenify uses the front camera for Sing Camera so you can record yourself singing with the lyrics, and when you take a photo for a playlist cover.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Listenify uses the local network to pair with your other Apple devices, sync your library and settings, show what's playing across devices, share music nearby with Music Drop, and list the AirPlay speakers and TVs on your network.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Listenify uses your location to show concerts near you on an artist's page. You can also enter a location manually.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Listenify uses the microphone only while you dictate a prompt, on-device, to turn what you say into text.</string>
+	<string>Listenify uses the microphone while you record a Sing Camera video so your voice is saved with the video, and only while you dictate a prompt, on-device, to turn what you say into text.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Listenify saves the share cards you style after a screenshot to your photo library.</string>
+	<string>Listenify saves your Sing Camera videos and the share cards you style after a screenshot to your photo library.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Listenify can transcribe songs on this device when synchronized lyrics are unavailable so Clean Music can filter them. Audio and transcription text are not uploaded.</string>
 	<key>NSSupportsLiveActivities</key>

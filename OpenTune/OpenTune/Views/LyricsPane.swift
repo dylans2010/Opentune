@@ -67,6 +67,7 @@ struct LyricsPane: View {
     @State private var showReportConfirmation = false
     @State private var reportMessage = ""
     @State private var showSingSheet = false
+    @State private var showVXCamera = false
     @State private var showAddToPlaylist = false
     @State private var entered = false
     @State private var preciseActiveLine = -1
@@ -294,6 +295,12 @@ struct LyricsPane: View {
                 .overlay(alignment: .bottomTrailing) {
                     if chromeVisible {
                         HStack(spacing: 8) {
+                            if VXVideoSing.isReady(for: player) {
+                                VXSingCameraButton(chromeTint: chromeTint) {
+                                    showVXCamera = true
+                                }
+                                .transition(reduceDecorativeMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+                            }
                             if showSingControl {
                                 SingVocalLevelControl(
                                     chromeTint: chromeTint,
@@ -420,6 +427,11 @@ struct LyricsPane: View {
             SingView()
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
+        }
+        .fullScreenCover(isPresented: $showVXCamera) {
+            if let song = player.current {
+                VXCameraView(player: player, song: song)
+            }
         }
         .sheet(isPresented: $showAddToPlaylist) {
             if let song = player.current {
