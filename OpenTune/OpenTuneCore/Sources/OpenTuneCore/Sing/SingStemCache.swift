@@ -105,6 +105,7 @@ public actor SingStemCache: FeatureCacheParticipant {
     }
 
     private func stems(videoId: String, sourceURL: URL?, modelID: SingModelID?, validateSource: Bool) async -> SingSeparatedStems? {
+        guard SingBackendAuthorization.shared.allowsLegacyModelAccess("SingStemCache.read") else { return nil }
         let folder = directory.appendingPathComponent(videoId, isDirectory: true)
         let manifestURL = folder.appendingPathComponent(Self.manifestFileName)
         guard let data = try? Data(contentsOf: manifestURL),
@@ -149,6 +150,9 @@ public actor SingStemCache: FeatureCacheParticipant {
         instrumentalTempURL: URL,
         sourceIsEphemeral: Bool = false
     ) async throws -> SingSeparatedStems {
+        guard SingBackendAuthorization.shared.allowsLegacyModelAccess("SingStemCache.store") else {
+            throw SingError.modelNotConfigured("The legacy Sing engine is disabled while Listenify Engine is enabled.")
+        }
         guard let sourceHash = await Task.detached(operation: { SingSHA256.hashFile(at: sourceURL) }).value else {
             throw SingError.noLocalFile
         }
@@ -238,6 +242,7 @@ public actor SingStemCache: FeatureCacheParticipant {
     /// Every song whose separated stems exist on disk for a usable model, newest
     /// use first. Used by the Ready list in Sing settings.
     public func readyEntries(modelID: SingModelID? = nil) -> [SingReadyEntry] {
+        guard SingBackendAuthorization.shared.allowsLegacyModelAccess("SingStemCache.readyEntries") else { return [] }
         guard let folders = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return [] }
         var entries: [SingReadyEntry] = []
         for folder in folders {

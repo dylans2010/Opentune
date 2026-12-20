@@ -30,7 +30,7 @@ final class SingPreparationCoordinator {
     /// Low Power Mode and thermal pressure.
     func schedule(current: Song?, upcoming: [Song], library: Library) {
         // Listenify Engine mode never prepares with the legacy separation model.
-        guard !UserDefaults.standard.bool(forKey: "sing.useListenifyEngine") else {
+        guard SingBackendAuthorization.shared.allowsLegacyModelAccess("SingPreparationCoordinator.schedule") else {
             cancel()
             return
         }

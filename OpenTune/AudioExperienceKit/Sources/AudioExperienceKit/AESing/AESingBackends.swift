@@ -41,16 +41,21 @@ public struct AESingLegacyBridge: @unchecked Sendable {
 public final class AESingLegacyAdapter {
     public private(set) var isActive = false
     private var bridge: AESingLegacyBridge?
+    /// Central authorization check supplied by the host. When it returns false,
+    /// no legacy bridge can be activated.
+    public var accessPolicy: (() -> Bool)?
 
-    public init(bridge: AESingLegacyBridge? = nil) {
+    public init(bridge: AESingLegacyBridge? = nil, accessPolicy: (() -> Bool)? = nil) {
         self.bridge = bridge
+        self.accessPolicy = accessPolicy
     }
 
-    public func configure(_ bridge: AESingLegacyBridge?) {
+    public func configure(_ bridge: AESingLegacyBridge?, accessPolicy: (() -> Bool)? = nil) {
         self.bridge = bridge
+        if let accessPolicy { self.accessPolicy = accessPolicy }
     }
 
-    public var isAvailable: Bool { bridge != nil }
+    public var isAvailable: Bool { (accessPolicy?() ?? true) && bridge != nil }
 
     /// True when routing to legacy Sing would generate new persistent stem cache files.
     public func wouldGeneratePersistentCache(videoId: String) -> Bool {
@@ -60,6 +65,7 @@ public final class AESingLegacyAdapter {
 
     @discardableResult
     public func activate(videoId: String) async -> Bool {
+        guard accessPolicy?() ?? true else { return false }
         guard let bridge else { return false }
         let ok = await bridge.activate(videoId)
         isActive = ok
@@ -126,6 +132,11 @@ public final class AESingBackendCoordinator {
     public func handleUnrecoverableFailure(reason: String, videoId: String, userConfirmed: Bool) async -> Bool {
         realtime.diagnostics.recordFallback(reason)
         // The selected backend never changes on its own. Only an explicit legacy confirmation may switch it.
+        guard legacy.accessPolicy?() ?? true else {
+            // The Listenify Engine is authorized: legacy fallback is never allowed.
+            realtime.diagnostics.recordFallback("legacy-fallback-blocked")
+            return false
+        }
         guard userConfirmed else {
             onFallbackRequiresConfirmation?(reason, videoId)
             return false

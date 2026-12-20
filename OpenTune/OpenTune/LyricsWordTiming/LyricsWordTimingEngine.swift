@@ -556,7 +556,7 @@ final class LyricsWordTimingEngine: ObservableObject {
         settings: LWTSettings
     ) async throws -> URL {
         // Listenify Engine mode never uses third-party separation models or their cached stems.
-        guard !UserDefaults.standard.bool(forKey: "sing.useListenifyEngine") else {
+        guard SingBackendAuthorization.shared.allowsLegacyModelAccess("LyricsWordTiming.analysisAudioURL") else {
             return sourceAudioURL
         }
         if settings.advancedVocalAnalysis,

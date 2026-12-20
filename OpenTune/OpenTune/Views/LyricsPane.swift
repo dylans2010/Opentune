@@ -488,6 +488,14 @@ struct LyricsPane: View {
     }
 
     private var showSingControl: Bool {
+        if SingBackendAuthorization.shared.isListenifyEnabled {
+            switch player.singEligibility {
+            case .noSong, .unavailableWithCleanMusic:
+                return false
+            case .eligible, .streamOnly, .localFileUnavailable:
+                return true
+            }
+        }
         switch player.singState {
         case .notSeparated:
             return player.singEligibility == .eligible

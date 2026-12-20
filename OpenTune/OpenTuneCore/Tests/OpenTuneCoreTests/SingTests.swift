@@ -280,6 +280,93 @@ struct SingSeparationTests {
         }
     }
 
+    @Test func listenifyBackendBlocksAllLegacyModelAndCacheAccess() async throws {
+        let previous = SingBackendAuthorization.shared.currentBackend
+        SingBackendAuthorization.shared.setBackend(.listenify)
+        defer { SingBackendAuthorization.shared.setBackend(previous) }
+
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("listenify-isolation-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+
+        let manager = SingModelManager(baseDirectory: base)
+        let cache = SingStemCache(baseDirectory: base)
+        let model = SingModelCatalog.uvrmdxVocFT
+        try makeReadyModelDir(base: base, descriptor: model)
+
+        // Every model read entry point is denied.
+        #expect(manager.packageURL(for: model.id) == nil)
+        #expect(manager.isReadyOnDisk(model) == false)
+        #expect(manager.preferredReadyModel() == nil)
+        #expect(manager.preferredDownloadableModel() == nil)
+        #expect(manager.state(of: model) == .notDownloaded)
+
+        do {
+            try await manager.download(model)
+            Issue.record("Model download must be rejected while Listenify Engine is enabled")
+        } catch {
+            #expect(error is SingError)
+        }
+        #expect(manager.packageURL(for: model.id) == nil)
+
+        // Legacy inference entry points are denied before touching a file.
+        let engine = VocalSeparationEngine(modelManager: manager, stemCache: cache)
+        let dummySource = base.appendingPathComponent("source.wav")
+        do {
+            _ = try await engine.separate(sourceURL: dummySource, videoId: "song", model: model)
+            Issue.record("Legacy separation must be rejected while Listenify Engine is enabled")
+        } catch let error as SingError {
+            #expect(error == .modelNotConfigured("The legacy Sing engine is disabled while Listenify Engine is enabled."))
+        }
+        await engine.prepareModelIfReady()
+        await engine.prepareTrackInBackground(sourceURL: dummySource, videoId: "song")
+
+        // Legacy stem cache reads and writes are denied.
+        #expect(await cache.cachedStems(for: "song", modelID: model.id) == nil)
+        #expect(await cache.readyEntries().isEmpty)
+        let dummyVocals = base.appendingPathComponent("v.wav")
+        let dummyInstrumental = base.appendingPathComponent("i.wav")
+        do {
+            _ = try await cache.store(
+                videoId: "song", sourceURL: dummySource, modelID: model.id,
+                sampleRate: 44_100, durationSeconds: 1,
+                vocalsTempURL: dummyVocals, instrumentalTempURL: dummyInstrumental
+            )
+            Issue.record("Legacy stem cache writes must be rejected while Listenify Engine is enabled")
+        } catch {
+            #expect(error is SingError)
+        }
+
+        // The switch deletes every legacy model asset and verifies the result.
+        let modelsDirectory = manager.modelsDirectory
+        #expect(FileManager.default.fileExists(atPath: modelsDirectory.path))
+        _ = manager.deleteAllLegacyAssets()
+        #expect(!FileManager.default.fileExists(atPath: modelsDirectory.path))
+        #expect(!manager.existingLegacyAssetPaths().contains(modelsDirectory.path))
+        let diagnostics = SingBackendAuthorization.shared.diagnostics()
+        #expect(diagnostics.backend == .listenify)
+        #expect(diagnostics.blockedOperations > 0)
+    }
+
+    @Test func legacyBackendIsRestoredFromPersistedSetting() {
+        let suite = "listenify-auth-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let auth = SingBackendAuthorization(defaults: defaults)
+        #expect(auth.currentBackend == .legacy)
+        auth.setBackend(.listenify)
+        #expect(auth.currentBackend == .listenify)
+        #expect(defaults.bool(forKey: SingBackendAuthorization.defaultsKey))
+        let relaunched = SingBackendAuthorization(defaults: defaults)
+        #expect(relaunched.currentBackend == .listenify)
+        #expect(relaunched.allowsLegacyModelAccess("test") == false)
+        let generation = relaunched.currentGeneration
+        relaunched.setBackend(.legacy)
+        #expect(relaunched.isGenerationCurrent(generation) == false)
+        #expect(relaunched.allowsLegacyModelAccess("test") == true)
+    }
+
     private func makeReadyModelDir(base: URL, descriptor: SingModelDescriptor) throws {
         let manager = SingModelManager(baseDirectory: base)
         let dir = manager.modelDirectory(for: descriptor.id)

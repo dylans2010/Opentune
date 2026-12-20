@@ -73,6 +73,9 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         sourceIsEphemeral: Bool = false,
         progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws -> SingSeparatedStems {
+        guard SingBackendAuthorization.shared.allowsLegacyModelAccess("VocalSeparationEngine.separate") else {
+            throw SingError.modelNotConfigured("The legacy Sing engine is disabled while Listenify Engine is enabled.")
+        }
         #if canImport(CoreML) && canImport(AVFoundation)
         if let cached = await stemCache.stems(for: videoId, sourceURL: sourceURL, modelID: model.id) {
             progress(1)
@@ -114,6 +117,7 @@ public final class VocalSeparationEngine: @unchecked Sendable {
     }
 
     public func prepareModelIfReady() async {
+        guard SingBackendAuthorization.shared.allowsLegacyModelAccess("VocalSeparationEngine.prepareModelIfReady") else { return }
         #if canImport(CoreML) && canImport(AVFoundation)
         guard let model = modelManager.preferredReadyModel(), model.downloadable else { return }
         guard await BackgroundWorkCoordinator.shared.shouldAllowHeavyBackgroundAI() else { return }
@@ -130,6 +134,7 @@ public final class VocalSeparationEngine: @unchecked Sendable {
         priority: BackgroundWorkPriority = .upcomingPlayback,
         sourceIsEphemeral: Bool = false
     ) async {
+        guard SingBackendAuthorization.shared.allowsLegacyModelAccess("VocalSeparationEngine.prepareTrackInBackground") else { return }
         #if canImport(CoreML) && canImport(AVFoundation)
         guard let model = modelManager.preferredReadyModel(), model.downloadable else { return }
         guard FileManager.default.fileExists(atPath: sourceURL.path) else { return }
@@ -793,6 +798,9 @@ public final class VocalSeparationEngine: @unchecked Sendable {
     }
 
     private func loadRunner(for model: SingModelDescriptor) async throws -> any SingModelRunner {
+        guard SingBackendAuthorization.shared.allowsLegacyModelAccess("VocalSeparationEngine.loadRunner") else {
+            throw SingError.modelNotConfigured("The legacy Sing engine is disabled while Listenify Engine is enabled.")
+        }
         if let override = lock.withLock({ runnerOverride }) {
             return override
         }

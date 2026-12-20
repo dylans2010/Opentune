@@ -42,6 +42,12 @@ final class AudioEnginePlayer {
     private var realtimeSingURL: URL?
     private var realtimeSingVideoId: String?
     private var realtimeSingFailureHandler: (@Sendable (Error) -> Void)?
+    private let singSeek = SingSeekCoordinator()
+    private var realtimeSeekLoopTask: Task<Void, Never>?
+    private var realtimeSeekWantsPlay = false
+    private var singSeekURL: URL?
+    private var singSeekVideoId: String?
+    private var realtimeActivationCount = 0
     var isRealtimeSingActive: Bool { realtimeSing != nil }
     private var vocalLevel: Float = 1
     private var singStemsActive: Bool { singStems != nil }
@@ -262,6 +268,11 @@ final class AudioEnginePlayer {
     func play() {
         guard audioFile != nil else { return }
         wantsToPlay = true
+        if singSeek.isRunning {
+            // A real-time seek restart is in flight; resume after it attaches.
+            realtimeSeekWantsPlay = true
+            return
+        }
         onBeforeEngineStart?()
         if realtimeSing != nil {
             if !engine.isRunning {
@@ -275,6 +286,7 @@ final class AudioEnginePlayer {
             playPlaybackNodes()
             isPlaying = engine.isRunning
             if isPlaying { startTimer() } else { stopTimer() }
+            if isPlaying { AESingEngine.shared.reportHostState(.processing) }
             onPlaybackStateChanged?(isPlaying)
             return
         }
@@ -450,6 +462,10 @@ final class AudioEnginePlayer {
 
     func pause() {
         wantsToPlay = false
+        if singSeek.isRunning {
+            realtimeSeekWantsPlay = false
+            return
+        }
         engineRestartTask?.cancel()
         engineRestartTask = nil
         guard isPlaying else { return }
@@ -469,6 +485,7 @@ final class AudioEnginePlayer {
         if engine.isRunning {
             engine.pause()
         }
+        if realtimeSing != nil { AESingEngine.shared.reportHostState(.paused) }
         onPlaybackStateChanged?(false)
     }
 
@@ -504,25 +521,25 @@ final class AudioEnginePlayer {
         guard sampleRate > 0 else { return }
         let clamped = min(max(0, seconds), duration)
         let targetFrame = min(file.length, max(0, AVAudioFramePosition(clamped * sampleRate)))
-        let wasPlaying = isPlaying
-        if realtimeSing != nil {
-            let url = realtimeSingURL
-            let videoId = realtimeSingVideoId
+        let wasPlaying = isPlaying || realtimeSeekWantsPlay
+        if realtimeSing != nil || singSeek.isRunning || realtimeActivationCount > 0 {
+            guard let url = realtimeSingURL ?? singSeekURL,
+                  let videoId = realtimeSingVideoId ?? singSeekVideoId else {
+                return
+            }
             generation &+= 1
-            stopRealtimeState()
-            if engine.isRunning { engine.stop() }
             isPlaying = false
             stopTimer()
             seekFrameOffset = targetFrame
             lastPlayedFrame = targetFrame
-            onPlaybackStateChanged?(false)
-            if let url, let videoId {
-                Task { [weak self] in
-                    _ = await self?.activateRealtimeSing(
-                        audioURL: url, videoId: videoId, startSeconds: clamped, playWhenReady: wasPlaying
-                    )
-                }
-            }
+            singSeekURL = url
+            singSeekVideoId = videoId
+            realtimeSeekWantsPlay = wasPlaying
+            // Stop the old render graph safely on the main actor before the
+            // serialized worker starts a fresh processing session.
+            teardownRealtimeGraph()
+            let needsWorker = singSeek.enqueue(SingSeekCoordinator.Request(seconds: clamped, playWhenReady: wasPlaying))
+            if needsWorker { runRealtimeSeekLoop() }
             return
         }
         reconcileBoundary()
@@ -621,20 +638,102 @@ final class AudioEnginePlayer {
         }
     }
 
-    private func stopRealtimeState() {
-        if engine.isRunning {
-            engine.stop()
-        }
-        if let node = attachedRealtimeNode {
-            engine.disconnectNodeOutput(node)
-            engine.detach(node)
-            attachedRealtimeNode = nil
-        }
+    private func detachAttachedRealtimeNode() {
+        guard let node = attachedRealtimeNode else { return }
+        attachedRealtimeNode = nil
+        guard node.engine === engine else { return }
+        engine.disconnectNodeOutput(node)
+        engine.detach(node)
+    }
+
+    /// Stops and detaches the real-time graph only; pending seek bookkeeping is
+    /// preserved so a coalesced seek loop can continue.
+    private func teardownRealtimeGraph() {
+        if engine.isRunning { engine.stop() }
+        detachAttachedRealtimeNode()
         realtimeSing?.stop()
         AESingEngine.shared.stopRealtimePlayback()
         realtimeSing = nil
         realtimeSingURL = nil
         realtimeSingVideoId = nil
+    }
+
+    private func stopRealtimeState() {
+        generation &+= 1
+        singSeek.cancel()
+        realtimeSeekLoopTask?.cancel()
+        realtimeSeekLoopTask = nil
+        realtimeSeekWantsPlay = false
+        singSeekURL = nil
+        singSeekVideoId = nil
+        teardownRealtimeGraph()
+    }
+
+    /// Serialized worker for lyric/scrubber seeks. Rapid taps update the pending
+    /// request and bump the playback generation; stale activations abort and the
+    /// newest request wins.
+    private func runRealtimeSeekLoop() {
+        realtimeSeekLoopTask?.cancel()
+        realtimeSeekLoopTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                self.singSeek.finishIfDrained()
+                self.realtimeSeekLoopTask = nil
+            }
+            while let request = self.singSeek.takeLatest() {
+                guard !Task.isCancelled else { return }
+                guard let url = self.singSeekURL, let videoId = self.singSeekVideoId, let file = self.audioFile else {
+                    return
+                }
+                let seekStarted = CFAbsoluteTimeGetCurrent()
+                AESingEngine.shared.reportHostState(.seeking)
+                let gen = self.generation
+                let shouldPlay = self.realtimeSeekWantsPlay || request.playWhenReady
+                let ok = await self.activateRealtimeSing(
+                    audioURL: url,
+                    videoId: videoId,
+                    startSeconds: request.seconds,
+                    playWhenReady: shouldPlay,
+                    expectedGeneration: gen
+                )
+                if Task.isCancelled { return }
+                if self.singSeek.pending != nil { continue }
+                if ok, gen == self.generation {
+                    AESingEngine.shared.diagnostics.recordSeekRecovery(seconds: CFAbsoluteTimeGetCurrent() - seekStarted)
+                    if self.realtimeSeekWantsPlay, !self.isPlaying {
+                        self.play()
+                    } else if !self.realtimeSeekWantsPlay, self.isPlaying {
+                        self.pause()
+                    }
+                } else if gen == self.generation {
+                    AESingEngine.shared.reportHostState(.recovering)
+                    // Restore ordinary playback at the requested position.
+                    let sampleRate = file.processingFormat.sampleRate
+                    let targetFrame = min(file.length, max(0, AVAudioFramePosition(request.seconds * sampleRate)))
+                    self.singStems = nil
+                    if self.engine.isRunning { self.engine.stop() }
+                    self.connectGraph(format: file.processingFormat)
+                    self.applyAllParameters()
+                    self.seekFrameOffset = targetFrame
+                    self.lastPlayedFrame = targetFrame
+                    self.schedule(fromFrame: targetFrame)
+                    self.wantsToPlay = shouldPlay
+                    if shouldPlay {
+                        self.onBeforeEngineStart?()
+                        if self.startEngineWithRetry() {
+                            self.playPlaybackNodes()
+                            self.isPlaying = self.engine.isRunning
+                            if self.isPlaying { self.startTimer() } else { self.stopTimer() }
+                        } else {
+                            self.isPlaying = false
+                            self.stopTimer()
+                        }
+                        self.onPlaybackStateChanged?(self.isPlaying)
+                    }
+                }
+                break
+            }
+        }
     }
 
     /// Switches playback to the real-time AESing pipeline. Preserves current position and playback state.
@@ -645,16 +744,25 @@ final class AudioEnginePlayer {
         videoId: String,
         startSeconds: Double,
         playWhenReady: Bool? = nil,
-        useCurrentPosition: Bool = false
+        useCurrentPosition: Bool = false,
+        expectedGeneration: Int? = nil
     ) async -> Bool {
         guard let file = audioFile else { return false }
+        singSeekURL = audioURL
+        singSeekVideoId = videoId
+        realtimeActivationCount += 1
+        defer { realtimeActivationCount = max(0, realtimeActivationCount - 1) }
         let requestedPlay = playWhenReady ?? isPlaying
-        generation &+= 1
-        let gen = generation
-        // Prepare the model (and its compiled cache) before taking over playback.
+        let gen: Int
+        if let expectedGeneration {
+            gen = expectedGeneration
+        } else {
+            generation &+= 1
+            gen = generation
+        }
+        // Prepare native DSP tables before taking over playback.
         _ = await AESingEngine.shared.prepareModel()
         guard gen == generation, audioFile === file else { return false }
-        guard AESingEngine.shared.modelManager.packageURL() != nil else { return false }
         reconcileBoundary()
         let liveSeconds = useCurrentPosition ? currentTime : startSeconds
         let clamped = min(max(0, liveSeconds), duration)
@@ -681,11 +789,7 @@ final class AudioEnginePlayer {
             pending = nil
             queuedURL = nil
             queuedTransition = nil
-            if let old = attachedRealtimeNode {
-                engine.disconnectNodeOutput(old)
-                engine.detach(old)
-                attachedRealtimeNode = nil
-            }
+            detachAttachedRealtimeNode()
             realtimeSing?.stop()
             realtimeSing = playback
             realtimeSingURL = audioURL
@@ -719,11 +823,7 @@ final class AudioEnginePlayer {
             return true
         } catch {
             guard gen == generation, audioFile === file else { return false }
-            if let old = attachedRealtimeNode {
-                engine.disconnectNodeOutput(old)
-                engine.detach(old)
-                attachedRealtimeNode = nil
-            }
+            detachAttachedRealtimeNode()
             realtimeSing?.stop()
             AESingEngine.shared.stopRealtimePlayback()
             realtimeSing = nil

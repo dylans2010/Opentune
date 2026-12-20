@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(CoreML)
-@preconcurrency import CoreML
-#endif
 
 /// Timestamp-based latency and clock alignment between decoded frames and the model timeline.
 public final class AESingLatencyManager: @unchecked Sendable {
@@ -20,7 +17,7 @@ public final class AESingLatencyManager: @unchecked Sendable {
     }
 
     public func clear(session: UInt64) {
-        lock.withLock { compensations.removeValue(forKey: session) }
+        lock.withLock { _ = compensations.removeValue(forKey: session) }
     }
 
     /// Maps a rendered frame count to the playback timestamp. Render and decoder share the 44.1 kHz timeline.
@@ -96,16 +93,6 @@ public final class AESingQualityManager: @unchecked Sendable {
             effective = order[index]
         }
     }
-
-    #if canImport(CoreML)
-    public func computeUnits(for profile: AESingQualityProfile) -> MLComputeUnits {
-        switch profile {
-        case .highQuality, .automatic: return .all
-        case .balanced: return .cpuAndGPU
-        case .efficient: return .cpuOnly
-        }
-    }
-    #endif
 }
 
 public enum AESingThermalPressure: String, Sendable {

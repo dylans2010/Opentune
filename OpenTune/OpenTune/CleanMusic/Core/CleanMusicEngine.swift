@@ -469,7 +469,7 @@ final class CleanMusicEngine: ObservableObject {
 
     private func vocalStems(for song: Song, sourceURL: URL, interactive: Bool) async throws -> SingSeparatedStems? {
         // Listenify Engine mode never uses third-party separation models or their cached stems.
-        guard !UserDefaults.standard.bool(forKey: "sing.useListenifyEngine") else { return nil }
+        guard SingBackendAuthorization.shared.allowsLegacyModelAccess("CleanMusic.vocalStems") else { return nil }
         guard configuration.preferVocalOnly, VocalSeparationEngine.shared.isSupportedOnThisPlatform else { return nil }
         if let cached = await SingStemCache.shared.stems(for: song.videoId, sourceURL: sourceURL) {
             return cached

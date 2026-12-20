@@ -21,6 +21,7 @@ public final class AESingEngine {
     public let latency: AESingLatencyManager
     public private(set) var isEnabled = false
     public private(set) var isPrepared = false
+    public private(set) var state: AESingEngineState = .inactive
     public private(set) var vocalIntensity: Double = 1.0
     private var prepareTask: Task<Bool, Never>?
 
@@ -72,18 +73,35 @@ public final class AESingEngine {
         realtime.updateConfiguration(configuration)
     }
 
+    /// Injects the centralized legacy authorization check. When it returns
+    /// false, the legacy bridge cannot be activated or fall back.
+    public func setLegacyAccessPolicy(_ policy: (() -> Bool)?) {
+        legacy.accessPolicy = policy
+    }
+
+    /// Allows the host player to publish lifecycle transitions (seeking,
+    /// paused, processing, recovering) for the active real-time session.
+    public func reportHostState(_ newState: AESingEngineState) {
+        state = newState
+    }
+
+    /// Prepares the native DSP path. The Listenify Engine needs no model file,
+    /// download or compile step, so this only warms shared FFT tables.
     @discardableResult
     public func prepareModel() async -> Bool {
-        guard modelManager.isModelAvailable() else {
-            isPrepared = false
-            return false
+        if isPrepared {
+            if state == .inactive || state == .ready { state = .ready }
+            return true
         }
+        state = .initializing
         do {
             try await realtime.prepare()
             isPrepared = true
+            state = .ready
             return true
         } catch {
             isPrepared = false
+            state = .failed
             diagnostics.recordError(error.localizedDescription)
             return false
         }
@@ -91,11 +109,14 @@ public final class AESingEngine {
 
     public func enable() {
         isEnabled = true
+        if state == .inactive { state = isPrepared ? .ready : .initializing }
     }
 
     public func disable() {
+        if state == .processing || state == .paused || state == .seeking { state = .stopping }
         isEnabled = false
         playback.stop()
+        state = .inactive
     }
 
     public func setVocalIntensity(_ value: Double) {
@@ -136,6 +157,7 @@ public final class AESingEngine {
         qualityProfile: AESingQualityProfile? = nil
     ) async throws -> AESingRealtimePlayback {
         if let qualityProfile { setQuality(qualityProfile) }
+        if state != .seeking { state = .initializing }
         let sessionID = sessions.beginSession()
         let intensity = Float(vocalIntensity ?? self.vocalIntensity)
         let session = AESingSessionDescriptor(
@@ -151,6 +173,7 @@ public final class AESingEngine {
             case .realtime(let playbackSource):
                 playback.attach(playbackSource)
                 playbackSource.setVocalIntensity(Float(vocalIntensity ?? self.vocalIntensity))
+                state = .processing
                 return playbackSource
             case .legacy:
                 sessions.endSession(sessionID)
@@ -158,6 +181,7 @@ public final class AESingEngine {
             }
         } catch {
             sessions.endSession(sessionID)
+            state = .failed
             diagnostics.recordError(error.localizedDescription)
             throw error
         }
@@ -172,13 +196,20 @@ public final class AESingEngine {
         if let id = sessions.activeSessionID {
             sessions.endSession(id)
         }
+        if state != .inactive { state = isEnabled ? .ready : .inactive }
     }
 
     public func releaseResources() {
+        if state == .processing || state == .paused || state == .seeking { state = .stopping }
         if let id = playback.activeSessionID { sessions.endSession(id) }
         playback.stop()
         realtime.releaseResources()
         isPrepared = false
+        state = .inactive
+    }
+
+    public var isSessionCurrent: (UInt64) -> Bool {
+        { [sessions] id in sessions.isCurrent(id) }
     }
 
     public func diagnosticsSnapshot() -> AESingDiagnosticsSnapshot {
@@ -187,7 +218,8 @@ public final class AESingEngine {
             underruns: playback.underrunCount,
             inputUtilization: utilization?.input,
             outputUtilization: utilization?.output,
-            thermalState: resources.thermalPressure.rawValue
+            thermalState: resources.thermalPressure.rawValue,
+            engineState: state
         )
     }
 

@@ -3,6 +3,7 @@ import Foundation
 /// Lightweight diagnostic metadata. Nothing here is persisted as audio; snapshots can be logged or exported as JSON.
 public struct AESingDiagnosticsSnapshot: Sendable, Codable, Equatable {
     public var backend: AESingBackendKind
+    public var engineState: AESingEngineState
     public var qualityProfile: AESingQualityProfile
     public var modelInitializationMs: Double?
     public var lastActivationLatencyMs: Double?
@@ -22,6 +23,9 @@ public struct AESingDiagnosticsSnapshot: Sendable, Codable, Equatable {
     public var computeUnitBenchmarksMs: [String: Double]
     public var activeSessions: Int
     public var lastError: String?
+    public var lastSeekRecoveryMs: Double?
+    public var seekRecoveryCount: Int
+    public var sliderUpdateCount: Int
 }
 
 public final class AESingDiagnostics: @unchecked Sendable {
@@ -38,6 +42,9 @@ public final class AESingDiagnostics: @unchecked Sendable {
     private var computeBenchmarks: [String: Double] = [:]
     private var activeSessions = 0
     private var lastError: String?
+    private var lastSeekRecoveryMs: Double?
+    private var seekRecoveryCount: Int = 0
+    private var sliderUpdateCount: Int = 0
 
     public init() {}
 
@@ -60,11 +67,20 @@ public final class AESingDiagnostics: @unchecked Sendable {
     public func noteSessionStarted() { lock.withLock { activeSessions += 1 } }
     public func noteSessionEnded() { lock.withLock { activeSessions = max(0, activeSessions - 1) } }
     public func recordError(_ message: String?) { lock.withLock { lastError = message } }
+    public func recordSeekRecovery(seconds: TimeInterval) {
+        lock.withLock {
+            lastSeekRecoveryMs = seconds * 1000
+            seekRecoveryCount += 1
+        }
+    }
+    public func recordSliderUpdate() { lock.withLock { sliderUpdateCount += 1 } }
+
     public func reset() {
         lock.withLock {
             modelInitMs = nil; lastActivationMs = nil; lastInferenceMs = nil
             totalInferenceSeconds = 0; inferenceCount = 0; fallbackEvents = []
             processedAudioSeconds = 0; lastError = nil
+            lastSeekRecoveryMs = nil; seekRecoveryCount = 0; sliderUpdateCount = 0
         }
     }
 
@@ -72,16 +88,20 @@ public final class AESingDiagnostics: @unchecked Sendable {
         underruns: Int = 0,
         inputUtilization: Double? = nil,
         outputUtilization: Double? = nil,
-        thermalState: String = "nominal"
+        thermalState: String = "nominal",
+        engineState: AESingEngineState = .inactive
     ) -> AESingDiagnosticsSnapshot {
         let values = lock.withLock {
             (backend, quality, modelInitMs, lastActivationMs, lastInferenceMs, totalInferenceSeconds,
-             inferenceCount, fallbackEvents, processedAudioSeconds, computeBenchmarks, activeSessions, lastError)
+             inferenceCount, fallbackEvents, processedAudioSeconds, computeBenchmarks, activeSessions,
+             lastError, lastSeekRecoveryMs, seekRecoveryCount, sliderUpdateCount)
         }
         let averageMs = values.6 > 0 ? values.5 / Double(values.6) * 1000 : nil
-        let rtf: Double? = averageMs.map { ($0 / 1000) / (131_072.0 / 44_100.0) }
+        let windowSeconds = Double(AESingModelDescriptor.listenifyNative.hopSamples) / AESingModelDescriptor.listenifyNative.sampleRate
+        let rtf: Double? = averageMs.map { ($0 / 1000) / windowSeconds }
         return AESingDiagnosticsSnapshot(
             backend: values.0,
+            engineState: engineState,
             qualityProfile: values.1,
             modelInitializationMs: values.2,
             lastActivationLatencyMs: values.3,
@@ -100,7 +120,10 @@ public final class AESingDiagnostics: @unchecked Sendable {
             fullSongPreprocessingCount: 0,
             computeUnitBenchmarksMs: values.9,
             activeSessions: values.10,
-            lastError: values.11
+            lastError: values.11,
+            lastSeekRecoveryMs: values.12,
+            seekRecoveryCount: values.13,
+            sliderUpdateCount: values.14
         )
     }
 

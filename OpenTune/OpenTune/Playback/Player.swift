@@ -303,9 +303,11 @@ final class Player: ObservableObject {
     static let singEnabledKey = "sing.userEnabled"
     static var singUserEnabled: Bool { UserDefaults.standard.bool(forKey: singEnabledKey) }
     static let singListenifyKey = "sing.useListenifyEngine"
-    static var singListenifyEnabled: Bool { UserDefaults.standard.bool(forKey: singListenifyKey) }
+    static var singListenifyEnabled: Bool { SingBackendAuthorization.shared.isListenifyEnabled }
 
     private func configureSingListenifyEngine() {
+        // Restore backend authorization before any Sing manager can run.
+        SingBackendAuthorization.shared.restoreFromDefaults()
         let engine = AESingEngine.shared
         let bridge = AESingLegacyBridge(
             activate: { [weak self] videoId in
@@ -322,7 +324,9 @@ final class Player: ObservableObject {
                 false
             }
         )
-        engine.configure(modelsDirectory: SingModelManager.shared.modelsDirectory, legacyBridge: bridge)
+        // The native Listenify Engine needs no model directory or model files.
+        engine.configure(modelsDirectory: nil, legacyBridge: bridge)
+        engine.setLegacyAccessPolicy { SingBackendAuthorization.shared.allowsLegacyModelAccess("AESingLegacyAdapter") }
         engine.setBackend(singBackendKind)
         engine.setQuality(.automatic)
         engine.setVocalIntensity(singVocalLevel)
@@ -399,11 +403,21 @@ final class Player: ObservableObject {
 
     private func setPersistedSingBackend(_ backend: AESingBackendKind) {
         singBackendKind = backend
-        UserDefaults.standard.set(backend == .listenify, forKey: Self.singListenifyKey)
+        let authBackend: SingBackend = backend == .listenify ? .listenify : .legacy
+        SingBackendAuthorization.shared.setBackend(authBackend)
         AESingEngine.shared.setBackend(backend)
         SingPreparationCoordinator.shared.cancel()
         if backend == .listenify {
             SingModelManager.shared.cancelAllDownloads()
+            Task { [weak self] in
+                guard let self, self.singBackendKind == .listenify else { return }
+                let report = await SingEngineIsolationController.shared.activateListenifyAndPurge()
+                if !report.isClean {
+                    self.error = "Some legacy Sing model files could not be removed."
+                }
+            }
+        } else {
+            SingEngineIsolationController.shared.deactivateListenify()
         }
     }
 
@@ -667,12 +681,7 @@ final class Player: ObservableObject {
             guard let self else { return }
             UserDefaults.standard.set(true, forKey: Self.singEnabledKey)
             guard !Task.isCancelled, self.current?.videoId == videoId else { return }
-            // Listenify Engine never downloads a model. It only uses a model already on this device.
-            guard AESingEngine.shared.modelManager.packageURL() != nil else {
-                self.singState = .failed(.modelNotReady)
-                self.scheduleRealtimeSingRecovery(for: videoId)
-                return
-            }
+            // The Listenify Engine is fully native: it never downloads or loads a model.
             var ephemeral: URL?
             var sourceURL: URL? = self.library.offline(videoId)?.url
             if sourceURL == nil {
@@ -733,6 +742,7 @@ final class Player: ObservableObject {
         singStemsActive = false
         singState = .notSeparated
         singFallbackConfirmation = nil
+        AESingEngine.shared.reportHostState(.recovering)
         audioEnginePlayer.setRealtimeSingFailureHandler(nil)
         audioEnginePlayer.deactivateSingStems()
         scheduleRealtimeSingRecovery(for: videoId)
@@ -1164,7 +1174,7 @@ final class Player: ObservableObject {
     @Published private(set) var singState: SingSeparationState = .notSeparated
     @Published private(set) var singStemsActive = false
     @Published private(set) var singBackendKind: AESingBackendKind =
-        (UserDefaults.standard.bool(forKey: Player.singListenifyKey) ? .listenify : .legacy)
+        (SingBackendAuthorization.shared.isListenifyEnabled ? .listenify : .legacy)
     @Published var singFallbackConfirmation: SingLegacyFallbackPrompt?
     private var singEphemeralURL: URL?
     private var singBypassed = false

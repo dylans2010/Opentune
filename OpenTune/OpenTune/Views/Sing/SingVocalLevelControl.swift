@@ -20,7 +20,42 @@ struct SingVocalLevelControl: View {
         dragLevel ?? player.singVocalLevel
     }
 
+    private var usesListenifyEngine: Bool { SingBackendAuthorization.shared.isListenifyEnabled }
+
+    private var isSingActiveOrReady: Bool {
+        if player.singStemsActive { return true }
+        if case .ready = player.singState { return true }
+        return false
+    }
+
+    private var canUseListenifySlider: Bool {
+        switch player.singEligibility {
+        case .noSong, .unavailableWithCleanMusic:
+            return false
+        case .eligible, .streamOnly, .localFileUnavailable:
+            return true
+        }
+    }
+
     var body: some View {
+        Group {
+            if usesListenifyEngine, canUseListenifySlider {
+                // The native engine activates immediately and has no percentage
+                // preparation phase: the slider is always available.
+                if case .failed(let error) = player.singState {
+                    failedPill(error: error)
+                } else {
+                    verticalSlider
+                }
+            } else {
+                legacyControl
+            }
+        }
+        .adaptiveAnimation(.spring(response: 0.3, dampingFraction: 0.85), value: player.singStemsActive, reduceMotion: reduceMotion)
+    }
+
+    @ViewBuilder
+    private var legacyControl: some View {
         Group {
             switch player.singState {
             case .ready where player.singStemsActive:
@@ -52,7 +87,6 @@ struct SingVocalLevelControl: View {
                 }
             }
         }
-        .adaptiveAnimation(.spring(response: 0.3, dampingFraction: 0.85), value: player.singStemsActive, reduceMotion: reduceMotion)
     }
 
     private var verticalSlider: some View {
@@ -85,7 +119,11 @@ struct SingVocalLevelControl: View {
             .contentShape(Capsule(style: .continuous))
             .onTapGesture {
                 Haptics.selection()
-                player.disableSingForCurrentSong()
+                if isSingActiveOrReady {
+                    player.disableSingForCurrentSong()
+                } else {
+                    player.activateSingStemsForCurrentSong()
+                }
             }
             .gesture(
                 DragGesture(minimumDistance: 6)
@@ -94,6 +132,9 @@ struct SingVocalLevelControl: View {
                             Haptics.selection()
                             lastSentLevel = player.singVocalLevel
                             lastSentTime = 0
+                            if usesListenifyEngine, !player.singStemsActive {
+                                player.activateSingStemsForCurrentSong()
+                            }
                         }
                         let fraction = 1.0 - (value.location.y / max(height, 1))
                         let next = min(max(Double(fraction), 0), 1)

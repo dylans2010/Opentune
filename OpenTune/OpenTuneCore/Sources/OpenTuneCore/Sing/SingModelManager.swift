@@ -35,7 +35,10 @@ public final class SingModelManager: @unchecked Sendable {
             .appendingPathComponent("OpenTune", isDirectory: true)
         self.baseDirectory = base
         self.session = session
-        try? FileManager.default.createDirectory(at: modelsDirectory, withIntermediateDirectories: true)
+    }
+
+    private var legacyAccessAllowed: Bool {
+        SingBackendAuthorization.shared.allowsLegacyModelAccess("SingModelManager")
     }
 
     public var modelsDirectory: URL {
@@ -47,6 +50,7 @@ public final class SingModelManager: @unchecked Sendable {
     }
 
     public func packageURL(for id: SingModelID) -> URL? {
+        guard legacyAccessAllowed else { return nil }
         let dir = modelDirectory(for: id)
         guard let contents = try? FileManager.default.contentsOfDirectory(
             at: dir, includingPropertiesForKeys: nil
@@ -59,6 +63,7 @@ public final class SingModelManager: @unchecked Sendable {
     }
 
     public func state(of descriptor: SingModelDescriptor) -> ModelState {
+        guard legacyAccessAllowed else { return .notDownloaded }
         lock.lock()
         defer { lock.unlock() }
         if let progress = downloadProgress[descriptor.id] {
@@ -71,6 +76,7 @@ public final class SingModelManager: @unchecked Sendable {
     }
 
     public func isReadyOnDisk(_ descriptor: SingModelDescriptor) -> Bool {
+        guard legacyAccessAllowed else { return false }
         guard readSidecar(for: descriptor.id) != nil else { return false }
         for file in descriptor.files {
             let url = modelDirectory(for: descriptor.id).appendingPathComponent(file.relativePath)
@@ -83,13 +89,15 @@ public final class SingModelManager: @unchecked Sendable {
     }
 
     public func preferredReadyModel() -> SingModelDescriptor? {
-        SingModelID.fallbackOrder
+        guard legacyAccessAllowed else { return nil }
+        return SingModelID.fallbackOrder
             .compactMap { SingModelCatalog.descriptor(for: $0) }
             .first { isReadyOnDisk($0) }
     }
 
     public func preferredDownloadableModel() -> SingModelDescriptor? {
-        SingModelID.fallbackOrder
+        guard legacyAccessAllowed else { return nil }
+        return SingModelID.fallbackOrder
             .compactMap { SingModelCatalog.descriptor(for: $0) }
             .first { $0.downloadable }
     }
@@ -112,8 +120,8 @@ public final class SingModelManager: @unchecked Sendable {
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async throws {
         // Listenify Engine mode never downloads separation models anywhere in the app.
-        if UserDefaults.standard.bool(forKey: "sing.useListenifyEngine") {
-            throw SingError.cancelled
+        guard legacyAccessAllowed else {
+            throw SingError.modelNotConfigured("The legacy Sing engine is disabled while Listenify Engine is enabled.")
         }
         guard descriptor.downloadable else {
             let reason = descriptor.conversionStatus ?? "This model has no verified download yet."
@@ -146,6 +154,9 @@ public final class SingModelManager: @unchecked Sendable {
         _ descriptor: SingModelDescriptor,
         onProgress: (@Sendable (Double) -> Void)?
     ) async throws {
+        guard legacyAccessAllowed else {
+            throw SingError.modelNotConfigured("The legacy Sing engine is disabled while Listenify Engine is enabled.")
+        }
         defer {
             lock.withLock {
                 downloadTasks[descriptor.id] = nil
@@ -168,6 +179,9 @@ public final class SingModelManager: @unchecked Sendable {
             var downloadedBefore: Int64 = 0
 
             for file in descriptor.files {
+                guard SingBackendAuthorization.shared.allowsLegacyModelAccess("SingModelManager.downloadFile") else {
+                    throw SingError.modelNotConfigured("The legacy Sing engine is disabled while Listenify Engine is enabled.")
+                }
                 let target = dir.appendingPathComponent(file.relativePath)
                 try FileManager.default.createDirectory(
                     at: target.deletingLastPathComponent(), withIntermediateDirectories: true
@@ -381,6 +395,81 @@ public final class SingModelManager: @unchecked Sendable {
         let url = modelDirectory(for: id).appendingPathComponent("download.json")
         guard let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(DownloadSidecar.self, from: data)
+    }
+
+    /// Removes every downloaded third-party Sing model, compiled artifact and
+    /// partial download from all writable locations the app uses. Only legacy
+    /// Sing model assets are touched; user downloads, recordings and other
+    /// features' models are left alone. Returns the number of removed items.
+    @discardableResult
+    public func deleteAllLegacyAssets() -> Int {
+        lock.lock()
+        for task in downloadTasks.values { task.cancel() }
+        downloadTasks.removeAll()
+        downloadProgress.removeAll()
+        lastReportedProgress.removeAll()
+        lastProgressEmitTime.removeAll()
+        downloadErrors.removeAll()
+        lock.unlock()
+
+        let fm = FileManager.default
+        var removed = 0
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        var roots: [URL] = [
+            modelsDirectory,
+            caches.appendingPathComponent("OpenTune/SingModels", isDirectory: true),
+            caches.appendingPathComponent("OpenTune/Sing", isDirectory: true),
+            FileManager.default.temporaryDirectory.appendingPathComponent("SingModels", isDirectory: true),
+            FileManager.default.temporaryDirectory.appendingPathComponent("ListenifySingStreams", isDirectory: true),
+        ]
+        if let group = fm.containerURL(forSecurityApplicationGroupIdentifier: "group.com.opentune.ios") {
+            roots.append(group.appendingPathComponent("OpenTune/SingModels", isDirectory: true))
+            roots.append(group.appendingPathComponent("Caches/OpenTune/SingModels", isDirectory: true))
+            roots.append(group.appendingPathComponent("Caches/OpenTune/Sing", isDirectory: true))
+        }
+        for root in roots {
+            if fm.fileExists(atPath: root.path) {
+                if (try? fm.removeItem(at: root)) != nil { removed += 1 }
+            }
+        }
+        // Leftover compiled model artifacts and temporary separation folders.
+        let tmp = fm.temporaryDirectory
+        if let entries = try? fm.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil) {
+            for entry in entries {
+                let name = entry.lastPathComponent
+                let isLegacyTemp = name.hasPrefix("opentune-sing-") || name.hasPrefix("listenify-sing-stream-")
+                guard isLegacyTemp || entry.pathExtension == "mlmodelc" else { continue }
+                if (try? fm.removeItem(at: entry)) != nil { removed += 1 }
+            }
+        }
+        return removed
+    }
+
+    /// Filesystem check used by verification: returns every legacy Sing model
+    /// path that still exists in a writable location.
+    public func existingLegacyAssetPaths() -> [String] {
+        let fm = FileManager.default
+        var found: [String] = []
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let candidates: [URL] = [
+            modelsDirectory,
+            caches.appendingPathComponent("OpenTune/SingModels", isDirectory: true),
+            caches.appendingPathComponent("OpenTune/Sing", isDirectory: true),
+            FileManager.default.temporaryDirectory.appendingPathComponent("SingModels", isDirectory: true),
+            FileManager.default.temporaryDirectory.appendingPathComponent("ListenifySingStreams", isDirectory: true),
+        ]
+        for candidate in candidates where fm.fileExists(atPath: candidate.path) {
+            found.append(candidate.path)
+        }
+        if let entries = try? fm.contentsOfDirectory(at: fm.temporaryDirectory, includingPropertiesForKeys: nil) {
+            for entry in entries {
+                let name = entry.lastPathComponent
+                if name.hasPrefix("opentune-sing-") || entry.pathExtension == "mlmodelc" {
+                    found.append(entry.path)
+                }
+            }
+        }
+        return found
     }
 
     public func delete(_ descriptor: SingModelDescriptor) {

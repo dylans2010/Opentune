@@ -33,6 +33,8 @@ struct OpenTuneApp: App {
 
     init() {
         AppCrashController.shared.start()
+        // Restore the persisted Sing backend before any Sing manager can run.
+        SingEngineIsolationController.shared.restoreAtLaunch()
         ListenifyLocalizationManager.shared.applyStoredPreference()
         FeatureFlags.startRemoteUpdates()
         MusicBrainzRuntime.shared.start()

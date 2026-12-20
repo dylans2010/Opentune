@@ -198,6 +198,9 @@ struct SingContentView: View {
         .onChange(of: useListenifyEngine) { _, enabled in
             if enabled { viewModel.cancelAllDownloads() }
             player.setSingBackend(enabled ? .listenify : .legacy)
+            Task {
+                await viewModel.refresh()
+            }
         }
         .onChange(of: autoPrepare) { player.refreshSingPreparation() }
         .onChange(of: prepareUpcoming) { player.refreshSingPreparation() }

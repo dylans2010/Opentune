@@ -5,6 +5,20 @@ public enum AESingBackendKind: String, CaseIterable, Codable, Sendable {
     case legacy
 }
 
+/// Explicit lifecycle states for the Listenify Engine. Only one owner
+/// (AESingEngine / AudioEnginePlayer on the main actor) changes them.
+public enum AESingEngineState: String, CaseIterable, Codable, Sendable {
+    case inactive
+    case initializing
+    case ready
+    case processing
+    case seeking
+    case paused
+    case recovering
+    case stopping
+    case failed
+}
+
 public enum AESingQualityProfile: String, CaseIterable, Codable, Sendable {
     case automatic
     case highQuality
@@ -37,19 +51,20 @@ extension AESingEngineError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .unsupportedPlatform: return "Listenify Engine is not available on this platform."
-        case .modelNotReady: return "No vocal separation model is downloaded yet."
-        case .modelNotConfigured(let detail): return "The separation model could not be prepared. \(detail)"
+        case .modelNotReady: return "Listenify Engine is not ready."
+        case .modelNotConfigured(let detail): return "Listenify Engine could not be prepared. \(detail)"
         case .undecodableFile(let detail): return "This audio file could not be decoded. \(detail)"
-        case .unexpectedModelOutput(let detail): return "The separation model returned an unexpected result. \(detail)"
+        case .unexpectedModelOutput(let detail): return "Listenify Engine returned an unexpected result. \(detail)"
         case .staleSession: return "An old separation session was discarded."
         case .cancelled: return "Processing was cancelled."
-        case .processingFailed(let detail): return "Real-time separation stopped. \(detail)"
+        case .processingFailed(let detail): return "Real-time vocal processing stopped. \(detail)"
         case .engineUnavailable: return "Listenify Engine is not active."
         }
     }
 }
 
-/// Model contract for the UVR MDX-Net Voc FT Core ML package already used by Sing.
+/// DSP window contract for the native Listenify Engine. No machine-learning
+/// model is referenced, loaded or downloaded by this descriptor.
 public struct AESingModelDescriptor: Sendable, Equatable {
     public var modelID: String
     public var sampleRate: Double
@@ -62,17 +77,17 @@ public struct AESingModelDescriptor: Sendable, Equatable {
     public var outputFeatureName: String
     public var usesFloat16: Bool
 
-    public static let uvrMDXVocFT = AESingModelDescriptor(
-        modelID: "uvr-mdx-voc-ft",
+    public static let listenifyNative = AESingModelDescriptor(
+        modelID: "listenify-native-dsp",
         sampleRate: 44_100,
-        segmentSamples: 262_144,
-        fftSize: 6_144,
-        hopSize: 1_024,
-        frequencyBins: 3_072,
-        framesPerSegment: 256,
-        inputFeatureName: "input",
-        outputFeatureName: "output",
-        usesFloat16: true
+        segmentSamples: 16_384,
+        fftSize: 1_024,
+        hopSize: 256,
+        frequencyBins: 513,
+        framesPerSegment: 65,
+        inputFeatureName: "",
+        outputFeatureName: "",
+        usesFloat16: false
     )
 
     public var hopSamples: Int { max(1, segmentSamples / 2) }
@@ -90,9 +105,9 @@ public struct AESingEngineConfiguration: Sendable {
 
     public init(
         modelsDirectory: URL? = nil,
-        model: AESingModelDescriptor = .uvrMDXVocFT,
-        originalRingCapacityFrames: Int = 458_752,
-        processedRingCapacityFrames: Int = 262_144,
+        model: AESingModelDescriptor = .listenifyNative,
+        originalRingCapacityFrames: Int = 262_144,
+        processedRingCapacityFrames: Int = 196_608,
         crossfadeMilliseconds: Float = 120,
         defaultQuality: AESingQualityProfile = .automatic,
         defaultBackend: AESingBackendKind = .listenify

@@ -1,8 +1,5 @@
 import Foundation
 import AVFoundation
-#if canImport(CoreML)
-@preconcurrency import CoreML
-#endif
 
 public struct AESingSessionDescriptor: Sendable {
     public var sessionID: UInt64
@@ -122,6 +119,7 @@ public final class AESingRealtimePlayback: @unchecked Sendable {
     }
 
     public func setVocalIntensity(_ value: Float) {
+        diagnostics.recordSliderUpdate()
         mixer.setVocalGain(max(0, min(1, value)))
     }
 
@@ -197,7 +195,6 @@ public final class AESingRealtimeBackend: @unchecked Sendable {
     public let quality: AESingQualityManager
     public let resources: AESingResourceManager
     private let lock = NSLock()
-    private var loadedCompiledURL: URL?
 
     public init(
         configuration: AESingEngineConfiguration,
@@ -219,35 +216,17 @@ public final class AESingRealtimeBackend: @unchecked Sendable {
         lock.withLock { self.configuration = configuration }
     }
 
-    /// Compiles/loads the Core ML model once and reuses it across songs and activations.
+    /// Warms the native DSP path once and reuses it across songs and activations.
+    /// No third-party model is loaded, compiled or read.
     public func prepare() async throws {
-        _ = try await prepareModelIfNeeded()
-    }
-
-    @discardableResult
-    private func prepareModelIfNeeded() async throws -> URL {
-        let compiled = try await modelManager.prepareModel(for: configuration.model)
-        #if canImport(CoreML)
-        let units = quality.computeUnits(for: quality.profile)
-        let loadSeconds = try inference.loadModel(at: compiled, computeUnits: units)
-        if loadSeconds > 0 {
-            diagnostics.recordModelInitialization(seconds: loadSeconds)
-        }
-        lock.withLock { loadedCompiledURL = compiled }
-        #endif
-        return compiled
+        guard !inference.isLoaded else { return }
+        let start = CFAbsoluteTimeGetCurrent()
+        try inference.prepare()
+        diagnostics.recordModelInitialization(seconds: CFAbsoluteTimeGetCurrent() - start)
     }
 
     public func reloadInferenceIfNeeded() async throws {
-        #if canImport(CoreML)
-        guard inference.isLoaded, let compiled = lock.withLock({ loadedCompiledURL }) else {
-            _ = try await prepareModelIfNeeded()
-            return
-        }
-        let units = quality.computeUnits(for: quality.profile)
-        let seconds = try inference.loadModel(at: compiled, computeUnits: units)
-        if seconds > 0 { diagnostics.recordModelInitialization(seconds: seconds) }
-        #endif
+        if inference.isLoaded { inference.resetState() } else { try await prepare() }
     }
 
     public func activate(_ session: AESingSessionDescriptor) async throws -> AESingActivatedBackend {
@@ -265,15 +244,9 @@ public final class AESingRealtimeBackend: @unchecked Sendable {
         return .realtime(playback)
     }
 
-    /// Measures real inference latency for each compute unit with the installed model. Results are
-    /// observed from the device, never synthesized. Returns an empty map if the model is unavailable.
+    /// Measures native DSP window latency on this device. The result is observed, never synthesized.
     @discardableResult
     public func benchmarkComputeUnits() async -> [String: Double] {
-        #if canImport(CoreML)
-        guard let compiled = try? await prepareModelIfNeeded() else { return [:] }
-        let cases: [(String, MLComputeUnits)] = [
-            ("CPU", .cpuOnly), ("CPU+GPU", .cpuAndGPU), ("All", .all)
-        ]
         let n = configuration.model.segmentSamples
         var signalL = [Float](repeating: 0, count: n)
         var signalR = [Float](repeating: 0, count: n)
@@ -283,29 +256,19 @@ public final class AESingRealtimeBackend: @unchecked Sendable {
             signalR[i] = 0.2 * sin(2 * Float.pi * 660 * t)
         }
         var results: [String: Double] = [:]
-        let savedProfile = quality.requestedProfile
-        for (name, units) in cases {
-            do {
-                _ = try inference.loadModel(at: compiled, computeUnits: units)
-                let timed = try inference.timedSegment(left: signalL, right: signalR)
-                let ms = timed.seconds * 1000
-                results[name] = ms
-                diagnostics.recordBenchmark(computeUnits: name, milliseconds: ms)
-            } catch {
-                diagnostics.recordError("\(name): \(error.localizedDescription)")
-            }
+        do {
+            let timed = try inference.timedSegment(left: signalL, right: signalR)
+            let ms = timed.seconds * 1000
+            results["Native vDSP"] = ms
+            diagnostics.recordBenchmark(computeUnits: "Native vDSP", milliseconds: ms)
+        } catch {
+            diagnostics.recordError(error.localizedDescription)
         }
-        _ = savedProfile
-        // Restore the loaded model to the active profile's compute units.
-        try? await reloadInferenceIfNeeded()
+        inference.resetState()
         return results
-        #else
-        return [:]
-        #endif
     }
 
     public func releaseResources() {
         inference.unload()
-        lock.withLock { loadedCompiledURL = nil }
     }
 }
