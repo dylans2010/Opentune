@@ -38,6 +38,7 @@ final class AudioEnginePlayer {
     private let instrumentalNode = AVAudioPlayerNode()
     private var singStems: (vocals: AVAudioFile, instrumental: AVAudioFile)?
     private var realtimeSing: AESingRealtimePlayback?
+    private var attachedRealtimeNode: AVAudioSourceNode?
     private var realtimeSingURL: URL?
     private var realtimeSingVideoId: String?
     private var realtimeSingFailureHandler: (@Sendable (Error) -> Void)?
@@ -413,7 +414,6 @@ final class AudioEnginePlayer {
             let videoId = realtimeSingVideoId
             generation &+= 1
             if engine.isRunning { engine.stop() }
-            if let node = realtimeSing?.sourceNode { engine.disconnectNodeOutput(node) }
             stopRealtimeState()
             engine.reset()
             if let url, let videoId {
@@ -509,7 +509,6 @@ final class AudioEnginePlayer {
             let url = realtimeSingURL
             let videoId = realtimeSingVideoId
             generation &+= 1
-            if let node = realtimeSing?.sourceNode { engine.disconnectNodeOutput(node) }
             stopRealtimeState()
             if engine.isRunning { engine.stop() }
             isPlaying = false
@@ -626,8 +625,10 @@ final class AudioEnginePlayer {
         if engine.isRunning {
             engine.stop()
         }
-        if let node = realtimeSing?.sourceNode {
+        if let node = attachedRealtimeNode {
             engine.disconnectNodeOutput(node)
+            engine.detach(node)
+            attachedRealtimeNode = nil
         }
         realtimeSing?.stop()
         AESingEngine.shared.stopRealtimePlayback()
@@ -657,7 +658,6 @@ final class AudioEnginePlayer {
         pending = nil
         queuedURL = nil
         queuedTransition = nil
-        if let node = realtimeSing?.sourceNode { engine.disconnectNodeOutput(node) }
         stopRealtimeState()
         seekFrameOffset = targetFrame
         lastPlayedFrame = targetFrame
@@ -678,6 +678,15 @@ final class AudioEnginePlayer {
             playback.setVocalIntensity(vocalLevel)
             if let handler = realtimeSingFailureHandler {
                 playback.setFailureHandler(handler)
+            }
+            // AVAudioEngine requires the node to be attached before it can be connected.
+            if attachedRealtimeNode !== playback.sourceNode {
+                if let old = attachedRealtimeNode {
+                    engine.disconnectNodeOutput(old)
+                    engine.detach(old)
+                }
+                engine.attach(playback.sourceNode)
+                attachedRealtimeNode = playback.sourceNode
             }
             connectGraph(format: file.processingFormat)
             applyAllParameters()
@@ -794,7 +803,6 @@ final class AudioEnginePlayer {
             engine.stop()
         }
         singStems = nil
-        if let node = realtimeSing?.sourceNode { engine.disconnectNodeOutput(node) }
         stopRealtimeState()
         connectGraph(format: file.processingFormat)
         applyAllParameters()
