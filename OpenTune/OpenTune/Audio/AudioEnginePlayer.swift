@@ -665,6 +665,9 @@ final class AudioEnginePlayer {
                 audioURL: audioURL, videoId: videoId, startSeconds: clamped,
                 vocalIntensity: Double(vocalLevel)
             )
+            // Buffer a short lead while the old pipeline still plays, so the first
+            // real-time callbacks are gapless.
+            await playback.waitUntilPrimed()
             guard gen == generation, audioFile === file else {
                 if AESingEngine.shared.playback.activeSessionID == playback.sessionID {
                     AESingEngine.shared.stopRealtimePlayback()

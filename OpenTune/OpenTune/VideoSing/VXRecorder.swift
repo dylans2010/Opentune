@@ -185,9 +185,11 @@ final class VXRecorder: @unchecked Sendable {
         }
         lock.unlock()
 
+        // Saved videos never show the live recording dot or elapsed timer.
+        _ = elapsed
         VXOverlayRenderer.render(
             cameraFrame: imageBuffer,
-            overlay: (contentSnapshot, elapsed, positionMs, durationMs),
+            overlay: (contentSnapshot, nil, positionMs, durationMs),
             into: outputBuffer
         )
 

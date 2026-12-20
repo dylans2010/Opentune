@@ -93,7 +93,7 @@ public struct AESingEngineConfiguration: Sendable {
         model: AESingModelDescriptor = .uvrMDXVocFT,
         originalRingCapacityFrames: Int = 458_752,
         processedRingCapacityFrames: Int = 262_144,
-        crossfadeMilliseconds: Float = 60,
+        crossfadeMilliseconds: Float = 120,
         defaultQuality: AESingQualityProfile = .automatic,
         defaultBackend: AESingBackendKind = .listenify
     ) {

@@ -46,6 +46,8 @@ struct VXOverlayView: View {
     let onTapPrimary: () -> Void
     let onLongPressPrimary: () -> Void
     let onSaveDecision: (Bool) -> Void
+    @State private var lyricAnchorPosition: Double = 0
+    @State private var lyricAnchorDate = Date()
 
     var body: some View {
         GeometryReader { geo in
@@ -65,6 +67,14 @@ struct VXOverlayView: View {
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .ignoresSafeArea()
+        .onAppear {
+            lyricAnchorPosition = progress.position
+            lyricAnchorDate = Date()
+        }
+        .onChange(of: progress.position) { _, newValue in
+            lyricAnchorPosition = newValue
+            lyricAnchorDate = Date()
+        }
         .preferredColorScheme(.dark)
         .alert(
             "Save to Photos?",
@@ -141,29 +151,66 @@ struct VXOverlayView: View {
     }
 
     private func lyricsStack(s: CGFloat) -> some View {
-        let positionMs = Int64(progress.position * 1000)
-        let durationMs = Int64(progress.duration * 1000)
-        let active = VXOverlayState.activeIndex(
-            content: model.content,
-            positionMs: positionMs,
-            durationMs: durationMs
-        )
-        let opacities: [CGFloat] = [1.0, 0.62, 0.36]
-        let lines = model.content.lines
-        let end = min(lines.count, active + VXOverlayMetrics.lyricMaxLines)
-        return VStack(alignment: .leading, spacing: 10 * s) {
-            if lines.indices.contains(active) {
-                ForEach(active..<end, id: \.self) { index in
-                    Text(lines[index].text)
-                        .font(.system(size: VXOverlayMetrics.lyricFontSize * s, weight: .bold))
-                        .foregroundStyle(.white.opacity(opacities[min(index - active, opacities.count - 1)]))
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: model.phase != .recording)) { timeline in
+            let positionMs = livePositionMs(at: timeline.date)
+            let durationMs = Int64(progress.duration * 1000)
+            let lines = model.content.lines
+            let active = VXOverlayState.activeIndex(
+                content: model.content,
+                positionMs: positionMs,
+                durationMs: durationMs
+            )
+            let opacities: [CGFloat] = [1.0, 0.62, 0.36]
+            let end = min(lines.count, active + VXOverlayMetrics.lyricMaxLines)
+            VStack(alignment: .leading, spacing: 10 * s) {
+                if lines.indices.contains(active) {
+                    ForEach(active..<end, id: \.self) { index in
+                        lyricLine(index: index, active: active, positionMs: positionMs, opacity: opacities[min(index - active, opacities.count - 1)], s: s)
+                            .transition(.asymmetric(
+                                insertion: .opacity.combined(with: .move(edge: .bottom)),
+                                removal: .opacity.combined(with: .move(edge: .top))
+                            ))
+                    }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .animation(.easeInOut(duration: 0.28), value: active)
         }
-        .animation(.easeInOut(duration: 0.22), value: active)
+    }
+
+    private func lyricLine(index: Int, active: Int, positionMs: Int64, opacity: CGFloat, s: CGFloat) -> some View {
+        let line = model.content.lines[index]
+        let isActive = index == active
+        let reveal = isActive
+            ? VXOverlayState.revealProgress(content: model.content, index: index, positionMs: positionMs)
+            : 1
+        return ZStack(alignment: .leading) {
+            if isActive, reveal < 1 {
+                Text(line.text)
+                    .foregroundStyle(.white.opacity(0.38))
+                Text(line.text)
+                    .foregroundStyle(.white)
+                    .mask(alignment: .leading) {
+                        GeometryReader { geo in
+                            Rectangle()
+                                .frame(width: geo.size.width * reveal)
+                        }
+                    }
+            } else {
+                Text(line.text)
+                    .foregroundStyle(.white.opacity(opacity))
+            }
+        }
+        .font(.system(size: VXOverlayMetrics.lyricFontSize * s, weight: .bold))
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func livePositionMs(at date: Date) -> Int64 {
+        let advancing = model.phase == .recording
+        let delta = advancing ? min(max(date.timeIntervalSince(lyricAnchorDate), 0), 0.35) : 0
+        return Int64((lyricAnchorPosition + delta) * 1000)
     }
 
     /// Shows the existing Sing vocal-level slider inside the camera screen so

@@ -129,6 +129,17 @@ public final class AESingRealtimePlayback: @unchecked Sendable {
         Double(mixer.renderedFrames) / sampleRate
     }
 
+    public var originalBufferedFrames: Int { mixer.original.availableFrames }
+
+    /// Waits until the decoder has buffered a small lead of original audio so
+    /// the first render callbacks after handover never underrun.
+    public func waitUntilPrimed(minimumFrames: Int = 12_288, timeout: TimeInterval = 0.25) async {
+        let deadline = Date().addingTimeInterval(timeout)
+        while mixer.original.availableFrames < minimumFrames, Date() < deadline, !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 4_000_000)
+        }
+    }
+
     public var isProcessedAudioActive: Bool { mixer.isProcessedAudioActive }
     public var underrunCount: Int { mixer.underrunCount }
     public var bufferUtilization: (input: Double, output: Double) { mixer.bufferUtilization }

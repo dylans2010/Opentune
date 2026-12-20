@@ -2,9 +2,17 @@ import CoreImage
 import OpenTuneCore
 import UIKit
 
+struct VXLyricWord: @unchecked Sendable {
+    let startMs: Int64
+    let endMs: Int64
+    let text: String
+}
+
 struct VXLyricLine: @unchecked Sendable {
     let startMs: Int64
+    let endMs: Int64
     let text: String
+    let words: [VXLyricWord]
 }
 
 struct VXOverlayContent: @unchecked Sendable {
@@ -25,17 +33,45 @@ enum VXOverlayContentBuilder {
         if let lyrics {
             switch lyrics {
             case let .synced(synced, _):
-                lines = synced
-                    .map { VXLyricLine(startMs: $0.startMs, text: $0.text.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                let cleaned = synced
+                    .map { (line: $0, text: $0.text.trimmingCharacters(in: .whitespacesAndNewlines)) }
                     .filter { !$0.text.isEmpty }
+                lines = cleaned.enumerated().map { index, entry in
+                    let nextStart = index + 1 < cleaned.count ? cleaned[index + 1].line.startMs : nil
+                    var endMs = entry.line.endMs
+                    if endMs <= entry.line.startMs {
+                        endMs = nextStart ?? (entry.line.startMs + 5_000)
+                    }
+                    if let nextStart, nextStart > entry.line.startMs, endMs > nextStart {
+                        endMs = nextStart
+                    }
+                    let words = (entry.line.words ?? []).map { word in
+                        VXLyricWord(
+                            startMs: word.startMs,
+                            endMs: max(word.endMs, word.startMs + 1),
+                            text: word.text
+                        )
+                    }
+                    return VXLyricLine(
+                        startMs: entry.line.startMs,
+                        endMs: max(endMs, entry.line.startMs + 1),
+                        text: entry.text,
+                        words: words
+                    )
+                }
                 hasTiming = true
             case let .plain(text, _):
-                lines = text
+                let texts = text
                     .components(separatedBy: .newlines)
                     .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                     .filter { !$0.isEmpty }
-                    .enumerated()
-                    .map { VXLyricLine(startMs: Int64($0.offset) * 1_000, text: $0.element) }
+                let count = max(texts.count, 1)
+                let durationMs = max(Int64(song.durationMs), Int64(count) * 1_000)
+                lines = texts.enumerated().map { index, lineText in
+                    let start = Int64(Double(durationMs) * Double(index) / Double(count))
+                    let end = Int64(Double(durationMs) * Double(index + 1) / Double(count))
+                    return VXLyricLine(startMs: start, endMs: max(end, start + 1), text: lineText, words: [])
+                }
                 hasTiming = false
             }
         }
@@ -86,6 +122,37 @@ enum VXOverlayState {
         guard durationMs > 0 else { return 0 }
         let fraction = min(max(Double(positionMs) / Double(durationMs), 0), 0.9999)
         return min(content.lines.count - 1, Int(fraction * Double(content.lines.count)))
+    }
+
+    /// Sung fraction of one lyric line, using word timings when present and
+    /// linear line timing otherwise. The same value drives the live overlay
+    /// and the burned-in saved video.
+    static func revealProgress(content: VXOverlayContent, index: Int, positionMs: Int64) -> CGFloat {
+        guard content.lines.indices.contains(index) else { return 0 }
+        let line = content.lines[index]
+        if positionMs >= line.endMs { return 1 }
+        if positionMs <= line.startMs { return 0 }
+        if !line.words.isEmpty {
+            let total = line.words.reduce(0.0) { $0 + Double(max(1, $1.text.count)) }
+            guard total > 0 else { return 0 }
+            var sung = 0.0
+            for word in line.words {
+                let weight = Double(max(1, word.text.count))
+                let start = max(word.startMs, line.startMs)
+                let end = max(word.endMs, start + 1)
+                if positionMs >= end {
+                    sung += weight
+                    continue
+                }
+                if positionMs > start {
+                    sung += weight * Double(positionMs - start) / Double(end - start)
+                }
+                break
+            }
+            return CGFloat(min(1, max(0, sung / total)))
+        }
+        let span = Double(max(1, line.endMs - line.startMs))
+        return CGFloat(min(1, max(0, Double(positionMs - line.startMs) / span)))
     }
 
     static func timerText(_ elapsed: TimeInterval) -> String {
@@ -303,12 +370,44 @@ enum VXOverlayRenderer {
             )
             let height = ceil(bounding.height) + 2 * scale
             guard y + height <= bottomLimit else { break }
-            string.draw(
-                with: CGRect(x: horizontal, y: y, width: maxWidth, height: height),
-                options: [.usesLineFragmentOrigin, .usesFontLeading],
-                attributes: attributes,
-                context: nil
-            )
+            let drawRect = CGRect(x: horizontal, y: y, width: maxWidth, height: height)
+            if index == active {
+                let reveal = VXOverlayState.revealProgress(content: content, index: index, positionMs: positionMs)
+                let dimAttributes: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.systemFont(ofSize: VXOverlayMetrics.lyricFontSize * scale, weight: .bold),
+                    .foregroundColor: UIColor.white.withAlphaComponent(0.38),
+                    .paragraphStyle: paragraph,
+                ]
+                string.draw(
+                    with: drawRect,
+                    options: [.usesLineFragmentOrigin, .usesFontLeading],
+                    attributes: dimAttributes,
+                    context: nil
+                )
+                if reveal > 0.001 {
+                    context.saveGState()
+                    context.clip(to: CGRect(
+                        x: horizontal,
+                        y: y - 2 * scale,
+                        width: maxWidth * reveal,
+                        height: height + 4 * scale
+                    ))
+                    string.draw(
+                        with: drawRect,
+                        options: [.usesLineFragmentOrigin, .usesFontLeading],
+                        attributes: attributes,
+                        context: nil
+                    )
+                    context.restoreGState()
+                }
+            } else {
+                string.draw(
+                    with: drawRect,
+                    options: [.usesLineFragmentOrigin, .usesFontLeading],
+                    attributes: attributes,
+                    context: nil
+                )
+            }
             y += height + 10 * scale
         }
     }
