@@ -1,3 +1,4 @@
+import FoundationModels
 import PhotosUI
 import SwiftUI
 
@@ -302,7 +303,7 @@ struct ArtworkCustomizerView: View {
         }
     }
 
-    private enum ArtworkFilter: String, CaseIterable, Identifiable {
+    enum ArtworkFilter: String, CaseIterable, Identifiable {
         case original = "Original"
         case vibrant = "Vibrant"
         case soft = "Soft"
@@ -377,7 +378,7 @@ struct ArtworkCustomizerView: View {
         }
     }
 
-    private struct ArtworkLook: Identifiable {
+    struct ArtworkLook: Identifiable {
         let name: String
         let colors: [Color]
         let style: BackgroundStyle
@@ -541,6 +542,15 @@ struct ArtworkCustomizerView: View {
     @State private var showDuotoneSheet = false
     @State private var showLayersSheet = false
 
+    // Describe (Apple Foundation Models)
+    @State private var showDescribeSheet = false
+    @State private var isDescribing = false
+    @State private var describeStatus = ""
+    @State private var describeBackup: CanvasSnapshot?
+    @State private var describeTask: Task<Void, Never>?
+    @State private var describeErrorMessage: String?
+    @State private var describePushedUndo = false
+
     @State private var undoStack: [CanvasSnapshot] = []
     @State private var dragStartOffset: CGSize?
     @State private var dragStartSnapshot: CanvasSnapshot?
@@ -616,26 +626,46 @@ struct ArtworkCustomizerView: View {
                 canvasPreview
                     .frame(width: 310, height: 310)
                     .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                            .allowsHitTesting(false)
+                    }
+                    .overlay {
+                        if isDescribing {
+                            ArtworkGeneratingOverlay(status: describeStatus) {
+                                cancelDescribe()
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+                            .transition(.opacity)
+                        }
+                    }
+                    .animation(.easeInOut(duration: 0.25), value: isDescribing)
                     .shadow(color: .black.opacity(0.35), radius: 20, y: 10)
                     .onTapGesture {
                         selection = nil
                     }
 
                 selectedLayerControls
+                    .frame(maxWidth: .infinity, minHeight: 68)
+                    .padding(.horizontal, AppSpacing.xs)
+                    .padding(.vertical, 6)
+                    .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
                     .frame(minHeight: 74)
 
                 Spacer(minLength: 0)
-
-                toolbarRow
-                    .padding(.bottom, AppSpacing.sm)
             }
             .padding(.horizontal, AppSpacing.md)
             .background(AppTheme.background.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                bottomToolbar
+            }
             .navigationTitle("Customize Artwork")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .disabled(isDescribing)
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button {
@@ -643,7 +673,7 @@ struct ArtworkCustomizerView: View {
                     } label: {
                         Image(systemName: "arrow.uturn.backward")
                     }
-                    .disabled(undoStack.isEmpty)
+                    .disabled(undoStack.isEmpty || isDescribing)
                     .accessibilityLabel("Undo")
 
                     Button {
@@ -651,12 +681,20 @@ struct ArtworkCustomizerView: View {
                     } label: {
                         Image(systemName: "arrow.counterclockwise")
                     }
-                    .disabled(!canReset)
+                    .disabled(!canReset || isDescribing)
                     .accessibilityLabel("Reset")
 
                     Button("Done") { renderAndSave() }
                         .fontWeight(.semibold)
+                        .disabled(isDescribing)
                 }
+            }
+            .sheet(isPresented: $showDescribeSheet) {
+                ArtworkDescribeSheet { prompt in
+                    beginDescribe(prompt)
+                }
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: $showBackgroundSheet) {
                 backgroundSheet
@@ -717,6 +755,20 @@ struct ArtworkCustomizerView: View {
                     photoItem = nil
                 }
             }
+            .alert("Couldn't Create Artwork", isPresented: Binding(
+                get: { describeErrorMessage != nil },
+                set: { if !$0 { describeErrorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(describeErrorMessage ?? "")
+            }
+            .onDisappear {
+                if isDescribing {
+                    describeTask?.cancel()
+                }
+            }
+            .interactiveDismissDisabled(isDescribing)
         }
     }
 
@@ -1652,9 +1704,13 @@ struct ArtworkCustomizerView: View {
         .padding(.horizontal, AppSpacing.sm)
     }
 
-    private var toolbarRow: some View {
+    private var bottomToolbar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: AppSpacing.xs) {
+                if FeatureFlags.isEnabled(FeatureFlags.artworkDescribe) {
+                    describeButton
+                }
+
                 toolButton(title: "Looks", systemImage: "sparkles.rectangle.stack") {
                     showLooksSheet = true
                 }
@@ -1669,17 +1725,7 @@ struct ArtworkCustomizerView: View {
                         Button(template.rawValue) { applyTemplate(template) }
                     }
                 } label: {
-                    VStack(spacing: 6) {
-                        Image(systemName: "rectangle.3.group")
-                            .font(.title3.weight(.semibold))
-                            .frame(width: 46, height: 46)
-                            .liquidGlass(in: Circle(), interactive: true)
-                        Text("Templates")
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(AppTheme.primaryText)
-                            .lineLimit(1)
-                    }
-                    .frame(width: 64)
+                    toolPillLabel("Templates", systemImage: "rectangle.3.group")
                 }
                 .buttonStyle(.plain)
 
@@ -1688,17 +1734,7 @@ struct ArtworkCustomizerView: View {
                         Button(preset.name) { addQuickTitle(preset) }
                     }
                 } label: {
-                    VStack(spacing: 6) {
-                        Image(systemName: "textformat.size")
-                            .font(.title3.weight(.semibold))
-                            .frame(width: 46, height: 46)
-                            .liquidGlass(in: Circle(), interactive: true)
-                        Text("Titles")
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(AppTheme.primaryText)
-                            .lineLimit(1)
-                    }
-                    .frame(width: 64)
+                    toolPillLabel("Titles", systemImage: "textformat.size")
                 }
                 .buttonStyle(.plain)
 
@@ -1742,8 +1778,63 @@ struct ArtworkCustomizerView: View {
                     showGuides.toggle()
                 }
             }
-            .padding(.horizontal, AppSpacing.xs)
+            .padding(.horizontal, AppSpacing.md)
+            .padding(.vertical, AppSpacing.xs)
         }
+        .background {
+            LinearGradient(
+                colors: [AppTheme.background.opacity(0), AppTheme.background],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+        }
+        .disabled(isDescribing)
+        .opacity(isDescribing ? 0.4 : 1)
+        .animation(.easeInOut(duration: 0.2), value: isDescribing)
+    }
+
+    private var describeButton: some View {
+        Button {
+            Haptics.selection()
+            showDescribeSheet = true
+        } label: {
+            HStack(spacing: 6) {
+                AppleIntelligenceGlyph(size: 15)
+                Text("Describe")
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(AppTheme.primaryText)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(minHeight: 44)
+            .liquidGlass(in: Capsule(), tint: AppTheme.accent.opacity(0.24), interactive: true)
+            .overlay {
+                Capsule()
+                    .strokeBorder(AppTheme.intelligenceGradient, lineWidth: 1.2)
+                    .allowsHitTesting(false)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Describe artwork")
+        .accessibilityHint("Use Apple Intelligence to design artwork from a short description")
+        .accessibilityIdentifier("artwork-describe")
+    }
+
+    private func toolPillLabel(_ title: LocalizedStringKey, systemImage: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: systemImage)
+                .font(.footnote.weight(.semibold))
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+        }
+        .foregroundStyle(AppTheme.primaryText)
+        .padding(.horizontal, 13)
+        .padding(.vertical, 10)
+        .frame(minHeight: 44)
+        .liquidGlass(in: Capsule(), interactive: true)
     }
 
     private func toolButton(title: LocalizedStringKey, systemImage: String, action: @escaping () -> Void) -> some View {
@@ -1751,18 +1842,7 @@ struct ArtworkCustomizerView: View {
             Haptics.selection()
             action()
         } label: {
-            VStack(spacing: 6) {
-                Image(systemName: systemImage)
-                    .font(.title3.weight(.semibold))
-                    .frame(width: 46, height: 46)
-                    .liquidGlass(in: Circle(), interactive: true)
-                Text(title)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(AppTheme.primaryText)
-                    .lineLimit(1)
-            }
-            .frame(width: 64)
-            .contentShape(Rectangle())
+            toolPillLabel(title, systemImage: systemImage)
         }
         .buttonStyle(.plain)
     }
@@ -2517,8 +2597,8 @@ struct ArtworkCustomizerView: View {
             || paperIntensity > 0
     }
 
-    private func applyLook(_ look: ArtworkLook) {
-        recordUndoSnapshot()
+    private func applyLook(_ look: ArtworkLook, recordUndo: Bool = true, haptics: Bool = true) {
+        if recordUndo { recordUndoSnapshot() }
         backgroundColors = look.colors
         backgroundStyle = look.style
         backgroundPattern = look.pattern
@@ -2529,7 +2609,7 @@ struct ArtworkCustomizerView: View {
         vignetteIntensity = look.vignette
         artworkFilter = look.filter
         filterStrength = 0.85
-        Haptics.selection()
+        if haptics { Haptics.selection() }
     }
 
     private func currentSnapshot() -> CanvasSnapshot {
@@ -2588,38 +2668,47 @@ struct ArtworkCustomizerView: View {
 
     private func undo() {
         guard let previous = undoStack.popLast() else { return }
-        backgroundColors = previous.backgroundColors
-        backgroundStyle = previous.backgroundStyle
-        backgroundPattern = previous.backgroundPattern
-        patternOpacity = previous.patternOpacity
-        frameStyle = previous.frameStyle
-        frameColor = previous.frameColor
-        frameWidth = previous.frameWidth
-        filmGrainIntensity = previous.filmGrainIntensity
-        vignetteIntensity = previous.vignetteIntensity
-        artworkFilter = previous.artworkFilter
-        filterStrength = previous.filterStrength
-        textLayers = previous.textLayers
-        stickerLayers = previous.stickerLayers
-        imageLayers = previous.imageLayers
-        adjust = previous.adjust
-        duotoneEnabled = previous.duotoneEnabled
-        duotoneShadow = previous.duotoneShadow
-        duotoneHighlight = previous.duotoneHighlight
-        lightLeakIntensity = previous.lightLeakIntensity
-        scanlineIntensity = previous.scanlineIntensity
-        backgroundBlur = previous.backgroundBlur
-        backgroundAngle = previous.backgroundAngle
-        invertColors = previous.invertColors
-        mirrored = previous.mirrored
-        glowIntensity = previous.glowIntensity
-        paperIntensity = previous.paperIntensity
-        selection = nil
+        restoreSnapshot(previous)
         Haptics.selection()
+    }
+
+    private func restoreSnapshot(_ snapshot: CanvasSnapshot) {
+        backgroundColors = snapshot.backgroundColors
+        backgroundStyle = snapshot.backgroundStyle
+        backgroundPattern = snapshot.backgroundPattern
+        patternOpacity = snapshot.patternOpacity
+        frameStyle = snapshot.frameStyle
+        frameColor = snapshot.frameColor
+        frameWidth = snapshot.frameWidth
+        filmGrainIntensity = snapshot.filmGrainIntensity
+        vignetteIntensity = snapshot.vignetteIntensity
+        artworkFilter = snapshot.artworkFilter
+        filterStrength = snapshot.filterStrength
+        textLayers = snapshot.textLayers
+        stickerLayers = snapshot.stickerLayers
+        imageLayers = snapshot.imageLayers
+        adjust = snapshot.adjust
+        duotoneEnabled = snapshot.duotoneEnabled
+        duotoneShadow = snapshot.duotoneShadow
+        duotoneHighlight = snapshot.duotoneHighlight
+        lightLeakIntensity = snapshot.lightLeakIntensity
+        scanlineIntensity = snapshot.scanlineIntensity
+        backgroundBlur = snapshot.backgroundBlur
+        backgroundAngle = snapshot.backgroundAngle
+        invertColors = snapshot.invertColors
+        mirrored = snapshot.mirrored
+        glowIntensity = snapshot.glowIntensity
+        paperIntensity = snapshot.paperIntensity
+        selection = nil
     }
 
     private func resetCanvas() {
         recordUndoSnapshot()
+        resetCanvasValues()
+        Haptics.selection()
+    }
+
+    private func resetCanvasValues() {
         backgroundColors = Self.defaultColors
         backgroundStyle = .corners
         backgroundPattern = .none
@@ -2645,7 +2734,6 @@ struct ArtworkCustomizerView: View {
         glowIntensity = 0
         paperIntensity = 0
         selection = nil
-        Haptics.selection()
     }
 
     enum ColorHarmony: String, CaseIterable, Identifiable {
@@ -2722,8 +2810,8 @@ struct ArtworkCustomizerView: View {
         var id: String { rawValue }
     }
 
-    private func applyTemplate(_ template: CoverTemplate) {
-        recordUndoSnapshot()
+    private func applyTemplate(_ template: CoverTemplate, recordUndo: Bool = true, haptics: Bool = true) {
+        if recordUndo { recordUndoSnapshot() }
         textLayers.removeAll()
         stickerLayers.removeAll()
         switch template {
@@ -2781,11 +2869,11 @@ struct ArtworkCustomizerView: View {
             ]
         }
         selection = nil
-        Haptics.selection()
+        if haptics { Haptics.selection() }
     }
 
-    private func shuffleLook() {
-        recordUndoSnapshot()
+    private func shuffleLook(recordUndo: Bool = true, haptics: Bool = true) {
+        if recordUndo { recordUndoSnapshot() }
         let hue = Double.random(in: 0...1)
         backgroundColors = (0..<3).map { index in
             Color(hue: (hue + Double(index) * Double.random(in: 0.08...0.22)).truncatingRemainder(dividingBy: 1),
@@ -2796,7 +2884,7 @@ struct ArtworkCustomizerView: View {
         patternOpacity = Double.random(in: 0.12...0.28)
         vignetteIntensity = Double.random(in: 0...0.35)
         filmGrainIntensity = Bool.random() ? Double.random(in: 0.05...0.25) : 0
-        Haptics.impact(.light)
+        if haptics { Haptics.impact(.light) }
     }
 
     private func paletteFromPhoto() {
@@ -3082,6 +3170,448 @@ struct ArtworkCustomizerView: View {
         showTextEditorSheet = true
     }
 
+    // MARK: - Describe with Apple Intelligence
+
+    static var describeOptionsForTools: ArtworkDescribeOptions {
+        ArtworkDescribeOptions(
+            templates: CoverTemplate.allCases.map(\.rawValue).joined(separator: ", "),
+            looks: ArtworkLook.all.map(\.name).joined(separator: ", "),
+            styles: BackgroundStyle.allCases.map(\.rawValue).joined(separator: ", "),
+            patterns: BackgroundPattern.allCases.map(\.rawValue).joined(separator: ", "),
+            frames: FrameStyle.allCases.map(\.rawValue).joined(separator: ", "),
+            filters: ArtworkFilter.allCases.map(\.rawValue).joined(separator: ", "),
+            fonts: LabelFontStyle.allCases.map(\.rawValue).joined(separator: ", "),
+            alignments: TextAlignmentOption.allCases.map(\.rawValue).joined(separator: ", "),
+            titles: QuickTitle.all.map(\.name).joined(separator: ", ")
+        )
+    }
+
+    private func beginDescribe(_ rawPrompt: String) {
+        guard !isDescribing else { return }
+        let prompt = String(rawPrompt.trimmingCharacters(in: .whitespacesAndNewlines).prefix(320))
+        guard !prompt.isEmpty else { return }
+        describeBackup = currentSnapshot()
+        if undoStack.last != describeBackup {
+            if let snapshot = describeBackup {
+                undoStack.append(snapshot)
+                if undoStack.count > 25 { undoStack.removeFirst() }
+                describePushedUndo = true
+            }
+        } else {
+            describePushedUndo = false
+        }
+        resetCanvasValues()
+        isDescribing = true
+        describeStatus = "Reading your idea…"
+        let coordinator = ArtworkDescribeCoordinator()
+        coordinator.apply = { operation in
+            applyDescribeOperation(operation)
+        }
+        describeTask = Task { @MainActor in
+            do {
+                try await ArtworkDescribeEngine.generate(prompt: prompt, coordinator: coordinator)
+                guard !Task.isCancelled else { throw CancellationError() }
+                coordinator.apply = nil
+                isDescribing = false
+                describeTask = nil
+                describeBackup = nil
+                describePushedUndo = false
+                Haptics.notification(.success)
+            } catch is CancellationError {
+                coordinator.apply = nil
+                restoreAfterDescribeFailure()
+            } catch {
+                coordinator.apply = nil
+                restoreAfterDescribeFailure()
+                describeErrorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func cancelDescribe() {
+        describeTask?.cancel()
+    }
+
+    private func restoreAfterDescribeFailure() {
+        if let backup = describeBackup {
+            restoreSnapshot(backup)
+            if describePushedUndo, undoStack.last == backup {
+                undoStack.removeLast()
+            }
+        }
+        describeBackup = nil
+        describePushedUndo = false
+        isDescribing = false
+        describeStatus = ""
+        describeTask = nil
+    }
+
+    private static func normalizeOptionName(_ raw: String) -> String {
+        raw.lowercased().filter { $0.isLetter || $0.isNumber }
+    }
+
+    private func matchOption<T: CaseIterable & RawRepresentable>(_ raw: String, in type: T.Type) -> T? where T.RawValue == String {
+        let target = Self.normalizeOptionName(raw)
+        guard !target.isEmpty else { return nil }
+        if let exact = T.allCases.first(where: { Self.normalizeOptionName($0.rawValue) == target }) {
+            return exact
+        }
+        let matches = T.allCases.filter { option in
+            let candidate = Self.normalizeOptionName(option.rawValue)
+            return candidate.contains(target) || target.contains(candidate)
+        }
+        return matches.count == 1 ? matches[0] : nil
+    }
+
+    private func matchLook(_ raw: String) -> ArtworkLook? {
+        let target = Self.normalizeOptionName(raw)
+        guard !target.isEmpty else { return nil }
+        if let exact = ArtworkLook.all.first(where: { Self.normalizeOptionName($0.name) == target }) {
+            return exact
+        }
+        let matches = ArtworkLook.all.filter { look in
+            let candidate = Self.normalizeOptionName(look.name)
+            return candidate.contains(target) || target.contains(candidate)
+        }
+        return matches.count == 1 ? matches[0] : nil
+    }
+
+    private func clamped(_ value: Double?, _ range: ClosedRange<Double>, fallback: Double) -> Double {
+        guard let value, value.isFinite else { return fallback }
+        return min(max(value, range.lowerBound), range.upperBound)
+    }
+
+    private func describeColor(_ raw: String?) -> Color? {
+        guard let raw else { return nil }
+        return Color(artworkColorDescription: raw)
+    }
+
+    private static func isEmojiContent(_ value: String) -> Bool {
+        guard value.count <= 2 else { return false }
+        return value.unicodeScalars.contains { scalar in
+            scalar.properties.isEmojiPresentation || (scalar.properties.isEmoji && scalar.value > 0x2000)
+        }
+    }
+
+    private func applyDescribeOperation(_ operation: ArtworkDescribeOperation) -> ArtworkDescribeOutcome {
+        let options = Self.describeOptionsForTools
+        switch operation {
+        case .template(let name):
+            guard let template = matchOption(name, in: CoverTemplate.self) else {
+                return .failure("Unknown template \"\(name)\". Valid templates: \(options.templates).")
+            }
+            describeStatus = "Using the \(template.rawValue) template"
+            applyTemplate(template, recordUndo: false, haptics: false)
+            return .success("Applied template \(template.rawValue).")
+
+        case .look(let name):
+            guard let look = matchLook(name) else {
+                return .failure("Unknown look \"\(name)\". Valid looks: \(options.looks).")
+            }
+            describeStatus = "Applying the \(look.name) look"
+            applyLook(look, recordUndo: false, haptics: false)
+            return .success("Applied look \(look.name).")
+
+        case let .background(colors, styleName, patternName, patternOpacity, angle, blur, invert, mirror):
+            let resolvedStyle: BackgroundStyle? = styleName.flatMap { matchOption($0, in: BackgroundStyle.self) }
+            if styleName != nil, resolvedStyle == nil {
+                return .failure("Unknown background style \"\(styleName ?? "")\". Valid styles: \(options.styles).")
+            }
+            let resolvedPattern: BackgroundPattern? = patternName.flatMap { matchOption($0, in: BackgroundPattern.self) }
+            if patternName != nil, resolvedPattern == nil {
+                return .failure("Unknown pattern \"\(patternName ?? "")\". Valid patterns: \(options.patterns).")
+            }
+            var parsedColors: [Color] = []
+            if !colors.isEmpty {
+                parsedColors = colors.compactMap { Color(artworkColorDescription: $0) }
+                guard !parsedColors.isEmpty else {
+                    return .failure("No valid colors. Use hex like #FF8A3D or names like red, orange, gold, teal, blue, purple, pink, black, white.")
+                }
+            }
+            var parts: [String] = []
+            if !parsedColors.isEmpty {
+                backgroundColors = Array(parsedColors.prefix(4))
+                parts.append("colors")
+            }
+            if let resolvedStyle {
+                backgroundStyle = resolvedStyle
+                parts.append(resolvedStyle.rawValue)
+            }
+            if let resolvedPattern {
+                backgroundPattern = resolvedPattern
+                parts.append(resolvedPattern.rawValue)
+            }
+            if let patternOpacity {
+                self.patternOpacity = clamped(patternOpacity, 0.05...0.55, fallback: self.patternOpacity)
+                parts.append("pattern opacity")
+            }
+            if let angle {
+                backgroundAngle = clamped(angle, 0...360, fallback: backgroundAngle)
+                parts.append("angle")
+            }
+            if let blur {
+                backgroundBlur = clamped(blur, 0...1, fallback: backgroundBlur)
+                parts.append("blur")
+            }
+            if let invert { invertColors = invert }
+            if let mirror { mirrored = mirror }
+            guard !parts.isEmpty || invert != nil || mirror != nil else {
+                return .failure("No background changes specified.")
+            }
+            describeStatus = "Shaping the background colors"
+            return .success("Updated background: \(parts.isEmpty ? "mode" : parts.joined(separator: ", ")).")
+
+        case let .frame(styleName, colorName, width):
+            guard let style = matchOption(styleName, in: FrameStyle.self) else {
+                return .failure("Unknown frame \"\(styleName)\". Valid frames: \(options.frames).")
+            }
+            var invalidColor: String?
+            if let colorName, Color(artworkColorDescription: colorName) == nil { invalidColor = colorName }
+            if let invalidColor {
+                return .failure("Invalid frame color \"\(invalidColor)\". Use hex like #FFFFFF or a color name.")
+            }
+            frameStyle = style
+            if let color = describeColor(colorName) { frameColor = color }
+            if let width { frameWidth = CGFloat(clamped(width, 2...16, fallback: Double(frameWidth))) }
+            describeStatus = style == .none ? "Clearing the frame" : "Adding the \(style.rawValue) frame"
+            return .success("Set frame to \(style.rawValue).")
+
+        case let .filter(filterName, strength):
+            guard let filter = matchOption(filterName, in: ArtworkFilter.self) else {
+                return .failure("Unknown filter \"\(filterName)\". Valid filters: \(options.filters).")
+            }
+            artworkFilter = filter
+            if let strength { filterStrength = clamped(strength, 0...1, fallback: filterStrength) }
+            describeStatus = "Adding the \(filter.rawValue) filter"
+            return .success("Applied the \(filter.rawValue) filter.")
+
+        case let .adjust(brightness, contrast, saturation, hue, warmth, softness):
+            var changed: [String] = []
+            if let brightness {
+                adjust.brightness = clamped(brightness, -0.4...0.4, fallback: adjust.brightness)
+                changed.append("brightness")
+            }
+            if let contrast {
+                adjust.contrast = clamped(contrast, 0.5...1.6, fallback: adjust.contrast)
+                changed.append("contrast")
+            }
+            if let saturation {
+                adjust.saturation = clamped(saturation, 0...2, fallback: adjust.saturation)
+                changed.append("saturation")
+            }
+            if let hue {
+                adjust.hue = clamped(hue, -180...180, fallback: adjust.hue)
+                changed.append("hue")
+            }
+            if let warmth {
+                adjust.warmth = clamped(warmth, -1...1, fallback: adjust.warmth)
+                changed.append("warmth")
+            }
+            if let softness {
+                adjust.softness = clamped(softness, 0...1, fallback: adjust.softness)
+                changed.append("softness")
+            }
+            guard !changed.isEmpty else { return .failure("No color adjustments specified.") }
+            describeStatus = "Balancing brightness and color"
+            return .success("Adjusted \(changed.joined(separator: ", ")).")
+
+        case let .duotone(enabled, shadowName, highlightName):
+            if let shadowName, Color(artworkColorDescription: shadowName) == nil {
+                return .failure("Invalid shadow color \"\(shadowName)\". Use hex or a color name.")
+            }
+            if let highlightName, Color(artworkColorDescription: highlightName) == nil {
+                return .failure("Invalid highlight color \"\(highlightName)\". Use hex or a color name.")
+            }
+            duotoneEnabled = enabled
+            if let shadow = describeColor(shadowName) { duotoneShadow = shadow }
+            if let highlight = describeColor(highlightName) { duotoneHighlight = highlight }
+            describeStatus = enabled ? "Grading the artwork in two tones" : "Removing the duotone grade"
+            return .success(enabled ? "Enabled duotone." : "Disabled duotone.")
+
+        case let .effects(grain, vignette, glow, paper, lightLeak, scanlines):
+            var changed: [String] = []
+            if let grain {
+                filmGrainIntensity = clamped(grain, 0...1, fallback: filmGrainIntensity)
+                changed.append("grain")
+            }
+            if let vignette {
+                vignetteIntensity = clamped(vignette, 0...1, fallback: vignetteIntensity)
+                changed.append("vignette")
+            }
+            if let glow {
+                glowIntensity = clamped(glow, 0...1, fallback: glowIntensity)
+                changed.append("glow")
+            }
+            if let paper {
+                paperIntensity = clamped(paper, 0...1, fallback: paperIntensity)
+                changed.append("paper")
+            }
+            if let lightLeak {
+                lightLeakIntensity = clamped(lightLeak, 0...0.9, fallback: lightLeakIntensity)
+                changed.append("light leak")
+            }
+            if let scanlines {
+                scanlineIntensity = clamped(scanlines, 0...1, fallback: scanlineIntensity)
+                changed.append("scanlines")
+            }
+            guard !changed.isEmpty else { return .failure("No effect values specified.") }
+            describeStatus = "Finishing with light and texture"
+            return .success("Applied \(changed.joined(separator: ", ")).")
+
+        case let .addLabel(text, colorName, size, fontName, alignmentName, bold, italic, letterSpacing, dropShadow, pill, pillColorName, scale, rotation, x, y):
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return .failure("Label text was empty.") }
+            let resolvedFont: LabelFontStyle
+            if let fontName {
+                guard let font = matchOption(fontName, in: LabelFontStyle.self) else {
+                    return .failure("Unknown font \"\(fontName)\". Valid fonts: \(options.fonts).")
+                }
+                resolvedFont = font
+            } else {
+                resolvedFont = .modernSans
+            }
+            let resolvedAlignment: TextAlignmentOption
+            if let alignmentName {
+                guard let alignment = matchOption(alignmentName, in: TextAlignmentOption.self) else {
+                    return .failure("Unknown alignment \"\(alignmentName)\". Valid alignments: \(options.alignments).")
+                }
+                resolvedAlignment = alignment
+            } else {
+                resolvedAlignment = .center
+            }
+            var textColor = Color.white
+            if let colorName {
+                guard let parsed = describeColor(colorName) else {
+                    return .failure("Invalid label color \"\(colorName)\". Use hex or a color name.")
+                }
+                textColor = parsed
+            }
+            var pillColor = Color.black.opacity(0.45)
+            if let pillColorName {
+                guard let parsed = describeColor(pillColorName) else {
+                    return .failure("Invalid pill color \"\(pillColorName)\". Use hex or a color name.")
+                }
+                pillColor = parsed
+            }
+            let layer = TextLayer(
+                text: String(trimmed.prefix(80)),
+                color: textColor,
+                fontSize: CGFloat(clamped(size, 16...72, fallback: 32)),
+                fontStyle: resolvedFont,
+                alignment: resolvedAlignment,
+                isBold: bold ?? true,
+                isItalic: italic ?? false,
+                letterSpacing: CGFloat(clamped(letterSpacing, -2...10, fallback: 0)),
+                hasDropShadow: dropShadow ?? true,
+                hasPillBadge: pill ?? false,
+                pillColor: pillColor,
+                scale: CGFloat(clamped(scale, 0.5...2.2, fallback: 1)),
+                rotationDegrees: clamped(rotation, -180...180, fallback: 0),
+                offset: CGSize(
+                    width: clamped(x, -150...150, fallback: 0),
+                    height: clamped(y, -150...150, fallback: 0)
+                )
+            )
+            textLayers.append(layer)
+            describeStatus = "Adding the label “\(layer.text)”"
+            return .success("Added label \"\(layer.text)\".")
+
+        case let .addSticker(content, colorName, size, scale, rotation, opacity, x, y):
+            let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return .failure("Sticker was empty.") }
+            let isEmoji = Self.isEmojiContent(trimmed)
+            let isSymbol = !isEmoji && UIImage(systemName: trimmed) != nil
+            guard isEmoji || isSymbol else {
+                return .failure("Unknown sticker \"\(trimmed)\". Use an SF Symbol like music.note, sparkles, heart.fill or an emoji.")
+            }
+            var stickerColor = Color.white
+            if let colorName {
+                guard let parsed = describeColor(colorName) else {
+                    return .failure("Invalid sticker color \"\(colorName)\". Use hex or a color name.")
+                }
+                stickerColor = parsed
+            }
+            let layer = StickerLayer(
+                content: trimmed,
+                isSymbol: isSymbol,
+                color: stickerColor,
+                size: CGFloat(clamped(size, 20...120, fallback: isEmoji ? 56 : 54)),
+                scale: CGFloat(clamped(scale, 0.4...2.4, fallback: 1)),
+                rotationDegrees: clamped(rotation, -180...180, fallback: 0),
+                opacity: clamped(opacity, 0.15...1, fallback: 1),
+                offset: CGSize(
+                    width: clamped(x, -150...150, fallback: 0),
+                    height: clamped(y, -150...150, fallback: 0)
+                )
+            )
+            stickerLayers.append(layer)
+            describeStatus = "Placing a sticker"
+            return .success("Added sticker \(trimmed).")
+
+        case .clearLayers(let kind):
+            let key = Self.normalizeOptionName(kind)
+            let clearsAll = key == "all" || key == "layers" || key == "everything" || key == "canvas"
+            let clearsText = clearsAll || key == "labels" || key == "label" || key == "text" || key == "texts"
+            let clearsStickers = clearsAll || key == "stickers" || key == "sticker"
+            let clearsImages = clearsAll || key == "images" || key == "image"
+            guard clearsText || clearsStickers || clearsImages else {
+                return .failure("Unknown layer kind \"\(kind)\". Use labels, stickers, images or all.")
+            }
+            var cleared: [String] = []
+            if clearsText, !textLayers.isEmpty {
+                textLayers.removeAll()
+                cleared.append("labels")
+            }
+            if clearsStickers, !stickerLayers.isEmpty {
+                stickerLayers.removeAll()
+                cleared.append("stickers")
+            }
+            if clearsImages, !imageLayers.isEmpty {
+                imageLayers.removeAll()
+                cleared.append("images")
+            }
+            if !cleared.isEmpty {
+                selection = nil
+                describeStatus = "Clearing the layers"
+                return .success("Cleared \(cleared.joined(separator: ", ")).")
+            }
+            return .success("There were no layers to clear.")
+
+        case let .titlePreset(name, text):
+            guard let preset = QuickTitle.all.first(where: { Self.normalizeOptionName($0.name) == Self.normalizeOptionName(name) }) else {
+                return .failure("Unknown title preset \"\(name)\". Valid presets: \(options.titles).")
+            }
+            let requested = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let labelText = requested.isEmpty
+                ? (preset.name == "Minimal" ? "MY PLAYLIST" : "My Playlist")
+                : String(requested.prefix(80))
+            let layer = TextLayer(
+                text: labelText,
+                color: .white,
+                fontSize: preset.size,
+                fontStyle: preset.font,
+                isBold: preset.font != .modernSans,
+                isItalic: preset.italic,
+                letterSpacing: preset.spacing,
+                hasDropShadow: !preset.pill,
+                hasPillBadge: preset.pill
+            )
+            textLayers.append(layer)
+            describeStatus = "Styling a title"
+            return .success("Added \(preset.name) title \"\(labelText)\".")
+
+        case .resetCanvas:
+            resetCanvasValues()
+            describeStatus = "Starting fresh"
+            return .success("Reset the canvas to the default background and removed all layers.")
+
+        case .shuffle:
+            describeStatus = "Shuffling colors and patterns"
+            shuffleLook(recordUndo: false, haptics: false)
+            return .success("Randomized the look.")
+        }
+    }
+
     private func renderAndSave() {
         selection = nil
         let renderView = canvasContent(interactive: false)
@@ -3094,5 +3624,926 @@ struct ArtworkCustomizerView: View {
             Haptics.notification(.success)
         }
         dismiss()
+    }
+}
+
+
+
+// MARK: - Describe with Apple Intelligence
+
+struct ArtworkDescribeOptions: Sendable {
+    let templates: String
+    let looks: String
+    let styles: String
+    let patterns: String
+    let frames: String
+    let filters: String
+    let fonts: String
+    let alignments: String
+    let titles: String
+}
+
+struct ArtworkDescribeOutcome: Sendable {
+    let message: String
+    let applied: Bool
+
+    static func success(_ message: String) -> ArtworkDescribeOutcome {
+        ArtworkDescribeOutcome(message: message, applied: true)
+    }
+
+    static func failure(_ message: String) -> ArtworkDescribeOutcome {
+        ArtworkDescribeOutcome(message: message, applied: false)
+    }
+}
+
+enum ArtworkDescribeOperation: Sendable {
+    case template(String)
+    case look(String)
+    case background(
+        colors: [String], style: String?, pattern: String?,
+        patternOpacity: Double?, angle: Double?, blur: Double?,
+        invert: Bool?, mirror: Bool?
+    )
+    case frame(style: String, color: String?, width: Double?)
+    case filter(String, strength: Double?)
+    case adjust(
+        brightness: Double?, contrast: Double?, saturation: Double?,
+        hue: Double?, warmth: Double?, softness: Double?
+    )
+    case duotone(enabled: Bool, shadow: String?, highlight: String?)
+    case effects(
+        grain: Double?, vignette: Double?, glow: Double?,
+        paper: Double?, lightLeak: Double?, scanlines: Double?
+    )
+    case addLabel(
+        text: String, color: String?, size: Double?, font: String?,
+        alignment: String?, bold: Bool?, italic: Bool?,
+        letterSpacing: Double?, dropShadow: Bool?, pill: Bool?,
+        pillColor: String?, scale: Double?, rotation: Double?,
+        x: Double?, y: Double?
+    )
+    case addSticker(
+        content: String, color: String?, size: Double?, scale: Double?,
+        rotation: Double?, opacity: Double?, x: Double?, y: Double?
+    )
+    case titlePreset(String, String?)
+    case resetCanvas
+    case clearLayers(String)
+    case shuffle
+}
+
+@MainActor
+final class ArtworkDescribeCoordinator {
+    var apply: ((ArtworkDescribeOperation) -> ArtworkDescribeOutcome)?
+    private(set) var operationCount = 0
+
+    func perform(_ operation: ArtworkDescribeOperation) -> String {
+        let outcome = apply?(operation) ?? ArtworkDescribeOutcome.failure("No artwork handler.")
+        if outcome.applied { operationCount += 1 }
+        return outcome.message
+    }
+
+    func finish(_ summary: String) -> String {
+        "Design complete: \(summary)"
+    }
+}
+
+enum ArtworkDescribeError: LocalizedError {
+    case unavailable
+    case declined
+    case tooLong
+    case busy
+    case noDesign
+    case failed
+
+    var errorDescription: String? {
+        switch self {
+        case .unavailable:
+            return "Apple Intelligence isn't available on this device. Turn on Apple Intelligence in Settings to describe artwork."
+        case .declined:
+            return "That description can't be turned into artwork. Try describing colors, a mood or a scene instead."
+        case .tooLong:
+            return "That description was too detailed. Try a shorter one."
+        case .busy:
+            return "Apple Intelligence is busy right now. Try again in a moment."
+        case .noDesign:
+            return "Apple Intelligence didn't produce a design. Try describing the artwork differently."
+        case .failed:
+            return "Apple Intelligence couldn't create this artwork. Try again."
+        }
+    }
+}
+
+@MainActor
+enum ArtworkDescribeEngine {
+    static var isAvailable: Bool {
+        if case .available = SystemLanguageModel.default.availability { return true }
+        return false
+    }
+
+    static func generate(prompt: String, coordinator: ArtworkDescribeCoordinator) async throws {
+        guard isAvailable else { throw ArtworkDescribeError.unavailable }
+        let options = ArtworkCustomizerView.describeOptionsForTools
+        let tools: [any Tool] = [
+            ArtworkUseTemplateTool(coordinator: coordinator, options: options),
+            ArtworkUseLookTool(coordinator: coordinator, options: options),
+            ArtworkSetBackgroundTool(coordinator: coordinator, options: options),
+            ArtworkSetFrameTool(coordinator: coordinator, options: options),
+            ArtworkSetFilterTool(coordinator: coordinator, options: options),
+            ArtworkAdjustColorsTool(coordinator: coordinator),
+            ArtworkSetDuotoneTool(coordinator: coordinator),
+            ArtworkSetEffectsTool(coordinator: coordinator),
+            ArtworkAddLabelTool(coordinator: coordinator, options: options),
+            ArtworkAddTitlePresetTool(coordinator: coordinator, options: options),
+            ArtworkAddStickerTool(coordinator: coordinator),
+            ArtworkClearLayersTool(coordinator: coordinator),
+            ArtworkResetCanvasTool(coordinator: coordinator),
+            ArtworkShuffleStyleTool(coordinator: coordinator),
+            ArtworkFinishDesignTool(coordinator: coordinator),
+        ]
+        let session = LanguageModelSession(tools: tools, instructions: instructions)
+        do {
+            var progressed = false
+            for attempt in 0..<2 {
+                let input = attempt == 0
+                    ? "Create artwork from this description: \(prompt)"
+                    : "Apply the artwork now by calling the design tools. Do not reply with prose."
+                _ = try await session.respond(
+                    to: input,
+                    options: GenerationOptions(temperature: 0.75, maximumResponseTokens: 512)
+                )
+                try Task.checkCancellation()
+                if coordinator.operationCount > 0 {
+                    progressed = true
+                    break
+                }
+            }
+            guard progressed else { throw ArtworkDescribeError.noDesign }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as ArtworkDescribeError {
+            throw error
+        } catch {
+            if #available(iOS 27.0, *), let modelError = error as? LanguageModelError {
+                switch modelError {
+                case .guardrailViolation, .refusal:
+                    throw ArtworkDescribeError.declined
+                case .contextSizeExceeded:
+                    throw ArtworkDescribeError.tooLong
+                case .rateLimited, .timeout:
+                    throw ArtworkDescribeError.busy
+                default:
+                    break
+                }
+            }
+            throw ArtworkDescribeError.failed
+        }
+    }
+
+    private static let instructions = """
+    You are Listenify's artwork designer. You build a square playlist cover by calling the provided design tools. Every visual change must happen through a tool call; never just describe an idea or ask questions.
+
+    Design rules:
+    - Start with use_template or use_look when one matches the request; otherwise start with set_background.
+    - Build a cohesive design using several tools: background or template, filter, frame, effects, and optional labels or stickers. You may call tools more than once.
+    - Call use_template before adding labels or stickers, because templates replace existing layers.
+    - Colors are hex strings like "#FF8A3D" or simple color names (red, orange, gold, teal, blue, purple, pink, black, white). Keep label text readable against the background.
+    - Add at most two labels and three stickers. Do not add text unless it suits the description.
+    - Follow the valid option lists in each tool's description.
+    - Finish by calling finish_design with a short one-sentence summary.
+    """
+}
+
+@Generable(description: "Arguments for applying a cover template.")
+struct ArtworkTemplateArgs {
+    @Guide(description: "Template name from the tool description.")
+    var template: String
+}
+
+@Generable(description: "Arguments for applying a preset artwork look.")
+struct ArtworkLookArgs {
+    @Guide(description: "Look name from the tool description.")
+    var look: String
+}
+
+@Generable(description: "Arguments for setting the artwork background.")
+struct ArtworkBackgroundArgs {
+    @Guide(description: "One to four colors as hex strings or color names.")
+    var colors: [String]
+    var style: String?
+    var pattern: String?
+    var patternOpacity: Double?
+    var angle: Double?
+    var blur: Double?
+    var invert: Bool?
+    var mirror: Bool?
+}
+
+@Generable(description: "Arguments for setting the artwork frame.")
+struct ArtworkFrameArgs {
+    @Guide(description: "Frame style from the tool description.")
+    var style: String
+    var color: String?
+    var width: Double?
+}
+
+@Generable(description: "Arguments for applying a color filter.")
+struct ArtworkFilterArgs {
+    @Guide(description: "Filter name from the tool description.")
+    var filter: String
+    var strength: Double?
+}
+
+@Generable(description: "Arguments for adjusting color and tone.")
+struct ArtworkAdjustArgs {
+    var brightness: Double?
+    var contrast: Double?
+    var saturation: Double?
+    var hue: Double?
+    var warmth: Double?
+    var softness: Double?
+}
+
+@Generable(description: "Arguments for enabling or disabling duotone.")
+struct ArtworkDuotoneArgs {
+    var enabled: Bool
+    var shadowColor: String?
+    var highlightColor: String?
+}
+
+@Generable(description: "Arguments for setting light and texture effects.")
+struct ArtworkEffectsArgs {
+    var grain: Double?
+    var vignette: Double?
+    var glow: Double?
+    var paper: Double?
+    var lightLeak: Double?
+    var scanlines: Double?
+}
+
+@Generable(description: "Arguments for adding a text label.")
+struct ArtworkLabelArgs {
+    @Guide(description: "Short label text, at most 80 characters.")
+    var text: String
+    var color: String?
+    var size: Double?
+    var font: String?
+    var alignment: String?
+    var bold: Bool?
+    var italic: Bool?
+    var letterSpacing: Double?
+    var dropShadow: Bool?
+    var pill: Bool?
+    var pillColor: String?
+    var scale: Double?
+    var rotation: Double?
+    var x: Double?
+    var y: Double?
+}
+
+@Generable(description: "Arguments for adding a styled title preset.")
+struct ArtworkTitlePresetArgs {
+    @Guide(description: "Preset name from the tool description.")
+    var preset: String
+    var text: String?
+}
+
+@Generable(description: "Arguments for adding a sticker.")
+struct ArtworkStickerArgs {
+    @Guide(description: "An SF Symbol name or a single emoji.")
+    var content: String
+    var color: String?
+    var size: Double?
+    var scale: Double?
+    var rotation: Double?
+    var opacity: Double?
+    var x: Double?
+    var y: Double?
+}
+
+@Generable(description: "Arguments for clearing artwork layers.")
+struct ArtworkClearLayersArgs {
+    @Guide(description: "labels, stickers, images or all.")
+    var kind: String
+}
+
+@Generable(description: "Arguments for resetting the canvas.")
+struct ArtworkResetCanvasArgs {
+    @Guide(description: "Pass true to reset the canvas.")
+    var reset: Bool
+}
+
+@Generable(description: "Arguments for shuffling the style.")
+struct ArtworkShuffleArgs {
+    @Guide(description: "A short note about the intended vibe.")
+    var note: String
+}
+
+@Generable(description: "Arguments for finishing the design.")
+struct ArtworkFinishArgs {
+    @Guide(description: "One-sentence summary of the finished artwork.")
+    var summary: String
+}
+
+struct ArtworkUseTemplateTool: Tool {
+    typealias Arguments = ArtworkTemplateArgs
+    typealias Output = String
+
+    let name = "use_template"
+    let description: String
+    let coordinator: ArtworkDescribeCoordinator
+
+    init(coordinator: ArtworkDescribeCoordinator, options: ArtworkDescribeOptions) {
+        self.coordinator = coordinator
+        self.description = "Apply a complete cover template. Valid templates: \(options.templates)."
+    }
+
+    func call(arguments: ArtworkTemplateArgs) async throws -> String {
+        await coordinator.perform(.template(arguments.template))
+    }
+}
+
+struct ArtworkUseLookTool: Tool {
+    typealias Arguments = ArtworkLookArgs
+    typealias Output = String
+
+    let name = "use_look"
+    let description: String
+    let coordinator: ArtworkDescribeCoordinator
+
+    init(coordinator: ArtworkDescribeCoordinator, options: ArtworkDescribeOptions) {
+        self.coordinator = coordinator
+        self.description = "Apply a preset artwork look (background, frame, filter and grain). Valid looks: \(options.looks)."
+    }
+
+    func call(arguments: ArtworkLookArgs) async throws -> String {
+        await coordinator.perform(.look(arguments.look))
+    }
+}
+
+struct ArtworkSetBackgroundTool: Tool {
+    typealias Arguments = ArtworkBackgroundArgs
+    typealias Output = String
+
+    let name = "set_background"
+    let description: String
+    let coordinator: ArtworkDescribeCoordinator
+
+    init(coordinator: ArtworkDescribeCoordinator, options: ArtworkDescribeOptions) {
+        self.coordinator = coordinator
+        self.description = "Set the background. colors: 1-4 hex strings (#FF8A3D) or color names. Optional: style (\(options.styles)), pattern (\(options.patterns)), patternOpacity (0.05-0.55), angle (0-360), blur (0-1), invert (bool), mirror (bool)."
+    }
+
+    func call(arguments: ArtworkBackgroundArgs) async throws -> String {
+        await coordinator.perform(.background(
+            colors: arguments.colors,
+            style: arguments.style,
+            pattern: arguments.pattern,
+            patternOpacity: arguments.patternOpacity,
+            angle: arguments.angle,
+            blur: arguments.blur,
+            invert: arguments.invert,
+            mirror: arguments.mirror
+        ))
+    }
+}
+
+struct ArtworkSetFrameTool: Tool {
+    typealias Arguments = ArtworkFrameArgs
+    typealias Output = String
+
+    let name = "set_frame"
+    let description: String
+    let coordinator: ArtworkDescribeCoordinator
+
+    init(coordinator: ArtworkDescribeCoordinator, options: ArtworkDescribeOptions) {
+        self.coordinator = coordinator
+        self.description = "Set the frame style (\(options.frames)), with optional color (hex or name) and width (2-16)."
+    }
+
+    func call(arguments: ArtworkFrameArgs) async throws -> String {
+        await coordinator.perform(.frame(style: arguments.style, color: arguments.color, width: arguments.width))
+    }
+}
+
+struct ArtworkSetFilterTool: Tool {
+    typealias Arguments = ArtworkFilterArgs
+    typealias Output = String
+
+    let name = "set_filter"
+    let description: String
+    let coordinator: ArtworkDescribeCoordinator
+
+    init(coordinator: ArtworkDescribeCoordinator, options: ArtworkDescribeOptions) {
+        self.coordinator = coordinator
+        self.description = "Apply a color filter (\(options.filters)), with optional strength 0-1."
+    }
+
+    func call(arguments: ArtworkFilterArgs) async throws -> String {
+        await coordinator.perform(.filter(arguments.filter, strength: arguments.strength))
+    }
+}
+
+struct ArtworkAdjustColorsTool: Tool {
+    typealias Arguments = ArtworkAdjustArgs
+    typealias Output = String
+
+    let name = "adjust_colors"
+    let description = "Adjust tone. All optional: brightness (-0.4 to 0.4), contrast (0.5-1.6), saturation (0-2), hue (-180 to 180), warmth (-1 to 1), softness (0-1)."
+    let coordinator: ArtworkDescribeCoordinator
+
+    func call(arguments: ArtworkAdjustArgs) async throws -> String {
+        await coordinator.perform(.adjust(
+            brightness: arguments.brightness,
+            contrast: arguments.contrast,
+            saturation: arguments.saturation,
+            hue: arguments.hue,
+            warmth: arguments.warmth,
+            softness: arguments.softness
+        ))
+    }
+}
+
+struct ArtworkSetDuotoneTool: Tool {
+    typealias Arguments = ArtworkDuotoneArgs
+    typealias Output = String
+
+    let name = "set_duotone"
+    let description = "Turn duotone on or off, with optional shadowColor and highlightColor (hex or color names)."
+    let coordinator: ArtworkDescribeCoordinator
+
+    func call(arguments: ArtworkDuotoneArgs) async throws -> String {
+        await coordinator.perform(.duotone(
+            enabled: arguments.enabled,
+            shadow: arguments.shadowColor,
+            highlight: arguments.highlightColor
+        ))
+    }
+}
+
+struct ArtworkSetEffectsTool: Tool {
+    typealias Arguments = ArtworkEffectsArgs
+    typealias Output = String
+
+    let name = "set_effects"
+    let description = "Set optional effects: grain (0-1), vignette (0-1), glow (0-1), paper (0-1), lightLeak (0-0.9), scanlines (0-1)."
+    let coordinator: ArtworkDescribeCoordinator
+
+    func call(arguments: ArtworkEffectsArgs) async throws -> String {
+        await coordinator.perform(.effects(
+            grain: arguments.grain,
+            vignette: arguments.vignette,
+            glow: arguments.glow,
+            paper: arguments.paper,
+            lightLeak: arguments.lightLeak,
+            scanlines: arguments.scanlines
+        ))
+    }
+}
+
+struct ArtworkAddLabelTool: Tool {
+    typealias Arguments = ArtworkLabelArgs
+    typealias Output = String
+
+    let name = "add_label"
+    let description: String
+    let coordinator: ArtworkDescribeCoordinator
+
+    init(coordinator: ArtworkDescribeCoordinator, options: ArtworkDescribeOptions) {
+        self.coordinator = coordinator
+        self.description = "Add a text label. text required. Optional: color (hex/name), size (16-72), font (\(options.fonts)), alignment (\(options.alignments)), bold, italic, letterSpacing (-2 to 10), dropShadow, pill, pillColor, scale (0.5-2.2), rotation (-180 to 180), x and y (-150 to 150)."
+    }
+
+    func call(arguments: ArtworkLabelArgs) async throws -> String {
+        await coordinator.perform(.addLabel(
+            text: arguments.text,
+            color: arguments.color,
+            size: arguments.size,
+            font: arguments.font,
+            alignment: arguments.alignment,
+            bold: arguments.bold,
+            italic: arguments.italic,
+            letterSpacing: arguments.letterSpacing,
+            dropShadow: arguments.dropShadow,
+            pill: arguments.pill,
+            pillColor: arguments.pillColor,
+            scale: arguments.scale,
+            rotation: arguments.rotation,
+            x: arguments.x,
+            y: arguments.y
+        ))
+    }
+}
+
+struct ArtworkAddTitlePresetTool: Tool {
+    typealias Arguments = ArtworkTitlePresetArgs
+    typealias Output = String
+
+    let name = "add_title_preset"
+    let description: String
+    let coordinator: ArtworkDescribeCoordinator
+
+    init(coordinator: ArtworkDescribeCoordinator, options: ArtworkDescribeOptions) {
+        self.coordinator = coordinator
+        self.description = "Add a styled title preset (\(options.titles)), with optional custom text."
+    }
+
+    func call(arguments: ArtworkTitlePresetArgs) async throws -> String {
+        await coordinator.perform(.titlePreset(arguments.preset, arguments.text))
+    }
+}
+
+struct ArtworkAddStickerTool: Tool {
+    typealias Arguments = ArtworkStickerArgs
+    typealias Output = String
+
+    let name = "add_sticker"
+    let description = "Add a sticker using an SF Symbol name (for example music.note, sparkles, heart.fill, opticaldisc.fill) or a single emoji. Optional: color (hex/name), size (20-120), scale (0.4-2.4), rotation (-180 to 180), opacity (0.15-1), x and y (-150 to 150)."
+    let coordinator: ArtworkDescribeCoordinator
+
+    func call(arguments: ArtworkStickerArgs) async throws -> String {
+        await coordinator.perform(.addSticker(
+            content: arguments.content,
+            color: arguments.color,
+            size: arguments.size,
+            scale: arguments.scale,
+            rotation: arguments.rotation,
+            opacity: arguments.opacity,
+            x: arguments.x,
+            y: arguments.y
+        ))
+    }
+}
+
+struct ArtworkClearLayersTool: Tool {
+    typealias Arguments = ArtworkClearLayersArgs
+    typealias Output = String
+
+    let name = "clear_layers"
+    let description = "Remove layers. kind must be labels, stickers, images or all."
+    let coordinator: ArtworkDescribeCoordinator
+
+    func call(arguments: ArtworkClearLayersArgs) async throws -> String {
+        await coordinator.perform(.clearLayers(arguments.kind))
+    }
+}
+
+struct ArtworkResetCanvasTool: Tool {
+    typealias Arguments = ArtworkResetCanvasArgs
+    typealias Output = String
+
+    let name = "reset_canvas"
+    let description = "Reset the canvas to the default background and remove all layers."
+    let coordinator: ArtworkDescribeCoordinator
+
+    func call(arguments: ArtworkResetCanvasArgs) async throws -> String {
+        _ = arguments.reset
+        return await coordinator.perform(.resetCanvas)
+    }
+}
+
+struct ArtworkShuffleStyleTool: Tool {
+    typealias Arguments = ArtworkShuffleArgs
+    typealias Output = String
+
+    let name = "shuffle_style"
+    let description = "Randomize the background colors, gradient style and pattern."
+    let coordinator: ArtworkDescribeCoordinator
+
+    func call(arguments: ArtworkShuffleArgs) async throws -> String {
+        _ = arguments.note
+        return await coordinator.perform(.shuffle)
+    }
+}
+
+struct ArtworkFinishDesignTool: Tool {
+    typealias Arguments = ArtworkFinishArgs
+    typealias Output = String
+
+    let name = "finish_design"
+    let description = "Call once last to finish the artwork with a short one-sentence summary."
+    let coordinator: ArtworkDescribeCoordinator
+
+    func call(arguments: ArtworkFinishArgs) async throws -> String {
+        await coordinator.finish(arguments.summary)
+    }
+}
+
+
+
+private struct ArtworkDescribeSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var prompt = ""
+    @FocusState private var focused: Bool
+    let onCreate: (String) -> Void
+
+    private static let suggestions = [
+        "Neon synthwave sunset over a city",
+        "Golden hour desert glow",
+        "Dreamy pastel clouds and stars",
+        "Retro 90s mixtape collage",
+        "Late-night jazz club, warm amber",
+        "Minimal black and white editorial",
+    ]
+
+    private var trimmed: String {
+        prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var available: Bool {
+        ArtworkDescribeEngine.isAvailable
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: AppSpacing.lg) {
+                    HStack(alignment: .top, spacing: AppSpacing.sm) {
+                        AppleIntelligenceGlyph(size: 28)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Describe Your Artwork")
+                                .font(.title3.weight(.bold))
+                                .foregroundStyle(AppTheme.primaryText)
+                            Text("Tell Apple Intelligence the colors, mood or scene you want. It builds a fresh cover with the same tools you can tap yourself — Undo restores your current artwork.")
+                                .font(.subheadline)
+                                .foregroundStyle(AppTheme.subtle)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                        TextField("e.g. Sunset over a neon city, synthwave", text: $prompt, axis: .vertical)
+                            .font(.body)
+                            .lineLimit(3...5)
+                            .padding(AppSpacing.sm)
+                            .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+                            .focused($focused)
+                            .submitLabel(.done)
+                            .onSubmit(createIfPossible)
+                            .onChange(of: prompt) { _, newValue in
+                                if newValue.count > 280 { prompt = String(newValue.prefix(280)) }
+                            }
+                        Text("\(prompt.count)/280")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(AppTheme.tertiaryText)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+
+                    VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                        Text("Try one")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppTheme.subtle)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: AppSpacing.xs) {
+                                ForEach(Self.suggestions, id: \.self) { suggestion in
+                                    Button {
+                                        prompt = suggestion
+                                        Haptics.selection()
+                                    } label: {
+                                        Text(suggestion)
+                                            .font(.caption.weight(.medium))
+                                            .foregroundStyle(AppTheme.primaryText)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 8)
+                                            .liquidGlass(in: Capsule(), interactive: true)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+
+                    if !available {
+                        HStack(alignment: .top, spacing: AppSpacing.xs) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                            Text("Apple Intelligence isn't available on this device or is turned off in Settings. You can still customize the cover with the tools in the editor.")
+                                .font(.caption)
+                                .foregroundStyle(AppTheme.subtle)
+                        }
+                        .padding(AppSpacing.sm)
+                        .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+                    }
+
+                    Button {
+                        createIfPossible()
+                    } label: {
+                        HStack(spacing: 8) {
+                            AppleIntelligenceGlyph(size: 17)
+                            Text("Create Artwork")
+                                .font(.headline.weight(.semibold))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                    }
+                    .liquidGlassButton(prominent: true)
+                    .disabled(!available || trimmed.isEmpty)
+                    .accessibilityIdentifier("artwork-describe-create")
+                }
+                .padding(AppSpacing.lg)
+            }
+            .background(AppTheme.background.ignoresSafeArea())
+            .navigationTitle("Describe")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+            .onAppear { focused = true }
+        }
+    }
+
+    private func createIfPossible() {
+        guard available, !trimmed.isEmpty else { return }
+        Haptics.selection()
+        onCreate(trimmed)
+        dismiss()
+    }
+}
+
+private struct ArtworkGeneratingOverlay: View {
+    let status: String
+    let onCancel: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.renderingPolicy) private var renderingPolicy
+
+    private var animates: Bool {
+        !reduceMotion && renderingPolicy.animatesDecorations
+    }
+
+    var body: some View {
+        ZStack {
+            Color(red: 0.04, green: 0.03, blue: 0.1).opacity(0.82)
+
+            if animates {
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                    aurora(time: context.date.timeIntervalSinceReferenceDate)
+                }
+            } else {
+                aurora(time: 0)
+            }
+
+            VStack(spacing: AppSpacing.md) {
+                ZStack {
+                    Circle()
+                        .fill(.white.opacity(0.12))
+                        .frame(width: 78, height: 78)
+                    Circle()
+                        .strokeBorder(AppTheme.intelligenceGradient, lineWidth: 1.6)
+                        .frame(width: 78, height: 78)
+                    AppleIntelligenceGlyph(size: 32)
+                }
+
+                VStack(spacing: 5) {
+                    Text("Designing your artwork")
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(.white)
+                    Text(status.isEmpty ? "Mixing colors and shapes…" : status)
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.75))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .contentTransition(.opacity)
+                        .animation(.easeInOut(duration: 0.2), value: status)
+                        .frame(minHeight: 28)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Designing your artwork. \(status)")
+
+                Button("Cancel", action: onCancel)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.92))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 9)
+                    .liquidGlass(in: Capsule(), interactive: true)
+                    .buttonStyle(.plain)
+            }
+            .padding(.horizontal, AppSpacing.lg)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func aurora(time: TimeInterval) -> some View {
+        let phase = time.truncatingRemainder(dividingBy: 24) / 24 * 2 * .pi
+        return ZStack {
+            Circle()
+                .fill(RadialGradient(
+                    colors: [Color(red: 0.98, green: 0.36, blue: 0.56).opacity(0.78), .clear],
+                    center: .center, startRadius: 0, endRadius: 130
+                ))
+                .frame(width: 240, height: 240)
+                .offset(x: cos(phase) * 74, y: sin(phase) * 64 - 24)
+
+            Circle()
+                .fill(RadialGradient(
+                    colors: [Color(red: 0.42, green: 0.36, blue: 0.98).opacity(0.78), .clear],
+                    center: .center, startRadius: 0, endRadius: 130
+                ))
+                .frame(width: 240, height: 240)
+                .offset(x: cos(phase + 2.1) * 78, y: sin(phase + 2.1) * 66 + 30)
+
+            Circle()
+                .fill(RadialGradient(
+                    colors: [Color(red: 0.22, green: 0.72, blue: 0.98).opacity(0.7), .clear],
+                    center: .center, startRadius: 0, endRadius: 140
+                ))
+                .frame(width: 250, height: 250)
+                .offset(x: cos(phase + 4.2) * 68, y: sin(phase + 4.2) * 62)
+
+            LinearGradient(colors: [.clear, .white.opacity(0.15), .clear], startPoint: .leading, endPoint: .trailing)
+                .frame(width: 140, height: 460)
+                .rotationEffect(.degrees(24))
+                .offset(x: sin(phase) * 180)
+                .blendMode(.plusLighter)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+    }
+}
+
+private let artworkNamedColors: [String: Color] = [
+    "black": Color(red: 0, green: 0, blue: 0),
+    "white": Color(red: 1, green: 1, blue: 1),
+    "red": Color(red: 0.92, green: 0.14, blue: 0.18),
+    "orange": Color(red: 1, green: 0.58, blue: 0.05),
+    "yellow": Color(red: 1, green: 0.9, blue: 0.12),
+    "gold": Color(red: 1, green: 0.78, blue: 0.16),
+    "green": Color(red: 0.18, green: 0.75, blue: 0.32),
+    "mint": Color(red: 0.1, green: 0.8, blue: 0.64),
+    "teal": Color(red: 0.05, green: 0.54, blue: 0.56),
+    "cyan": Color(red: 0.1, green: 0.78, blue: 0.9),
+    "blue": Color(red: 0.12, green: 0.45, blue: 0.95),
+    "indigo": Color(red: 0.28, green: 0.18, blue: 0.74),
+    "purple": Color(red: 0.6, green: 0.3, blue: 0.86),
+    "pink": Color(red: 0.96, green: 0.4, blue: 0.65),
+    "magenta": Color(red: 0.9, green: 0.05, blue: 0.72),
+    "coral": Color(red: 1, green: 0.5, blue: 0.4),
+    "crimson": Color(red: 0.86, green: 0.08, blue: 0.24),
+    "maroon": Color(red: 0.5, green: 0.05, blue: 0.08),
+    "navy": Color(red: 0.06, green: 0.12, blue: 0.32),
+    "brown": Color(red: 0.52, green: 0.33, blue: 0.2),
+    "beige": Color(red: 0.94, green: 0.89, blue: 0.78),
+    "lavender": Color(red: 0.78, green: 0.72, blue: 0.96),
+    "peach": Color(red: 1, green: 0.8, blue: 0.66),
+    "olive": Color(red: 0.5, green: 0.52, blue: 0.1),
+    "silver": Color(red: 0.76, green: 0.77, blue: 0.8),
+    "gray": Color(red: 0.5, green: 0.5, blue: 0.52),
+    "grey": Color(red: 0.5, green: 0.5, blue: 0.52),
+]
+
+extension Color {
+    init?(artworkColorDescription raw: String) {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !text.isEmpty else { return nil }
+        if let named = artworkNamedColors[text] {
+            self = named
+            return
+        }
+        if text.hasPrefix("rgb(") || text.hasPrefix("rgba("), text.hasSuffix(")") {
+            let body = text.dropFirst(text.hasPrefix("rgba(") ? 5 : 4).dropLast()
+            let components = body.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            guard components.count >= 3,
+                  let red = Self.artworkColorComponent(components[0]),
+                  let green = Self.artworkColorComponent(components[1]),
+                  let blue = Self.artworkColorComponent(components[2]) else { return nil }
+            let alpha: Double
+            if components.count >= 4, let parsedAlpha = Double(components[3]) {
+                alpha = min(max(parsedAlpha, 0), 1)
+            } else {
+                alpha = 1
+            }
+            self = Color(red: red, green: green, blue: blue, opacity: alpha)
+            return
+        }
+        var hex = text
+        if hex.hasPrefix("#") { hex.removeFirst() }
+        if hex.hasPrefix("0x") { hex.removeFirst(2) }
+        if hex.count == 3 || hex.count == 4 {
+            hex = hex.map { "\($0)\($0)" }.joined()
+        }
+        guard hex.count == 6 || hex.count == 8, let value = UInt64(hex, radix: 16) else { return nil }
+        let red, green, blue, alpha: Double
+        if hex.count == 6 {
+            red = Double((value >> 16) & 0xFF) / 255
+            green = Double((value >> 8) & 0xFF) / 255
+            blue = Double(value & 0xFF) / 255
+            alpha = 1
+        } else {
+            red = Double((value >> 24) & 0xFF) / 255
+            green = Double((value >> 16) & 0xFF) / 255
+            blue = Double((value >> 8) & 0xFF) / 255
+            alpha = Double(value & 0xFF) / 255
+        }
+        self = Color(red: red, green: green, blue: blue, opacity: alpha)
+    }
+
+    private static func artworkColorComponent(_ raw: String) -> Double? {
+        if raw.hasSuffix("%"), let value = Double(raw.dropLast()) {
+            return min(max(value / 100, 0), 1)
+        }
+        guard let value = Double(raw) else { return nil }
+        return min(max(value / 255, 0), 1)
     }
 }

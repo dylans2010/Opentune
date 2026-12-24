@@ -20,6 +20,15 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
+	<key>com.Listenify.ArtworkDescribe.isEnabled</key>
+	<dict>
+		<key>DevelopmentPhase</key>
+		<string>Beta</string>
+		<key>IsEnabled</key>
+		<true/>
+		<key>SupportedPlatform</key>
+		<string>Both</string>
+	</dict>
 	<key>com.Listenify.AdaptiveSearchSessions.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>

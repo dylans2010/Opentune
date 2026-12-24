@@ -170,7 +170,7 @@ struct OpenTuneApp: App {
                         if FeatureFlags.isEnabled(FeatureFlags.songToNote) { SiriNavigator.shared.present(.stn) }
                         return
                     }
-                    if socialCenter.handle(url: url) {
+                    if authManager.isAuthenticated, socialCenter.handle(url: url) {
                         return
                     }
                     if url.scheme?.lowercased() == OpenTuneDeepLink.scheme {

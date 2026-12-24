@@ -1,4 +1,5 @@
 import ImagePlayground
+import OpenAuthKit
 import OpenSocialKit
 import OpenTuneCore
 import Photos
@@ -3521,20 +3522,9 @@ struct PlaylistBackdrop: View {
     private var covers: [String] { Self.automaticCoverTiles(for: playlist) }
 
     static func automaticCoverTiles(for playlist: LocalPlaylist) -> [String] {
-        var seenAlbums = Set<String>()
-        var seenURLs = Set<String>()
-        var tiles: [String] = []
-        for song in playlist.songs {
-            guard let url = song.thumbnailUrl, seenURLs.insert(url).inserted else { continue }
-            if let album = song.albumId ?? song.albumName, !seenAlbums.insert(album).inserted { continue }
-            tiles.append(url)
-            if tiles.count == 4 { return tiles }
-        }
-        for song in playlist.songs where tiles.count < 4 {
-            guard let url = song.thumbnailUrl, seenURLs.insert(url).inserted else { continue }
-            tiles.append(url)
-        }
-        return Array(tiles.prefix(4))
+        // The automatic cover is built from the first four songs in playlist
+        // order, so reordering the top songs updates the artwork immediately.
+        playlist.covers
     }
 
     var body: some View {
@@ -3824,6 +3814,7 @@ struct LocalPlaylistView: View {
     @PlayerHandle private var player
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var socialCenter: SocialCenter
+    @EnvironmentObject private var authManager: OpenAuthManager
     @Environment(\.openSocial) private var openSocial
     @Environment(\.dismiss) private var dismiss
 
@@ -3878,7 +3869,7 @@ struct LocalPlaylistView: View {
                 let duplicates = library.duplicateTracks(in: id)
                 let visibleSongs = filteredSongs(p.songs)
                 let creatorName: String? = {
-                    if let name = socialCenter.currentUser?.displayName, !name.isEmpty { return name }
+                    if authManager.isAuthenticated, let name = socialCenter.currentUser?.displayName, !name.isEmpty { return name }
                     if let description = p.description, !description.isEmpty { return description }
                     return "You"
                 }()
@@ -4049,6 +4040,7 @@ struct LocalPlaylistView: View {
                             } label: {
                                 Label("Export…", systemImage: "square.and.arrow.up")
                             }
+                            if authManager.isAuthenticated, FeatureFlags.isEnabled(FeatureFlags.socialFeatures) {
                             Section("Social") {
                                 Button {
                                     Task {
@@ -4105,6 +4097,7 @@ struct LocalPlaylistView: View {
                                     Label("Create Blend", systemImage: "circle.lefthalf.filled.righthalf.striped.horizontal")
                                 }
                             }
+                            }
                             if !library.folders.isEmpty {
                                 Menu("Move to Folder") {
                                     if p.folderId != nil {
@@ -4156,7 +4149,7 @@ struct LocalPlaylistView: View {
         .screenshotShareContext(library.playlist(id).map { p in
             .playlist(
                 title: p.name,
-                owner: socialCenter.currentUser?.displayName.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "You"),
+                owner: authManager.isAuthenticated ? (socialCenter.currentUser?.displayName.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "You")) : String(localized: "You"),
                 coverURL: PlaylistBackdrop.automaticCoverTiles(for: p).first,
                 customCover: Library.customArtworkURL(for: p),
                 songs: p.songs
@@ -4286,7 +4279,7 @@ struct BulkPlaylistPicker: View {
                     Label("New Playlist", systemImage: "plus")
                 }
 
-                ForEach(library.playlists) { playlist in
+                ForEach(library.playlists.orderedForAddingToPlaylist()) { playlist in
                     Button {
                         library.add(songs, to: playlist.id)
                         Haptics.notification(.success)

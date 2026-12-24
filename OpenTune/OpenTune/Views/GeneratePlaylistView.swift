@@ -1476,7 +1476,7 @@ private struct GeneratePlaylistAddToSheet: View {
                     Label(addedBanner, systemImage: "checkmark.circle.fill")
                         .foregroundStyle(AppTheme.success)
                 }
-                ForEach(library.playlists) { playlist in
+                ForEach(library.playlists.orderedForAddingToPlaylist()) { playlist in
                     Button {
                         let added = library.add(songs, to: playlist.id)
                         addedBanner = "Added \(added) songs to \(playlist.name)"

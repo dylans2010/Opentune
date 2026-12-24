@@ -109,6 +109,7 @@ enum FeatureFlags {
     static let queue = "com.Listenify.Queue.isEnabled"
     static let lyrics = "com.Listenify.Lyrics.isEnabled"
     static let explainLyrics = "com.Listenify.ExplainLyrics.isEnabled"
+    static let artworkDescribe = "com.Listenify.ArtworkDescribe.isEnabled"
     static let settings = "com.Listenify.Settings.isEnabled"
     static let deepLinks = "com.Listenify.DeepLinks.isEnabled"
     static let appIntents = "com.Listenify.AppIntents.isEnabled"

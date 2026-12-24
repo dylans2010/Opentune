@@ -559,6 +559,25 @@ struct SongOfflineMenuItems: View {
     }
 }
 
+extension Array where Element == LocalPlaylist {
+    /// Order for Add to Playlist pickers: playlists changed since creation come
+    /// first, most recently changed at the top; untouched playlists follow,
+    /// newest first, leaving the oldest untouched playlist last.
+    func orderedForAddingToPlaylist() -> [LocalPlaylist] {
+        sorted { lhs, rhs in
+            let lhsChanged = lhs.updatedAt.timeIntervalSince(lhs.createdAt) > 0.001
+            let rhsChanged = rhs.updatedAt.timeIntervalSince(rhs.createdAt) > 0.001
+            if lhsChanged != rhsChanged { return lhsChanged }
+            if lhsChanged {
+                if lhs.updatedAt != rhs.updatedAt { return lhs.updatedAt > rhs.updatedAt }
+            } else if lhs.createdAt != rhs.createdAt {
+                return lhs.createdAt > rhs.createdAt
+            }
+            return lhs.id < rhs.id
+        }
+    }
+}
+
 struct PlaylistPicker: View {
     @EnvironmentObject private var library: Library
     @Environment(\.dismiss) private var dismiss
@@ -569,11 +588,13 @@ struct PlaylistPicker: View {
         library.playlists.filter { playlist in
             playlist.songs.contains { $0.videoId == song.videoId }
         }
+        .orderedForAddingToPlaylist()
     }
 
     private var otherPlaylists: [LocalPlaylist] {
         let containingIds = Set(playlistsContainingSong.map(\.id))
         return library.playlists.filter { !containingIds.contains($0.id) }
+            .orderedForAddingToPlaylist()
     }
 
     var body: some View {

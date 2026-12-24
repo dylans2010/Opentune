@@ -198,7 +198,7 @@ struct AppearanceView: View {
             }
 
             Section("Sharing") {
-                if FeatureFlags.isEnabled(FeatureFlags.socialFeatures) {
+                if FeatureFlags.isEnabled(FeatureFlags.socialFeatures), authManager.isAuthenticated {
                     NavigationLink(value: SettingsDestination.social) {
                         FeatureTitleLabel("Social", systemImage: InternalSymbol.social.name, flag: FeatureFlags.socialFeatures)
                     }
@@ -261,7 +261,7 @@ struct AppearanceView: View {
                 }
             }
 
-            if FeatureFlags.isEnabled(FeatureFlags.socialFeatures), FeatureFlags.isEnabled(FeatureFlags.firebaseDiagnostics) {
+            if FeatureFlags.isEnabled(FeatureFlags.socialFeatures), FeatureFlags.isEnabled(FeatureFlags.firebaseDiagnostics), authManager.isAuthenticated {
                 Section("Debug") {
                     Button {
                         Haptics.selection()

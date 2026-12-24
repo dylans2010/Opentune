@@ -1,6 +1,7 @@
 import AVFAudio
 import AVKit
 import MediaPlayer
+import OpenAuthKit
 import OpenSocialKit
 import OpenTuneCore
 import SwiftUI
@@ -11,6 +12,7 @@ struct PlayerView: View, Equatable {
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var haptics: MusicHapticsManager
     @EnvironmentObject private var socialCenter: SocialCenter
+    @EnvironmentObject private var authManager: OpenAuthManager
     @ObservedObject private var djSession = DJSession.shared
     @ObservedObject private var musicBrainzRuntime = MusicBrainzRuntime.shared
     @ObservedObject private var voiceCoordinator = DJVoicePlaybackCoordinator.shared
@@ -895,7 +897,7 @@ struct PlayerView: View, Equatable {
                     djStatusChip
                 }
 
-                if socialCenter.isInLiveSocialSession {
+                if authManager.isAuthenticated, socialCenter.isInLiveSocialSession {
                     activeSocialSessionChip
                 }
 
@@ -1353,7 +1355,7 @@ struct PlayerView: View, Equatable {
                     Label("Audio & Device", systemImage: "waveform")
                 }
 
-                if FeatureFlags.isEnabled(FeatureFlags.socialFeatures) {
+                if FeatureFlags.isEnabled(FeatureFlags.socialFeatures), authManager.isAuthenticated {
                     Menu {
                         Button {
                             if let active = socialCenter.activeSharedSession {

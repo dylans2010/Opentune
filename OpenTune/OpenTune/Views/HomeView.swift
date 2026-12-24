@@ -1,3 +1,4 @@
+import OpenAuthKit
 import OpenTuneCore
 import RecommendationKit
 import SwiftUI
@@ -12,6 +13,7 @@ struct HomeView: View {
     @PlayerHandle private var player
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var localSync: LocalSyncManager
+    @EnvironmentObject private var authManager: OpenAuthManager
     @ObservedObject private var rediscoverStore = RediscoverStore.shared
     @ObservedObject private var userChoices = UserMusicChoicesCoordinator.shared
     @AppStorage("discovery.personalizationEnabled") private var personalizationEnabled = true
@@ -322,7 +324,7 @@ struct HomeView: View {
         .whatsNew(.videoSing)
         .navigationTitle("Home")
         .toolbar {
-            if FeatureFlags.isEnabled(FeatureFlags.socialFeatures) {
+            if FeatureFlags.isEnabled(FeatureFlags.socialFeatures), authManager.isAuthenticated {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         Haptics.selection()
