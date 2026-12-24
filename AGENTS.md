@@ -106,6 +106,7 @@ Every single time a task finishes, in this order, no exceptions:
 
 ## Rules
 
+- Never create git branches. Work on `main` and push to `origin/main`; do not create or use temporary branches such as `freebuff/...`.
 - No fabricated content: widget previews use redacted placeholders; mixes, stats and
   collections come only from real listening data.
 - Never report audio processing (EQ, ReplayGain boost, gapless) as active unless that
