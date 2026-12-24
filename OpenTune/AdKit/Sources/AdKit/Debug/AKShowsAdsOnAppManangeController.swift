@@ -93,17 +93,20 @@ public final class AKShowsAdsOnAppManangeController: UIViewController {
         }
 
         func format(_ value: Double) -> String {
+            // Rules can carry `.greatestFiniteMagnitude` for disabled/unlimited
+            // values; clamp before any Int conversion so it cannot trap.
+            let safe = min(max(value, range.lowerBound), range.upperBound)
             switch self {
             case .probability:
-                return "\(Int((value * 100).rounded()))%"
+                return "\(Int((safe * 100).rounded()))%"
             case .interval, .cooldown:
-                let seconds = Int(value.rounded())
+                let seconds = Int(safe.rounded())
                 if seconds >= 60 {
                     return "\(seconds) sec (\(seconds / 60)m \(seconds % 60)s)"
                 }
                 return "\(seconds) sec"
             default:
-                return "\(Int(value.rounded()))"
+                return "\(Int(safe.rounded()))"
             }
         }
 
@@ -981,7 +984,10 @@ public final class AKShowsAdsOnAppManangeController: UIViewController {
 
     private static func formatDuration(_ seconds: TimeInterval) -> String {
         guard seconds.isFinite else { return "Unavailable" }
-        let total = Int(seconds.rounded())
+        // Disabled rules use `.greatestFiniteMagnitude`; report that as
+        // unlimited instead of trapping while converting to Int.
+        guard seconds < 1_000_000_000 else { return "Unlimited" }
+        let total = Int(max(0, seconds).rounded())
         if total < 60 { return "\(total) seconds" }
         if total < 3600 {
             return "\(total / 60)m \(total % 60)s (\(total) seconds)"
@@ -991,6 +997,7 @@ public final class AKShowsAdsOnAppManangeController: UIViewController {
 
     private static func formatRelative(_ interval: TimeInterval?) -> String? {
         guard let interval, interval.isFinite else { return nil }
+        guard interval < 1_000_000_000 else { return nil }
         let total = Int(max(0, interval).rounded())
         if total < 60 { return "\(total)s" }
         if total < 3600 { return "\(total / 60)m \(total % 60)s" }
