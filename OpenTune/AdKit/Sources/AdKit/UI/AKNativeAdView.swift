@@ -224,7 +224,7 @@ public struct AKSponsoredPlaylistView: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(
                         LinearGradient(
-                            colors: [.tint.opacity(0.35), .tint.opacity(0.12)],
+                            colors: [Color.accentColor.opacity(0.35), Color.accentColor.opacity(0.12)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )

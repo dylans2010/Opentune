@@ -5706,7 +5706,7 @@ extension Player: AKAdPlaybackHost {
         // Track-boundary ads let the queue advance instead of resuming the
         // finished song. Debug ads and disabled-ad restores resume music here.
         guard resume else { return }
-        resume()
+        self.resume()
     }
 
     func setMusicRemoteCommandsEnabled(_ enabled: Bool) {

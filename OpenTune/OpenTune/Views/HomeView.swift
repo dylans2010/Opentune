@@ -244,13 +244,13 @@ struct HomeView: View {
                         .padding(.horizontal)
                 }
 
-                AdKitPlacementSlot(placement: .home, type: .native)
+                AdKitPlacementSlot(placement: .home, adType: .native)
 
                 ForEach(ProductionStyleValues.orderedHomeSections) { section in
                     homeSection(section)
                 }
 
-                AdKitPlacementSlot(placement: .recommendations, type: .sponsoredRecommendation)
+                AdKitPlacementSlot(placement: .recommendations, adType: .sponsoredRecommendation)
 
                 if loading && shelves.isEmpty {
                     ProgressView("Loading your music…")

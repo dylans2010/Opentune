@@ -3930,7 +3930,7 @@ struct LocalPlaylistView: View {
                         .listRowSeparator(.hidden)
                     }
 
-                    AdKitPlacementSlot(placement: .playlistBrowsing, type: .banner)
+                    AdKitPlacementSlot(placement: .playlistBrowsing, adType: .banner)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)

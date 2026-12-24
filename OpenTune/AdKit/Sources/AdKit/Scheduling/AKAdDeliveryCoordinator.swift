@@ -33,7 +33,7 @@ public actor AKAdDeliveryCoordinator {
         if let existingID = dedupeIndex[key], var existing = inFlight[existingID] {
             existing.waiters.insert(request.id)
             inFlight[existingID] = existing
-            return try await awaitTask(existingID: existingID, task: existing.task, wait: request.id)
+            return try await awaitTask(taskID: existingID, task: existing.task, wait: request.id)
         }
 
         let candidates = await registry.candidateProviders(explicitID: explicitProviderID)

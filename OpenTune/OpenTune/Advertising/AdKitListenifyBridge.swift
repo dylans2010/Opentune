@@ -195,9 +195,11 @@ final class AdKitListenifyBridge {
         var isCarPlay = false
         #if canImport(UIKit) && os(iOS)
         isForeground = UIApplication.shared.applicationState == .active
-        isCarPlay = UIApplication.shared.connectedScenes.contains { scene in
-            scene.session.role == .carTemplateApplication
-        }
+        // CarPlay's scene role lives in the CarPlay framework; match its
+        // documented raw value so this file stays free of CarPlay imports.
+        isCarPlay = UIApplication.shared.connectedScenes.contains(where: { scene -> Bool in
+            scene.session.role.rawValue == "CPTemplateApplicationSceneSessionRoleApplication"
+        })
         #endif
 
         return AKAdEligibilityContext(
