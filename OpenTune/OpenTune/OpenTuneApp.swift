@@ -72,6 +72,7 @@ struct OpenTuneApp: App {
         // instead of seeing an empty cold-start player.
         player.restoreSession()
         AppPlaybackBridge.shared.register(player: player, library: library)
+        AdKitListenifyBridge.shared.start(player: player, library: library)
         LyricsLiveActivityController.shared.attach(player: player)
         let siriManager = SiriManager(player: player, library: library)
         siriManager.social = social

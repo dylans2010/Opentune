@@ -8,6 +8,14 @@ struct SearchEmptyStateView: View {
 
     var body: some View {
         List {
+            AdKitPlacementSlot(placement: .search, type: .banner)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            AdKitPlacementSlot(placement: .discovery, type: .sponsoredPlaylist)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             SearchSuggestedSection(runSearch: runSearch)
             SearchRecentsSection(session: session, runSearch: runSearch)
             SearchBrowseSection()

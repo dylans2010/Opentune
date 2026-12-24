@@ -3930,6 +3930,11 @@ struct LocalPlaylistView: View {
                         .listRowSeparator(.hidden)
                     }
 
+                    AdKitPlacementSlot(placement: .playlistBrowsing, type: .banner)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+
                     ForEach(visibleSongs.indexed) { entry in
                         let i = entry.index
                         let song = entry.song

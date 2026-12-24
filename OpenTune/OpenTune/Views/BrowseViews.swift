@@ -52,6 +52,7 @@ struct CollectionView: View {
         ScrollView {
             VStack(spacing: 0) {
                 collectionContent
+                AdKitPlacementSlot(placement: .albumBrowsing, type: .banner)
             }
         }
         .playlistBackdrop(headerArtworkURL)
@@ -437,6 +438,7 @@ struct ArtistView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if let page {
                     artistContent(page)
+                    AdKitPlacementSlot(placement: .artistBrowsing, type: .native)
                 } else if let structuredError {
                     if structuredError == .offline {
                         OfflineState { Task { await load() } }

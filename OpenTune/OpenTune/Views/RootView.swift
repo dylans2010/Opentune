@@ -1,6 +1,7 @@
 import AppIntents
 import OpenTuneCore
 import OpenShare
+import AdKit
 import SwiftUI
 import UIKit
 
@@ -232,7 +233,12 @@ struct RootView: View {
         .sheet(item: rootSheetPresentation) { sheet in rootSheet(sheet) }
         .whatsNewHost()
         .shuffleModeSheet(suppressed: playerCover != nil)
-        .overlay { PlayerPresentationHost() }
+        .overlay {
+            ZStack {
+                PlayerPresentationHost()
+                AdKitPresentationHostView()
+            }
+        }
         .sheet(item: playerPairingPresentation) { sheet in rootSheet(sheet) }
         .onChange(of: openShare.presentation?.id) { _, newID in
             if newID != nil, let presentation = openShare.presentation {

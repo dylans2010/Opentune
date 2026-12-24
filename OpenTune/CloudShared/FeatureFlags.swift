@@ -196,6 +196,18 @@ enum FeatureFlags {
     static let songToNote = "com.Listenify.SongToNote.isEnabled"
     static let playerSongNavigation = "com.Listenify.PlayerSongNavigation.isEnabled"
 
+    // AdKit advertising infrastructure. All advertising flags default off.
+    static let adKit = "com.Listenify.AdKit.isEnabled"
+    static let adKitNativeAds = "com.Listenify.AdKit.nativeAds.isEnabled"
+    static let adKitBannerAds = "com.Listenify.AdKit.bannerAds.isEnabled"
+    static let adKitAudioAds = "com.Listenify.AdKit.audioAds.isEnabled"
+    static let adKitVideoAds = "com.Listenify.AdKit.videoAds.isEnabled"
+    static let adKitRewardedAds = "com.Listenify.AdKit.rewardedAds.isEnabled"
+    static let adKitSponsoredContent = "com.Listenify.AdKit.sponsoredContent.isEnabled"
+    static let adKitInterstitialAds = "com.Listenify.AdKit.interstitialAds.isEnabled"
+    static let adKitEmergencyKillSwitch = "com.Listenify.AdKit.emergencyKillSwitch.isEnabled"
+    static let adKitFrequency = "com.Listenify.AdKit.frequency"
+    static let adKitProvider = "com.Listenify.AdKit.provider"
 
     static let identifierSuffix = "isEnabled"
 
@@ -390,7 +402,16 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
         FeatureFlags.spotifyArtistStats,
         FeatureFlags.adaptiveSearchSessions,
         FeatureFlags.featureFlagInspector,
-        FeatureFlags.playerSongNavigation
+        FeatureFlags.playerSongNavigation,
+        FeatureFlags.adKit,
+        FeatureFlags.adKitNativeAds,
+        FeatureFlags.adKitBannerAds,
+        FeatureFlags.adKitAudioAds,
+        FeatureFlags.adKitVideoAds,
+        FeatureFlags.adKitRewardedAds,
+        FeatureFlags.adKitSponsoredContent,
+        FeatureFlags.adKitInterstitialAds,
+        FeatureFlags.adKitEmergencyKillSwitch,
     ]
 
     var inspections: [FeatureFlagInspection] {
@@ -531,7 +552,7 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
         }
         guard let remoteRegistry = Self.decodeRegistry(data: data),
               !remoteRegistry.isEmpty,
-              remoteRegistryCoversBundledFlags(remoteRegistry) else {
+              remoteRegistryCoversBundledFlags(remoteRegistry, data: data) else {
             return false
         }
         lock.withLock { state in
@@ -590,13 +611,13 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
 
         guard let remoteRegistry = Self.decodeRegistry(data: data),
               !remoteRegistry.isEmpty,
-              remoteRegistryCoversBundledFlags(remoteRegistry) else {
+              remoteRegistryCoversBundledFlags(remoteRegistry, data: data) else {
             storeValidators(from: httpResponse)
             return
         }
 
         let changed = lock.withLock { state -> Bool in
-            let serverChanged = remoteRegistry != state.serverRegistryStorage
+            let serverChanged = remoteRegistry != state.serverRegistryStorage || state.serverRawPlist != data
             state.serverRegistryStorage = remoteRegistry
             state.serverRawPlist = data
             state.lastSuccessfulSync = Date()
@@ -783,10 +804,46 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
         return URL(string: "https://raw.githubusercontent.com/dylans2010/Opentune/main/OpenTune/CloudShared/FeatureFlagsList.plist")!
     }
 
-    private func remoteRegistryCoversBundledFlags(_ remoteRegistry: [String: FeatureFlag]) -> Bool {
-        lock.withLock { state in
-            state.bundledRegistryStorage.keys.allSatisfy { remoteRegistry[$0] != nil }
+    private static let allowedAdKitFrequencyValues: Set<String> = [
+        "disabled", "minimal", "low", "balanced", "high", "maximum", "custom",
+    ]
+
+    private static let allowedAdKitProviderValues: Set<String> = [
+        "automatic", "googleAdMob", "listenifyAds", "custom", "mock", "none",
+    ]
+
+    private static func propertyListDictionary(data: Data) -> [String: Any]? {
+        guard let propertyList = try? PropertyListSerialization.propertyList(from: data, format: nil) else {
+            return nil
         }
+        return propertyList as? [String: Any]
+    }
+
+    /// Validates a remote plist before it can replace the active registry:
+    /// every bundled flag must exist, every bundled top-level configuration key
+    /// must exist with the same type, and AdKit's string configuration values
+    /// must be valid enum raw values. This keeps malformed or partial remote
+    /// files, including bad frequency/provider values, from taking effect.
+    private func remoteRegistryCoversBundledFlags(_ remoteRegistry: [String: FeatureFlag], data: Data) -> Bool {
+        guard let remotePlist = Self.propertyListDictionary(data: data) else { return false }
+        let bundledRegistry = lock.withLock { $0.bundledRegistryStorage }
+        guard bundledRegistry.keys.allSatisfy({ remoteRegistry[$0] != nil }) else { return false }
+
+        let bundledPlist = Self.currentBundledPlistData().flatMap { Self.propertyListDictionary(data: $0) } ?? [:]
+        for (key, bundledValue) in bundledPlist where !key.hasSuffix(FeatureFlags.identifierSuffix) {
+            guard let remoteValue = remotePlist[key] else { return false }
+            if bundledValue is String, !(remoteValue is String) { return false }
+            if bundledValue is NSNumber, !(remoteValue is NSNumber) { return false }
+        }
+        if bundledPlist[FeatureFlags.adKitFrequency] != nil {
+            guard let frequency = remotePlist[FeatureFlags.adKitFrequency] as? String,
+                  Self.allowedAdKitFrequencyValues.contains(frequency) else { return false }
+        }
+        if bundledPlist[FeatureFlags.adKitProvider] != nil {
+            guard let provider = remotePlist[FeatureFlags.adKitProvider] as? String,
+                  Self.allowedAdKitProviderValues.contains(provider) else { return false }
+        }
+        return true
     }
 
     private static func loadBundledRegistry() -> [String: FeatureFlag] {

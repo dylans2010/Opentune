@@ -1,5 +1,6 @@
 import AVFoundation
 import AudioToolbox
+import AdKit
 import AudioExperienceKit
 import Combine
 import MediaPlayer
@@ -1136,6 +1137,9 @@ final class Player: ObservableObject {
     private var recentTrackStarts: [Date] = []
     private var churnSuppressedUntil: Date = .distantPast
     private var playbackIntent = false
+    /// Set while AdKit owns the audio session for an audio advertisement.
+    /// Transport commands and user actions are ignored until playback is restored.
+    private var advertisementPlaybackActive = false
     private var playbackSessionEnded = false {
         didSet { refreshPlaybackSessionStatus() }
     }
@@ -2021,6 +2025,7 @@ final class Player: ObservableObject {
         source: PlaybackSource? = nil,
         playbackOrigin explicitOrigin: PlaybackOriginSnapshot? = nil
     ) {
+        guard !advertisementPlaybackActive else { return }
         guard songs.indices.contains(start) else { return }
         publishedPlaybackSinceLaunch = true
         playbackSource = source
@@ -2563,6 +2568,7 @@ final class Player: ObservableObject {
     }
 
     func toggle() {
+        guard !advertisementPlaybackActive else { return }
         if isPlaying {
             pause()
         } else {
@@ -2571,7 +2577,7 @@ final class Player: ObservableObject {
     }
 
     func resume() {
-        guard !isPlaying else { return }
+        guard !advertisementPlaybackActive, !isPlaying else { return }
         if let sleepAt, sleepAt.timeIntervalSinceNow <= 0 { sleep(inMinutes: nil) }
         if radioSuspended {
             radioSuspended = false
@@ -2645,6 +2651,7 @@ final class Player: ObservableObject {
     }
 
     func pause() {
+        guard !advertisementPlaybackActive else { return }
         playbackIntent = false
         if isPlaying, var tracker = listenTracker {
             tracker.pauseCount += 1
@@ -2696,6 +2703,7 @@ final class Player: ObservableObject {
     }
 
     func next() {
+        guard !advertisementPlaybackActive else { return }
         cancelCrossfade()
         clearPendingRadioAdvance()
         guard Date() >= churnSuppressedUntil else { return }
@@ -2719,6 +2727,7 @@ final class Player: ObservableObject {
     }
 
     func previous() {
+        guard !advertisementPlaybackActive else { return }
         cancelCrossfade()
         clearPendingRadioAdvance()
         if position > 3 || index == 0 {
@@ -2735,6 +2744,7 @@ final class Player: ObservableObject {
     }
 
     func seek(to seconds: Double) {
+        guard !advertisementPlaybackActive else { return }
         seek(to: seconds, countAsUserAction: true)
     }
 
@@ -4579,8 +4589,21 @@ final class Player: ObservableObject {
         afterPlaylistMode.automaticRepeatMode(from: repeatMode, atQueueEnd: isAtQueueEnd)
     }
 
-    private func advanceAfterTrackEnd() {
+    private func advanceAfterTrackEnd(resumingAfterAdvertisement: Bool = false) {
         cancelCrossfade()
+        // AdKit is asked only at an eligible track boundary, never mid-song.
+        // It fails closed for third-party streams, local files, Apple Music,
+        // CarPlay, DJ, Sing, radio and disabled advertising, in which case the
+        // queue advances immediately without interruption.
+        if !resumingAfterAdvertisement,
+           AdKitListenifyBridge.shared.beginTrackBoundaryInterceptionIfNeeded(resume: { [weak self] in
+               self?.advanceAfterTrackEnd(resumingAfterAdvertisement: true)
+           }) {
+            isBuffering = false
+            isPlaying = false
+            syncNowPlayingState()
+            return
+        }
         guard Date() >= churnSuppressedUntil else {
             isBuffering = false
             isPlaying = false
@@ -4634,6 +4657,9 @@ final class Player: ObservableObject {
         if !countedPlay, let song = current, seconds >= min(30, max(duration, 1) / 2) {
             countedPlay = true
             library.recordPlay(song)
+            // Feeds AdKit's "songs between audio ads" frequency rule only.
+            // Audio ads never reach this path and never enter listening history.
+            AdKitListenifyBridge.shared.noteSongPlayed()
         }
         if let sleepAt {
             let left = sleepAt.timeIntervalSinceNow
@@ -5335,6 +5361,7 @@ final class Player: ObservableObject {
         let c = MPRemoteCommandCenter.shared()
         c.playCommand.addTarget { [weak self] _ in
             Self.performRemoteCommand {
+                guard self?.advertisementPlaybackActive != true else { return }
                 if RadioPlaybackManager.shared.isActive {
                     RadioPlaybackManager.shared.resume()
                 } else if self?.isPlaying == false {
@@ -5345,6 +5372,7 @@ final class Player: ObservableObject {
         }
         c.pauseCommand.addTarget { [weak self] _ in
             Self.performRemoteCommand {
+                guard self?.advertisementPlaybackActive != true else { return }
                 if RadioPlaybackManager.shared.isActive {
                     RadioPlaybackManager.shared.pause()
                 } else {
@@ -5355,6 +5383,7 @@ final class Player: ObservableObject {
         }
         c.togglePlayPauseCommand.addTarget { [weak self] _ in
             Self.performRemoteCommand {
+                guard self?.advertisementPlaybackActive != true else { return }
                 if RadioPlaybackManager.shared.isActive {
                     RadioPlaybackManager.shared.toggle()
                 } else {
@@ -5366,13 +5395,13 @@ final class Player: ObservableObject {
         c.nextTrackCommand.addTarget { [weak self] _ in
             if Thread.isMainThread {
                 return MainActor.assumeIsolated {
-                    guard !RadioPlaybackManager.shared.isActive else { return .noSuchContent }
+                    guard !RadioPlaybackManager.shared.isActive, self?.advertisementPlaybackActive != true else { return .noSuchContent }
                     self?.next()
                     return .success
                 }
             }
             Self.performRemoteCommand {
-                guard !RadioPlaybackManager.shared.isActive else { return }
+                guard !RadioPlaybackManager.shared.isActive, self?.advertisementPlaybackActive != true else { return }
                 self?.next()
             }
             return .success
@@ -5380,13 +5409,13 @@ final class Player: ObservableObject {
         c.previousTrackCommand.addTarget { [weak self] _ in
             if Thread.isMainThread {
                 return MainActor.assumeIsolated {
-                    guard !RadioPlaybackManager.shared.isActive else { return .noSuchContent }
+                    guard !RadioPlaybackManager.shared.isActive, self?.advertisementPlaybackActive != true else { return .noSuchContent }
                     self?.previous()
                     return .success
                 }
             }
             Self.performRemoteCommand {
-                guard !RadioPlaybackManager.shared.isActive else { return }
+                guard !RadioPlaybackManager.shared.isActive, self?.advertisementPlaybackActive != true else { return }
                 self?.previous()
             }
             return .success
@@ -5394,7 +5423,7 @@ final class Player: ObservableObject {
         c.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard Thread.isMainThread else { return .commandFailed }
             return MainActor.assumeIsolated {
-                guard !RadioPlaybackManager.shared.isActive else { return .noSuchContent }
+                guard !RadioPlaybackManager.shared.isActive, self?.advertisementPlaybackActive != true else { return .noSuchContent }
                 guard let e = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
                 self?.seek(to: e.positionTime)
                 return .success
@@ -5637,4 +5666,60 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @unch
 private final class WeakPlayerBox: @unchecked Sendable {
     weak var player: Player?
     init(_ player: Player) { self.player = player }
+}
+
+// MARK: - AdKit audio advertisement host
+
+@MainActor
+extension Player: AKAdPlaybackHost {
+    func suspendPlaybackForAdvertisement() -> AKAdHostPlaybackSnapshot {
+        let wasPlaying = isPlaying || playbackIntent
+        let snapshot = AKAdHostPlaybackSnapshot(
+            wasPlaying: wasPlaying,
+            position: precisePosition,
+            trackIdentifier: current?.videoId
+        )
+        advertisementPlaybackActive = true
+        playbackIntent = false
+        cancelCrossfade()
+        if isUsingAudioEngine {
+            audioEnginePlayer.pause()
+        } else {
+            player.pause()
+        }
+        position = snapshot.position
+        pausedPlaybackPosition = snapshot.position
+        isPlaying = false
+        syncNowPlayingState()
+        saveSession()
+        return snapshot
+    }
+
+    func restorePlaybackAfterAdvertisement(_ snapshot: AKAdHostPlaybackSnapshot, resume: Bool) {
+        advertisementPlaybackActive = false
+        pausedPlaybackPosition = snapshot.position
+        guard snapshot.wasPlaying else {
+            playbackIntent = false
+            return
+        }
+        playbackIntent = true
+        // Track-boundary ads let the queue advance instead of resuming the
+        // finished song. Debug ads and disabled-ad restores resume music here.
+        guard resume else { return }
+        resume()
+    }
+
+    func setMusicRemoteCommandsEnabled(_ enabled: Bool) {
+        let center = MPRemoteCommandCenter.shared()
+        center.playCommand.isEnabled = enabled
+        center.pauseCommand.isEnabled = enabled
+        center.togglePlayPauseCommand.isEnabled = enabled
+        center.nextTrackCommand.isEnabled = enabled
+        center.previousTrackCommand.isEnabled = enabled
+        center.changePlaybackPositionCommand.isEnabled = enabled
+    }
+
+    func publishNowPlayingMetadataForRestoredPlayback() {
+        updateNowPlaying()
+    }
 }

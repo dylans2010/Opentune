@@ -3,6 +3,9 @@ import OpenShare
 import OpenTuneCore
 import SwiftUI
 import UIKit
+#if DEBUG
+import AdKit
+#endif
 
 enum SettingsDestination: Hashable {
     case hub
@@ -61,8 +64,20 @@ struct AppearanceView: View {
     @State private var showAccountBoard = false
     @State private var welcomeViewsReset = false
     @State private var showFirebaseDebug = false
+    #if DEBUG
+    @State private var showAdManagement = false
+    #endif
 
+    @ViewBuilder
     var body: some View {
+        #if DEBUG
+        contentWithAdSheet
+        #else
+        coreContent
+        #endif
+    }
+
+    private var coreContent: some View {
         List {
             if FeatureFlags.isEnabled(FeatureFlags.authService) {
                 Section("Account") {
@@ -271,6 +286,18 @@ struct AppearanceView: View {
                     }
                 }
             }
+
+            #if DEBUG
+            Section("Developer") {
+                Button {
+                    Haptics.selection()
+                    showAdManagement = true
+                } label: {
+                    Label("Advertisement Management", systemImage: "megaphone")
+                }
+                .accessibilityIdentifier("settings-advertisement-management")
+            }
+            #endif
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.automatic)
@@ -281,6 +308,14 @@ struct AppearanceView: View {
             SocialDebugView()
         }
     }
+
+    #if DEBUG
+    private var contentWithAdSheet: some View {
+        coreContent.sheet(isPresented: $showAdManagement) {
+            AKAdvertisementManagementRepresentable()
+        }
+    }
+    #endif
 }
 
 struct SettingsDestinationView: View {

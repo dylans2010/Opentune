@@ -1,3 +1,4 @@
+import AdKit
 import OpenTuneCore
 import SwiftUI
 import UIKit
@@ -323,7 +324,7 @@ struct OpenSourceLicensesView: View {
                 Text("SwiftUI, AVFoundation, MediaPlayer, WidgetKit, ActivityKit, App Intents, Core Spotlight, Swift Charts and the Translation framework.")
             }
             Section("Third-party code") {
-                Text("Listenify ships no third-party Swift packages. The Listenify core framework is written from scratch for this project. Vocal-separation models are downloaded separately and listed below.")
+                Text("Listenify uses the Google Mobile Ads SDK and Google's User Messaging Platform on iOS for the optional AdKit advertising framework. Advertising is off by default. The Listenify core framework is written from scratch for this project. Vocal-separation models are downloaded separately and listed below.")
             }
             Section("Vocal separation models") {
                 Text(SingModelCatalog.attributionText)
@@ -337,6 +338,9 @@ struct OpenSourceLicensesView: View {
 }
 
 struct ProviderPrivacyView: View {
+    @State private var privacyOptionsRequired = false
+    @State private var presentingPrivacyOptions = false
+
     var body: some View {
         List {
             Section("YouTube Music") {
@@ -346,12 +350,31 @@ struct ProviderPrivacyView: View {
                 Text("To find lyrics, the title, artist and duration of the playing track are sent to lrclib.net. Reporting incorrect lyrics lets you pick another LRCLIB version, fix the timing, or open lrclib.net to correct them there; Listenify itself sends no report.")
             }
             Section("On this device") {
-                Text("Your library, playlists, listening history, statistics, equalizer presets and settings are stored only in Listenify's app container on this device. Recommendations, generated playlists and listening statistics are computed on-device. Listenify has no analytics, tracking or advertising SDKs. Translation and on-device intelligence features use Apple frameworks that run locally where the system supports it.")
+                Text("Your library, playlists, listening history, statistics, equalizer presets and settings are stored only in Listenify's app container on this device. Recommendations, generated playlists and listening statistics are computed on-device. Listenify's advertising framework (AdKit) is disabled by default and shows advertisements only when remote configuration, consent, licensing eligibility and provider readiness are verified. Advertisement analytics are separate from music analytics and never include your listening history, personal playlists or account information. Apple Music content and access are never monetized with advertisements. Translation and on-device intelligence features use Apple frameworks that run locally where the system supports it.")
+            }
+            Section("Google Mobile Ads") {
+                Text("When advertising is enabled on iOS, AdKit can use the Google Mobile Ads SDK and Google's User Messaging Platform for consent. Google may collect device and advertising identifiers, IP address and approximate location, ad interactions, and diagnostic data to deliver and measure ads. Listenify requests non-personalized ads, does not send your listening history, playlists, or account information to Google, and never monetizes Apple Music. Tracking permission is never requested automatically, and personalized ads are off by default.")
+                if privacyOptionsRequired {
+                    Button("Manage Ad Privacy Options") {
+                        Task { @MainActor in
+                            presentingPrivacyOptions = true
+                            _ = await AKAdManager.shared.presentPrivacyOptionsForm(from: nil)
+                            presentingPrivacyOptions = false
+                        }
+                    }
+                    .disabled(presentingPrivacyOptions)
+                } else {
+                    Text("Google does not currently require a privacy options form in your region. You can change tracking permission at any time in iOS Settings > Privacy & Security > Tracking.")
+                }
+                Text("To change or withdraw consent, use Manage Ad Privacy Options when available, change tracking permission in iOS Settings, or turn advertising off in Listenify's remote configuration. Consent choices apply to Google ads only and do not affect music playback.")
             }
         }
         .font(.footnote)
         .foregroundStyle(AppTheme.subtle)
         .navigationTitle("Provider privacy")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            privacyOptionsRequired = await AKAdManager.shared.isPrivacyOptionsFormRequired()
+        }
     }
 }
