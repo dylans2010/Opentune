@@ -129,7 +129,16 @@ public actor AKAdEngine {
 
     @discardableResult
     public func refreshConsent() async -> AKAdConsentStatus {
-        let provider = await registry.activeProvider()
+        // Prefer a provider that can answer consent (Google UMP) over a
+        // lazily inactive or non-consent provider (for example the debug
+        // mock). Otherwise consent stays unknown and every request is blocked.
+        var provider = await registry.activeProvider()
+        if !(provider is AKAdConsentHandling) {
+            let candidates = await registry.candidateProviders()
+            if let consentProvider = candidates.first(where: { $0 is AKAdConsentHandling }) {
+                provider = consentProvider
+            }
+        }
         let status = await privacy.refreshConsent(using: provider)
         await diagnostics.log("Consent refresh: \(status.rawValue)")
         return status

@@ -340,18 +340,24 @@ public final class AKAdManager {
         } else {
             active = await engine.activeProviderStatus()
         }
+        var googleProvider: AKGoogleAdMobProvider?
         if let identifier = active?.identifier,
-           let provider = await engine.providerInstance(for: identifier) {
-            if let google = provider as? AKGoogleAdMobProvider {
-                // gatherConsent presents Google's UMP form only when Google
-                // requires it and falls back to the top view controller.
-                status = await google.gatherConsent(from: viewController)
-                await engine.setPrivacyConsent(status)
-                let pair = await engine.currentEligibilityStatus()
-                eligibilityDecision = pair.decision
-                await refreshProviderStatus()
-                return status
-            }
+           let provider = await engine.providerInstance(for: identifier) as? AKGoogleAdMobProvider {
+            googleProvider = provider
+        } else if configuration.providerPreference == .automatic || configuration.providerPreference == .googleAdMob {
+            // Google is chosen lazily in automatic mode, so it is not the
+            // "active" provider before the first load. Ask it directly.
+            googleProvider = await engine.providerInstance(for: AKAdProviderIdentifier.googleAdMob) as? AKGoogleAdMobProvider
+        }
+        if let google = googleProvider {
+            // gatherConsent presents Google's UMP form only when Google
+            // requires it and falls back to the top view controller.
+            status = await google.gatherConsent(from: viewController)
+            await engine.setPrivacyConsent(status)
+            let pair = await engine.currentEligibilityStatus()
+            eligibilityDecision = pair.decision
+            await refreshProviderStatus()
+            return status
         }
         status = await engine.refreshConsent()
         let pair = await engine.currentEligibilityStatus()
