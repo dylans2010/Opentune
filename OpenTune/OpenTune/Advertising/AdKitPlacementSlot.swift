@@ -48,17 +48,31 @@ struct AdKitPlacementSlot: View {
     }
 
     private func loadAd() async {
-        guard manager.isEnabled,
-              manager.isAdTypeEnabled(adType),
-              placement.allows(adType),
-              !placement.isProhibitedSurface else {
-            response = nil
-            return
+        response = nil
+        guard placement.allows(adType), !placement.isProhibitedSurface else { return }
+        while !Task.isCancelled {
+            guard manager.isEnabled, manager.isAdTypeEnabled(adType) else { return }
+            await AdKitListenifyBridge.shared.refreshHostContext()
+            guard !Task.isCancelled else { return }
+            let loaded = await manager.requestAd(placement: placement, type: adType)
+            guard !Task.isCancelled, manager.isEnabled, manager.isAdTypeEnabled(adType) else { return }
+            if let loaded {
+                response = loaded
+                return
+            }
+            // The request can be suppressed for a while (launch grace period,
+            // per-placement interval or probability). Check again soon so the
+            // slot fills without the user leaving and returning.
+            let delay = await retryDelay()
+            guard !Task.isCancelled else { return }
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
         }
-        await AdKitListenifyBridge.shared.refreshHostContext()
-        guard !Task.isCancelled else { return }
-        let loaded = await manager.requestAd(placement: placement, type: adType)
-        guard !Task.isCancelled, manager.isEnabled, manager.isAdTypeEnabled(adType) else { return }
-        response = loaded
+    }
+
+    private func retryDelay() async -> TimeInterval {
+        if let next = await manager.nextEligibleDelay(placement: placement, type: adType), next > 0 {
+            return min(max(next, 5), 30)
+        }
+        return 15
     }
 }

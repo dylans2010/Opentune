@@ -246,6 +246,8 @@ struct HomeView: View {
 
                 AdKitPlacementSlot(placement: .home, adType: .native)
 
+                AdKitPlacementSlot(placement: .home, adType: .banner)
+
                 ForEach(ProductionStyleValues.orderedHomeSections) { section in
                     homeSection(section)
                 }

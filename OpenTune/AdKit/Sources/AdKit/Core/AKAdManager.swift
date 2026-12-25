@@ -403,8 +403,8 @@ public final class AKAdManager {
         await engine.session()
     }
 
-    public func nextEligibleDelay() async -> TimeInterval? {
-        await engine.nextEligibleDelay()
+    public func nextEligibleDelay(placement: AKAdPlacement? = nil, type: AKAdType? = nil) async -> TimeInterval? {
+        await engine.nextEligibleDelay(placement: placement, type: type)
     }
 
     /// Cancels pending advertisement work. Used when the host enters a
