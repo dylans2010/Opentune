@@ -197,6 +197,7 @@ enum FeatureFlags {
     static let playerSongNavigation = "com.Listenify.PlayerSongNavigation.isEnabled"
 
     // AdKit advertising infrastructure. All advertising flags default off.
+    static let showAds = "com.Listenify.showAds.isEnabled"
     static let adKit = "com.Listenify.AdKit.isEnabled"
     static let adKitNativeAds = "com.Listenify.AdKit.nativeAds.isEnabled"
     static let adKitBannerAds = "com.Listenify.AdKit.bannerAds.isEnabled"
@@ -403,6 +404,7 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
         FeatureFlags.adaptiveSearchSessions,
         FeatureFlags.featureFlagInspector,
         FeatureFlags.playerSongNavigation,
+        FeatureFlags.showAds,
         FeatureFlags.adKit,
         FeatureFlags.adKitNativeAds,
         FeatureFlags.adKitBannerAds,

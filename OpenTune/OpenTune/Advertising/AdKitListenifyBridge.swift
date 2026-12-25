@@ -116,7 +116,8 @@ final class AdKitListenifyBridge {
         let frequencyRaw = (FeatureFlags.effectiveValue(forKeyPath: FeatureFlags.adKitFrequency) as? String) ?? "disabled"
         let providerRaw = (FeatureFlags.effectiveValue(forKeyPath: FeatureFlags.adKitProvider) as? String) ?? "automatic"
         return AKFeatureFlagSnapshot(
-            isEnabled: FeatureFlags.isEnabled(FeatureFlags.adKit),
+            // `showAds` is the master ad switch: when it is off, no ads show.
+            isEnabled: FeatureFlags.isEnabled(FeatureFlags.showAds) && FeatureFlags.isEnabled(FeatureFlags.adKit),
             nativeAdsEnabled: FeatureFlags.isEnabled(FeatureFlags.adKitNativeAds),
             bannerAdsEnabled: FeatureFlags.isEnabled(FeatureFlags.adKitBannerAds),
             audioAdsEnabled: FeatureFlags.isEnabled(FeatureFlags.adKitAudioAds),

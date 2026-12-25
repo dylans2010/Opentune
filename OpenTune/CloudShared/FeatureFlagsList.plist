@@ -857,12 +857,21 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
+	<key>com.Listenify.showAds.isEnabled</key>
+	<dict>
+		<key>DevelopmentPhase</key>
+		<string>Beta</string>
+		<key>IsEnabled</key>
+		<true/>
+		<key>SupportedPlatform</key>
+		<string>Both</string>
+	</dict>
 	<key>com.Listenify.AdKit.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
 		<key>IsEnabled</key>
-		<false/>
+		<true/>
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
@@ -871,7 +880,7 @@
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
 		<key>IsEnabled</key>
-		<false/>
+		<true/>
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
@@ -880,7 +889,7 @@
 		<key>DevelopmentPhase</key>
 		<string>Production</string>
 		<key>IsEnabled</key>
-		<false/>
+		<true/>
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
@@ -939,7 +948,7 @@
 		<string>Both</string>
 	</dict>
 	<key>com.Listenify.AdKit.frequency</key>
-	<string>disabled</string>
+	<string>minimal</string>
 	<key>com.Listenify.AdKit.provider</key>
 	<string>automatic</string>
 </dict>
