@@ -1040,7 +1040,13 @@ final class Player: ObservableObject {
             return position.isFinite ? max(0, position) : 0
         }
         let seconds = player.currentTime().seconds
-        if seconds.isFinite && player.currentItem != nil { return max(0, seconds) }
+        if seconds.isFinite && player.currentItem != nil {
+            // AVPlayer reports media time ahead of the audible output by the same
+            // route latency as the engine; remove it so lyric timing stays on spot.
+            let session = AVAudioSession.sharedInstance()
+            let latency = player.timeControlStatus == .playing ? session.outputLatency + session.ioBufferDuration : 0
+            return max(0, seconds - latency)
+        }
         return position.isFinite ? max(0, position) : 0
     }
 

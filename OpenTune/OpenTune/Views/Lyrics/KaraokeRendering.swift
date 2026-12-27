@@ -265,9 +265,9 @@ struct LyricRenderStyle {
         let spec = cfg.colors.translation
         switch spec.kind {
         case .automatic:
-            return AnyShapeStyle(surfaceFallback.opacity(isActive ? 0.8 * spec.opacity : 0.6 * spec.opacity))
+            return AnyShapeStyle(surfaceFallback.opacity(isActive ? 0.72 * spec.opacity : 0.5 * spec.opacity))
         default:
-            return readableFill(spec, fallback: surfaceFallback.opacity(0.8))
+            return readableFill(spec, fallback: surfaceFallback.opacity(0.72))
         }
     }
 
@@ -595,8 +595,13 @@ struct KaraokeWordsView: View {
 
     private func fill(for word: LyricWord) -> CGFloat {
         guard positionMs >= word.startMs else { return 0 }
-        guard positionMs < word.endMs else { return 1 }
-        let span = max(1, word.endMs - word.startMs)
+        // Provider word end times often point at the next word, so a pause after
+        // the word would stretch its highlight. Cap the sweep at a natural word
+        // length and finish the word before any pause.
+        let natural = max(280.0, Double(word.text.count) * 130.0)
+        let end = min(word.endMs, word.startMs + Int64(natural))
+        guard positionMs < end else { return 1 }
+        let span = max(1, end - word.startMs)
         return CGFloat(min(1, max(0, Double(positionMs - word.startMs) / Double(span))))
     }
 
@@ -744,7 +749,7 @@ struct KaraokeWordsView: View {
                     y: wordVerticalOffset(fill: fill, singing: singing, arc: arc, measured: measured)
                 )
                 .rotationEffect(.degrees(wordRotation(index: wordIndex, fill: fill, singing: singing, measured: measured)))
-                .scaleEffect((singing && !reduceMotion && measured && customization.animation.style != .smoothReveal ? 1 + 0.02 * arc : 1) * stateScale * wordStyleScale(fill: fill, singing: singing, measured: measured), anchor: .bottom)
+                .scaleEffect((singing && !reduceMotion && measured ? (customization.animation.style == .smoothReveal ? 1 + 0.012 * arc : 1 + 0.02 * arc) : 1) * stateScale * wordStyleScale(fill: fill, singing: singing, measured: measured), anchor: .bottom)
                 .opacity(stateOpacity * (measured ? 1 : 0.88))
                 // The clock itself supplies continuous intermediate states. A
                 // one-frame transaction smooths rasterization without letting

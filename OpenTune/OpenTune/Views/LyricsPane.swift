@@ -20,17 +20,17 @@ enum LyricsFontSize: String, CaseIterable, Identifiable, Sendable {
 
     var syncedBaseSize: CGFloat {
         switch self {
-        case .small: return 25
-        case .medium: return 29
-        case .large: return 33
+        case .small: return 27
+        case .medium: return 33
+        case .large: return 37
         }
     }
 
     var plainBaseSize: CGFloat {
         switch self {
-        case .small: return 20
-        case .medium: return 24
-        case .large: return 28
+        case .small: return 22
+        case .medium: return 26
+        case .large: return 30
         }
     }
 }
@@ -296,27 +296,56 @@ struct LyricsPane: View {
         guard line.endMs > line.startMs else { return nil }
         let tokens = line.text.split(whereSeparator: \.isWhitespace).map(String.init)
         guard tokens.count > 1 else { return nil }
-        let weights = tokens.map { max(1.0, Double($0.count)) }
-        let totalWeight = weights.reduce(0, +)
-        // Fit the sweep to a natural singing pace and finish just before the
-        // line ends, so words never trail behind the vocal or crawl through a
-        // pause between lines.
-        let lineSpan = Double(line.endMs - line.startMs) * 0.94
-        let maxSpan = max(600.0, Double(line.text.count) * 72.0)
-        let span = min(lineSpan, maxSpan)
-        let origin = Double(line.startMs)
-        var cursor = origin
+        let weights = tokens.map(Self.syllableWeight)
+        let pauses = tokens.map(Self.trailingPauseWeight)
+        let speechWeight = weights.reduce(0, +)
+        let totalWeight = speechWeight + pauses.reduce(0, +)
+        guard totalWeight > 0 else { return nil }
+        // A plausible sung length from the syllables. Lines whose timing spans
+        // a real sung phrase use nearly all of it; long line-to-next-line gaps
+        // are shortened to a natural pace so words never trail the vocal.
+        let lineSpan = Double(line.endMs - line.startMs)
+        let naturalSpan = max(650.0, speechWeight * 265.0 + 220.0)
+        let span = lineSpan <= naturalSpan * 1.55 ? lineSpan * 0.96 : naturalSpan
+        let unit = span / totalWeight
+        var cursor = Double(line.startMs)
+        let limit = Double(line.startMs) + span
         var words: [LyricWord] = []
         words.reserveCapacity(tokens.count)
         for (index, token) in tokens.enumerated() {
-            let start = Int64(cursor.rounded())
-            cursor += span * weights[index] / totalWeight
-            let end = index == tokens.count - 1
-                ? Int64((origin + span).rounded())
-                : Int64(cursor.rounded())
+            let start = Int64(min(cursor, limit).rounded())
+            cursor += weights[index] * unit
+            let end = Int64(min(cursor, limit).rounded())
             words.append(LyricWord(startMs: start, endMs: max(start, end), text: token))
+            cursor += pauses[index] * unit
         }
         return words
+    }
+
+    /// Rough syllable weight for timing interpolation: vowel groups plus a small
+    /// consonant cost, so longer and multi-syllable words take proportionally
+    /// longer to sweep.
+    private static func syllableWeight(_ token: String) -> Double {
+        let letters = token.lowercased().filter { $0.isLetter }
+        guard !letters.isEmpty else { return 1 }
+        var groups = 0
+        var previousWasVowel = false
+        for character in letters {
+            let isVowel = "aeiouy".contains(character)
+            if isVowel, !previousWasVowel { groups += 1 }
+            previousWasVowel = isVowel
+        }
+        return Double(max(1, groups)) + Double(letters.count) * 0.06
+    }
+
+    /// Silence after a word, in syllable units, for commas and sentence ends.
+    private static func trailingPauseWeight(_ token: String) -> Double {
+        guard let last = token.last else { return 0 }
+        switch last {
+        case ",", ";", ":", "—", "–": return 0.55
+        case ".", "!", "?", "…": return 0.95
+        default: return 0
+        }
     }
 
     // MARK: - Lyrics content
@@ -979,7 +1008,9 @@ struct LyricsPane: View {
     private func translationLine(_ text: String, isActive: Bool, baseSize: CGFloat, alignment: HorizontalAlignment) -> some View {
         Text(decorated(text))
             .font(translationFont(size: max(12, baseSize * typo.translationScale)))
+            .tracking(0.1)
             .foregroundStyle(translationFill(isActive: isActive))
+            .opacity(isActive ? 1 : 0.78)
             .multilineTextAlignment(textAlignment(for: alignment))
             .fixedSize(horizontal: false, vertical: true)
             .transition(.opacity)
